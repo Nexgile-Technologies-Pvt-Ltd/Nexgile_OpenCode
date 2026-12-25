@@ -1,21 +1,18 @@
 /**
  * Drafts the business map from a SQL database (ONT-2): objects, links and what only a person can answer, as a file that `mergeDrafts` can
  * meet again. Nothing is approved here, and the database is only read. docs/agents/business-map.md is the guide. With `--openapi`, the
- * drafts come from the description of a service (ONT-3, draft-map-openapi.ts).
+ * drafts come from the description of a service (ONT-3, draft-map-openapi.ts), and with `--document` from written procedures (ONT-4,
+ * draft-map-document.ts).
  *
  *     draft-map --database ORDERS_DATABASE_URL                                   which tables there are, and what a draft would cost
  *     draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
  */
-import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
-import { parse as parseYaml } from 'yaml'
-import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftModel, type DraftProgress, type DraftStep, type ModelPrice, type TableListing } from '@nexgile/agent-ontology/from-sql'
-import { systemClock } from '@nexgile/agent-runtime/clock'
-import { openNetwork, networkSettings } from '@nexgile/agent-runtime/http'
-import { createModelClient, listedModel, localSecrets, readModelSettings } from '@nexgile/agent-runtime/models'
-import { DraftModelFailed, WrongAddress, draftModel, openDatabase, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
-import { count, number, readMap, sayReport, WrongCall, writeWhole } from './draft-map-file.ts'
+import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftStep, type TableListing } from '@nexgile/agent-ontology/from-sql'
+import { DraftModelFailed, WrongAddress, openDatabase, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
+import { draftMapFromDocuments, DOCUMENT_USAGE } from './draft-map-document.ts'
+import { count, number, openProgress, readMap, saySteps, sayReport, WrongCall, writeWhole } from './draft-map-file.ts'
+import { BOTH_NEEDED, openModel, sayCost } from './draft-map-model.ts'
 import { draftMapFromOpenApi, OPENAPI_USAGE } from './draft-map-openapi.ts'
 import type { Output } from './main.ts'
 
@@ -29,16 +26,16 @@ const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [-
   --models <file>        Ask a model for titles and meanings: a file with "models:" as in docs/agents/models.md
   --area <id>            The area in that file whose model "main" is asked
   --yes                  Start, although a model costs money
-${OPENAPI_USAGE}`
+${OPENAPI_USAGE}
+${DOCUMENT_USAGE}`
 
-/** What was read before a break is used again for this long. After it, the database may have changed. */
-const GOES_ON_FOR_MS = 24 * 3_600_000
-const WRITE_EVERY_MS = 5_000
 const BY = { kind: 'program', name: 'draft-map' } as const
 
 export async function draftMap(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   try {
-    return args.some((arg) => arg.split('=')[0] === '--openapi') ? await draftMapFromOpenApi(args, output) : await run(args, output, env, signal)
+    const has = (option: string) => args.some((arg) => arg.split('=')[0] === option)
+    if (has('--openapi')) return await draftMapFromOpenApi(args, output)
+    return has('--document') ? await draftMapFromDocuments(args, output, env, signal) : await run(args, output, env, signal)
   } catch (error) {
     if (error instanceof WrongCall) { output.err(error.message); return 2 }
     // What the database says can name the account, and never the password or the address
@@ -64,12 +61,12 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     output.out(`${count(chosen.length, 'table')} with ${count(estimate.columns, 'column')} of "${reader.name}".`)
     if (estimate.tooManyForOnePackage) output.err('One package holds at most 1,000 objects. Choose fewer tables, or divide them between packages later.')
     if (model) {
-      output.out(`The model "${model.name}" would get ${count(estimate.modelQuestions, 'question')}: about ${number(estimate.inputTokens)} tokens in and ${number(estimate.outputTokens)} out${estimate.cost ? `, about ${estimate.cost.amount} ${estimate.cost.currency}` : '. Nobody set a price for it'}.`)
+      output.out(sayCost(model.name, estimate))
       if (!options.yes) { output.out('Nothing was sent. Add --yes to start.'); return 0 }
     }
 
     const before = readMap(options.out)
-    const reading = openProgress(`${options.out}.reading`, { database: reader.name, exampleValues: options.exampleValues }, output)
+    const reading = openProgress(`${options.out}.reading`, { database: reader.name, exampleValues: options.exampleValues }, emptyProgress(), output)
     let drafts
     try {
       drafts = await draftFromDatabase({
@@ -78,7 +75,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
         exampleValues: options.exampleValues,
         progress: reading.progress,
         save: reading.save,
-        report: steps(output),
+        report: saySteps(STEPS, output),
         ...(model ? { model: model.model } : {}),
         ...(signal ? { signal } : {}),
       })
@@ -135,7 +132,7 @@ function readOptions(args: string[]): Options {
   if (database === undefined) throw new WrongCall(USAGE)
   if (args.some((arg) => arg.includes('://'))) throw new WrongCall('An address stays in the history of the shell, with its password. Put it into an environment variable, and write the name of the variable after --database.')
   if (tables.length > 0 && out === undefined) throw new WrongCall('Say where to write the map: --out <file>')
-  if ((models === undefined) !== (area === undefined)) throw new WrongCall('--models and --area belong together: the file with the connections, and the area whose model is asked.')
+  if ((models === undefined) !== (area === undefined)) throw new WrongCall(BOTH_NEEDED)
   if (name !== undefined && (name.trim() === '' || name.length > 200 || /[\p{Cc}\p{Cf}]/u.test(name))) throw new WrongCall('Give the database a name of one line, at most 200 characters.')
   return { database, ...(name === undefined ? {} : { name }), tables: tables.flatMap((one) => one.split(',')).map((one) => one.trim()).filter((one) => one !== ''), out: out ?? '', exampleValues: values['example-values'] === true, ...(models === undefined ? {} : { models, area: area! }), yes: values.yes === true }
 }
@@ -175,66 +172,4 @@ function showTables(list: readonly TableListing[], output: Output): void {
   output.out(`${count(list.length, 'table')}. Choose some with --tables, such as --tables '${list[0]!.schema}.*', and say where to write the map with --out.`)
 }
 
-async function openModel(path: string, area: string, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<{ model: DraftModel; name: string; price: ModelPrice | null }> {
-  let file: unknown
-  try {
-    file = parseYaml(await readFile(path, 'utf8'))
-  } catch (error) {
-    throw new WrongCall(`${path} cannot be read${(error as { code?: string }).code ? ` (${(error as { code?: string }).code})` : ': it is not YAML'}.`)
-  }
-  const { models, network } = (typeof file === 'object' && file !== null ? file : {}) as { models?: unknown; network?: unknown }
-  const read = readModelSettings(models)
-  const net = networkSettings.safeParse(network ?? {})
-  if (!read.ok) throw new WrongCall([`${path}:`, ...read.problems.map((problem) => `- ${problem.field}: ${problem.message}`)].join('\n'))
-  if (!net.success) throw new WrongCall([`${path}:`, ...net.error.issues.map((issue) => `- network.${issue.path.join('.')}: ${issue.message}`)].join('\n'))
-  const choice = read.settings.areas[area]?.main
-  if (!choice) throw new WrongCall(`${path} names no model "main" for the area "${area}".`)
-  const secrets = localSecrets(env)
-  const network_ = await openNetwork({ settings: net.data, secret: (place) => secrets.read(place), readFile: (one) => readFile(one, 'utf8'), env })
-  const client = createModelClient({ settings: () => read.settings, secrets, network: network_, reserveTested: async () => false, stops: { covering: async () => null }, tell: async () => {}, clock: systemClock })
-  const prices = choice.prices ?? (await listedModel(read.settings.connections[choice.connection]!, choice.knownAs ?? choice.model))?.prices
-  return { model: draftModel(client, area, signal), name: choice.model, price: prices ? { input: prices.input, output: prices.output, currency: 'USD' } : null }
-}
-
-interface Reading {
-  path: string
-  progress: DraftProgress
-  save(): void
-  write(): void
-  remove(): void
-}
-
-/** What was read is written every few seconds and when something breaks. It can hold example values, so only its owner may read it. */
-function openProgress(path: string, about: { database: string; exampleValues: boolean }, output: Output): Reading {
-  let progress = emptyProgress()
-  let begun = new Date().toISOString()
-  if (existsSync(path)) {
-    try {
-      const file = JSON.parse(readFileSync(path, 'utf8')) as { at: string; about: typeof about; progress: DraftProgress }
-      const age = Date.now() - Date.parse(file.at)
-      if (file.progress.version === progress.version && JSON.stringify(file.about) === JSON.stringify(about) && age >= 0 && age < GOES_ON_FOR_MS) {
-        progress = file.progress
-        begun = file.at
-        output.out(`Going on from what was read at ${file.at}.`)
-      }
-    } catch {
-      // It was cut while it was written: everything is read again
-    }
-  }
-  let written = Date.now()
-  const write = () => { writeWhole(path, JSON.stringify({ at: begun, about, progress })); written = Date.now() }
-  return { path, progress, write, save: () => { if (Date.now() - written >= WRITE_EVERY_MS) write() }, remove: () => rmSync(path, { force: true }) }
-}
-
 const STEPS: Record<DraftStep, string> = { describe: 'Reading the tables', examples: 'Reading example values', keys: 'Looking for keys', matches: 'Comparing values', search: 'Looking for values in other tables', model: 'Asking the model' }
-/** One line for each step, and one more every ten seconds. */
-function steps(output: Output): (step: DraftStep, done: number, of: number) => void {
-  let last: DraftStep | null = null
-  let said = 0
-  return (step, done, of) => {
-    if (step === last && Date.now() - said < 10_000) return
-    last = step
-    said = Date.now()
-    output.out(`${STEPS[step]}: ${number(done)} of ${number(of)}`)
-  }
-}

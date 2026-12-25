@@ -2,7 +2,7 @@
  * Answers in the form that a model gives them, for the tests. They were written by hand for the ten procedures of `bench/procedures`, with
  * mistakes in them on purpose. They show what code makes of an answer, and they are no measurement of a model.
  */
-import type { DraftModel, DraftModelRequest } from '../../from-sql/index.ts'
+import type { DraftModel, DraftModelRequest } from '../src/from-sql/index.ts'
 
 type Kind = 'amount' | 'number' | 'date' | 'yes_no' | 'choice' | 'text' | 'role'
 /** `amount:EUR`, `number:days`, `yes_no`. */

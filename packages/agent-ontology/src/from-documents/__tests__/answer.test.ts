@@ -3,7 +3,7 @@ import { checkAnswer, nothingThrown, type CheckedAnswer, type ThrownAway } from 
 import { readDocument } from '../document.ts'
 import { documentParts } from '../model.ts'
 import { QuoteBook } from '../quotes.ts'
-import { answer, rule, row, value, type SaidRule } from './answers.ts'
+import { answer, rule, row, value, type SaidRule } from '../../../bench/answers.ts'
 
 const TEXT = `# Orders
 

@@ -115,7 +115,10 @@ function withoutRunningLines(pages: readonly string[]): string[] {
   })
 }
 
-const OPENINGS = /~~|\[(deleted|inserted|moved away from here|moved here|Comment \d+|Reply to comment \d+): |\\(?=[^\w\s]|_)/g
+/** The marks of Studio's converter for Word files, "[deleted: 5 days]", and the ones that `pandoc --track-changes=all` writes. */
+const OPENINGS = /~~|\[(deleted|inserted|moved away from here|moved here|Comment \d+|Reply to comment \d+): |<span class="(deletion|insertion|comment-start|comment-end|paragraph-deletion|paragraph-insertion)"[^<>]*>|\\(?=[^\w\s]|_)/g
+const SPANS: Record<string, string> = { deletion: 'deleted', insertion: 'inserted', 'comment-start': 'comment' }
+const FOLLOWING_WORDS = /^(?:\[inserted: | ?<span class="insertion")/
 /** A bracket that nobody closed within so many characters is a bracket and no mark. */
 const LONGEST_MARK = 20_000
 
@@ -126,6 +129,16 @@ function closing(text: string, from: number): number {
     if (text[at] === '\\') at++
     else if (text[at] === '[') depth++
     else if (text[at] === ']' && --depth === 0) return at
+  }
+  return -1
+}
+
+/** Where the span closes that was opened before `from`, or -1. */
+function closingSpan(text: string, from: number): number {
+  let depth = 1
+  for (const { 0: tag, index } of text.slice(from, from + LONGEST_MARK).matchAll(/<\/?span\b[^<>]*>/g)) {
+    if (tag[1] !== '/') depth++
+    else if (--depth === 0) return from + index
   }
   return -1
 }
@@ -159,18 +172,24 @@ function takeApart(raw: string): Pick<ReadDocument, 'text' | 'changes' | 'struck
       skipTo(end + 2 + (/^ \(removed\)/.exec(raw.slice(end + 2, end + 12))?.[0].length ?? 0))
       continue
     }
-    const end = closing(raw, at)
+    const end = found[2] ? closingSpan(raw, at) : closing(raw, at)
     if (end === -1) { text += found[0]; continue }
     const inside = raw.slice(at, end)
-    const kind = found[1]!
+    const after = end + (found[2] ? '</span>'.length : 1)
+    const kind = found[2] ? SPANS[found[2]] : found[1]!
+    // The end of a comment, or a new end of a paragraph: nothing stands in it
+    if (kind === undefined) { text += plain(inside); at = after; continue }
     if (/comment/i.test(kind)) {
       comments.push({ at: text.length, text: plain(inside) })
-      skipTo(end + 1 + (/^ \(resolved\)/.exec(raw.slice(end + 1, end + 12))?.[0].length ?? 0))
+      skipTo(after + (/^ \(resolved\)/.exec(raw.slice(after, after + 11))?.[0].length ?? 0))
     } else if (kind === 'deleted' || kind === 'moved away from here') {
+      // The new words often follow, and then both are one change at one place. A space between the two belongs in front of them
+      const follows = FOLLOWING_WORDS.exec(raw.slice(after, after + 30))
+      const space = follows?.[0].startsWith(' ') === true
+      if (space && !/(?:^|\s)$/.test(text)) text += ' '
       note(plain(inside), '', text.length)
-      // Without the space in front, the new words would not follow at the same place
-      if (raw.startsWith('[inserted: ', end + 1)) at = end + 1
-      else skipTo(end + 1)
+      if (follows) at = after + (space ? 1 : 0)
+      else skipTo(after)
     } else {
       const from = text.length
       const part = takeApart(inside)
@@ -178,7 +197,7 @@ function takeApart(raw: string): Pick<ReadDocument, 'text' | 'changes' | 'struck
       struck.push(...part.struck.map((one) => ({ ...one, at: one.at + from })))
       comments.push(...part.comments.map((one) => ({ ...one, at: one.at + from })))
       note('', part.text.replace(/\s+/g, ' ').trim(), from)
-      at = end + 1
+      at = after
     }
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { amountsIn } from '../amounts.ts'
 import { cutAt, daysIn, unclearIn } from '../words.ts'
-import { PROCEDURES } from './procedures.ts'
+import { PROCEDURES } from '../../../bench/procedures.ts'
 
 describe('words that leave open what holds', () => {
   test.each([

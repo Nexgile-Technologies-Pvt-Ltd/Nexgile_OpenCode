@@ -11,7 +11,7 @@
     "openapi": "bun run scripts/openapi.ts && bun run --cwd ../agent-console api",
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
-    "lint": "eslint src/"
+    "lint": "eslint src/ scripts/"
   },
   "dependencies": {
     "@nexgile/agent-ontology": "workspace:*",

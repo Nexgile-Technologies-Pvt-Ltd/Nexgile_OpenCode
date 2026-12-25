@@ -3,8 +3,8 @@ import { RuleSchema, type Json } from '@nexgile/agent-spec/schema'
 import { checkRule, evaluateRule } from '@nexgile/agent-spec/tables'
 import { changeContent, EMPTY_MAP, type Actor } from '../../entry/index.ts'
 import { draftFromDocuments, emptyDocumentProgress, estimateDocuments, placeDocumentDrafts, type DocumentDrafts, type DocumentProgress, type DraftedRule, type WrittenDocument } from '../index.ts'
-import { answer, blocksOf, careful, COMPLAINTS, DELETIONS, TRAVEL, isComparison, modelThat, numberOf, placed, PURCHASES, REFUNDS, REFUNDS_COMPARED, row, rule, value, type Asked } from './answers.ts'
-import { read } from './procedures.ts'
+import { answer, blocksOf, careful, COMPLAINTS, DELETIONS, TRAVEL, isComparison, modelThat, numberOf, placed, PURCHASES, REFUNDS, REFUNDS_COMPARED, row, rule, value, type Asked } from '../../../bench/answers.ts'
+import { read } from '../../../bench/procedures.ts'
 
 const AT = '2026-12-25T08:00:00Z'
 const BY: Extract<Actor, { kind: 'program' }> = { kind: 'program', name: 'draft-map' }
@@ -180,9 +180,9 @@ describe('the corner cases of written procedures', () => {
     const drafts = await draft(documents, model)
     checkAll(drafts, documents)
     expect(drafts.versions).toEqual([{ documents: ['suppliers-2025.md', 'suppliers-2026.md'], same: expect.any(Number) }])
-    expect(drafts.rules.map(({ find }) => [find.content.title, codes({ find } as DraftedRule).filter((code) => code === 'contradiction').length])).toEqual([['Age of the hygiene certificate', 1], ['A form without a signature', 0], ['Age of the hygiene certificate', 1]])
-    expect([drafts.rules[1]!.find.content.source].flat()).toHaveLength(2)
-    expect(drafts.rules[0]!.find.open![0]!.text).toContain('Another version of the same text says something else, in “suppliers-2026.md”')
+    expect(drafts.rules.map(({ find }) => [find.content.title, codes({ find } as DraftedRule).filter((code) => code === 'contradiction').length])).toEqual([['A form without a signature', 0], ['Age of the hygiene certificate', 1], ['Age of the hygiene certificate', 1]])
+    expect([drafts.rules[0]!.find.content.source].flat()).toHaveLength(2)
+    expect(drafts.rules[1]!.find.open![0]!.text).toContain('Another version of the same text says something else, in “suppliers-2026.md”')
   })
   test('a document without any rule is named, and nothing is made up', async () => {
     const documents = [{ name: 'party.md', text: '# Summer party\n\nThe party was nice. The band played until midnight, and the soup was gone before nine.' }, { name: 'empty.md', text: '' }, { name: 'title.md', text: '# Only a title' }]

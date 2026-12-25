@@ -117,7 +117,7 @@ export async function draftFromDocuments(options: DocumentOptions): Promise<Docu
   // In the order of the text, whatever answer came first
   answers.flat().forEach(({ part, json, model: name }, piece) => {
     const checked = checkAnswer(json, part, books.get(part.document)!, name, thrown)
-    found.push(...checked.rules.map((rule) => ({ rule, piece })))
+    found.push(...checked.rules.toSorted((a, b) => a.statements[0]!.found.from - b.statements[0]!.found.from).map((rule) => ({ rule, piece })))
     things.push(...checked.things)
     const about = abouts.get(part.document)!
     about.roles.push(...checked.roles)

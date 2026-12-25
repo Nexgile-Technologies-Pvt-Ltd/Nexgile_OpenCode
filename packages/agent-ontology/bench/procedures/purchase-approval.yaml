@@ -72,3 +72,26 @@ gaps:
     quote: The offers must not be older than 90 days.
 unclear:
   - This usually takes one day.
+also:
+  - "Purchases for the canteen are ordered by the canteen itself and are not covered here."
+  - "Every purchase starts with a purchase request in the purchasing system."
+  - "Purchasing looks at all orders for the same supplier in the last 30 days and adds them up."
+  - "After that, the system sends a reminder to the manager and a copy to purchasing."
+  - "After the approval, purchasing sends the order to the supplier."
+  - "A supplier who is not yet in the system is created by the master data team."
+  - "Can I order first and ask later? No."
+  - "In an emergency, for example a broken heating, the manager may agree by telephone, and the request is made on the next working day."
+  - "Above that amount please collect two."
+  - "Can I use my own card? Please do not."
+  - "If you are not sure, ask the controller of your department."
+  - "A project has a cost centre of its own from the day on which it is approved."
+  - "The same is true for rent, energy and insurance, which the legal department negotiates."
+  - "The request names the supplier, the amount without tax, the cost centre and the reason."
+  - "The amounts are without tax and for one order."
+  - "The data protection officer gets the contract and the description of the data."
+  - "The confirmation of the supplier is attached to the request."
+  - "The master data team asks for the tax number and the bank details in writing."
+  - "They are paid with the company card and explained in the monthly statement of the card."
+  - "The accounting department cannot pay you back quickly, and the discount of the group is lost."
+  - "New managers take part in the course \"Buying at Example Trading\"."
+  - "The list of the country directors is kept by the office of the group board."

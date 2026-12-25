@@ -8,12 +8,13 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./bench": "./bench/index.ts",
     "./*": "./src/*/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "bun test src",
-    "lint": "eslint src/"
+    "test": "bun test src bench",
+    "lint": "eslint src/ bench/"
   },
   "dependencies": {
     "@nexgile/agent-spec": "workspace:*",

@@ -113,6 +113,10 @@ To have the drafts as files of a package, use [`nexgile-agents map draft`](comma
 
 The OpenAPI file of a service gives objects, reads and actions, each with its guesses, questions and warnings: [drafts-from-openapi.md](drafts-from-openapi.md).
 
+## Drafts from written procedures
+
+Handbooks and policies give rules, each with the sentence that it comes from, its gaps and what contradicts it. A model reads them, and code checks every sentence and every number: [drafts-from-documents.md](drafts-from-documents.md).
+
 ## Owners who left
 
 `withoutOwner(map, people)` names the entries that nobody can decide about. What they approved stays in use, because they had the right when they signed. The new owner is a change of the entry, so the new owner approves it again.

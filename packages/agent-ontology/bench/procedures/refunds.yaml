@@ -57,3 +57,28 @@ gaps:
     quote: A refund can be requested within 30 days after delivery.
 unclear:
   - In general, long-standing customers get a refund also after the deadline.
+also:
+  - "Goods that were bought from a dealer are handled by that dealer."
+  - "The day of the delivery is not counted."
+  - "A request that arrives later is refused with the standard letter R-4."
+  - "If an invoice is still open, it is corrected with a credit note, as described in procedure FIN-03."
+  - "The team lead looks at the photos and at the history of the customer before the decision."
+  - "In such a case the next higher role decides."
+  - "A payment to another bank account is not possible, also when the customer asks for it."
+  - "If the old card is no longer valid, the case is given to accounting, and accounting calls the customer on the number that is stored in the customer file."
+  - "Weekends and public holidays at our head office are not counted."
+  - "When the damage was caused by the carrier, the case is also sent to logistics, so that the claim can be made in time."
+  - "A partial refund is possible when the customer keeps the damaged article."
+  - "Every refund is booked in the order system with the reason code."
+  - "Up to 100 euros the clerk decides."
+  - "The order system deletes it by itself after that time."
+  - "Nobody deletes a case by hand."
+  - "The customer has to name the number of the invoice."
+  - "Clerks help the customer to find it in the customer portal."
+  - "They write the reason into the case."
+  - "The team lead prepares the case and adds a short note with a recommendation."
+  - "One photo shows the whole article and one shows the damage."
+  - "The clerk writes down how the share was found."
+  - "New employees get a training of one hour in their first week."
+  - "The team lead keeps a list of such cases."
+  - "Have the number of the invoice ready."

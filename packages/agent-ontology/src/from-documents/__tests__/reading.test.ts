@@ -4,7 +4,7 @@ import type { Json } from '@nexgile/agent-spec/schema'
 import { readDocument } from '../document.ts'
 import { QuoteBook } from '../quotes.ts'
 import { checkReading, roleName, ruleForm, sayRule, wordsOf, type Reading, type SaidReading, type Statement } from '../reading.ts'
-import { row, value } from './answers.ts'
+import { row, value } from '../../../bench/answers.ts'
 
 /** The sentences of a document as the statements of a rule. */
 function statements(text: string, ...quotes: string[]): Statement[] {

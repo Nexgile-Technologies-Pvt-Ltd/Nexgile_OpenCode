@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { pageAt, placeOf, readDocument, type ReadDocument } from '../document.ts'
 import { QuoteBook, type FoundQuote } from '../quotes.ts'
 import { amountsIn } from '../amounts.ts'
-import { PROCEDURES, procedure, read } from './procedures.ts'
+import { PROCEDURES, procedure, read } from '../../../bench/procedures.ts'
 
 const doc = (text: string, pages?: number[]) => readDocument({ name: 'a.md', text, ...(pages ? { pages } : {}) })
 const texts = (document: ReadDocument) => document.blocks.map(({ text }) => text)
@@ -133,11 +133,24 @@ describe('what is no rule: struck text, open changes, comments', () => {
     for (const change of one.changes.filter((each) => each.new !== '')) expect(one.text.slice(change.from, change.to)).toBe(change.new)
   })
 
+  test('the marks that pandoc writes for a Word file with --track-changes=all', () => {
+    const span = (kind: string, words: string) => `<span class="${kind}" author="Ann" date="2026-01-01T00:00:00Z">${words}</span>`
+    const one = doc(`We pay ${span('deletion', '2 \\[old\\]')} ${span('insertion', '5')} days${span('deletion', ' or later')} after <span class="comment-start" id="0" author="Ann"\ndate="2026-01-01T00:00:00Z">Ask <span class="mark">Ada</span> first.</span>noon<span class="comment-end" id="0"></span>. It is paid in${span('deletion', ' cash')} ${span('insertion', 'euros')}. ${span('insertion', `All of it ~~now~~ holds.${span('paragraph-insertion', '')}`)}`)
+    expect(one.text).toBe('We pay 5 days after noon. It is paid in euros. All of it holds.')
+    expect(one.changes.map(({ old, new: now }) => [old, now])).toEqual([['2 [old]', '5'], ['or later', ''], ['cash', 'euros'], ['', 'All of it holds.']])
+    expect(one.comments.map(({ text }) => text)).toEqual(['Ask <span class="mark">Ada</span> first.'])
+    expect(one.struck.map(({ text }) => text)).toEqual(['now'])
+    for (const change of one.changes.filter((each) => each.new !== '')) expect(one.text.slice(change.from, change.to)).toBe(change.new)
+    // Any other span is text, and so is one without an end
+    for (const text of ['A <span class="mark">word</span>.', 'A <span class="deletion">word.']) expect(doc(text).text).toBe(text)
+  })
+
   test('a mark without an end is a sign like any other', () => {
     expect(doc('about ~~5 days [deleted: and more').text).toBe('about ~~5 days [deleted: and more')
     expect(doc('A code NOT\\_RECEIVED and 5 \\* 3 \\[1\\] C:\\new').text).toBe('A code NOT_RECEIVED and 5 * 3 [1] C:\\new')
     const started = performance.now()
     doc('[inserted: '.repeat(20_000))
+    doc('<span class="insertion">'.repeat(8_000))
     doc('~~'.repeat(100_001))
     expect(performance.now() - started).toBeLessThan(5_000)
   })
@@ -212,7 +225,7 @@ describe('the ten procedures', () => {
   test.each(PROCEDURES.map((one) => [one.name, one] as const))('%s: every quote of the list is in the text, with the numbers of its limits', (_, one) => {
     const books = one.documents.map((document) => new QuoteBook(readDocument(document)))
     const find = (quote: string) => books.map((book) => ({ book, place: book.find(quote) })).find(({ place }) => typeof place !== 'string')
-    for (const quote of [...one.contradictions.flatMap(({ quotes }) => quotes), ...one.gaps.map(({ quote }) => quote), ...(one.unclear ?? [])]) expect([quote, find(quote) !== undefined]).toEqual([quote, true])
+    for (const quote of [...one.contradictions.flatMap(({ quotes }) => quotes), ...one.gaps.map(({ quote }) => quote), ...(one.unclear ?? []), ...(one.also ?? [])]) expect([quote, find(quote) !== undefined]).toEqual([quote, true])
     for (const { quote, bounds = [], who } of one.rules) {
       const hit = find(quote)
       expect([quote, hit !== undefined]).toEqual([quote, true])

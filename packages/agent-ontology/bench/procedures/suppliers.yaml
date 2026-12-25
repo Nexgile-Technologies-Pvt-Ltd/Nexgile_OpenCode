@@ -59,3 +59,25 @@ gaps:
   - code: other_version
     why: The check of the lists of sanctions is only in the new version.
     quote: A supplier who is on a list is not entered, and the legal department is told.
+also:
+  - "Single purchases with the company card are not covered."
+  - "The visit follows the checklist Q-7 and is written down on the same day."
+  - "Every supplier is compared with the lists of sanctions."
+  - "The master data team makes a list every January and asks the buyers."
+  - "Talk to the supplier before you send the form."
+  - "Talk to the supplier before you send the link."
+  - "Landlords and public offices are entered by the legal department."
+  - "The buyer sends the form \"New supplier\" to the supplier."
+  - "The supplier fills it in and signs it."
+  - "The form asks for the name, the address, the tax number, the bank details and a contact person."
+  - "The master data team checks the tax number in the public register."
+  - "The person who makes the call writes down the name of the person who answered, the date and the time."
+  - "The supplier gets the number and the address for invoices by mail."
+  - "The form and the certificates are stored in the supplier file."
+  - "Paper is scanned and then destroyed."
+  - "The head of purchasing is responsible for this procedure."
+  - "The accounting department pays the invoices and reports when a bank sends money back."
+  - "The buyer sends the link to the supplier portal to the supplier."
+  - "The supplier enters the data and signs with the electronic signature."
+  - "The portal asks for the name, the address, the tax number, the bank details and a contact person."
+  - "Explain why we ask for the papers, and tell the supplier how long the check takes."

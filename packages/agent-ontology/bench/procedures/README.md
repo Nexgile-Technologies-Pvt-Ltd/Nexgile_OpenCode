@@ -21,5 +21,7 @@ Every company, person, number and address in it is made up.
 - The `.yaml` file was written before any code or model read the text. `rules` are the right rules, each with a `quote` of the text, the
   limits in it (`bounds`) and the role that decides (`who`). `contradictions` are planted, `gaps` are questions that the text leaves
   open, `unclear` are sentences that a word such as "usually" keeps from being a rule, and `not_a_rule` must never become one.
+- `also` are steps, small duties and repetitions. A draft may hold them, and nobody has to find them. They were added after the code and
+  before the first measured run, because every other draft beside `rules` counts as wrong: an example, a story, an explanation of a word.
 - The lists were written by dev39, and nobody else has checked them yet. If you find a mistake, correct the list in a commit of its own
   and say in the issue which measured numbers it changes.

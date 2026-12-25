@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readDocument } from '../document.ts'
 import { comparisons, documentParts, halves, type ListedRule } from '../model.ts'
-import { blocksOf } from './answers.ts'
+import { blocksOf } from '../../../bench/answers.ts'
 
 const parts = (text: string) => documentParts(readDocument({ name: 'orders.md', text }))
 const sentence = (number: number, length = 200) => `Sentence ${number} of the procedure ${'says a little more about it '.repeat(20)}`.slice(0, length - 1) + '.'

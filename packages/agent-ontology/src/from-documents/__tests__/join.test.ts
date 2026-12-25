@@ -4,8 +4,8 @@ import { readDocument, type ReadDocument } from '../document.ts'
 import { join, readComparison, sameWordsOtherNumber, versionsAmong, withoutRepeats, type Compared } from '../join.ts'
 import { documentParts } from '../model.ts'
 import { QuoteBook } from '../quotes.ts'
-import { answer, rule, row, value, type SaidRule } from './answers.ts'
-import { procedure, read } from './procedures.ts'
+import { answer, rule, row, value, type SaidRule } from '../../../bench/answers.ts'
+import { procedure, read } from '../../../bench/procedures.ts'
 
 const doc = (name: string, text: string): ReadDocument => readDocument({ name, text })
 const found = (document: ReadDocument, ...said: (SaidRule | string)[]): FoundRule[] => {
