@@ -134,13 +134,13 @@ function MetersSection() {
       </fieldset>
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
-      {state.status === 'ready' && <MetersTable summary={state.data} />}
-      <FilesAtSource />
+      {state.status === 'ready' && <MetersTable summary={state.data} personal={org.personal} />}
+      {period === 'current' && <FilesAtSource />}
     </SettingsCard>
   )
 }
 
-/** SRC-11: the bytes of knowledge files of which only the text is kept are not stored, so no meter has them. */
+/** SRC-11: the bytes of knowledge files of which only the text is kept are not stored, so no meter has them. What lies there now: nothing is known of an earlier period. */
 function FilesAtSource() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
@@ -157,18 +157,17 @@ function FilesAtSource() {
   )
 }
 
-function MetersTable({ summary }: { summary: Summary }) {
+export function MetersTable({ summary, personal }: { summary: Summary; personal: boolean }) {
   const { t, i18n } = useTranslation()
-  const org = useCurrentOrg()
   const id = useId()
   const locale = i18n.language || 'en'
-  const meters = summary.meters.filter(m => shownInSpace(m.meter, org.personal))
+  const meters = summary.meters.filter(m => shownInSpace(m.meter, personal))
   if (meters.length === 0) return <p className="text-label-sm text-secondary">{t('web.settings.usage.meters.empty')}</p>
   return (
     // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
     <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
       <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_th]:[overflow-wrap:anywhere] max-sm:[&_td]:[overflow-wrap:anywhere]" data-usage-meters="">
-        <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption')}</caption>
+        <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption', { from: formatDay(summary.period.start, locale), to: formatDay(summary.period.end, locale) })}</caption>
         <thead className="bg-sunken text-secondary">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">{t('web.settings.usage.meters.meter')}</th>
