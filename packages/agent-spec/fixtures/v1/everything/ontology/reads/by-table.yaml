@@ -7,8 +7,10 @@ call:
   where:
     - { column: ORDER_NO, is: equals, value: "${input.orderId}" }
     - { column: CLOSED_AT, is: is_empty }
+  person: { column: BUYER_MAIL }
   order: [{ column: ORDER_NO, direction: down }]
   limit: 1000
+  behind: 1d
 input: { type: object, properties: { orderId: { type: string } } }
 output: { type: array, items: { type: object, properties: { orderId: { type: string } } } }
 state: tested

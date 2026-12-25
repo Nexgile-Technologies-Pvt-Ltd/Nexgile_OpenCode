@@ -4,8 +4,10 @@ connection: warehouse
 call:
   query: |
     select ORDER_NO as "orderId"
-    from shop.orders where ORDER_NO = :orderId
+    from shop.orders where ORDER_NO = :orderId and BUYER_MAIL = :for_person
+  person: in_query
   limit: 10
+  behind: 10m
 input: { type: object, properties: { orderId: { type: string } } }
 output: { type: array, items: { type: object, properties: { orderId: { type: string } } } }
 state: tested

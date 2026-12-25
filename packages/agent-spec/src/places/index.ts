@@ -19,6 +19,7 @@ import type { PackageTest } from '../schema/tests.ts'
 import { listsInside, stepsBefore, walkSteps } from '../schema/workflows.ts'
 import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
+import { checkDatabaseRead } from './reads.ts'
 
 export type PlacePath = (string | number)[]
 
@@ -403,13 +404,14 @@ export interface PackageExprProblem extends ExprProblem {
   path: PlacePath
 }
 
-/** What is wrong with the expressions, texts and rules of a package, in the order of its files. */
+/** What is wrong with the expressions, the texts with references, the rules and the queries of a package. */
 export function checkExpressions(pkg: AgentPackage): PackageExprProblem[] {
   const found: PackageExprProblem[] = []
   const add = (file: string, { errors, warnings }: Pick<PlaceCheck, 'errors' | 'warnings'>) => {
     found.push(...errors.map((problem) => ({ ...problem, severity: 'error' as const, file })), ...warnings.map((problem) => ({ ...problem, severity: 'warning' as const, file })))
   }
   for (const [id, rule] of Object.entries(pkg.rules)) add(filePath('rules', id), checkRule(rule))
+  for (const [id, read] of Object.entries(pkg.reads)) add(filePath('reads', id), { errors: checkDatabaseRead(read, pkg.connections), warnings: [] })
   for (const place of placesOf(pkg)) add(place.file, checkPlace(place))
   return found
 }

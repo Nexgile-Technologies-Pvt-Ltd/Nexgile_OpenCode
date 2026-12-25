@@ -307,6 +307,46 @@ describe('actions and reads', () => {
   })
 })
 
+describe('a read of a database', () => {
+  const all = fixture('everything')
+  const errors = (id: string, change: object, access: 'person' | 'itself' = 'person') => {
+    const read = ReadSchema.parse({ ...all.reads[id]!, ...change, call: { ...all.reads[id]!.call, ...((change as { call?: object }).call ?? {}) } })
+    const connections = { connections: { ...all.connections!.connections, warehouse: { kind: 'sql' as const, access } } }
+    return checkExpressions({ ...all, workflows: {}, tests: {}, actions: {}, rules: {}, connections, reads: { [id]: read } })
+      .filter(({ severity }) => severity === 'error')
+      .map(({ code, path }) => `${code} at ${path.join('.')}`)
+  }
+  const person = (value: object, name: string) => Object.fromEntries(Object.entries(value).filter(([key]) => key !== name))
+
+  test('a parameter of the query is a field of the input, and never the person', () => {
+    expect(errors('by-query', {})).toEqual([])
+    expect(errors('by-query', { call: { query: 'select a as "orderId" from t where b = :order and c = :for_person' } })).toEqual(['unknown_reference at call.query'])
+    expect(errors('by-query', { input: { type: 'object', properties: { orderId: { type: 'string' }, for_person: { type: 'string' } } } })).toEqual(['wrong_value at call.query'])
+    expect(errors('by-query', { input: { type: 'object', properties: { orderId: { type: 'object', properties: {} } } } })).toEqual(['wrong_type at call.query'])
+    expect(errors('by-query', { input: { type: 'object', properties: { orderId: { type: 'array', items: { type: 'string' } } } } })).toEqual([])
+  })
+
+  test('with the rights of a person, the file has to say what gives them only their rows', () => {
+    const { call } = all.reads['by-table']!
+    const without = ReadSchema.parse({ ...all.reads['by-table']!, call: person(call, 'person') })
+    const check = (access: 'person' | 'itself') => checkExpressions({ ...all, workflows: {}, tests: {}, actions: {}, rules: {}, connections: { connections: { warehouse: { kind: 'sql', access } } }, reads: { 'by-table': without } }).filter(({ severity }) => severity === 'error')
+    expect(check('person').map(({ path, message }) => [path.join('.'), message.includes('row_rules')])).toEqual([['call.person', true]])
+    expect(check('itself')).toEqual([])
+    expect(errors('by-table', {}, 'itself')).toEqual(['wrong_value at call.person'])
+  })
+
+  test('the columns fill fields of the output, and a condition compares with what fits it', () => {
+    expect(errors('by-table', { call: { columns: { orderId: 'A', color: 'B' } } })).toEqual(['unknown_field at call.columns.color'])
+    expect(errors('by-table', { output: { type: 'string' } })).toEqual(['wrong_type at call.columns'])
+    const where = (is: string, value: unknown) => errors('by-table', { call: { where: [{ column: 'A', is, value }] } })
+    expect(where('one_of', ['a', 'b'])).toEqual([])
+    expect(where('one_of', '${input.orderId}')).toEqual(['wrong_type at call.where.0.value'])
+    expect(where('equals', ['a'])).toEqual(['wrong_type at call.where.0.value'])
+    expect(where('equals', { a: 1 })).toEqual(['wrong_type at call.where.0.value'])
+    expect(where('equals', '${input.nothing}')).toEqual(['unknown_field at call.where.0.value'])
+  })
+})
+
 test('a workflow with the most steps is checked quickly', () => {
   const steps = Array.from({ length: 200 }, (_, index) => `  - ${say(`s${index}`, index === 0 ? 'x' : `\${steps.s${index - 1}.output.ok}`)}`).join('\n')
   const value = workflow(steps)

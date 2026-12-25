@@ -250,6 +250,30 @@
               },
               "description": "Only the rows for which all of these are true."
             },
+            "person": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "row_rules"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "The column that holds the person."
+                    }
+                  },
+                  "required": [
+                    "column"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "For a connection of the kind \"sql\" with the rights of the person: what gives them only their own rows. \"row_rules\": the database has rules about rows, and the connection tells it the person. { column: OWNER }: only rows whose column holds the person."
+            },
             "order": {
               "maxItems": 20,
               "type": "array",
@@ -284,6 +308,11 @@
               "minimum": 1,
               "maximum": 1000,
               "description": "The most rows."
+            },
+            "behind": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The database is a copy, and what stands in it can be this old: \"10m\". Every answer says so."
             }
           },
           "required": [
@@ -300,13 +329,26 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 20000,
-              "description": "A query that a person wrote and approved. A parameter is a colon and a field of the input: \":invoiceId\"."
+              "description": "A query that a person wrote and approved. A parameter is a colon and a field of the input: \":invoiceId\". Each column has the name of a field of the output."
+            },
+            "person": {
+              "type": "string",
+              "enum": [
+                "row_rules",
+                "in_query"
+              ],
+              "description": "For a connection of the kind \"sql\" with the rights of the person: what gives them only their own rows. \"row_rules\": the database has rules about rows, and the connection tells it the person. \"in_query\": the query itself compares with the parameter \":for_person\", which the Runtime fills in."
             },
             "limit": {
               "type": "integer",
               "minimum": 1,
               "maximum": 1000,
               "description": "The most rows."
+            },
+            "behind": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The database is a copy, and what stands in it can be this old: \"10m\". Every answer says so."
             }
           },
           "required": [

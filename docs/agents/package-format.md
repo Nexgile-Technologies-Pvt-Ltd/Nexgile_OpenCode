@@ -1126,10 +1126,13 @@ the system shows now, and compares.
 | `where[].column` | yes | text | The column that is looked at. |
 | `where[].is` | yes | `equals`, `not_equals`, `less`, `at_most`, `more`, `at_least`, `one_of`, `begins_with`, `is_empty`, `is_not_empty` | How it is compared. |
 | `where[].value` |  | any value | A fixed value, or a field of the input: "${input.invoiceId}". |
+| `person` |  | `row_rules` or fields | For a connection of the kind "sql" with the rights of the person: what gives them only their own rows. "row_rules": the database has rules about rows, and the connection tells it the person. { column: OWNER }: only rows whose column holds the person. |
+| `person.column` | yes | text | The column that holds the person. |
 | `order` |  | list: fields | How the rows are sorted. |
 | `order[].column` | yes | text | The column that is sorted by. |
 | `order[].direction` | yes | `up`, `down` | "up": the smallest first. "down": the largest first. |
 | `limit` | yes | whole number | The most rows. |
+| `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
 
 <!-- end -->
 
@@ -1139,8 +1142,10 @@ the system shows now, and compares.
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `query` | yes | text | A query that a person wrote and approved. A parameter is a colon and a field of the input: ":invoiceId". |
+| `query` | yes | text | A query that a person wrote and approved. A parameter is a colon and a field of the input: ":invoiceId". Each column has the name of a field of the output. |
+| `person` |  | `row_rules`, `in_query` | For a connection of the kind "sql" with the rights of the person: what gives them only their own rows. "row_rules": the database has rules about rows, and the connection tells it the person. "in_query": the query itself compares with the parameter ":for_person", which the Runtime fills in. |
 | `limit` | yes | whole number | The most rows. |
+| `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
 
 <!-- end -->
 

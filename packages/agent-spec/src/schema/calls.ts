@@ -14,8 +14,9 @@
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { PERSON_PARAMETER, readQuery } from './query.ts'
 import { FieldNameSchema, text } from './text.ts'
-import { ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
+import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
 const HEADER_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/
@@ -105,6 +106,9 @@ const where = z
   .max(PACKAGE_LIMITS.conditions)
   .describe('Only the rows for which all of these are true.')
   .optional()
+const behind = DurationSchema.describe('The database is a copy, and what stands in it can be this old: "10m". Every answer says so.').optional()
+const row_rules = z.literal('row_rules')
+const forPerson = 'For a connection of the kind "sql" with the rights of the person: what gives them only their own rows. "row_rules": the database has rules about rows, and the connection tells it the person.'
 
 export const TableReadCallSchema = z.strictObject({
   table: columnName.describe('The table or view, with its schema if there is one: "finance.invoices".'),
@@ -113,14 +117,32 @@ export const TableReadCallSchema = z.strictObject({
     .refine((value) => Object.keys(value).length > 0, { error: 'Name at least one column.' })
     .describe('For each field of the output, the column it comes from.'),
   where,
+  person: z
+    .union([row_rules, z.strictObject({ column: columnName.describe('The column that holds the person.') })], { error: 'Write "row_rules", or { column: "..." } with the column that holds the person.' })
+    .describe(`${forPerson} { column: OWNER }: only rows whose column holds the person.`)
+    .optional(),
   order: z.array(z.strictObject({ column: columnName.describe('The column that is sorted by.'), direction: z.enum(['up', 'down']).describe('"up": the smallest first. "down": the largest first.') })).max(PACKAGE_LIMITS.conditions).describe('How the rows are sorted.').optional(),
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows.'),
+  behind,
 })
 
-export const QueryReadCallSchema = z.strictObject({
-  query: text({ max: PACKAGE_LIMITS.instructions }).describe('A query that a person wrote and approved. A parameter is a colon and a field of the input: ":invoiceId".'),
-  limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows.'),
-})
+export const QueryReadCallSchema = z
+  .strictObject({
+    query: text({ max: PACKAGE_LIMITS.instructions }).describe('A query that a person wrote and approved. A parameter is a colon and a field of the input: ":invoiceId". Each column has the name of a field of the output.'),
+    person: z
+      .enum(['row_rules', 'in_query'])
+      .describe(`${forPerson} "in_query": the query itself compares with the parameter ":${PERSON_PARAMETER}", which the Runtime fills in.`)
+      .optional(),
+    limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows.'),
+    behind,
+  })
+  .superRefine((value, ctx) => {
+    const { parameters, problems } = readQuery(value.query)
+    for (const { message, from } of problems) ctx.addIssue({ code: 'custom', message: `Line ${value.query.slice(0, from).split('\n').length}: ${message}`, path: ['query'] })
+    const isUsed = parameters.has(PERSON_PARAMETER)
+    if (value.person === 'in_query' && !isUsed) ctx.addIssue({ code: 'custom', message: `The query does not compare with ":${PERSON_PARAMETER}", so it would give the rows of everybody.`, path: ['query'] })
+    if (value.person !== 'in_query' && isUsed) ctx.addIssue({ code: 'custom', message: `":${PERSON_PARAMETER}" is the person in whose name it is read. Write "person: in_query" beside the query.`, path: ['person'] })
+  })
 
 export const SearchReadCallSchema = z.strictObject({
   search: TemplateSchema.describe('What is searched: "${input.question}".'),
