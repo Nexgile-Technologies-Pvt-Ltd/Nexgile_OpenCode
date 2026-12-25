@@ -122,7 +122,13 @@ export function withNewNames(part: PartName, value: Json, newId: (part: PartName
     for (const key of path.slice(0, -1)) place = place[key] as Record<string | number, Json>
     const last = path.at(-1)!
     // "rule:limit" and "customer.country" hold more than the id
-    place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
+    if (part !== 'tests' || path[0] !== 'start') place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
+    else {
+      // What a system holds at the start of a test stands under the name of its connection. It keeps its place among the others
+      const fields = Object.entries(place)
+      for (const [name] of fields) delete place[name]
+      for (const [name, value] of fields) place[name === last ? next : name] = value
+    }
   }
   return copy
 }

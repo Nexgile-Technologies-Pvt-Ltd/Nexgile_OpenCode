@@ -10,7 +10,7 @@
  */
 import { isAlias, isMap, isScalar, isSeq, type Document, type Node, type Pair, type Scalar, type YAMLMap, type YAMLSeq } from 'yaml'
 import { freshField, freshItem, inFlow, type Style } from './fresh.ts'
-import { namesInOrder, schemaInside, type Schema } from './order.ts'
+import { hasFreeNames, namesInOrder, schemaInside, type Schema } from './order.ts'
 import { fitsInLines, inFoldedLines, inLines, inQuotes, onOneLine } from './scalar.ts'
 import { readYaml } from './yaml.ts'
 
@@ -33,6 +33,8 @@ interface Entry {
   to: number
   node: Node | null
   name?: string
+  /** The end of its name. */
+  nameTo?: number
 }
 
 /** An entry in the new text, with the lines around it. */
@@ -129,7 +131,7 @@ class Editor {
       if (isSeq(node)) return { from: mark!.offset, to: this.lineEnd(this.endOf(item as Node | null) ?? mark!.offset + 1), node: item as Node | null }
       if (mark) throw new Error('A name behind "?" cannot be changed here.')
       const { key, value } = item as Pair<Scalar<string>, Node | null>
-      return { from: key.range![0], to: this.lineEnd(this.endOf(value) ?? key.range![1]), node: value, name: key.value }
+      return { from: key.range![0], to: this.lineEnd(this.endOf(value) ?? key.range![1]), node: value, name: key.value, nameTo: key.range![1] }
     })
   }
 
@@ -242,7 +244,13 @@ class Editor {
   private fields(node: YAMLMap, entries: Entry[], next: Record<string, unknown>, schema: Schema | undefined, column: number): { old?: number; text: string; head?: string[]; tail?: string[] }[] {
     const value = this.valueOf(node)
     const names = namesInOrder(schema, next)
-    const order = entries.flatMap((entry, old) => (names.includes(entry.name!) ? [{ old, name: entry.name!, text: this.entry(entry, next[entry.name!], schemaInside(schema, next, entry.name!) ?? schemaInside(schema, value, entry.name!), column) }] : [])) as { old?: number; name: string; text: string }[]
+    const renamed = this.renamed(entries, next, schema)
+    const order = entries.flatMap((entry, old) => {
+      const name = renamed.get(entry.name!) ?? entry.name!
+      if (!names.includes(name)) return []
+      const text = this.entry(entry, next[name], schemaInside(schema, next, name) ?? schemaInside(schema, value, name), column)
+      return [{ old, name, text: name === entry.name ? text : onOneLine(name, false) + text.slice(entry.nameTo! - entry.from) }]
+    }) as { old?: number; name: string; text: string }[]
     names.forEach((name, index) => {
       if (order.some((entry) => entry.name === name)) return
       const before = names.slice(0, index).findLast((other) => order.some((entry) => entry.name === other))
@@ -250,6 +258,23 @@ class Editor {
       order.splice(place, 0, { name, text: freshField(name, next[name], schemaInside(schema, next, name), column, '', this.style) })
     })
     return order
+  }
+
+  /**
+   * The fields that have only another name now, with their new ones: a model, or a field of an input. They keep their place and their
+   * comments. A field that the format names is another field when its name is another one.
+   */
+  private renamed(old: readonly { name?: string; node: Node | null }[], next: Record<string, unknown>, schema: Schema | undefined): Map<string, string> {
+    const renamed = new Map<string, string>()
+    const gone = old.filter(({ name }) => next[name!] === undefined)
+    if (gone.length === 0 || !hasFreeNames(schema, next)) return renamed
+    const known = new Set(old.map(({ name }) => name))
+    for (const [name, value] of Object.entries(next)) {
+      if (value === undefined || known.has(name)) continue
+      const from = gone.findIndex(({ node }) => same(this.valueOf(node), value))
+      if (from >= 0) renamed.set(gone.splice(from, 1)[0]!.name!, name)
+    }
+    return renamed
   }
 
   private items(node: YAMLSeq, entries: Entry[], next: unknown[], schema: Schema | undefined, column: number): { old?: number; text: string; head?: string[]; tail?: string[] }[] {
@@ -320,12 +345,19 @@ class Editor {
     if (same(this.valueOf(entry.node), next)) return before
     const fresh = (comment: string) => (entry.name === undefined ? freshItem(next, schema, column, comment, this.style) : freshField(entry.name, next, schema, column, comment, this.style))
     const expected = entry.name === undefined ? [next] : { [entry.name]: next }
-    const changed = this.changed(entry, next, schema, column)
+    const changed = this.outgrown(entry, next, schema, column) ? null : this.changed(entry, next, schema, column)
     if (changed !== null && this.says(' '.repeat(column) + changed, expected)) return changed
     // The value has another form now. A comment on the line of the name stays there.
     const end = this.endOf(entry.node)
     const comment = end === null || this.isBlock(entry.node) ? /[:-]([ \t]+#[^\n]*)(?:\n|$)/.exec(before.split('\n', 1)[0]!)?.[1] : /^[ \t]+#[^\n]*$/.exec(this.text.slice(end, entry.to))?.[0]
     return fresh(comment ?? '')
+  }
+
+  /** Whether this was short enough for one line between brackets and is not any more: a new step that gets its fields one after the other. */
+  private outgrown({ name, node }: Entry, next: unknown, schema: Schema | undefined, column: number): boolean {
+    if (!(isMap(node) || isSeq(node)) || !node.flow || this.text.slice(node.range![0], node.range![1]).includes('\n')) return false
+    const isLong = (value: unknown) => (name === undefined ? freshItem(value, schema, column) : freshField(name, value, schema, column)).includes('\n')
+    return isLong(next) && !isLong(this.valueOf(node))
   }
 
   private changed({ from, to, node }: Entry, next: unknown, schema: Schema | undefined, column: number): string | null {
@@ -365,11 +397,11 @@ class Editor {
     const [from, to] = node.range!
     const places = (node.items as (Node | null | Pair<Scalar<string>, Node | null>)[]).map((item) => {
       if (item === null) return null
-      if (!('key' in item)) return { from: item.range![0], to: item.range![1], node: item as Node | null, name: undefined }
-      return { from: item.key.range![0], to: item.value === null || item.value.range![1] === item.value.range![0] ? item.key.range![1] : item.value.range![1], node: item.value, name: item.key.value }
+      if (!('key' in item)) return { from: item.range![0], to: item.range![1], node: item as Node | null, name: undefined, nameTo: item.range![0] }
+      return { nameTo: item.key.range![1], from: item.key.range![0], to: item.value === null || item.value.range![1] === item.value.range![0] ? item.key.range![1] : item.value.range![1], node: item.value, name: item.key.value }
     })
     if (places.some((place) => place === null)) return null
-    const items = places as { from: number; to: number; node: Node | null; name: string | undefined }[]
+    const items = places as { from: number; to: number; node: Node | null; name: string | undefined; nameTo: number }[]
     const written = (item: (typeof items)[number], value: unknown, inner: Schema | undefined): string => {
       if (same(this.valueOf(item.node), value)) return this.text.slice(item.from, item.to)
       const start = item.node === null || item.node.range![1] === item.node.range![0] ? undefined : item.node.range![0]
@@ -381,7 +413,13 @@ class Editor {
     if (isMap(node)) {
       const value = next as Record<string, unknown>
       const names = namesInOrder(schema, value)
-      const order = items.filter(({ name }) => names.includes(name!)).map((item) => ({ name: item.name!, text: written(item, value[item.name!], schemaInside(schema, value, item.name!)) }))
+      const renamed = this.renamed(items, value, schema)
+      const order = items.flatMap((item) => {
+        const name = renamed.get(item.name!) ?? item.name!
+        if (!names.includes(name)) return []
+        const text = written(item, value[name], schemaInside(schema, value, name))
+        return [{ name, text: name === item.name ? text : onOneLine(name, true) + text.slice(item.nameTo - item.from) }]
+      })
       names.forEach((name, index) => {
         if (order.some((entry) => entry.name === name)) return
         const before = names.slice(0, index).findLast((other) => order.some((entry) => entry.name === other))

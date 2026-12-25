@@ -1,0 +1,117 @@
+/** Where a workflow uses the result of a step, `${steps.<id>.output…}`: to give a step another name, and to see what a change would break. */
+import type { PackageFiles } from '../files/read.ts'
+import { lookAt } from '../files/look.ts'
+import { Here } from '../hints/here.ts'
+import { placesIn } from '../hints/references.ts'
+import { partOfPath } from '../schema/package.ts'
+import type { StepPath } from '../schema/workflows.ts'
+import type { PlaceOfUse } from './problem.ts'
+import { at, changeTexts, isFields, nameOf, stepAround, stepsIn, textOf, type Fields } from './raw.ts'
+
+const REFERENCE = /\$\{([^}]*)\}/g
+/** `steps.look` of `${ steps.look.output.amount }`: what stands before the id, and the id. */
+const OF_STEP = /^(\s*steps\.)([^.}\s]+)/
+
+/** A text of the workflow with references in it, and what can be used there. */
+interface Written {
+  path: StepPath
+  text: string
+  finished: ReadonlySet<string>
+  hasItem: boolean
+}
+
+/** Only where the format takes a reference: a title with "${…}" in it is a title. */
+function writtenIn(files: PackageFiles, file: string, workflow: Fields): Written[] {
+  const { part, id } = partOfPath(file)!
+  const found: Written[] = []
+  for (const place of placesIn(new Here(files, part, id, workflow))) {
+    const finished = new Set(Object.keys(place.types.steps ?? {}))
+    const look = (value: unknown, path: StepPath): void => {
+      if (typeof value === 'string') {
+        if (value.includes('${')) found.push({ path, text: value, finished, hasItem: place.types.item !== undefined })
+      } else if (Array.isArray(value)) value.forEach((item, index) => look(item, [...path, index]))
+      else if (isFields(value)) for (const [name, item] of Object.entries(value)) look(item, [...path, name])
+    }
+    look(at(workflow, place.path), place.path)
+  }
+  return found
+}
+
+/** The item of a loop, and its place in the list. No step can have this name. */
+export const ITEM = '${item}'
+
+/** The ids of the steps that a text uses, and `ITEM`. */
+function usedIn(text: string): Set<string> {
+  const used = new Set<string>()
+  for (const [, inside = ''] of text.matchAll(REFERENCE)) {
+    const step = OF_STEP.exec(inside)?.[2]
+    if (step !== undefined) used.add(step)
+    else if (/^\s*(?:item\b|index\s*$)/.test(inside)) used.add(ITEM)
+  }
+  return used
+}
+
+const placeOf = (file: string, workflow: Fields, path: StepPath, uses: string): PlaceOfUse => {
+  const around = stepAround(path)
+  const step = around && at(workflow, around)
+  return { file, path, uses, ...(isFields(step) && { step: { id: textOf(step.id), title: textOf(step.title) } }) }
+}
+
+/** Every place outside of a step that uses the result of it, or of one inside it. */
+export function usesOfSteps(files: PackageFiles, file: string, workflow: Fields, ids: ReadonlySet<string>, except: StepPath): PlaceOfUse[] {
+  const isInside = (path: StepPath) => except.every((name, index) => path[index] === name)
+  return writtenIn(files, file, workflow).flatMap(({ path, text }) => (isInside(path) ? [] : [...usedIn(text)].filter((id) => ids.has(id)).map((id) => placeOf(file, workflow, path, id))))
+}
+
+/** The tests of a workflow that say what a person answers at one of these steps. */
+export function testsThatAnswer(files: PackageFiles, workflow: string, ids: ReadonlySet<string>): { file: string; value: Fields; places: PlaceOfUse[] }[] {
+  return [...files.keys()].flatMap((file) => {
+    if (partOfPath(file)?.part !== 'tests') return []
+    const value = lookAt(files, file)?.value
+    if (!isFields(value) || value.workflow !== workflow || !Array.isArray(value.answers)) return []
+    const places = value.answers.flatMap((answer, index): PlaceOfUse[] => (isFields(answer) && ids.has(textOf(answer.step)) ? [{ file, path: ['answers', index, 'step'], uses: textOf(answer.step) }] : []))
+    return places.length > 0 ? [{ file, value, places }] : []
+  })
+}
+
+/** Every use of a step that is not surely finished at that place, and of an item outside of its loop. */
+function tooEarlyIn(files: PackageFiles, file: string, workflow: Fields): PlaceOfUse[] {
+  const known = new Set(stepsIn(workflow).map(({ step }) => textOf(step.id)))
+  return writtenIn(files, file, workflow).flatMap(({ path, text, finished, hasItem }) =>
+    [...usedIn(text)].filter((id) => (id === ITEM ? !hasItem : known.has(id) && !finished.has(id))).map((id) => placeOf(file, workflow, path, id)))
+}
+
+/** What a change of the order would break: the uses that were right before and are too early now. */
+export function newlyTooEarly(files: PackageFiles, file: string, before: Fields, after: Fields): PlaceOfUse[] {
+  // The place in the file is another one now, and the place in the step is the same
+  const nameOfPlace = ({ path, step, uses }: PlaceOfUse) => JSON.stringify([step?.id ?? null, path.slice(stepAround(path)?.length ?? 0), uses])
+  const had = new Set(tooEarlyIn(files, file, before).map(nameOfPlace))
+  return tooEarlyIn(files, file, after).filter((place) => !had.has(nameOfPlace(place)))
+}
+
+/** The sentence for a move that would break something. */
+export function sayTooEarly(workflow: Fields, places: readonly PlaceOfUse[]): string {
+  const [first] = places
+  const who = first!.step ? nameOf(first!.step) : 'The workflow'
+  const others = new Set(places.map(({ step }) => step?.id)).size - 1
+  const more = others > 0 ? ` The same goes for ${others} more ${others === 1 ? 'step' : 'steps'}.` : ''
+  if (first!.uses === ITEM) return `${who} uses "\${item}" or "\${index}", which are only known inside the loop around it.${more} Take them out of it first.`
+  const used = nameOf(stepsIn(workflow).find(({ step }) => step.id === first!.uses)?.step, first!.uses)
+  return `${who} uses the result of ${used}, which would not be finished at that place.${more} Move the other step first, or take its result out of ${who}.`
+}
+
+/** Writes the new names of steps into every reference of a text. */
+export const withNewSteps = (text: string, names: ReadonlyMap<string, string>): string =>
+  text.replace(REFERENCE, (_, inside: string) => `\${${inside.replace(OF_STEP, (all, start: string, id: string) => (names.has(id) ? `${start}${names.get(id)}` : all))}}`)
+
+/** The same in every place of a workflow that takes a reference. */
+export function renameInWorkflow(files: PackageFiles, file: string, workflow: Fields, names: ReadonlyMap<string, string>): void {
+  for (const { path, text } of writtenIn(files, file, workflow)) {
+    const holder = at(workflow, path.slice(0, -1)) as Record<string | number, unknown>
+    holder[path.at(-1)!] = withNewSteps(text, names)
+  }
+}
+/** And in a step that is copied, where all of it is new. */
+export function renameInStep(step: Fields, names: ReadonlyMap<string, string>): void {
+  changeTexts(step, (text) => (text.includes('${') ? withNewSteps(text, names) : text))
+}

@@ -37,6 +37,9 @@ export function namesInOrder(schema: Schema | undefined, value: Record<string, u
   return [...Object.keys(shape).filter((name) => names.includes(name)), ...names.filter((name) => !Object.hasOwn(shape, name))]
 }
 
+/** Whether a person chooses the names of the fields, as those of an input, the connections and the models. */
+export const hasFreeNames = (schema: Schema | undefined, value: unknown): boolean => schema !== undefined && formOf(schema, value).type === 'record'
+
 /** The schema of a field or an item of a value. */
 export function schemaInside(schema: Schema | undefined, value: unknown, name: string | number): Schema | undefined {
   if (!schema) return undefined

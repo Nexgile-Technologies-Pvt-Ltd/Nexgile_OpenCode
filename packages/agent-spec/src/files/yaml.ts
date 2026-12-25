@@ -18,6 +18,23 @@ export interface YamlFile {
   unreadable: boolean
 }
 
+/**
+ * The last texts that were read, with their documents, which nobody changes. A change reads the file as it was and checks the one it has
+ * written, the page then shows this one, and reading takes most of the time of all three.
+ */
+const LAST = new Map<string, Document.Parsed>()
+const LAST_READ = { files: 4, length: 100_000 }
+
+function documentOf(text: string): Document.Parsed {
+  const known = LAST.get(text)
+  const document = known ?? parseDocument(text, { keepSourceTokens: true, prettyErrors: false, logLevel: 'error', uniqueKeys: false })
+  if (text.length > LAST_READ.length) return document
+  LAST.delete(text)
+  LAST.set(text, document)
+  if (LAST.size > LAST_READ.files) LAST.delete(LAST.keys().next().value!)
+  return document
+}
+
 const quoted = (text: string) => JSON.stringify(text)
 
 /** The words for the mistakes that people make. All others get the words of the library. */
@@ -51,7 +68,7 @@ const tooDeep = `This file is deeper than ${PACKAGE_LIMITS.depth} levels. Make i
 export function readYaml(text: string): YamlFile {
   let document: Document.Parsed
   try {
-    document = parseDocument(text, { keepSourceTokens: true, prettyErrors: false, logLevel: 'error', uniqueKeys: false })
+    document = documentOf(text)
   } catch {
     // The library calls itself for each level, so a file of brackets ends its stack.
     return { value: undefined, document: parseDocument(''), unreadable: true, problems: [{ path: [], code: 'too_large', offset: 0, message: tooDeep }] }

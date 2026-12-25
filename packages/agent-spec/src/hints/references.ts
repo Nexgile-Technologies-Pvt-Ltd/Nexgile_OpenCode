@@ -47,7 +47,8 @@ function referencesOf({ input, output, steps, item, hasNoRun }: ExprTypes): Refe
   return found
 }
 
-function placesIn({ part, file, known }: Here): Place[] {
+/** The places of a file that somebody still writes. It never throws, whatever the file holds. */
+export function placesIn({ part, file, known }: Here): Place[] {
   if (!isFields(file)) return []
   // What is half-written is made whole enough for the list of places. A shape that nobody thought of gives no references, and no error.
   try {

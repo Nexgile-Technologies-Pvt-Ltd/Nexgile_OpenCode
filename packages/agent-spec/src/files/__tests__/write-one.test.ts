@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { filePath, partOfPath, type PartName } from '../../schema/index.ts'
 import { valueOfFile, writeFile } from '../index.ts'
+import { readYaml } from '../yaml.ts'
 import { bytes, example, examples, textOf } from './helpers.ts'
 import { pick, randomFrom } from './random.ts'
 
@@ -56,6 +57,45 @@ describe('writing one file (ONT-6)', () => {
     for (const before of ['- a\n', 'id: a\n', 'just words\n', '# nothing yet\nx:\n']) expect(value(ACTION, written('actions', 'book-refund', without, before, { draft: true }))).toEqual(without)
     // nobody writes over a file that nobody can read
     for (const before of ['', 'id: a\nid: b\n', '\ta: 1']) expect(() => writeFile('actions', 'book-refund', without, before, { draft: true })).toThrow('cannot be read')
+  })
+  test('a name that a person has chosen can change: the field keeps its place, its form and its comments', () => {
+    const before = 'models:\n  # Reads everything\n  main:   # the first one\n    description: Does it. # well\n    reserve: small\n\n  small: { description: "Small" } # beside\n'
+    const next = written('models', '', { models: { big: { description: 'Does it.', reserve: 'tiny' }, tiny: { description: 'Small' } } }, before, { draft: true })
+    // "big" says something else too, so it could be another model: it is written anew. "tiny" is "small" with another name
+    expect(next).toEndWith('\n  tiny: { description: "Small" } # beside\n')
+    expect(written('models', '', { models: { big: { description: 'Does it.', reserve: 'small' }, small: { description: 'Small' } } }, before, { draft: true })).toBe(before.replace('main:', 'big:'))
+    const flow = 'id: a\ninput: { type: object, properties: { "first": { type: string,  maxLength: 5 }, second: {type: string}, third: { type: string } } }\n'
+    const text = (properties: object) => written('rules', 'a', { id: 'a', input: { type: 'object', properties } }, flow, { draft: true })
+    expect(text({ one: { type: 'string', maxLength: 5 }, second: { type: 'string' }, third: { type: 'string' } })).toBe(flow.replace('"first"', 'one'))
+    // Two that say the same: the first one that is gone becomes the first new one
+    expect(text({ first: { type: 'string', maxLength: 5 }, two: { type: 'string' }, three: { type: 'string' } })).toBe(flow.replace('second', 'two').replace('third', 'three'))
+  })
+  test('a name of the format is another field when it is another one', () => {
+    expect(written('agents', 'a', { id: 'a', role: 'Same words' }, 'id: a\n# Shown to people\ntitle: Same words # short\n', { draft: true })).toBe('id: a\nrole: Same words\n')
+  })
+  test('what stood on one line and grows gets lines of its own, unless a person has written a long line', () => {
+    const steps = (step: object, before: string) => written('workflows', 'a', { id: 'a', steps: [step] }, `id: a\nsteps:\n  - ${before}\n`, { draft: true }).split('\n').slice(2, -1)
+    const step = { id: 'x', title: 'X', kind: 'wait' }
+    expect(steps({ ...step, title: 'Pause' }, '{ id: x, title: X, kind: wait } # soon')).toEqual(['  - { id: x, title: Pause, kind: wait } # soon'])
+    expect(steps({ ...step, for: '1h' }, '{ id: x, title: X, kind: wait }')).toEqual(['  - id: x', '    title: X', '    kind: wait', '    for: 1h'])
+    expect(steps({ ...step, for: '2h' }, '{ id: x, title: X, kind: wait, for: 1h } # soon')).toEqual(['  - { id: x, title: X, kind: wait, for: 2h } # soon'])
+    const grown = steps({ ...step, for: '1h' }, '{ id: x, title: X, kind: wait } # soon')
+    expect(grown.join('\n')).toContain('# soon')
+  })
+  test('reading the same text again gives a value of its own', () => {
+    const [one, two] = [value(RULE), value(RULE)]
+    ;(one.valid as { from: string }).from = 'never'
+    expect(two).toMatchObject({ valid: { from: '2027-01-01' } })
+    expect(value(RULE)).toMatchObject({ valid: { from: '2027-01-01' } })
+  })
+  test('the last few texts are not taken apart again, and no more than these are kept', () => {
+    const read = (text: string) => readYaml(text).document
+    const [first, large] = [read('a: 1'), `a: ${'x'.repeat(100_000)}`]
+    expect([read('a: 1') === first, read(large) === read(large)]).toEqual([true, false])
+    for (const text of ['b: 1', 'c: 1', 'd: 1']) read(text)
+    expect(read('a: 1')).toBe(first)
+    for (const text of ['b: 1', 'c: 1', 'd: 1', 'e: 1']) read(text)
+    expect(read('a: 1')).not.toBe(first)
   })
   test('is refused when it is larger than a file may be', () => {
     expect(writeFile('rules', 'refund-allowed', { ...value(RULE), description: 'x'.repeat(1024 * 1024) }, undefined, { draft: true })).toMatchObject({ ok: false, problems: [{ code: 'too_large' }] })
