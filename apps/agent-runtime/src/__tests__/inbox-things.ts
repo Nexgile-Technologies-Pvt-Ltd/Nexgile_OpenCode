@@ -72,17 +72,17 @@ export async function askQuestion(program: Program, { run, role = 'approver', st
 }
 
 /** A refund was sent, and nobody knows whether it happened. With `loud`, a person said no, and it shows that it did happen. */
-export async function unknownResult(program: Program, { run, input = { invoice_id: 'INV-1', amount: '800.00' }, loud = false }: { run?: string; input?: JsonObject; loud?: boolean } = {}): Promise<string> {
+export async function unknownResult(program: Program, { area = 'finance', run, input = { invoice_id: 'INV-1', amount: '800.00' }, loud = false }: { area?: string; run?: string; input?: JsonObject; loud?: boolean } = {}): Promise<string> {
   const { ledger } = program.runtime
-  const scope = await scopeOf(program, run ?? (await openRun(program)))
+  const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
   const claimed = await ledger.claim({ scope, requestKey: 'book', actionId: 'book-refund', key: [crypto.randomUUID()], input, keyIsSent: true, limits: [] })
   if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
   const { attemptId } = claimed.attempt
-  await ledger.send('finance', attemptId)
-  await ledger.settle('finance', attemptId, { state: 'unknown', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } })
+  await ledger.send(area, attemptId)
+  await ledger.settle(area, attemptId, { state: 'unknown', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } })
   if (loud) {
-    await ledger.answer('finance', attemptId, { person: 'person-1', saw: 'not_happened', where: 'the list of refunds', words: 'It is not there.' })
-    await ledger.saw('finance', attemptId, { saw: 'happened', output: { refund: 'R-9' } }, 'check')
+    await ledger.answer(area, attemptId, { person: 'person-1', saw: 'not_happened', where: 'the list of refunds', words: 'It is not there.' })
+    await ledger.saw(area, attemptId, { saw: 'happened', output: { refund: 'R-9' } }, 'check')
   }
   return attemptId
 }

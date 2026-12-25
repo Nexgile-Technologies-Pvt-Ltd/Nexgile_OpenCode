@@ -6,7 +6,7 @@ Builders, operators, auditors and administrators may read all of this. Nobody ch
 
 | Request | Answers |
 | --- | --- |
-| `GET /api/v1/areas/<area>/agents` | The agents of the active releases, and those of older releases with runs that are still open. `search` looks for words in the name, the package and the person who answers for it, `only` takes `problems` or `stopped`, `from` and `limit` (100, at most 200) give a page |
+| `GET /api/v1/areas/<area>/agents` | The agents of the active releases, and those of older releases with runs that are still open. `search` looks for words in the name, the package and the person who answers for it, `only` takes `problems`, `stopped` or `limits` (at least 80 % of one is used), `from` and `limit` (100, at most 200) give a page |
 | `GET /api/v1/areas/<area>/agents/<package>/<agent>` | One agent: its tools with what each may change, the approvals and limits, how much of each limit is used now, and its last 20 actions of 30 days |
 | `GET /api/v1/areas/<area>/costs?from=2027-03-01&to=2027-03-31` | What the calls of models cost: in all, and by day, agent, workflow and model. Of today without days, and of 92 days at most |
 

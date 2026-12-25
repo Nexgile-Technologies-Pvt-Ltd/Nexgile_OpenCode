@@ -144,7 +144,7 @@ export const agentRoutes = [
     query: z.object({
       /** Words of its name, its package or the person who answers for it. */
       search: Search.optional(),
-      only: z.enum(['problems', 'stopped']).optional(),
+      only: z.enum(['problems', 'stopped', 'limits']).optional(),
       /** How many to pass over. */
       from: whole(0, 1_000_000, 0),
       limit: whole(1, 200, 100),
@@ -160,6 +160,8 @@ export const agentRoutes = [
       all: z.number(),
       withProblems: z.number(),
       stopped: z.number(),
+      /** At least 80 % of a limit is used. */
+      nearLimits: z.number(),
       /** Runs of the area that are not over. */
       openRuns: z.number(),
     }),
@@ -168,8 +170,10 @@ export const agentRoutes = [
       const words = search?.toLowerCase().split(/\s+/) ?? []
       const hasProblem = ({ problems }: AgentOverview) => problems.length > 0
       const isStopped = ({ state }: AgentOverview) => state !== 'active'
-      const found = agents.filter((one) => (only === undefined || (only === 'problems' ? hasProblem : isStopped)(one)) && matches(words, one))
-      return { day, timeZone, agents: found.slice(from, from + limit).map(shown), found: found.length, all: agents.length, withProblems: agents.filter(hasProblem).length, stopped: agents.filter(isStopped).length, openRuns }
+      const isNearLimit = ({ problems }: AgentOverview) => problems.includes('limit_near') || problems.includes('limit_full')
+      const fits = only === undefined ? () => true : { problems: hasProblem, stopped: isStopped, limits: isNearLimit }[only]
+      const found = agents.filter((one) => fits(one) && matches(words, one))
+      return { day, timeZone, agents: found.slice(from, from + limit).map(shown), found: found.length, all: agents.length, withProblems: agents.filter(hasProblem).length, stopped: agents.filter(isStopped).length, nearLimits: agents.filter(isNearLimit).length, openRuns }
     },
   }),
   route({

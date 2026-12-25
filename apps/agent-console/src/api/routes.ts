@@ -473,7 +473,7 @@ export interface ApiRoutes {
     }
     query: {
       search?: string
-      only?: "problems" | "stopped"
+      only?: "problems" | "stopped" | "limits"
       from?: number
       limit?: number
     }
@@ -517,6 +517,7 @@ export interface ApiRoutes {
       all: number
       withProblems: number
       stopped: number
+      nearLimits: number
       openRuns: number
     }
   }
@@ -1055,6 +1056,7 @@ export interface ApiRoutes {
     answer: {
       runs: Array<{
         id: string
+        caseKey: string
         package: string
         workflow: string
         startedAt: string

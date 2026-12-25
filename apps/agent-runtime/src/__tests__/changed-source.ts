@@ -11,15 +11,15 @@ export const SEEN = 'made-up-sum'
 export const CONFIRMED = { source: { kind: 'database', name: 'erp' }, seen: SEEN }
 
 /** The address of the entry in the API. */
-export async function changedSource({ runtime: { store, clock } }: Program, { id = `bill-${crypto.randomUUID().slice(0, 8)}`, ...more }: Partial<Omit<FindingRow, 'entry' | 'toldAt'>> & { id?: string } = {}): Promise<string> {
+export async function changedSource({ runtime: { store, clock } }: Program, { area = 'finance', id = `bill-${crypto.randomUUID().slice(0, 8)}`, ...more }: Partial<Omit<FindingRow, 'entry' | 'toldAt'>> & { area?: string; id?: string } = {}): Promise<string> {
   const entry = `object/${id}`
   const at = clock.now()
   const finding = {
     package: 'refunds', entry, kind: 'database', source: 'erp', digest: 'x', title: 'Bill', owner: 'finance-lead', state: 'stopped', seen: SEEN, changes: GONE, usedBy: { workflows: [{ id: 'refund', title: 'Refund a customer' }], agents: [] }, foundAt: at, until: null, ...more,
   } satisfies Omit<FindingRow, 'toldAt'>
-  await store.inArea('finance', async (tx) => {
+  await store.inArea(area, async (tx) => {
     await putFinding(tx, { ...finding, evidence: { facts: {}, missing: [], wrong: [] }, isNews: true })
     if (finding.state === 'stopped') await setEntryState(tx, { package: finding.package, entry, digest: 'x', state: 'outdated', reason: 'The column is gone.', by: 'watch:database', at })
   })
-  return `/api/v1/areas/finance/source-changes/${finding.package}/${entry}`
+  return `/api/v1/areas/${area}/source-changes/${finding.package}/${entry}`
 }

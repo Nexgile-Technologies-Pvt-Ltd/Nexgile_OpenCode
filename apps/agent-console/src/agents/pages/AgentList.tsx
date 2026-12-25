@@ -21,6 +21,7 @@ const CHOICES = [
   ['', 'agents.list.all'],
   ['problems', 'agents.list.problems'],
   ['stopped', 'agents.list.stopped'],
+  ['limits', 'agents.list.limits'],
 ] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 
 export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
@@ -69,7 +70,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <select name="only" defaultValue={only} className={FIELD}>
             {CHOICES.map(([value, name]) => (
               <option key={value} value={value}>
-                {t(name, { count: value === 'problems' ? (data?.withProblems ?? 0) : value === 'stopped' ? (data?.stopped ?? 0) : (data?.all ?? 0) })}
+                {t(name, { count: (value === 'problems' ? data?.withProblems : value === 'stopped' ? data?.stopped : value === 'limits' ? data?.nearLimits : data?.all) ?? 0 })}
               </option>
             ))}
           </select>

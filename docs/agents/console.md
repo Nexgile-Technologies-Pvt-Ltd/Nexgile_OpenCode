@@ -85,6 +85,30 @@ One release (`releases/<release>`) shows who signed it, what its tests say, and 
 
 The name of each kind of change is a text of the Console, `agents.change.<key>`, with the keys of [changes.md](changes.md). A new field of the package format needs one in each language, and `changes.test.ts` says so.
 
+## Cost
+
+The page **Cost** (`areas/<area>/cost`), for the same people, says what the calls of models cost: in all, day by day, and by agent, workflow and model, the dearest first. The sums come from the record of the runs ([agents.md](agents.md)), so each of the lists adds up to the whole, and a price that changes counts from the call on that was made with it. Test runs count too.
+
+- The days stand in the address: `?days=7`, `30`, `90` or `1` goes on with the calendar, `?from=2026-12-01&to=2026-12-24` stays. At most 92 days. They are days of the area, also for a person in another time zone.
+- A click on a column shows that day alone, with its agents, workflows and models. The table below the chart has the same days as links, for the keyboard and for a screen reader.
+- **Calls without a price** stand there loudly, because the real cost is higher than the sum. Put the price into the settings ([models.md](models.md)). It counts from then on.
+- Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own, and there is no limit for all models of a day.
+
+## Problems
+
+The page **Problems** (`areas/<area>/problems`), for the same people, is the one place to look at in the morning. A part is there only when something is in it, and "nothing is wrong" stands there only when the Runtime has answered for every part.
+
+| Part | What is in it | What somebody does |
+| --- | --- | --- |
+| Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
+| Runs that failed in the last 24 hours | Without test runs. The older ones are in the list of the runs | Opens the run |
+| Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
+| Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
+| What the Runtime has noticed | A connection that fails, a key that is refused, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
+| Changed tools, changed sources | How many entries of packages are not as they were approved | [Their pages](#changed-tools) |
+
+A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in each language, else the page shows the code.
+
 ## Inbox
 
 The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The filters stand in the address: asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows) [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.

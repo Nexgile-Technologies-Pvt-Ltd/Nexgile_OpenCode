@@ -158,6 +158,10 @@ test('a limit is near from 80 % on, full at its end, and counts for the workflow
     const { agent } = await get('agents/bookings/refund-booker', otto, 'sales')
     return [problems, agent.tools[1].change.limits.map(({ for: whose, used, workflow, isNear, isFull }: any) => [whose, used, workflow, isNear, isFull])]
   }
+  const nearLimits = async () => {
+    const { agents: found, nearLimits: count } = await get('agents?only=limits', otto, 'sales')
+    return [found.map(({ id }: any) => id), count]
+  }
   await use('sum-EUR/month/area:sales', month, '79.99')
   await use('count/week/workflow:phone', `week:${monday}`, '3')
   await use('count/week/workflow:mail', `week:${monday}`, '2')
@@ -165,10 +169,13 @@ test('a limit is near from 80 % on, full at its end, and counts for the workflow
   await use('count/week/person:a', `week:${monday}`, '1')
   await use('count/week/person:b', `week:${monday}`, '2')
   expect(await look()).toEqual([[], [['area', '79.99', null, false, false], ['workflow', '3', 'phone', false, false], ['person', '2', null, false, false], ['agent', null, null, false, false]]])
+  expect(await nearLimits()).toEqual([[], 0])
   await use('sum-EUR/month/area:sales', month, '80')
   expect(await look()).toMatchObject([['limit_near'], [['area', '80', null, true, false], {}, {}, {}]])
+  expect(await nearLimits()).toEqual([['refund-booker'], 1])
   await use('count/week/person:b', `week:${monday}`, '5')
   expect(await look()).toMatchObject([['limit_full'], [{}, {}, ['person', '5', null, true, true], {}]])
+  expect(await nearLimits()).toEqual([['refund-booker'], 1])
 })
 
 describe('what is wrong', () => {

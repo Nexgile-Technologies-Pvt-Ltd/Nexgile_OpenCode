@@ -34,6 +34,18 @@ steps:
 deadline: 10d
 `
 
+const LOOK = `id: look
+title: Look at an invoice
+time_zone: Europe/Berlin
+case: { key: "\${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { invoiceId: { type: string, maxLength: 40 }, amount: { type: string, maxLength: 40 } }, required: [invoiceId] }
+steps:
+  - { id: read, title: Read it, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" }, retry: { attempts: 10, wait: 2s } }
+  - { id: seen, title: It is seen, kind: end, result: seen }
+deadline: 10d
+`
+
 export interface BookingOptions {
   name?: string
   title?: string
@@ -41,10 +53,12 @@ export interface BookingOptions {
   readers?: number
   /** In place of 5000.00 euros a day for each agent. */
   limit?: string
+  /** With the workflow `look`, which reads an invoice and tries it again when that fails. */
+  looks?: boolean
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -52,10 +66,11 @@ export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 
   const agents = ['refund-booker', ...Array.from({ length: readers }, (_, index) => `reader-${index + 1}`)]
   for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? 'Books refunds' : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
   for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))
+  if (looks) files.set('workflows/look.yaml', encoder.encode(LOOK))
   change('policies/refund.cedar', (text) => `${text}
 ${agents.map((id) => `permit (principal == Agent::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 permit (principal == Agent::"refund-booker", action == Action::"book-refund", resource);
-`)
+${looks ? 'permit (principal == Workflow::"look", action == Action::"get-invoice", resource);\n' : ''}`)
   return files
 }
 
@@ -84,18 +99,25 @@ export interface OutsideOfBookings {
   holdAnswer: Promise<unknown> | null
   /** How many refunds have come in. */
   arrived: number
+  /** With which status the model and the finance system answer whoever asks about this invoice. */
+  refuses: Map<string, number>
   stop(): Promise<void>
 }
 
 /** A model that books what it is told, and a finance system that remembers it. */
 export function startOutsideOfBookings(): OutsideOfBookings {
   const booked = new Map<string, string>()
+  const refuses = new Map<string, number>()
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
     async fetch(request) {
       const { pathname, searchParams } = new URL(request.url)
-      if (pathname === '/v1/chat/completions') return modelAnswer((await request.json()) as { messages: Array<{ role: string; content: unknown }> })
+      if (pathname === '/v1/chat/completions') {
+        const asked = (await request.json()) as { messages: Array<{ role: string; content: unknown }> }
+        const refused = [...refuses].find(([invoiceId]) => JSON.stringify(asked).includes(invoiceId))
+        return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1] }) : modelAnswer(asked)
+      }
       if (pathname === '/ledgerly/refunds' && request.method === 'POST') {
         const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
         booked.set(invoiceId, amount)
@@ -104,11 +126,13 @@ export function startOutsideOfBookings(): OutsideOfBookings {
         return Response.json({ refundId: `R-${invoiceId}` }, { status: 201 })
       }
       const invoiceId = searchParams.get('invoiceId') ?? pathname.split('/').at(-1)!
+      const status = refuses.get(invoiceId)
+      if (status) return Response.json({ error: 'made up' }, { status })
       if (pathname === '/ledgerly/refunds') return Response.json(booked.has(invoiceId) ? { refundId: `R-${invoiceId}`, status: 'booked' } : { status: 'none' })
       return Response.json({ invoiceId, amount: '900.00', status: 'paid' })
     },
   })
-  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, stop: () => server.stop(true) }
+  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, stop: () => server.stop(true) }
   return outside
 }
 

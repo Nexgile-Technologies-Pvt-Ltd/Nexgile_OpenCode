@@ -9,8 +9,8 @@
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
-import { deletePersonalData } from '@nexgile/agent-runtime/record'
-import { addApproval, getRun, moveRun } from '@nexgile/agent-runtime/store'
+import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { addApproval, addTrouble, getRun, moveRun } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -38,7 +38,7 @@ const areaText = (id: string, at: number): string =>
   `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
-const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow']
+const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor']
 const bookingArea = (id: string): string =>
   `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
@@ -159,8 +159,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
   /** A result that nobody knows. */
-  async unknown({ caseKey, ...options }) {
-    return { id: await unknownResult(program!, { ...options, run: await openRun(program!, caseKey ? { caseKey } : {}) }) }
+  async unknown({ caseKey, area = 'finance', ...options }) {
+    return { id: await unknownResult(program!, { ...options, area, run: await openRun(program!, { area, ...(caseKey && { caseKey }) }) }) }
   },
   /**
    * A refund that a run has booked in Ledgerly, and that can be taken back unless `isFinal`: from 1,000 euros on after the yes of a
@@ -260,15 +260,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /**
    * The package `bookings` of agent-things.ts, active in one of BOOKING_AREAS: `BookingOptions`. `sponsor`: the name of a
-   * person who answers for its agent `refund-booker`.
+   * person who answers for its agent `refund-booker`, and for its workflow `look` if it has that.
    */
   async bookings({ area, sponsor, ...options }) {
     const releaseId = await activeBookings(program!, { area, ...options })
     if (sponsor) {
       const { id } = await addPerson(program!, sponsor, { [area]: ['approver'] })
       const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-      const result = await program!.runtime.identities.put(area, { kind: 'agent', package: options.name ?? 'bookings', id: 'refund-booker', sponsor: id, until, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
-      if (result.kind === 'refused') throw new Error(result.message)
+      const identities = [{ kind: 'agent', id: 'refund-booker' }, { kind: 'workflow', id: 'look' }] as const
+      for (const who of identities.slice(0, options.looks ? 2 : 1)) {
+        const result = await program!.runtime.identities.put(area, { ...who, package: options.name ?? 'bookings', sponsor: id, until, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
+        if (result.kind === 'refused') throw new Error(result.message)
+      }
     }
     return { releaseId }
   },
@@ -293,9 +296,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await hasEnded(area, runId)
   },
   /** What the models of an area cost since this moment, added up from the events of the record one by one. */
-  async spentSince({ area, since }) {
+  async spentSince({ area, since, until: last = 'infinity' }) {
     const events: Array<{ usd: string }> = await installation.owner`
-      select e.details ->> 'costUsd' as usd from run_events e where e.area_id = ${area} and e.type = 'model.called' and e.at >= ${since}::timestamptz`
+      select e.details ->> 'costUsd' as usd from run_events e where e.area_id = ${area} and e.type = 'model.called' and e.at >= ${since}::timestamptz and e.at <= ${last}::timestamptz`
     return { costUsd: events.reduce((sum, { usd }) => sum + Math.round(Number(usd) * 1e6), 0) / 1e6 }
   },
   /** A command of the Console, typed into a shell of the server. */
@@ -308,6 +311,27 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!stops) throw new Error(`No command: ${JSON.stringify(words)}`)
     const exit = await stopsCommand(stops, installation.settings(), { out: (line) => said.push(line), err: (line) => said.push(line) }, installation.env)
     return { exit, said }
+  },
+  /** Calls of models in the record of a run, each at noon of its day in Tokyo: `{ day: '2026-12-01', usd: '0.5', model, agent }`. */
+  async called({ area, runId, calls }) {
+    const scope = await scopeOf(program!, runId, area)
+    const { store, settings } = program!.runtime
+    for (const [index, { day, usd, model = 'made-up', agent = 'refund-booker' }] of calls.entries()) {
+      const record = new StoredRunRecord({ store, clock: { now: () => new Date(`${day}T12:00:00+09:00`) }, keys: settings.encryptionKeys })
+      await record.append({
+        scope, eventKey: `made up ${index}`, actor: { kind: 'agent', id: agent },
+        event: { type: 'model.called', v: 1, step: 'book', role: 'main', model: { connection: 'own', model, version: null }, usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: usd, failure: null },
+      })
+    }
+  },
+  /** From now on the model and the finance system answer the runs about this invoice with this status; without one they work again. */
+  async refuses({ invoiceId, status }) {
+    if (status) bookings.refuses.set(invoiceId, status)
+    else bookings.refuses.delete(invoiceId)
+  },
+  /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
+  async trouble({ area, ...trouble }) {
+    await program!.runtime.store.inArea(area, (tx) => addTrouble(tx, { ...trouble, at: new Date() }))
   },
   async letAnswer() {
     letAnswer()

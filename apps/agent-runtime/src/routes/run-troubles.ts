@@ -11,6 +11,7 @@ const MOST = 100
 
 const RunInTrouble = z.object({
   id: Id,
+  caseKey: z.string(),
   package: z.string(),
   workflow: z.string(),
   startedAt: Time,
@@ -36,7 +37,7 @@ async function runsInTrouble(runtime: Runtime, area: string): Promise<{ runs: Ar
       const row = rows.get(runId)
       if (!row || trouble === null) continue
       if (runs.length === MOST) return { runs, more: true }
-      runs.push({ id: runId, package: row.package, workflow: row.workflow, startedAt, trouble, steps })
+      runs.push({ id: runId, caseKey: row.caseKey, package: row.package, workflow: row.workflow, startedAt, trouble, steps })
     }
     after = page.at(-1)
     if (page.length < 500) return { runs, more: false }

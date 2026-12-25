@@ -1,0 +1,258 @@
+/**
+ * `areas/<area>/problems`: everything that somebody has to look at, in one place: runs that hang, results that nobody knows, agents without a
+ * person, what the Runtime has noticed, such as a connection that fails, and entries that are not as they were approved (docs/agents/console.md).
+ */
+import { useState, type ReactNode } from 'react'
+import { pageOf, titleOf, type Trouble } from '../agents/troubles.ts'
+import { StopButton } from '../agents/pages/StopButton.tsx'
+import { maySetStops, useStops } from '../agents/pages/StopsThatHold.tsx'
+import type { AgentRow } from '../agents/words.ts'
+import { ApiError, type Answer } from '../api/client.ts'
+import { API_ROUTES } from '../api/routes.ts'
+import { Section } from '../inbox/pages/parts.tsx'
+import { StateMark } from '../runs/pages/StateMark.tsx'
+import { useTimes } from '../runs/pages/useTimes.ts'
+import { areaPath } from '../state/address.ts'
+import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../state/console.tsx'
+import { Button } from '../ui/Button.tsx'
+import { ErrorNotice } from '../ui/ErrorNotice.tsx'
+import { Link } from '../ui/Link.tsx'
+import { Notice } from '../ui/Notice.tsx'
+import { visible } from '../ui/outside.ts'
+import { Page } from '../ui/Page.tsx'
+import type { ConsolePageProps } from './index.ts'
+
+const EVERY = { every: 10_000 }
+/** Longer than this a run that failed does not stand here: nobody can say that they have seen it. */
+const FAILED_MS = 24 * 3_600_000
+const MOST_FAILED = 20
+const FAILED = { state: 'failed,overdue', limit: 200 }
+type Run = Answer<'runs.in_trouble'>['runs'][number]
+type FailedRun = Answer<'runs.list'>['runs'][number]
+
+const mayNote = (roles: readonly string[]): boolean => (API_ROUTES['troubles.note'].roles as readonly string[]).some((role) => roles.includes(role))
+
+export function Problems({ area, me }: ConsolePageProps) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  usePlace()
+  const withNoted = address.query().get('seen') === '1'
+  const ofArea = { params: { area: area.id } }
+  const runs = useAnswer('runs.in_trouble', ofArea, EVERY)
+  const over = useAnswer('runs.list', { ...ofArea, query: FAILED }, EVERY)
+  const inbox = useAnswer('inbox.count', ofArea, EVERY)
+  const agents = useAnswer('agents.list', { ...ofArea, query: { only: 'problems' } }, EVERY)
+  const troubles = useAnswer('troubles.list', { ...ofArea, ...(withNoted && { query: { withNoted: 'true' } }) }, EVERY)
+  const tools = useAnswer('tools.list_changes', ofArea, EVERY)
+  const sources = useAnswer('sources.list_changes', ofArea, EVERY)
+  const stops = useStops(area.id)
+  const now = useNow()
+
+  const all = [runs, over, inbox, agents, troubles, tools, sources] as const
+  const isAllHere = all.every(({ data, error }) => data !== undefined && error === null)
+  // as old as the oldest of them. One that is refused says so in its own place
+  const known = {
+    data: all.every(({ data, error }) => data !== undefined || error !== null) ? true : undefined,
+    at: all.some(({ at }) => at === null) ? null : Math.min(...all.map(({ at }) => at!)),
+    error: null,
+  }
+  // a test that fails is looked at by whoever began it
+  const failed = over.data?.runs.filter(({ endedAt, isTest }) => !isTest && (endedAt === null || now - Date.parse(endedAt) < FAILED_MS)) ?? []
+  const unknown = inbox.data?.unknown ?? 0
+  const unseen = sources.data?.unseen.length ?? 0
+  const changes = (sources.data?.changes.length ?? 0) + unseen
+  const count = (runs.data?.runs.length ?? 0) + failed.length + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
+  return (
+    <Page
+      title={t('problems.title')}
+      known={known}
+      actions={maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: agents.data?.openRuns ?? null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+    >
+      <div className="max-w-3xl space-y-8">
+        {isAllHere && count === 0 && <Notice kind="good">{t('problems.none')}</Notice>}
+        <Part title={t('problems.runs')} known={runs} count={runs.data?.runs.length} more={runs.data?.more}>
+          <List>
+            {runs.data?.runs.map((run) => (
+              <OneRun key={run.id} area={area.id} run={run} />
+            ))}
+          </List>
+        </Part>
+        <Part title={t('problems.failed')} known={over} count={failed.length}>
+          <List>
+            {failed.slice(0, MOST_FAILED).map((run) => (
+              <OneFailed key={run.id} area={area.id} run={run} />
+            ))}
+          </List>
+          <p className="mt-2 text-label">
+            <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ state: FAILED.state }).toString()}`}>{t('problems.failed.all')}</Go>
+          </p>
+        </Part>
+        <Part title={t('problems.unknown')} known={inbox} count={unknown}>
+          <Notice kind="bad" title={t('problems.unknown.count', { count: unknown })}>
+            <p>{t('agents.problem.unknown_results.more')}</p>
+            <Link to={areaPath(area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
+              {t('agents.problem.unknown_results.go')}
+            </Link>
+          </Notice>
+        </Part>
+        <Part title={t('problems.agents')} known={agents} count={agents.data?.found}>
+          <List>
+            {agents.data?.agents.map((agent) => (
+              <OneAgent key={`${agent.package}/${agent.id}`} area={area.id} agent={agent} />
+            ))}
+          </List>
+          {agents.data && agents.data.found > agents.data.agents.length && (
+            <Link to={`${areaPath(area.id, 'agents')}?only=problems`} className="mt-2 inline-block text-label underline underline-offset-2">
+              {t('problems.agents.all', { count: agents.data.found })}
+            </Link>
+          )}
+        </Part>
+        <Part title={t('problems.noticed')} known={troubles} count={troubles.data?.troubles.length} more={troubles.data?.more}>
+          <List>
+            {troubles.data?.troubles.map((trouble) => (
+              <OneTrouble key={trouble.id} area={area} trouble={trouble} onNoted={troubles.refresh} />
+            ))}
+          </List>
+        </Part>
+        <Part title={t('tools.title')} known={tools} count={tools.data?.changes.length}>
+          <p>
+            {t('problems.tools', { count: tools.data?.changes.length ?? 0 })} <Go to={areaPath(area.id, 'tools')}>{t('problems.to.tools')}</Go>
+          </p>
+        </Part>
+        <Part title={t('sources.title')} known={sources} count={changes}>
+          <p>
+            {changes > unseen && t('problems.sources', { count: changes - unseen })} {unseen > 0 && t('problems.sources.unseen', { count: unseen })} <Go to={areaPath(area.id, 'sources')}>{t('problems.to.sources')}</Go>
+          </p>
+        </Part>
+        <p className="border-t border-subtle pt-4 text-label">
+          <Link to={areaPath(area.id, 'problems') + (withNoted ? '' : '?seen=1')} className="underline underline-offset-2">
+            {t(withNoted ? 'problems.withoutSeen' : 'problems.withSeen')}
+          </Link>
+        </p>
+      </div>
+    </Page>
+  )
+}
+
+/** Only when there is something in it, or when the Runtime refused to say. */
+function Part({ title, known: { error }, count = 0, more, children }: { title: string; known: Pick<Shown<unknown>, 'error'>; count?: number; more?: boolean; children: ReactNode }) {
+  const { t } = useTexts()
+  if (!error && count === 0) return null
+  return (
+    <Section title={title}>
+      {error ? <ErrorNotice error={error} /> : children}
+      {!error && more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
+    </Section>
+  )
+}
+
+const List = ({ children }: { children: ReactNode }) => <ul className="divide-y divide-subtle rounded-lg border bg-paper">{children}</ul>
+
+const Go = ({ to, children }: { to: string; children: ReactNode }) => (
+  <Link to={to} className="font-medium underline underline-offset-2">
+    {children}
+  </Link>
+)
+
+function OneRun({ area, run: { id, caseKey, package: name, workflow, startedAt, trouble, steps } }: { area: string; run: Run }) {
+  const { t } = useTexts()
+  const times = useTimes(startedAt, undefined)
+  return (
+    <li className="px-4 py-3">
+      <Link to={areaPath(area, 'runs', id)} className="font-medium break-words underline-offset-2 hover:underline">
+        <bdi>{visible(caseKey)}</bdi>
+      </Link>
+      <p className="text-label break-words text-secondary">{t('problems.run.of', { workflow, package: name, at: times.moment(startedAt) })}</p>
+      <p className="my-1 font-medium break-words text-destructive">{t(`problems.run.${trouble}`)}</p>
+      <p className="text-label">{t(`problems.run.${trouble}.more`)}</p>
+      {steps.length > 0 && (
+        <ul className="ms-4 list-disc text-label">
+          {steps.map(({ step, failures, since, error }) => (
+            <li key={step} className="break-words">
+              {t('problems.step', { step, at: times.moment(since) })} {failures > 0 && t('problems.step.failed', { count: failures })} {error !== null && <bdi className="break-words">{visible(error)}</bdi>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function OneFailed({ area, run: { id, caseKey, package: name, workflow, state, createdAt, endedAt } }: { area: string; run: FailedRun }) {
+  const { t } = useTexts()
+  const times = useTimes(createdAt, endedAt ?? undefined)
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-3">
+      <div className="min-w-0">
+        <Link to={areaPath(area, 'runs', id)} className="font-medium break-words underline-offset-2 hover:underline">
+          <bdi>{visible(caseKey)}</bdi>
+        </Link>
+        <p className="text-label break-words text-secondary">{t('problems.run.of', { workflow, package: name, at: times.moment(createdAt) })}</p>
+      </div>
+      <StateMark state={state} />
+    </li>
+  )
+}
+
+function OneAgent({ area, agent: { package: name, id, title, packageTitle, problems } }: { area: string; agent: AgentRow }) {
+  const { t } = useTexts()
+  return (
+    <li className="px-4 py-3">
+      <Link to={areaPath(area, 'agents', name, id)} className="font-medium break-words underline-offset-2 hover:underline">
+        {visible(title)}
+      </Link>
+      <span className="text-label text-secondary"> · {visible(packageTitle)}</span>
+      <p className="text-label font-medium break-words text-destructive">{problems.map((problem) => t(`agents.problem.${problem}`)).join(' · ')}</p>
+    </li>
+  )
+}
+
+function OneTrouble({ area, trouble, onNoted }: { area: ConsolePageProps['area']; trouble: Trouble; onNoted(): Promise<void> }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const [isSending, setSending] = useState(false)
+  /** Null: no answer came. */
+  const [failure, setFailure] = useState<ApiError | null | undefined>(undefined)
+  const { id, code, message, firstAt, lastAt, times: count, notedAt } = trouble
+  const times = useTimes(firstAt, lastAt)
+  const page = pageOf(trouble)
+  const note = async (): Promise<void> => {
+    setSending(true)
+    setFailure(undefined)
+    try {
+      await client('troubles.note', { params: { area: area.id, trouble: id }, body: { times: count } })
+      // its button goes away with it
+      document.querySelector<HTMLElement>('main h1')?.focus()
+    } catch (error) {
+      setFailure(error instanceof ApiError ? error : null)
+    } finally {
+      setSending(false)
+      await onNoted()
+    }
+  }
+  return (
+    <li className="px-4 py-3">
+      <h3 className="font-medium break-words">{t(titleOf(code), { code })}</h3>
+      {/* the Runtime writes them in English */}
+      <p lang="en" className="my-1 text-label break-words">
+        {visible(message)}
+      </p>
+      <p className="text-label text-secondary">
+        {t('problems.times', { count, at: times.moment(lastAt) })} {count > 1 && t('problems.first', { at: times.moment(firstAt) })} {notedAt !== null && t('problems.seenAt', { at: times.moment(notedAt) })}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-label">
+        {page && <Go to={areaPath(area.id, ...page.parts)}>{t(page.text)}</Go>}
+        {notedAt === null && mayNote(area.roles) && (
+          <Button disabled={isSending} onClick={() => void note()}>
+            {t('problems.note')}
+          </Button>
+        )}
+      </div>
+      {failure !== undefined && (
+        <div role="alert" className="mt-2">
+          <Notice kind="bad">{t(failure === null ? 'problems.note.noAnswer' : failure.code === 'conflict' ? 'problems.note.again' : 'shell.error.other')}</Notice>
+        </div>
+      )}
+    </li>
+  )
+}

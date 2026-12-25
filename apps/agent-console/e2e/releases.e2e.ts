@@ -205,7 +205,7 @@ test('in German on a small screen with the keyboard alone; releases of Studio ca
   await fits(page)
   await main(page).getByRole('button', { name: /aktivieren$/ }).focus()
   await page.keyboard.press('Enter')
-  await expect(dialog(page)).toContainText('Neue Durchläufe nehmen sie ab diesem Moment.')
+  await expect(dialog(page)).toContainText('Neue Läufe nehmen sie ab diesem Moment.')
   await fits(page)
   await expectAccessible(page)
   await page.keyboard.type('Neues Limit')

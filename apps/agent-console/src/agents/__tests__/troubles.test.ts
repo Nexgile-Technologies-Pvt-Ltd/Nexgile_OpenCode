@@ -1,0 +1,23 @@
+import { expect, test } from 'bun:test'
+import { PAGES } from '../../pages/index.ts'
+import { LANGUAGES, textsOf } from '../../i18n/index.ts'
+import { pageOf, titleOf, TROUBLES } from '../troubles.ts'
+
+test('each trouble has a title of its own in each language, and one that nobody knows here is shown with its code', () => {
+  for (const language of LANGUAGES) {
+    const { t } = textsOf(language)
+    expect(new Set(TROUBLES.map((code) => t(titleOf(code)))).size).toBe(TROUBLES.length)
+    expect(t(titleOf('moon.full'), { code: 'moon.full' })).toContain('moon.full')
+    expect(t(titleOf('constructor'), { code: 'constructor' })).toContain('constructor')
+  }
+})
+
+test('the page on which it is repaired is one of the Console', () => {
+  const page = (code: string, about: Record<string, string> = {}) => pageOf({ code, about })?.parts ?? null
+  for (const code of TROUBLES) expect([undefined, ...PAGES.map(({ path }) => path)]).toContain(page(code)?.[0])
+  expect(page('release.taken_back', { release: 'r1' })).toEqual(['releases', 'r1'])
+  expect(page('release.refused', { file: 'a.tar.gz' })).toEqual(['releases'])
+  expect(page('record.wrong', { run: 'run-1' })).toEqual(['runs', 'run-1'])
+  expect([page('record.wrong'), page('model.not_allowed'), page('secret.unreadable')]).toEqual([null, null, null])
+  expect([page('map.stopped'), page('tools.changed'), page('start.refused')]).toEqual([['sources'], ['tools'], ['starts']])
+})

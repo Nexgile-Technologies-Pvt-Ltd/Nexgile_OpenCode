@@ -1,0 +1,53 @@
+/** What the entries of an area are called that an operator has to repair (docs/agents/runtime.md). What happened stands in the words of the Runtime beside them. */
+import type { Answer } from '../api/client.ts'
+import type { TextKey } from '../i18n/index.ts'
+
+export type Trouble = Answer<'troubles.list'>['troubles'][number]
+
+/** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
+export const TROUBLES = [
+  'area.recovering',
+  'event.refused',
+  'identity.ends_soon',
+  'identity.shared_account',
+  'identity.sponsor_gone',
+  'map.no_look',
+  'map.nobody',
+  'map.stopped',
+  'map.unclear',
+  'model.model_gone',
+  'model.not_allowed',
+  'model.not_set_up',
+  'record.not_kept',
+  'record.wrong',
+  'release.refused',
+  'release.revoked',
+  'release.taken_back',
+  'release.tests',
+  'schedule.same_case',
+  'secret.line_break',
+  'secret.unreadable',
+  'start.refused',
+  'studio.clock',
+  'studio.refused',
+  'telemetry.away',
+  'tools.changed',
+  'tools.no_look',
+  'worker.missing',
+] as const
+
+export const titleOf = (code: string): TextKey => {
+  const known = TROUBLES.find((one) => one === code)
+  return known ? `problems.about.${known}` : 'problems.about.other'
+}
+
+/** The page on which somebody repairs it, as its parts below the area. Null: that is done in the settings, or at another system. */
+export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { parts: string[]; text: TextKey } | null {
+  const [group] = code.split('.')
+  if (code === 'record.wrong' && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
+  if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
+  if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
+  if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
+  if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }
+  return null
+}

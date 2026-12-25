@@ -3805,7 +3805,8 @@
               "type": "string",
               "enum": [
                 "problems",
-                "stopped"
+                "stopped",
+                "limits"
               ]
             }
           },
@@ -4046,6 +4047,9 @@
                     "stopped": {
                       "type": "number"
                     },
+                    "nearLimits": {
+                      "type": "number"
+                    },
                     "openRuns": {
                       "type": "number"
                     }
@@ -4058,6 +4062,7 @@
                     "all",
                     "withProblems",
                     "stopped",
+                    "nearLimits",
                     "openRuns"
                   ],
                   "additionalProperties": false
@@ -8105,6 +8110,9 @@
                             "maxLength": 200,
                             "pattern": "^\\P{Cc}*$"
                           },
+                          "caseKey": {
+                            "type": "string"
+                          },
                           "package": {
                             "type": "string"
                           },
@@ -8164,6 +8172,7 @@
                         },
                         "required": [
                           "id",
+                          "caseKey",
                           "package",
                           "workflow",
                           "startedAt",
