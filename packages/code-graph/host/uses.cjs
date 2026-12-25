@@ -82,7 +82,7 @@ const MAX_MARKS = 5_000
 const MARK_LINES = 8
 
 const TEST_FOLDER = /(?:^|\/)(?:(?:tests?|__tests__|e2e|testing|testdata|cypress|__mocks__|mocks?|fakes?)|[^/]*[._-]tests?|[^/]*[a-z.](?:Unit|Integration)?Tests)\//
-const TEST_FILE = /(?:^|\/)(?:test[_.][^/]*|TEST_[^/]*|[^/]*(?:[._-](?:tests?|unittest)|[._]specs?|\.(?:e2e|integration)|[a-z0-9](?:Tests?|TestCase|Spec)))\.[A-Za-z0-9]+$|(?:^|\/)(?:Test[A-Z][^/]*|[^/]*[a-z0-9]IT)\.(?:java|kt|groovy|scala)$|(?:^|\/)ut_[^/]*\.(?:sql|pks|pkb|pkg)$/
+const TEST_FILE = /(?:^|\/)(?:test[_.][^/]*|TEST_[^/]*|[^/]*(?:[._-](?:tests?|unittest)|[._]specs?|\.(?:e2e|integration|stories)|[a-z0-9](?:Tests?|TestCase|Spec)))\.[A-Za-z0-9]+$|(?:^|\/)(?:Test[A-Z][^/]*|[^/]*[a-z0-9]IT)\.(?:java|kt|groovy|scala)$|(?:^|\/)ut_[^/]*\.(?:sql|pks|pkb|pkg)$/
 
 /** Whether a file holds tests, by its name and folders. */
 const isTest = file => TEST_FILE.test(file) || TEST_FOLDER.test(file)

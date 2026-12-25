@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { UsesArguments, UsesOfThing } from '../index.ts'
+import type { SettingTables, UsesArguments, UsesOfThing } from '../index.ts'
 import { ask, build, hasNode } from './helpers.ts'
 
 const { changesInXml, changesInYaml } = createRequire(import.meta.url)('../../host/changelogs.cjs') as Record<'changesInXml' | 'changesInYaml', (text: string) => Array<{ makes: boolean; table: string | null; schema: string | null; line: number; end: number; columns: Array<{ name: string | null; type: string | null; line: number }> }>>
@@ -153,6 +153,24 @@ public class NoteDao {
     }
 }
 `,
+  // one table is only read; what others do with the other one, which this hands on, nobody sees here
+  'src/main/kotlin/shop/ShelfRepository.kt': `package shop
+
+import org.jooq.DSLContext
+import org.jooq.impl.DSL.table
+
+class ShelfRepository(private val jooq: DSLContext) {
+  val Size.shelves: Table<Record> get() = when (this) {
+    Size.LARGE -> table("large_shelf")
+    else -> table("shelf")
+  }
+
+  fun all() = jooq.selectFrom(table("large_shelf")).fetch()
+
+  fun openings() = jooq.selectFrom(table("opening")).fetch()
+}
+`,
+  'web/Shelf.stories.tsx': 'export const Example = () => <Query text="SELECT id FROM example_shelf WHERE id > 1" />\n',
   'src/main/groovy/shop/Report.groovy': `package shop
 
 class Report {
@@ -240,6 +258,12 @@ describe.skipIf(!hasNode)('the tables of a system that Liquibase makes and jOOQ 
     const paid = await uses({ symbol: 'orders.paid_at', steps: 1 })
     expect(paid.column).toMatchObject({ name: 'paid_at' })
     expect((await uses({ symbol: 'orders', column: 'amount', steps: 1 })).rows.map(row => row.name).sort()).toEqual(['find', 'rows'])
+  }, 60_000)
+
+  it('says of a table that nobody changes it only when no code hands it on, and takes a story for a test', async () => {
+    const { candidates } = JSON.parse((await ask(join(dir, 'store'), join(dir, 'app'), [['settings', { hidden: [] }]]))[0]!) as SettingTables
+    expect(candidates.map(one => `${one.name}: ${one.why.join()}`)).toEqual(['opening: never_written'])
+    expect((await uses({ symbol: 'example_shelf', steps: 1 })).rows).toMatchObject([{ test: true }])
   }, 60_000)
 
   it('follows a changelog and a program that change', async () => {

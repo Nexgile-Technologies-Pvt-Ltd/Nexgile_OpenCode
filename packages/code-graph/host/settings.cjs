@@ -14,6 +14,7 @@
 'use strict'
 
 const { entities } = require('./entities.cjs')
+const { OPEN_COLUMNS } = require('./sql-strings.cjs')
 const { isTest, plain, reader, short, what } = require('./uses.cjs')
 
 const SQL = new Set(['sql', 'plsql', 'tsql'])
@@ -68,6 +69,10 @@ function settingsOf(entry, view, args) {
     if (isOfDatabase(plain(ref.name)) && !tables.has(plain(ref.name).split('.').pop())) continue
     tableOf(ref.name)?.links.push(ref)
   }
+  // A query builder's table that code hands on (`Table table() { return table("orders"); }`): what is done with it stands elsewhere
+  const handedOn = new Set(db.prepare(`SELECT t.name AS name, n.file_path AS file FROM edges e JOIN nodes t ON t.id = e.target JOIN nodes n ON n.id = e.source WHERE e.kind = 'references' AND e.provenance = 'query-builder'
+    UNION SELECT reference_name, file_path FROM unresolved_refs WHERE reference_kind = 'references' AND col = ${OPEN_COLUMNS.queryBuilder}`).all()
+    .filter(one => !isTest(one.file)).map(one => plain(one.name).split('.').pop()))
   // Those that Hibernate, Entity Framework and the like keep for a class: its repositories or sets read and change them, and no SQL says so
   const ofClasses = entities({ graph, db, seen, readLines })
   for (const mapped of mappedClasses()) {
@@ -106,8 +111,8 @@ function settingsOf(entry, view, args) {
       const held = readers.get(node.id)
       if (!held || line < held.line) readers.set(node.id, { node, how: 'reads', line, step: 1, through: null })
     }
-    // Whether code may change it that is not seen here: another language's class, or one whose repository was not found
-    let isUnsure = false
+    // Whether code may change it that is not seen here: it is handed on, or kept for another language's class or for one whose repository was not found
+    let isUnsure = handedOn.has(plain(table.name).split('.').pop())
     for (const entity of table.classes) {
       isTable = true
       const users = readerOf(entity)?.usersOf(entity) ?? null

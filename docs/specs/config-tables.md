@@ -44,7 +44,7 @@ keeps for a class of Java or Kotlin (`@Entity`) is listed too, with the class's 
 change it, although no SQL says so. So is a table that **Entity Framework** keeps for a class of C#, with the class's properties as its
 columns ([how it is found](code-uses.md)); such a table is never said to be unchanged, because an object may be changed far from where it
 is read. Of a class of another language that stands for a table, such as one of Django, only the SQL beside it
-counts, so nothing is said of whether the code changes the table. Where a program puts the
+counts, so nothing is said of whether the code changes the table. Nor is a table that a program of jOOQ hands on, for what is done with it stands elsewhere. Where a program puts the
 name of the table together, the table may be missing. MyBatis Generator writes an
 `insert` and an `update` for every table, used or not: with it a table counts as changed, and its name or its columns have to say that it
 holds settings.
