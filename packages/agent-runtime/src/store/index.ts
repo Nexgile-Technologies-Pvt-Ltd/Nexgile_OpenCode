@@ -11,6 +11,7 @@ export { ACQUIRE_TIMEOUT_MS, assertAreaId, migrateStore, needsOf, openStore, PRO
 export { INLINE_BYTES, type Kept, type Owner } from './values.ts'
 export { getArea, getTraceContent, setTraceContent, type AreaRow, type TraceContent } from './areas.ts'
 export * from './admin.ts'
+export * from './agents.ts'
 export * from './attempts.ts'
 export * from './case-keys.ts'
 export * from './connections.ts'

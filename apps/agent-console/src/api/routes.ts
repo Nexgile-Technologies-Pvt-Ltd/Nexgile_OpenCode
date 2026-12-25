@@ -456,6 +456,243 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The agents of the active releases, and of those with open runs: who answers for each, whether something stops it, what it did and cost today, and what is wrong with it. */
+  'agents.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      only?: "problems" | "stopped"
+      from?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      day: string
+      timeZone: string
+      agents: Array<{
+        package: string
+        packageTitle: string
+        id: string
+        title: string
+        level: "native"
+        release: {
+          id: string
+          version: string
+          isActive: boolean
+        }
+        workflows: Array<{
+          id: string
+          title: string
+        }>
+        sponsor: {
+          id: string
+          name: string
+          isHere: boolean
+        } | null
+        until: string | null
+        state: "active" | "partly_stopped" | "stopped"
+        stops: Array<string>
+        today: {
+          runs: number
+          costUsd: string
+          callsWithoutPrice: number
+        }
+        openRuns: number
+        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+      }>
+      found: number
+      all: number
+      withProblems: number
+      stopped: number
+    }
+  }
+  /** One agent: what its package lets it do, its limits with how much of them is used, and its last actions. */
+  'agents.get': {
+    params: {
+      area: string
+      package: string
+      agent: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      day: string
+      timeZone: string
+      agent: {
+        package: string
+        packageTitle: string
+        id: string
+        title: string
+        level: "native"
+        release: {
+          id: string
+          version: string
+          isActive: boolean
+        }
+        workflows: Array<{
+          id: string
+          title: string
+        }>
+        sponsor: {
+          id: string
+          name: string
+          isHere: boolean
+        } | null
+        until: string | null
+        state: "active" | "partly_stopped" | "stopped"
+        stops: Array<string>
+        today: {
+          runs: number
+          costUsd: string
+          callsWithoutPrice: number
+        }
+        openRuns: number
+        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        description: string | null
+        mode: "read" | "act"
+        model: {
+          role: string
+          connection: string | null
+          name: string | null
+        }
+        step: {
+          money: {
+            amount: string
+            currency: string
+          }
+          modelCalls: number
+          toolCalls: number | null
+          time: string | null
+        }
+        helpers: Array<{
+          id: string
+          title: string
+        }>
+        askedBy: Array<{
+          id: string
+          title: string
+        }>
+        tools: Array<{
+          id: string
+          title: string
+          kind: "read" | "action" | "rule"
+          description: string | null
+          connection: string | null
+          account: string | null
+          isForHelpers: boolean
+          isRefused: boolean
+          change: {
+            effect: "reversible" | "compensated" | "final"
+            undo: {
+              id: string
+              title: string
+            } | null
+            approval: {
+              when: string
+              by: string
+              people: number
+            } | null
+            limits: Array<{
+              per: "hour" | "day" | "week" | "month" | "case"
+              for: "agent" | "workflow" | "person" | "area"
+              currency: string | null
+              max: string
+              used: string | null
+              workflow: string | null
+              until: string | null
+              isNear: boolean
+              isFull: boolean
+            }>
+            noLimit: string | null
+          } | null
+        }>
+        sameName: Array<{
+          package: string
+          packageTitle: string
+          title: string
+        }>
+        actions: Array<{
+          id: string
+          runId: string
+          workflow: string
+          action: string
+          title: string | null
+          state: "claimed" | "sent" | "done" | "failed" | "unknown"
+          at: string
+          endedAt: string | null
+          problem: string | null
+        }>
+      }
+    }
+  }
+  /** What the calls of models cost by day, agent, workflow and model, counted from the record of the runs. Of today, when no days are given; 92 days at most. */
+  'costs.list': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      today: string
+      from: string
+      to: string
+      total: {
+        costUsd: string
+        calls: number
+        callsWithoutPrice: number
+        runs: number
+        tokensIn: number
+        tokensOut: number
+      }
+      days: Array<{
+        costUsd: string
+        calls: number
+        callsWithoutPrice: number
+        runs: number
+        tokensIn: number
+        tokensOut: number
+        day: string
+      }>
+      agents: Array<{
+        costUsd: string
+        calls: number
+        callsWithoutPrice: number
+        runs: number
+        tokensIn: number
+        tokensOut: number
+        package: string
+        agent: string
+        title: string | null
+      }>
+      workflows: Array<{
+        costUsd: string
+        calls: number
+        callsWithoutPrice: number
+        runs: number
+        tokensIn: number
+        tokensOut: number
+        package: string
+        workflow: string
+        title: string | null
+      }>
+      models: Array<{
+        costUsd: string
+        calls: number
+        callsWithoutPrice: number
+        runs: number
+        tokensIn: number
+        tokensOut: number
+        connection: string | null
+        model: string | null
+      }>
+    }
+  }
   /** The installed releases, the newest first, with the number of their open runs, and the space that all of them take. */
   'releases.list': {
     params: {
@@ -794,7 +1031,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** The stops that hold in the area now, the oldest first, those of the whole Runtime too, and how many runs wait at each. */
+  /** The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work. */
   'stops.list': {
     params: {
       area: string
@@ -814,6 +1051,12 @@ export interface ApiRoutes {
         byName: string | null
         openRuns: number | null
         waitingRuns: number
+        actions: {
+          running: number
+          done: number
+          failed: number
+          unknown: number
+        } | null
         remindedAt: string | null
       }>
     }
@@ -2913,6 +3156,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'identities.list': { method: 'GET', path: '/api/v1/areas/{area}/identities', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'identities.put': { method: 'PUT', path: '/api/v1/areas/{area}/identities/{kind}/{package}/{id}', roles: ['administrator'] },
   'identities.remove': { method: 'DELETE', path: '/api/v1/areas/{area}/identities/{kind}/{package}/{id}', roles: ['administrator'] },
+  'agents.list': { method: 'GET', path: '/api/v1/areas/{area}/agents', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'agents.get': { method: 'GET', path: '/api/v1/areas/{area}/agents/{package}/{agent}', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'costs.list': { method: 'GET', path: '/api/v1/areas/{area}/costs', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

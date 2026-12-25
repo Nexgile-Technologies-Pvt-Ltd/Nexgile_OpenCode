@@ -5,7 +5,7 @@
  * A new route: `request` makes what the route acts on in the area `finance` and returns the call. It runs before every call, so each has
  * fresh things. `status` is what somebody gets who may.
  */
-import { addTrouble, listPeopleFor, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addTrouble, getActiveRelease, listPeopleFor, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
@@ -55,6 +55,14 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program)
   await store.inArea('finance', (tx) => putConnection(tx, { name, kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: name, by: 'test', at: clock.now() }))
   await keptSecrets.put('finance', name, 'made-up', { kind: 'person', id: 'mia' })
   return name
+}
+
+/** The example "refund" is the active one, although the area has nothing that it needs. */
+async function activeRefund(program: Program): Promise<void> {
+  const { store, clock } = program.runtime
+  if (await store.inArea('finance', (tx) => getActiveRelease(tx, 'refund'))) return
+  const releaseId = await installedRelease(program)
+  await store.inArea('finance', (tx) => activateRelease(tx, { releaseId, instead: null, by: 'test', reason: 'For a test', at: clock.now() }))
 }
 
 const decidesFor = new WeakMap<Program, Map<string, Promise<string>>>()
@@ -121,6 +129,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: `/api/v1/areas/finance/identities/agent/refund/${key.id}` }
     },
   },
+  'agents.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/agents?search=refund&only=problems&from=0&limit=5') },
+  'agents.get': {
+    who: ['builder', 'operator', 'auditor', 'administrator'],
+    status: 200,
+    request: async (program) => (await activeRefund(program), { path: '/api/v1/areas/finance/agents/refund/letter-reader' }),
+  },
+  'costs.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/costs?from=2026-12-01&to=2026-12-31') },
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },

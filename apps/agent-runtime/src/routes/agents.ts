@@ -1,0 +1,247 @@
+/** The agents of an area, what each may do and did, and what the models cost. docs/agents/console.md shows the pages that use them. */
+import { getArea, listAgentActions, sumCosts } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { AGENT_PROBLEMS, type AgentOverview, dayIn, overviewOf } from '../agents/overview.ts'
+import { agentsInUse } from '../agents/in-use.ts'
+import { rightsOf } from '../agents/rights.ts'
+import { HttpError } from '../http/errors.ts'
+import { Id, Search, Time } from '../http/fields.ts'
+import { route } from '../http/routes.ts'
+import type { Runtime } from '../runtime.ts'
+
+const WHO = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] } as const
+const DAY_MS = 86_400_000
+const ACTIONS_OF_DAYS = 30
+const MOST_ACTIONS = 20
+const MOST_DAYS = 92
+
+const Named = z.object({ id: Id, title: z.string() })
+/** In US dollars, as text. */
+const Usd = z.string()
+
+const Agent = z.object({
+  package: z.string(),
+  packageTitle: z.string(),
+  id: Id,
+  title: z.string(),
+  /** `native`: it runs in this Runtime, and only the gateway acts for it. */
+  level: z.enum(['native']),
+  /** The active one. When the package has none any more: the newest with an open run. */
+  release: z.object({ id: Id, version: z.string(), isActive: z.boolean() }),
+  /** Where it works. */
+  workflows: z.array(Named),
+  sponsor: z.object({ id: Id, name: z.string(), /** False: this person has no access to the area any more. */ isHere: z.boolean() }).nullable(),
+  /** The last day on which it may work. */
+  until: z.string().nullable(),
+  /** `partly_stopped`: a tool, a connection or one of several workflows is stopped. */
+  state: z.enum(['active', 'partly_stopped', 'stopped']),
+  /** The stops that hold it, by their ids in `stops.list`. */
+  stops: z.array(Id),
+  /** The runs in which it asked a model today, and what these calls cost. */
+  today: z.object({ runs: z.number(), costUsd: Usd, callsWithoutPrice: z.number() }),
+  /** Open runs of the workflows in which it works. */
+  openRuns: z.number(),
+  /** The worst one first. */
+  problems: z.array(z.enum(AGENT_PROBLEMS)),
+})
+
+const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops, today: { runs, costUsd, callsWithoutPrice }, openRuns, problems }: AgentOverview): z.input<typeof Agent> => ({
+  package: release.package, packageTitle: pkg.manifest.title, id: agent.id, title: agent.title, level: 'native',
+  release: { id: release.id, version: release.version, isActive: release.isActive }, workflows,
+  sponsor: identity && { id: identity.sponsor, name: identity.sponsorName, isHere: identity.sponsorIsHere }, until: identity?.until ?? null,
+  state, stops: stops.map(({ stopId }) => stopId), today: { runs, costUsd, callsWithoutPrice }, openRuns, problems,
+})
+
+const Limit = z.object({
+  per: z.enum(['hour', 'day', 'week', 'month', 'case']),
+  /** Who has this limit: each agent, each workflow, each person, or the whole area together. */
+  for: z.enum(['agent', 'workflow', 'person', 'area']),
+  /** Null: it counts how often it happens. */
+  currency: z.string().nullable(),
+  max: z.string(),
+  /** Of workflows and people, what the one with the most has used. Null for a case: each has its own. */
+  used: z.string().nullable(),
+  workflow: z.string().nullable(),
+  /** When the count begins again. */
+  until: Time.nullable(),
+  /** 80 % or more of it is used. */
+  isNear: z.boolean(),
+  isFull: z.boolean(),
+})
+
+const Tool = Named.extend({
+  kind: z.enum(['read', 'action', 'rule']),
+  description: z.string().nullable(),
+  /** By the name of the package. Null for a rule. */
+  connection: z.string().nullable(),
+  /** The connection of the area behind it. Null: nobody gave it to this agent. */
+  account: z.string().nullable(),
+  /** Only its helpers use it. */
+  isForHelpers: z.boolean(),
+  /** No policy of the package allows it, so it is always refused. */
+  isRefused: z.boolean(),
+  /** Of an action. */
+  change: z
+    .object({
+      effect: z.enum(['reversible', 'compensated', 'final']),
+      undo: Named.nullable(),
+      /** Null: nobody has to say yes. `when`: `always`, or the condition as the package has it. */
+      approval: z.object({ when: z.string(), by: z.string(), people: z.number() }).nullable(),
+      limits: z.array(Limit),
+      /** Why it has no limit. */
+      noLimit: z.string().nullable(),
+    })
+    .nullable(),
+})
+
+const OneAgent = Agent.extend({
+  description: z.string().nullable(),
+  mode: z.enum(['read', 'act']),
+  /** The role of its model, and which one the area has for it. */
+  model: z.object({ role: z.string(), connection: z.string().nullable(), name: z.string().nullable() }),
+  /** What one step may cost and use at most. */
+  step: z.object({ money: z.object({ amount: z.string(), currency: z.string() }), modelCalls: z.number(), toolCalls: z.number().nullable(), time: z.string().nullable() }),
+  helpers: z.array(Named),
+  askedBy: z.array(Named),
+  tools: z.array(Tool),
+  /** Agents of other packages with the same id. A stop of this agent holds them too. */
+  sameName: z.array(z.object({ package: z.string(), packageTitle: z.string(), title: z.string() })),
+  /** Its last actions in 30 days, the newest first. */
+  actions: z.array(z.object({ id: Id, runId: Id, workflow: z.string(), action: z.string(), title: z.string().nullable(), state: z.enum(['claimed', 'sent', 'done', 'failed', 'unknown']), at: Time, endedAt: Time.nullable(), problem: z.string().nullable() })),
+})
+
+const Cost = z.object({
+  costUsd: Usd,
+  calls: z.number(),
+  /** Calls whose model has no price. They are not in `costUsd`. */
+  callsWithoutPrice: z.number(),
+  runs: z.number(),
+  tokensIn: z.number(),
+  tokensOut: z.number(),
+})
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'is not a day such as 2027-12-31').refine((text) => !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text), 'is no day of the calendar')
+const whole = (least: number, most: number, usual: number) => z.coerce.number().int().min(least).max(most).default(usual)
+
+const matches = (words: readonly string[], { one: { agent, pkg, release }, identity }: AgentOverview): boolean => {
+  const text = [agent.title, agent.id, pkg.manifest.title, release.package, identity?.sponsorName ?? ''].join('\n').toLowerCase()
+  return words.every((word) => text.includes(word))
+}
+
+async function agentOf(runtime: Runtime, area: string, name: string, id: string) {
+  const overview = await overviewOf(runtime, area)
+  const found = overview.agents.find(({ one }) => one.release.package === name && one.agent.id === id)
+  if (!found) throw new HttpError('not_found', 'No active release of this area has such an agent, and no open run.')
+  return { overview, found }
+}
+
+export const agentRoutes = [
+  route({
+    id: 'agents.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/agents',
+    who: WHO,
+    summary: 'The agents of the active releases, and of those with open runs: who answers for each, whether something stops it, what it did and cost today, and what is wrong with it.',
+    query: z.object({
+      /** Words of its name, its package or the person who answers for it. */
+      search: Search.optional(),
+      only: z.enum(['problems', 'stopped']).optional(),
+      /** How many to pass over. */
+      from: whole(0, 1_000_000, 0),
+      limit: whole(1, 200, 100),
+    }),
+    answer: z.object({
+      /** Today in the time zone of the area. */
+      day: z.string(),
+      timeZone: z.string(),
+      agents: z.array(Agent),
+      /** How many this question finds, on all pages. */
+      found: z.number(),
+      /** Of the whole area. */
+      all: z.number(),
+      withProblems: z.number(),
+      stopped: z.number(),
+    }),
+    async handle({ runtime, area, query: { search, only, from, limit } }) {
+      const { day, timeZone, agents } = await overviewOf(runtime, area)
+      const words = search?.toLowerCase().split(/\s+/) ?? []
+      const hasProblem = ({ problems }: AgentOverview) => problems.length > 0
+      const isStopped = ({ state }: AgentOverview) => state !== 'active'
+      const found = agents.filter((one) => (only === undefined || (only === 'problems' ? hasProblem : isStopped)(one)) && matches(words, one))
+      return { day, timeZone, agents: found.slice(from, from + limit).map(shown), found: found.length, all: agents.length, withProblems: agents.filter(hasProblem).length, stopped: agents.filter(isStopped).length }
+    },
+  }),
+  route({
+    id: 'agents.get',
+    method: 'GET',
+    path: '/api/v1/areas/:area/agents/:package/:agent',
+    who: WHO,
+    summary: 'One agent: what its package lets it do, its limits with how much of them is used, and its last actions.',
+    params: z.object({ area: z.string(), package: Id, agent: Id }),
+    answer: z.object({ day: z.string(), timeZone: z.string(), agent: OneAgent }),
+    async handle({ runtime, area, params }) {
+      const { overview, found } = await agentOf(runtime, area, params.package, params.agent)
+      const { one, identity } = found
+      const { agent, pkg, askedBy } = one
+      const since = new Date(runtime.clock.now().getTime() - ACTIONS_OF_DAYS * DAY_MS)
+      const actions = await runtime.store.inArea(area, (tx) => listAgentActions(tx, { package: params.package, id: agent.id }, { since, limit: MOST_ACTIONS }), 'agents.actions')
+      const model = runtime.settings.models.areas[area]?.[agent.model]
+      return {
+        day: overview.day, timeZone: overview.timeZone,
+        agent: {
+          ...shown(found),
+          description: agent.description ?? null, mode: agent.mode,
+          model: { role: agent.model, connection: model?.connection ?? null, name: model?.model ?? null },
+          step: { money: { amount: agent.budget.money.amount, currency: agent.budget.money.currency }, modelCalls: agent.max_model_calls, toolCalls: agent.max_tool_calls ?? null, time: agent.timeout ?? null },
+          helpers: (agent.team?.helpers ?? []).flatMap(({ agent: id }) => (pkg.agents[id] ? [{ id, title: pkg.agents[id].title }] : [])), askedBy,
+          tools: rightsOf(one, overview.limits, identity?.connections ?? null),
+          sameName: overview.agents.filter((other) => other !== found && other.one.agent.id === agent.id).map(({ one: other }) => ({ package: other.release.package, packageTitle: other.pkg.manifest.title, title: other.agent.title })),
+          actions: actions.map(({ attemptId, action, ...rest }) => ({ id: attemptId, action, title: pkg.actions[action]?.title ?? null, ...rest })),
+        },
+      }
+    },
+  }),
+  route({
+    id: 'costs.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/costs',
+    who: WHO,
+    summary: `What the calls of models cost by day, agent, workflow and model, counted from the record of the runs. Of today, when no days are given; ${MOST_DAYS} days at most.`,
+    query: z.object({
+      /** The first and the last day, in the time zone of the area. */
+      from: Day.optional(),
+      to: Day.optional(),
+    }),
+    answer: z.object({
+      timeZone: z.string(),
+      today: z.string(),
+      from: z.string(),
+      to: z.string(),
+      total: Cost,
+      /** Only days with calls. */
+      days: z.array(Cost.extend({ day: z.string() })),
+      /** The dearest first, as in the next two. `title` is null when no release in use has it. */
+      agents: z.array(Cost.extend({ package: z.string(), agent: z.string(), title: z.string().nullable() })),
+      workflows: z.array(Cost.extend({ package: z.string(), workflow: z.string(), title: z.string().nullable() })),
+      models: z.array(Cost.extend({ connection: z.string().nullable(), model: z.string().nullable() })),
+    }),
+    async handle({ runtime, area, query }) {
+      const agents = await agentsInUse(runtime, area)
+      const { timeZone, today, from, to, costs } = await runtime.store.inArea(area, async (tx) => {
+        const { timeZone } = (await getArea(tx))!
+        const today = dayIn(runtime.clock.now(), timeZone)
+        const to = query.to ?? today
+        const from = query.from ?? to
+        const days = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1
+        if (days < 1) throw new HttpError('bad_request', 'The last day is before the first one.', { fields: [{ field: 'to', message: 'is before "from"' }] })
+        if (days > MOST_DAYS) throw new HttpError('bad_request', `These are ${days} days. Ask for ${MOST_DAYS} at most.`, { fields: [{ field: 'from', message: `is more than ${MOST_DAYS} days before "to"` }] })
+        return { timeZone, today, from, to, costs: await sumCosts(tx, { from, to, timeZone }) }
+      }, 'costs.list')
+      const titles = new Map(agents.flatMap(({ release, agent, pkg }) => [[`agent ${release.package}/${agent.id}`, agent.title] as const, ...Object.values(pkg.workflows).map(({ id, title }) => [`workflow ${release.package}/${id}`, title] as const)]))
+      return {
+        timeZone, today, from, to, ...costs,
+        agents: costs.agents.map((row) => ({ ...row, title: titles.get(`agent ${row.package}/${row.agent}`) ?? null })),
+        workflows: costs.workflows.map((row) => ({ ...row, title: titles.get(`workflow ${row.package}/${row.workflow}`) ?? null })),
+      }
+    },
+  }),
+]

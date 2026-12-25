@@ -1,0 +1,69 @@
+/** What an agent may do, as facts of its package. The pages make sentences of them, in the language of the reader. */
+import { type Action, type Approval, needsApproval, toolOf } from '@nexgile/agent-spec/schema'
+import { canEverAllow, policyHeads } from '@nexgile/agent-spec/policy'
+import type { AgentInUse, Named } from './in-use.ts'
+import type { ShownLimit, UsedLimits } from './limits.ts'
+
+export interface ToolRight extends Named {
+  kind: 'read' | 'action' | 'rule'
+  description: string | null
+  /** The connection by the name of the package, and the one of the area behind it. Null for a rule, and `account` for a connection that nobody gave it. */
+  connection: string | null
+  account: string | null
+  /** Only for its helpers: it cannot use it itself. */
+  isForHelpers: boolean
+  /** No policy of the package allows it, so the gateway refuses it always. */
+  isRefused: boolean
+  /** Of an action. */
+  change: {
+    effect: Action['effect']
+    /** The action that takes it back. */
+    undo: Named | null
+    /** Null: nobody has to say yes. `when`: `always`, or the condition of the package. */
+    approval: { when: string; by: string; people: number } | null
+    limits: ShownLimit[]
+    /** Why it has no limit. */
+    noLimit: string | null
+  } | null
+}
+
+const approvalOf = (approval: Approval) => (needsApproval(approval) ? { when: approval.when, by: approval.by, people: approval.people ?? 1 } : null)
+const roleOf = (by: string): string => by.replace(/^role:/, '')
+
+export function rightsOf(one: AgentInUse, limits: UsedLimits, accounts: Readonly<Record<string, string>> | null): ToolRight[] {
+  const { agent, pkg } = one
+  const heads = Object.values(pkg.policies).flatMap((text) => {
+    const read = policyHeads(text)
+    return read.ok ? read.policies : []
+  })
+  const own = new Set(agent.tools)
+  return [...new Set([...agent.tools, ...(agent.team?.tools ?? [])])].flatMap((ref): ToolRight[] => {
+    const { kind, id } = toolOf(ref)
+    const isForHelpers = !own.has(ref)
+    if (kind === 'rule') {
+      const rule = pkg.rules[id]
+      return rule ? [{ kind, id, title: rule.title, description: rule.description ?? null, connection: null, account: null, isForHelpers, isRefused: false, change: null }] : []
+    }
+    const tool = kind === 'read' ? pkg.reads[id] : pkg.actions[id]
+    if (!tool) return []
+    const base = {
+      id, title: tool.title, description: tool.description ?? null, isForHelpers, connection: tool.connection,
+      account: accounts && Object.hasOwn(accounts, tool.connection) ? accounts[tool.connection]! : null,
+      isRefused: canEverAllow(heads, { type: 'Agent', id: agent.id }, id).isRefused,
+    }
+    if (kind === 'read') return [{ kind, ...base, change: null }]
+    const action = pkg.actions[id]!
+    const undo = action.undo === null ? null : pkg.actions[action.undo]
+    const approval = approvalOf(action.approval)
+    return [{
+      kind, ...base,
+      change: {
+        effect: action.effect,
+        undo: undo ? { id: undo.id, title: undo.title } : null,
+        approval: approval && { ...approval, by: roleOf(approval.by) },
+        limits: limits.of(one, action),
+        noLimit: !Array.isArray(action.limit) && 'reason' in action.limit ? action.limit.reason : null,
+      },
+    }]
+  })
+}

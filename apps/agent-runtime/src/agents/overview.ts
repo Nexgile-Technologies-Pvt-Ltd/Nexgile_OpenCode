@@ -1,0 +1,169 @@
+/** What an operator sees of the agents of an area: who answers for each, whether it may work, what it did today, and what is wrong. */
+import { needsOf, type ShownIdentity } from '@nexgile/agent-runtime/identity'
+import { windowOf } from '@nexgile/agent-runtime/ledger'
+import type { ModelSettings } from '@nexgile/agent-runtime/models'
+import type { OpenStop } from '@nexgile/agent-runtime/stops'
+import { type AreaTx, type Cost, type Costs, countOpenRunsOfWorkflows, countUnknownOfAgents, getArea, sumCosts } from '@nexgile/agent-runtime/store'
+import { type Action, toolOf } from '@nexgile/agent-spec/schema'
+import type { Runtime } from '../runtime.ts'
+import { type AgentInUse, agentsInUse } from './in-use.ts'
+import { readUsedLimits, type UsedLimits } from './limits.ts'
+
+/** The worst one first. */
+export const AGENT_PROBLEMS = [
+  /** An action of which nobody can say whether it happened. */
+  'unknown_results',
+  /** Nobody answers for it any more, or its last day is over: its runs wait. */
+  'paused',
+  /** Whoever answers for it has no access to the area any more. */
+  'sponsor_gone',
+  /** Nobody was named who answers for it. */
+  'no_sponsor',
+  /** It uses a connection that nobody has given it. */
+  'no_access',
+  /** The area has no model for its role. */
+  'no_model',
+  /** Nothing is left of a limit. */
+  'limit_full',
+  /** At least 80 % of a limit is used. */
+  'limit_near',
+  /** It used a model today that has no price, so its cost is not whole. */
+  'no_price',
+] as const
+export type AgentProblem = (typeof AGENT_PROBLEMS)[number]
+
+/** `partly_stopped`: a tool, a connection or one of several workflows is stopped. */
+export type AgentState = 'active' | 'partly_stopped' | 'stopped'
+
+export interface AgentOverview {
+  one: AgentInUse
+  identity: ShownIdentity | null
+  state: AgentState
+  stops: OpenStop[]
+  today: Pick<Cost, 'runs' | 'costUsd' | 'callsWithoutPrice'>
+  openRuns: number
+  problems: AgentProblem[]
+}
+
+export interface AreaOverview {
+  timeZone: string
+  /** Today in the time zone of the area. */
+  day: string
+  agents: AgentOverview[]
+  limits: UsedLimits
+}
+
+export const dayIn = (at: Date, timeZone: string): string => windowOf('day', at, timeZone, null).key.slice('day:'.length)
+
+/** The actions of the agent itself. */
+export const actionsOf = ({ agent, pkg }: AgentInUse): Action[] =>
+  agent.tools.map(toolOf).flatMap(({ kind, id }) => (kind === 'action' && pkg.actions[id] ? [pkg.actions[id]] : []))
+
+type ModelsOfArea = Readonly<Record<string, Pick<ModelSettings['areas'][string][string], 'connection' | 'model'>>>
+
+/** Which of these stops hold this agent, and whether anything is left that it can do. */
+export function stoppedBy(one: AgentInUse, stops: readonly OpenStop[], models: ModelsOfArea, accounts: Readonly<Record<string, string>> = {}): Pick<AgentOverview, 'state' | 'stops'> {
+  const { agent, pkg, release, workflows } = one
+  const tools = agent.tools.map(toolOf)
+  const names = new Set(tools.flatMap(({ kind, id }) => {
+    const name = (kind === 'read' ? pkg.reads[id] : kind === 'action' ? pkg.actions[id] : undefined)?.connection
+    return name === undefined ? [] : [name, accounts[name] ?? name]
+  }))
+  const model = Object.hasOwn(models, agent.model) ? models[agent.model]! : null
+  const isWorkflowStopped = (id: string) => stops.some((stop) => stop.covers === 'workflow' && stop.id === id)
+  const holds = ({ covers, id, allowsReserve }: OpenStop): AgentState => {
+    switch (covers) {
+      case 'area': case 'runtime': return 'stopped'
+      case 'agent': return id === agent.id ? 'stopped' : 'active'
+      case 'release': return id === release.id ? 'stopped' : 'active'
+      case 'workflow':
+        if (!workflows.some((workflow) => workflow.id === id)) return 'active'
+        return workflows.every((workflow) => isWorkflowStopped(workflow.id)) ? 'stopped' : 'partly_stopped'
+      case 'tool': return tools.some((tool) => tool.id === id) ? 'partly_stopped' : 'active'
+      case 'model': case 'connection': {
+        if (model && id === model[covers]) return allowsReserve && models.reserve ? 'partly_stopped' : 'stopped'
+        return covers === 'connection' && names.has(id!) ? 'partly_stopped' : 'active'
+      }
+      // one run says nothing about the others
+      case 'run': return 'active'
+    }
+  }
+  const holding = stops.map((stop) => ({ stop, state: holds(stop) })).filter(({ state }) => state !== 'active')
+  return { stops: holding.map(({ stop }) => stop), state: holding.some(({ state }) => state === 'stopped') ? 'stopped' : holding.length > 0 ? 'partly_stopped' : 'active' }
+}
+
+const NOTHING = { runs: 0, costUsd: '0', callsWithoutPrice: 0 }
+const keyOf = (name: string, id: string): string => `${name}/${id}`
+
+interface Numbers {
+  timeZone: string
+  day: string
+  costs: Costs
+  open: Map<string, number>
+  unknown: Map<string, number>
+  limits: UsedLimits
+}
+
+async function numbersOf(tx: AreaTx, now: Date): Promise<Numbers> {
+  const { timeZone } = (await getArea(tx))!
+  const day = dayIn(now, timeZone)
+  return {
+    timeZone, day,
+    costs: await sumCosts(tx, { from: day, to: day, timeZone }),
+    open: new Map((await countOpenRunsOfWorkflows(tx)).map((row) => [keyOf(row.package, row.workflow), row.open])),
+    unknown: new Map((await countUnknownOfAgents(tx)).map((row) => [keyOf(row.package, row.agent), row.unknown])),
+    limits: await readUsedLimits(tx, now, timeZone),
+  }
+}
+
+/** Every agent of the area with its state at this moment. */
+export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | 'identities' | 'switches' | 'settings' | 'clock'>, area: string): Promise<AreaOverview> {
+  const [agents, { identities }, stops, numbers] = await Promise.all([
+    agentsInUse(runtime, area),
+    runtime.identities.list(area),
+    runtime.switches.list(area),
+    runtime.store.inArea(area, (tx) => numbersOf(tx, runtime.clock.now()), 'agents.numbers'),
+  ])
+  const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
+  const models: ModelsOfArea = runtime.settings.models.areas[area] ?? {}
+  const answering = new Map(identities.filter(({ kind }) => kind === 'agent').map((row) => [keyOf(row.package, row.id), row]))
+  const costs = new Map(numbers.costs.agents.map((row) => [keyOf(row.package, row.agent), row]))
+  const needs = new Map<AgentInUse['pkg'], Map<string, string[]>>()
+  const connectionsOf = ({ pkg, agent }: AgentInUse): string[] => {
+    let ofPackage = needs.get(pkg)
+    if (!ofPackage) needs.set(pkg, (ofPackage = new Map(needsOf(pkg).filter(({ kind }) => kind === 'agent').map(({ id, connections }) => [id, connections]))))
+    return ofPackage.get(agent.id) ?? []
+  }
+
+  const problemsOf = (one: AgentInUse, identity: ShownIdentity | null): AgentProblem[] => {
+    const key = keyOf(one.release.package, one.agent.id)
+    const found = new Set<AgentProblem>()
+    if (numbers.unknown.has(key)) found.add('unknown_results')
+    if (identity && identity.state !== 'active') found.add(identity.state)
+    // in an area for tests nobody needs an identity
+    if (!isForTests) {
+      if (!identity) found.add('no_sponsor')
+      else if (connectionsOf(one).some((name) => !Object.hasOwn(identity.connections, name))) found.add('no_access')
+    }
+    if (!Object.hasOwn(models, one.agent.model)) found.add('no_model')
+    const limits = actionsOf(one).flatMap((action) => numbers.limits.of(one, action))
+    if (limits.some(({ isFull }) => isFull)) found.add('limit_full')
+    else if (limits.some(({ isNear }) => isNear)) found.add('limit_near')
+    if ((costs.get(key)?.callsWithoutPrice ?? 0) > 0) found.add('no_price')
+    return AGENT_PROBLEMS.filter((code) => found.has(code))
+  }
+
+  return {
+    timeZone: numbers.timeZone, day: numbers.day, limits: numbers.limits,
+    agents: agents.map((one) => {
+      const key = keyOf(one.release.package, one.agent.id)
+      const identity = answering.get(key) ?? null
+      return {
+        one, identity, ...stoppedBy(one, stops, models, identity?.connections),
+        today: costs.get(key) ?? NOTHING,
+        openRuns: one.workflows.reduce((sum, { id }) => sum + (numbers.open.get(keyOf(one.release.package, id)) ?? 0), 0),
+        problems: problemsOf(one, identity),
+      }
+    }),
+  }
+}

@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addRuntimeStop, addStop, type AreaActor, type AreaTx, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getPersonInArea, getRelease, getStop, holdRun, listAccessKeys, listAreas, listOpenStops, lockStops, type RunState, type Store,
+  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getPersonInArea, getRelease, getStop, holdRun, listAccessKeys, listAreas, listOpenStops, lockStops, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -40,6 +40,8 @@ export interface OpenStop extends Stop {
   openRuns: number | null
   /** Runs that wait at it. */
   waitingRuns: number
+  /** The actions that were at a business system when it was set: a stop lets them come to their end. Null for a model. */
+  actions: ActionsAtStop | null
   /** When its author was reminded, or null. */
   remindedAt: string | null
 }
@@ -131,7 +133,7 @@ export class StopSwitches {
         const stops: OpenStop[] = []
         for (const row of await listOpenStops(tx)) {
           const { open, waiting } = await countStoppedRuns(tx, row)
-          stops.push({ ...toStop(row), byName: await wordFor(tx, readName(row.setBy)), openRuns: open, waitingRuns: waiting, remindedAt: row.remindedAt?.toISOString() ?? null })
+          stops.push({ ...toStop(row), byName: await wordFor(tx, readName(row.setBy)), openRuns: open, waitingRuns: waiting, actions: await countActionsAtStop(tx, row), remindedAt: row.remindedAt?.toISOString() ?? null })
         }
         return stops
       },

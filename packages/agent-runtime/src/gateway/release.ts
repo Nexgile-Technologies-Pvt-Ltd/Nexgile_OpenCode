@@ -10,6 +10,7 @@ import {
   type ToolKind, toolOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { Counts, JsonObject, ToolRef } from '../contracts/index.ts'
+import { limitNames } from './limit-names.ts'
 import type { NamedEntry } from './parts.ts'
 
 interface Tool {
@@ -197,14 +198,8 @@ export class PreparedRelease {
     const places = new Map(placesOfAction(action, this.pkg).map((place) => [place.path.join('.'), place]))
     const at = <F extends keyof Forms>(path: string, form: F): Forms[F] => read(id, path, places.get(path), form)
     const isList = Array.isArray(action.limit)
-    const counted = new Map<string, number>()
-    const limits = limitsOf(action).map((limit, index): PreparedLimit => {
-      const what = 'sum_of' in limit ? `sum-${limit.currency}` : 'count'
-      const name = `${this.name}/${id}/${what}/${limit.per}`
-      const times = (counted.get(`${name}/${limit.for}`) ?? 0) + 1
-      counted.set(`${name}/${limit.for}`, times)
-      return { limit, name: times === 1 ? name : `${name}/${times}`, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }
-    })
+    const names = limitNames(this.name, id, limitsOf(action))
+    const limits = limitsOf(action).map((limit, index): PreparedLimit => ({ limit, name: names[index]!, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }))
     const late = action.check.late === undefined ? null : durationMs(action.check.late)
     return {
       kind: 'action',

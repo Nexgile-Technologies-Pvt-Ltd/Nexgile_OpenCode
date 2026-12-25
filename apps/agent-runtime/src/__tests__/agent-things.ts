@@ -1,0 +1,127 @@
+/** A package whose agent books refunds itself, and the systems outside that it needs: for the pages about agents (CNS-4). */
+import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
+import type { Program } from '../program.ts'
+import { installedRelease } from './installed-release.ts'
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+/** `refund-booker` works in these. */
+export const BOOKING_WORKFLOWS = { mail: 'Refund by mail', phone: 'Refund by phone', shop: 'Refund in the shop' }
+
+const agentText = (id: string, title: string, isBooker: boolean) => `id: ${id}
+title: ${title}
+description: ${isBooker ? 'Books what a customer gets back.' : 'Looks at invoices.'}
+role: You work in the finance team of a shop.
+instructions: ${isBooker ? 'Book the refund that is asked for.' : 'Read the invoice.'}
+model: main
+mode: ${isBooker ? 'act' : 'read'}
+tools: [${isBooker ? 'read:get-invoice, action:book-refund' : 'read:get-invoice'}]
+input: { type: object, properties: { invoiceId: { type: string, maxLength: 40 }, amount: { type: string, maxLength: 40 } }, required: [invoiceId, amount] }
+output: { type: object, properties: { booked: { type: boolean } }, required: [booked] }
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 8
+`
+const workflowText = (id: string, title: string) => `id: ${id}
+title: ${title}
+time_zone: Europe/Berlin
+case: { key: "\${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { invoiceId: { type: string, maxLength: 40 }, amount: { type: string, maxLength: 40 } }, required: [invoiceId, amount] }
+steps:
+  - { id: book, title: Book it, kind: agent, agent: refund-booker, with: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}" } }
+  - { id: booked, title: It is booked, kind: end, result: booked }
+deadline: 10d
+`
+
+export interface BookingOptions {
+  name?: string
+  title?: string
+  /** So many agents beside it that only read, `reader-1` and so on. */
+  readers?: number
+  /** In place of 5000.00 euros a day for each agent. */
+  limit?: string
+}
+
+/** The example "refund", from today on, with `refund-booker` and its three workflows. */
+export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit }: BookingOptions = {}): Map<string, Uint8Array> {
+  const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
+  const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
+  change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
+  if (limit !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^limit: .*$/m, `limit: ${limit}`))
+  const agents = ['refund-booker', ...Array.from({ length: readers }, (_, index) => `reader-${index + 1}`)]
+  for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? 'Books refunds' : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
+  for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))
+  change('policies/refund.cedar', (text) => `${text}
+${agents.map((id) => `permit (principal == Agent::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
+permit (principal == Agent::"refund-booker", action == Action::"book-refund", resource);
+`)
+  return files
+}
+
+/** Installs it as a new version, and makes it the active one. Returns the id of the release. */
+export async function activeBookings(program: Program, options: BookingOptions & { area?: string } = {}): Promise<string> {
+  const { area: areaId = 'finance', ...rest } = options
+  const releaseId = await installedRelease(program, { files: bookingFiles(rest) }, areaId)
+  const result = await program.runtime.releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  if (result.kind === 'refused') throw new Error(result.message)
+  return releaseId
+}
+
+/** What `finance` and `sales` need for it: a model for each role, and the connection to the finance system. */
+export const forBookings = (origin: string) => (text: string): string => {
+  const model = (name: string, price = '{ input: "3.00", output: "15.00" }') => `{ connection: own, model: ${name}, prices: ${price} }`
+  const models = `{ main: ${model('made-up')}, reserve: ${model('made-up-too')} }`
+  const connections = `    connections:\n      ledgerly: { kind: http, settings: { url: "${origin}/ledgerly", sign_in: none } }\n    roles:\n`
+  return `${text.replaceAll('    roles:\n', connections)}models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    own: { kind: openai-compatible, address: "${origin}/v1", key: none }\n  areas:\n    finance: ${models}\n    sales: ${models}\nnetwork: { noProxy: [127.0.0.1] }\n`
+}
+
+export interface OutsideOfBookings {
+  origin: string
+  /** What was booked, by invoice. */
+  booked: Map<string, string>
+  /** While it is set, a refund is booked and its answer waits for this. */
+  holdAnswer: Promise<unknown> | null
+  /** How many refunds have come in. */
+  arrived: number
+  stop(): Promise<void>
+}
+
+/** A model that books what it is told, and a finance system that remembers it. */
+export function startOutsideOfBookings(): OutsideOfBookings {
+  const booked = new Map<string, string>()
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      const { pathname, searchParams } = new URL(request.url)
+      if (pathname === '/v1/chat/completions') return modelAnswer((await request.json()) as { messages: Array<{ role: string; content: unknown }> })
+      if (pathname === '/ledgerly/refunds' && request.method === 'POST') {
+        const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
+        booked.set(invoiceId, amount)
+        outside.arrived++
+        await outside.holdAnswer
+        return Response.json({ refundId: `R-${invoiceId}` }, { status: 201 })
+      }
+      const invoiceId = searchParams.get('invoiceId') ?? pathname.split('/').at(-1)!
+      if (pathname === '/ledgerly/refunds') return Response.json(booked.has(invoiceId) ? { refundId: `R-${invoiceId}`, status: 'booked' } : { status: 'none' })
+      return Response.json({ invoiceId, amount: '900.00', status: 'paid' })
+    },
+  })
+  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, stop: () => server.stop(true) }
+  return outside
+}
+
+function modelAnswer({ messages }: { messages: Array<{ role: string; content: unknown }> }): Response {
+  const said = JSON.stringify(messages)
+  const [invoiceId, amount] = [/invoiceId\W+([\w-]+)/, /amount\W+([\d.]+)/].map((field) => field.exec(said)?.[1])
+  const isDone = messages.some(({ role }) => role === 'tool')
+  const delta = isDone ? { content: '{"booked":true}' } : { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'book-refund', arguments: JSON.stringify({ invoiceId, amount }) } }] }
+  const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
+  const text = [
+    { choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: isDone ? 'stop' : 'tool_calls' }] },
+    { choices: [], usage: { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1100 } },
+  ].map(piece).join('')
+  return new Response(`${text}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+}

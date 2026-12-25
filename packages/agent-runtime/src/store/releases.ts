@@ -144,10 +144,11 @@ export async function listReleases(tx: AreaTx, filter: { package?: string; befor
   return rows.map((row) => ({ ...toRelease(row), openRuns: row.open_runs }))
 }
 
-/** The digests of the releases that runs use now: the active ones first, then those of runs that are still open. */
-export async function listReleasesInUse(tx: AreaTx): Promise<Array<{ digest: string; isActive: boolean }>> {
-  return all(await sqlOf(tx)<{ digest: string; isActive: boolean }>`
-    select r.digest, a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
+export type ReleaseInUse = Pick<ReleaseRow, 'id' | 'package' | 'version' | 'digest'> & { isActive: boolean }
+/** The releases that runs use now: the active ones first, then those of runs that are still open. */
+export async function listReleasesInUse(tx: AreaTx): Promise<ReleaseInUse[]> {
+  return all(await sqlOf(tx)<ReleaseInUse>`
+    select r.id, r.package, r.version, r.digest, a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
     where r.area_id = ${tx.area} and (a.release_id is not null or exists (select 1 from runs x where x.area_id = r.area_id and x.release_id = r.id and x.ended_at is null))
     order by a.release_id is null, r.package, r.installed_at desc, r.id`)
 }

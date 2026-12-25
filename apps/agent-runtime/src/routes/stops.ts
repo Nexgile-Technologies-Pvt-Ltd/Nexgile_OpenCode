@@ -31,6 +31,10 @@ const OpenStop = Stop.extend({
   openRuns: z.number().nullable(),
   /** Runs that wait at it now. */
   waitingRuns: z.number(),
+  /**
+   * The actions that were at a business system when it was set, and how they ended. A stop does not break them off. Null for a model.
+   */
+  actions: z.object({ /** Still there. */ running: z.number(), done: z.number(), failed: z.number(), /** Nobody can say whether they happened. */ unknown: z.number() }).nullable(),
   /** When its author got the email that it still holds. */
   remindedAt: z.iso.datetime().nullable(),
 })
@@ -54,7 +58,7 @@ export const stopRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/stops',
     who: { kind: 'any_role' },
-    summary: 'The stops that hold in the area now, the oldest first, those of the whole Runtime too, and how many runs wait at each.',
+    summary: 'The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work.',
     answer: z.object({ stops: z.array(OpenStop) }),
     handle: async ({ runtime, area }) => ({ stops: await runtime.switches.list(area) }),
   }),

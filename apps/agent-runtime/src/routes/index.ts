@@ -2,6 +2,7 @@
 import type { Route } from '../http/routes.ts'
 import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
+import { agentRoutes } from './agents.ts'
 import { apiFileRoute } from './api-file.ts'
 import { connectionRoutes } from './connections.ts'
 import { decisionRoutes } from './decision.ts'
@@ -34,6 +35,7 @@ export const ROUTES: readonly Route[] = [
   ...peopleRoutes,
   ...accessKeyRoutes,
   ...identityRoutes,
+  ...agentRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,

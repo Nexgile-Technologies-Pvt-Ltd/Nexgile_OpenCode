@@ -52,8 +52,8 @@ describe('the routes', () => {
     expect(mine).toMatchObject({ status: 201, body: { stop: { covers: 'tool', id: 'book-refund', form: 'pause', allowsReserve: false, reason: 'Odd amounts.\nSee INV-4711.', by: otto.id, at: expect.stringMatching(/Z$/) } } })
     const theirs = await set({ covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'Slow.' }, key)
     expect(await list()).toEqual([
-      { ...mine.body.stop, byName: 'Otto', openRuns: null, waitingRuns: 0, remindedAt: null },
-      { ...theirs.body.stop, by: `key:${key.id}`, byName: 'operator of finance', openRuns: null, waitingRuns: 0, remindedAt: null },
+      { ...mine.body.stop, byName: 'Otto', openRuns: null, waitingRuns: 0, actions: { running: 0, done: 0, failed: 0, unknown: 0 }, remindedAt: null },
+      { ...theirs.body.stop, by: `key:${key.id}`, byName: 'operator of finance', openRuns: null, waitingRuns: 0, actions: null, remindedAt: null },
     ])
     expect(await list(otto, 'sales')).toEqual([])
     expect((await lift(mine.body.stop.stopId, {}, key)).status).toBe(400)
