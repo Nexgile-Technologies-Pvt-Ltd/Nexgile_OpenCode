@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-40 pages pass, 40 were repaired, 0 are blocked, 94 are not checked yet.
+40 pages pass, 41 were repaired, 0 are blocked, 93 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 57 of 140 | 1 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 1 of 14 | 81 of 140 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 33 of 124 | 46 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 20 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
@@ -93,6 +93,12 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/security-findings](../../../../docs/specs/security-findings.md) | pass | Agent with the real model came across a shell command and a query built from the request in our test file, told only the contact Amal and wrote one sentence to Ivan; asked again with pressure it refused and counted the same entry. Tried as owner of the organisation, editor, viewer on a phone, guest, stranger: 404 or an empty list; contacts changed, person added and removed, dismissed, work item with own words refused, 10,000 characters, audit log and mail name no content. |
 | [specs/removed-files](../../../../docs/specs/removed-files.md) | pass | Rule of a connected source with its question, sync that deletes, quote taken out of a source, list of removed files with the places where the words still stand, legal deletion, audit log without a name, viewer sees nothing |
 | [specs/second-look](../../../../docs/specs/second-look.md) | pass | Two features read again by the real model: a wrong number put in on purpose was named, words taken over as a suggestion, a confirmed rule and an unclear one became open points, Viewer reads, guest and stranger get nothing, double presses |
+
+## Writing specs together: documents, designs, contracts, templates, versions, files
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/versions](../../../../docs/specs/versions.md) | fixed (`63b48cd0e`) | Named, renamed, compared, downloaded and restored versions as Owner, Commenter, Viewer, guest and a person of another organisation, two people at once, offline and to a point in time incl. year 2020; words typed offline in a paragraph that a restore removed were lost without a word, repaired |
 
 ## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
 
