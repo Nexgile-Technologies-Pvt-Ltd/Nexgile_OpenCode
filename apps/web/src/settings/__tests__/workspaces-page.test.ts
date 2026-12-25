@@ -70,8 +70,8 @@ describe('row controls', () => {
     }
   })
 
-  test('specs agent workspaces: Stop and Delete only, never an access list, secrets or Transfer', () => {
-    const agent = ws({ kind: 'specs_agent', myAccess: 'manage', owner: { userId: id(9), displayName: null, left: true } })
+  test.each(['specs_agent', 'studio_agent'] as const)('workspaces of agents (%s): Stop and Delete only, never an access list, secrets or Transfer', kind => {
+    const agent = ws({ kind, myAccess: 'manage', owner: { userId: id(9), displayName: null, left: true } })
     expect(workspaceControls(agent)).toEqual(['settings', 'stop', 'delete'])
     expect(workspaceControls({ ...agent, myAccess: 'owner' })).toEqual(['settings', 'stop', 'delete'])
   })
@@ -144,6 +144,7 @@ describe('refusals', () => {
       [apiError(409, 'conflict', { reason: 'owner_is_member' }), 'web.settings.workspaces.ownerIsMember'],
       [apiError(409, 'conflict', { reason: 'workspace_deleted' }), 'web.settings.workspaces.beingDeleted'],
       [apiError(409, 'conflict', { reason: 'specs_agent' }), 'web.settings.workspaces.specsAgentNoAccess'],
+      [apiError(409, 'conflict', { reason: 'studio_agent' }), 'web.settings.workspaces.studioAgentNoAccess'],
     ]
     for (const [error, key] of cases) {
       expect(workspacesProblem(error).key).toBe(key)

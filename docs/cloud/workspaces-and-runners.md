@@ -107,6 +107,10 @@ credentials and sees the same chats. So:
   they changed (`setAgentWorkspaceRepositories`, audited `workspace.repositories_changed`). The runner keeps running
   and takes the new list at its next heartbeat (`repositoriesVersion`), or at once when a job's checkout names a
   repository it does not have yet.
+- **The workspace of Studio's assistant** (`kind = 'studio_agent'`, made by `createStudioWorkspace` with the first message
+  to the assistant) follows the same rules, but an organisation has one, without a spec project and without a repository.
+  An owner of the organisation owns it, and another owner gets it when that person leaves. Its runner registers as a
+  `specs_agent`, so a runner image needs no change for it. Owners and admins list it with `?kind=studio_agent`.
 
 ## Resource classes and limits
 

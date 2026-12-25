@@ -11,8 +11,12 @@
  * after the workspace was made). Its runner notices the new list at its next heartbeat (`repositoriesVersion`,
  * RUN-03), or at once when a job's checkout names a repository it does not have yet.
  *
- * The three functions are on `deps.runners` (`createAgentWorkspace`, `transferAgentWorkspace`,
+ * The functions are on `deps.runners` (`createAgentWorkspace`, `createStudioWorkspace`, `transferAgentWorkspace`,
  * `setAgentWorkspaceRepositories`).
+ *
+ * STU-3: Studio's assistant works for the whole organisation in one workspace, `kind = 'studio_agent'`: no spec project and
+ * no repository, owned by an owner of the organisation. `createStudioWorkspace` makes it with the first message, and gives
+ * it to another owner when the one it had has left.
  *
  * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
  * who may read only some of the project's repositories gets a second agent workspace of the project, made by
@@ -22,7 +26,7 @@
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
+import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { RunnerQuota } from './quota.ts'
@@ -42,6 +46,8 @@ export const AGENT_WORKSPACE_ACTOR = { type: 'system' as const, id: 'runners.age
 
 /** The name of a project agent workspace unless SAG-01 gives one. */
 export const AGENT_WORKSPACE_DEFAULT_NAME = 'Project agent'
+/** STU-3: the name of the workspace in which Studio's assistant works. */
+export const STUDIO_WORKSPACE_NAME = 'Studio assistant'
 /** BRN-4: the name of an agent workspace that holds only the repositories some people may read. */
 export const AGENT_ACCESS_WORKSPACE_NAME = 'Project agent (limited repositories)'
 
@@ -131,44 +137,18 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
       if (allIds.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
       const removed = allIds.find((rid) => found.get(rid)?.removed)
       if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
-      const resourceClass: ResourceClassName = v.resourceClass ?? 'small'
-      // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
-      if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-      await deps.quota.beforeCreate(tx, resourceClass)
-      // A new workspace starts at once: the environment's cap too (OPS-13).
-      await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
-      const id = Bun.randomUUIDv7()
-      const at = new Date(deps.now())
-      const idleStopMinutes = v.idleStopMinutes ?? IDLE_STOP_MINUTES_DEFAULT
-      await insertWorkspace(tx, {
-        id,
+      const id = await insertNew(deps, provider, tx, {
         name: v.name ?? (accessKey ? AGENT_ACCESS_WORKSPACE_NAME : AGENT_WORKSPACE_DEFAULT_NAME),
         ownerUserId: v.ownerUserId,
         kind: 'specs_agent',
         specProjectId: v.specProjectId,
-        resourceClass,
-        idleStopMinutes,
+        resourceClass: v.resourceClass ?? 'small',
+        idleStopMinutes: v.idleStopMinutes ?? IDLE_STOP_MINUTES_DEFAULT,
         timeZone: v.timeZone ?? 'UTC',
-        provider: provider.name,
         repositoryIds,
-        ownerAccess: false,
-        desiredReason: 'created',
-        at,
-      })
+      }, allIds.length)
       for (const [i, repositoryId] of readingIds.entries()) await insertRepository(tx, id, repositoryId, readingPosition(repositoryIds.length + i), true)
       if (accessKey) await tx.named('runners.agent_workspace_access_key')`update workspaces set spec_access_key = ${accessKey} where id = ${id}`
-      await insertEvent(tx, id, null, 'pending', 'created', AGENT_WORKSPACE_ACTOR, at)
-      await deps.auditSink.record(
-        {
-          action: 'workspace.created',
-          orgId: tx.orgId,
-          actor: AGENT_WORKSPACE_ACTOR,
-          target: { type: 'workspace', id },
-          outcome: 'success',
-          details: { kind: 'specs_agent', resource_class: resourceClass, repositories: allIds.length, idle_stop_minutes: idleStopMinutes },
-        },
-        tx,
-      )
       return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true }
     },
     { name: 'runners.agent_workspace_create' },
@@ -177,11 +157,79 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
   return ws
 }
 
+type NewAgentWorkspace = Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'kind' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
+
+/** The row of a new agent workspace, which starts at once. The caller holds the organisation's limit lock. */
+async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {
+  // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
+  if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+  await deps.quota.beforeCreate(tx, ws.resourceClass)
+  // A new workspace starts at once: the environment's cap too (OPS-13).
+  await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
+  const id = Bun.randomUUIDv7()
+  const at = new Date(deps.now())
+  await insertWorkspace(tx, { ...ws, id, provider: provider.name, ownerAccess: false, desiredReason: 'created', at })
+  await insertEvent(tx, id, null, 'pending', 'created', AGENT_WORKSPACE_ACTOR, at)
+  await deps.auditSink.record(
+    {
+      action: 'workspace.created',
+      orgId: tx.orgId,
+      actor: AGENT_WORKSPACE_ACTOR,
+      target: { type: 'workspace', id },
+      outcome: 'success',
+      details: { kind: ws.kind, resource_class: ws.resourceClass, repositories, idle_stop_minutes: ws.idleStopMinutes },
+    },
+    tx,
+  )
+  return id
+}
+
+/** The owner of the organisation who has been one of its members for the longest time. Every organisation has an owner. */
+async function firstOwner(tx: OrgTx): Promise<string> {
+  const [row] = await tx.named('runners.studio_workspace_owner')<{ userId: string }>`
+    select user_id as "userId" from memberships where org_id = ${tx.orgId} and role = 'owner' order by created_at, user_id limit 1`
+  if (!row) throw ownerNotMember()
+  return row.userId
+}
+
+/**
+ * STU-3: the workspace in which Studio's assistant works for this organisation. It is made with the first message, and every
+ * later call returns it (two calls at once too: the organisation's limit lock orders them). When its owner has left the
+ * organisation, another owner gets it. Refuses like `createAgentWorkspace`.
+ */
+export async function createStudioWorkspace(deps: AgentWorkspaceDeps, orgId: string): Promise<WorkspaceRow> {
+  if (!Uuid.safeParse(orgId).success) throw new TypeError('createStudioWorkspace: orgId must be a UUID')
+  if (!deps.provider) throw runnerProviderNotConfigured()
+  const provider = deps.provider
+  const { ws, created, ownerLeft } = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const ownerUserId = await firstOwner(tx)
+      if (!(await lockMembership(tx, ownerUserId))) throw ownerNotMember()
+      await lockOrgLimits(tx)
+      const [existing] = await tx.named('runners.studio_workspace_existing')<{ id: string; ownerLeft: boolean }>`
+        select w.id, not exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as "ownerLeft"
+        from workspaces w where w.org_id = ${tx.orgId} and w.kind = 'studio_agent' and w.desired_state <> 'deleted' and w.state <> 'deleted'
+        order by w.created_at limit 1`
+      if (existing) return { ws: (await getWorkspace(tx, existing.id)) as WorkspaceRow, created: false, ownerLeft: existing.ownerLeft ? ownerUserId : null }
+      const id = await insertNew(deps, provider, tx, {
+        name: STUDIO_WORKSPACE_NAME, ownerUserId, kind: 'studio_agent', specProjectId: null, resourceClass: 'small', idleStopMinutes: IDLE_STOP_MINUTES_DEFAULT, timeZone: 'UTC', repositoryIds: [],
+      }, 0)
+      return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true, ownerLeft: null }
+    },
+    { name: 'runners.studio_workspace_create' },
+  )
+  if (ownerLeft) return transferAgentWorkspace(deps, orgId, ws.id, ownerLeft)
+  if (created) await deps.kick(orgId, ws.id)
+  return ws
+}
+
 /**
  * Give a project agent workspace the spec project's new owner (SAG-01 calls it when the project's owner changes).
  * The runner is stopped first (reason `owner_changed`), so the next job starts it with the new owner's AI
  * connection; writes `workspace.owner_changed`. The same owner again changes nothing. 404 for a workspace the
- * organisation does not have, 409 for an interactive or deleted one or a new owner who is not a member.
+ * organisation does not have, 409 for an interactive or deleted one or a new owner who is not a member. The workspace of
+ * Studio's assistant changes its owner in the same way.
  */
 export async function transferAgentWorkspace(deps: AgentWorkspaceDeps, orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow> {
   for (const [name, value] of [
@@ -199,7 +247,7 @@ export async function transferAgentWorkspace(deps: AgentWorkspaceDeps, orgId: st
       await lockWorkspace(tx, workspaceId)
       const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
       if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
-      if (ws.kind !== 'specs_agent' || !ws.specProjectId) throw new ApiError('conflict', 'Only a project agent workspace changes owner with its spec project.', { details: { reason: 'not_specs_agent' } })
+      if (!isAgentWorkspace(ws.kind)) throw new ApiError('conflict', 'Only a project agent workspace changes owner with its spec project.', { details: { reason: 'not_specs_agent' } })
       if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw workspaceDeletedConflict()
       if (ws.ownerUserId === newOwnerUserId.toLowerCase()) return { ws, changed: false }
       if (!newOwnerRole) throw ownerNotMember()
@@ -208,7 +256,7 @@ export async function transferAgentWorkspace(deps: AgentWorkspaceDeps, orgId: st
       if (await deps.requestStop(tx, ws, 'owner_changed')) {
         await deps.auditSink.record({ ...base, action: 'workspace.stopped', details: { reason: 'owner_changed', from_state: ws.state } }, tx)
       }
-      await deps.auditSink.record({ ...base, action: 'workspace.owner_changed', details: { from_user_id: ws.ownerUserId, to_user_id: newOwnerUserId, spec_project_id: ws.specProjectId } }, tx)
+      await deps.auditSink.record({ ...base, action: 'workspace.owner_changed', details: { from_user_id: ws.ownerUserId, to_user_id: newOwnerUserId, ...(ws.specProjectId && { spec_project_id: ws.specProjectId }) } }, tx)
       return { ws: (await getWorkspace(tx, ws.id)) as WorkspaceRow, changed: true }
     },
     { name: 'runners.agent_workspace_transfer' },

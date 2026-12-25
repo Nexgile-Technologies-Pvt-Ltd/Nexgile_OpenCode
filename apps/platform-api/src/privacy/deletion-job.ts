@@ -409,7 +409,7 @@ async function userWorkspacesStep(ctx: DeletionStepContext): Promise<StepResult>
   let transferred = 0
   for (const ws of owned) {
     if (ws.org_deleting) continue
-    if (ws.kind === 'specs_agent') {
+    if (ws.kind !== 'interactive') {
       const live = await deps.db.withOrg(ws.org_id, async (tx) => {
         const w = await getWorkspace(tx, ws.id)
         return w && w.desiredState !== 'deleted' && w.state !== 'deleted' ? await otherOwner(tx, r.subjectId) : null

@@ -1017,8 +1017,8 @@ export const AUDIT_ACTIONS = {
   },
   'workspace.owner_changed': {
     targetType: 'workspace',
-    details: z.strictObject({ from_user_id: Uuid, to_user_id: Uuid, spec_project_id: Uuid }),
-    description: "A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first.",
+    details: z.strictObject({ from_user_id: Uuid, to_user_id: Uuid, spec_project_id: Uuid.optional() }),
+    description: "A project agent's workspace got the spec project's new owner (SAG-01), or the workspace of Studio's assistant another owner of the organisation (STU-3, without `spec_project_id`); its runner is stopped first.",
     sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82', spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83' },
   },
   'workspace.repositories_changed': {

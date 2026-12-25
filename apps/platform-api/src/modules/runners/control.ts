@@ -259,7 +259,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       id: w.id,
       orgId: w.org_id,
       name: w.name,
-      kind: w.kind,
+      // To a runner, Studio's assistant is one more platform agent: a workspace that nobody opens, without a repository (STU-3).
+      kind: w.kind === 'studio_agent' ? 'specs_agent' : w.kind,
       repositories,
       // absent without one, so that the version of every other workspace stays as it was
       ...(readingRepositories.length > 0 ? { readingRepositories } : {}),

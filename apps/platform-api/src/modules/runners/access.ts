@@ -20,7 +20,7 @@
  *   the people on its access list.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
+import type { OrgRole, WorkspaceKind, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
 import { WORKSPACE_ACCESS_MAX } from '@nexgile/platform-client'
 import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
@@ -42,7 +42,7 @@ const MEMBER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect']
 const NO_GRANTS: ReadonlySet<Action> = new Set<Action>()
 
 interface RoleRow {
-  kind: 'interactive' | 'specs_agent'
+  kind: WorkspaceKind
   state: string
   desired_state: string
   role: WorkspaceRole | null
@@ -61,7 +61,7 @@ async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<
 
 /**
  * The workspace role `userId` connects with (PLT-08's `role` claim): null when the workspace is unknown, deleted or
- * being deleted, a `specs_agent` workspace, or the person is not on its list (or no longer a member).
+ * being deleted, an agent's workspace, or the person is not on its list (or no longer a member).
  */
 export async function workspaceRoleFor(tx: OrgTx, workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
   const r = await roleRow(tx, workspaceId, userId)

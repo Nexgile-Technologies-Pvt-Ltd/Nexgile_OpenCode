@@ -14,7 +14,7 @@
  * - `registerWorkspaceActivitySource` (idle.ts; PLT-08 adds `openConnections`, PLT-15 `runnerBusy`) and
  *   `markWorkspaceActive` (store.ts), the inputs of the idle stop;
  * - the `runner_image` platform setting (image.ts; OPS-03 writes it with `scripts/settings.ts`);
- * - `createAgentWorkspace`, `transferAgentWorkspace` and `setAgentWorkspaceRepositories` (agent-workspace.ts, SAG-01), on
+ * - `createAgentWorkspace`, `createStudioWorkspace`, `transferAgentWorkspace` and `setAgentWorkspaceRepositories` (agent-workspace.ts, SAG-01), on
  *   these services;
  * - the `workspace` resource grant resolver, `workspaceRoleFor` (the `role` claim) and the `workspace_access`
  *   notification (access.ts; PLT-08); `registerRunnerHooks` (hooks.ts: organisation deleted, member removed,
@@ -36,7 +36,7 @@ import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
-import { createAgentWorkspace, retireAccessWorkspaces, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
+import { createAgentWorkspace, createStudioWorkspace, retireAccessWorkspaces, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
@@ -145,6 +145,8 @@ export interface RunnerServices {
   createAgentWorkspace(input: AgentWorkspaceInput): Promise<WorkspaceRow>
   /** Give a project agent workspace the spec project's new owner, stopping its runner first (SAG-01). */
   transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
+  /** STU-3: the workspace in which Studio's assistant works for the organisation, made when there is none (agent-workspace.ts). */
+  createStudioWorkspace(orgId: string): Promise<WorkspaceRow>
   /** Make a project agent workspace's repositories its spec project's connected ones (SAG-01; agent-workspace.ts). */
   setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[], readingIds?: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
   /** BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (agent-workspace.ts). */
@@ -452,6 +454,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     transferAgentWorkspace(orgId, workspaceId, newOwnerUserId) {
       return transferAgentWorkspace(agentDeps, orgId, workspaceId, newOwnerUserId)
+    },
+    createStudioWorkspace(orgId) {
+      return createStudioWorkspace(agentDeps, orgId)
     },
     setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds, readingIds) {
       return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds, readingIds)

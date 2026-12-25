@@ -1093,6 +1093,49 @@ describe('project agent workspaces (SAG-01)', () => {
     expect((await auditOf(A(), 'workspace.started', ws.id)).map((r) => r.details)).toEqual([{ reason: 'platform_call', from_state: 'failed' }])
   })
 
+  test("the workspace of Studio's assistant: one for the organisation, which nobody opens, and another owner gets it when the one it had leaves", async () => {
+    const orgId = ctx.orgB.id
+    const [owner, second] = [ctx.members.B.owner, ctx.members.B.admin]
+    const list = (who: typeof owner, kind: string) => app.call(who, 'GET', wsPath(orgId, undefined, `?kind=${kind}&limit=100`))
+    // two first messages at once make one workspace
+    const [ws, same] = await Promise.all([runners.createStudioWorkspace(orgId), runners.createStudioWorkspace(orgId)])
+    expect(same.id).toBe(ws.id)
+    expect(ws).toMatchObject({ kind: 'studio_agent', specProjectId: null, ownerUserId: owner.userId, desiredState: 'running', name: 'Studio assistant' })
+    expect((await auditOf(orgId, 'workspace.created', ws.id)).map((r) => r.details)).toEqual([{ kind: 'studio_agent', resource_class: 'small', repositories: 0, idle_stop_minutes: 30 }])
+    // the runner is told that it is a platform agent: an image of before knows that word
+    const known = await w.t.db.withOrg(orgId, (tx) => workspaceRecord(tx, ws.id, fake, cfg, new Date(w.clock.now)))
+    expect(known?.info).toMatchObject({ id: ws.id, kind: 'specs_agent', repositories: [] })
+
+    expect(await decideOn(orgId, ws.id, owner.userId, 'workspace.connect')).toEqual({ allow: false, reason: 'resource', status: 403 })
+    expect(await roleFor(orgId, ws.id, owner.userId)).toBeNull()
+    expect((await list(ctx.members.B.editor, 'studio_agent')).status).toBe(403)
+    expect((await list(second, 'studio_agent')).body.items).toMatchObject([{ id: ws.id, kind: 'studio_agent', myAccess: 'manage' }])
+    for (const kind of ['interactive', 'specs_agent']) expect((await list(second, kind)).body.items.map((i: { id: string }) => i.id)).not.toContain(ws.id)
+    for (const [method, tail, body] of [['GET', '/access'], ['PUT', `/access/${second.userId}`, { role: 'viewer' }], ['DELETE', `/access/${second.userId}`], ['POST', '/transfer', { toUserId: second.userId }]] as const) {
+      const res = await app.call(second, method, wsPath(orgId, ws.id, tail), body)
+      expect([method, tail, res.status, res.body.error?.details?.reason]).toEqual([method, tail, 409, 'studio_agent'])
+    }
+
+    // its owner leaves; the next message finds another one
+    await settle(ws.id, orgId)
+    const [role] = await w.t.admin`select role from memberships where org_id = ${orgId} and user_id = ${second.userId}`
+    await w.t.admin`update memberships set role = 'owner' where org_id = ${orgId} and user_id = ${second.userId}`
+    const [gone] = await w.t.admin`delete from memberships where org_id = ${orgId} and user_id = ${owner.userId} returning *`
+    try {
+      expect(await runners.createStudioWorkspace(orgId)).toMatchObject({ id: ws.id, ownerUserId: second.userId, desiredState: 'stopped' })
+      expect((await auditOf(orgId, 'workspace.owner_changed', ws.id)).map((r) => r.details)).toEqual([{ from_user_id: owner.userId, to_user_id: second.userId }])
+    } finally {
+      await w.t.admin`insert into memberships ${w.t.admin(gone)}`
+      await w.t.admin`update memberships set role = ${role!.role} where org_id = ${orgId} and user_id = ${second.userId}`
+    }
+    // after an admin deleted it, the next message makes a new one
+    expect((await app.call(second, 'DELETE', wsPath(orgId, ws.id), { confirmName: 'Studio assistant' })).status).toBe(202)
+    const fresh = await runners.createStudioWorkspace(orgId)
+    expect(fresh.id).not.toBe(ws.id)
+    expect((await app.call(second, 'DELETE', wsPath(orgId, fresh.id), { confirmName: 'Studio assistant' })).status).toBe(202)
+    await expect(runners.createStudioWorkspace('x')).rejects.toThrow(TypeError)
+  })
+
   test('createAgentWorkspace inputs: repositories as for the route, an owner who is not a member, malformed ids', async () => {
     const owner = ctx.members.A.owner.userId
     const base = { orgId: A(), ownerUserId: owner, repositoryIds: [] as string[] }

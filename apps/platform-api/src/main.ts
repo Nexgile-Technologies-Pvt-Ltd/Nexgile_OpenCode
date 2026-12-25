@@ -610,7 +610,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     )
     deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())
     const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => egressHostsOf(config.specsAgent.mcpUrl))
-    deps.lifecycle.onShutdown('specs.agent_chat.egress_hosts', async () => removeChatEgress())
+    // STU-3: Studio's assistant calls the same address for its tools
+    const removeStudioEgress = registerRunnerEgressHosts('studio_agent', () => egressHostsOf(config.specsAgent.mcpUrl))
+    deps.lifecycle.onShutdown('specs.agent_chat.egress_hosts', async () => {
+      removeChatEgress()
+      removeStudioEgress()
+    })
     // TST-4.2: Run with agent (started by the API; each execution's turn is run and waited for by the worker)
     configureTestAgent(testAgentEnvOf({ ...deps, config, tests: () => testsJobEnv(deps) }))
     // HND-02: cloud runs (created by the API, dispatched by the worker, moved by the runner's events)

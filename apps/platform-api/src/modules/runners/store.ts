@@ -6,7 +6,7 @@
  * clock see transitions, backoff and timeouts at the times they set.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import type { OrgRole, ResourceClassName, WorkspaceAccessLevel, WorkspaceDesiredState, WorkspaceKind, WorkspaceState } from '@nexgile/platform-client'
+import { isAgentWorkspace, type OrgRole, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
 import { effectiveRole } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
@@ -143,7 +143,7 @@ export interface NewWorkspace {
   timeZone: string
   provider: string
   repositoryIds: readonly string[]
-  /** The creator's access row (`owner`); none for a specs_agent workspace. */
+  /** The creator's access row (`owner`); none for an agent's workspace. */
   ownerAccess: boolean
   desiredReason: string
   at: Date
@@ -458,7 +458,7 @@ function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
     ownerLeft: !r.owner_member,
     orgAdmin: ADMIN_ROLES.includes(orgRole),
     repositories: (r.repositories ?? []).map((x) => ({ id: x.id, fullName: x.full_name, removed: x.removed })),
-    myAccess: r.kind === 'specs_agent' ? (ADMIN_ROLES.includes(orgRole) ? 'manage' : null) : accessLevel(r.my_role, orgRole),
+    myAccess: isAgentWorkspace(r.kind) ? (ADMIN_ROLES.includes(orgRole) ? 'manage' : null) : accessLevel(r.my_role, orgRole),
     project: r.project,
   }
 }
@@ -494,7 +494,7 @@ export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], view
   const all = ADMIN_ROLES.includes(orgRole)
   const rows = await tx.named('runners.workspaces_openable')<{ id: string }>`
     select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted'
-      and (${all} or (w.kind <> 'specs_agent' and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId})))`
+      and (${all} or (w.kind = 'interactive' and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId})))`
   return new Set(rows.map((r) => r.id))
 }
 

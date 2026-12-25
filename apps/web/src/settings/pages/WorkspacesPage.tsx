@@ -13,7 +13,7 @@
  * - Transfer for an organisation owner or admin, when the workspace's owner left the organisation.
  * - Settings (name, size, idle time, time zone), Stop and Delete for the owner and for organisation owners and admins
  *   (`manage`), with the Agents home's dialogs.
- * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), with Code index, Settings, Stop
+ * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), and where Studio is on the one of its assistant (`kind=studio_agent`, STU-3), with Code index, Settings, Stop
  *   and Delete.
  * - "Code index" for anyone who sees a workspace that checks out a repository (SAG-07): `CodeIndexDialog`.
  *
@@ -23,7 +23,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceMemberRole } from '@nexgile/platform-client'
+import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceKind, WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
@@ -33,6 +33,7 @@ import { WorkspaceSettingsDialog } from '../../cloud/agents/WorkspaceSettingsDia
 import { POLL_FAST_MS, useWorkspaces } from '../../cloud/agents/workspaces-store'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
@@ -64,7 +65,23 @@ import {
   type WorkspaceControl,
 } from './workspaces-model'
 
-type View = 'interactive' | 'specs_agent'
+/** Two kinds of agents work in workspaces of their own: the Specs agent, and Studio's assistant where Studio is on. */
+type AgentKind = Exclude<WorkspaceKind, 'interactive'>
+
+const AGENT_WORKSPACES: Record<AgentKind, { view: string; help: string; caption: string; empty: string }> = {
+  specs_agent: {
+    view: 'web.settings.workspaces.viewSpecsAgent',
+    help: 'web.settings.workspaces.specsAgentHelp',
+    caption: 'web.settings.workspaces.specsAgentCaption',
+    empty: 'web.settings.workspaces.specsAgentEmpty',
+  },
+  studio_agent: {
+    view: 'web.settings.workspaces.viewStudioAgent',
+    help: 'web.settings.workspaces.studioAgentHelp',
+    caption: 'web.settings.workspaces.studioAgentCaption',
+    empty: 'web.settings.workspaces.studioAgentEmpty',
+  },
+}
 
 /** The tabs of the owner's dialog. */
 type OwnerTab = 'access' | 'secrets'
@@ -91,12 +108,21 @@ export default function WorkspacesPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const specsAllowed = canSeeSpecsAgentWorkspaces(org.role)
-  const [view, setView] = useState<View>('interactive')
+  const studioOn = useSetFlag('studio.enabled', org.orgId)
+  const views: readonly WorkspaceKind[] = ['interactive', 'specs_agent', ...(studioOn ? ['studio_agent' as const] : [])]
+  const [view, setView] = useState<WorkspaceKind>('interactive')
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const [dialog, setDialog] = useState<{ open: Dialog; changes: RowChanges } | null>(null)
   const id = useId()
-  const List = view === 'interactive' ? InteractiveWorkspaces : SpecsAgentWorkspaces
+  const list: ListProps = {
+    onProblem: setProblem,
+    onOpen: (open, changes) => {
+      setProblem(null)
+      setNotice(null)
+      setDialog({ open, changes })
+    },
+  }
 
   return (
     <SettingsColumn>
@@ -118,7 +144,7 @@ export default function WorkspacesPage() {
         toolbar={specsAllowed && (
           <fieldset className="flex w-fit max-w-full min-w-0 gap-1 rounded-lg bg-sunken p-1 text-label-sm max-sm:w-full" data-workspaces-view={view}>
             <legend className="sr-only">{t('web.settings.workspaces.show')}</legend>
-            {(['interactive', 'specs_agent'] as const).map(option => (
+            {views.map(option => (
               <label key={option} className="relative flex flex-1 cursor-pointer sm:flex-none">
                 <input
                   type="radio"
@@ -134,21 +160,14 @@ export default function WorkspacesPage() {
                 />
                 <span className="flex w-full items-center justify-center gap-2 rounded-md px-3 py-1.5 text-center font-medium text-secondary peer-checked:bg-raised peer-checked:text-accent peer-checked:shadow-lift-1 peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
                   {option === 'interactive' ? <Monitor aria-hidden="true" className="size-4 shrink-0" /> : <Bot aria-hidden="true" className="size-4 shrink-0" />}
-                  {option === 'interactive' ? t('web.settings.workspaces.viewInteractive') : t('web.settings.workspaces.viewSpecsAgent')}
+                  {t(option === 'interactive' ? 'web.settings.workspaces.viewInteractive' : AGENT_WORKSPACES[option].view)}
                 </span>
               </label>
             ))}
           </fieldset>
         )}
       >
-        <List
-          onProblem={setProblem}
-          onOpen={(open, changes) => {
-            setProblem(null)
-            setNotice(null)
-            setDialog({ open, changes })
-          }}
-        />
+        {view === 'interactive' ? <InteractiveWorkspaces {...list} /> : <AgentWorkspaces key={view} kind={view} {...list} />}
       </SettingsCard>
 
       {dialog?.open.kind === 'access' && (
@@ -270,12 +289,12 @@ function useFollowPassing(orgId: string, items: readonly Workspace[], changes: R
   }, [orgId, passing])
 }
 
-/** SAG-01's workspaces of spec projects (owners and admins): Stop and Delete only. */
-function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
+/** The workspaces that agents work in (owners and admins): Stop and Delete only. */
+function AgentWorkspaces({ kind, onProblem, onOpen }: ListProps & { kind: AgentKind }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const [snapshot, list] = usePagedList<Workspace>(`specs-agent:${org.orgId}`, cursor =>
-    platform.call('workspaces.list', { params: { orgId: org.orgId }, query: { kind: 'specs_agent', limit: 50, ...(cursor ? { cursor } : {}) } }),
+  const [snapshot, list] = usePagedList<Workspace>(`${kind}:${org.orgId}`, cursor =>
+    platform.call('workspaces.list', { params: { orgId: org.orgId }, query: { kind, limit: 50, ...(cursor ? { cursor } : {}) } }),
   )
   const changes: RowChanges = {
     put: ws => list.update(items => items.map(w => (w.id === ws.id ? ws : w))),
@@ -284,12 +303,12 @@ function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
   useFollowPassing(org.orgId, snapshot.items, changes)
   return (
     <>
-      <p className="mb-4 text-label-sm text-secondary">{t('web.settings.workspaces.specsAgentHelp')}</p>
+      <p className="mb-4 text-label-sm text-secondary">{t(AGENT_WORKSPACES[kind].help)}</p>
       <WorkspacesTable
-        name="specs-agent-workspaces"
-        caption={t('web.settings.workspaces.specsAgentCaption', { org: org.name })}
+        name={kind === 'specs_agent' ? 'specs-agent-workspaces' : 'studio-agent-workspaces'}
+        caption={t(AGENT_WORKSPACES[kind].caption, { org: org.name })}
         snapshot={snapshot}
-        emptyText={t('web.settings.workspaces.specsAgentEmpty')}
+        emptyText={t(AGENT_WORKSPACES[kind].empty)}
         changes={changes}
         onRetry={() => void (snapshot.status === 'error' ? list.load() : list.loadMore())}
         onLoadMore={() => void list.loadMore()}

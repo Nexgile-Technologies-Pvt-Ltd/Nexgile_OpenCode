@@ -16,7 +16,7 @@
  *
  * Access (step 1, D11; access.ts): the owner adds members as `editor` or `viewer` (an organisation `viewer` only as
  * `viewer`, 403 otherwise); the owner's own row cannot change (409); a person who is not a member answers 404. The
- * access routes answer 409 for a `specs_agent` workspace. A transfer is for a workspace whose owner left the
+ * access routes answer 409 for an agent's workspace. A transfer is for a workspace whose owner left the
  * organisation (409 while the owner is a member), to a member whose organisation role is owner, admin or editor.
  *
  * The binder checks organisation membership (`workspace.list`, every role, or `workspace.create`); the workspace rules
@@ -27,7 +27,7 @@
  * hour per workspace (counted after authorization); reads 300 a minute per person.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORKSPACE_ACCESS_MAX, type OrgRole, type ROUTES, type WorkspaceAccessLevel } from '@nexgile/platform-client'
+import { isAgentWorkspace, WORKSPACE_ACCESS_MAX, type OrgRole, type ROUTES, type WorkspaceAccessLevel, type WorkspaceKind } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -145,8 +145,8 @@ function ownerOnly(v: WorkspaceView): void {
   }
 }
 
-const specsAgentConflict = () =>
-  new ApiError('conflict', "A project agent's workspace has no access list: nobody connects to it.", { details: { reason: 'specs_agent' } })
+const agentConflict = (kind: WorkspaceKind) =>
+  new ApiError('conflict', kind === 'studio_agent' ? "The workspace of Studio's assistant has no access list: nobody connects to it." : "A project agent's workspace has no access list: nobody connects to it.", { details: { reason: kind } })
 
 const notMember = () => new ApiError('not_found', 'This person is not a member of the organisation.')
 
@@ -283,8 +283,8 @@ export function workspaceHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { query }) {
         const { tx, role } = orgScope(ctx)
-        if (query.kind === 'specs_agent' && role !== 'owner' && role !== 'admin') {
-          throw new AuthzRefusal('workspace.manage', 'role', 'forbidden', { message: "Only organisation owners and admins see the project agents' workspaces." })
+        if (isAgentWorkspace(query.kind) && role !== 'owner' && role !== 'admin') {
+          throw new AuthzRefusal('workspace.manage', 'role', 'forbidden', { message: "Only organisation owners and admins see the workspaces of agents." })
         }
         const page = await listWorkspaceViews(tx, { kind: query.kind, viewerId: actorOf(ctx).userId, orgRole: role, limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -478,7 +478,7 @@ export function workspaceHandlers(deps: AppDeps): {
         const view = await workspaceView(tx, params.workspaceId, actorOf(ctx).userId, role)
         if (!view) throw new ApiError('not_found')
         allowed(view, 'any')
-        if (view.kind === 'specs_agent') throw specsAgentConflict()
+        if (isAgentWorkspace(view.kind)) throw agentConflict(view.kind)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: (await listAccess(tx, view.id)).map(accessJson) }
       },
@@ -498,7 +498,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const orgRole = await lockMembership(tx, userId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             allowed(view, 'any')
-            if (ws.kind === 'specs_agent') throw specsAgentConflict()
+            if (isAgentWorkspace(ws.kind)) throw agentConflict(ws.kind)
             ownerOnly(view)
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be changed.", { details: { reason: 'owner' } })
@@ -540,7 +540,7 @@ export function workspaceHandlers(deps: AppDeps): {
             await lockMembership(tx, userId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             allowed(view, 'any')
-            if (ws.kind === 'specs_agent') throw specsAgentConflict()
+            if (isAgentWorkspace(ws.kind)) throw agentConflict(ws.kind)
             ownerOnly(view)
             if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be removed.", { details: { reason: 'owner' } })
             const previous = await storedRole(tx, ws.id, userId)
@@ -569,6 +569,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const orgRole = await lockMembership(tx, toUserId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             const access = allowed(view, 'own')
+            if (ws.kind === 'studio_agent') throw new ApiError('conflict', "The workspace of Studio's assistant belongs to an owner of the organisation, and changes with them.", { details: { reason: 'studio_agent' } })
             if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             if (await ownerIsMember(tx, ws)) {

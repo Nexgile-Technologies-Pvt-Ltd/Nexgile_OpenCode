@@ -1,6 +1,6 @@
 /** PLT-07 step 6: every allowed and refused transition of the workspace state machine, and what the reconciler does next. */
 import { describe, expect, test } from 'bun:test'
-import { WORKSPACE_DESIRED_STATES, WORKSPACE_STATES, type WorkspaceState } from '@nexgile/platform-client'
+import { WORKSPACE_DESIRED_STATES, WORKSPACE_STATES, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
 import { AGENT_REST_AFTER_FAILURE_MS, assertTransition, canTransition, countsAsRunning, InvalidTransitionError, mayStartAfterFailure, nextStep, TRANSITIONS } from './lifecycle.ts'
 
 const ALLOWED: Record<WorkspaceState, WorkspaceState[]> = {
@@ -106,7 +106,7 @@ describe('countsAsRunning: the concurrent-runner limit', () => {
 describe('after a workspace gave up', () => {
   const failedAt = new Date('2026-12-25T01:03:45Z')
   const at = failedAt.getTime() + AGENT_REST_AFTER_FAILURE_MS
-  const may = (kind: 'interactive' | 'specs_agent', reason: string, now = at) => mayStartAfterFailure({ kind, stateChangedAt: failedAt }, reason, now)
+  const may = (kind: WorkspaceKind, reason: string, now = at) => mayStartAfterFailure({ kind, stateChangedAt: failedAt }, reason, now)
 
   test("a person's workspace waits for its owner's Start, however long ago it failed", () => {
     expect(may('interactive', 'api_start')).toBe(true)
@@ -116,6 +116,7 @@ describe('after a workspace gave up', () => {
   test("a project agent's workspace starts again with the first platform call after its rest", () => {
     expect(may('specs_agent', 'platform_call', at - 1)).toBe(false)
     expect(may('specs_agent', 'platform_call')).toBe(true)
+    expect([may('studio_agent', 'platform_call', at - 1), may('studio_agent', 'platform_call')]).toEqual([false, true])
     expect(may('specs_agent', 'connect')).toBe(false)
     expect(may('specs_agent', 'api_start', failedAt.getTime())).toBe(true)
   })

@@ -192,7 +192,7 @@ export async function defaultConnectionFacts(
   }>`
     select c.id, c.name, c.workspace_scope, c.last_error_code, c.last_error_at,
       (extract(epoch from now() - c.last_error_at) * 1000)::float8 as error_age_ms,
-      exists (select 1 from workspaces w where w.org_id = c.org_id and w.id = c.last_error_workspace_id and w.kind = 'specs_agent') as error_by_agent
+      exists (select 1 from workspaces w where w.org_id = c.org_id and w.id = c.last_error_workspace_id and w.kind <> 'interactive') as error_by_agent
     from org_ai_connections c where c.org_id = ${tx.orgId} and c.slug = ${policy.defaultConnectionSlug}`
   const row = rows[0]
   if (!row) return null

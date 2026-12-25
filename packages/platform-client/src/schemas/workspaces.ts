@@ -30,9 +30,14 @@ export type WorkspaceState = (typeof WORKSPACE_STATES)[number]
 export const WORKSPACE_DESIRED_STATES = ['running', 'stopped', 'deleted'] as const
 export type WorkspaceDesiredState = (typeof WORKSPACE_DESIRED_STATES)[number]
 
-/** `interactive`: people connect to it. `specs_agent`: the project agent's workspace (SAG-01); nobody connects. */
-export const WORKSPACE_KINDS = ['interactive', 'specs_agent'] as const
+/**
+ * `interactive`: people connect to it. Nobody connects to the others: `specs_agent` is the project agent's workspace (SAG-01),
+ * `studio_agent` the one in which Studio's assistant works for the whole organisation (STU-3).
+ */
+export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent'] as const
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
+/** A workspace that an agent of the platform works in. No person opens it. */
+export const isAgentWorkspace = (kind: WorkspaceKind): boolean => kind !== 'interactive'
 
 /** CPU, memory, disk and process limits of a runner (docs/cloud/workspaces-and-runners.md has the sizes). */
 export const RESOURCE_CLASS_NAMES = ['small', 'medium', 'large'] as const
@@ -176,7 +181,7 @@ export const DeleteWorkspaceBody = z.strictObject({
 })
 
 export const WorkspacesQuery = PageQuery.extend({
-  /** `specs_agent` is answered only for organisation owners and admins. */
+  /** The workspaces of agents are answered only for organisation owners and admins. */
   kind: z.enum(WORKSPACE_KINDS).default('interactive'),
 })
 

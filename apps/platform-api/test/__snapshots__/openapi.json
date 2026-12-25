@@ -51973,7 +51973,8 @@
               "type": "string",
               "enum": [
                 "interactive",
-                "specs_agent"
+                "specs_agent",
+                "studio_agent"
               ]
             }
           }
@@ -52005,7 +52006,8 @@
                             "type": "string",
                             "enum": [
                               "interactive",
-                              "specs_agent"
+                              "specs_agent",
+                              "studio_agent"
                             ]
                           },
                           "state": {
@@ -52288,7 +52290,8 @@
                           "type": "string",
                           "enum": [
                             "interactive",
-                            "specs_agent"
+                            "specs_agent",
+                            "studio_agent"
                           ]
                         },
                         "state": {
@@ -52621,7 +52624,8 @@
                           "type": "string",
                           "enum": [
                             "interactive",
-                            "specs_agent"
+                            "specs_agent",
+                            "studio_agent"
                           ]
                         },
                         "state": {
@@ -52902,7 +52906,8 @@
                           "type": "string",
                           "enum": [
                             "interactive",
-                            "specs_agent"
+                            "specs_agent",
+                            "studio_agent"
                           ]
                         },
                         "state": {
