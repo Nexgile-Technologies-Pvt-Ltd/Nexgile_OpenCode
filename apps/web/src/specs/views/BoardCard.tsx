@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { WorkItemListItem } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
-import { PR_STATE_KEYS, PRIORITY_KEYS, shownAssignee, STATUS_KEYS } from '../items/model'
+import { assigneeWords, PR_STATE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { workItemPath } from '../paths'
 import { projectKeyOf } from './cells'
 import { prStateOf, waitingOn } from './model/board-model'
@@ -32,7 +32,7 @@ export function CardFace({ item, orgSlug }: { item: WorkItemListItem; orgSlug: s
   const { t } = useTranslation()
   const waits = waitingOn(item)
   const pr = prStateOf(item)
-  const assignee = shownAssignee(item, t('specs.workItems.formerMember'))
+  const assignee = assigneeWords(item, t)
   return (
     <>
       <div className="flex min-w-0 items-baseline justify-between gap-2">

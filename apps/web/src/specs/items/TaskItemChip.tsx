@@ -22,7 +22,7 @@ const DOT: Readonly<Record<WorkItem['status'], string>> = {
 
 export function TaskItemChip({ item, href }: { item: ChipItem; href: string }) {
   const { t } = useTranslation()
-  const parts = chipParts(item, t('specs.workItems.formerMember'))
+  const parts = chipParts(item, t)
   const status = t(parts.statusKey)
   const label = parts.assignee
     ? t('specs.workItems.chip.labelAssigned', { key: parts.key, title: item.title, status, name: parts.assignee.name })

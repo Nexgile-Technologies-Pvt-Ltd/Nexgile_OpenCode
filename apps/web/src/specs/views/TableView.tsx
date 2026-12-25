@@ -24,6 +24,7 @@ import { cellId, clampPos, moveCell, parseCellId, withRow, type GridPos, type Gr
 import { NONE, type ProjectRow, type Row, type Section } from './model/sections'
 import type { Selection } from './model/selection'
 import { isStatusId } from '../items/statuses'
+import type { ProjectPerson } from '../project-people'
 
 /** Height of every row (items, groups, "more"): fixed, so the windowing knows where each row is. */
 export const ROW_HEIGHT = 40
@@ -59,7 +60,7 @@ export interface TableViewProps {
 }
 
 /** A group row's words: the status, priority or type in words, a person's or phase's name, a label, or "No …". */
-export function groupName(groupBy: WorkItemGroupField | null, section: Pick<Section, 'id' | 'value' | 'name'>, t: (key: string) => string): string {
+export function groupName(groupBy: WorkItemGroupField | null, section: Pick<Section, 'id' | 'value' | 'name'>, t: (key: string) => string, people: readonly Pick<ProjectPerson, 'userId'>[] = []): string {
   const v = section.value
   switch (groupBy) {
     case 'status':
@@ -70,7 +71,7 @@ export function groupName(groupBy: WorkItemGroupField | null, section: Pick<Sect
     case 'type':
       return v ? t(ITEM_TYPE_KEYS[v as WorkItemType] ?? v) : ''
     case 'assignee':
-      return section.id === NONE ? t('specs.workItems.unassigned') : section.name ?? t('specs.workItems.formerMember')
+      return section.id === NONE ? t('specs.workItems.unassigned') : section.name ?? t(people.some((p) => p.userId === v) ? 'specs.members.unnamed' : 'specs.workItems.formerMember')
     case 'phase':
       return section.id === NONE ? t('specs.views.groups.noPhase') : section.name ?? t('specs.views.phaseUnknown')
     case 'label':
@@ -279,7 +280,7 @@ export function TableView(props: TableViewProps) {
               const style = { position: 'absolute' as const, top: 0, left: 0, width: '100%', height: ROW_HEIGHT, transform: `translateY(${v.start}px)` }
               if (row.kind === 'group') {
                 const s = row.section
-                const name = groupName(props.groupBy, s, t)
+                const name = groupName(props.groupBy, s, t, props.actions.lookups.people)
                 return (
                   <div key={`g:${s.id}`} role="row" aria-rowindex={v.index + 2} className="flex border-b border-border bg-foreground/[0.03]" style={style} data-group-row={s.id}>
                     <div role="gridcell" aria-colspan={headers.length + (selection ? 1 : 0)} className={`${bodyCell} sticky left-0`} {...cellProps(v.index, '*')}>

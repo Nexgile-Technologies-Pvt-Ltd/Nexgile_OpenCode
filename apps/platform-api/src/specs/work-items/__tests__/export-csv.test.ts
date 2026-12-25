@@ -97,9 +97,9 @@ describe('workItemsCsv', () => {
     expect(csv).toContain(`'=HYPERLINK(""x"")`)
   })
 
-  test('a former member, a phase or spec not known (deleted) and an unassigned item', () => {
+  test('a former member, a member without a name, a phase or spec not known (deleted) and an unassigned item', () => {
     expect(exportValue('assignee', item(1, { assigneeId: 'u1', assigneeName: 'Gone', assigneeFormer: true }), NAMES, englishWords)).toBe('Former member')
-    expect(exportValue('assignee', item(1, { assigneeId: 'u1', assigneeName: null }), NAMES, englishWords)).toBe('Former member')
+    expect(exportValue('assignee', item(1, { assigneeId: 'u1', assigneeName: null }), NAMES, englishWords)).toBe('Unnamed member')
     expect(exportValue('assignee', item(1, { assigneeId: null }), NAMES, englishWords)).toBeNull()
     expect(exportValue('phase', item(1, { phaseId: '01a2273d-97a2-7000-9e62-0000000000ff' }), NAMES, englishWords)).toBeNull()
     expect(exportValue('spec', item(1, { specId: '01a2273d-97a2-7000-9e62-0000000000ee' }), NAMES, englishWords)).toBeNull()

@@ -37,7 +37,9 @@ describe('TaskItemChip', () => {
 
   test('an unassigned item has no avatar; a former member is named so', () => {
     expect(render(<TaskItemChip item={workItem()} href="/x" />)).not.toContain('data-task-item-avatar')
-    expect(chipParts(workItem({ assigneeId: ME, assigneeName: 'Gone', assigneeFormer: true }), 'Former member').assignee).toEqual({ name: 'Former member', initials: 'FM' })
+    expect(chipParts(workItem({ assigneeId: ME, assigneeName: 'Gone', assigneeFormer: true }), en).assignee).toEqual({ name: 'Former member', initials: 'FM' })
+    // a member whose account has no name yet has not left
+    expect(chipParts(workItem({ assigneeId: ME, assigneeName: null }), en).assignee).toEqual({ name: 'Unnamed member', initials: 'UM' })
     expect(initialsOf('Ada')).toBe('A')
     expect(initialsOf('  ')).toBe('?')
     expect(initialsOf('Mira Okonkwo 🔭')).toBe('MO')

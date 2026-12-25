@@ -429,6 +429,13 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     expect(options(page({ people, assignees: [people[1]!], item: workItem({ assigneeId: OTHER, assigneeName: 'Carl Commenter' }) }))).toEqual([en('specs.workItems.unassigned'), 'Carl Commenter', 'Eddie'])
   })
 
+  test('a member whose account has no name yet is no former member: in the choices, as the assignee and in the history', () => {
+    const people = [{ userId: ME, displayName: 'Eddie' }, { userId: OTHER, displayName: null }]
+    const html = page({ people, item: workItem({ assigneeId: OTHER, assigneeName: null }), events: [event({ field: 'assignee', old: null, new: OTHER })] })
+    expect(textOf(html)).toContain(en('specs.members.unnamed'))
+    expect(textOf(html)).not.toContain(en('specs.workItems.formerMember'))
+  })
+
   test('a change of the ticket is in the history with its key; a refusal of the server is the same sentence', () => {
     const html = page({ item: own(), events: [event({ field: 'priority', old: 'low', new: 'urgent', source: 'tracker', actorUserId: null, actorName: null, sourceRef: 'SHOP-12' })] })
     expect(textOf(html)).toContain(ofJira('specs.workItems.source.ticket', { key: 'SHOP-12' }))

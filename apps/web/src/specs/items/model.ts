@@ -274,12 +274,17 @@ export function initialsOf(name: string): string {
   return letters.map(w => Array.from(w)[0]?.toUpperCase() ?? '').join('') || '?'
 }
 
-/** The assignee as shown: null for nobody, `formerName` for a person who left. */
-export const shownAssignee = (item: Partial<Pick<WorkItem, 'assigneeId' | 'assigneeName' | 'assigneeFormer'>>, formerName: string): string | null =>
-  item.assigneeId ? (item.assigneeFormer ? formerName : item.assigneeName ?? formerName) : null
+/**
+ * An item's assignee in words, or null for nobody. Somebody who left the organisation is a "Former member"; a member
+ * whose account has no name yet is not, and is called an unnamed member as in every list of people.
+ */
+export function assigneeWords(item: { assigneeId?: string | null; assigneeName?: string | null; assigneeFormer?: boolean }, t: (key: string) => string): string | null {
+  if (!item.assigneeId) return null
+  return item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.members.unnamed')
+}
 
-export function chipParts(item: Pick<WorkItem, 'key' | 'status' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>, formerName: string): ChipParts {
-  const name = shownAssignee(item, formerName)
+export function chipParts(item: Pick<WorkItem, 'key' | 'status' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>, t: (key: string) => string): ChipParts {
+  const name = assigneeWords(item, t)
   return { key: item.key, status: item.status, statusKey: STATUS_KEYS[item.status], assignee: name ? { name, initials: initialsOf(name) } : null }
 }
 

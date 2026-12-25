@@ -360,7 +360,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
           <ChoiceMenu
             name="assignee"
             label={t('specs.workItems.field.assignee')}
-            choices={[{ value: 'me', label: t('specs.views.filters.me') }, { value: 'none', label: t('specs.workItems.unassigned') }, ...people.map((p) => ({ value: p.userId, label: p.displayName ?? t('specs.workItems.formerMember') }))]}
+            choices={[{ value: 'me', label: t('specs.views.filters.me') }, { value: 'none', label: t('specs.workItems.unassigned') }, ...people.map((p) => ({ value: p.userId, label: p.displayName ?? t('specs.members.unnamed') }))]}
             selected={f.assignee ?? []}
             onChange={(v) => set('assignee', v as ViewFilters['assignee'])}
           />

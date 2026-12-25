@@ -54,6 +54,7 @@ import { MoreCards } from './BoardColumn'
 import { valueName } from './BoardView'
 import { statusLabel } from '../items/statuses'
 import { SetInJira } from '../items/ticket'
+import type { ProjectPerson } from '../project-people'
 
 export const LABEL_PX = 168
 export const AXIS_PX = 44
@@ -93,6 +94,8 @@ export interface RoadmapViewProps {
   unscheduled: Section | null
   phases: readonly PhaseInfo[]
   specs: ReadonlyMap<string, { name: string }>
+  /** The people of the project: tells a lane of somebody without a name from one of somebody who left. */
+  people?: readonly Pick<ProjectPerson, 'userId'>[]
   editable: boolean
   saving: ReadonlySet<string>
   onZoom(zoom: Zoom): void
@@ -388,7 +391,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: LABEL_PX, height: layout.height }}>
         {layout.lanes.map((lane) => (
           <div key={lane.id} className="absolute w-full border-b border-border px-3 py-1.5" style={{ top: lane.top, height: lane.height }} data-roadmap-lane={lane.id}>
-            <p className="truncate text-label-sm font-medium">{valueName(t, lanes, lane)}</p>
+            <p className="truncate text-label-sm font-medium">{valueName(t, lanes, lane, props.people)}</p>
             {lane.band && (lane.band.start || lane.band.end) && (
               <p className="truncate text-caption text-foreground/70" data-phase-dates="">
                 {t('specs.views.roadmap.phaseDates', { from: lane.band.start ? label(lane.band.start, 'week') : '…', to: lane.band.end ? label(lane.band.end, 'week') : '…' })}

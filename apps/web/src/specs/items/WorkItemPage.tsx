@@ -81,6 +81,7 @@ import { TextSave } from '../components/TextSave'
 import { useProjectStatuses } from './use-statuses'
 import { usePhases } from '../views/use-phases'
 import {
+  assigneeWords,
   historyWords,
   shownEvents,
   ITEM_TYPE_KEYS,
@@ -91,7 +92,6 @@ import {
   PRIORITY_KEYS,
   reapply,
   setInJira,
-  shownAssignee,
   SOURCE_KEYS,
   sourceWords,
   STATUS_KEYS,
@@ -289,8 +289,9 @@ export function WorkItemView(props: WorkItemViewProps) {
   const [comment, setComment] = useState('')
   const locale = i18n.language || 'en'
   const names = useMemo(() => new Map(people.map(p => [p.userId, p.displayName])), [people])
-  const person = useCallback((userId: string) => names.get(userId) ?? null, [names])
-  const assigneeName = shownAssignee(item, t('specs.workItems.formerMember'))
+  // null only for somebody who is not of the project any more: a member whose account has no name yet is said so
+  const person = useCallback((userId: string) => (names.has(userId) ? names.get(userId) ?? t('specs.members.unnamed') : null), [names, t])
+  const assigneeName = assigneeWords(item, t)
   const id = (name: string) => `${uid}-${name}`
   /** What a field that the ticket sets is described by, and nothing for the others. */
   const described = (name: WorkItemTicketField) => (setInJira(item, name) ? { 'aria-describedby': id(`${name}-jira`) } : {})
@@ -398,7 +399,7 @@ export function WorkItemView(props: WorkItemViewProps) {
             <select id={id('assignee')} className={`${field} max-w-xs`} value={item.assigneeId ?? ''} disabled={!edit || saving || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
               <option value="">{t('specs.workItems.unassigned')}</option>
               {item.assigneeId && !assignees.some(p => p.userId === item.assigneeId) && <option value={item.assigneeId}>{assigneeName}</option>}
-              {assignees.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
+              {assignees.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.members.unnamed')}</option>)}
             </select>
             {edit && !setInJira(item, 'assignee') && item.assigneeId !== me && <SecondaryButton onClick={() => props.onChange({ assigneeId: me })} disabled={saving} data-item-assign-me="">{t('specs.workItems.page.assignToMe')}</SecondaryButton>}
           </div>
@@ -592,7 +593,7 @@ export function WorkItemView(props: WorkItemViewProps) {
             return (
               <li key={c.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-item-comment={c.id}>
                 <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-                  <span className="font-medium text-foreground" {...nameProps(c.authorName ?? t('specs.workItems.formerMember'))} />
+                  <span className="font-medium text-foreground" {...nameProps(c.authorName ?? (c.authorUserId ? person(c.authorUserId) : null) ?? t('specs.workItems.formerMember'))} />
                   {c.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-item-comment-source={c.source}>{t(commentSource.key, commentSource.values)}</span>}
                   <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
                 </p>

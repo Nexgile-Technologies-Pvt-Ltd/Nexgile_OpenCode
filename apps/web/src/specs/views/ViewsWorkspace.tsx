@@ -670,6 +670,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             unscheduled={sideSnap.sections[0] ?? null}
             phases={props.phases ?? lookups.phases}
             specs={lookups.specs}
+            people={lookups.people}
             editable={canEdit}
             saving={new Set([...snap.saving, ...sideSnap.saving])}
             onZoom={(z) => setState({ ...state, zoom: z })}

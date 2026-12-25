@@ -126,6 +126,8 @@ describe('briefCore', () => {
     const md = briefCore(input({ item: anItem({ status: 'blocked', blockedReason: 'The SMTP secret\nis missing', assigneeFormer: true, title: 'Two\n# lines' }) }))
     expect(md).toContain('Blocked: The SMTP secret is missing')
     expect(md).toContain('Assignee: Former member')
+    // a member whose account has no name yet has not left
+    expect(briefCore(input({ item: anItem({ assigneeId: 'u1', assigneeName: null }) }))).toContain('Assignee: Unnamed member')
     expect(md).not.toContain('Ada Example')
     expect(md.split('\n')[0]).toBe('# NEX-3: Two # lines')
   })

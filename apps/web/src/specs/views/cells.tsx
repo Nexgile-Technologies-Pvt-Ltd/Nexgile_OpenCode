@@ -12,7 +12,7 @@ import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPrior
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
 import { nameProps, shortName } from '../../shell/display'
 import { ShellLink } from '../components/parts'
-import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira, shownAssignee } from '../items/model'
+import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira } from '../items/model'
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
 import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
@@ -189,7 +189,7 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
       )
     }
     case 'assignee': {
-      const name = shownAssignee(item, t('specs.workItems.formerMember'))
+      const name = assigneeWords(item, t)
       if (!can('assignee')) return name ? <span className="block truncate" {...nameProps(name)} /> : <span className="text-foreground/70">{t('specs.workItems.unassigned')}</span>
       const choices = a.lookups.assignees ?? a.lookups.people
       const known = choices.some((p) => p.userId === item.assigneeId)
@@ -210,7 +210,7 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
         >
           <option value="">{t('specs.workItems.unassigned')}</option>
           {item.assigneeId && !known && <option value={item.assigneeId}>{name}</option>}
-          {choices.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
+          {choices.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.members.unnamed')}</option>)}
         </select>
       )
     }

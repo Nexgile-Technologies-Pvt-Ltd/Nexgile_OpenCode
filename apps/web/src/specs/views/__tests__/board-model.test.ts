@@ -182,7 +182,7 @@ describe('the fields a card reads', () => {
     const shown = [...new Set([...source.matchAll(/\bitem\.(\w+)/g)].map((m) => m[1]!))].filter((f) => !always.has(f))
     expect(shown).toContain('blockedReason')
     expect(shown.filter((f) => !(CARD_FIELDS as readonly string[]).includes(f))).toEqual([])
-    // and what `shownAssignee` reads for it
+    // and what `assigneeWords` reads for it
     expect(CARD_FIELDS).toEqual(expect.arrayContaining(['assigneeId', 'assigneeName', 'assigneeFormer']))
   })
 })

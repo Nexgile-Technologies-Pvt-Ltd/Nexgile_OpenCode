@@ -75,6 +75,8 @@ const TYPE_KEYS: Readonly<Record<WorkItemType, string>> = {
 }
 
 const FORMER_MEMBER = 'specs.workItems.formerMember'
+/** A member whose account has no name yet. */
+const UNNAMED_MEMBER = 'specs.members.unnamed'
 
 /** The item fields each column reads (besides the key, which every listed item carries). */
 const COLUMN_FIELDS: Readonly<Record<WorkItemTableColumn, readonly WorkItemQueryField[]>> = {
@@ -136,7 +138,7 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
       return item.type ? words(TYPE_KEYS[item.type]) : null
     case 'assignee':
       if (!item.assigneeId) return null
-      return item.assigneeFormer || !item.assigneeName ? words(FORMER_MEMBER) : item.assigneeName
+      return item.assigneeFormer ? words(FORMER_MEMBER) : item.assigneeName || words(UNNAMED_MEMBER)
     case 'phase':
       return item.phaseId ? (names.phases.get(item.phaseId) ?? null) : null
     case 'labels':

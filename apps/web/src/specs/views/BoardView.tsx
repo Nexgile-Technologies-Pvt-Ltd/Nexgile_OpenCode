@@ -54,6 +54,7 @@ import { NONE, type Section } from './model/sections'
 import type { MoveTarget } from './model/table-store'
 import { isStatusId, statusChoices } from '../items/statuses'
 import { SetInJira } from '../items/ticket'
+import type { ProjectPerson } from '../project-people'
 
 export interface BoardViewProps {
   label: string
@@ -73,10 +74,10 @@ export interface BoardViewProps {
 }
 
 /** The words of a column's value (a person's or phase's name, or the fixed values' own words). */
-export function useColumnName(field: BoardField): (c: Pick<BoardColumn, 'value' | 'name'>) => string {
+export function useColumnName(field: BoardField, people?: readonly Pick<ProjectPerson, 'userId'>[]): (c: Pick<BoardColumn, 'value' | 'name'>) => string {
   const { t } = useTranslation()
   return (c) => {
-    if (field === 'assignee' || field === 'phase') return valueName(t, field, c)
+    if (field === 'assignee' || field === 'phase') return valueName(t, field, c, people)
     if (c.value === null) return ''
     // WI-4: a column of the project's own status carries its name
     if (field === 'status') return isStatusId(c.value) ? (c.name ?? '') : t(STATUS_KEYS[c.value as keyof typeof STATUS_KEYS])
@@ -85,9 +86,12 @@ export function useColumnName(field: BoardField): (c: Pick<BoardColumn, 'value' 
   }
 }
 
-/** A person's, phase's or spec's words, as the table's groups give them: its name, "No …", or that it is gone. */
-export function valueName(t: (key: string) => string, field: 'assignee' | 'phase' | 'spec', v: { value: string | null; name: string | null }): string {
-  if (field === 'assignee') return v.value === null ? t('specs.workItems.unassigned') : v.name ?? t('specs.workItems.formerMember')
+/**
+ * A person's, phase's or spec's words, as the table's groups give them: its name, "No …", or that it is gone. A person
+ * without a name who is among `people`, those of the project, has not left: their account has no name yet.
+ */
+export function valueName(t: (key: string) => string, field: 'assignee' | 'phase' | 'spec', v: { value: string | null; name: string | null }, people: readonly Pick<ProjectPerson, 'userId'>[] = []): string {
+  if (field === 'assignee') return v.value === null ? t('specs.workItems.unassigned') : v.name ?? t(people.some((p) => p.userId === v.value) ? 'specs.members.unnamed' : 'specs.workItems.formerMember')
   if (field === 'phase') return v.value === null ? t('specs.views.groups.noPhase') : v.name ?? t('specs.views.phaseUnknown')
   return v.value === null ? t('specs.views.noSpec') : v.name ?? t('specs.views.specUnknown')
 }
@@ -112,13 +116,13 @@ export function BoardView(props: BoardViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const { field, lanes, sections, lookups } = props
-  const nameOf = useColumnName(field)
+  const nameOf = useColumnName(field, lookups.people)
   const statusList = lookups.statuses
   const statuses = useMemo(() => statusChoices(statusList, t, { order: 'board' }), [statusList, t])
   const columns = useMemo(() => boardColumns(field, sections, lookups.phases, statuses), [field, sections, lookups.phases, statuses])
   const allItems = useMemo(() => sections.flatMap((s) => (s.collapsed ? [] : s.items)), [sections])
   const laneList = useMemo<Lane[]>(() => (lanes ? lanesOf(allItems, lanes, { phases: lookups.phases, specs: lookups.specs }) : [{ id: NONE, value: null, name: null }]), [allItems, lanes, lookups.phases, lookups.specs])
-  const laneName = (lane: Lane): string => (lanes ? valueName(t, lanes, lane) : '')
+  const laneName = (lane: Lane): string => (lanes ? valueName(t, lanes, lane, lookups.people) : '')
   const inLane = (items: readonly WorkItemListItem[], lane: Lane) => (lanes ? items.filter((i) => (valueOf(i, lanes) ?? NONE) === lane.id) : items)
   const findItem = (itemId: string) => allItems.find((i) => i.id === itemId) ?? null
   const columnOf = (itemId: string) => columns.find((c) => c.section?.items.some((i) => i.id === itemId)) ?? null

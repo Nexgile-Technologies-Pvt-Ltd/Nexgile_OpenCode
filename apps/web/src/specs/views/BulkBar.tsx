@@ -109,7 +109,7 @@ export function BulkBar({ count, busy, people, phases, statuses: given, onApply,
           <select className={SELECT} {...field('assignee')} data-bulk-field="assignee">
             <option value={KEEP}>{t('specs.views.bulk.keep')}</option>
             <option value={NOBODY}>{t('specs.workItems.unassigned')}</option>
-            {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
+            {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.members.unnamed')}</option>)}
           </select>
         </div>
         <div className="flex flex-col gap-1">

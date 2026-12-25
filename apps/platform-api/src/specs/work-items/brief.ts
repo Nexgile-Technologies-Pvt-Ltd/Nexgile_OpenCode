@@ -73,7 +73,7 @@ function statusWords(status: WorkItem['status'], name: string | null | undefined
 export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): string {
   const out: string[] = [`# ${item.key}: ${oneLine(item.title)}`, '']
   const facts = [`Status: ${statusWords(item.status, item.statusName)}`, `Priority: ${PRIORITY_WORDS[item.priority] ?? item.priority}`, `Type: ${TYPE_WORDS[item.type] ?? item.type}`]
-  if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer || !item.assigneeName ? 'Former member' : oneLine(item.assigneeName)}`)
+  if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer ? 'Former member' : oneLine(item.assigneeName || 'Unnamed member')}`)
   out.push(facts.join(' · '))
   if (item.status === 'blocked' && item.blockedReason) out.push('', `Blocked: ${oneLine(item.blockedReason)}`)
   if (spec) out.push('', `Spec: ${oneLine(spec.title)} (\`${spec.specsRoot}/${spec.slug}/\`)${item.taskRef?.taskId ? `, task ${item.taskRef.taskId}` : ''}`)

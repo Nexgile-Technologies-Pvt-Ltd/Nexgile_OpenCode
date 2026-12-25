@@ -20,7 +20,8 @@ import { builtInState, MY_WORK_DEFAULT } from '../model/query-url'
 import { hasOwnQuery, layoutOf, openSaved, viewChanged, viewGroups } from '../model/saved-views'
 import { emptySection, memberOf, rowsOf, withPage, withProjectRows } from '../model/sections'
 import { TableStore, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
-import { TableView } from '../TableView'
+import { valueName } from '../BoardView'
+import { groupName, TableView } from '../TableView'
 import { initialViewState, ViewsWorkspace } from '../ViewsWorkspace'
 
 const ME = '00000000-0000-4000-8000-0000000000e1'
@@ -99,6 +100,17 @@ describe('a card of the board', () => {
     expect(card({ assigneeId: OTHER, assigneeName: null, assigneeFormer: true })).not.toContain(en('specs.workItems.unassigned'))
     expect(card({ assigneeId: ME, assigneeName: 'Dana Owner', assigneeFormer: false })).toContain('Dana Owner')
     expect(card({ assigneeId: null, assigneeName: null })).toContain(en('specs.workItems.unassigned'))
+  })
+})
+
+describe('a person without a name', () => {
+  test('is named so in a group, a column and a lane while they are in the project; after that they are a former member', () => {
+    const t = (key: string) => en(key)
+    const gone = { id: OTHER, value: OTHER, name: null }
+    expect(groupName('assignee', gone, t, [{ userId: OTHER }])).toBe('Unnamed member')
+    expect(groupName('assignee', gone, t, [{ userId: ME }])).toBe('Former member')
+    expect(valueName(t, 'assignee', gone, [{ userId: OTHER }])).toBe('Unnamed member')
+    expect(valueName(t, 'assignee', gone)).toBe('Former member')
   })
 })
 
