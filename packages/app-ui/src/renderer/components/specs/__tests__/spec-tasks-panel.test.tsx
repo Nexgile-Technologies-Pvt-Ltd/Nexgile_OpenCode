@@ -33,7 +33,7 @@ describe('the tasks of a spec', () => {
     expect(panel(ONE)).toContain('1 task to do')
     expect(panel(TWO)).toContain('2 tasks to do')
     expect(panel(TWO)).not.toContain('2 tasks to do,')
-    expect(panel(WAVES)).toContain('2 tasks to do, in 2 waves')
+    expect(panel(WAVES)).toContain('2 tasks to do, in 2 parallel waves')
   })
 
   test('a running check says where it runs, and that it waits for an answer there', () => {

@@ -25893,7 +25893,7 @@
   "specs.tasks.optional": "optional",
   "specs.tasks.progressLong_one": "{{done}} of {{count}} task done",
   "specs.tasks.progressLong_other": "{{done}} of {{count}} tasks done",
-  "specs.tasks.readyInWaves": "{{count}} tasks to do, in {{waves}} waves: those of one wave run at the same time",
+  "specs.tasks.readyInWaves": "{{count}} tasks to do, in {{waves}} parallel waves",
   "specs.tasks.ready_one": "{{count}} task to do",
   "specs.tasks.ready_other": "{{count}} tasks to do",
   "specs.tasks.run": "Run",
