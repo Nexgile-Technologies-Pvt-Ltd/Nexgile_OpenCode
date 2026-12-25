@@ -176,6 +176,7 @@ import {
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_TESTS_LIMITS,
+  STUDIO_TRY_LIMITS,
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
@@ -250,7 +251,7 @@ import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordi
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
 import { LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
-import { STUDIO_LINK_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
+import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
 import { GIT_RELAY_API_BODY_BYTES, GIT_RELAY_PER_ADDRESS_MINUTE, GIT_RELAY_PER_WORKSPACE_MINUTE } from '../../apps/platform-api/src/relay/workspace-git.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
 import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
@@ -490,6 +491,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],
   ['studio.tests.*', 'EVL-4'],
+  ['studio.tries.*', 'STU-10'],
   ['studio.releases.*', 'STU-8'],
   ['studio.signing.*', 'STU-8'],
   ['studio.projects.*', 'STU-2'],
@@ -1759,6 +1761,19 @@ function runtimeRows(): Limit[] {
   ]
 }
 
+/** STU-10: tries of a draft. */
+function tryRows(): Limit[] {
+  const l = STUDIO_TRY_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
+  return [
+    row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
+    row('Tries in the list', 'project', num(l.list), 'the newest ones are there, and the page says that there are more'),
+    row('What people say to a try while it runs, and one answer', 'try', `${num(TRY_LIMITS.said)} and ${bytes(l.sayBytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`)'),
+    row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
+    row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
+  ]
+}
+
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
@@ -1771,7 +1786,7 @@ function studioArea(): LimitArea {
   const files = '400 `validation_failed` naming each file'
   return {
     title: 'Studio',
-    intro: 'STU-2: projects, and the packages of agents in them. STU-3: the assistant that writes them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with.',
+    intro: 'STU-2: projects, and the packages of agents in them. STU-3: the assistant that writes them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with. STU-10: tries of a draft.',
     limits: [
       row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
       row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
@@ -1810,6 +1825,7 @@ function studioArea(): LimitArea {
       { what: 'Sign-in before a person approves or signs a release, makes a signing key or allows an exception', key: 'person', limit: `not older than ${num(e.recentMinutes)} minutes`, window: '—', over: '401 `reauth_required`', owner: 'STU-8' },
       { what: 'Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts', key: 'organisation; exception', limit: `1 to ${num(e.reportDays)}; ${num(e.exceptionDays)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-8' },
       { what: 'Releases that were signed, with those that were taken back', key: 'organisation', limit: num(e.releases), window: '—', over: reached('studio_releases_per_org'), owner: 'STU-8' },
+      ...tryRows(),
       ...runtimeRows(),
     ],
   }

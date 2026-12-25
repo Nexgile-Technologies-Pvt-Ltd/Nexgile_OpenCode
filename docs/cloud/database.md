@@ -1540,6 +1540,10 @@ The base tables:
   signed file of each. `studio_test_reports`: the reports of the tests of a version. `studio_signing_keys`: the keys that sign the
   organisation's releases, the private half encrypted with the organisation's key, or absent when the customer keeps it.
   `studio_release_settings`: how old a test report may be. Expand only.
+- `0366_studio_tries.sql` (STU-10, [try a draft](../agents/try-a-draft.md)) adds three tables on the tenant convention. `studio_tries`: what
+  belongs to a try beside its order: what it starts, with which model, and from which step of an earlier try. `studio_try_steps`: each step as
+  the Runtime told it last, encrypted. `studio_try_said`: what people said to it while it ran, encrypted. All of it goes with the order after
+  30 days. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -1858,7 +1862,7 @@ Channels in use:
 | `agent_chat` | `<chatId>:<messageId>:<seq>` | every change of an agent's answer | the chat's open pages |
 | `relay_orders` | the relay's id | a request that goes on to a customer's Git server | the instance the relay asks for work; it also looks every second or so |
 | `relay_answers` | the order's id | the relay's answer | the instance that waits for it; it also looks by itself |
-| `studio_link` (STU-12) | the id of a connected Runtime | an order for it, an order that was stopped, another list of releases, its key taken back | the instance where the Runtime's question is open; it also looks every 2 seconds |
+| `studio_link` (STU-12) | the id of a connected Runtime | an order for it, an order that was stopped, something that a person said to a try, another list of releases, its key taken back | the instance where the Runtime's question is open; it also looks every 2 seconds |
 | `studio_orders` (STU-12) | the order's id | the end of an order | the instance that waits for it |
 
 ## Timeouts and outages

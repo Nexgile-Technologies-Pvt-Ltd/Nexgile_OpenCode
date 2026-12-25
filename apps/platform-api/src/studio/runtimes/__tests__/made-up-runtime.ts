@@ -3,7 +3,7 @@
  * protocol, so that a mistake in one of the two is found. `send` can be told to do it wrongly.
  */
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
-import type { StudioLinkDay, StudioLinkOrder, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkDay, StudioLinkOrder, StudioLinkReleases, TryProgress, TryResult, TrySaid, TryStep } from '@nexgile/agent-spec/studio-link'
 
 /** The app of a test, or a server: apps/web/e2e/studio/runtimes.e2e.ts uses this too. */
 interface App {
@@ -29,6 +29,7 @@ export interface Wrong {
 export interface News {
   orders: StudioLinkOrder[]
   stopped: string[]
+  said?: Array<{ order: string; number: number; what: TrySaid }>
   releases: StudioLinkReleases | null
 }
 
@@ -93,10 +94,19 @@ export class MadeUpRuntime {
   answer(orderId: string, body: object): Promise<Sent> {
     return this.send('POST', `/orders/${orderId}/answer`, JSON.stringify(body))
   }
+  /** What it tells of a try: parts of steps are enough. */
+  progress(orderId: string, { steps = [], said = [], costUsd = '0' }: { steps?: Array<Partial<TryStep> & { key: string }>; said?: TryProgress['said']; costUsd?: string }): Promise<Sent> {
+    return this.send('POST', `/orders/${orderId}/progress`, JSON.stringify({ steps: steps.map(madeUpStep), said, costUsd } satisfies TryProgress))
+  }
   package(orderId: string): Promise<Sent> {
     return this.send('GET', `/orders/${orderId}/package`)
   }
 }
+
+export const madeUpStep = ({ key, ...over }: Partial<TryStep> & { key: string }): TryStep => ({
+  key, id: key, kind: 'read', state: 'running', startedAt: '2026-12-25T10:00:00.000Z', endedAt: null, input: null, output: null, problem: null, costUsd: '0', rules: [], models: [], tools: [], asks: [], leftOut: 0, waits: null, ...over,
+})
+export const madeUpResult = (over: Partial<TryResult> = {}): TryResult => ({ state: 'done', output: { value: { booked: true } }, problem: null, costUsd: '0.0123', startedAt: '2026-12-25T10:00:00.000Z', endedAt: '2026-12-25T10:00:09.000Z', ...over })
 
 async function answerOf(res: Response): Promise<Sent> {
   const bytes = new Uint8Array(await res.arrayBuffer())

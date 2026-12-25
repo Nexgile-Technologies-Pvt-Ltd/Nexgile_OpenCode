@@ -7,8 +7,8 @@
  *   at once are not both paired. Another code replaces the Runtime with a new one.
  * - **Every other request is signed** (`signedIn`): the key is looked up by the Runtime's id, the signature is checked, and the word in it
  *   is written down, so that the same request is refused the second time. Only then is a body read.
- * - **A question** (`ask`) stays open until there is something new: an order, an order that was stopped, or another list of releases. Each
- *   look reads the key again, so a key that is taken back ends a question that is open.
+ * - **A question** (`ask`) stays open until there is something new: an order, an order that was stopped, something that a person said to a
+ *   try, or another list of releases. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes.
  *
  * The flag `studio.enabled` is asked for the Runtime's organisation. Off, a Runtime hears `feature_disabled` and comes back later. It goes
@@ -17,7 +17,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, StudioLinkOrder, studioLinkSignedText,
-  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold,
+  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -30,6 +30,7 @@ import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.t
 import { LinkSignals } from '../../signed-link/signals.ts'
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
+import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
 import { storeNumbers, storeSaid } from './store.ts'
@@ -203,7 +204,7 @@ export class StudioLinkService {
         woken.cancel()
         throw err
       })
-      const isNew = news.orders.length + news.stopped.length > 0 || news.releases !== null
+      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null
       if (isNew || signal.aborted || this.signals.isClosed || performance.now() >= until) {
         woken.cancel()
         this.deps.metrics?.asked(isNew ? 'news' : 'nothing')
@@ -233,7 +234,8 @@ export class StudioLinkService {
             : await tx.named('studio.link.stopped')<{ id: string }>`
                 select id::text from unnest(${textArray(ask.busy)}::uuid[]) as id
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
-        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), releases: await this.newList(tx, ask) }
+        // the first programs do not say what they have heard, and would be told the same again and again
+        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, ask) }
       },
       { name: 'studio.link.look' },
     )
@@ -319,6 +321,18 @@ export class StudioLinkService {
     return file
   }
 
+  /** How far a try is. Of an order that nobody waits for any more, nothing is kept, and the Runtime hears of it with its next question. */
+  async progress(me: SignedIn, orderId: string, progress: TryProgress): Promise<void> {
+    await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        await storeProgress(this.deps, tx, me.runtimeId, orderId, progress, new Date(this.deps.now()))
+      },
+      { name: 'studio.link.progress' },
+    )
+  }
+
   /** What came of an order. A second answer changes nothing, and neither does one for an order that was stopped. */
   async answer(me: SignedIn, orderId: string, answer: StudioLinkAnswer): Promise<void> {
     const { db, now, encryptForOrg } = this.deps
@@ -334,6 +348,7 @@ export class StudioLinkService {
         const encrypted = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(answer)))
         await tx.named('studio.link.answer')`
           update studio_runtime_orders set state = ${failed ? 'failed' : 'done'}, failed = ${failed}, answer_encrypted = ${encrypted}, taken_until = null, ended_at = ${new Date(now())} where org_id = ${tx.orgId} and id = ${orderId}`
+        if (order.kind === 'try') await endTry(tx, orderId, answer)
         await tellWaiting(tx, [orderId])
         return order.kind
       },

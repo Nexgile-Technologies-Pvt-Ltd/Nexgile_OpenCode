@@ -1,0 +1,118 @@
+/**
+ * Tries of a draft in the database (STU-10; migration 0366_studio_tries.sql says what each column is). Rules are in service.ts and told.ts.
+ * Every function runs in the caller's organisation transaction.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { StudioTry, StudioTryStart, StudioTryState } from '@nexgile/platform-client'
+import { person } from '../projects/store.ts'
+import type { OrderFailure, OrderState } from '../runtimes/orders.ts'
+
+/** What is encrypted, each with its own word, so that one cannot take the place of another. */
+export const STEP_LABEL = 'studio-try-step'
+export const SAID_LABEL = 'studio-try-said'
+export const SAID_PROBLEM_LABEL = 'studio-try-said-problem'
+
+export interface TryRow {
+  id: string
+  groupId: string
+  version: number
+  startKind: StudioTryStart['kind']
+  startId: string
+  model: string | null
+  runtimeId: string
+  runtimeName: string
+  area: string
+  fromTry: string | null
+  fromStep: string | null
+  createdBy: string | null
+  createdByName: string | null
+  createdAt: Date
+  takenAt: Date | null
+  endedAt: Date | null
+  order: OrderState['state']
+  failed: OrderFailure | null
+  ended: 'done' | 'failed' | 'overdue' | 'canceled' | null
+  costUsd: string | null
+  changes: number
+  isCut: boolean
+}
+
+export function stateOfTry({ order, ended }: Pick<TryRow, 'order' | 'ended'>): StudioTryState {
+  if (order === 'taken') return 'running'
+  if (order === 'done') return ended ?? 'not_run'
+  return order === 'failed' ? 'not_run' : order
+}
+
+export const isOver = (state: StudioTryState): boolean => state !== 'waiting' && state !== 'running'
+
+export const tryJson = (row: TryRow): StudioTry => ({
+  id: row.id,
+  group: row.groupId,
+  version: row.version,
+  start: { kind: row.startKind, id: row.startId },
+  model: row.model,
+  runtime: { id: row.runtimeId, name: row.runtimeName },
+  area: row.area,
+  from: row.fromStep === null ? null : { tryId: row.fromTry, step: row.fromStep },
+  startedBy: person(row.createdBy, row.createdByName),
+  startedAt: row.createdAt.toISOString(),
+  takenAt: row.takenAt?.toISOString() ?? null,
+  endedAt: row.endedAt?.toISOString() ?? null,
+  state: stateOfTry(row),
+  costUsd: row.costUsd,
+})
+
+const triesWith = (tx: OrgTx) => tx.fragment`
+  t.id, t.group_id as "groupId", o.project_version as version, t.start_kind as "startKind", t.start_id as "startId", t.model, o.runtime_id as "runtimeId", r.name as "runtimeName", o.area,
+  t.from_try as "fromTry", t.from_step as "fromStep", o.created_by as "createdBy", u.display_name as "createdByName", o.created_at as "createdAt", o.taken_at as "takenAt", o.ended_at as "endedAt",
+  o.state as "order", o.failed, t.ended, trim_scale(t.cost_usd)::text as "costUsd", t.changes, t.is_cut as "isCut"
+  from studio_tries t join studio_runtime_orders o on o.org_id = t.org_id and o.id = t.id join studio_runtimes r on r.org_id = o.org_id and r.id = o.runtime_id left join users u on u.id = o.created_by`
+
+export function listTries(tx: OrgTx, projectId: string, limit: number): Promise<TryRow[]> {
+  return tx.named('studio.tries.list')<TryRow>`select ${triesWith(tx)} where t.org_id = ${tx.orgId} and t.project_id = ${projectId} order by t.id desc limit ${limit}`
+}
+
+export async function findTry(tx: OrgTx, projectId: string, id: string): Promise<TryRow | null> {
+  const [row] = await tx.named('studio.tries.get')<TryRow>`select ${triesWith(tx)} where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.id = ${id}`
+  return row ?? null
+}
+
+export interface NewTry {
+  id: string
+  projectId: string
+  groupId: string
+  start: StudioTryStart
+  model: string | null
+  from: { tryId: string; step: string } | null
+}
+
+export async function insertTry(tx: OrgTx, { id, projectId, groupId, start, model, from }: NewTry): Promise<void> {
+  await tx.named('studio.tries.insert')`
+    insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id, model, from_try, from_step)
+    values (${tx.orgId}, ${id}, ${projectId}, ${groupId}, ${start.kind}, ${start.id}, ${model}, ${from?.tryId ?? null}, ${from?.step ?? null})`
+}
+
+/** The steps that were written after `after`, the oldest writing first, as many as fit into `most` bytes and at least one. */
+export async function stepsAfter(tx: OrgTx, tryId: string, after: number, most: number): Promise<Array<{ keyHash: string; place: number; change: number; step: Uint8Array }>> {
+  return tx.named('studio.tries.steps')<{ keyHash: string; place: number; change: number; step: Uint8Array }>`
+    with next as (
+      select key_hash, change, sum(octet_length(step_encrypted)) over (order by change) as bytes from studio_try_steps where org_id = ${tx.orgId} and try_id = ${tryId} and change > ${after})
+    select encode(s.key_hash, 'hex') as "keyHash", s.place, s.change, s.step_encrypted as step from studio_try_steps s join next n on n.key_hash = s.key_hash
+    where s.org_id = ${tx.orgId} and s.try_id = ${tryId} and (n.bytes <= ${most} or n.change = (select min(change) from next)) order by s.change`
+}
+
+export interface SaidRow {
+  number: number
+  said: Uint8Array
+  by: string | null
+  byName: string | null
+  at: Date
+  heardAt: Date | null
+  problem: Uint8Array | null
+}
+
+export function listSaid(tx: OrgTx, tryId: string): Promise<SaidRow[]> {
+  return tx.named('studio.tries.said')<SaidRow>`
+    select s.number, s.said_encrypted as said, s.said_by as by, u.display_name as "byName", s.said_at as at, s.heard_at as "heardAt", s.problem_encrypted as problem
+    from studio_try_said s left join users u on u.id = s.said_by where s.org_id = ${tx.orgId} and s.try_id = ${tryId} order by s.number`
+}

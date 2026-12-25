@@ -40,6 +40,7 @@ const WITHOUT: Record<string, string> = {
   spec_project_members: 'who works on the project, which every person with a role there sees',
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: every member with the right sees all of it',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
+  studio_tries: 'the same (STU-10)',
   studio_versions: 'the same',
   studio_chats: 'the same; each chat with the assistant is for its own person only (studio/assistant/service.ts)',
   studio_chat_documents: 'the same',

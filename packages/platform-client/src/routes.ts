@@ -48,6 +48,7 @@ import { STUDIO_PROJECT_ROUTES } from './schemas/studio-projects.ts'
 import { STUDIO_RUNTIME_ROUTES } from './schemas/studio-runtimes.ts'
 import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
 import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
+import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
 import { SPECS_WORKFLOW_ROUTES } from './schemas/specs-workflow-view.ts'
@@ -316,6 +317,7 @@ export const ROUTES = {
   ...STUDIO_LINK_ROUTES,
   ...STUDIO_RELEASE_ROUTES,
   ...STUDIO_TESTS_ROUTES,
+  ...STUDIO_TRIES_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

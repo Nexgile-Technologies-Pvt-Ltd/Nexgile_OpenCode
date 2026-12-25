@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { unpackPackage } from '@nexgile/agent-spec/release'
-import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, TRY_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, ROUTES, STUDIO_LINK_ROUTES, STUDIO_RUNTIME_LIMITS as L, STUDIO_RUNTIME_ROUTES, StudioRuntime, StudioRuntimeList, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import first from '../../../../../../packages/agent-spec/src/studio-link/__tests__/messages-1.json'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -725,10 +725,11 @@ test('one Runtime that asks without end is told to wait; the others are not', as
 test('the routes are those of the messages, with their sizes', () => {
   const link = Object.values(STUDIO_LINK_ROUTES)
   expect(link.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
-    'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/pair',
+    'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair',
   ])
   expect(STUDIO_LINK_ROUTES['studioLink.ask'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.askBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
+  expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.answer', 'studioLink.ask', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.release'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.answer', 'studioLink.ask', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
 })

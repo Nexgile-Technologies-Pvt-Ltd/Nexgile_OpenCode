@@ -92,6 +92,21 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_runtime_orders where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
+  // STU-10: the same. The steps of a try and what was said to it are encrypted, and are in no export
+  studio_tries: {
+    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'model', 'from_try', 'from_step', 'ended', 'cost_usd'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_tries')<Row>`
+      select id, org_id, project_id, group_id, start_kind, start_id, model, from_try, from_step, ended, trim_scale(cost_usd)::text as cost_usd
+      from studio_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_try_said: {
+    columns: ['org_id', 'try_id', 'number', 'said_by', 'said_at', 'heard_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_try_said')<Row>`
+      select org_id, try_id, number, said_by, said_at, heard_at
+      from studio_try_said where org_id = ${tx.orgId} and (${id(after, 'try_id')}::uuid is null or (try_id, number) > (${id(after, 'try_id')}::uuid, ${id(after, 'number')}::int))
+      order by try_id, number limit ${limit}`,
+  },
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
     columns: ['id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at'],

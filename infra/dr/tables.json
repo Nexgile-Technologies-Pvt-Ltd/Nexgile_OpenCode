@@ -1151,6 +1151,15 @@
   "studio_test_sets": {
     "optional": true
   },
+  "studio_tries": {
+    "optional": true
+  },
+  "studio_try_said": {
+    "optional": true
+  },
+  "studio_try_steps": {
+    "optional": true
+  },
   "studio_versions": {
     "optional": true
   },

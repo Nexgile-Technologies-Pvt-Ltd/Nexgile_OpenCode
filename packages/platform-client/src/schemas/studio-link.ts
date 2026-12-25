@@ -28,6 +28,9 @@ export const STUDIO_LINK_ROUTES = {
   'studioLink.numbers': defineRoute({ id: 'studioLink.numbers', method: 'POST', path: '/api/v1/studio-link/numbers', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 }, maxBodyBytes: MiB, ...signed }),
   'studioLink.release': defineRoute({ id: 'studioLink.release', method: 'GET', path: '/api/v1/studio-link/releases/:digest', params: z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/) }), response: PACKAGE, ...signed }),
   'studioLink.package': defineRoute({ id: 'studioLink.package', method: 'GET', path: '/api/v1/studio-link/orders/:orderId/package', params: z.strictObject({ orderId: Id }), response: PACKAGE, ...signed }),
+  'studioLink.progress': defineRoute({
+    id: 'studioLink.progress', method: 'POST', path: '/api/v1/studio-link/orders/:orderId/progress', params: z.strictObject({ orderId: Id }), response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 }, maxBodyBytes: 9 * MiB, ...signed,
+  }),
   'studioLink.answer': defineRoute({
     id: 'studioLink.answer', method: 'POST', path: '/api/v1/studio-link/orders/:orderId/answer', params: z.strictObject({ orderId: Id }), response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 120 }, maxBodyBytes: 16 * MiB, ...signed,
   }),

@@ -71,6 +71,7 @@ import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync
 import { retirementTelling } from '../src/specs/retirement/routes.ts'
 import { approversOf, dayOf, decideRetirement, planRetirement } from '../src/specs/retirement/service.ts'
 import { currentPlan } from '../src/specs/retirement/store.ts'
+import { packEncrypted } from '../src/notifications/email-data.ts'
 import { createProject as createStudioProject, saveVersion as saveStudioVersion, type StudioActor, type StudioEnv } from '../src/studio/projects/service.ts'
 import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
@@ -3607,6 +3608,29 @@ function studioRuntimeFixture(body?: unknown): IsolationFixture {
   }
 }
 
+/** STU-10: a fixture of a route about a try of a project of A, which a Runtime of A works on. Its encrypted parts are not readable, for nobody. */
+function studioTryFixture(request: { ofProject?: true; body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [tryId, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const name = `a-secret-studio-runtime-${++n}`
+      const db = ctx.world.t.admin
+      const { userId } = ctx.members.A.editor
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      const order = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) =>
+        packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: tryId }, JSON.stringify({ do: 'try', id: tryId, link: 1, area: 'secret-area', start: { workflow: 'secret-workflow' }, input: 'a secret input' }))),
+      )
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, state, tries, taken_at, taken_until, created_by, created_at, expires_at)
+        values (${tryId}, ${A(ctx)}, ${runtimeId}, 'try', 1, 'secret-area', ${p.projectId}, 1, ${order}, 'taken', 1, now(), now() + interval '1 day', ${userId}, now(), now())`
+      await db`insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id) values (${A(ctx)}, ${tryId}, ${p.projectId}, ${tryId}, 'workflow', 'secret-workflow')`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && { tryId }) }, ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...p.ids, tryId, runtimeId, name, 'secret-area', 'secret-workflow', 'a secret input'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-11: a fixture of a route about the repository of a project of A. The two are not in step, so that there is something to decide. */
 function studioGitFixture(request: { connect?: true; body?: (commit: string) => unknown } = {}): IsolationFixture {
   return {
@@ -3901,6 +3925,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studioLink.package': {
     exempt: "signed with the key of one Runtime; the draft of another Runtime's order is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
+  },
+  'studioLink.progress': {
+    exempt: "signed with the key of one Runtime; what it tells of another Runtime's order is not kept (src/studio/tries/__tests__/tries.integration.ts)",
   },
   'studioLink.answer': {
     exempt: "signed with the key of one Runtime; another Runtime's order is a 404 and stays as it is (src/studio/runtimes/__tests__/runtimes.integration.ts)",
@@ -5853,6 +5880,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.signing.get': studioSigningFixture(),
   'studio.signing.setKey': studioSigningFixture({ heldBy: 'studio', name: 'Of B', instead: null }),
   'studio.signing.update': studioSigningFixture({ reportDays: 1 }),
+  'studio.tries.list': studioTryFixture({ ofProject: true }),
+  'studio.tries.start': studioProjectFixture({ body: { runtimeId: crypto.randomUUID(), area: 'try-out', version: 1, start: { kind: 'workflow', id: 'by-b' }, models: [null], input: {} } }),
+  'studio.tries.look': studioTryFixture(),
+  'studio.tries.input': studioTryFixture(),
+  'studio.tries.say': studioTryFixture({ body: { what: { do: 'go_on', step: 'by-b' } } }),
+  'studio.tries.stop': studioTryFixture(),
   'studio.runtimes.list': {
     setup: async (ctx) => {
       const { ids } = await studioRuntimeFixture().setup!(ctx)

@@ -1,0 +1,147 @@
+/**
+ * Tries of a draft (STU-10, docs/agents/try-a-draft.md): somebody runs a version of a project in an area for tests of a connected Runtime,
+ * and watches each step while it runs. Up to four models can work on the same input side by side.
+ *
+ * Under /api/v1/orgs/:orgId/studio/projects/:projectId/tries:
+ *
+ * GET    /                    studio.tries.list   studio.project.view   the newest ones, without what is in them
+ * POST   /                    studio.tries.start  studio.package.edit   one for each model
+ * GET    /:tryId              studio.tries.look   studio.project.view   the steps that are new since the last look
+ * GET    /:tryId/input        studio.tries.input  studio.project.view   what the person typed in
+ * POST   /:tryId/say          studio.tries.say    studio.package.edit   an answer to a question of the try, or "go on now"
+ * POST   /:tryId/stop         studio.tries.stop   studio.package.edit
+ *
+ * What a try tells (its steps, its end) and what a person says to it is `@nexgile/agent-spec/studio-link` (`TryStep`, `TryResult`, `TrySaid`),
+ * which the Runtime writes and the page reads. This package does not know the format of agents, so these come through as they are.
+ *
+ * Everything of a try is deleted 30 days after it was started.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+
+const MiB = 1024 * 1024
+
+export const STUDIO_TRY_LIMITS = {
+  /** Models that work on the same input at the same time. */
+  models: 4,
+  /** Tries in the list: the newest ones. */
+  list: 50,
+  /** Bytes of a request that starts one. The input can have 8 MiB. */
+  requestBytes: 9 * MiB,
+  /** Bytes of an answer to a try. */
+  sayBytes: MiB,
+  /** Steps that are kept of one try. The agent goes on, and the page says that there are more. */
+  steps: 2_000,
+  /** Bytes of the steps of one try. What comes after that is kept without its input and output. */
+  storedBytes: 64 * MiB,
+  /** Bytes of the steps in one answer. The page asks again for the rest. */
+  lookBytes: 4 * MiB,
+  /** Days after which everything of a try is deleted. */
+  days: 30,
+} as const
+const L = STUDIO_TRY_LIMITS
+
+const Count = z.number().int().min(0)
+const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+/** The id of an area, a workflow, an agent, a step or the role of a model, as the settings of a Runtime or a package have it. */
+const Name = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
+/** Read with the schemas of `@nexgile/agent-spec/studio-link`. */
+const Told = z.record(z.string(), z.unknown())
+
+export const StudioTryStart = z.strictObject({ kind: z.enum(['workflow', 'agent']), id: Name })
+export type StudioTryStart = z.infer<typeof StudioTryStart>
+
+/**
+ * - `waiting`: no Runtime took it yet;
+ * - `running`;
+ * - `done`, `failed`, `overdue`, `canceled`: how the run ended;
+ * - `stopped`: somebody stopped it here;
+ * - `not_run`: no run came of it, or it was lost. `failure` says why.
+ */
+export const STUDIO_TRY_STATES = ['waiting', 'running', 'done', 'failed', 'overdue', 'canceled', 'stopped', 'not_run'] as const
+export type StudioTryState = (typeof STUDIO_TRY_STATES)[number]
+
+export const StudioTry = z.strictObject({
+  id: Id,
+  /** The tries that were started together: the same input with several models. The id of the first of them. */
+  group: Id,
+  version: Version,
+  start: StudioTryStart,
+  /** The role of the model that every agent gets; null: each agent has the one of the package. */
+  model: z.string().nullable(),
+  runtime: z.strictObject({ id: Id, name: z.string() }),
+  area: z.string(),
+  /** The try before it, whose steps up to this one were taken over. `tryId` is null when that one was deleted. */
+  from: z.strictObject({ tryId: Id.nullable(), step: z.string() }).nullable(),
+  startedBy: StudioPerson.nullable(),
+  startedAt: Timestamp,
+  /** When the Runtime took it. */
+  takenAt: Timestamp.nullable(),
+  endedAt: Timestamp.nullable(),
+  state: z.enum(STUDIO_TRY_STATES),
+  /** What its models cost so far, in US dollars. */
+  costUsd: z.string().nullable(),
+})
+export type StudioTry = z.infer<typeof StudioTry>
+
+export const StudioTryList = z.strictObject({
+  tries: z.array(StudioTry).max(L.list),
+  /** There are older ones. */
+  more: z.boolean(),
+})
+export type StudioTryList = z.infer<typeof StudioTryList>
+
+export const StudioNewTry = z.strictObject({
+  runtimeId: Id,
+  area: Name,
+  version: Version,
+  start: StudioTryStart,
+  /** For each model one try. A role of a model of the area, or null for the models of the package. */
+  models: z.array(Name.nullable()).min(1).max(L.models).refine((models) => new Set(models).size === models.length, 'must be different'),
+  /** What goes in. Not with `from`, which has the input of the try before it. */
+  input: z.unknown().optional(),
+  /** Begins at a step of an earlier try. `input`: what this step gets in place of its own. */
+  from: z.strictObject({ tryId: Id, step: Name, input: z.record(z.string(), z.unknown()).optional() }).optional(),
+})
+export type StudioNewTry = z.infer<typeof StudioNewTry>
+
+export const StudioTryLook = z.strictObject({
+  try: StudioTry,
+  /** What is new since `after`, in the order of `place`. `step` is a `TryStep`: the whole of it, also when only a part is new. */
+  steps: z.array(z.strictObject({ place: Count, step: Told })),
+  /** The number to ask with the next time. */
+  at: Count,
+  /** There is more already: ask again at once. */
+  more: z.boolean(),
+  /** It has more than is kept: steps after the first 2,000 are missing, or some are here without their input and output. */
+  isCut: z.boolean(),
+  /** Everything that people said to it. `what` is a `TrySaid`. */
+  said: z.array(z.strictObject({ number: z.number().int().min(1), what: Told, by: StudioPerson.nullable(), at: Timestamp, heardAt: Timestamp.nullable(), problem: z.string().nullable() })),
+  /** How it ended: a `TryResult`. Null while it runs, and when no run came of it. */
+  result: Told.nullable(),
+  /** Why no run came of it: a word for the reason, and the sentence of the Runtime. */
+  failure: z.strictObject({ reason: z.string(), message: z.string().nullable() }).nullable(),
+  /** The newest version of the project. It can be a newer one than was tried. */
+  newestVersion: Version,
+})
+export type StudioTryLook = z.infer<typeof StudioTryLook>
+
+const OrgParams = z.strictObject({ orgId: Id, projectId: Id })
+const TryParams = z.strictObject({ orgId: Id, projectId: Id, tryId: Id })
+const PATH = '/api/v1/orgs/:orgId/studio/projects/:projectId/tries'
+const session = { auth: 'session', scope: 'org' } as const
+
+export const STUDIO_TRIES_ROUTES = {
+  'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, response: StudioTryList, ...session }),
+  'studio.tries.start': defineRoute({ id: 'studio.tries.start', method: 'POST', path: PATH, params: OrgParams, body: StudioNewTry, response: z.strictObject({ tries: z.array(StudioTry).min(1).max(L.models) }), status: 201, maxBodyBytes: L.requestBytes, idempotency: 'supported', ...session }),
+  'studio.tries.look': defineRoute({
+    id: 'studio.tries.look', method: 'GET', path: `${PATH}/:tryId`, params: TryParams, query: z.strictObject({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) }), response: StudioTryLook, ...session,
+  }),
+  'studio.tries.input': defineRoute({ id: 'studio.tries.input', method: 'GET', path: `${PATH}/:tryId/input`, params: TryParams, response: z.strictObject({ input: z.unknown() }), ...session }),
+  'studio.tries.say': defineRoute({
+    id: 'studio.tries.say', method: 'POST', path: `${PATH}/:tryId/say`, params: TryParams, body: z.strictObject({ what: Told }), response: z.strictObject({ number: z.number().int().min(1) }), status: 201, maxBodyBytes: L.sayBytes, idempotency: 'supported', ...session,
+  }),
+  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...session }),
+} as const
