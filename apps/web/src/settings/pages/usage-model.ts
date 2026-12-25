@@ -64,6 +64,11 @@ export const DAILY_GROUP_KEYS: Readonly<Record<DailyGroup, string>> = {
   model: 'web.settings.usage.daily.groupModel',
 }
 
+/** What the rest of a split says (`REST_KEY`). */
+export function restKeyOf(group: DailyGroup): string {
+  return group === 'user' ? 'web.settings.usage.daily.noMember' : 'web.settings.usage.daily.notRecorded'
+}
+
 /** A UTC day as `YYYY-MM-DD`. */
 export function utcDay(at: Date | number): string {
   return new Date(at).toISOString().slice(0, 10)
@@ -112,6 +117,17 @@ export function dailyRows(answer: z.infer<typeof UsageDaily>): DailyRow[] {
   const rows: DailyRow[] = []
   for (const series of answer.series) for (const point of series.points) if (point.quantity > 0) rows.push({ day: point.day, key: series.key, quantity: point.quantity })
   return rows.sort((a, b) => b.day.localeCompare(a.day) || b.quantity - a.quantity || a.key.localeCompare(b.key))
+}
+
+/** The key of what the split does not name: a turn that nobody's message started has no member, for example. */
+export const REST_KEY = ''
+
+/** The split with a series for what is in the day's total and in no group, so the rows add up to what was used. */
+export function withRest(split: z.infer<typeof UsageDaily>, total: z.infer<typeof UsageDaily>): z.infer<typeof UsageDaily> {
+  const named = new Map<string, number>()
+  for (const series of split.series) for (const point of series.points) named.set(point.day, (named.get(point.day) ?? 0) + point.quantity)
+  const points = total.series.flatMap(series => series.points).map(point => ({ day: point.day, quantity: point.quantity - (named.get(point.day) ?? 0) })).filter(point => point.quantity > 0)
+  return points.length === 0 ? split : { series: [...split.series, { key: REST_KEY, points }] }
 }
 
 /** The day's total over every group, for each day of the range (0 where nothing was recorded). */

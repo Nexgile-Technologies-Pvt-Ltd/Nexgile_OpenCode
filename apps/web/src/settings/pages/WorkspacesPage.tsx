@@ -60,6 +60,7 @@ import {
   transferCandidates,
   workspaceControls,
   workspacesProblem,
+  workspaceTitle,
   type WorkspaceControl,
 } from './workspaces-model'
 
@@ -380,6 +381,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
               <span className="ml-2 rounded-full bg-foreground/5 px-2 py-0.5 font-normal">{t(MEMBER_ROLE_KEYS[ws.myAccess])}</span>
             )}
           </span>
+          {ws.project && <span className="[overflow-wrap:anywhere] text-caption text-secondary" data-workspace-project={ws.project.key} {...nameProps(ws.project.name)} />}
         </div>
       ),
     },
@@ -431,7 +433,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
               key={control}
               className={`min-h-8 !px-2.5 !py-1 !text-label-sm ${control === 'delete' ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
               disabled={stopping === ws.id}
-              aria-label={t(CONTROL_KEYS[control].of, { name: ws.name })}
+              aria-label={t(CONTROL_KEYS[control].of, { name: workspaceTitle(ws) })}
               data-workspace-control={control}
               onClick={() => {
                 if (control === 'stop') void stop(ws)
@@ -455,14 +457,14 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
         label: t(snapshot.hasMore ? 'web.settings.workspaces.searchLoaded' : 'web.settings.workspaces.search'),
         match: (ws, text) => {
           const needle = text.toLowerCase()
-          return [ws.name, owner(ws), ...ws.repositories.map(repo => repo.fullName)].some(value => value.toLowerCase().includes(needle))
+          return [workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)].some(value => value.toLowerCase().includes(needle))
         },
       }}
       caption={caption}
       columns={columns}
       snapshot={snapshot}
       rowKey={ws => ws.id}
-      rowLabel={ws => `${ws.name}, ${t(WORKSPACE_STATE_KEYS[shownState(ws)])}, ${owner(ws)}`}
+      rowLabel={ws => `${workspaceTitle(ws)}, ${t(WORKSPACE_STATE_KEYS[shownState(ws)])}, ${owner(ws)}`}
       emptyText={<ListEmpty icon={FolderGit2} title={emptyText} />}
       onLoadMore={onLoadMore}
       onRetry={onRetry}

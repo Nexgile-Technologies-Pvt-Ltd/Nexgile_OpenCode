@@ -100,3 +100,6 @@ export function workspacesProblem(error: unknown): SettingsProblem {
   // A 404 is the workspace, or the person (no longer a member, or already off the list): the page reads again
   return settingsProblem(error)
 }
+
+/** What tells a workspace from the others: every agent's workspace has the same name, so its project stands beside it. */
+export const workspaceTitle = (ws: Pick<Workspace, 'name' | 'project'>): string => (ws.project ? `${ws.name} (${ws.project.name})` : ws.name)

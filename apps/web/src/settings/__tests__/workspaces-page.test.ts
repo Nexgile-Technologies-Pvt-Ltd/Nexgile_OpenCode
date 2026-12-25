@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ORG_ROLES, PlatformApiError, WORKSPACE_STATES, type Member, type Workspace, type WorkspaceAccessEntry } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { accessRoleOptions, addableMembers, addedByName, canSeeSpecsAgentWorkspaces, memberLabel, sortAccess, transferCandidates, workspaceControls, workspacesProblem } from '../pages/workspaces-model'
+import { accessRoleOptions, addableMembers, addedByName, canSeeSpecsAgentWorkspaces, memberLabel, sortAccess, transferCandidates, workspaceControls, workspacesProblem, workspaceTitle } from '../pages/workspaces-model'
 
 const words = en as Record<string, string>
 const AT = '2026-12-01T09:00:00.000Z'
@@ -157,4 +157,10 @@ describe('refusals', () => {
     expect(workspacesProblem(apiError(404, 'not_found'))).toMatchObject({ key: 'web.settings.gone', gone: true })
     expect(workspacesProblem(apiError(500, 'internal')).values).toEqual({ requestId: 'req_test_1' })
   })
+})
+
+test("an agent's workspace is told by its project: they all have the same name", () => {
+  expect(workspaceTitle({ name: 'Project agent', project: { id: 'p', key: 'SHOP', name: 'The shop' } })).toBe('Project agent (The shop)')
+  expect(workspaceTitle({ name: 'Project agent', project: null })).toBe('Project agent')
+  expect(workspaceTitle({ name: 'Night bench' })).toBe('Night bench')
 })

@@ -138,6 +138,8 @@ export const Workspace = z.strictObject({
   lastActiveAt: Timestamp.nullable(),
   createdAt: Timestamp,
   myAccess: z.enum(WORKSPACE_ACCESS_LEVELS),
+  /** `specs_agent` only: the spec project whose agent works in it. All of them have the same name. */
+  project: z.strictObject({ id: Id, key: z.string(), name: z.string() }).nullable().optional(),
 })
 
 export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })

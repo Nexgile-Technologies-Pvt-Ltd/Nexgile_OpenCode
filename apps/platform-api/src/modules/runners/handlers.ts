@@ -97,6 +97,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel) 
     lastActiveAt: v.lastActiveAt ? iso(v.lastActiveAt) : null,
     createdAt: iso(v.createdAt),
     myAccess,
+    ...(v.kind === 'specs_agent' ? { project: v.project } : {}),
   }
 }
 

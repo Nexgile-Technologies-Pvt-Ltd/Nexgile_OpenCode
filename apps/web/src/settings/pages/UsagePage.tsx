@@ -18,7 +18,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { roleAllows, type UsageSummary, type Workspace } from '@nexgile/platform-client'
+import { roleAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -46,10 +46,14 @@ import {
   defaultDailyRange,
   LIMIT_KEYS,
   METER_KEYS,
+  REST_KEY,
+  restKeyOf,
   shownInSpace,
   usageExportFileName,
+  withRest,
   type DailyGroup,
 } from './usage-model'
+import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
 
@@ -219,10 +223,15 @@ function DailySection() {
   const [group, setGroup] = useState<DailyGroup>('')
   const [exporting, setExporting] = useState<ExportState>({ status: 'idle' })
   const rangeProblem = dailyRangeProblem(range)
-  const query = rangeProblem ? null : { meter, from: range.from, to: range.to, ...(group ? { groupBy: group } : {}) }
-  const { state, reload } = useLoaded(`daily:${org.orgId}:${JSON.stringify(query)}`, () =>
-    query ? platform.call('usage.daily', { params: { orgId: org.orgId }, query: query as never }) : Promise.resolve({ series: [] }),
-  )
+  const query = rangeProblem ? null : { meter, from: range.from, to: range.to }
+  const { state, reload } = useLoaded(`daily:${org.orgId}:${group}:${JSON.stringify(query)}`, async () => {
+    if (!query) return { series: [] }
+    const params = { orgId: org.orgId }
+    const total = platform.call('usage.daily', { params, query: query as never })
+    if (!group) return total
+    const [split, all] = await Promise.all([platform.call('usage.daily', { params, query: { ...query, groupBy: group } as never }), total])
+    return withRest(split, all)
+  })
   const names = useGroupNames(org.orgId, group)
 
   const rows = useMemo(() => (state.status === 'ready' ? dailyRows(state.data) : []), [state])
@@ -254,7 +263,7 @@ function DailySection() {
     }
   }
 
-  const groupName = (key: string) => (key === 'total' ? t('web.settings.usage.daily.total') : names.get(key) ?? key)
+  const groupName = (key: string) => (key === 'total' ? t('web.settings.usage.daily.total') : key === REST_KEY ? t(restKeyOf(group)) : names.get(key) ?? key)
 
   return (
     <SettingsCard icon={CalendarDays} id={`${id}-daily`} title={t('web.settings.usage.daily.title')}>
@@ -333,17 +342,19 @@ function DailySection() {
   )
 }
 
-/** Names for a grouping's ids: workspaces (`workspaces.list`) and members (`orgs.members.list`). */
+/** Names for a grouping's ids: workspaces (`workspaces.list`, those of the Specs agents too) and members (`orgs.members.list`). */
 function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> {
   const { state } = useLoaded(`names:${orgId}:${group}`, async () => {
     const names = new Map<string, string>()
     if (group === 'workspace') {
-      let cursor: string | undefined
-      for (let page = 0; page < 10; page++) {
-        const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-        for (const ws of answer.items) names.set(ws.id, ws.name)
-        if (!answer.nextCursor) break
-        cursor = answer.nextCursor
+      for (const kind of WORKSPACE_KINDS) {
+        let cursor: string | undefined
+        for (let page = 0; page < 10; page++) {
+          const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { kind, limit: 100, ...(cursor ? { cursor } : {}) } })
+          for (const ws of answer.items) names.set(ws.id, workspaceTitle(ws))
+          if (!answer.nextCursor) break
+          cursor = answer.nextCursor
+        }
       }
     } else if (group === 'user') {
       for (const member of await allMembers(orgId)) names.set(member.userId, member.displayName || member.email || member.userId)

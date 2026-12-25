@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { USAGE_METERS } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
-import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, shownInSpace, usageExportFileName } from '../pages/usage-model'
+import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, REST_KEY, restKeyOf, shownInSpace, usageExportFileName, withRest } from '../pages/usage-model'
 
 const words = en as Record<string, string>
 
@@ -143,6 +143,20 @@ describe('the daily view', () => {
       { day: '2026-12-01', quantity: 10800 },
     ])
     expect([chartValue('runner.seconds', 10800), chartValue('ai.cost_estimate_microusd', 1_234_567), chartValue('storage.bytes', 1024 ** 3), chartValue('members', 4)]).toEqual([3, 1.23, 1, 4])
+  })
+
+  test('a split says how much is in no group, so that its rows add up to the total', () => {
+    const split = { series: [{ key: 'ann', points: [{ day: '2026-12-01', quantity: 7 }, { day: '2026-12-02', quantity: 5 }] }, { key: 'bob', points: [{ day: '2026-12-01', quantity: 3 }] }] }
+    const total = { series: [{ key: 'total', points: [{ day: '2026-12-01', quantity: 100 }, { day: '2026-12-02', quantity: 5 }, { day: '2026-12-03', quantity: 4 }] }] }
+    expect(dailyRows(withRest(split, total)).map(row => [row.day, row.key, row.quantity])).toEqual([
+      ['2026-12-03', REST_KEY, 4],
+      ['2026-12-02', 'ann', 5],
+      ['2026-12-01', REST_KEY, 90],
+      ['2026-12-01', 'ann', 7],
+      ['2026-12-01', 'bob', 3],
+    ])
+    expect(withRest(split, { series: [] })).toBe(split)
+    expect(DAILY_GROUPS.map(group => words[restKeyOf(group)])).toEqual(DAILY_GROUPS.map(group => (group === 'user' ? 'Nobody by name: automatic work and answers in Specs' : 'Not recorded')))
   })
 
   test('a UTC day reads the same in every time zone; the export\'s file name', () => {

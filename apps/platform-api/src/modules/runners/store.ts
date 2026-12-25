@@ -426,6 +426,8 @@ export interface WorkspaceView extends WorkspaceRow {
   orgAdmin: boolean
   repositories: Array<{ id: string; fullName: string; removed: boolean }>
   myAccess: WorkspaceAccessLevel | null
+  /** The spec project of an agent's workspace; null when it is gone. */
+  project: { id: string; key: string; name: string } | null
 }
 
 const ADMIN_ROLES: readonly OrgRole[] = ['owner', 'admin']
@@ -445,6 +447,7 @@ type RawView = RawWorkspace & {
   owner_member: boolean
   repositories: Array<{ id: string; full_name: string; removed: boolean }> | null
   my_role: 'owner' | 'editor' | 'viewer' | null
+  project: { id: string; key: string; name: string } | null
   us: string
 }
 
@@ -456,8 +459,12 @@ function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
     orgAdmin: ADMIN_ROLES.includes(orgRole),
     repositories: (r.repositories ?? []).map((x) => ({ id: x.id, fullName: x.full_name, removed: x.removed })),
     myAccess: r.kind === 'specs_agent' ? (ADMIN_ROLES.includes(orgRole) ? 'manage' : null) : accessLevel(r.my_role, orgRole),
+    project: r.project,
   }
 }
+
+/** The spec project of a workspace: owners and admins of the organisation, who alone see an agent's workspace, may open every project. */
+const projectOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', p.id, 'key', p.key, 'name', p.name) from spec_projects p where p.org_id = w.org_id and p.id = w.spec_project_id)`
 
 /**
  * The name of a workspace's owner. The organisation no longer reads the account of somebody who left it; the name they
@@ -474,7 +481,8 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
-      (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role
+      (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role,
+      ${projectOf(tx)} as project
     from workspaces w left join users u on u.id = w.owner_user_id
     where w.id = ${workspaceId} and w.state <> 'deleted'`
   return rows[0] ? viewOf(rows[0], orgRole) : null
@@ -495,7 +503,7 @@ export async function listWorkspaceViews(
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
-      a.role as my_role
+      a.role as my_role, ${projectOf(tx)} as project
     from workspaces w
       left join users u on u.id = w.owner_user_id
       left join workspace_access a on a.workspace_id = w.id and a.user_id = ${q.viewerId}

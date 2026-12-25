@@ -1023,6 +1023,10 @@ describe('project agent workspaces (SAG-01)', () => {
   test('createAgentWorkspace with no repositories starts a specs_agent workspace nobody connects to, once per spec project; admins stop and delete it', async () => {
     const owner = ctx.members.A.editor
     const specProjectId = Bun.randomUUIDv7()
+    await w.t.admin.begin(async (tx) => {
+      await tx`insert into spec_projects (id, org_id, key, name, visibility, created_by) values (${specProjectId}, ${A()}, 'AGW', 'Agent at work', 'private', ${owner.userId})`
+      await tx`insert into spec_project_members (project_id, org_id, user_id, role) values (${specProjectId}, ${A()}, ${owner.userId}, 'owner')`
+    })
     const ws = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: owner.userId, specProjectId, repositoryIds: [] })
     expect(ws).toMatchObject({ kind: 'specs_agent', specProjectId, ownerUserId: owner.userId, desiredState: 'running', state: 'pending', name: 'Project agent' })
     expect(await settle(ws.id)).toBe('settled')
@@ -1047,7 +1051,7 @@ describe('project agent workspaces (SAG-01)', () => {
     const admin = ctx.members.A.admin
     expect((await app.call(admin, 'GET', wsPath(A(), undefined, '?limit=100'))).body.items.map((i: { id: string }) => i.id)).not.toContain(ws.id)
     const agents = await app.call(admin, 'GET', wsPath(A(), undefined, '?kind=specs_agent&limit=100'))
-    expect(agents.body.items.find((i: { id: string }) => i.id === ws.id)).toMatchObject({ kind: 'specs_agent', myAccess: 'manage' })
+    expect(agents.body.items.find((i: { id: string }) => i.id === ws.id)).toMatchObject({ kind: 'specs_agent', myAccess: 'manage', project: { id: specProjectId, key: 'AGW', name: 'Agent at work' } })
     for (const [method, tail, body] of [
       ['GET', '/access'],
       ['PUT', `/access/${owner.userId}`, { role: 'viewer' }],
