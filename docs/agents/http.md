@@ -67,8 +67,10 @@ key_sent_as: { header: Idempotency-Key }
 - **Path.** A value in braces is written so that it stays one part of the path. An empty value is refused, because `/customers/` would list everybody. So is one with `..` as a part.
 - **Without `query` and `body`** a read puts each input that is not in the path behind "?", and an action sends them as a JSON object. A list behind "?" is the same name several times.
 - **With `query` or `body`** only what stands there is sent. A field that is only one reference keeps the kind of its value, and is left out when there is no value.
+- **Behind "?" and in a form** stands one value, `true` or `false`, or a list of single values. An object and a list of objects have no place there.
 - **Headers** have fixed values. `Content-Type: application/x-www-form-urlencoded` sends the body as a form, and a type such as `text/plain` sends a text as it is.
 - **`is_error`** finds an error behind a good status: `${output.ok} == false`. It is decided with the answer alone, before the answer is compared with `output`. When it cannot be decided, the answer is not used. So ask with `is_missing(...)` for a field that a good answer does not have.
+- **The check of a package** says before the first run when a call can never be made: the path names a field that the input does not have, an object stands behind "?" or in a form, or a type that is a text gets fields. It warns when a part of the path may be missing.
 - **The version** of a record is the `ETag` of a read. The gateway sends it back as `If-Match` with a change that goes to the same address ([the last moment](observations.md#the-last-moment)).
 
 ## What is known after a call

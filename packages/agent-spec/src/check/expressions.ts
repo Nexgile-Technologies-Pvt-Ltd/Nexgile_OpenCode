@@ -117,7 +117,8 @@ function textAt({ pkg }: Known, file: string, path: readonly (string | number)[]
 export function fixOf({ code, file, path, message }: PackageExprProblem): string {
   const at = path.length === 0 ? `In ${file}` : `At "${pathText(path)}" in ${file}`
   if (code === 'may_be_missing') {
-    const value = /is_missing\((\$\{[^}]*\})\)/.exec(message)![1]!
+    // the part of an address says no "is_missing": it is the whole call that needs it
+    const value = (/is_missing\((\$\{[^}]*\})\)/.exec(message) ?? /^(\$\{[^}]*\})/.exec(message))![1]!
     const step = /^\$\{steps\.([^.]+)\.output\}$/.exec(value)?.[1]
     const always = step === undefined ? `name ${value} under "required" in the schema that it comes from` : `make sure that the step "${step}" always has a result`
     if (message.includes('Ask first')) return `${at}: begin the expression with "not is_missing(${value}) and", or ${always}.`

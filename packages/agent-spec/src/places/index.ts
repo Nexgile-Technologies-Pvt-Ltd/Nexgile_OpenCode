@@ -21,7 +21,10 @@ import type { PackageTest } from '../schema/tests.ts'
 import { listsInside, stepsBefore, walkSteps } from '../schema/workflows.ts'
 import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
+import { checkHttpCall } from './http.ts'
 import { checkDatabaseRead } from './reads.ts'
+
+export { checkHttpCall, sentAs } from './http.ts'
 
 export type PlacePath = (string | number)[]
 
@@ -38,12 +41,15 @@ export type Place = PlaceBase &
     | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string }
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']> }
     /** `into`: the shape of the one who receives it. */
-    | { form: 'value'; value: Json; into?: DataSchema }
+    /** `kinds`: what each field can be alone, where no schema says it. */
+    | { form: 'value'; value: Json; into?: DataSchema; kinds?: ReadonlyArray<ExprType['kind']> }
   )
 
 const CONDITION = ['boolean'] as const
 /** What can be written as one text: a key, a part of a sentence. */
 const ONE_VALUE = ['text', 'whole', 'decimal', 'money', 'date', 'time'] as const
+/** Behind "?" a list is the same name several times. */
+const IN_ADDRESS = [...ONE_VALUE, 'boolean', 'list'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
 const HOW_OFTEN = ['whole'] as const
 
@@ -309,9 +315,6 @@ export function placesOfWorkflow(workflow: Workflow, known: Known): Place[] {
 
 // --- Entries of the business map ----------------------------------------------------------------------------------------------------------
 
-const templates = (values: Readonly<Record<string, string>> | undefined, path: PlacePath, types: ExprTypes): Place[] =>
-  Object.entries(values ?? {}).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE }))
-
 export function placesOfAction(action: Action, known: Known): Place[] {
   const { approval, call, check } = action
   const input = typeOfData(action.input)
@@ -337,7 +340,8 @@ export function placesOfAction(action: Action, known: Known): Place[] {
 
 function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: string }>, types: ExprTypes, output: DataSchema | undefined): Place[] {
   return [
-    ...templates(call.query, ['call', 'query'], types),
+    // a field that is only one reference is left out while there is no value, as in what is sent
+    ...(call.query === undefined ? [] : [{ form: 'value' as const, path: ['call', 'query'], value: call.query, types, kinds: IN_ADDRESS }]),
     ...(call.body === undefined ? [] : [{ form: 'value' as const, path: ['call', 'body'], value: call.body, types }]),
     // it is decided with the answer alone: who calls the system does not know the shape of the input any more
     ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { hasNoRun: true, output: output ? typeOfData(output) : UNKNOWN }, result: CONDITION }]),
@@ -459,7 +463,11 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
     found.push(...errors.map((problem) => ({ ...problem, severity: 'error' as const, file })), ...warnings.map((problem) => ({ ...problem, severity: 'warning' as const, file })))
   }
   for (const [id, rule] of Object.entries(pkg.rules)) add(filePath('rules', id), checkRule(rule))
-  for (const [id, read] of Object.entries(pkg.reads)) add(filePath('reads', id), { errors: checkDatabaseRead(read, pkg.connections), warnings: [] })
+  for (const [id, read] of Object.entries(pkg.reads)) {
+    add(filePath('reads', id), { errors: checkDatabaseRead(read, pkg.connections), warnings: [] })
+    add(filePath('reads', id), checkHttpCall(read))
+  }
+  for (const [id, action] of Object.entries(pkg.actions)) add(filePath('actions', id), checkHttpCall(action))
   for (const place of placesOf(pkg)) {
     const check = checkPlace(place)
     seen?.(place, check)

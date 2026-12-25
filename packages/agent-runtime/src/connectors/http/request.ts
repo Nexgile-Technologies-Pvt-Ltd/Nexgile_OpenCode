@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
+import { sentAs } from '@nexgile/agent-spec/places'
 import { HttpActionCallSchema, HttpReadCallSchema, KeySentAsSchema, pathFields } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import { isHeaderValue } from '../access.ts'
@@ -27,8 +28,6 @@ export interface HttpRequest {
 
 type Bad = (message: string, code?: string) => CallFailure
 
-const FORM = 'application/x-www-form-urlencoded'
-const isJsonType = (type: string): boolean => /^[\w.+-]+\/(json|[\w.+-]+\+json)$/i.test(type)
 
 /** Without the sign-in, which is only known right before the call. */
 export function requestOf(way: 'read' | 'write', operation: Operation, { input, key, expectVersion }: Pick<ToolCall, 'input' | 'key' | 'expectVersion'>, base: string): HttpRequest {
@@ -110,11 +109,12 @@ function searchOf(query: JsonObject, bad: (name: string, what: string) => CallFa
 
 function written(body: Json, headers: Headers, bad: Bad): string {
   if (!headers.has('content-type')) headers.set('content-type', 'application/json')
-  const type = headers.get('content-type')!.split(';')[0]!.trim()
-  if (isJsonType(type)) return JSON.stringify(body)
-  if (type.toLowerCase() === FORM && typeof body === 'object' && body !== null && !Array.isArray(body)) return searchOf(body, (name, what) => bad(`"${name}" cannot stand in a form, because it is ${what}.`))
+  // the check of a package asks the same function, so it knows what can be sent (docs/agents/http.md)
+  const as = sentAs(headers.get('content-type'))
+  if (as === 'json') return JSON.stringify(body)
+  if (as === 'form' && typeof body === 'object' && body !== null && !Array.isArray(body)) return searchOf(body, (name, what) => bad(`"${name}" cannot stand in a form, because it is ${what}.`))
   if (typeof body === 'string') return body
-  throw bad(`The package sends "${type}", and the program can write only JSON, a form or a text.`, 'bad_operation')
+  throw bad(`The package sends "${headers.get('content-type')!.split(';')[0]!.trim()}", and the program can write only JSON, a form or a text.`, 'bad_operation')
 }
 
 /** The last look before a request leaves: it goes to the system of the settings and nowhere else, whatever was put into it. */
