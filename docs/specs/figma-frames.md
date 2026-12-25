@@ -33,7 +33,8 @@ project, and the dialog says it. A person a single document is shared with sees 
 
 The frame may be a frame, a section, a group or a component. A link of a whole file or of a page is refused, as is a frame of a
 file that the project did not add. Nexgile reads the frame at once; its picture follows within a minute. When Figma lets
-Nexgile wait at this moment, the source is added all the same and says until when.
+Nexgile wait at this moment, the source is added all the same and says until when. Only where [ready frames](#only-frames-that-are-ready-for-development)
+alone may be sources, a frame that was not read yet is refused until Figma answers.
 
 In the **Sources** tab, the source shows the picture as it was read, the day of the reading, whether the frame is marked as ready for development, a
 link that opens it in Figma, and **Download the picture**.
@@ -85,7 +86,8 @@ texts, the parts and their states, not the picture.
 
 - **Remove** on the file's card stops the reading at once. The frames that requirements show stay, with their pictures, and do not change
   any more; each says that the file is no longer connected. Add the same file again to go on.
-- Removing the **connection** asks whether the frames stay or are deleted. A connection that is paused leaves everything as it was.
+- Removing the **connection** asks whether the frames of the files that it reads stay or are deleted. Those of a file that was
+  taken off its project before stay until no requirement shows them. A connection that is paused leaves everything as it was.
 - Deleting them takes the pictures too, within a day. The sources then have the frame's name and its link only.
 
 ## When something is wrong

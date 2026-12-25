@@ -520,10 +520,11 @@ describe('the questions', () => {
     // of a Jira these are tickets, and there can be many
     const tickets = render(<CopiesQuestion kind="jira_cloud" files={40_000} value={null} busy={false} onPick={nothing} />)
     for (const part of ['What happens to the 40,000 tickets that were copied from it?', 'Delete 40,000 tickets']) expect(textOf(tickets)).toContain(part)
-    expect(textOf(render(<CopiesQuestion kind="jira_datacenter" files={0} value="keep" busy={false} onPick={nothing} />))).toContain('No tickets came through this connection')
-    // without a copy there is no question
+    expect(textOf(render(<CopiesQuestion kind="jira_datacenter" files={0} value="keep" busy={false} onPick={nothing} />))).toContain('Copies that were kept when a Jira project was removed before stay.')
+    // without a copy there is no question, and copies that were kept of a place removed before are not denied
     const none = render(<CopiesQuestion kind="sharepoint" files={0} value="keep" busy={false} onPick={nothing} />)
     expect(none).not.toContain('type="radio"')
-    expect(textOf(none)).toContain('No files came through this connection')
+    expect(textOf(none)).toContain('No files are read through it now. Copies that were kept when a place was removed before stay.')
+    expect(textOf(render(<CopiesQuestion kind="figma" files={0} value="keep" busy={false} onPick={nothing} />))).toContain('Frames of files that were taken off a Specs project before stay')
   })
 })
