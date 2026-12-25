@@ -1,0 +1,38 @@
+[project]
+name = "nexgile-adk"
+version = "0.0.0"
+description = "The Nexgile ADK for Python: describe an agent package in code."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+# None, on purpose. What a customer installs beside their own code should not change it.
+dependencies = []
+classifiers = ["Private :: Do Not Upload", "Programming Language :: Python :: 3", "Typing :: Typed"]
+
+[dependency-groups]
+dev = ["mypy>=1.19", "pytest>=8.4", "ruff>=0.14"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nexgile_adk"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-q", "--strict-markers", "--strict-config", "-p", "no:cacheprovider"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 140
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# E501: the formatter breaks the code, and a sentence for a person stays whole
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]
