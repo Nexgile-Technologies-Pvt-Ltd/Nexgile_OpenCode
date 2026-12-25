@@ -170,7 +170,8 @@ export class OpenDoor {
       { scope: waiting.scope, requestKey: waiting.requestKey, tool: { kind: 'action', id: waiting.actionId }, input: waiting.input, agentId: agent.agentId, forPerson: null, observationIds: [...waiting.observationIds], approvalId },
       signal,
     )
-    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access') await this.parts.runs.close(run.scope)
+    // without an action worker nothing happened yet, and the yes of the person holds for the next question
+    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access' && result.kind !== 'needs_worker') await this.parts.runs.close(run.scope)
     return answerOf(result)
   }
 
@@ -227,6 +228,8 @@ function answerOf(result: ActionResult): DoorAnswer {
       return { state: 'needs_access', message: 'A person has to connect their account first. They were asked. Nothing has happened yet. Ask again later with the same input.' }
     case 'failed':
       return { state: 'failed', code: result.code, message: result.message }
+    case 'needs_worker':
+      return { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. Nothing has happened. Ask again later with the same input.' }
     case 'unknown':
       return { state: 'unknown', message: 'Nobody can say whether this happened. A person looks at it. Do not ask for it again.' }
   }

@@ -252,6 +252,21 @@ describe('a tool that waits for a person', () => {
     expect(model.requests).toHaveLength(2)
   })
 
+  test('waits for an action worker as often as it takes, and the model hears nothing of it', async () => {
+    let comes = 0
+    const gateway = new PlayedGateway({ 'book-refund': () => (++comes > 12 ? { kind: 'done', output: 'booked', receipt: 'attempt-9' } : { kind: 'needs_worker', waitId: `w-${comes}` }) })
+    const kept = nothingKept()
+    const model = new PlayedModel([book, says(GOOD)])
+    const first = services(model, gateway, { ctx: new TestContext(kept) })
+    await expect(runAgentStep(stepRequest(), first)).rejects.toBeInstanceOf(ProcessStopped)
+    expect(first.ctx.waits).toEqual(['worker:w-1'])
+    for (let n = 1; n <= 12; n++) kept.signals.set(`worker:w-${n}`, [null])
+    expect(await runAgentStep(stepRequest(), services(model, gateway, { ctx: new TestContext(kept) }))).toMatchObject({ kind: 'done', receipts: ['attempt-9'] })
+    expect(gateway.requests).toHaveLength(13)
+    expect(new Set(gateway.requests.map((request) => JSON.stringify(request))).size).toBe(1)
+    expect(model.requests).toHaveLength(2)
+  })
+
   test('is not held for ever by an account whose access ends again each time: the agent hears it', async () => {
     let asked = 0
     const gateway = new PlayedGateway({ 'book-refund': () => ({ kind: 'needs_access', questionId: `q-${++asked}` }) })

@@ -22,6 +22,8 @@ export interface ToolCall {
   key: string | null
   /** For a write: the version that the record must still have (`If-Match`). A system that sees another one refuses with the code `version_changed`. */
   expectVersion: string | null
+  /** The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of the gateway has it. */
+  from?: { runId: string; requestKey: string }
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
 }
@@ -109,4 +111,18 @@ export interface ToolConnector {
    * - Cancel: ends with `not_known` and the code `canceled`.
    */
   findWrite?(call: ToolCall, signal?: AbortSignal): Promise<FoundWrite | null>
+
+  /**
+   * For a system that comes to us, such as an action worker: null when one is there that can take this call. Else the run of `from` waits for
+   * the signal `workerSignal(<what this gives>)`, which comes as soon as one is there, and asks again. A connector without this method calls
+   * its system.
+   *
+   * - Repeat: the same request gives the same text, until its signal went out.
+   * - Restart: ask again. What the run waits for stays.
+   * - Cancel: does not concern it. When the run is over, the signal does not come any more.
+   */
+  workerFor?(need: WorkerNeed): Promise<string | null>
 }
+
+/** What a run wants to call, and `isBusy`: a call has just met no worker that had a place for it. */
+export type WorkerNeed = Pick<ToolCall, 'areaId' | 'connection' | 'operation' | 'input' | 'outputSchema'> & { from: NonNullable<ToolCall['from']>; way: 'read' | 'write'; isBusy: boolean }

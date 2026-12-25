@@ -203,6 +203,28 @@ describe('a case', () => {
     expect(w.runs.runs[0]!.isOpen).toBe(false)
   })
 
+  test('no program of the customer is there that does it: nothing happened, and a yes of a person holds until one is', async () => {
+    const w = world()
+    const act = w.gateway.act.bind(w.gateway)
+    const nobody = { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. Nothing has happened. Ask again later with the same input.' } as const
+    let isThere = false
+    w.gateway.act = async (request, signal) => (isThere ? act(request, signal) : { kind: 'needs_worker', waitId: 'w-1' })
+    const call = { tool: 'book-refund', input: refund('inv-1', '700.00'), caseId: null }
+    expect(await w.door.call(CLERK, call)).toEqual(nobody)
+    // a call of its own is asked again as a new one
+    expect(w.runs.runs.map(({ isOpen }) => isOpen)).toEqual([false])
+    isThere = true
+    expect((await w.door.call(CLERK, call)).state).toBe('waits_for_approval')
+    w.gateway.decide('approval-1', 'given')
+    isThere = false
+    expect(await w.door.approval(CLERK, 'approval-1')).toEqual(nobody)
+    expect(w.runs.runs.map(({ isOpen }) => isOpen)).toEqual([false, true])
+    isThere = true
+    expect((await w.door.approval(CLERK, 'approval-1')).state).toBe('done')
+    expect(w.runs.runs.map(({ isOpen }) => isOpen)).toEqual([false, false])
+    expect(w.booked).toHaveLength(1)
+  })
+
   test('the calls of one case share a run, two cases have two, and a case that was closed begins a new run', async () => {
     const w = world()
     await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'case-1' })

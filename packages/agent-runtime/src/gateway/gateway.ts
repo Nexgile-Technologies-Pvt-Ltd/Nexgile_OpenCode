@@ -66,7 +66,7 @@ export interface UndoRequest {
   person: string
 }
 /** `undone_before`: it was taken back already, by the attempt with this number. While it is `waiting`, ask again after the yes. */
-export type UndoResult = ActionResult | { kind: 'undone_before'; attemptId: string }
+export type UndoResult = Exclude<ActionResult, { kind: 'needs_worker' }> | { kind: 'undone_before'; attemptId: string }
 
 /** Why an action cannot be taken back. */
 export type NoUndo = 'is_undo' | 'final' | 'did_not_happen' | 'unknown' | 'not_in_release' | 'missing_field' | 'no_release'
@@ -215,6 +215,8 @@ export class Gateway implements ActionGateway {
       request.tool = { kind: 'action', id: undoOf(first, action) }
       request.input = asked.shown = undoInput(first, passage.release.tool(request.tool))
       const result = await this.withAccess(passage, () => this.change(passage))
+      // a person waits for nothing, and can ask again
+      if (result.kind === 'needs_worker') throw new Refused('unavailable', 'No action worker is there now that can take this back. Try it again when one is.')
       // somebody else was faster, or the same work was done without naming what it takes back
       return result.kind === 'done' && !passage.isNew ? { kind: 'undone_before', attemptId: result.receipt } : result
     } catch (err) {
@@ -858,7 +860,7 @@ export class Gateway implements ActionGateway {
   }
 
   /** Whatever ended a request before its call. A cancel is no result. */
-  private async no(asked: Asked, err: unknown, signal: AbortSignal | undefined): Promise<ActionResult> {
+  private async no(asked: Asked, err: unknown, signal: AbortSignal | undefined): Promise<ActionResult & { kind: 'refused' }> {
     if (signal?.aborted) throw signal.reason
     if (this.closing.aborted) throw this.closing.reason
     return this.refuse(asked, err instanceof Refused ? err : this.unavailable(asked.request.tool.id, err))
@@ -869,7 +871,7 @@ export class Gateway implements ActionGateway {
     return new Refused('unavailable', 'A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) })
   }
 
-  private async refuse(asked: Asked, refused: Refused): Promise<ActionResult> {
+  private async refuse(asked: Asked, refused: Refused): Promise<ActionResult & { kind: 'refused' }> {
     const { request } = asked
     try {
       await this.noteAsked(asked)

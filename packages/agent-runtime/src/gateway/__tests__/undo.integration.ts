@@ -1,6 +1,6 @@
 /** A person takes back what an action did, through the same checks. And reading: what is seen, kept and refused. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { ActionRequest, RunEvent, RunScope } from '../../contracts/index.ts'
+import type { ActionRequest, ActionResult, RunEvent, RunScope } from '../../contracts/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { Gateway, type UndoResult } from '../index.ts'
 import { refundsPackage } from './package.ts'
@@ -32,7 +32,7 @@ const receiptOf = async (request: ActionRequest): Promise<string> => {
   return result.receipt
 }
 const undo = (attemptId: string, person = 'otto'): Promise<UndoResult> => w.gateway.undo({ areaId: 'finance', attemptId, person })
-const codeOf = (result: UndoResult): string => ('code' in result ? `${result.kind} ${result.code}` : result.kind)
+const codeOf = (result: UndoResult | ActionResult): string => ('code' in result ? `${result.kind} ${result.code}` : result.kind)
 const eventsOf = async (key: string): Promise<RunEvent[]> => (await w.events(scope.runId)).filter((event) => 'requestKey' in event && event.requestKey === key)
 const change = (edit: (pkg: GatewayWorld['package']) => void): void => {
   edit(w.package)

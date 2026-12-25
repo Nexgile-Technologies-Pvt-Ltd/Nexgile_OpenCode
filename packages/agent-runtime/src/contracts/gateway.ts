@@ -43,6 +43,11 @@ export type ActionResult =
    * whether this was done already. When the signal `questionSignal(questionId)` came, ask again with the same request.
    */
   | { kind: 'needs_access'; questionId: string }
+  /**
+   * The system is a function of the customer, and no action worker is there that can do it now. Nothing happened. When the signal
+   * `workerSignal(waitId)` came, ask again with the same request. The operators hear of it when it takes long.
+   */
+  | { kind: 'needs_worker'; waitId: string }
   /** Proven: nothing happened. */
   | { kind: 'failed'; code: string; message: string }
   /** Nobody can say whether it happened. A person has to look. Never ask again by yourself. */

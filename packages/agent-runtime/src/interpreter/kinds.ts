@@ -5,7 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
-import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
 import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
@@ -56,7 +56,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   let approval: { waiting: string; retries: number } | null = null
   let question: string | null = null
   for (let round = 0, times = 0; times <= MOST_APPROVALS; round++) {
-    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
+    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...(approval && { approvalId: approval.waiting }),
@@ -71,6 +71,9 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'needs_access':
           await journal.stepWaits(run.scope, name)
           return { connects: result.questionId }
+        case 'needs_worker':
+          await journal.stepWaits(run.scope, name)
+          return { worker: result.waitId }
         case 'refused':
           // Somebody said no, and an operator lets the step go again: people are asked once more
           if (result.code === 'approval_refused' && approval && run.ctx.retries > approval.retries) return { anew: true }
@@ -95,6 +98,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       return { kind: 'done', ...begun.value }
     }
     if ('readAgain' in begun.value) return run.sendBack(work, begun.value)
+    if ('worker' in begun.value) {
+      // no person is asked, so this may take as many rounds as it needs
+      if ((await run.ctx.waitFor(workerSignal(begun.value.worker), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE
+      continue
+    }
     if ('connects' in begun.value) {
       // The person connects their account. The request stays what it was, with an approval that was given already
       if (begun.value.connects !== question) times++

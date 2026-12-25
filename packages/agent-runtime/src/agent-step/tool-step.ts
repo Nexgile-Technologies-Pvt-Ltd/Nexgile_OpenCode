@@ -1,6 +1,7 @@
 /**
  * One tool call of an answer (RTM-4). It goes to the gateway and nowhere else, and its result is saved as a durable
- * step. When the gateway waits for a person, to approve the call or to connect their account, the run waits in the engine.
+ * step. When the gateway waits for a person, to approve the call or to connect their account, or for an action worker, the run waits in the
+ * engine.
  *
  * A stop of the run, of its agent or of all of them holds the call back until the stop is over: the model hears nothing of it. A stop
  * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools.
@@ -15,6 +16,7 @@ import {
   type Json,
   questionSignal,
   type Stops,
+  workerSignal,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { markAsData, shorten } from './data-text.ts'
@@ -28,7 +30,12 @@ export type ToolOutcome =
   | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
-type SavedAct = ToolOutcome | { kind: 'waiting'; approvalId: string; ms: number } | { kind: 'needs_access'; questionId: string; ms: number } | { kind: 'stopped'; stopId: string; ms: number }
+type SavedAct =
+  | ToolOutcome
+  | { kind: 'waiting'; approvalId: string; ms: number }
+  | { kind: 'needs_access'; questionId: string; ms: number }
+  | { kind: 'needs_worker'; waitId: string; ms: number }
+  | { kind: 'stopped'; stopId: string; ms: number }
 
 export interface ToolStepInput {
   ctx: DurableContext
@@ -56,6 +63,12 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
       if (until !== null && ctx.now() >= until) return { kind: 'told', text: 'The time of the run was over while a person had stopped it. Nothing happened.', isError: true, receipt: null, ms }
       saved = await act(input, asked, `${roundKey}/after-stop-${wait}`, true)
       ms += saved.ms
+    }
+    if (saved.kind === 'needs_worker') {
+      // no person is asked, so this may take as many rounds as it needs
+      const free = await ctx.waitFor(workerSignal(saved.waitId), until ? { until } : {})
+      if (free.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before an action worker was there. Nothing happened.', isError: true, receipt: null, ms }
+      continue
     }
     if (saved.kind !== 'waiting' && saved.kind !== 'needs_access') return { ...saved, ms }
     // It is still the one that we waited for: the signal was wrong, and nobody was asked again
@@ -95,7 +108,7 @@ async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: 
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new Error(`[${result.code}] ${result.message}`)
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
-      if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access') return { ...result, ms }
+      if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
       return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms }
     },
@@ -105,7 +118,7 @@ async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: 
 }
 
 /** The result as the model reads it. Whatever a business system wrote is marked as data. */
-function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'needs_access' }>, request: ActionRequest): string {
+function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'needs_access' | 'needs_worker' }>, request: ActionRequest): string {
   const source = `${request.tool.kind} ${request.tool.id}`
   switch (result.kind) {
     case 'done': {
