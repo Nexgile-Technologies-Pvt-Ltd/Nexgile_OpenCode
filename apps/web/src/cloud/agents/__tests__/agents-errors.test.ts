@@ -34,18 +34,19 @@ describe('agentsProblem', () => {
   })
 
   test('402 quota_exceeded: which limit, its number, and the usage link', () => {
-    expect(agentsProblem(apiError(402, 'quota_exceeded', { limitKey: 'workspaces.max', limit: 20, used: 20, resetsAt: null }))).toEqual({
+    expect(agentsProblem(apiError(402, 'quota_exceeded', { limitKey: 'workspaces.max', limit: 2, used: 6, resetsAt: null }))).toEqual({
       key: 'cloud.agents.quota.workspaces',
-      values: { limit: 20, limitKey: 'workspaces.max' },
+      values: { limit: 2, used: 6, limitKey: 'workspaces.max' },
       usageLink: true,
     })
-    expect(agentsProblem(apiError(402, 'quota_exceeded', { limitKey: 'runners.running.max', limit: 2, used: 2 }))).toMatchObject({ key: 'cloud.agents.quota.running', values: { limit: 2 }, usageLink: true })
+    expect(agentsProblem(apiError(402, 'quota_exceeded', { limitKey: 'runners.running.max', limit: 2, used: 2 }))).toMatchObject({ key: 'cloud.agents.quota.running', values: { limit: 2, used: 2 }, usageLink: true })
+    expect(agentsProblem(apiError(402, 'quota_exceeded', { limitKey: 'runner.seconds.monthly', limit: 7200, used: 7300, resetsAt: '2027-01-01T00:00:00.000Z' }))).toEqual({ key: 'cloud.agents.quota.runnerTime', usageLink: true })
   })
 
   test('a quota this build does not know, or one without its number, gets the generic words (never the raw key alone)', () => {
     expect(quotaProblem(apiError(402, 'quota_exceeded', { limitKey: 'storage.bytes', limit: 10 }))).toMatchObject({ key: QUOTA_OTHER_KEY, usageLink: true })
     expect(quotaProblem(apiError(402, 'quota_exceeded', { limitKey: 'workspaces.max' }))).toMatchObject({ key: QUOTA_OTHER_KEY })
-    expect(quotaProblem(apiError(402, 'quota_exceeded'))).toEqual({ key: QUOTA_OTHER_KEY, values: { limit: 0, limitKey: '' }, usageLink: true })
+    expect(quotaProblem(apiError(402, 'quota_exceeded'))).toEqual({ key: QUOTA_OTHER_KEY, values: { limit: 0, used: 0, limitKey: '' }, usageLink: true })
     expect(quotaProblem(apiError(402, 'quota_exceeded', { limitKey: '__proto__', limit: 1 }))).toMatchObject({ key: QUOTA_OTHER_KEY })
     expect(quotaProblem(apiError(402, 'quota_exceeded', { limitKey: 'toString', limit: 1 }))).toMatchObject({ key: QUOTA_OTHER_KEY })
   })

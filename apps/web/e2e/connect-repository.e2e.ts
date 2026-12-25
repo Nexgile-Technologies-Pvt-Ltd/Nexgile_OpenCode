@@ -142,7 +142,7 @@ test.describe('creating a workspace', () => {
     await choose(page, `${installed.account}/specs-demo`)
     await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).click()
     const alert = page.getByRole('alert')
-    await expect(alert).toContainText(en('cloud.agents.quota.workspaces', { limit: 1 }))
+    await expect(alert).toContainText(en('cloud.agents.quota.workspaces', { limit: 1, used: 1 }))
     const usage = alert.getByRole('link', { name: en('cloud.agents.quota.usageLink') })
     await expect(usage).toHaveAttribute('href', `/o/${org.slug}/settings/usage`)
     await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents/new`)

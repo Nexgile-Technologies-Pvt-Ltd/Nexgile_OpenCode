@@ -236,7 +236,7 @@ describe('platform phase', () => {
     await model.start()
     p.setStart(new PlatformApiError({ status: 402, code: 'quota_exceeded', message: 'x', routeId: 'workspaces.start', details: { limitKey: 'runners.running.max', limit: 1, used: 1 } }))
     await model.startWorkspace()
-    expect(model.getSnapshot().actionProblem).toEqual({ key: 'cloud.agents.quota.running', values: { limit: 1, limitKey: 'runners.running.max' }, usageLink: true })
+    expect(model.getSnapshot().actionProblem).toEqual({ key: 'cloud.agents.quota.running', values: { limit: 1, used: 1, limitKey: 'runners.running.max' }, usageLink: true })
     expect(model.getSnapshot().platform).toBe('stopped')
   })
 

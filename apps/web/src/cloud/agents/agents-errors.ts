@@ -6,7 +6,8 @@
  *   row is removed.
  * - 403: `feature_disabled` (OPS-16) is `web.flags.disabled`, `workspace_suspended` (OPS-13) is
  *   `cloud.errors.workspaceSuspended`; anything else is `cloud.common.notAllowed`.
- * - 402 `quota_exceeded` (PLT-07, PLT-11): which limit, its number, and a link to the usage page.
+ * - 402 `quota_exceeded` (PLT-07, PLT-11): which limit, its number and what is in use (more than the limit after a
+ *   change of the plan), and a link to the usage page.
  * - 503 `capacity_full` (OPS-13): the environment runs as many runners as it may; `cloud.capacity.full` says to try
  *   again in a minute (the answer's `Retry-After` is 60 s). `ProblemNotice` is an alert, so it is announced.
  * - 400 `confirm_mismatch` on delete: `cloud.workspace.delete.mismatch`.
@@ -30,6 +31,8 @@ export const QUOTA_KEYS = {
   'workspaces.max': 'cloud.agents.quota.workspaces',
   'runners.running.max': 'cloud.agents.quota.running',
 } as const
+/** The month's runner time is a number of seconds: the usage page shows it. */
+export const QUOTA_RUNNER_TIME_KEY = 'cloud.agents.quota.runnerTime'
 /** The plan's list of workspace sizes has no number to name. */
 export const QUOTA_SIZE_KEY = 'cloud.agents.quota.size'
 export const QUOTA_OTHER_KEY = 'cloud.agents.quota.other'
@@ -38,9 +41,10 @@ export const QUOTA_OTHER_KEY = 'cloud.agents.quota.other'
 export function quotaProblem(error: unknown): AgentsProblem {
   const limitKey = detailString(error, 'limitKey')
   if (limitKey === 'runner.resource_classes') return { key: QUOTA_SIZE_KEY, usageLink: true }
+  if (limitKey === 'runner.seconds.monthly') return { key: QUOTA_RUNNER_TIME_KEY, usageLink: true }
   const limit = detailNumber(error, 'limit')
   const key = limitKey && Object.hasOwn(QUOTA_KEYS, limitKey) && limit !== undefined ? QUOTA_KEYS[limitKey as keyof typeof QUOTA_KEYS] : QUOTA_OTHER_KEY
-  return { key, values: { limit: limit ?? 0, limitKey: limitKey ?? '' }, usageLink: true }
+  return { key, values: { limit: limit ?? 0, used: detailNumber(error, 'used') ?? limit ?? 0, limitKey: limitKey ?? '' }, usageLink: true }
 }
 
 /** The words for any failed call of these pages. */

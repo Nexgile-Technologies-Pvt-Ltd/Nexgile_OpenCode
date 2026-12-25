@@ -60,7 +60,7 @@ describe('workspace actions', () => {
   test('a start over the running limit: the quota words with the usage link', async () => {
     const { c } = client(() => errorAnswer(402, 'quota_exceeded', { limitKey: 'runners.running.max', limit: 2, used: 2, resetsAt: null }))
     const error = await c.call('workspaces.start', { params: { orgId: IDS.acme, workspaceId: ws.id } }).catch(e => e)
-    expect(agentsProblem(error, { onWorkspace: true })).toEqual({ key: 'cloud.agents.quota.running', values: { limit: 2, limitKey: 'runners.running.max' }, usageLink: true })
+    expect(agentsProblem(error, { onWorkspace: true })).toEqual({ key: 'cloud.agents.quota.running', values: { limit: 2, used: 2, limitKey: 'runners.running.max' }, usageLink: true })
   })
 
   test('a start or stop is never sent twice by the client (no retry of an unsafe call without a key)', async () => {

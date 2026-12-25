@@ -332,7 +332,7 @@ describe('createProblem', () => {
   })
 
   test('quota, kill switch and roles: as on the Agents home', () => {
-    expect(createProblem(apiError(402, 'quota_exceeded', { limitKey: 'workspaces.max', limit: 3, used: 3 }))).toEqual({ key: 'cloud.agents.quota.workspaces', values: { limit: 3, limitKey: 'workspaces.max' }, usageLink: true })
+    expect(createProblem(apiError(402, 'quota_exceeded', { limitKey: 'workspaces.max', limit: 3, used: 3 }))).toEqual({ key: 'cloud.agents.quota.workspaces', values: { limit: 3, used: 3, limitKey: 'workspaces.max' }, usageLink: true })
     expect(createProblem(apiError(403, 'feature_disabled', { flag: 'cloud.workspace.create' }))).toEqual({ key: 'web.flags.disabled' })
     expect(createProblem(apiError(403, 'forbidden'))).toEqual({ key: 'cloud.common.notAllowed' })
   })
