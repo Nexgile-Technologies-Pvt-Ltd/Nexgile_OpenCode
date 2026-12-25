@@ -247,6 +247,8 @@ ${otlpPort === null ? '' : `telemetry:
   # The collector of this machine, which has no certificate
   openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }
 `}models:
+  # What one euro is worth in US dollars: the example "refund" has its budget in euros
+  exchangeRates: { EUR: "1.10" }
   # The scripted model that agents:dev starts: it answers every question with one fixed sentence, needs no key and costs nothing
   connections:
     scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }

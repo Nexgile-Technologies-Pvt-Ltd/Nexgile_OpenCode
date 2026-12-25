@@ -750,6 +750,8 @@ describe('the settings that the Runtime gets', () => {
     const settings = read(runtimeSettings({ ...ports, model: 4252 }, 'a-client'))
     expect(settings.models.connections).toMatchObject({ scripted: { kind: 'openai-compatible', address: 'http://127.0.0.1:4252/v1', key: 'none' } })
     expect(Object.keys(settings.models.connections)).toEqual(['scripted'])
+    // without it no agent with a budget in euros starts, such as that of the example "refund"
+    expect(settings.models.exchangeRates).toEqual({ EUR: '1.10' })
     expect(Object.keys(settings.models.areas)).toEqual(settings.areas.map(area => area.id))
     for (const roles of Object.values(settings.models.areas)) {
       // The roles that the example package names in its models.yaml

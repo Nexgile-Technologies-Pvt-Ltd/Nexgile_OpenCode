@@ -950,7 +950,7 @@
   "problems.failed": "Läufe, die in den letzten 24 Stunden fehlgeschlagen sind",
   "problems.failed.all": "Zu allen fehlgeschlagenen Läufen",
   "problems.first": "Das erste Mal am {{at}}.",
-  "problems.none": "Alles in Ordnung: Kein Lauf hängt oder ist in den letzten 24 Stunden fehlgeschlagen, für jeden Agenten steht jemand ein, und jede Verbindung, jedes Werkzeug und jede Quelle ist, wie sie war.",
+  "problems.none": "Alles in Ordnung: Kein Lauf hängt oder ist in den letzten 24 Stunden fehlgeschlagen, und kein Agent, keine Verbindung, kein Werkzeug und keine Quelle braucht jemanden.",
   "problems.note": "Zur Kenntnis genommen",
   "problems.note.again": "Es ist wieder passiert, oder jemand anderes hat es schon gesehen. Die Liste ist jetzt neu.",
   "problems.note.noAnswer": "Es kam keine Antwort. Wenn es noch hier steht, drücken Sie noch einmal.",

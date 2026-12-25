@@ -950,7 +950,7 @@
   "problems.failed": "Runs that failed in the last 24 hours",
   "problems.failed.all": "To all runs that failed",
   "problems.first": "The first on {{at}}.",
-  "problems.none": "Nothing is wrong: no run hangs or has failed in the last 24 hours, somebody answers for every agent, and every connection, tool and source is as it was.",
+  "problems.none": "Nothing is wrong: no run hangs or has failed in the last 24 hours, and no agent, connection, tool or source needs somebody.",
   "problems.note": "I have seen it",
   "problems.note.again": "It has happened again, or somebody else has seen it already. The list is new now.",
   "problems.note.noAnswer": "No answer came. If it still stands here, press again.",
