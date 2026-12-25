@@ -31,6 +31,7 @@ import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { notesFor, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
+import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
 import { NO_WORKER } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
@@ -479,6 +480,9 @@ export class Gateway implements ActionGateway {
       if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked you may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
+    if (p.run.isTry) {
+      for (const connection of connectionsOf(tool)) if (!(await this.parts.facts.isForTests(areaId, accounts.get(connection)!))) throw new Refused('no_access', notForTests(connection), { connection })
+    }
     p.accounts = accounts
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
   }
@@ -735,7 +739,9 @@ export class Gateway implements ActionGateway {
     const key = keyOf(tool, values)
     if (typeof key === 'string') throw new Refused('bad_input', key)
     const limits = countedFor(p.request, tool).map(({ limit, agent }) => this.useOf(p, limit, values, agent))
-    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key, input: value, keyIsSent: takesKey(tool), limits }
+    // Two models that are compared may each do the same work, and nobody else notices it
+    const own = run.isTry ? [`try ${request.scope.caseId}`, ...key] : key
+    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key: own, input: value, keyIsSent: takesKey(tool), limits }
   }
 
   /** What a person sees of the key: as the true one, with signs in place of hidden values. */
@@ -748,7 +754,7 @@ export class Gateway implements ActionGateway {
     const { scope, forPerson } = p.request
     const whose = { agent: agent ?? `${p.by.kind}:${p.by.id}`, workflow: `workflow:${p.run.workflowId}`, person: forPerson === null ? null : `person:${forPerson}`, area: `area:${scope.areaId}` }[limit.for]
     if (whose === null) throw new Refused('not_valid', 'This action has a limit for each person, and nobody is named.')
-    const use = { counter: `${name}/${whose}`, max: String(limit.max), per: limit.per, timeZone: p.run.timeZone }
+    const use = { counter: `${p.run.isTry ? `try:${scope.caseId}/` : ''}${name}/${whose}`, max: String(limit.max), per: limit.per, timeZone: p.run.timeZone }
     if (!amount || !('currency' in limit)) return { ...use, amount: '1', currency: null }
     const result = evaluate(amount, values)
     if (!result.ok) throw new Refused('bad_input', `The amount of this action cannot be told: ${result.problem.message}`)
@@ -846,7 +852,7 @@ export class Gateway implements ActionGateway {
     if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
     const { by, forPerson = null, version = null, accounts = {} } = note as Partial<AttemptNote>
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
-    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
+    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: takesKey(tool) ? a.sentKey : null, expectVersion: version })
     return {
@@ -962,7 +968,7 @@ export class Gateway implements ActionGateway {
   }
 
   private asking(p: Passage): Asking {
-    return { scope: p.request.scope, requestKey: p.request.requestKey, accounts: p.accounts, signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
+    return { scope: p.request.scope, requestKey: p.request.requestKey, accounts: p.accounts, onlyForTests: p.run.isTry, signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
   }
 
   private noteContent(p: Passage, answer: ContentAnswer): Promise<void> {

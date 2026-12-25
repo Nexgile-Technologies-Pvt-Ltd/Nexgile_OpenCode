@@ -6,6 +6,7 @@ import {
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
 import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
+import { notForTests } from '../tries/not-for-tests.ts'
 import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
@@ -13,7 +14,7 @@ import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
-import { eventSignal, runSignal } from './services.ts'
+import { eventSignal, goOnSignal, runSignal } from './services.ts'
 import {
   addCost, type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, type Read, together, type Tries,
   type Work,
@@ -142,6 +143,7 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
     const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waits: string; failures: number } | { stopId: string; failures: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const { areaId, caseId } = run.scope
+      if (run.start.trial && !(await run.services.tries?.isForTests(areaId, connection))) throw new StepProblem('no_access', notForTests(connection))
       const { value: sent, unknown } = await content.reveal({ areaId, caseId, value: (await run.looked(work, 'to_system', value, signal)) as JsonObject })
       if (unknown[0]) throw new StepProblem('content_refused', `The input holds the sign of a hidden value that nobody here can put back: ${unknown[0].sign}.`)
       const result = await functions.call({
@@ -199,7 +201,7 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, startedAt: start.startedAt })
+    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const result = await runAgentStep({ ...request, budgets, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
@@ -349,8 +351,15 @@ async function wait(run: WorkflowRun, work: Work<WaitStep>): Promise<Done> {
   if (begun === null) return OVERDUE
   const { value } = until as { value: string | null }
   const time = value === null ? later(ctx.now(), lengthOf(step.for!)) : new Date(value)
-  await ctx.sleepUntil(frame.deadline !== null && frame.deadline < time ? frame.deadline : time)
-  if (frame.deadline !== null && frame.deadline < time) return OVERDUE
+  const isShort = frame.deadline !== null && frame.deadline < time
+  const end = isShort ? frame.deadline! : time
+  if (run.start.trial) {
+    // whoever tries a draft does not wait for two days
+    if ((await ctx.waitFor(goOnSignal(name.key), { until: end })).kind === 'deadline' && isShort) return OVERDUE
+  } else {
+    await ctx.sleepUntil(end)
+    if (isShort) return OVERDUE
+  }
   return run.last(work, async () => ({ output: {}, rests: [] }))
 }
 

@@ -6,6 +6,7 @@ import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@ne
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import type { ApprovedVersion, ContentAnswer, FoundDocument, FoundWrite, Json, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import type { Evidence } from '../ledger/index.ts'
+import { notForTests } from '../tries/not-for-tests.ts'
 import { BY_SYSTEM } from './events.ts'
 import type { Accounts, GatewayParts } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
@@ -30,6 +31,8 @@ export interface Asking {
   requestKey: string
   /** What is not in here is not called. */
   accounts: Accounts
+  /** For the try of a draft: a connection that is not for tests is not called. */
+  onlyForTests: boolean
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
 }
@@ -37,7 +40,7 @@ export interface Asking {
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log'>
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -166,10 +169,12 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, runId }, requestKey, accounts }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const account = accounts.get(name)
     if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }
+    // The last moment before the call. Whatever was said or changed before does not count
+    if (onlyForTests && !(await this.parts.facts.isForTests(areaId, account))) return { kind: 'not_sent', code: 'no_access', message: notForTests(name) }
     const connector = await this.parts.connectors.of(areaId, account)
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }

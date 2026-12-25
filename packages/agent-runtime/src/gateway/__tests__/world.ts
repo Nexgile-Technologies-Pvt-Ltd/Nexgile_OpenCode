@@ -200,6 +200,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
       accounts: (...args: Parameters<StoredFacts['accounts']>) => stored.accounts(...args),
       notUsable: (...args: Parameters<StoredFacts['notUsable']>) => stored.notUsable(...args),
       digestsOf: (...args: Parameters<StoredFacts['digestsOf']>) => stored.digestsOf(...args),
+      isForTests: (...args: Parameters<StoredFacts['isForTests']>) => stored.isForTests(...args),
     }),
     stops: watched('stops', { covering: async (question: StopQuestion) => world.stop(question) }),
     policy: watched('policy', { decide: async (question: PolicyQuestion) => world.policy(question) }),

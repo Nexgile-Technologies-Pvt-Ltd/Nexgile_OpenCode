@@ -157,7 +157,7 @@ describe('pairing', () => {
     expect(await program.news({ health: { ready: false, parts: ['engine'], troubles: [{ code: 'model.gone', count: 2 }] } })).toEqual({ orders: [], stopped: [], releases: null })
     expect(await shown(runtime.id)).toMatchObject({
       state: 'connected', lastSeenAt: new Date(w.clock.now).toISOString(), clockBehindMs: null, takes: ['releases', 'try'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'model.gone', count: 2 }] },
-      areas: [REAL_AREA, TEST_AREA],
+      areas: [{ ...REAL_AREA, models: [] }, TEST_AREA],
     })
     w.clock.now += L.silentMinutes * MINUTE + 1
     expect(await shown(runtime.id)).toMatchObject({ state: 'silent' })
@@ -296,7 +296,7 @@ describe('a request that is not from the Runtime it says, or not new', () => {
   test('a body that is not one: 400 that names the field and never what was in it; the row stays as it was', async () => {
     const before = await shown(program.id)
     for (const over of [
-      { link: 0 }, { version: 'x' }, { areas: [{ ...TEST_AREA, id: 'Finance Dept' }] }, { areas: [{ ...TEST_AREA, open: -1 }] }, { busy: ['x'] }, { free: 5 }, { releases: 'x' }, { health: null },
+      { link: 0 }, { version: 'x' }, { areas: [{ ...TEST_AREA, id: 'Finance Dept' }] }, { areas: [{ ...TEST_AREA, open: -1 }] }, { busy: ['x'] }, { free: STUDIO_LINK_LIMITS.atOnce + 1 }, { releases: 'x' }, { health: null },
       { areas: Array.from({ length: STUDIO_LINK_LIMITS.areas + 1 }, (_, i) => ({ ...TEST_AREA, id: `a-${i}` })) }, { health: { ready: true, parts: ['The engine of Mia'], troubles: [] } },
     ]) {
       const sent = await program.ask(over)

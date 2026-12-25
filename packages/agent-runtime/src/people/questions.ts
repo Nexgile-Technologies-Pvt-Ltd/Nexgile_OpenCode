@@ -5,7 +5,7 @@
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import {
-  addDecision, addNotices, addQuestion, addQuestionFile, getPersonInArea, getQuestion, listQuestionFiles, lockInboxOfRun, sha256,
+  addDecision, addNotices, addQuestion, addQuestionFile, getQuestion, listQuestionFiles, lockInboxOfRun, sha256,
   type AreaTx, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
 import { askedOfQuestion, askFirst, finishQuestion, scopeOf, stepQuestion } from './change.ts'
@@ -13,6 +13,7 @@ import type { PeopleDeps } from './deps.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
 import { MAY_NOT, NOT_FOUND, refused, type Refused } from './refusals.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
+import { personIn, TESTER_ROLE } from './testers.ts'
 import { planOf } from './times.ts'
 import { mayDecide, whoOf } from './who.ts'
 
@@ -29,17 +30,18 @@ export class PostgresQuestions implements Questions {
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, { ...request, fields: Object.keys(request.form.properties as JsonObject) } as unknown as Json)
     const id = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
-      const { isOver } = await lockInboxOfRun(tx, runId)
+      const { isOver, isTry } = await lockInboxOfRun(tx, runId)
       const known = await getQuestion(tx, { runId, requestKey: request.requestKey })
       if (known) return known.id
       const newId = Bun.randomUUIDv7()
       const { role, standInRole, deadline, end } = request.people
-      const plan = planOf(now, { deadline: new Date(deadline), end: new Date(end), hasStandIn: standInRole !== null })
+      const standIn = isTry || standInRole === null ? null : whoOf(standInRole)
+      const plan = planOf(now, { deadline: new Date(deadline), end: new Date(end), hasStandIn: standIn !== null })
       await addQuestion(
         tx,
         {
-          ...plan, id: newId, runId, requestKey: request.requestKey, title: request.title, request: kept, role: whoOf(role), toPeople: null,
-          standIn: standInRole === null ? null : whoOf(standInRole), about: null, askedAt: now, lastStep: null, standInAskedAt: null,
+          ...plan, id: newId, runId, requestKey: request.requestKey, title: request.title, request: kept, role: isTry ? TESTER_ROLE : whoOf(role), toPeople: null,
+          standIn, about: null, askedAt: now, lastStep: null, standInAskedAt: null,
         },
         isOver ? { state: 'withdrawn', reason: 'The run is over.' } : undefined,
       )
@@ -144,7 +146,7 @@ export class PostgresQuestions implements Questions {
   }
 
   private async mayAnswer(tx: AreaTx, row: QuestionRow, personId: string): Promise<{ may: true; role: string; person: PersonInArea } | { may: false; why: 'not_here' | 'not_asked' | 'not_yet' }> {
-    const person = await getPersonInArea(tx, personId)
+    const person = await personIn(tx, personId)
     if (person === null || !person.active) return { may: false, why: 'not_here' }
     if (row.toPeople?.includes(personId) && person.roles.length > 0) return { may: true, role: `person:${personId}`, person }
     const may = mayDecide(askedOfQuestion(row), person)

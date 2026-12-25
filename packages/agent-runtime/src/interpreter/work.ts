@@ -217,4 +217,5 @@ export function takeUp({ end, steps: all }: KeptStep, now: readonly string[], { 
 /** The lists inside a step whose results can be seen outside: not that of a loop. */
 export const listsSeenFrom = (step: Step): Array<readonly Step[]> => listsInside(step).flatMap(({ steps, path }) => (isLoop(step) && path[0] === 'steps' ? [] : [steps]))
 export const isLoop = ({ kind }: Step): boolean => kind === 'each' || kind === 'repeat'
-const idsInside = (step: Step): string[] => listsSeenFrom(step).flatMap(list => list.flatMap(one => [one.id, ...idsInside(one)]))
+export const stepsInside = (step: Step): Step[] => listsSeenFrom(step).flatMap(list => list.flatMap(one => [one, ...stepsInside(one)]))
+const idsInside = (step: Step): string[] => stepsInside(step).map(({ id }) => id)

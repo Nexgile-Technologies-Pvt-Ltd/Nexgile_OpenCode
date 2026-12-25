@@ -19,7 +19,7 @@ const codeOf = (work: Promise<unknown>) => work.then(() => 'answered', (err: { n
 
 test('every request is signed anew, goes to the one address, and holds nothing of the private key', async () => {
   const { studio, client, key } = await paired()
-  expect(await client.ask(ASK)).toEqual({ orders: [], stopped: [], releases: null })
+  expect(await client.ask(ASK)).toEqual({ orders: [], stopped: [], releases: null, said: [] })
   await client.tell([{ day: '2027-01-04', area: 'finance', package: 'refunds', started: 1, done: 1, failed: 0, canceled: 0, overdue: 0, costUsd: '0.5' }])
   expect([...studio.days.values()]).toMatchObject([{ started: 1, costUsd: '0.5' }])
   const [pairing, first, second] = studio.seen

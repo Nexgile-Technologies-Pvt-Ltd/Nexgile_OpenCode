@@ -96,6 +96,8 @@ areas:
         kind: http
         settings: { url: https://ledger.example.com/api, sign_in: { header: X-Api-Key } }
         secret: { env: LEDGER_KEY }
+        # only for a system that is there for tests: drafts reach it too
+        # test: true
     roles:
       administrator: { groups: [it-agents], people: [owner@example.com] }
       operator: { groups: [it-agents] }
@@ -135,7 +137,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
-| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` (run a draft once) and `tests` (run the tests of a draft). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
+| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)) and `tests` (run the tests of a draft). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
 | `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
@@ -153,7 +155,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
 | `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
 | `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
-| `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and drafts from Studio when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
+| `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
+| `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings.
@@ -243,7 +246,7 @@ development:
 
 - **It is reached from this machine alone.** With any other address in `listen` or `address` it does not start.
 - **There is no sign-in service**, and `signIn` is refused. Who opens `<address>/sign-in/development?key=<key>` picks which of the `people` they are. The roles of an area name them by address, as everybody else. A program sends `person` and `key` as a form to the same address and gets the cookie of a session. Without the key, nobody is told who there is.
-- **Everything is a test.** Every area takes a release without a test report, and lets an agent without an identity use its connections, as with `forTests`. `GET /api/v1/me` says `"development": true`.
+- **Everything is a test.** Every area takes a release without a test report, and lets an agent without an identity use its connections, as with `forTests`. Drafts reach every connection. `GET /api/v1/me` says `"development": true`.
 - **It stops within five seconds**, not 30. What is not done then goes on at the next start.
 - **The rules for people hold.** Who starts a run may not approve what it does. That is why there are three people.
 - **With `recording.play`, nothing outside is asked.** Every answer of a model, a business system or a function comes from the [recording](dev.md#show-a-colleague-what-you-saw). A question that is not in it fails its step. The clock begins one hour before the first recorded run.

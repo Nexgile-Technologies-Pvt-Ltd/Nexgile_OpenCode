@@ -2,7 +2,7 @@
  * What the Runtime does with an order of Studio (STU-12): it looks at its own settings first, whatever Studio looked at, fetches the draft,
  * and lets the part of the program that can run it do so. There are two kinds, `try` and `tests`, and both only in an area for tests.
  */
-import { readOrder, STUDIO_LINK_LIMITS, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrder, type StudioLinkOrderKind, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrder, type StudioLinkOrderKind, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
 
 export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind> {
   /**
@@ -12,10 +12,48 @@ export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind>
   order: Extract<StudioLinkOrder, { do: K }>
   /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. */
   archive: Uint8Array
+  /** What the person who waits for it says meanwhile. */
+  said: OrderTalk
+  /** Tells how far it is. It is said again until Studio has it, and ends when the order does. */
+  tell(progress: TryProgress): Promise<void>
   /** Aborted when nobody waits for it any more: the work ends. */
   stopped: AbortSignal
+  /** Aborted when this program begins to end. Work that another program can go on with, without losing anything, is left now. */
+  closing: AbortSignal
   /** Aborted when this program ends: what is begun stays as it is, and another program or the next start goes on with it. */
   leaving: AbortSignal
+}
+
+export interface OrderTalk {
+  /** What is new since the last call, in its order. After another program had the order, it comes from the beginning. */
+  take(): Array<{ number: number; what: unknown }>
+  /** Resolves when there is something to take. */
+  come(): Promise<void>
+}
+
+/** What Studio's news say about one order, for whoever works on it. */
+export class HeardTalk implements OrderTalk {
+  /** The highest number that came. */
+  heard = 0
+  private waiting: Array<{ number: number; what: unknown }> = []
+  private bell = Promise.withResolvers<void>()
+
+  hear(number: number, what: unknown): void {
+    // the same news come again until the Runtime has said that it heard them
+    if (number <= this.heard) return
+    this.heard = number
+    this.waiting.push({ number, what })
+    this.bell.resolve()
+  }
+
+  take(): Array<{ number: number; what: unknown }> {
+    this.bell = Promise.withResolvers()
+    return this.waiting.splice(0)
+  }
+
+  come(): Promise<void> {
+    return this.bell.promise
+  }
 }
 
 /** Runs orders of one kind. What it gives back goes to Studio as it is, to the person who asked for it. */
@@ -32,6 +70,11 @@ export class OrderFailed extends Error {
   ) {
     super(message)
   }
+}
+
+/** This program ends, and the next one goes on with the order. */
+export class OrderLeft extends Error {
+  override readonly name = 'OrderLeft'
 }
 
 export interface OrderRules {

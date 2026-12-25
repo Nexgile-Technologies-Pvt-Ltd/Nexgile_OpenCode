@@ -33,7 +33,7 @@ export interface News {
 }
 
 const LINK = '/api/v1/studio-link'
-export const TEST_AREA = { id: 'try-out', isTest: true, open: 0, active: [] }
+export const TEST_AREA = { id: 'try-out', isTest: true, open: 0, active: [], models: [{ role: 'main', model: 'careful-1' }] }
 export const REAL_AREA = { id: 'finance', isTest: false, open: 3, active: [{ package: 'refunds', version: '1.4.0', digest: 'a'.repeat(64) }] }
 
 export class MadeUpRuntime {

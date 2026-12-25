@@ -63,6 +63,8 @@ export const StudioRuntimeArea = z.strictObject({
   /** Runs that did not end yet. */
   open: Count,
   active: z.array(z.strictObject({ package: Ref, version: z.string().max(300), digest: z.string().regex(/^[0-9a-f]{64}$/) })).max(1_000),
+  /** The models that a draft can be tried with there. Empty for an area with real work, and for an older Runtime. */
+  models: z.array(z.strictObject({ role: Ref, model: z.string().max(2_048) })).max(100),
 })
 export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
 

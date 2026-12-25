@@ -46,6 +46,8 @@ export async function takeCase(tx: AreaTx, input: CaseKey & { caseId: string; ru
 
 export interface CaseRow extends CaseKey {
   id: string
+  /** Somebody tries a draft (`../tries`). */
+  isTry: boolean
   runId: string
   keyUntil: Date
   createdAt: Date
@@ -54,8 +56,41 @@ export interface CaseRow extends CaseKey {
 export async function getCase(tx: AreaTx, caseId: string): Promise<CaseRow | null> {
   return one(
     await sqlOf(tx)<CaseRow>`
-      select id, package, workflow, key, run_id as "runId", key_until as "keyUntil", created_at as "createdAt" from cases where area_id = ${tx.area} and id = ${caseId}`,
+      select id, package, workflow, key, run_id as "runId", key_until as "keyUntil", is_try as "isTry", created_at as "createdAt" from cases where area_id = ${tx.area} and id = ${caseId}`,
   )
+}
+
+/** The case of one try of a draft. False: it is there. `until`: some program watches the try until then (`keepTries`). */
+export async function addTryCase(tx: AreaTx, input: CaseKey & { caseId: string; runId: string; until: Date; at: Date }): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at, is_try)
+    values (${tx.area}, ${input.caseId}, ${input.package}, ${input.workflow}, ${input.key}, ${input.runId}, ${input.until}, ${input.at}, true)
+    on conflict (area_id, package, workflow, key) do nothing returning id`
+  return rows.length > 0
+}
+
+/** Says of these tries that a program watches them. */
+export async function keepTries(tx: AreaTx, runIds: readonly string[], until: Date): Promise<void> {
+  if (runIds.length === 0) return
+  await sqlOf(tx)`update cases set key_until = ${until} where area_id = ${tx.area} and is_try and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
+}
+
+/** The runs of tries that are open and that no program watches any more. */
+export async function listLeftTries(tx: AreaTx, now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select r.id from cases c join runs r on r.area_id = c.area_id and r.id = c.run_id where c.area_id = ${tx.area} and c.is_try and c.key_until < ${now} and r.ended_at is null order by c.created_at limit 100`
+  return rows.map(({ id }) => id)
+}
+
+/** Tries that began before this time and whose data is still there, the oldest first. */
+export async function listOldTries(tx: AreaTx, before: Date): Promise<Array<{ caseId: string; openRun: string | null }>> {
+  return all(await sqlOf(tx)<{ caseId: string; openRun: string | null }>`
+    select c.id as "caseId", case when r.ended_at is null then r.id end as "openRun" from cases c left join runs r on r.area_id = c.area_id and r.id = c.run_id
+    where c.area_id = ${tx.area} and c.is_try and c.created_at < ${before} and c.data_key_destroyed_at is null order by c.created_at limit 1000`)
+}
+
+export async function isTryCase(tx: AreaTx, caseId: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from cases where area_id = ${tx.area} and id = ${caseId} and is_try`).length > 0
 }
 
 export interface NewRun {
@@ -93,6 +128,8 @@ export interface RunSummary {
   state: RunState
   startedBy: { kind: StarterKind; id: string }
   isTest: boolean
+  /** It belongs to the try of a draft (`../tries`): it reaches only what is for tests. */
+  isTry: boolean
   error: RunError | null
   /** Of the models. */
   costUsd: Decimal
@@ -119,6 +156,7 @@ interface RawRun {
   started_by_kind: StarterKind
   started_by: string
   is_test: boolean
+  is_try: boolean
   error: string | null
   cost_usd: string
   created_at: Date
@@ -139,6 +177,7 @@ function toSummary(row: RawRun): RunSummary {
     state: row.state,
     startedBy: { kind: row.started_by_kind, id: row.started_by },
     isTest: row.is_test,
+    isTry: row.is_try,
     error: row.error === null ? null : (JSON.parse(row.error) as RunError),
     costUsd: row.cost_usd,
     createdAt: row.created_at,
@@ -159,7 +198,7 @@ export async function getRun(tx: AreaTx, runId: string): Promise<RunRow | null> 
   }
   const row = one(
     await sqlOf(tx)<Raw>`
-      select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, r.error::text as error,
+      select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
         trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at,
         r.input::text as input, r.input_digest, r.input_size, r.output::text as output, r.output_digest, r.output_size
       from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
@@ -188,7 +227,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
   const at = filter.before?.createdAt ?? null
   const ids = filter.ids ? JSON.stringify(filter.ids) : null
   const rows = await sql<RawRun>`
-    select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, r.error::text as error,
+    select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
       trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}

@@ -51,7 +51,7 @@ export function runtimeJson(r: RuntimeRow, now: number): StudioRuntime {
     clockBehindMs: Math.abs(r.clockBehindMs) > CLOCK_SHOWN_MS ? r.clockBehindMs : null,
     takes: said?.takes ?? [],
     health: said?.health ?? null,
-    areas: said?.areas ?? [],
+    areas: said?.areas.map((area) => ({ ...area, models: area.models ?? [] })) ?? [],
   }
 }
 

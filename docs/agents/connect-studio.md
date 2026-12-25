@@ -16,7 +16,8 @@ as before, and tells its numbers when the line is back.
 | the kinds of what operators have to repair there, with a count | "try this draft once in the test area" |
 | the ids of its areas, and of the packages that are active in each | "run the tests of this draft in the test area" |
 | for each day, area and package: runs that started, how runs ended, what the models cost | "nobody waits for this try any more" |
-| the result of a try or of tests, because somebody in Studio asked for it | |
+| each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
+| the models that an area for tests can try, by their names | |
 
 **No input, no output and no name** of the real work is in it: no text of a run, no person, no title of an area, no error message. The
 messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused.
@@ -77,9 +78,9 @@ areas:
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
 | `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
-| `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it, and it may use every connection of the area. So give the area connections to test systems and none to a system with real work |
+| `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 
-The program says that it takes `try` and `tests` when it has the part that runs them. This version has none yet.
+The program says that it takes `try` and `tests` when it has the part that runs them. This version runs `try`.
 
 Studio shows people what these settings say, and does not offer what they do not take. The Runtime looks at them once more with every order,
 whatever Studio looked at.
@@ -116,6 +117,7 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |
+| `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is |
 | `POST /api/v1/studio-link/orders/:orderId/answer` | what came of an order |
 
 - **The messages** are Zod schemas in `packages/agent-spec/src/studio-link`, because both sides may import this package. Studio's side is

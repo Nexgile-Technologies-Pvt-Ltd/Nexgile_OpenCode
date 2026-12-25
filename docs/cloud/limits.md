@@ -2493,7 +2493,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | A code that pairs a Runtime | Runtime | 1 | 15 min | a new one takes its place; it works once | STU-12 |
 | Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |
 | How far the clock of a Runtime may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the Runtime goes by from then on | STU-12 |
-| Orders that a program of a Runtime works on at the same time | program | 4 | — | the others wait | STU-12 |
+| Orders that a program of a Runtime works on at the same time | program | 16 | — | the others wait | STU-12 |
 | Orders of one Runtime that did not end | Runtime | 50 | — | 409 `conflict` (`details.reason`: `too_many_orders`) | STU-12 |
 | An order with its input, and what comes back | order | 8 MiB and 16 MiB | — | 422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large | STU-12 |
 | What somebody typed into a try, and what came of it | order | 30 days | — | it is deleted | STU-12 |

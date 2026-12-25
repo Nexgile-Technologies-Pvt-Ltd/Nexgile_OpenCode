@@ -137,6 +137,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
     answer: 'mine',
   },
   getCase: { call: (tx, ids) => store.getCase(tx, ids.caseId), answer: null },
+  // the same key as one of the other area: it is another case
+  addTryCase: { call: (tx, ids) => store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, caseId: 'mine', runId: 'mine', until: at, at }), answer: true },
+  isTryCase: { call: (tx) => store.isTryCase(tx, 'try-of-sales'), answer: false },
+  keepTries: { call: (tx, ids) => store.keepTries(tx, [ids.runId], at), answer: undefined },
+  listLeftTries: { call: (tx) => store.listLeftTries(tx, new Date('2100-01-01')), answer: [] },
+  listOldTries: { call: (tx) => store.listOldTries(tx, new Date('2100-01-01')), answer: [] },
   addRun: {
     call: (tx, ids) => store.addRun(tx, { id: 'new', caseId: ids.caseId, releaseId: ids.releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'p' }, input: { inline: 1 }, at }),
     answer: 'refused',
@@ -345,7 +351,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // inbox.ts
   getPersonInArea: { call: (tx) => store.getPersonInArea(tx, PERSON).then((person) => person?.roles), answer: [] },
   listPeopleFor: { call: (tx) => store.listPeopleFor(tx, { roles: ['operator'], people: [PERSON, 'sam@example.com'] }), answer: [] },
-  lockInboxOfRun: { call: (tx, ids) => store.lockInboxOfRun(tx, ids.runId), answer: { isOver: false } },
+  lockInboxOfRun: { call: (tx, ids) => store.lockInboxOfRun(tx, ids.runId), answer: { isOver: false, isTry: false } },
   addApproval: { call: (tx, ids) => store.addApproval(tx, approvalIn(ids.runId, 'new')), answer: 'refused' },
   lockApprovalsLike: { call: (tx, ids) => store.lockApprovalsLike(tx, { runId: ids.runId, requestKey: 'refund/1', digest: 'x' }), answer: [] },
   getApproval: { call: async (tx) => [await store.getApproval(tx, 'approval'), await store.getApproval(tx, 'approval', 'wait'), await store.getApproval(tx, 'approval', 'skip')], answer: [null, null, null] },
@@ -556,6 +562,7 @@ beforeAll(async () => {
     await store.addEventCounts(tx, [COUNT])
     await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
     const theirCase = (await store.getRun(tx, runId))!.caseId
+    await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await store.holdBudget(tx, { runId, key: 'case' }, at)
     await store.takeFromBudget(tx, { runId, key: 'case' }, { id: 'call', usd: 5, tokens: 5, until: new Date('2030-01-01') })
@@ -834,6 +841,6 @@ describe('no query is made from a text', () => {
       await store.takeCase(tx, { package: nasty, workflow: nasty, key: nasty, caseId: 'nasty', runId: nasty, until: at, at })
       return [await store.getCase(tx, 'nasty'), await store.listRuns(tx, { package: nasty })]
     })
-    expect(found).toEqual([{ id: 'nasty', package: nasty, workflow: nasty, key: nasty, runId: nasty, keyUntil: at, createdAt: at }, []])
+    expect(found).toEqual([{ id: 'nasty', package: nasty, workflow: nasty, key: nasty, runId: nasty, isTry: false, keyUntil: at, createdAt: at }, []])
   })
 })

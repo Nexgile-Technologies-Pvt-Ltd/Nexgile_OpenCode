@@ -16,6 +16,8 @@ export interface RunFacts {
   /** The people who started it, through every run above it. They cannot approve what it does. */
   startedBy: string[]
   release: { digest: string }
+  /** Somebody tries a draft: it reaches only connections for tests, and its keys and limits count for this case alone. */
+  isTry: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */
@@ -45,6 +47,8 @@ export interface GatewayFacts {
   person(areaId: string, personId: string): Promise<PersonFacts | null>
   /** The connections that an agent or a workflow may use now, and those that anybody else in its package may use. */
   accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }>
+  /** Whether the settings of the area mark this connection of it as one for tests. */
+  isForTests(areaId: string, connection: string): Promise<boolean>
   /** Those of the entries that must not be used any more, with the state that they have now in the area. */
   notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */

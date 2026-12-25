@@ -124,12 +124,13 @@ function toApproval(row: RawApproval): ApprovalRow {
 }
 
 /** Two workers that ask for the same run, or ask and withdraw, go one after the other until their transaction ends. */
-export async function lockInboxOfRun(tx: AreaTx, runId: string): Promise<{ isOver: boolean }> {
+export async function lockInboxOfRun(tx: AreaTx, runId: string): Promise<{ isOver: boolean; /** It tries a draft. */ isTry: boolean }> {
   const sql = sqlOf(tx)
   await sql`select pg_advisory_xact_lock(hashtextextended(${`inbox:${tx.area}:${runId}`}, 0))`
   // read after the lock: a cancel that was first is seen, one that comes later finds what is asked now
-  const [run] = await sql<{ state: RunState }>`select state from runs where area_id = ${tx.area} and id = ${runId}`
-  return { isOver: run !== undefined && (FINAL_RUN_STATES as readonly RunState[]).includes(run.state) }
+  const [run] = await sql<{ state: RunState; isTry: boolean }>`
+    select r.state, c.is_try as "isTry" from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`
+  return { isOver: run !== undefined && (FINAL_RUN_STATES as readonly RunState[]).includes(run.state), isTry: run?.isTry ?? false }
 }
 
 /** Adds an approval. With `ended` it is over from the beginning, because its run is. */

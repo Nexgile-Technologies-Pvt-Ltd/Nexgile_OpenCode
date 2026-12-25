@@ -21,10 +21,10 @@ import type { CheckedWorkflow, Part } from './checked.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
-import { type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName } from './services.ts'
+import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type Trial } from './services.ts'
 import {
   asFailed, type Back, broughtBy, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readersOf, type StepEnd,
-  putBack, takeUp, together, type Tries, type Work,
+  putBack, stepsInside, takeUp, together, type Tries, type Work,
 } from './work.ts'
 
 /** How often an action sends the run back to read again. Then a person decides (KDL-4). */
@@ -61,7 +61,8 @@ export class WorkflowRun {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
     const frame: Frame = { loops: [], steps: {}, rests: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps) }
-    let end = await this.stretch(frame)
+    const notBegun = this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null
+    let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
     let observationIds: string[] = []
     if (end.kind === 'finished' || (end.kind === 'ended' && end.state === 'done')) {
@@ -79,7 +80,7 @@ export class WorkflowRun {
       })
     }
     let last = end.kind === 'ended' ? end : null
-    if ((end.kind === 'overdue' || end.kind === 'failed') && workflow.on_failure) {
+    if ((end.kind === 'overdue' || end.kind === 'failed') && !notBegun && workflow.on_failure) {
       // How these steps go stands in the record. The run stays what it was: failed, or overdue
       const after = await this.stretch({ ...frame, deadline: null, stretch: newStretch(workflow.on_failure.steps) })
       if (after.kind === 'ended') last = after
@@ -89,6 +90,41 @@ export class WorkflowRun {
     // The engine offers this step to an operator, who can let it go again
     if (end.kind === 'failed') throw end.cause
     return { result, end: last && { step: last.step, result: last.result, message: last.message } }
+  }
+
+  /**
+   * A try that begins in the middle: the steps before the chosen one count as done, with the results of the earlier try, and stand in the
+   * record as done without a begin. Whatever that one did not do to its end is done now. What it had read is not read again before an action,
+   * because that belongs to the other run. Gives why the run cannot begin, when that try is gone.
+   */
+  private async takeOver({ runId, step }: NonNullable<Trial['from']>, { stretch }: Frame): Promise<Failed | null> {
+    const { tries, journal } = this.services
+    const order = this.checked.orderIn(this.checked.workflow.steps)
+    const before = this.checked.notAfter(step) ?? []
+    const inside = new Map(before.map(one => [one.id, [one, ...stepsInside(one)]]))
+    const work = this.durable('@from', async () => {
+      const found = tries ? await tries.stepsOf(this.scope, runId, [...inside.values()].flat().map(({ id }) => id)) : []
+      const byId = new Map(found.map(one => [one.id, one]))
+      // a step that comes after one that is done now is done now too
+      const isTaken = (id: string): boolean => byId.has(id) && !('failed' in byId.get(id)!.result) && order.get(id)!.every(isTaken)
+      const taken = before.filter(({ id }) => isTaken(id)).flatMap(({ id }) => inside.get(id)!).flatMap(({ id, kind }) => (byId.has(id) ? [{ ...byId.get(id)!, kind }] : []))
+      for (const { id, kind, result } of taken) {
+        const output = 'output' in result ? (result.output as Json) : null
+        await journal.stepEnds(this.scope, { key: id, id, kind, retries: 0, result: 'output' in result ? 'done' : 'failed' in result ? 'failed' : 'skipped', output, problem: null, observationIds: [], costUsd: '0' })
+      }
+      return taken as unknown as Json[]
+    })
+    const done = await work.catch((error: unknown) => {
+      if (StepFailed.is(error)) return asFailed('@from', error).failed
+      throw error
+    })
+    if (!Array.isArray(done)) return done as Failed
+    const byId = new Map((done as unknown as DoneBefore[]).map(one => [one.id, one]))
+    for (const [id, all] of inside) {
+      const own = byId.get(id)
+      if (own) stretch.kept.set(id, { end: own.end, took: null, steps: all.map(({ id: one }) => ({ id: one, result: byId.get(one)?.result ?? { skipped: true }, rests: [], end: byId.get(one)?.end })) })
+    }
+    return null
   }
 
   /**
@@ -493,6 +529,9 @@ export class WorkflowRun {
   }
 
   input(work: Work, into?: DataSchema): Read<JsonObject> {
+    // whoever tries a draft wrote another input for this step, and `../tries` has looked at it
+    const { from } = this.start.trial ?? {}
+    if (from?.input && from.step === work.step.id && work.frame.loops.length === 0) return { value: from.input, rests: together(work.frame.because) }
     return this.value(this.checked.partOf('value', work.step, 'with'), work.frame, into)
   }
 }

@@ -8,6 +8,7 @@
  * POST /api/v1/studio-link/numbers                   the numbers of the last days
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
+ * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`)
  * POST /api/v1/studio-link/orders/:orderId/answer    what came of an order
  *
  * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
@@ -15,7 +16,8 @@
  *
  * **There are two orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
  * or read anything in a Runtime: there is no message for it. The list says which releases exist; what is installed and activated, the
- * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all.
+ * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
+ * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
  * **What a Runtime tells** is `StudioLinkAsk` and `StudioLinkNumbers`: its version, whether it is ready, the ids of its areas and packages,
  * and counts. No input, no output and no name has a place in them. Only the result of an order holds more, because somebody in Studio asked
@@ -28,6 +30,9 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { TRY_LIMITS } from './tries.ts'
+
+export * from './tries.ts'
 
 /** The messages of this file. */
 export const STUDIO_LINK_VERSION = 1
@@ -40,10 +45,12 @@ export const STUDIO_LINK_LIMITS = {
   /** How far the Runtime's clock may be from Studio's. */
   clockMs: 5 * 60_000,
   /** Orders that a Runtime works on at the same time. */
-  atOnce: 4,
+  atOnce: 16,
   /** Areas of a Runtime, and packages that are active in one. */
   areas: 200,
   packages: 1_000,
+  /** Roles of models of an area. */
+  models: 100,
   /** Lines of one request with numbers. A Runtime that has more sends several. */
   numbers: 1_000,
   /** Releases in the list. */
@@ -119,6 +126,8 @@ export const StudioLinkArea = z.object({
   /** Runs that did not end yet. */
   open: Count,
   active: z.array(z.object({ package: Id, version: PackageVersion, digest: Digest })).max(L.packages),
+  /** The models of an area for tests, by the role that a package names. The first programs do not say it. */
+  models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
 })
 export type StudioLinkArea = z.infer<typeof StudioLinkArea>
 
@@ -142,6 +151,8 @@ export const StudioLinkAsk = z.object({
   busy: z.array(Uuid).max(L.atOnce),
   /** How many more it takes. */
   free: z.int().min(0).max(L.atOnce),
+  /** The last thing that this program heard of what people said to its orders, by its number. */
+  heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce).optional(),
   /** Whether the request stays open until there is something new. */
   wait: z.boolean(),
 })
@@ -198,7 +209,13 @@ const order = {
 /** The whole of what Studio can order. */
 export const StudioLinkOrder = z.discriminatedUnion('do', [
   /** One run of a draft (STU-10). */
-  z.object({ do: z.literal('try'), ...order, start: z.union([z.object({ workflow: Id }), z.object({ agent: Id })]), input: z.unknown() }),
+  z.object({
+    do: z.literal('try'), ...order, start: z.union([z.object({ workflow: Id }), z.object({ agent: Id })]), input: z.unknown(),
+    /** The role of a model of the area (`StudioLinkArea.models`) that every agent gets in place of its own. */
+    model: Id.optional(),
+    /** Begins at a step: what an earlier try of the same draft did before it is taken over. `input`: what this step gets in place of its own. */
+    from: z.object({ order: Uuid, step: Id, input: z.record(z.string(), z.unknown()).optional() }).optional(),
+  }),
   /** The tests of a draft (EVL-1). `tests` null: all of them. `times`: how often each one runs. */
   z.object({ do: z.literal('tests'), ...order, tests: z.array(Id).max(10_000).nullable(), times: z.int().min(1).max(20) }),
 ])
@@ -210,6 +227,8 @@ export const StudioLinkNews = z.object({
   orders: z.array(z.unknown()).max(L.atOnce),
   /** Orders of `busy` that nobody waits for any more: the Runtime ends their runs and answers nothing. */
   stopped: z.array(Uuid).max(L.atOnce),
+  /** What people said to the orders of `busy`, after the number that the Runtime has heard. `what` is a `TrySaid`. */
+  said: z.array(z.object({ order: Uuid, number: z.int().min(1), what: z.unknown() })).max(L.atOnce * TRY_LIMITS.said).optional(),
   /** The newest list, when the Runtime has another one; else null. */
   releases: StudioLinkReleases.nullable(),
 })
@@ -230,11 +249,11 @@ export function readOrder(value: unknown): { id: string | null; order: StudioLin
  * - `not_allowed`: the Runtime's settings do not take orders of this kind;
  * - `area_unknown`, `area_not_for_tests`: there is no such area, or it is one for real work;
  * - `not_understood`, `not_supported`: the program is too old for it, or was built without this part;
- * - `package_refused`: the draft cannot run; the message says why;
+ * - `package_refused`, `input_refused`: the draft cannot run, or not with this input; the message says why;
  * - `stopped`: somebody ended it in the Runtime;
  * - `could_not_run`: anything else.
  */
-export const STUDIO_LINK_FAILURES = ['not_allowed', 'area_unknown', 'area_not_for_tests', 'not_understood', 'not_supported', 'package_refused', 'stopped', 'could_not_run'] as const
+export const STUDIO_LINK_FAILURES = ['not_allowed', 'area_unknown', 'area_not_for_tests', 'not_understood', 'not_supported', 'package_refused', 'input_refused', 'stopped', 'could_not_run'] as const
 export type StudioLinkFailure = (typeof STUDIO_LINK_FAILURES)[number]
 
 export const StudioLinkAnswer = z.union([

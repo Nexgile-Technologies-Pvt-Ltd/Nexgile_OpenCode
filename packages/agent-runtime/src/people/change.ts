@@ -8,6 +8,7 @@ import {
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type OfRun, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
+import { TESTER_ROLE } from './testers.ts'
 import { stepDue } from './times.ts'
 import { mayDecide, type Asked } from './who.ts'
 
@@ -49,6 +50,8 @@ async function canDecide(tx: AreaTx, row: ApprovalRow, names: ReadonlyArray<stri
 
 /** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
 export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+  // whoever tries the draft looks at it, and no operator has to look for somebody
+  if (row.role === TESTER_ROLE) return
   const on = { about: kind, id: row.id }
   const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
   await addNotices(tx, on, 'asked', people.map(p => p.id), now)
@@ -88,6 +91,7 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
 
 /** Whoever gave a yes hears that nothing was done with it. */
 export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<void> {
+  if (row.role === TESTER_ROLE) return
   const people = votesOf(await listDecisions(tx, row.id)).filter(d => d.answer === 'yes').map(d => d.person)
   await addNotices(tx, { about: 'approval', id: row.id }, 'not_done', people, now)
 }

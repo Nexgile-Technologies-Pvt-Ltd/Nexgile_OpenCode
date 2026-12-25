@@ -401,12 +401,12 @@ describe('the business systems of an area', () => {
   test('are read with the place of their secret, which need not be there, and may be left out', () => {
     const [finance, sales] = read(withThem()).areas
     expect(finance!.connections).toEqual([
-      { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com/api', sign_in: { header: 'X-Api-Key' }, at_once: 4 }, secret: { env: 'LEDGER_KEY' } },
-      { name: 'stock', kind: 'sql', settings: { system: 'postgresql', host: 'stock.example.com', database: 'stock', user: 'agents' }, secret: { file: './stock-password' } },
-      { name: 'search', kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, secret: null },
-      { name: 'desk', kind: 'servicenow', settings: { url: 'https://acme.service-now.com', sign_in: { basic: { user: 'svc.agents' } } }, secret: { env: 'DESK_PASSWORD' } },
+      { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com/api', sign_in: { header: 'X-Api-Key' }, at_once: 4 }, forTests: false, secret: { env: 'LEDGER_KEY' } },
+      { name: 'stock', kind: 'sql', settings: { system: 'postgresql', host: 'stock.example.com', database: 'stock', user: 'agents' }, forTests: false, secret: { file: './stock-password' } },
+      { name: 'search', kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, forTests: false, secret: null },
+      { name: 'desk', kind: 'servicenow', settings: { url: 'https://acme.service-now.com', sign_in: { basic: { user: 'svc.agents' } } }, forTests: false, secret: { env: 'DESK_PASSWORD' } },
       {
-        name: 'handbook', kind: 'sharepoint', secret: { env: 'HANDBOOK_CLIENT' },
+        name: 'handbook', kind: 'sharepoint', forTests: false, secret: { env: 'HANDBOOK_CLIENT' },
         settings: { url: 'https://graph.microsoft.com/v1.0', sites: ['https://example.sharepoint.com/sites/handbook'], sign_in: { person: { authorize_url: 'https://login.example.com/authorize', token_url: 'https://login.example.com/token', client_id: 'studio', scope: 'offline_access Sites.Read.All' } } },
       },
     ])
@@ -427,6 +427,8 @@ describe('the business systems of an area', () => {
     expect(Object.fromEntries(finance!.connections.map(({ name, test }) => [name, test]))).toEqual({
       ledger: { worlds, system: 'ledgerly', leaveOut: ['tokensIssued'] }, desk: { worlds, system: 'servicely', leaveOut: [] }, stock: true, search: undefined, handbook: undefined,
     })
+    // a draft that somebody tries has no systems of its own yet, so the connection itself has to lead to one for tests
+    expect(finance!.connections.filter(({ forTests }) => forTests).map(({ name }) => name)).toEqual(['stock'])
   })
 
   const field = 'areas.finance.connections'
@@ -470,6 +472,7 @@ describe('the action workers of an area', () => {
         secrets:
           table: { env: TAX_TABLE }
           bank: { file: ./bank }
+        test: true
       calendar: { kind: worker }
       ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: stored }
 `
@@ -481,11 +484,12 @@ describe('the action workers of an area', () => {
         name: 'prices',
         kind: 'worker',
         settings: { functions: { computeTax: { secrets: ['table'] }, book: { secrets: ['bank', 'table'] } } },
+        forTests: true,
         secret: null,
         functionSecrets: [{ name: 'prices-table', field: 'table', place: { env: 'TAX_TABLE' } }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }],
       },
-      { name: 'calendar', kind: 'worker', settings: { functions: {} }, secret: null, functionSecrets: [] },
-      { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: 'stored' },
+      { name: 'calendar', kind: 'worker', settings: { functions: {} }, forTests: false, secret: null, functionSecrets: [] },
+      { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, forTests: false, secret: 'stored' },
     ])
   })
 

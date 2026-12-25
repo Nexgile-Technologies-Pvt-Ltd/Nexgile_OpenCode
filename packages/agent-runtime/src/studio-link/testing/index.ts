@@ -5,7 +5,7 @@
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { packPackage } from '@nexgile/agent-spec/release'
-import type { StudioLinkAnswer, StudioLinkAsk, StudioLinkDay, StudioLinkOrder, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkAnswer, StudioLinkAsk, StudioLinkDay, StudioLinkOrder, StudioLinkReleases, TryProgress, TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -37,6 +37,11 @@ export class MadeUpStudio {
   readonly seen: SeenRequest[] = []
   readonly asked: StudioLinkAsk[] = []
   readonly answers = new Map<string, StudioLinkAnswer[]>()
+  /** What came of tries while they ran, by order. */
+  readonly progress = new Map<string, TryProgress[]>()
+  /** The drafts of orders; without one, `DRAFT`. */
+  readonly drafts = new Map<string, Uint8Array>()
+  private readonly saying = new Map<string, unknown[]>()
   /** The numbers, by day, area and package: the last ones hold. */
   readonly days = new Map<string, StudioLinkDay>()
   releases: StudioLinkReleases = { digest: 'e'.repeat(64), releases: [] }
@@ -68,7 +73,17 @@ export class MadeUpStudio {
     return { url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
   }
 
-  order(order: StudioLinkOrder): string {
+  /** What a person says to an order at work. Gives its number. */
+  say(order: string, what: TrySaid | object): number {
+    const all = this.saying.get(order) ?? []
+    all.push(what)
+    this.saying.set(order, all)
+    this.tell()
+    return all.length
+  }
+
+  order(order: StudioLinkOrder, draft?: Uint8Array): string {
+    if (draft) this.drafts.set(order.id, draft)
     this.waiting.set(order.id, { order, takenUntil: null, tries: 0 })
     this.tell()
     return order.id
@@ -77,6 +92,12 @@ export class MadeUpStudio {
   /** Nobody waits for it any more. */
   stopOrder(id: string): void {
     this.waiting.delete(id)
+    this.tell()
+  }
+
+  /** The time of every program with an order is over: the next question gets it. */
+  endLeases(): void {
+    for (const one of this.waiting.values()) if (one.takenUntil !== null) one.takenUntil = 0
     this.tell()
   }
 
@@ -125,10 +146,14 @@ export class MadeUpStudio {
       for (const line of (JSON.parse(body) as { days: StudioLinkDay[] }).days) this.days.set(`${line.day} ${line.area} ${line.package}`, line)
       return new Response(null, { status: 204 })
     }
-    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer))?$/.exec(path) ?? []
+    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer|progress))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')
     const order = this.waiting.get(name ?? '')
-    if (what === 'package') return order?.takenUntil ? new Response(DRAFT.ok ? DRAFT.archive : null) : refuse(404, 'not_found')
+    if (what === 'package') return order?.takenUntil ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
+    if (what === 'progress') {
+      if (order?.takenUntil) this.progress.set(name!, [...(this.progress.get(name!) ?? []), JSON.parse(body) as TryProgress])
+      return new Response(null, { status: 204 })
+    }
     if (what === 'answer') {
       if (order?.takenUntil) {
         this.answers.set(name!, [...(this.answers.get(name!) ?? []), JSON.parse(body) as StudioLinkAnswer])
@@ -172,7 +197,8 @@ export class MadeUpStudio {
           orders.push(one.order)
         }
         const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
-        if (orders.length + stopped.length > 0 || releases || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, releases })
+        const said = ask.busy.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
+        if (orders.length + stopped.length + said.length > 0 || releases || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, said, releases })
         const until = new Date(Math.min(since + WAIT_MS, cutAt))
         await this.clock.waitUntil(until, AbortSignal.any([this.news.signal, line])).catch(() => {})
         line.throwIfAborted()

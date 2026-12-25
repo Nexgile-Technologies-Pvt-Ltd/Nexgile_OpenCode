@@ -12,7 +12,7 @@ beforeAll(async () => {
 afterAll(() => business.stop())
 
 const CLERK = { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json' }
-const connection = (name: string, system: string, more: Partial<ConnectionSettings> = {}): ConnectionSettings => ({ name, kind: 'http', settings: { url: `https://${system}.example.com` }, secret: null, test: { worlds: `${business.url}/_dev/worlds`, system, leaveOut: [] }, ...more })
+const connection = (name: string, system: string, more: Partial<ConnectionSettings> = {}): ConnectionSettings => ({ name, kind: 'http', settings: { url: `https://${system}.example.com` }, forTests: false, secret: null, test: { worlds: `${business.url}/_dev/worlds`, system, leaveOut: [] }, ...more })
 const open = (connections: ConnectionSettings[], start: Record<string, Json> = {}) => openSystems(connections, start, fetch)
 const START = { ledgerly: { customers: [{ id: 'cus-1' }], invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '100.00', description: 'Lamp' }] } }
 const worldsOpen = async () => ((await (await fetch(`${business.url}/_dev/worlds`)).json()) as { worlds: unknown[] }).worlds.length

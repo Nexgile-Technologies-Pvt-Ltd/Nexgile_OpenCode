@@ -33,6 +33,39 @@ const invoice = (change: Partial<ActionRequest> = {}): ActionRequest => ({ scope
 /** The connections of the area that were called, by what was asked of them. */
 const called = () => ({ writes: w.finance.writes.map(({ connection }) => connection), reads: w.finance.reads.map(({ connection }) => connection) })
 
+describe('a run of a draft that somebody tries (STU-10)', () => {
+  const mark = (forTests: boolean) => w.people.t.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, secret: null, forTests, by: 'test', at: new Date('2027-01-04T09:00:00Z') }))
+  const REFUSED = { kind: 'refused', code: 'no_access', message: 'The connection "ledgerly" is not marked as one for tests in this area, and a draft that somebody tries reaches no other.' } as const
+  beforeEach(async () => void (await w.people.sql`update cases set is_try = true where id = ${scope.caseId}`))
+  afterAll(() => mark(false))
+
+  test('reaches no connection that the settings do not mark, and nothing is claimed for it', async () => {
+    await mark(false)
+    expect([await w.gateway.act(book(scope)), await w.gateway.act(invoice())]).toMatchObject([REFUSED, REFUSED])
+    expect([called(), await w.attempts(scope)]).toEqual([{ writes: [], reads: [] }, []])
+    // the same agent in a run of a release
+    expect(codeOf(await w.gateway.act({ ...book(scope), scope: await w.newRun() }))).toBe('done')
+  })
+
+  test('reaches one with the mark, and not any more when it goes before the call leaves', async () => {
+    await mark(true)
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+    for (const list of [w.finance.writes, w.finance.reads]) list.length = 0
+    const answer = w.policy
+    const taken = async (question: Parameters<typeof answer>[0]) => {
+      await mark(false)
+      return answer(question)
+    }
+    Object.assign(w, { policy: taken })
+    try {
+      expect(await w.gateway.act(book(scope))).toMatchObject({ ...REFUSED, kind: 'failed' })
+      expect([called().writes, (await w.attempts(scope)).map(({ state }) => state)]).toEqual([[], ['done', 'failed']])
+    } finally {
+      Object.assign(w, { policy: answer })
+    }
+  })
+})
+
 describe('an agent without the right to a connection', () => {
   test('is refused before any call leaves, for an action and for a read, and the record says so', async () => {
     await take(AGENT)

@@ -1,0 +1,490 @@
+/**
+ * Trying a draft (STU-10): a made-up Studio orders it, the running program with its real engine does it, and the business system and the
+ * models are made up. What a draft reaches, what the person sees and says, and what is left of it.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import { listInbox, listReleases, listRuns } from '@nexgile/agent-runtime/store'
+import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
+import { type MadeUpVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import type { TryTimes } from '@nexgile/agent-runtime/tries'
+import { packPackage } from '@nexgile/agent-spec/release'
+import { type StudioLinkAnswer, TryProgress, TryResult, type TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
+import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import type { Program } from '../program.ts'
+import { readStudioCommand, studioCommand } from '../studio-command.ts'
+import { addPerson, call } from './callers.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
+import { newInvoice, refundsOf } from './undo-things.ts'
+
+const EXAMPLE = join(import.meta.dir, '../../../../packages/agent-runtime/examples/refund')
+/** Everything that a try can wait for, one after the other. */
+const PRACTICE = `id: practice
+title: Practice
+time_zone: Europe/Berlin
+case: { key: "\${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input:
+  type: object
+  properties: { invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }, note: { type: string } }
+  required: [invoiceId, amount]
+steps:
+  - { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" } }
+  - { id: pause, title: Two days, kind: wait, for: 2d }
+  - { id: paid, title: The bank says it, kind: wait, event: bank-told, key: "\${input.invoiceId}", deadline: 5d, output: { type: object, properties: { by: { type: string } }, required: [by] } }
+  - { id: why, title: Ask why, kind: ask, to: "role:finance-lead", question: Why?, deadline: 48h, stand_in: "role:finance-head", form: [{ id: note, label: Why, kind: text, required: true, max_length: 100 }] }
+  - { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}", reason: other }, on_failure: stop }
+output: { by: "\${steps.paid.output.by}", why: "\${steps.why.output.note}", refund: "\${steps.book.output.id}", total: "\${steps.look.output.total}" }
+deadline: 10d
+`
+const POLICY = ['practice', 'short'].map((id) => `permit (principal == Workflow::"${id}", action in [Action::"get-invoice", Action::"book-refund"], resource);
+`).join('')
+const example = (): Map<string, string> => new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), readFileSync(join(EXAMPLE, file), 'utf8')]))
+function draft(change: (files: Map<string, string>) => void = () => {}): Uint8Array {
+  const files = new Map([...example(), ['workflows/practice.yaml', PRACTICE], ['policies/practice.cedar', POLICY], ...more])
+  change(files)
+  const packed = packPackage(new Map([...files].map(([path, text]) => [path, new TextEncoder().encode(text)])))
+  if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
+  return packed.archive
+}
+/** One action alone, the same as a step of another workflow, and a long value on its way. */
+const MORE = {
+  short: ['invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }', '{ id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}", reason: other }, on_failure: stop }', '{ refund: "${steps.book.output.id}" }'],
+  outer: ['invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }', '{ id: inside, title: Inside, kind: workflow, workflow: short, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}" } }', '{ refund: "${steps.inside.output.refund}" }'],
+  long: ['note: { type: string }', '{ id: first, title: First, kind: workflow, workflow: same, with: { note: "${input.note}" } }, { id: second, title: Second, kind: workflow, workflow: same, with: { note: "${steps.first.output.note}" } }', '{ note: "${steps.second.output.note}" }'],
+  same: ['note: { type: string }', '{ id: rest, title: Rest, kind: wait, for: 1s }', '{ note: "${input.note}" }'],
+}
+const more = Object.entries(MORE).map(([id, [input, steps, output]]): [string, string] => [`workflows/${id}.yaml`, `id: ${id}\ntitle: ${id}\ntime_zone: UTC\ncase: { key: "\${run.id}" }\ntriggers: [{ id: by-hand, kind: manual }]\ninput: { type: object, properties: { ${input} }, required: [${[...input!.matchAll(/(\w+): \{/g)].map(([, name]) => name).join(', ')}] }\nsteps: [${steps}]\noutput: ${output}\ndeadline: 1d\n`])
+const replaced = (path: string, from: string, to: string) => (files: Map<string, string>) => {
+  const text = files.get(path)!
+  if (!text.includes(from)) throw new Error(`${path} has no ${from}`)
+  files.set(path, text.replace(from, () => to))
+}
+
+let t: TestInstallation
+let business: FakeBusiness
+let vendors: MadeUpVendors
+let studio: MadeUpStudio
+let server: ReturnType<MadeUpStudio['serve']>
+let program: Program
+let reader: Awaited<ReturnType<typeof addPerson>>
+const start = (tryTimes?: Partial<TryTimes>) => t.start({ env: { ...t.env, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk }, ...(tryTimes && { tryTimes }) })
+beforeAll(async () => {
+  studio = new MadeUpStudio(systemClock)
+  server = studio.serve()
+  business = await startFakeBusiness({ port: 0 })
+  vendors = await startVendors()
+  const ledgerly = (more: string) => `{ kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY }${more} }`
+  const roles = 'roles: { administrator: { people: [owner@acme.test] }, finance-lead: { people: [lead@acme.test] }, finance-head: { people: [head@acme.test] } }'
+  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)}
+  try-out:
+    name: Try out
+    timeZone: Europe/Berlin
+    forTests: true
+    ${roles}
+    connections: { ledgerly: ${ledgerly(', test: true')}, ledgerly-live: ${ledgerly('')} }
+    content: { places: { input: { email: hide } } }
+  half:
+    name: Half
+    timeZone: Europe/Berlin
+    forTests: true
+    ${roles}
+    connections: { ledgerly: ${ledgerly('')} }
+models:
+  exchangeRates: { EUR: "1.10" }
+  connections: { made-up: { kind: openai-compatible, address: "${vendors.address}/v1", key: none } }
+  areas:
+    try-out: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } }, quick: { connection: made-up, model: quick-1, prices: { input: "0.10", output: "0.50" } } }
+    half: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } } }
+`)
+  program = await start()
+  studio.codes.set('1111-BBBB-CCCC-DDDD', 'Acme GmbH')
+  const code = await studioCommand(readStudioCommand(['pair', '--code', '1111-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)
+  expect(code).toBe(0)
+  await until('it is connected', () => studio.open === 1)
+  reader = await addPerson(program, 'Olga', { 'try-out': ['operator', 'auditor'], half: ['auditor'] })
+}, 60_000)
+afterAll(async () => {
+  await t?.drop()
+  await server?.stop()
+  await vendors?.close()
+  await business?.stop()
+})
+afterEach(() => vendors.reset())
+
+type Order = Parameters<MadeUpStudio['order']>[0] & { do: 'try' }
+const order = (more: Partial<Order> = {}, archive = draft()): string =>
+  studio.order({ do: 'try', id: Bun.randomUUIDv7(), link: 1, area: 'try-out', start: { workflow: 'practice' }, input: {}, ...more } as Order, archive)
+/** The steps as a page has them: a step that comes again takes the place of the one before. */
+function stepsOf(id: string): Map<string, TryStep> {
+  const steps = new Map<string, TryStep>()
+  for (const said of studio.progress.get(id) ?? []) for (const step of TryProgress.parse(said).steps) steps.set(step.key, step)
+  return steps
+}
+const step = (id: string, key: string) => stepsOf(id).get(key)
+const saidOf = (id: string) => (studio.progress.get(id) ?? []).flatMap(({ said }) => said)
+/** Waits for something a run of the draft comes to, and says at once when the run is over without it. */
+const comesTo = (id: string, what: string, holds: () => boolean) =>
+  until(what, () => {
+    if (holds()) return true
+    if (studio.answers.has(id)) throw new Error(`It is over before this: ${what}. ${JSON.stringify(studio.answers.get(id))}`)
+    return false
+  })
+const waits = (id: string, key: string) => comesTo(id, `${key} waits`, () => step(id, key)?.state === 'waiting')
+const answered = async (id: string): Promise<StudioLinkAnswer> => {
+  await until('the order is answered', () => studio.answers.has(id), 30_000)
+  return studio.answers.get(id)![0]!
+}
+const resultOf = async (id: string): Promise<TryResult> => {
+  const answer = await answered(id)
+  if ('failed' in answer) throw new Error(JSON.stringify(answer))
+  return TryResult.parse(answer.result)
+}
+const say = async (id: string, what: TrySaid | object): Promise<string | null> => {
+  const number = studio.say(id, what)
+  await until('the Runtime has heard it', () => saidOf(id).some((one) => one.number === number))
+  return saidOf(id).find((one) => one.number === number)!.problem
+}
+const openAsk = (id: string, key: string) => step(id, key)!.asks.find(({ state }) => state === 'open')!
+const callsTo = (invoiceId: string, method = 'POST') => business.calls.filter((one) => one.method === method && (JSON.stringify(one).includes(invoiceId)))
+
+describe('one run of a draft', () => {
+  test('its first step is told at once; the person answers for everybody, ends each wait, and the action is done in the test system', async () => {
+    const invoiceId = await newInvoice(business)
+    const began = performance.now()
+    const id = order({ input: { invoiceId, amount: '900.00' } })
+    await comesTo(id, 'the first step is told', () => stepsOf(id).size > 0)
+    expect(performance.now() - began).toBeLessThan(5_000)
+
+    await waits(id, 'pause')
+    expect(step(id, 'look')).toMatchObject({
+      id: 'look', kind: 'read', state: 'done', input: { value: { invoiceId } }, output: { value: { total: '1500.00' } }, waits: null,
+      tools: [{ kind: 'read', id: 'get-invoice', state: 'done', input: { value: { invoiceId } }, output: { value: { status: 'paid' } } }],
+    })
+    expect(step(id, 'pause')).toMatchObject({ waits: { for: 'time' }, endedAt: null })
+    expect(await say(id, { do: 'go_on', step: 'pause' })).toBeNull()
+
+    await waits(id, 'paid')
+    expect(step(id, 'paid')!.waits).toEqual({ for: 'event', event: 'bank-told', brings: { type: 'object', properties: { by: { type: 'string' } }, required: ['by'] } })
+    expect(await say(id, { do: 'go_on', step: 'paid' })).toBe('The event does not bring what the step takes from it: The field "by" is missing.')
+    expect(await say(id, { do: 'go_on', step: 'paid', brings: { by: 'transfer' } })).toBeNull()
+
+    await comesTo(id, 'it asks', () => (step(id, 'why')?.asks.length ?? 0) > 0)
+    const question = openAsk(id, 'why')
+    expect(question).toMatchObject({ role: 'finance-lead', about: { kind: 'question', text: 'Why?', form: { properties: { note: { type: 'string' } } } } })
+    expect(await say(id, { do: 'answer', ask: question.id, answer: {} })).toBe('The answer does not fit the form. "note": This needs an answer.')
+    expect(await say(id, { do: 'answer', ask: question.id, answer: { note: 'It was late' } })).toBeNull()
+
+    await comesTo(id, 'it asks whether to book', () => (step(id, 'book')?.asks.length ?? 0) > 0)
+    const approval = openAsk(id, 'book')
+    expect(approval).toMatchObject({ role: 'finance-lead', title: 'Book a refund', about: { kind: 'approval', action: 'book-refund', input: { value: { invoiceId, amount: '900.00', reason: 'other' } }, amount: { value: '900', currency: 'EUR' }, effect: 'final', because: '${input.amount} > 500', given: 0, needed: 1 } })
+    expect(refundsOf(business, invoiceId)).toEqual([])
+    expect(await say(id, { do: 'decide', ask: approval.id, answer: 'yes', reason: null })).toBeNull()
+
+    const result = await resultOf(id)
+    expect(result).toMatchObject({ state: 'done', problem: null, output: { value: { by: 'transfer', why: 'It was late', total: '1500.00' } } })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+    expect([...stepsOf(id).values()].map(({ key, state }) => [key, state])).toEqual([['look', 'done'], ['pause', 'done'], ['paid', 'done'], ['why', 'done'], ['book', 'done']])
+    expect(step(id, 'book')!.asks).toMatchObject([{ state: 'given', about: { given: 1 } }])
+    // what a person says after the end changes nothing
+    expect((await runsIn('try-out')).find((run) => run.id === id)).toMatchObject({ isTest: true, state: 'done', startedBy: { kind: 'api', id: 'studio' }, release: { version: expect.stringMatching(/^1\.\d+\.\d+\+draft\.[0-9a-f]{16}$/) } })
+  }, 60_000)
+
+  test('nobody of the area is asked, nobody of them can answer, and the draft stands in no list of releases', async () => {
+    const id = await untilWhy()
+    const lead = await addPerson(program, 'Lea', { 'try-out': ['finance-lead', 'finance-head', 'operator', 'administrator'] })
+    const { store, questions } = program.runtime
+    expect(await store.inArea('try-out', (tx) => listInbox(tx, { personId: lead.id, who: ['finance-lead', 'finance-head', 'operator', 'administrator'] }))).toEqual([])
+    expect((await questions.answer({ areaId: 'try-out', questionId: openAsk(id, 'why').id, person: lead.id, answer: { note: 'me' } })).kind).toBe('refused')
+    expect(await store.inArea('try-out', (tx) => listReleases(tx))).toEqual([])
+    expect(await stopped(id)).toBe('canceled')
+  }, 60_000)
+
+  test('a no needs a reason, and with it the action is not done; what was decided cannot be decided again', async () => {
+    const invoiceId = await newInvoice(business)
+    const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '900.00' } })
+    await comesTo(id, 'it asks', () => asksOf(id, 'book') > 0)
+    const { id: ask } = openAsk(id, 'book')
+    expect(await say(id, { do: 'decide', ask: 'another', answer: 'yes', reason: null })).toBe('This try has not asked that.')
+    expect(await say(id, { do: 'decide', ask, answer: 'no', reason: null })).toContain('A no needs a reason')
+    expect(await say(id, { do: 'dance' })).toContain('does not know what this means')
+    expect(await say(id, { do: 'go_on', step: 'book' })).toBe('The step "book" waits for no time and no event.')
+    studio.say(id, { do: 'decide', ask, answer: 'no', reason: 'Too much' })
+    expect(await resultOf(id)).toMatchObject({ state: 'failed', problem: { code: 'approval_refused', message: expect.stringContaining('Too much'), step: 'book' } })
+    expect(step(id, 'book')).toMatchObject({ state: 'failed', asks: [{ state: 'refused' }], tools: [{ state: 'refused' }] })
+    expect(refundsOf(business, invoiceId)).toEqual([])
+  }, 60_000)
+
+  test('two people have to say yes: the person says it twice', async () => {
+    const invoiceId = await newInvoice(business)
+    const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '900.00' } }, draft(replaced('ontology/actions/book-refund.yaml', 'by: role:finance-lead,', 'by: role:finance-lead, people: 2,')))
+    await comesTo(id, 'it asks', () => asksOf(id, 'book') > 0)
+    const { id: ask, about } = openAsk(id, 'book')
+    expect(about).toMatchObject({ given: 0, needed: 2 })
+    expect(await say(id, { do: 'decide', ask, answer: 'yes', reason: null })).toBeNull()
+    await comesTo(id, 'one yes is told', () => openAsk(id, 'book').about.kind === 'approval' && (openAsk(id, 'book').about as { given: number }).given === 1)
+    expect(refundsOf(business, invoiceId)).toEqual([])
+    studio.say(id, { do: 'decide', ask, answer: 'yes', reason: null })
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+  }, 60_000)
+
+  test('an agent alone, and a workflow that starts another one', async () => {
+    const answer = { invoiceId: 'inv-1', amount: '5.00', reason: 'late' }
+    vendors.plan({ kind: 'text', text: [JSON.stringify(answer)] })
+    const id = order({ start: { agent: 'letter-reader' }, input: { customerId: 'cus-1001', letter: 'I want my money back.' } })
+    expect(await resultOf(id)).toMatchObject({ state: 'done', output: { value: { answer } } })
+    expect([...stepsOf(id).values()]).toMatchObject([{ key: 'agent', kind: 'agent', state: 'done', models: [{ role: 'main', model: 'careful-1', inputTokens: 1000, outputTokens: 25, failure: null }] }])
+
+    const invoiceId = await newInvoice(business)
+    const outer = order({ start: { workflow: 'outer' }, input: { invoiceId, amount: '900.00' } })
+    await comesTo(outer, 'the inner run asks', () => asksOf(outer, 'inside>book') > 0)
+    expect([...stepsOf(outer).keys()]).toEqual(['inside', 'inside>book'])
+    studio.say(outer, { do: 'decide', ask: openAsk(outer, 'inside>book').id, answer: 'yes', reason: null })
+    expect(await resultOf(outer)).toMatchObject({ state: 'done' })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+  }, 60_000)
+})
+
+describe('what a draft reaches', () => {
+  const refusal = (name: string) => `The connection "${name}" is not marked as one for tests in this area, and a draft that somebody tries reaches no other.`
+
+  test('no connection that is not marked for tests: neither with a read nor with an action, and nothing leaves', async () => {
+    const [one, other] = [await newInvoice(business), await newInvoice(business)]
+    const before = business.calls.length
+    const read = order({ area: 'half', input: { invoiceId: one, amount: '10.00' } })
+    expect(await resultOf(read)).toMatchObject({ state: 'failed', problem: { code: 'no_access', message: refusal('ledgerly'), step: 'look' } })
+    const act = order({ area: 'half', start: { workflow: 'short' }, input: { invoiceId: other, amount: '10.00' } })
+    expect(await resultOf(act)).toMatchObject({ state: 'failed', problem: { code: 'no_access', message: refusal('ledgerly'), step: 'book' } })
+    expect(business.calls.length).toBe(before)
+  }, 60_000)
+
+  test('a changed draft that names another connection of the area reaches it no more than the first one', async () => {
+    const invoiceId = await newInvoice(business)
+    const before = business.calls.length
+    const changed = draft((files) => {
+      replaced('ontology/actions/book-refund.yaml', 'connection: ledgerly', 'connection: ledgerly-live')(files)
+      replaced('connections.yaml', 'connections:\n', 'connections:\n  ledgerly-live: { kind: http, title: The real one, access: itself }\n')(files)
+    })
+    const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '10.00' } }, changed)
+    expect(await resultOf(id)).toMatchObject({ state: 'failed', problem: { code: 'no_access', message: refusal('ledgerly-live') } })
+    expect(business.calls.length).toBe(before)
+    expect(refundsOf(business, invoiceId)).toEqual([])
+  }, 60_000)
+
+  test('no area for real work, no order without its sign, and no draft that cannot run', async () => {
+    const failed = async (more: Partial<Order>, archive?: Uint8Array) => {
+      const answer = await answered(order({ input: { invoiceId: 'inv-1', amount: '1.00' }, ...more }, archive))
+      return 'failed' in answer ? [answer.failed, answer.message] : answer
+    }
+    expect(await failed({ area: 'finance' })).toEqual(['area_not_for_tests', expect.stringContaining('is for real work')])
+    expect(await failed({ area: 'nowhere' })).toEqual(['area_unknown', expect.any(String)])
+    expect(await failed({ start: { workflow: 'dance' } })).toEqual(['package_refused', 'The draft has no workflow "dance".'])
+    expect(await failed({ start: { agent: 'dancer' } })).toEqual(['package_refused', 'The draft has no agent "dancer".'])
+    expect(await failed({}, draft(replaced('workflows/practice.yaml', 'read: get-invoice', 'read: get-nothing')))).toEqual(['package_refused', expect.stringContaining('workflows/practice.yaml: ')])
+    expect(await failed({}, new Uint8Array([1, 2, 3]))).toEqual(['package_refused', expect.any(String)])
+    expect(await failed({ input: { invoiceId: 'inv-1' } })).toEqual(['input_refused', 'The input does not fit: The field "amount" is missing.'])
+    expect(await failed({ input: null })).toEqual(['input_refused', expect.stringContaining('"invoiceId" is missing')])
+    expect(await failed({ model: 'huge' })).toEqual(['input_refused', 'The settings of the Runtime name no model "huge" for the area "try-out".'])
+  }, 60_000)
+})
+
+describe('several tries', () => {
+  test('the same work in two tries is done in each, and no try takes from the limits of the area', async () => {
+    const invoiceId = await newInvoice(business)
+    const archive = draft((files) => {
+      replaced('ontology/actions/book-refund.yaml', 'max: "5000.00"', 'max: "300.00"')(files)
+      replaced('ontology/actions/book-refund.yaml', '${output.refunded}) ==', '${output.refunded}) >=')(files)
+    })
+    const more = { start: { workflow: 'short' }, input: { invoiceId, amount: '200.00' } }
+    const [one, other] = [await resultOf(order(more, archive)), await resultOf(order(more, archive))]
+    expect([one.state, other.state]).toEqual(['done', 'done'])
+    expect(refundsOf(business, invoiceId)).toEqual(['booked', 'booked'])
+    // the limit itself holds
+    const tooMuch = order({ ...more, input: { invoiceId, amount: '301.00' } }, archive)
+    await until('it is over', () => studio.answers.has(tooMuch) || asksOf(tooMuch, 'book') > 0)
+    expect(refundsOf(business, invoiceId).length).toBe(2)
+    studio.stopOrder(tooMuch)
+
+    // All tries change the one test system. The check of the package does not hold there any more: nobody knows whether the action was done,
+    // and whoever tries it reads why
+    const doubted = order(more, draft(replaced('ontology/actions/book-refund.yaml', 'check: { read: get-invoice,', 'check: { read: get-invoice, late: 2s,')))
+    expect(await resultOf(doubted)).toMatchObject({ state: 'failed', problem: { code: 'action_unknown', step: 'book' } })
+    expect(step(doubted, 'book')).toMatchObject({ state: 'failed', tools: [{ state: 'unknown', problem: { code: 'not_shown', message: expect.stringContaining('does not show it') } }] })
+  }, 60_000)
+
+  test('the same input with two models at the same time: each run says which model answered and what it cost', async () => {
+    // both ask the model at once, so both plans are the same
+    const answer: VendorPlan = { kind: 'text', text: [JSON.stringify({ invoiceId: 'none', amount: '0.00', reason: 'other' })] }
+    vendors.plan(answer, answer)
+    const input = { letterId: 'l-1', customerId: 'cus-1001', letter: 'Money back, please.' }
+    const [careful, quick] = [order({ start: { workflow: 'refund' }, input }), order({ start: { workflow: 'refund' }, input, model: 'quick' })]
+    const results = [await resultOf(careful), await resultOf(quick)]
+    expect(results).toMatchObject([{ state: 'done' }, { state: 'done' }])
+    expect([step(careful, 'read-letter'), step(quick, 'read-letter')].map((one) => one!.models.map(({ role, model }) => [role, model]))).toEqual([[['main', 'careful-1']], [['quick', 'quick-1']]])
+    expect(results.map(({ costUsd }) => Number(costUsd) > 0)).toEqual([true, true])
+    expect(Number(results[0]!.costUsd)).toBeCloseTo(Number(results[1]!.costUsd) * 10, 4)
+    expect([...stepsOf(quick).values()].map(({ key, state }) => [key, state])).toEqual([['read-letter', 'done'], ['found', 'done'], ['not-found', 'done']])
+    expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'try-out')!.models).toEqual([{ role: 'main', model: 'careful-1' }, { role: 'quick', model: 'quick-1' }])
+    expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'finance')!.models).toBeUndefined()
+  }, 60_000)
+
+  test('a try goes on from a step of an earlier one, with another input for it: what came before is taken over and not done again', async () => {
+    const invoiceId = await newInvoice(business)
+    const first = await untilWhy({ input: { invoiceId, amount: '20.00' } })
+    await say(first, { do: 'answer', ask: openAsk(first, 'why').id, answer: { note: 'Broken' } })
+    expect(await resultOf(first)).toMatchObject({ state: 'done' })
+    await fetch(`${business.urls.ledgerly}/refunds`, { headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk } })
+
+    const other = await newInvoice(business)
+    const reads = callsTo(invoiceId, 'GET').length
+    const again = order({ input: { invoiceId, amount: '20.00' }, from: { order: first, step: 'book', input: { invoiceId: other, amount: '30.00', reason: 'late' } } })
+    expect(await resultOf(again)).toMatchObject({ state: 'done', output: { value: { by: 'transfer', why: 'Broken', total: '1500.00' } } })
+    expect([...stepsOf(again).values()].map(({ key, state }) => [key, state])).toEqual([['look', 'taken_over'], ['pause', 'taken_over'], ['paid', 'taken_over'], ['why', 'taken_over'], ['book', 'done']])
+    expect(step(again, 'why')).toMatchObject({ output: { value: { note: 'Broken' } }, startedAt: null, tools: [], asks: [] })
+    expect(step(again, 'book')).toMatchObject({ input: { value: { invoiceId: other, amount: '30.00', reason: 'late' } } })
+    expect(refundsOf(business, other)).toEqual(['booked'])
+    expect(callsTo(invoiceId, 'GET').length).toBe(reads)
+
+    // the draft says something else about one of the steps now: this one is done again, and what comes after it too
+    const changed = draft(replaced('workflows/practice.yaml', 'event: bank-told', 'event: bank-said'))
+    const third = order({ input: { invoiceId, amount: '20.00' }, from: { order: again, step: 'book' } }, changed)
+    await waits(third, 'paid')
+    expect([...stepsOf(third).values()].map(({ key, state }) => [key, state])).toEqual([['look', 'taken_over'], ['pause', 'taken_over'], ['paid', 'waiting']])
+    expect(await stopped(third)).toBe('canceled')
+  }, 60_000)
+
+  test('what cannot be gone on from is refused with words', async () => {
+    const first = await untilWhy()
+    const failed = async (from: Order['from'], more: Partial<Order> = {}) => {
+      const answer = await answered(order({ input: { invoiceId: 'inv-1', amount: '1.00' }, from, ...more }))
+      return 'failed' in answer ? [answer.failed, answer.message] : answer
+    }
+    expect(await failed({ order: first, step: 'dance' })).toEqual(['input_refused', expect.stringContaining('has no step "dance" to begin at')])
+    expect(await failed({ order: Bun.randomUUIDv7(), step: 'book' })).toEqual(['input_refused', expect.stringContaining('is not kept here')])
+    expect(await failed({ order: first, step: 'book' }, { start: { workflow: 'short' } })).toEqual(['input_refused', expect.stringContaining('another workflow')])
+    expect(await failed({ order: first, step: 'book', input: { amount: '3.00', reason: 'late' } })).toEqual(['input_refused', 'The input of the step "book" does not fit: The field "invoiceId" is missing.'])
+    expect(await failed({ order: first, step: 'pause', input: {} })).toEqual(['input_refused', 'The step "pause" takes no input of its own.'])
+    expect(await stopped(first)).toBe('canceled')
+  }, 60_000)
+
+  test('two people try at once, one with a newer draft: each run stays on the one that it began with', async () => {
+    const [old, next] = await Promise.all([untilWhy(), untilWhy({}, draft(replaced('workflows/practice.yaml', 'question: Why?', 'question: Why so late?')))])
+    expect([old, next].map((id) => (openAsk(id, 'why').about as { text: string }).text)).toEqual(['Why?', 'Why so late?'])
+    for (const id of [old, next]) await say(id, { do: 'answer', ask: openAsk(id, 'why').id, answer: { note: id } })
+    expect((await Promise.all([old, next].map(resultOf))).map(({ output }) => (output as { value: { why: string } }).value.why)).toEqual([old, next])
+  }, 60_000)
+})
+
+describe('what is long, and what never ends', () => {
+  test('an input of 5 MB: the first step comes within 5 seconds, and the page gets the beginning of the value', async () => {
+    const note = 'x'.repeat(5 * 1024 * 1024)
+    const began = performance.now()
+    const id = order({ start: { workflow: 'long' }, input: { note } })
+    await comesTo(id, 'the first step is told', () => stepsOf(id).size > 0)
+    expect(performance.now() - began).toBeLessThan(5_000)
+    expect(await resultOf(id)).toMatchObject({ state: 'done', output: { cut: expect.stringMatching(/^\{"note":"x+$/), bytes: note.length + '{"note":""}'.length } })
+    expect(Buffer.byteLength(JSON.stringify(studio.progress.get(id)))).toBeLessThan(1024 * 1024)
+  }, 60_000)
+
+  test('an agent that only calls its tool ends at the limits of its file', async () => {
+    vendors.plan(...Array.from({ length: 30 }, () => ({ kind: 'tool', name: 'list-invoices', input: '{"customerId":"cus-1001"}' }) as const))
+    const id = order({ start: { agent: 'letter-reader' }, input: { customerId: 'cus-1001', letter: 'x' } })
+    expect(await resultOf(id)).toMatchObject({ state: 'failed', problem: { step: 'agent' } })
+    expect(step(id, 'agent')!.models.length).toBeLessThanOrEqual(8)
+    expect(step(id, 'agent')!.tools.length).toBeGreaterThan(0)
+  }, 60_000)
+
+  test('a run whose model does not answer is stopped from the page', async () => {
+    vendors.plan({ kind: 'silent' })
+    const id = order({ start: { agent: 'letter-reader' }, input: { customerId: 'cus-1001', letter: 'x' } })
+    await comesTo(id, 'the agent is at work', () => step(id, 'agent')?.state === 'running' && vendors.seen.length > 0)
+    const began = performance.now()
+    expect(await stopped(id)).toBe('canceled')
+    expect(performance.now() - began).toBeLessThan(5_000)
+    // nobody waits for an answer to it
+    expect(studio.answers.has(id)).toBe(false)
+  }, 60_000)
+})
+
+describe('programs that end', () => {
+  test('the next one goes on with the try, and what the person said before is not done twice', async () => {
+    const invoiceId = await newInvoice(business)
+    const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '900.00' } }, draft(replaced('ontology/actions/book-refund.yaml', 'by: role:finance-lead,', 'by: role:finance-lead, people: 2,')))
+    await comesTo(id, 'it asks', () => asksOf(id, 'book') > 0)
+    const { id: ask } = openAsk(id, 'book')
+    await say(id, { do: 'decide', ask, answer: 'yes', reason: null })
+    const began = performance.now()
+    expect(await program.stop()).toEqual([])
+    // it does not wait for the person
+    expect(performance.now() - began).toBeLessThan(10_000)
+    studio.progress.delete(id)
+    program = await start()
+    studio.endLeases()
+    await comesTo(id, 'the steps are told again', () => asksOf(id, 'book') > 0)
+    await comesTo(id, 'it has heard again what was said', () => saidOf(id).length > 0)
+    await Bun.sleep(1_000)
+    expect(openAsk(id, 'book').about).toMatchObject({ given: 1, needed: 2 })
+    expect(refundsOf(business, invoiceId)).toEqual([])
+    studio.say(id, { do: 'decide', ask, answer: 'yes', reason: null })
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+  }, 90_000)
+
+  test('what a person typed is hidden as the area says, and gone after 30 days; a try that nobody watches ends', async () => {
+    const address = 'mia.chen@example.com'
+    const done = order({ start: { workflow: 'long' }, input: { note: `Write to ${address}` } })
+    expect(JSON.stringify(await resultOf(done))).not.toContain(address)
+    const next = order({ start: { workflow: 'long' }, input: { note: 'Nothing' }, from: { order: done, step: 'second' } })
+    const { output } = await resultOf(next)
+    expect((output as { value: { note: string } }).value.note).toMatch(/^Write to \[email 1 \w+\]$/)
+    expect(JSON.stringify(output)).not.toContain(address)
+    const left = await untilWhy()
+    const eventsOf = async (id: string) => JSON.stringify((await call(program, reader, 'GET', `/api/v1/areas/try-out/runs/${id}/events`)).body)
+    expect(await eventsOf(done)).toContain('Write to')
+
+    await program.stop()
+    studio.stopOrder(left)
+    // five minutes later
+    await t.owner`update cases set key_until = now() - interval '1 second' where run_id = ${left}`
+    program = await start()
+    await until('nobody goes on with it', async () => (await stateOf(left)) === 'canceled')
+    expect(await eventsOf(done)).toContain('Write to')
+
+    await program.stop()
+    program = await start({ keepMs: 0 })
+    await until('the values are gone', async () => !(await eventsOf(done)).includes('Write to'))
+    const [input] = (await t.owner`select input::text as input from runs where id = ${done}`) as Array<{ input: string }>
+    expect(input).toEqual({ input: 'null' })
+    // and nobody goes on from it any more
+    const late = await answered(order({ start: { workflow: 'long' }, input: { note: 'x' }, from: { order: done, step: 'second' } }))
+    expect(late).toMatchObject({ result: { state: 'failed', problem: { code: 'earlier_try_gone', step: null } } })
+  }, 90_000)
+})
+
+const asksOf = (id: string, key: string): number => step(id, key)?.asks.length ?? 0
+/** A try of `practice` that waits for the answer to its question. */
+async function untilWhy(more: Partial<Order> = {}, archive?: Uint8Array): Promise<string> {
+  const id = order({ input: { invoiceId: await newInvoice(business), amount: '20.00' }, ...more }, archive)
+  await waits(id, 'pause')
+  await say(id, { do: 'go_on', step: 'pause' })
+  await waits(id, 'paid')
+  await say(id, { do: 'go_on', step: 'paid', brings: { by: 'transfer' } })
+  await comesTo(id, 'it asks', () => asksOf(id, 'why') > 0)
+  return id
+}
+/** The person presses Stop. */
+async function stopped(id: string): Promise<string> {
+  studio.stopOrder(id)
+  await over(id)
+  return (await stateOf(id))!
+}
+const runsIn = async (area: string) => {
+  const { body } = await call(program, reader, 'GET', `/api/v1/areas/${area}/runs?limit=200`)
+  return Promise.all((body.runs as Array<{ id: string }>).map(async ({ id }) => (await call(program, reader, 'GET', `/api/v1/areas/${area}/runs/${id}`)).body as { id: string; state: string }))
+}
+const stateOf = async (id: string, area = 'try-out') => (await program.runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1 })))[0]?.state
+const over = (id: string, state = 'canceled') => until(`the run is ${state}`, async () => (await stateOf(id)) === state)

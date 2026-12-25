@@ -48,6 +48,8 @@ export interface AgentRequestInput {
   about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
   startedAt: Time
+  /** The role of a model in place of the one in the file, for this agent and its helpers: somebody tries another one. */
+  model?: string
 }
 
 export interface AgentRequestOptions {
@@ -93,7 +95,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       id: agentId,
       role: agent.role,
       instructions: agent.instructions,
-      model: agent.model,
+      model: input.model ?? agent.model,
       ...toolsOf(pkg, agent, names, day),
       skills,
       ...(agent.team && {

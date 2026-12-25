@@ -5,10 +5,10 @@
 export { cancelRun, type CancelRequest } from './cancel.ts'
 export { checkedWorkflow, type CheckedWorkflow, lengthOf } from './checked.ts'
 export { MOST_LEVELS } from './kinds.ts'
-export { CannotRun } from './problems.ts'
+export { CannotRun, StepProblem } from './problems.ts'
 export { PROGRAM, registerInterpreter } from './program.ts'
 export {
-  type AgentRequests, eventSignal, type EventWaits, type FunctionCall, type FunctionResult, type Functions, type InnerRuns, type InterpreterServices, type Journal, type Releases, type RunEnding,
-  type RunResult, runSignal, type RunStart, type StartedBy, type StepEnding, type StepName,
+  type AgentRequests, type DoneBefore, eventSignal, type EventWaits, type FunctionCall, type FunctionResult, type Functions, type InnerRuns, type InterpreterServices, type Journal, type Releases, type RunEnding,
+  goOnSignal, type RunResult, runSignal, type RunStart, type StartedBy, type StepEnding, type StepName, type Trial, type TrySupport,
 } from './services.ts'
 export type { RunOutcome } from './workflow-run.ts'

@@ -31,8 +31,9 @@ export class StoredInnerRuns implements InnerRuns {
     const parentRunId = scope.runId
     const runId = innerRunId(parentRunId, key)
     const at = clock.now()
+    const { trial } = parent
     const start: RunStart = {
-      ...parent, scope: { ...scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: at.toISOString(), level: parent.level + 1, parentRunId,
+      ...parent, ...(trial && { trial: trial.model === undefined ? {} : { model: trial.model } }), scope: { ...scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: at.toISOString(), level: parent.level + 1, parentRunId,
     }
     const kept = await store.keep(areaId, `runs/${runId}`, input)
     const deadlineMs = await this.deadlineOf(start)

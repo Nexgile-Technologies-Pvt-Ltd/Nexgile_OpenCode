@@ -33,7 +33,7 @@ const worlds = z.strictObject({
   /** What a read changes there too, such as a counter: `tokens`, `invoices.lastSeen`. */
   leaveOut: z.array(z.string().min(1).max(200)).max(50).default([]),
 })
-/** Only with this field a test of a package reaches the system. */
+/** Only with this field a test of a package reaches the system, and only with `true` a draft that somebody tries (docs/agents/try-a-draft.md). */
 const test = forTests.optional()
 const testOrWorlds = z.union([forTests, worlds], { error: 'is true for a system that is there for tests, or { worlds, system } for one that is made for each test' }).optional()
 
@@ -50,7 +50,7 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret, test }),
           z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret, test }),
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
-          z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}) }),
+          z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}), test }),
         ],
         { error: 'is not a kind of connection that this version knows: http, mcp, servicenow, sharepoint, sql or worker' },
       )
@@ -78,9 +78,11 @@ export const connectionsSchema = z
   .nullish()
   .transform((all) =>
     Object.entries(all ?? {}).map(([name, connection]): ConnectionSettings => {
-      const { kind, settings } = connection
-      if (kind === 'worker') return { name, kind, settings, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
-      return { name, kind, settings: settings as JsonObject, secret: connection.secret ?? null, ...(connection.test && { test: connection.test }) }
+      const { kind, settings, test } = connection
+      const forTests = test === true
+      // a room in which the tests of a package run has no worker, so its functions are none that a test can call
+      if (kind === 'worker') return { name, kind, settings, forTests, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
+      return { name, kind, settings: settings as JsonObject, forTests, secret: connection.secret ?? null, ...(test && { test }) }
     }),
   )
 
@@ -105,6 +107,8 @@ export interface ConnectionSettings {
   name: string
   kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
   settings: JsonObject
+  /** A draft that somebody tries may reach it: the settings say `test: true`, or the program is one for development. */
+  forTests: boolean
   secret: SecretPlace | null
   /** True: the system is there for tests. Else where one is made for each test. Without it, no test of a package calls it. */
   test?: true | TestWorlds
@@ -123,10 +127,10 @@ export async function putConnections({ areas, folder }: Pick<Settings, 'areas' |
       async (tx) => {
         const known = await listConnections(tx)
         const rows = await listSecrets(tx)
-        for (const { name, kind, settings, secret: place, functionSecrets = [] } of connections) {
+        for (const { name, kind, settings, forTests, secret: place, functionSecrets = [] } of connections) {
           for (const one of functionSecrets) await keepPlace(tx, one.name, one.place, folder, at)
           const row = known.find((one) => one.name === name)
-          const wanted = { kind, settings, secret: place && name }
+          const wanted = { kind, settings, forTests, secret: place && name }
           if (place && place !== 'stored') await keepPlace(tx, name, place, folder, at)
           else if (row?.secret === name && rows.some((one) => one.name === name && one.changedBy === BY)) {
             // what an administrator gives comes later, and until then the place of before holds no more
@@ -134,7 +138,7 @@ export async function putConnections({ areas, folder }: Pick<Settings, 'areas' |
             await deleteSecret(tx, name)
             row.secret = null
           }
-          if (!row || !Bun.deepEquals({ kind: row.kind, settings: row.settings, secret: row.secret }, wanted, true)) await putConnection(tx, { name, ...wanted, by: BY, at })
+          if (!row || !Bun.deepEquals({ kind: row.kind, settings: row.settings, forTests: row.forTests, secret: row.secret }, wanted, true)) await putConnection(tx, { name, ...wanted, by: BY, at })
         }
         const old = known.filter(({ name, changedBy }) => changedBy === BY && !connections.some((one) => one.name === name))
         for (const { name } of old) await deleteConnection(tx, name)

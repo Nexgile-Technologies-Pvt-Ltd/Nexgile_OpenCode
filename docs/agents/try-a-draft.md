@@ -1,0 +1,101 @@
+# Try a draft
+
+Somebody who builds a workflow or an agent in Studio wants to see it work before anybody signs or approves it. A **try** is one run of a draft
+in a Runtime: with the real engine, the real gateway and the real rules of the package, in an area for tests, on business systems for tests.
+
+One try proves nothing. A model answers another way the next time, and a try has one input. What has to hold is written as
+[test cases](test-sets.md).
+
+## What a try can reach
+
+A draft is not signed, and nobody has looked at it. So the Runtime takes it only when its own settings say so, three times:
+
+```yaml
+studio:
+  address: https://app.example.com
+  orders: [releases, try]          # 1. Studio may ask for tries
+areas:
+  try-out:
+    name: Try out
+    forTests: true                 # 2. this area is there for tests
+    connections:
+      ledger:
+        kind: http
+        settings: { url: https://ledger-test.example.com, sign_in: bearer }
+        secret: { env: LEDGER_TEST_KEY }
+        test: true                 # 3. the system behind this connection is there for tests
+```
+
+- **The Runtime decides, not Studio.** It looks at its settings with every order, whatever Studio looked at, and before every single call to
+  a connection. A changed draft, a changed order or another name for the connection changes nothing about that.
+- A step that needs a connection without `test: true` fails with `no_access`, and nothing leaves the Runtime. The message names the connection.
+  That holds for reads, actions, tools of agents and [functions of workers](workers.md).
+- A connection with `test: { worlds, … }`, which makes a system for each [test](test-sets.md), is not reached by a try yet.
+- A system that people use with [their own account](person-access.md) is not reached: nobody signs in for a try.
+- Without `test: true` anywhere, a draft can still be tried: its rules, agents, waits, questions and approvals work, and its first call to a
+  system fails.
+- A Runtime for [development](dev.md) has made-up people and is for tests as a whole, with all its connections.
+
+A release that is activated in an area for tests is something else. It was signed and installed, and it may use every connection of that area.
+
+## What is different from a run of a release
+
+| | In a try |
+| --- | --- |
+| Actions | They are done, in the test system, once for each try. The same work in a second try counts as another piece of work, also when two models are compared |
+| Limits | A try counts for itself. It takes nothing from the limits of the area |
+| Rules, reads and actions that nobody has approved yet | They count as approved. What is `outdated`, or does not hold today, still stops the run |
+| Approvals and questions | Nobody of the area is asked, and nothing stands in an inbox. The person who tries the draft answers for everybody. When two people have to say yes, they say it twice |
+| Waits | They wait as in a real run. The person can say "go on now": then a wait for time ends, and a wait for an event goes on with what the person says the event brings. That has to fit what the step expects |
+| An agent alone | A draft can be tried with one agent and no workflow. It is then the only step, `agent` |
+| Its version | The run stays on the draft with which it began. Two people can try two versions at the same time |
+| Its end | The person stops it, or it ends by itself. When nobody has ended it after a day, it is canceled. So is a try that was stopped while the Runtime was off, five minutes after its next start |
+
+All tries of an area change **the same test systems**. An action that looks afterwards whether it was done can then see what another try did:
+with a check such as "the sum paid back is this refund", a second try of the same invoice ends with `action_unknown`, after the time that the
+action gives late answers (`check.late`, five minutes when nothing is written). Take another invoice, or set the test system back.
+
+Everything else is as in a real run: the checks of the [content](content-checks.md) hide what the area hides, budgets end an agent that never
+ends, the [stop switch](stops.md) stops tries too, and each try has a [record](record.md).
+
+## Begin in the middle
+
+A try can go on from a step of an earlier one, with the same input for this step or another. The steps before it are not done again: they
+count as done with the results of the earlier try, and are marked as taken over. This works when
+
+- the earlier try was of the same workflow, in the same area, and is still kept;
+- the step stands in the workflow itself. A step inside an `each`, a `repeat` or a branch is begun with the step around it.
+
+A step whose text is another one in the new draft is done again, and so is every step that comes after it. What the earlier try had read is
+not read again, so an action is not told when the data has changed since then.
+
+## Another model
+
+A try can take another model than the package says: one of the roles that the settings of the Runtime give the area (`models.areas`). Every
+agent of the run then asks this one. So the same input can go to several models at the same time, each in a try of its own.
+
+## What stays
+
+What a person typed, and all that came of it, is deleted **30 days** after the try began: the input, the results of the steps, and the values
+in the record. What stays is what happened and when. Do not type the data of real people into a try all the same.
+
+The files of a draft stay in the object store of the Runtime. A draft stands in no list of releases, and nobody can activate it.
+
+## For developers
+
+- `packages/agent-runtime/src/tries` does the order `try` of [Studio](connect-studio.md): `tries.ts` begins, watches, hears and ends,
+  `steps.ts` makes the steps out of the run and its record, `support.ts` says which connections a try reaches and what an earlier try did,
+  `draft.ts` changes the package as far as the table above says. `apps/agent-runtime/src/tries-part.ts` ends what nobody watches and deletes
+  what is old.
+- **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
+  takes the place of the one before (`TryProgress` in `packages/agent-spec/src/studio-link/tries.ts`). Values longer than 100 KB come as their
+  beginning. The answer to the order says how the run ended (`TryResult`).
+- **What the person says** comes with Studio's news (`said`), each with a number from 1 on. The Runtime tells what became of each number.
+  After a restart it hears all of them again, and what was done is not done twice.
+- **The id of the order is the id of the run.** A Runtime that stops in the middle goes on with the same run at its next start, or another
+  program of the same Runtime does.
+- **People.** Approvals and questions of a try go to the role `try:tester`, which no settings can give to anybody.
+
+```sh
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun test apps/agent-runtime/src/__tests__/tries.integration.ts
+```

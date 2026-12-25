@@ -10,7 +10,7 @@
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getPersonInArea, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
+  addApproval, addDecision, addQuestion, getApproval, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
   lockInboxOfRun, moveApproval, noteNothingDone, sha256, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
@@ -19,6 +19,7 @@ import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
 import { LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, type Refused } from './refusals.ts'
 import { shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
+import { personIn, TESTER_ROLE } from './testers.ts'
 import { nextStep, planHandedOver, planOf } from './times.ts'
 import { mayDecide, whoOf, type MayDecide } from './who.ts'
 
@@ -40,8 +41,9 @@ export class PostgresApprovals implements Approvals {
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
     const found = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
+      const run = await lockInboxOfRun(tx, runId)
       // A person takes back what a run did: that is asked after its end too
-      const isOver = (await lockInboxOfRun(tx, runId)).isOver && !isUndoKey(request.requestKey)
+      const isOver = run.isOver && !isUndoKey(request.requestKey)
       const known = await lockApprovalsLike(tx, { runId, requestKey: request.requestKey, digest: request.digest })
       const same = known.find(row => row.digest === request.digest && answersFor(row, request.requestKey))
       if (same) return await this.found(tx, same)
@@ -53,12 +55,13 @@ export class PostgresApprovals implements Approvals {
       }
 
       const id = Bun.randomUUIDv7()
-      const plan = planOf(now, { deadline: new Date(request.people.deadline), end: new Date(request.people.end), hasStandIn: request.people.standInRole !== null })
+      const standIn = run.isTry || request.people.standInRole === null ? null : whoOf(request.people.standInRole)
+      const plan = planOf(now, { deadline: new Date(request.people.deadline), end: new Date(request.people.end), hasStandIn: standIn !== null })
       await addApproval(
         tx,
         {
           ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, rule: request.askedBy, title: request.title,
-          effect: request.effect, amount: request.amount, request: kept, role: whoOf(request.people.role), standIn: request.people.standInRole === null ? null : whoOf(request.people.standInRole),
+          effect: request.effect, amount: request.amount, request: kept, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role), standIn,
           peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: request.wantedBy ?? [], askedAt: now, lastStep: null,
           standInAskedAt: null,
         },
@@ -259,7 +262,7 @@ export class PostgresApprovals implements Approvals {
   }
 
   private async mayDecide(tx: AreaTx, row: ApprovalRow, personId: string): Promise<MayDecide> {
-    const person: PersonInArea | null = await getPersonInArea(tx, personId)
+    const person: PersonInArea | null = await personIn(tx, personId)
     return person === null ? { may: false, why: 'not_here' } : mayDecide(askedOf(row), person)
   }
 

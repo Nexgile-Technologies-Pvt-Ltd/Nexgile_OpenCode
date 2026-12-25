@@ -14,6 +14,7 @@ import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
+import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { closeArea, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
@@ -50,6 +51,7 @@ import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
 import { createStudio, studioPart } from './studio-part.ts'
 import { telemetryPart } from './telemetry-part.ts'
+import { createTries } from './tries-part.ts'
 import { VERSION } from './version.ts'
 import { watchPart } from './watch-part.ts'
 import { createWorkers } from './workers-part.ts'
@@ -77,6 +79,8 @@ export interface ProgramOptions {
   aroundCalls?: GatewayParts['aroundCalls']
   /** Shorter times for the lost workers of a test. */
   workerTimes?: Partial<WorkerTimes>
+  /** Shorter times for the tries of drafts in a test. */
+  tryTimes?: Partial<TryTimes>
   /** Where the built Console lies. */
   consoleFolder?: string
 }
@@ -88,6 +92,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
   actions: Part
   stopKeeper: Part
   startKeeper: Part
+  tries: Part
   watch: Part
   workers: Part
   door: Part
@@ -102,7 +107,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
+  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
 }
 
 export interface Program {
@@ -237,8 +242,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { door, part: doorPart } = createDoor({ store, record, gateway, approvals, releases, clock, log })
     await lookAtEventSecrets(settings, secretsOf, log)
     const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: triesPart, tries } = createTries({ settings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, clock, log }, options.tryTimes)
     const studio = createStudio({
-      settings, store, network, releases, clock, log,
+      settings, store, network, releases, clock, log, runners: { try: tries.run },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }
@@ -250,7 +256,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, workers: workersPart, door: doorPart, watch: watchPart({ settings, identities, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, watch: watchPart({ settings, identities, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
     const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions, content, stops, switches, installation, recoveries, identities, releases, network, models, starts, eventDoor, workflows, workers, door, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 

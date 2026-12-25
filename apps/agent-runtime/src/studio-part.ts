@@ -6,18 +6,19 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { StudioLink } from '@nexgile/agent-runtime/studio-link'
+import { type OrderRunners, StudioLink } from '@nexgile/agent-runtime/studio-link'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import type { TelemetryPart } from './telemetry-part.ts'
+import { modelsIn } from './tries-part.ts'
 import { VERSION } from './version.ts'
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, store, network, releases, clock, log, health }: { settings: Settings; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, store, network, releases, runners, clock, log, health }: { settings: Settings; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack'>; runners: OrderRunners; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas, takes: settings.studio.orders,
+    store, clock, health, runners, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, models: modelsIn(settings, id) })), takes: settings.studio.orders,
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })
     },

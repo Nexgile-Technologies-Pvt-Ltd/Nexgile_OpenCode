@@ -1,4 +1,5 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
+import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets } from '../agent-step/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
@@ -38,12 +39,30 @@ export interface RunStart {
   rests?: RestsAbove
   /** The budgets of the runs above this one. Its agents take from them too. */
   budgets?: readonly HeldBudget[]
+  /** Somebody tries a draft (`../tries`). Left out: it is no try. */
+  trial?: Trial
+}
+
+/** What whoever tries a draft wants to be otherwise. The runs that it starts have it too, without `from`. */
+export interface Trial {
+  /** The role of the model that every agent gets in place of its own. */
+  model?: string
+  /** Begins in the middle: what an earlier try did before `step` is taken over from it. */
+  from?: {
+    runId: string
+    /** The id of a step of the workflow that stands in no other step. */
+    step: string
+    /** What this step gets in place of what its file says. */
+    input?: JsonObject
+  }
 }
 
 /** The name of the signal that tells a run how the run that one of its steps started has ended. */
 export const runSignal = (runId: string): string => `run:${runId}`
 /** The name of the signal that brings an event from outside to the step of a run that waits for it. */
 export const eventSignal = (step: string): string => `event:${step}`
+/** The name of the signal with which somebody who tries a draft ends the wait of a step. */
+export const goOnSignal = (step: string): string => `go-on:${step}`
 
 /** The releases that are installed here (RTM-6). */
 export interface Releases {
@@ -132,6 +151,24 @@ export interface EventWaits {
   forget(wait: { scope: RunScope; step: string }): Promise<void>
 }
 
+/** A step that an earlier try has done, as those after it see it. */
+export interface DoneBefore {
+  id: string
+  end: 'finished' | 'skipped'
+  result: StepResult
+}
+
+/** What only a run of a draft needs. */
+export interface TrySupport {
+  /** Whether the settings mark this connection for tests: a function of a worker is not called through the gateway, which asks for the others. */
+  isForTests(areaId: string, connection: string): Promise<boolean>
+  /**
+   * What the try `runId` did of these steps, for the try `scope`: the values that the area hides have the signs of this one. A step is left
+   * out when it did not come to its end, or when the draft says something else about it now. Rejects with `StepProblem` when its data is gone.
+   */
+  stepsOf(scope: RunScope, runId: string, ids: readonly string[]): Promise<DoneBefore[]>
+}
+
 /** Which step of a run something is about. */
 export interface StepName {
   /** The id, with the places in the loops around it: `book/3/2`. */
@@ -196,6 +233,8 @@ export interface InterpreterServices {
   journal: Journal
   runs: InnerRuns
   events: EventWaits
+  /** Left out: nobody can try a draft here. */
+  tries?: TrySupport
   engine: Pick<DurableEngine, 'signal'>
   clock: Clock
 }

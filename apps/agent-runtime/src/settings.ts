@@ -580,7 +580,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }
   if (problems.length > 0) throw new SettingsError(problems)
-  return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true })) } : settings
+  return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true, connections: area.connections.map((one) => ({ ...one, forTests: true })) })) } : settings
 }
 
 export function readSettings(path: string, env: Record<string, string | undefined>): Settings {

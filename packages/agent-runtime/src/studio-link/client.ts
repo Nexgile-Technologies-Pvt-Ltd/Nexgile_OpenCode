@@ -5,7 +5,7 @@
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, studioLinkSignedText, StudioLinkNews, StudioLinkPaired,
-  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkPair,
+  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkPair, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -174,6 +174,11 @@ export class StudioClient {
   /** The draft of an order. */
   package(orderId: string, signal?: AbortSignal): Promise<Uint8Array> {
     return this.signed('GET', `/orders/${orderId}/package`, { most: MOST.file, timeoutMs: FILE_TIMEOUT_MS, ...(signal && { signal }) })
+  }
+
+  /** How far a try is. What Studio has already is only written again. */
+  async progress(orderId: string, progress: TryProgress, signal?: AbortSignal): Promise<void> {
+    await this.signed('POST', `/orders/${orderId}/progress`, { body: JSON.stringify(progress), ...(signal && { signal }) })
   }
 
   async answer(orderId: string, answer: StudioLinkAnswer, signal?: AbortSignal): Promise<void> {

@@ -3,13 +3,13 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { addTrouble, getStudioLink, getStudioReleases, listUntoldDays, markDaysTold, noteStudioAnswer, putStudioReleases, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
-import { acceptedOrder, answerWith, failure, OrderFailed, type OrderRunners, takesOf } from './orders.ts'
+import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
@@ -33,7 +33,7 @@ export interface StudioLinkOptions {
   address: string
   version: string
   /** The areas of the settings. */
-  areas: ReadonlyArray<{ id: string; forTests: boolean }>
+  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }> }>
   /** What the settings let Studio order. */
   takes: readonly StudioLinkTakes[]
   runners?: OrderRunners
@@ -72,7 +72,8 @@ const isForNobody = (err: unknown): boolean => err instanceof StudioRefused && e
 
 export class StudioLink {
   private readonly over = new AbortController()
-  private readonly working = new Map<string, { stopped: AbortController; done: Promise<void> }>()
+  private readonly closing = new AbortController()
+  private readonly working = new Map<string, { stopped: AbortController; said: HeardTalk; done: Promise<void> }>()
   private loops: Promise<unknown> = Promise.resolve()
   /** Ends a question that is open, because this program can take an order again. */
   private wake = new AbortController()
@@ -92,6 +93,7 @@ export class StudioLink {
     const ended = new AbortController()
     const orders = Promise.allSettled([...this.working.values()].map(({ done }) => done)).then(() => ended.abort())
     this.isStopping = true
+    this.closing.abort()
     // the question ends at once. An order that ends can still be answered, because that is another request
     this.wake.abort()
     await Promise.race([orders, this.options.clock.waitUntil(deadline, ended.signal).catch(() => {})])
@@ -186,10 +188,10 @@ export class StudioLink {
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
     let active = MOST_ACTIVE
-    for (const { id, forTests } of areas.slice(0, L.areas)) {
+    for (const { id, forTests, models } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!
@@ -198,15 +200,17 @@ export class StudioLink {
       health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
       areas: said, releases: takes.includes('releases') ? row.releasesDigest : null, clockBehindMs: client.clockBehindMs,
       busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
+      heard: [...this.working].flatMap(([order, { said: { heard: number } }]) => (number > 0 ? [{ order, number }] : [])),
     } satisfies StudioLinkAsk)
   }
 
-  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, releases }: StudioLinkNews): Promise<void> {
+  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases }: StudioLinkNews): Promise<void> {
     for (const id of stopped) {
       if (this.working.has(id)) this.options.say({ event: 'studio_order_stopped', order: id })
       this.working.get(id)?.stopped.abort()
     }
     for (const value of orders) this.begin(client, value)
+    for (const { order, number, what } of said.toSorted((a, b) => a.number - b.number)) this.working.get(order)?.said.hear(number, what)
     if (releases) {
       const known = new Set((await this.releases()).filter(({ state }) => state === 'taken_back').map(({ digest }) => digest))
       const since = releases.releases.filter(({ state, digest }) => state === 'taken_back' && !known.has(digest)).map(({ digest }) => digest)
@@ -241,17 +245,18 @@ export class StudioLink {
     // one without an id cannot be answered. One that is at work here came again, because this program was away for too long
     if (id === null || this.working.has(id)) return
     const stopped = new AbortController()
-    const done = this.work(client, id, value, stopped.signal)
+    const said = new HeardTalk()
+    const done = this.work(client, id, value, { stopped: stopped.signal, said })
       .catch((err: unknown) => this.over.signal.aborted || this.options.onError(err))
       .then(() => {
         const wasFull = this.working.size >= L.atOnce
         this.working.delete(id)
         if (wasFull) this.wake.abort()
       })
-    this.working.set(id, { stopped, done })
+    this.working.set(id, { stopped, said, done })
   }
 
-  private async work(client: StudioClient, id: string, value: unknown, stopped: AbortSignal): Promise<void> {
+  private async work(client: StudioClient, id: string, value: unknown, { stopped, said }: { stopped: AbortSignal; said: HeardTalk }): Promise<void> {
     const { takes, areas, runners = {}, say, onError } = this.options
     const leaving = this.over.signal
     let answer: StudioLinkAnswer
@@ -260,10 +265,11 @@ export class StudioLink {
       say({ event: 'studio_order_taken', order: id, kind: order.do, area: order.area })
       const ended = AbortSignal.any([stopped, leaving])
       const archive = await this.untilThere((signal) => client.package(id, signal), ended)
-      answer = answerWith(await run({ order, archive, stopped, leaving }))
+      const tell = (progress: TryProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
+      answer = answerWith(await run({ order, archive, said, tell, stopped, closing: this.closing.signal, leaving }))
     } catch (err) {
       // nobody waits for it, or the next program goes on with it
-      if (stopped.aborted || leaving.aborted || isForNobody(err)) return
+      if (stopped.aborted || leaving.aborted || isForNobody(err) || (err instanceof OrderLeft && this.isStopping)) return
       if (!(err instanceof OrderFailed)) onError(err)
       answer = failure(err instanceof OrderFailed ? err : new OrderFailed('could_not_run', 'The Runtime could not do it. The log of the Runtime names the order and the kind of the error.'))
     }

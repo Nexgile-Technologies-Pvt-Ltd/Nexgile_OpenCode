@@ -17,6 +17,7 @@ import {
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { changesBetween, type ReleaseChanges } from './changes.ts'
+import { asTried, draftDigest } from '../tries/draft.ts'
 import { connectionsOf, modelsOf, problemsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
@@ -132,7 +133,7 @@ export class StoredReleases implements Releases {
     const bad = reasonProblem(reason)
     if (bad) return bad
     const [release, active, wasActive] = await store.inArea(areaId, async (tx) => {
-      const found = await getRelease(tx, releaseId)
+      const found = await releaseNamed(tx, releaseId)
       return [found, found && (await getActiveRelease(tx, found.package)), found !== null && (await wasReleaseActive(tx, releaseId))] as const
     }, 'releases.find')
     if (!release) return NOT_FOUND
@@ -184,7 +185,7 @@ export class StoredReleases implements Releases {
     const bad = reasonProblem(reason)
     if (bad) return bad
     return store.inArea(areaId, async (tx): Promise<RetireResult> => {
-      const release = await getRelease(tx, releaseId)
+      const release = await releaseNamed(tx, releaseId)
       if (!release) return NOT_FOUND
       if (release.state === 'revoked') return refusedAsRevoked(release)
       const { openRuns } = await this.retireIn(tx, release, by.actor, reason)
@@ -234,7 +235,7 @@ export class StoredReleases implements Releases {
     const bad = reasonProblem(reason)
     if (bad) return bad
     const result = await store.inArea(areaId, async (tx): Promise<RemoveResult> => {
-      const release = await getRelease(tx, releaseId)
+      const release = await releaseNamed(tx, releaseId)
       if (!release) return NOT_FOUND
       if (!(await deleteRelease(tx, releaseId))) {
         const [active, openRuns] = [await getActiveRelease(tx, release.package), await countOpenRuns(tx, releaseId)]
@@ -437,13 +438,16 @@ export class StoredReleases implements Releases {
     const release = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.open')
     if (!release) throw new CannotRun('The release of this run is not installed here any more.')
     const called = `${release.package} ${release.version}`
+    // an area that was for tests when the draft came can be one for real work now
+    if (release.isDraft && !this.options.isForTests(areaId)) throw new CannotRun('This is a draft, and the area is not marked for tests any more.')
     const archive = await store.objects.get(folderOf(areaId, release.id) + release.archive.digest)
     if (!archive) throw new CannotRun(`The files of ${called} are missing in the object store.`)
     if (sha256(archive) !== release.archive.digest) throw new CannotRun(`The files of ${called} in the object store are not the ones that were installed.`)
-    const opened = release.state === 'revoked' ? await openByDigest(archive) : await verifyRelease(archive, { keys: this.everyKey, test_report: 'optional' })
+    const opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await verifyRelease(archive, { keys: this.everyKey, test_report: 'optional' })
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
-    if (found !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)
+    if ((release.isDraft ? draftDigest(found) : found) !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)
+    if (release.isDraft) return { package: { ...opened.package, model: asTried(opened.package.model) } }
     return { package: opened.package, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
   }
 
@@ -467,9 +471,10 @@ export class StoredReleases implements Releases {
 
 /**
  * Of a release whose key nobody trusts any more: its open runs still have to know their steps, and its old ones their names. The digests of
- * the row hold it to the files that were installed, and its open runs do nothing before an operator has decided (`holdRuns`).
+ * the row hold it to the files that were installed, and its open runs do nothing before an operator has decided (`holdRuns`). And of a draft,
+ * which nobody signed: its tries reach only what is for tests.
  */
-async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; package: OpenPackage<AgentPackage> } | { ok: false; message: string }> {
+export async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; package: OpenPackage<AgentPackage> } | { ok: false; message: string }> {
   const unpacked = unpackPackage(archive)
   if (!unpacked.ok) return { ok: false, message: unpacked.problems[0]!.message }
   const [digest, read] = [await digestPackage(unpacked.files), readPackage(unpacked.files)]
@@ -478,9 +483,15 @@ async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: st
 }
 
 /** Under which everything of a release lies: `finance/releases/<id>/`. */
-const folderOf = (areaId: string, releaseId: string): string => `${areaId}/releases/${releaseId}/`
+export const folderOf = (areaId: string, releaseId: string): string => `${areaId}/releases/${releaseId}/`
 
 const nameOf = (actor: AreaActor, from: string): string => (actor.kind === 'system' ? `folder:${from}` : actor.id)
+
+/** For whoever has its id from a list. A draft is in none. */
+async function releaseNamed(tx: AreaTx, releaseId: string): Promise<ReleaseRow | null> {
+  const release = await getRelease(tx, releaseId)
+  return release?.isDraft ? null : release
+}
 
 async function allReleases(tx: AreaTx): Promise<ReleaseRow[]> {
   const found: ReleaseRow[] = []

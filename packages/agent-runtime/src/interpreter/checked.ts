@@ -70,6 +70,19 @@ export class CheckedWorkflow {
     return this.orders.get(list)!
   }
 
+  /** The steps of the workflow itself that do not have to wait for this one, and are not it. Null: it is none of them. */
+  notAfter(id: string): Step[] | null {
+    const { steps } = this.workflow
+    const order = this.orderIn(steps)
+    if (!order.has(id)) return null
+    const after = new Set([id])
+    for (let size = -1; size < after.size; ) {
+      size = after.size
+      for (const [other, before] of order) if (before.some(one => after.has(one))) after.add(other)
+    }
+    return steps.filter(step => !after.has(step.id))
+  }
+
   /**
    * When these steps of a list are done `first`, all that may have to be done with them (`again`): each one that takes something from one of
    * them, and each one around them. Whoever takes something from inside another step takes it from that step too, because it may go another way

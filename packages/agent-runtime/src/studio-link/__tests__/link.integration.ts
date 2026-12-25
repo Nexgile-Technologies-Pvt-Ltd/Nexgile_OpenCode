@@ -126,7 +126,7 @@ test('without a pairing it calls nobody. Within seconds of one it asks, first sh
   expect(studio.asked[1]).toEqual({
     link: 1, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
     areas: [{ id: 'finance', isTest: false, open: 1, active: [] }, { id: 'sales', isTest: true, open: 0, active: [] }],
-    releases: null, clockBehindMs: 0, busy: [], free: 4, wait: true,
+    releases: null, clockBehindMs: 0, busy: [], free: 16, heard: [], wait: true,
   })
   expect((await link())!.heardAt).toEqual(clock.now())
   // about one question in 25 seconds, and no more
@@ -302,7 +302,7 @@ test('an order comes at once to a question that is open, with its draft, and its
   expect(work.inputs).toHaveLength(1)
   expect(work.inputs[0]!.order).toEqual(given as OrderInput<'try'>['order'])
   expect(DRAFT.ok && Buffer.compare(work.inputs[0]!.archive, DRAFT.archive)).toBe(0)
-  expect(studio.asked.at(-1)).toMatchObject({ busy: [given.id], free: 3 })
+  expect(studio.asked.at(-1)).toMatchObject({ busy: [given.id], free: 15 })
   // it takes longer than Studio waits for a program that is gone
   await pass(10 * MINUTE)
   expect(work.inputs).toHaveLength(1)
@@ -311,24 +311,24 @@ test('an order comes at once to a question that is open, with its draft, and its
   expect(studio.answers.get(given.id)).toEqual([{ result: { output: { amount: 40 } } }])
   expect(one.said.slice(1)).toEqual([{ event: 'studio_order_taken', order: given.id, kind: 'try', area: 'sales' }, { event: 'studio_order_answered', order: given.id, answer: 'done' }])
   await pass(MINUTE)
-  expect(studio.asked.at(-1)).toMatchObject({ busy: [], free: 4 })
+  expect(studio.asked.at(-1)).toMatchObject({ busy: [], free: 16 })
   expect(one.errors).toEqual([])
 })
 
-test('two programs ask at the same moment: each order is done once, and each program takes four at most and the next as soon as one ends', async () => {
+test('two programs ask at the same moment: each order is done once, and each program takes sixteen at most and the next as soon as one ends', async () => {
   await pair()
   const [a, b] = [runner(), runner()]
   program({ runners: a.runners })
   program({ runners: b.runners }, { isTaken: false })
   await pass(10 * SECOND)
   expect(studio.open).toBe(2)
-  const given = Array.from({ length: 10 }, () => studio.order(order()))
+  const given = Array.from({ length: 34 }, () => studio.order(order()))
   await settle()
-  expect([a.inputs.length, b.inputs.length]).toEqual([4, 4])
+  expect([a.inputs.length, b.inputs.length]).toEqual([16, 16])
   // no time passes: the program that is full had an open question, and it asks anew when it can take one more
   a.end(a.inputs[0]!.order.id, {})
   await settle()
-  expect([a.inputs.length, b.inputs.length]).toEqual([5, 4])
+  expect([a.inputs.length, b.inputs.length]).toEqual([17, 16])
   b.end(b.inputs[0]!.order.id, {})
   await settle()
   const done = [...a.inputs, ...b.inputs].map(({ order: { id } }) => id)
@@ -336,7 +336,7 @@ test('two programs ask at the same moment: each order is done once, and each pro
   for (const { order: { id } } of a.inputs.slice(1)) a.end(id, {})
   for (const { order: { id } } of b.inputs.slice(1)) b.end(id, {})
   await settle()
-  expect([...studio.answers.values()].map((answers) => answers.length)).toEqual(Array(10).fill(1))
+  expect([...studio.answers.values()].map((answers) => answers.length)).toEqual(Array(34).fill(1))
 })
 
 test('the program stops while an order is at work: what ends in time is still answered, and the rest is given to the next program', async () => {
@@ -403,7 +403,7 @@ test('nobody waits for the order any more: its work ends, and nothing is answere
   expect(one.said.at(-1)).toEqual({ event: 'studio_order_stopped', order: stopped })
   await pass(MINUTE)
   expect(studio.answers.size).toBe(0)
-  expect(studio.asked.at(-1)).toMatchObject({ busy: [other], free: 3 })
+  expect(studio.asked.at(-1)).toMatchObject({ busy: [other], free: 15 })
   expect(one.errors).toEqual([])
 })
 

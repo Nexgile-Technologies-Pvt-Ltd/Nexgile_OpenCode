@@ -1,0 +1,73 @@
+/** STU-10: what a Runtime tells while somebody tries a draft, what the person says to it, and what an older or a newer program makes of it. */
+import { describe, expect, test } from 'bun:test'
+import { readOrder, STUDIO_LINK_LIMITS as L, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, TRY_LIMITS, TryProgress, TryResult, TrySaid } from '@nexgile/agent-spec/studio-link'
+import first from './messages-1.json'
+
+const AT = '2027-01-04T08:00:00.000Z'
+const step = {
+  key: 'inside>book/back-1', id: 'book', kind: 'action', state: 'waiting', startedAt: AT, endedAt: null, input: { value: null }, output: null, problem: null, costUsd: '0.001125',
+  rules: [{ rule: 'who-decides', by: 'table', row: 'otherwise', output: { value: { role: 'lead' } } }],
+  models: [{ role: 'main', model: 'careful-1', inputTokens: 1000, outputTokens: 25, costUsd: null, failure: null }],
+  tools: [{ key: 'book', kind: 'action', id: 'book-refund', input: { cut: '{"note":"x', bytes: 5_242_880 }, state: 'asked', output: null, problem: null }],
+  asks: [{ id: 'a-1', role: 'finance-lead', title: 'Book a refund', until: AT, state: 'open', about: { kind: 'approval', action: 'book-refund', input: { value: { amount: '900.00' } }, amount: { value: '900', currency: 'EUR' }, effect: 'final', askedBy: 'action:book-refund', because: null, given: 1, needed: 2 } }],
+  leftOut: 0, waits: null,
+}
+const progress = { steps: [step], said: [{ number: 1, problem: null }, { number: 2, problem: 'This try has not asked that.' }], costUsd: '0.001125' }
+const order = first.news.orders[0]!
+
+describe('what the Runtime tells', () => {
+  test('is read as it was sent, and what a newer Runtime says more is left out', () => {
+    expect(TryProgress.parse(progress)).toEqual(progress as never)
+    expect(TryProgress.parse({ ...progress, mood: 'good', steps: [{ ...step, speed: 3, asks: [{ ...step.asks[0], color: 'red' }] }] })).toEqual(progress as never)
+    const result = { state: 'failed', output: null, problem: { code: 'approval_refused', message: 'No', step: 'book' }, costUsd: '0', startedAt: AT, endedAt: AT }
+    expect(TryResult.parse(result)).toEqual(result as never)
+  })
+
+  test.each<[string, object]>([
+    ['more steps than one request may have', { steps: Array.from({ length: TRY_LIMITS.steps + 1 }, () => step) }],
+    ['more models than one step may have', { steps: [{ ...step, models: Array.from({ length: TRY_LIMITS.perStep + 1 }, () => step.models[0]) }] }],
+    ['a state that nobody knows', { steps: [{ ...step, state: 'dancing' }] }],
+    ['a cost that is no number', { costUsd: '1e9' }],
+    ['a cost below zero', { costUsd: '-1' }],
+    ['a text without an end', { steps: [{ ...step, problem: { code: 'x', message: 'x'.repeat(TRY_LIMITS.text + 1) } }] }],
+    ['an answer to number 0', { said: [{ number: 0, problem: null }] }],
+  ])('is refused with %s', (_, over) => expect(TryProgress.safeParse({ ...progress, ...over }).success).toBe(false))
+})
+
+test('a person decides, answers and says "go on now", and nothing else', () => {
+  for (const said of [
+    { do: 'decide', ask: 'a-1', answer: 'no', reason: 'Too much' },
+    { do: 'answer', ask: 'q-1', answer: { note: 'late' } },
+    { do: 'go_on', step: 'inside>pause' },
+    { do: 'go_on', step: 'paid', brings: { by: 'transfer' } },
+  ]) expect(TrySaid.parse(said)).toEqual(said as never)
+  for (const wrong of [{ do: 'decide', ask: 'a-1', answer: 'maybe', reason: null }, { do: 'decide', ask: 'a-1', answer: 'yes' }, { do: 'stop_run', run: 'x' }, { do: 'answer', ask: 'q-1', answer: 'yes' }, null]) {
+    expect([wrong, TrySaid.safeParse(wrong).success]).toEqual([wrong, false])
+  }
+})
+
+describe('programs of two ages', () => {
+  test('an order names a model and an earlier try, or neither, as the first ones did', () => {
+    const more = { ...order, model: 'quick', from: { order: order.id, step: 'book', input: { amount: '1.00' } } }
+    expect(readOrder(more)).toEqual({ id: order.id, order: more as never })
+    expect(readOrder({ ...order, model: 'no such name!' }).order).toBeNull()
+    expect(readOrder({ ...order, from: { order: 'x', step: 'book' } }).order).toBeNull()
+  })
+
+  test('a Runtime of today names its models and what it has heard, one of the first days does not', () => {
+    const today = { ...first.ask, areas: [{ ...first.ask.areas[1]!, models: [{ role: 'main', model: 'careful-1' }] }], heard: [{ order: order.id, number: 3 }] }
+    expect(StudioLinkAsk.parse(today)).toEqual(today as never)
+    expect(StudioLinkAsk.parse(first.ask)).not.toHaveProperty('heard')
+    expect(StudioLinkAsk.safeParse({ ...today, areas: [{ ...today.areas[0], models: Array.from({ length: L.models + 1 }, () => ({ role: 'main', model: 'x' })) }] }).success).toBe(false)
+  })
+
+  test('what a person says travels as it is: a Runtime that does not know it can still answer', () => {
+    const said = [{ order: order.id, number: 1, what: { do: 'dance' } }]
+    expect(StudioLinkNews.parse({ ...first.news, said }).said).toEqual(said)
+    expect(StudioLinkNews.parse(first.news).said).toBeUndefined()
+  })
+
+  test('an input that does not fit is an answer of its own', () => {
+    expect(StudioLinkAnswer.parse({ failed: 'input_refused', message: 'The input does not fit.' })).toEqual({ failed: 'input_refused', message: 'The input does not fit.' })
+  })
+})

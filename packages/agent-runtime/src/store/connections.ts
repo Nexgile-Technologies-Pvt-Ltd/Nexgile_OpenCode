@@ -10,6 +10,8 @@ export interface ConnectionRow {
   settings: { [name: string]: Json }
   /** A name among the secrets of the area. */
   secret: string | null
+  /** It leads to a test system. What tries a draft reaches nothing else. */
+  forTests: boolean
   pausedAt: Date | null
   changedBy: string
   changedAt: Date
@@ -22,24 +24,24 @@ type RawConnection = Omit<ConnectionRow, 'settings'> & { settings: string }
 const toConnection = (row: RawConnection): ConnectionRow => ({ ...row, settings: JSON.parse(row.settings) as ConnectionRow['settings'] })
 
 /** Makes a connection or puts another in its place. */
-export async function putConnection(tx: AreaTx, connection: { name: string; kind: string; settings: { [name: string]: Json }; secret?: string | null; by: string; at: Date }): Promise<void> {
+export async function putConnection(tx: AreaTx, connection: { name: string; kind: string; settings: { [name: string]: Json }; secret?: string | null; forTests?: boolean; by: string; at: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into connections (area_id, name, kind, settings, secret, changed_by, changed_at)
-    values (${tx.area}, ${connection.name}, ${connection.kind}, ${JSON.stringify(connection.settings)}::text::jsonb, ${connection.secret ?? null}, ${connection.by}, ${connection.at})
-    on conflict (area_id, name) do update set kind = excluded.kind, settings = excluded.settings, secret = excluded.secret, changed_by = excluded.changed_by, changed_at = excluded.changed_at`
+    insert into connections (area_id, name, kind, settings, secret, for_tests, changed_by, changed_at)
+    values (${tx.area}, ${connection.name}, ${connection.kind}, ${JSON.stringify(connection.settings)}::text::jsonb, ${connection.secret ?? null}, ${connection.forTests ?? false}, ${connection.by}, ${connection.at})
+    on conflict (area_id, name) do update set kind = excluded.kind, settings = excluded.settings, secret = excluded.secret, for_tests = excluded.for_tests, changed_by = excluded.changed_by, changed_at = excluded.changed_at`
 }
 
 export async function getConnection(tx: AreaTx, name: string): Promise<ConnectionRow | null> {
   const row = one(
     await sqlOf(tx)<RawConnection>`
-      select name, kind, settings::text as settings, secret, paused_at as "pausedAt", changed_by as "changedBy", changed_at as "changedAt" from connections where area_id = ${tx.area} and name = ${name}`,
+      select name, kind, settings::text as settings, secret, for_tests as "forTests", paused_at as "pausedAt", changed_by as "changedBy", changed_at as "changedAt" from connections where area_id = ${tx.area} and name = ${name}`,
   )
   return row && toConnection(row)
 }
 
 export async function listConnections(tx: AreaTx): Promise<ConnectionRow[]> {
   const rows = await sqlOf(tx)<RawConnection>`
-    select name, kind, settings::text as settings, secret, paused_at as "pausedAt", changed_by as "changedBy", changed_at as "changedAt" from connections where area_id = ${tx.area} order by name`
+    select name, kind, settings::text as settings, secret, for_tests as "forTests", paused_at as "pausedAt", changed_by as "changedBy", changed_at as "changedAt" from connections where area_id = ${tx.area} order by name`
   return rows.map(toConnection)
 }
 

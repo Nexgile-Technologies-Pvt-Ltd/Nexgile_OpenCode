@@ -29,8 +29,8 @@ const FRESH: StudioRuntime = {
 const CONNECTED: StudioRuntime = {
   ...FRESH, state: 'connected', codeExpiresAt: null, pairedAt: at(-50), lastSeenAt: at(-1), version: '1.4.0', takes: ['releases', 'try'], health: { ready: true, parts: [], troubles: [] },
   areas: [
-    { id: 'finance', isTest: false, open: 1_204, active: [{ package: 'refund', version: '1.2.0', digest: 'a'.repeat(64) }, { package: 'invoice', version: '2.0.0', digest: 'b'.repeat(64) }] },
-    { id: 'sandbox', isTest: true, open: 1, active: [] },
+    { id: 'finance', isTest: false, open: 1_204, active: [{ package: 'refund', version: '1.2.0', digest: 'a'.repeat(64) }, { package: 'invoice', version: '2.0.0', digest: 'b'.repeat(64) }], models: [] },
+    { id: 'sandbox', isTest: true, open: 1, active: [], models: [] },
   ],
 }
 const nothing = () => {}

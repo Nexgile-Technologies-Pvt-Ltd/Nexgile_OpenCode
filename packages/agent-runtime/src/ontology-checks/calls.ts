@@ -65,9 +65,10 @@ export async function checkCalls(options: CallOptions): Promise<Called> {
   const asked = new Systems({
     connectors: { of: async (_area, name) => systems.get(name) ?? null },
     content: SHOWN_TO_NOBODY,
+    facts: { isForTests: async () => true },
     log: { warn: () => {} },
   })
-  const asking: Asking = { scope: { areaId: '', runId: 'check', caseId: 'check', releaseDigest: '' }, requestKey: 'check', accounts: new Map([...systems.keys()].map((name) => [name, name])), signal, note: async () => {} }
+  const asking: Asking = { scope: { areaId: '', runId: 'check', caseId: 'check', releaseDigest: '' }, requestKey: 'check', accounts: new Map([...systems.keys()].map((name) => [name, name])), onlyForTests: false, signal, note: async () => {} }
 
   const silent = new Map<string, number>()
   const all = known.filter(({ entry }) => isWanted(entry)).length

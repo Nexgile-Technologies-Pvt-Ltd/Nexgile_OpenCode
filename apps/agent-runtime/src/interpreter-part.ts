@@ -10,6 +10,7 @@ import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
 import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
 
@@ -54,6 +55,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     journal, events, runs,
+    tries: new StoredTrySupport({ store, releases, content: base.content }),
   }
   registerInterpreter(engine, services)
   return { events, cancel: (request) => cancelRun({ engine, journal, approvals, runs }, request) }

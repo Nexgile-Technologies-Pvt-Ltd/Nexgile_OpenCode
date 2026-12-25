@@ -1,0 +1,148 @@
+/**
+ * What a Runtime tells Studio while somebody tries a draft (STU-10), and what the person in Studio says to it. The order is `try` in
+ * `index.ts`. All of it is about a made-up case in an area for tests, on test systems: somebody asked for it, so the values are in it.
+ */
+import { z } from 'zod'
+import { ID_PATTERN } from '../schema/text.ts'
+
+export const TRY_LIMITS = {
+  /** The input and the output of a step, as JSON. What is longer comes as its beginning. */
+  valueBytes: 100 * 1024,
+  /** The input and the output of one read or action. */
+  toolValueBytes: 16 * 1024,
+  /** Reads, actions, models, rules and questions of one step: the newest are told, with the number of those that are left out. */
+  perStep: 100,
+  /** Steps of one request. */
+  steps: 200,
+  /** Signs of a sentence of the Runtime. */
+  text: 4_000,
+  /** What a person may say while a try runs, and wait for. */
+  said: 100,
+  progressBytes: 8 * 1024 * 1024,
+} as const
+const L = TRY_LIMITS
+
+const Id = z.string().max(100).regex(ID_PATTERN)
+const Text = z.string().max(L.text)
+const Name = z.string().max(300)
+const At = z.iso.datetime()
+/** The key of a step in its run: its id, with the item of an `each`, the round of a `repeat`, and `>` before a step of a run that it started. */
+const StepKey = z.string().min(1).max(2_000)
+const Usd = z.string().regex(/^\d{1,12}(?:\.\d{1,20})?$/)
+
+/** A value to look at. A long one comes as the beginning of its JSON and its size. */
+export const TryValue = z.union([z.object({ cut: z.string(), bytes: z.int().min(1) }), z.object({ value: z.unknown() })])
+export type TryValue = z.infer<typeof TryValue>
+const Problem = z.object({ code: z.string().max(100), message: Text })
+
+/** `taken_over`: not done in this try, but in the one before it. */
+export const TRY_STEP_STATES = ['running', 'waiting', 'done', 'failed', 'skipped', 'canceled', 'taken_over'] as const
+export type TryStepState = (typeof TRY_STEP_STATES)[number]
+
+const tool = z.object({
+  /** Names the request in its run. */
+  key: z.string().max(2_000),
+  kind: z.enum(['read', 'action']),
+  id: Id,
+  input: TryValue,
+  state: z.enum(['asked', 'done', 'refused', 'failed', 'unknown']),
+  output: TryValue.nullable(),
+  problem: Problem.nullable(),
+})
+
+/** What a person is asked: whether an action may be done, or a question of the package. */
+const asked = z.object({
+  id: z.string().max(100),
+  /** The role of the package that is asked in an area for real work. */
+  role: Name,
+  title: Text,
+  until: At,
+  state: z.enum(['open', 'given', 'refused', 'answered', 'over', 'withdrawn']),
+  about: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('approval'),
+      action: Id,
+      /** What would happen, exactly as the action would get it. */
+      input: TryValue,
+      amount: z.object({ value: z.string().max(100), currency: z.string().max(10) }).nullable(),
+      effect: z.enum(['reversible', 'compensated', 'final']),
+      /** The rule or the policy that asks for it, and its condition. */
+      askedBy: Name,
+      because: Text.nullable(),
+      /** How many have said yes, and how many it takes. */
+      given: z.int().min(0).max(2),
+      needed: z.int().min(1).max(2),
+    }),
+    /** The form as the package has it: a JSON Schema and what it has no words for (`QuestionFieldDetails` of the Runtime). */
+    z.object({ kind: z.literal('question'), text: Text, form: z.record(z.string(), z.unknown()), details: z.record(z.string(), z.unknown()) }),
+  ]),
+})
+
+const list = <T extends z.ZodType>(entry: T) => z.array(entry).max(L.perStep)
+
+export const TryStep = z.object({
+  key: StepKey,
+  /** Of the file. A helper of an agent has the id of its agent here. */
+  id: Name,
+  kind: z.string().max(40),
+  state: z.enum(TRY_STEP_STATES),
+  startedAt: At.nullable(),
+  endedAt: At.nullable(),
+  input: TryValue.nullable(),
+  output: TryValue.nullable(),
+  problem: Problem.nullable(),
+  costUsd: Usd,
+  rules: list(z.object({
+    rule: Id,
+    by: z.enum(['expressions', 'table', 'person']),
+    /** The row of the table that decided, or `otherwise`. */
+    row: z.string().max(300).nullable(),
+    output: TryValue,
+  })),
+  models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
+  tools: list(tool),
+  asks: list(asked),
+  /** How many of `rules`, `models`, `tools` and `asks` are left out. */
+  leftOut: z.int().min(0),
+  /** What it waits for beside people. Somebody who tries a draft can say "go on now". */
+  waits: z.discriminatedUnion('for', [
+    z.object({ for: z.literal('time') }),
+    z.object({ for: z.literal('event'), event: Name, brings: z.record(z.string(), z.unknown()) }),
+  ]).nullable(),
+})
+export type TryStep = z.infer<typeof TryStep>
+export type TryAsk = TryStep['asks'][number]
+export type TryTool = TryStep['tools'][number]
+
+export const TRY_ENDS = ['done', 'failed', 'overdue', 'canceled'] as const
+
+/** What is new: whole steps, in the order in which they began. A step that comes again takes the place of the one before. */
+export const TryProgress = z.object({
+  steps: z.array(TryStep).max(L.steps),
+  /** What became of what the person said: null, or why it was not taken. */
+  said: z.array(z.object({ number: z.int().min(1), problem: Text.nullable() })).max(L.said),
+  costUsd: Usd,
+})
+export type TryProgress = z.infer<typeof TryProgress>
+
+/** The `result` of an answer to the order: how the run ended. */
+export const TryResult = z.object({
+  state: z.enum(TRY_ENDS),
+  output: TryValue.nullable(),
+  /** `step`: null when the run failed before its first step, or after its last one. */
+  problem: Problem.extend({ step: StepKey.nullable() }).nullable(),
+  costUsd: Usd,
+  startedAt: At,
+  endedAt: At,
+})
+export type TryResult = z.infer<typeof TryResult>
+
+/** What the person says to a try that runs. It reaches made-up people of the try and no approval of real work. */
+export const TrySaid = z.discriminatedUnion('do', [
+  /** Whether an action of the try may be done. A no needs a reason. */
+  z.object({ do: z.literal('decide'), ask: z.string().max(100), answer: z.enum(['yes', 'no']), reason: z.string().max(2_000).nullable() }),
+  z.object({ do: z.literal('answer'), ask: z.string().max(100), answer: z.record(z.string(), z.unknown()) }),
+  /** The step waits no more. `brings`: what the event has with it, for a step that waits for one. */
+  z.object({ do: z.literal('go_on'), step: StepKey, brings: z.record(z.string(), z.unknown()).optional() }),
+])
+export type TrySaid = z.infer<typeof TrySaid>
