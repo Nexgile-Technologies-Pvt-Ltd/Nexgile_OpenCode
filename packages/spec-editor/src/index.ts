@@ -81,6 +81,7 @@ export { hasNewLines, newLinesPlace, type NewLinesPlace } from './new-lines.ts'
 export { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine, type EmbedAttrs } from './embeds.ts'
 export { isTableAlign, TABLE_ALIGNS, type TableAlign } from './tables.ts'
 export { SpecDocumentEdgeKeys, toDocumentEdge } from './document-edges.ts'
+export { joinListsBackward, SpecListKeys } from './list-keys.ts'
 export {
   columnAlignAt,
   insertTable,

@@ -48,7 +48,7 @@ import { Decoration, DecorationSet, type EditorView, type ViewMutationRecord } f
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { parseAttachmentUrl } from '@nexgile/platform-client'
-import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, SpecDocumentEdgeKeys, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, SpecDocumentEdgeKeys, specEditorExtensions, SpecListKeys, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { SpecHints } from './hints'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
@@ -59,6 +59,7 @@ import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteByteLimit, pasteRefusal } from './status'
 import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
+import { criterionNumbersPlugin } from '../checks/criterion-numbers'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 import { imageUploadsPlugin } from './attachments/image-uploads'
 import { createImageView } from './attachments/image-view'
@@ -464,6 +465,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // redraws the whole document.
         checkDecorationsPlugin(),
         ...(setup.kind === 'requirements' && setup.documentId ? [insertEarsSlashPlugin(setup.documentId)] : []),
+        // the criteria's numbers as the document has them, kept by every edit
+        ...(setup.kind === 'requirements' ? [criterionNumbersPlugin()] : []),
         // TST-1.3: each acceptance criterion's test count (empty until the checks place them and the counts are read)
         ...(COUNTED_KINDS.has(setup.kind) ? [criterionTestsPlugin(path => navigateShell(path))] : []),
         // DSI-4: the project's terms, underlined thinly in the reading view (empty until they are read)
@@ -698,7 +701,7 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   const { guest } = setup
   return [
     ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest.orgId) : extension)),
-    ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
+    ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
     Collaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
     CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),

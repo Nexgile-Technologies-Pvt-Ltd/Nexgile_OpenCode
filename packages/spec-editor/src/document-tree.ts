@@ -21,6 +21,7 @@ import { plainTextOf } from './fingerprint.ts'
 import { specHash } from './hash.ts'
 import { indentOf } from './lines.ts'
 import { N, type NodeName } from './nodes.ts'
+import { isCriteriaHeading } from './requirement-place.ts'
 import { isTableAlign, type TableAlign } from './tables.ts'
 
 /** What the tree does with each kind of node and mark. */
@@ -185,12 +186,36 @@ function inlineOf(node: JSONContent): TreeInline[] {
   return out
 }
 
+const textIn = (node: JSONContent): string => node.text ?? (node.content ?? []).map(textIn).join('')
+
+/**
+ * The acceptance criteria of a requirement, whose numbers as written are their ids, as lists that each count on: after
+ * criterion 2 was taken out, `1.` and then a list from `3.`, since a Word file, a PDF and a wiki page count a list's
+ * items themselves.
+ */
+function countingLists(list: JSONContent): JSONContent[] {
+  const lists: JSONContent[] = []
+  let next = Number(attr(list, 'start') ?? 1)
+  for (const [i, item] of (list.content ?? []).entries()) {
+    const own = attr(item, 'number')
+    const number = i > 0 && typeof own === 'number' ? own : next
+    if (i === 0 || number !== next) lists.push({ ...list, attrs: { ...list.attrs, start: number }, content: [] })
+    lists.at(-1)!.content!.push(item)
+    next = number + 1
+  }
+  return lists.length > 1 ? lists : [list]
+}
+
 class TreeReader {
   private places = 0
 
   /** Blocks in reading order; numbers every text block on the way, as `textBlocks` does. */
   blocks(nodes: readonly JSONContent[]): TreeBlock[] {
-    return nodes.flatMap((node) => this.block(node) ?? [])
+    let criteria = false
+    return nodes.flatMap((node) => {
+      if (node.type === N.heading) criteria = isCriteriaHeading(textIn(node).trim())
+      return criteria && node.type === N.orderedList ? countingLists(node).flatMap((list) => this.block(list) ?? []) : (this.block(node) ?? [])
+    })
   }
 
   private block(node: JSONContent): TreeBlock | null {

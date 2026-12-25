@@ -84,6 +84,20 @@ const CASES: Record<TreeBlockType, { markdown: string; block: unknown; kind?: 't
   raw: { markdown: '<div>as it is</div>', block: { type: 'raw', place: 0, text: '<div>as it is</div>' } },
 }
 
+describe('the numbers of acceptance criteria', () => {
+  const listsOf = (markdown: string) => tree(markdown, 'requirements').flatMap((b) => (b.type === 'list' ? [[b.start, ...b.items.flat().map((item) => (item.type === 'paragraph' ? `${item.place} ${inlineText(item.inline)}` : item.type))]] : []))
+
+  it('are the ones written, since a file counts by itself: a list for each stretch that counts on', () => {
+    const criteria = '#### Acceptance Criteria\n\n1. one\n3. three\n4. four\n2. two\n\n#### Steps\n\n1. first\n1. second\n'
+    expect(listsOf(`### Requirement 1: Pay\n\n${criteria}`)).toEqual([
+      [1, '2 one'],
+      [3, '3 three', '4 four'],
+      [2, '5 two'],
+      [1, '7 first', '8 second'],
+    ])
+  })
+})
+
 describe('documentTree', () => {
   it('a numbered line of a list that is kept line by line has its number (SCP-10)', () => {
     const { doc } = parseSpecMarkdown('3) THE shop SHALL refund it\n   _Variants: DE_', 'requirements')

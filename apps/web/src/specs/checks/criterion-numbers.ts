@@ -1,0 +1,182 @@
+/**
+ * The numbers of the acceptance criteria while people edit them in place. A criterion's id is its number as written
+ * (`2.3` is item 3 of Requirement 2), and designs, tasks and tests name it, so:
+ *
+ * - **The page shows the number that is written.** A browser counts a list's items 1, 2, 3 whatever their numbers are:
+ *   after criterion 2 was deleted, 3 was shown as 2. Each item whose written number is not the one the browser would
+ *   count gets it as the `value` of its `<li>`, a decoration, so the document does not change.
+ * - **An edit keeps the number of every criterion that was there.** A criterion that is new gets the number after the one
+ *   above it or, where another criterion has that number, the next free one, as Insert EARS criterion gives it. Before,
+ *   Enter behind criterion 2 made a second criterion 3 (the checks' `SPEC101`), and Backspace that split the list made
+ *   the ones below start at 1 again.
+ * - **Two lists put together have each number once.** A criterion that comes under another list's gets a new number when
+ *   one above it has the same: its number named two criteria before.
+ *
+ * Only what this person changes here is numbered: what comes from others, and undo, arrive through co-editing with their
+ * numbers. Criteria that are written with their ID first (`2.3 WHEN …`) are named by that ID, and are left alone. Other
+ * numbered lists count as in any text.
+ */
+import { N } from '@nexgile/spec-editor'
+import { isCriteriaHeading } from '@nexgile/spec-editor/requirement-place'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Mapping } from '@tiptap/pm/transform'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
+import { listNumbers, requirementIdOfHeading, writtenItemOf } from './ears-insert'
+
+interface CriterionItem {
+  node: ProseMirrorNode
+  /** The position before the item, and before its list. */
+  pos: number
+  listPos: number
+  /** Whether it is its list's first item, whose number is the list's start. */
+  first: boolean
+  /** The number the Markdown has for it. */
+  number: number
+}
+
+/** The numbered criteria of each requirement of `doc`, in order: every top-level numbered list under its Acceptance Criteria. */
+export function criteriaOf(doc: ProseMirrorNode): CriterionItem[][] {
+  const requirements: CriterionItem[][] = []
+  let requirementId: string | null = null
+  let requirementLevel = 0
+  let items: CriterionItem[] | null = null
+  let written = false
+  let inCriteria = false
+  doc.forEach((block, offset) => {
+    if (block.type.name === N.heading) {
+      const text = block.textContent.trim()
+      const level = Number(block.attrs.level ?? 0)
+      inCriteria = isCriteriaHeading(text)
+      const id = level >= 2 && level <= 4 ? requirementIdOfHeading(text) : null
+      if (id !== null || level <= requirementLevel) {
+        requirementId = id
+        requirementLevel = id === null ? 0 : level
+        items = null
+        written = false
+      }
+      return
+    }
+    if (!inCriteria || requirementId === null || block.type.name !== N.orderedList || written) return
+    const numbers = listNumbers(block)
+    const found: CriterionItem[] = []
+    block.forEach((node, at, index) => {
+      if (writtenItemOf(node.textContent, requirementId!) !== null) written = true
+      found.push({ node, pos: offset + 1 + at, listPos: offset, first: index === 0, number: numbers[index]! })
+    })
+    if (written) {
+      if (items) requirements.splice(requirements.indexOf(items), 1)
+      return
+    }
+    if (!items) requirements.push((items = []))
+    items.push(...found)
+  })
+  return requirements
+}
+
+const hasText = (node: ProseMirrorNode) => node.textContent.trim() !== ''
+
+/**
+ * Gives the criteria of `tr.doc` their numbers: those of `before` keep theirs, wherever `mapping` puts them. True when
+ * something was to change.
+ */
+export function numberCriteria(tr: Transaction, before: ProseMirrorNode, mapping: Mapping): boolean {
+  const kept = new Map<number, number>()
+  const texts = new Map<number, string>()
+  /** The list each of them was in, by its position before. */
+  const lists = new Map<number, number>()
+  for (const item of criteriaOf(before).flat()) {
+    const at = mapping.mapResult(item.pos, 1)
+    if (at.deletedAfter || tr.doc.nodeAt(at.pos)?.type.name !== N.listItem) continue
+    kept.set(at.pos, item.number)
+    texts.set(at.pos, item.node.textContent)
+    lists.set(at.pos, item.listPos)
+  }
+  let changed = false
+  for (const items of criteriaOf(tr.doc)) {
+    // Enter at the start of a criterion leaves an empty item above it: the number stays with the text
+    items.forEach((item, i) => {
+      const next = items[i + 1]
+      const number = kept.get(item.pos)
+      if (number === undefined || !next || kept.has(next.pos) || hasText(item.node) || !hasText(next.node) || next.node.textContent !== texts.get(item.pos)) return
+      kept.delete(item.pos)
+      kept.set(next.pos, number)
+    })
+    // Of two lists that were put together, the one above keeps its numbers
+    const above = new Set<number>()
+    let list: number | undefined
+    for (const item of items) {
+      if (item.first) list = undefined
+      const number = kept.get(item.pos)
+      if (number === undefined) continue
+      list ??= lists.get(item.pos)
+      if (above.has(number) && lists.get(item.pos) !== list) kept.delete(item.pos)
+      else above.add(number)
+    }
+    const used = new Set(items.flatMap((item) => kept.get(item.pos) ?? []))
+    let last = 0
+    /** What the serializer writes for the next item without a number of its own. */
+    let follows = 1
+    for (const [i, item] of items.entries()) {
+      let number = kept.get(item.pos)
+      if (number === undefined) {
+        const own = item.node.attrs.number as number | null
+        const wanted = own ?? (item.first && i === 0 ? item.number : last + 1)
+        number = used.has(wanted) ? Math.max(...used) + 1 : wanted
+        used.add(number)
+      }
+      last = number
+      const list = tr.doc.nodeAt(item.listPos)!
+      if (item.first && Number(list.attrs.start ?? 1) !== number) {
+        tr.setNodeMarkup(item.listPos, undefined, { ...list.attrs, start: number })
+        changed = true
+      }
+      const own = item.node.attrs.number as number | null
+      if (own === null ? !item.first && follows !== number : own !== number) {
+        tr.setNodeMarkup(item.pos, undefined, { ...item.node.attrs, number })
+        changed = true
+      }
+      follows = number + 1
+    }
+  }
+  return changed
+}
+
+/** Each criterion whose written number is not the one a browser counts, with that number. */
+export function numberDecorations(doc: ProseMirrorNode): DecorationSet {
+  const shown: Decoration[] = []
+  let counted = 0
+  for (const item of criteriaOf(doc).flat()) {
+    counted = item.first ? item.number : counted + 1
+    if (counted === item.number) continue
+    shown.push(Decoration.node(item.pos, item.pos + item.node.nodeSize, { value: String(item.number) }))
+    counted = item.number
+  }
+  return shown.length > 0 ? DecorationSet.create(doc, shown) : DecorationSet.empty
+}
+
+const numbersKey = new PluginKey<DecorationSet>('specCriterionNumbers')
+
+/** Whether co-editing brought `tr`: another person's change, an undo, or the document as it was read. */
+const fromElsewhere = (tr: Transaction) => tr.getMeta(ySyncPluginKey) !== undefined
+
+export function criterionNumbersPlugin(): Plugin<DecorationSet> {
+  return new Plugin<DecorationSet>({
+    key: numbersKey,
+    state: {
+      init: (_config, state) => numberDecorations(state.doc),
+      apply: (tr, shown) => (tr.docChanged ? numberDecorations(tr.doc) : shown),
+    },
+    props: {
+      decorations: (state) => numbersKey.getState(state),
+    },
+    appendTransaction(transactions: readonly Transaction[], before: EditorState, after: EditorState): Transaction | null {
+      if (!transactions.some((tr) => tr.docChanged) || transactions.some(fromElsewhere)) return null
+      const mapping = new Mapping()
+      for (const tr of transactions) mapping.appendMapping(tr.mapping)
+      const tr = after.tr
+      return numberCriteria(tr, before.doc, mapping) ? tr : null
+    },
+  })
+}

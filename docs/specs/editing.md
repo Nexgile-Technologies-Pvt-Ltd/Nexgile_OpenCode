@@ -71,6 +71,20 @@ a block of code (`mermaid` draws a diagram). Within a line, `**bold**`, `*slante
 `：` or `“` (`**注意：**每人限一张`); GitHub shows the stars of such a passage. Ctrl+Z right after takes it back to what you
 typed. To leave a block of code, press ArrowDown on its last line or Ctrl+Enter.
 
+### Numbered lists
+
+Backspace in an empty item takes it out of its list, and Backspace once more takes the line away: the items above and
+below are one list again. At the start of a list that stands right under another of its kind, Backspace puts the two
+together.
+
+**Acceptance criteria keep their numbers.** A criterion's ID is its number as written (`2.3` is number 3 of
+Requirement 2), and designs, tasks and tests name it. So in a requirements document the numbers under Acceptance
+Criteria are shown as they are written, with a gap where one was taken out, and no edit changes the number of a criterion
+that was there. A new one gets the number after the one above it or, between two criteria, the next free number: a
+criterion added behind 2 of 4 is number 5. When Backspace puts two lists together, a criterion of the lower one whose number
+the upper one has too gets a new number. A Word file, a PDF and a page in Confluence have the same numbers. Other
+numbered lists count from their first item.
+
 ### Task lists
 
 In a tasks document each task line has a box that shows its state (Not started, In progress, Done, Queued). Clicking
