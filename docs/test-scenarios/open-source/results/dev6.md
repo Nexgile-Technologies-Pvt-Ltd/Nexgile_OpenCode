@@ -5,19 +5,19 @@
 The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/train-ticket) at `313886e99bef` (Java (over 40 services), JavaScript, Python, Go), which replaces
 [cicsdev/cics-genapp](https://github.com/cicsdev/cics-genapp) (COBOL for CICS, JCL). How it is done: [README](../README.md).
 
-70 pages pass, 45 were repaired, 0 are blocked, 59 are not checked yet.
+73 pages pass, 45 were repaired, 0 are blocked, 56 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 7 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 12 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 251 of 313 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 252 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 56 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 123 of 140 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 119 of 124 | 132 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 92 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 0 of 15 | 35 of 110 | 2 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 3 of 15 | 62 of 110 | 2 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 79 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 4 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 7 of 86 | 0 of 0 |
@@ -165,6 +165,14 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | [specs/connect-sharepoint](../../../../docs/specs/connect-sharepoint.md) | pass | SharePoint connected by Priya with two sites: a short secret refused, the site that is not opened named with what the administrator does, the missing rights for readers named; library Documents counted, 5 files, only their text kept; the choice changed to leave out tables, counted again (1 left out) and put back as it was. |
 | [specs/connect-slack](../../../../docs/specs/connect-slack.md) | pass | Slack connected by Priya with token and signing secret, a wrong token refused; a message of Fay saved to RAIL from the made-up workspace with Save to Specs: the dialog lists only projects Priya may add to, the thread is a file with initials and a link, found by Priya and Fay who are in the channel and not by Vera. |
 | [specs/connect-teams](../../../../docs/specs/connect-teams.md) | pass | Teams connected by Priya, a wrong secret refused; a thread of 32 messages in Shop, Decisions saved to RAIL: one file with initials, times and the link back, script tags kept as text, found by Priya and Fay who are in the team and not by Vera. |
+
+## From spec to merged code: work items, trackers, cloud runs, pull requests, releases
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/urgent-fixes](../../../../docs/specs/urgent-fixes.md) | pass | RAIL with ticket-shop: pull request 4 with the label recorded RAIL-29, Priya owes the spec until 30 Dec 2026 (3 working days, right). After the merge the agent drafted 2 rules in about 70 s, both right against the diff; finished with the test file. Settings: empty label, 0 and 31 days refused, 2 days and "stop at 1 open" saved and in force. By hand: same pull request and a foreign address refused, double click made one (RAIL-30, Ben), withdrawn, opened again, CSV of Q4 read, Vera without buttons. Not tried: reminders by date, another date by an Admin, a labelled pull request while the stop is in force. |
+| [specs/scope](../../../../docs/specs/scope.md) | pass | Compensation spec of RAIL, 7 requirements with values and efforts: with 20 days the cut was as worked out by hand (4 fit, 15 days), with 25 days 6 fit with 24 days. Negative days refused, cut taken into the document and taken back, a field changed at the same time from two sides said "Meanwhile somebody else chose: 4.", Vera reads it without buttons. Not tried: guest, phone, hundreds of requirements. |
+| [specs/impact](../../../../docs/specs/impact.md) | pass | Compensation spec of RAIL: report in 1 to 3 s with 133 files, 82 modules, 121 routes, 11 rules and 1 other open spec; 24 of 24 entries picked at random hold against the code. A database column added (134 files), a name that does not exist said Not found and was removed, 50 marked as looked at (494 of 545 open left, right), Vera without buttons. Not tried: guest, phone, a spec without a repository. |
 
 ## Reading existing code: reverse engineering, features, rules and their evidence
 
