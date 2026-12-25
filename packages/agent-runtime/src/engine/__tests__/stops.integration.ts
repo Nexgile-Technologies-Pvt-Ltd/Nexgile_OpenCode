@@ -307,8 +307,8 @@ describe('a database that is there and does not let the engine write', () => {
       for (const runId of runs) await engine.forget(runId)
     }), 60_000)
 
-  /** For a while, every table of the engine and of its library answers a change with this error of PostgreSQL. */
-  async function refusingFor(ms: number, code: string, message: string, work: (refuse: () => Promise<void>) => Promise<void>): Promise<void> {
+  /** For a while, every table of the engine and of its library answers a change with this error of PostgreSQL, or only those of the engine. */
+  async function refusingFor(ms: number, code: string, message: string, work: (refuse: () => Promise<void>) => Promise<void>, schemas = 'agent_engine, agent_engine_dbos'): Promise<void> {
     await world.sql.unsafe(`
       create table public.trouble (is_there boolean); insert into public.trouble values (false);
       create function public.trouble() returns trigger language plpgsql security definer as $$ begin
@@ -316,7 +316,7 @@ describe('a database that is there and does not let the engine write', () => {
         return null;
       end $$;
       do $$ declare place regclass; begin
-        for place in select oid from pg_class where relkind = 'r' and relnamespace in ('agent_engine'::regnamespace, 'agent_engine_dbos'::regnamespace) loop
+        for place in select oid from pg_class where relkind = 'r' and relnamespace::regnamespace::text = any(string_to_array('${schemas}', ', ')) loop
           execute format('create trigger trouble before insert or update on %s for each statement execute function public.trouble()', place);
         end loop;
       end $$`)
@@ -374,6 +374,26 @@ describe('a database that is there and does not let the engine write', () => {
         await engine.close()
       }
     }), 60_000)
+
+  test('has it only where the engine writes about its steps and waits: its library, which can write, must not keep that as their result', () =>
+    refusingFor(1500, 'XX000', 'tuple concurrently updated', async (refuse) => {
+      const notices: EngineNotice[] = []
+      const engine = world.engine({ workerId: 'own', beatEveryMs: 200, deadAfterMs: 5000, onNotice: (n) => notices.push(n) })
+      try {
+        const runs = ids('own', 10)
+        engine.register('trial@1', here('own'))
+        await engine.open()
+        for (const runId of runs) await engine.start({ runId, program: 'trial@1', input: { rounds: 2, stepMs: 100 } })
+        await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'own-%' limit 10`).length === 10)
+        await refuse()
+        await answering(engine, () => until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() }))
+        expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [] })
+        expect(new Set(notices.filter((one) => one.kind === 'run_let_go').map(({ code }) => code))).toEqual(new Set(['XX000']))
+        for (const runId of runs) await engine.forget(runId)
+      } finally {
+        await engine.close()
+      }
+    }, 'agent_engine'), 60_000)
 
   test('a run whose end could not be written ends later, and does nothing twice', () =>
     withLogin(async (engine, alter) => {

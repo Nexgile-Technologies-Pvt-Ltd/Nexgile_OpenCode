@@ -248,10 +248,12 @@ export class Execution implements DurableContext {
       try {
         return (made ??= await body())
       } catch (err) {
-        if (!this.tools.closing.aborted) throw err
-        // While the process ends, nobody waits for a database that is away. That is no end of a step, and the library would write it down as one
+        // What the database answers to our own tables, while the process ends or because it refuses the engine something for now, is no end of a
+        // step: the library, which may be able to write, would keep it as one
+        const isClosing = this.tools.closing.aborted
+        if (!isClosing && refusedCode(err) === null) throw err
         written()
-        return never()
+        return isClosing ? never() : this.letGo(err)
       }
     }
     try {
@@ -392,7 +394,7 @@ export class Execution implements DurableContext {
           await tables.endStep(this.runId, key, attempt, { error: null, final: true })
           return { ...this.keptAt(), ...kept }
         } catch (err) {
-          if (this.tools.closing.aborted) throw err
+          if (this.tools.closing.aborted || refusedCode(err) !== null) throw err
           tried = { ok: false, code: 'error', message: `Its result could not be kept: ${errorText(err)}`, nothingHappened: false }
         }
       }
