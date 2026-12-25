@@ -27,6 +27,21 @@ describe('credentialsInText', () => {
     for (const text of ['AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}', 'aws_secret_access_key = from the vault', `aws_secret_access_key = ${sample}`, `aws_secret_access_key = ${secret}9`, `sha1 = ${secret}`]) expect([text, credentialsInText(text)]).toEqual([text, []]);
   });
 
+  test("the platform's own tokens, GitLab's, Atlassian's and a webhook's secret; not their prefixes in a sentence", () => {
+    const mixed = 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0u1V2w3X4y';
+    for (const [text, rule] of [
+      [`ngp_${mixed}`, 'secret.nexgile-token'], [`ngat_${mixed}`, 'secret.nexgile-token'], [`nrb_${mixed}`, 'secret.nexgile-token'],
+      [`glpat-${mixed.slice(0, 20)}`, 'secret.gitlab-token'], [`gldt-${mixed.slice(0, 20)}`, 'secret.gitlab-token'],
+      [`ATATT3xFfGF0${mixed}=8B1C2D3E`, 'secret.atlassian-token'], [`ATBB${mixed.slice(0, 32)}`, 'secret.atlassian-token'],
+      [`whsec_${mixed.slice(0, 32)}`, 'secret.stripe-webhook'],
+    ] as const) {
+      expect([text, credentialsInText(`The call went out with ${text}, and came back.`).map(f => f.rule)]).toEqual([text, [rule]]);
+    }
+    for (const text of ['Tokens begin with ngp_ and are 53 characters long', 'export GITLAB_TOKEN=glpat-<your token>', 'whsec_… is in the vault', 'the glpat-prefixed tokens of 2027', 'ATBB, ATATT and ATCTT are prefixes']) {
+      expect([text, credentialsInText(text)]).toEqual([text, []]);
+    }
+  });
+
   test('the kind of a sign-in and a placeholder are not credentials', () => {
     for (const text of ['', 'sign_in: OAuth client credentials', 'sign_in: a key in the setting CARDWAY_KEY', 'sign_in: Bearer token in the header', 'https://user:password@api.test/', 'https://docs.cardway.test/charges']) expect(credentialsInText(text)).toEqual([]);
   });

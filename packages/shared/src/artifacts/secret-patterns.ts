@@ -22,7 +22,7 @@ const CODE_SCAN_LABELS: Readonly<Record<string, string>> = {
   'secret.api-token': 'an API token',
 };
 
-/** Shapes added for artifacts (CodingAgent `artifactSecretCheck.ts` and `core/secrets`). */
+/** Shapes added to the code scan's (from CodingAgent `artifactSecretCheck.ts` and `core/secrets`, and those of the services a project works with). */
 const ARTIFACT_ONLY_RULES: readonly ArtifactSecretRule[] = [
   { id: 'secret.jwt', label: 'a JSON Web Token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/ },
   // A token after "Bearer": long, and holding a digit, so "Bearer token" in prose is not one
@@ -31,6 +31,12 @@ const ARTIFACT_ONLY_RULES: readonly ArtifactSecretRule[] = [
   // of the same shape (sk-circle-bounce-delay) is not taken for a key
   { id: 'secret.sk-key', label: 'an API secret key', pattern: /\bsk-[a-z]{2,12}-(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}/ },
   { id: 'secret.stripe-key', label: 'a Stripe secret key', pattern: /\b[rs]k_(?:test|live)_[A-Za-z0-9]{16,}/ },
+  { id: 'secret.stripe-webhook', label: 'a Stripe webhook secret', pattern: /\bwhsec_(?=[A-Za-z0-9+/]*\d)[A-Za-z0-9+/]{24,}/ },
+  // the platform's own: a person's or a service's API token, a connected app's, a runner's
+  { id: 'secret.nexgile-token', label: 'a Nexgile token', pattern: /\b(?:ng(?:p|s|at|rt|ac)|nr[bs])_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{40,}/ },
+  // of the hosts and trackers a project can be connected to
+  { id: 'secret.gitlab-token', label: 'a GitLab token', pattern: /\bgl(?:pat|dt|rt|cbt|ptt|ft|oas|soat|agent)-(?=[A-Za-z0-9_.-]*\d)[A-Za-z0-9_.-]{20,}/ },
+  { id: 'secret.atlassian-token', label: 'an Atlassian token', pattern: /\bAT(?:ATT|CTT|BB|STT)(?=[A-Za-z0-9_=-]*\d)[A-Za-z0-9_=-]{24,}/ },
   { id: 'secret.github-fine-grained', label: 'a GitHub token', pattern: /\bgithub_pat_[A-Za-z0-9_]{40,}/ },
   { id: 'secret.slack-webhook', label: 'a Slack webhook URL', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{16,}/ },
 ];

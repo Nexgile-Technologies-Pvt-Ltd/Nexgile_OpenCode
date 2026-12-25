@@ -203,11 +203,11 @@ export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { 
                 ) : (
                   <span className="flex flex-col gap-0.5">
                     {showRun && bug.run && (
-                      <ShellLink href={testRunPath(orgSlug, projectKey, bug.run.id)} className="break-words underline-offset-2 hover:underline"><span {...nameProps(bug.run.name, 120)} /></ShellLink>
+                      <ShellLink href={testRunPath(orgSlug, projectKey, bug.run.id)} className="inline-flex min-h-6 max-w-full items-center break-words underline-offset-2 hover:underline"><span {...nameProps(bug.run.name, 120)} /></ShellLink>
                     )}
                     {bug.case && (
                       <span className="flex flex-wrap items-center gap-1">
-                        {caseNumber(bug.case.key) > 0 ? <ShellLink href={testCasePath(orgSlug, projectKey, caseNumber(bug.case.key))} className="font-mono underline-offset-2 hover:underline">{bug.case.key}</ShellLink> : <span className="font-mono">{bug.case.key}</span>}
+                        {caseNumber(bug.case.key) > 0 ? <ShellLink href={testCasePath(orgSlug, projectKey, caseNumber(bug.case.key))} className="inline-flex min-h-6 items-center font-mono underline-offset-2 hover:underline">{bug.case.key}</ShellLink> : <span className="font-mono">{bug.case.key}</span>}
                         {bug.execution && <ResultBadge result={bug.execution.result} />}
                       </span>
                     )}
