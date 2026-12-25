@@ -959,7 +959,8 @@ test('while a run is going the page reads the automation again and the form keep
   await expect(page.locator('[data-automation-saved]')).toHaveCount(0)
 })
 
-test('somebody else saves an automation that is not running: Cancel reads their version, and the change can be made again', async ({ consoleGuard }) => {
+test('somebody else saves an automation that is not running: Cancel reads their version, and the change can be made again', async ({ browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Two at once', key: 'TWO' })
   const client = clientOf(team)
   const { automation } = await client.call('specs.automations.create', {
