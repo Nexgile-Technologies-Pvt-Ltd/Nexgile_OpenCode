@@ -368,7 +368,7 @@ beforeAll(async () => {
     await store.appendAreaEvent(tx, () => ({ at, type: 'release.activated', v: 1, actor: { kind: 'system' }, details: {}, digest: 'c'.repeat(64) }))
     await store.putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
     await store.putSecret(tx, { name: 'free-key', source: 'file', reference: '/run/secrets/x', by: 'p', at })
-    await store.putConnection(tx, { name: 'service-desk', kind: 'openapi', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
+    await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
     await store.addObservation(tx, { id: 'seen', runId, tool: { kind: 'read', id: 'get-invoice' }, input: { id: 7 }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k1', until: at } })
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
     await store.addEventCounts(tx, [COUNT])
