@@ -1,0 +1,598 @@
+/**
+ * The review of the business map (ONT-6) on the local stack:
+ *
+ * - The owner goes through a map without a mouse: approve, reject with a reason, change a value and approve it, give it to somebody else,
+ *   later. The next entry opens each time, and the file and the audit log say what was decided.
+ * - Who may not approve sees the entry with every word and no button, and the API refuses; another organisation gets 404.
+ * - An entry that somebody changes while it is open cannot be approved, and the page shows what changed. Two people at the same moment.
+ * - An action that cannot be taken back needs two people. An entry of a person who left needs another owner first.
+ * - Drafts from a file, up to 50 approved with one click, and a mark where somebody was very fast.
+ * - 5,000 entries and an entry with 60 fields.
+ * - A phone (320 px), a browser at 200%, both themes with axe, and long, Arabic and emoji texts.
+ * - A slow and a failed request, back and reload, a deleted project, and Studio turned off.
+ */
+import type { APIRequestContext, Browser, Page } from '@playwright/test'
+import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { STAGING_DIR } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
+import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
+import { actionDraft, mapPath, objectDraft, ruleDraft, sendDrafts, type Draft } from './support/map.ts'
+import { example, makeProject, projectPath } from './support/projects.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+
+test.beforeEach(async ({ page, org }) => {
+  test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  await openStudio(page.request, org)
+})
+test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+const row = (page: Page, key: string) => page.locator(`[data-map-row="${key}"]`)
+const rows = (page: Page) => page.locator('[data-map-row]').evaluateAll(all => all.map(one => one.getAttribute('data-map-row')!))
+const entry = (page: Page, key: string) => page.locator(`[data-map-entry="${key}"]`)
+const decide = (page: Page, what: string) => page.locator(`[data-decide="${what}"]`)
+const openForm = (page: Page, what: string) => page.locator(`[data-open="${what}"]`)
+const done = (page: Page) => page.locator('[data-map-done]')
+const total = (page: Page) => page.locator('[data-map-total]')
+const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+const keyOf = (key: string) => ({ kind: key.split('/')[0] as StudioMapKey['kind'], id: key.split('/')[1]! })
+
+/** What a map says about one entry, asked by a member. */
+const now = (request: APIRequestContext, org: TestOrg, project: StudioProject, key: string) =>
+  platformClient(request).call('studio.map.get', { params: { orgId: org.id, projectId: project.id, kind: keyOf(key).kind, entryId: keyOf(key).id } })
+const send = (request: APIRequestContext, org: TestOrg, project: StudioProject, key: string, body: object) =>
+  platformClient(request).call('studio.map.decide', { params: { orgId: org.id, projectId: project.id, kind: keyOf(key).kind, entryId: keyOf(key).id }, body: body as never })
+const auditOf = async (request: APIRequestContext, org: TestOrg) => {
+  const { items } = await platformClient(request).call('audit.list', { params: { orgId: org.id }, query: { limit: 100 } })
+  return items.filter(({ action }) => action.startsWith('studio.entry.') || action.startsWith('studio.map.')).reverse()
+}
+
+/** A page of its own for another person. */
+async function pageOf(browser: Browser, email: string, path: string, use: (page: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext()
+  try {
+    const theirs = await context.newPage()
+    await signInAs(theirs, email, path)
+    await use(theirs)
+  } finally {
+    await context.close()
+  }
+}
+
+/** Both themes, one after the other; the test goes on in the light one. */
+async function expectAccessible(page: Page): Promise<void> {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+  }
+}
+
+/** Presses Tab until the element that has the focus fits, as somebody without a mouse does. */
+async function tabTo(page: Page, selector: string, key: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<void> {
+  // Somebody without a mouse waits for the page as well
+  await page.locator(selector).first().waitFor()
+  for (let press = 0; press < 80; press++) {
+    if (await page.evaluate(wanted => document.activeElement?.matches(wanted) ?? false, selector)) return
+    await page.keyboard.press(key)
+  }
+  throw new Error(`80 presses of ${key} did not reach ${selector}`)
+}
+const press = async (page: Page, selector: string) => { await tabTo(page, selector); await page.keyboard.press('Enter') }
+const headingHasFocus = (page: Page) => expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('H2')
+
+const LINK: Draft = {
+  kind: 'link',
+  content: {
+    id: 'order-invoice', title: 'The invoice of an order', from: { object: 'order', fields: ['orderId'] }, to: { object: 'invoice', fields: ['invoiceId'] }, many: 'one_to_one',
+    owner: 'role:shop-lead', valid: { from: '2027-01-01', until: null }, source: { kind: 'database', ref: 'shop', found_by: { method: 'match', share: 98 } },
+  },
+}
+
+test('the owner goes through the map without a mouse, and the file and the audit log say what was decided', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await sendDrafts(page.request, org, project, [objectDraft('order', 'Order'), ruleDraft('no-question', 'Refund without asking')])
+  await page.goto(projectPath(org, project))
+  await press(page, 'a[href$="/map"]')
+  await expect(total(page)).toHaveAttribute('data-map-total', '7')
+  // what can do the most harm first: the action, the rules about money, and then what only reads
+  expect(await rows(page)).toEqual(['action/book-refund', 'rule/no-question', 'rule/refund-allowed', 'read/get-invoice', 'read/get-refund', 'object/invoice', 'object/order'])
+  await press(page, '[data-map-begin]')
+  await expect(entry(page, 'action/book-refund')).toBeVisible()
+  await headingHasFocus(page)
+
+  // the action needs two people, so it stays in the list; the next one opens
+  await press(page, '[data-decide="approve"]')
+  await expect(entry(page, 'rule/no-question')).toBeVisible()
+  await expect(done(page)).toContainText(en('studio.map.done.needsMore', { title: 'Book a refund' }))
+  await headingHasFocus(page)
+
+  // one value is changed and approved in one go
+  await press(page, '[data-open="change"]')
+  await tabTo(page, '[data-change-value="description"]')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('Up to 500 euros nobody is asked.')
+  await press(page, '[data-decide="change-approve"]')
+  await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Refund without asking' }))
+  await expect(row(page, 'rule/no-question')).toHaveCount(0)
+
+  // a rejection needs a reason; nothing uses this one yet, so nothing is said about agents that do
+  await press(page, '[data-open="reject"]')
+  await expect(page.locator('[data-in-use]')).toHaveCount(0)
+  await press(page, '[data-decide="reject"]')
+  await expect(page.getByText(en('studio.map.decide.reasonMissing'))).toBeVisible()
+  await expect(page.locator('textarea[aria-invalid="true"]')).toBeFocused()
+  await page.keyboard.type('It was a try.')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(entry(page, 'read/get-invoice')).toBeVisible()
+  await expect(done(page)).toContainText(en('studio.map.done.reject', { title: 'When a refund is allowed' }))
+
+  // later: nothing is decided, and it is not the next one again
+  await press(page, '[data-later]')
+  await expect(entry(page, 'read/get-refund')).toBeVisible()
+  await press(page, '[data-open="give"]')
+  await tabTo(page, 'input[list]')
+  await page.keyboard.type('shop lead')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(en('studio.map.give.roleWrong'))).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('shop-lead')
+  await page.keyboard.press('Enter')
+  await expect(entry(page, 'object/invoice')).toBeVisible()
+  await press(page, '[data-decide="approve"]')
+  await expect(entry(page, 'object/order')).toBeVisible()
+  await press(page, '[data-decide="approve"]')
+  // that was the last one that the person has not looked at
+  await expect(page.locator('[data-map-start="3"]')).toBeVisible()
+  await headingHasFocus(page)
+
+  const { files } = await platformClient(page.request).call('studio.versions.package', { params: { orgId: org.id, projectId: project.id, version: (await platformClient(page.request).call('studio.projects.get', { params: { orgId: org.id, projectId: project.id } })).version } })
+  const file = (path: string) => files.find(one => one.path === path)?.content
+  expect(file('ontology/rules/no-question.yaml')).toMatch(/Up to 500 euros nobody is asked\.[\s\S]*state: approved/)
+  expect(file('ontology/rules/refund-allowed.yaml')).toBeUndefined()
+  expect(file('ontology/reads/get-refund.yaml')).toContain('owner: role:shop-lead')
+
+  const audit = (await auditOf(page.request, org)).filter(({ action }) => action.startsWith('studio.entry.'))
+  expect(audit.map(({ action, target }) => `${action} ${JSON.stringify(target)}`).length).toBe(7)
+  for (const one of audit) {
+    expect(one.actor, one.action).toMatchObject({ id: org.owner.userId })
+    expect(JSON.stringify(one), one.action).toMatch(/book-refund|no-question|refund-allowed|get-refund|invoice|order/)
+  }
+  for (const one of audit.filter(({ action }) => action === 'studio.entry.approved')) expect(JSON.stringify(one)).toMatch(/sha256:[0-9a-f]{64}/)
+})
+
+test('who may not approve sees every word and no button, and the API refuses; another organisation gets 404', async ({ page, org, addMember, browser }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const key = 'rule/refund-allowed'
+  const { digest, revision } = await now(page.request, org, project, key)
+  for (const [email, role] of [['viewer@acme.test', 'viewer'], ['editor@acme.test', 'editor']] as const) {
+    await addMember(org, email, role)
+    await pageOf(browser, email, mapPath(org, project, { entry: keyOf(key) }), async (theirs) => {
+      await expect(entry(theirs, key)).toBeVisible()
+      await expect(theirs.locator('[data-entry-field="table"]')).toContainText('Finance decides about more than 5000 euros.')
+      await expect(theirs.locator('blockquote')).toBeVisible()
+      await expect(theirs.locator('[data-entry-read-only]')).toHaveText(en('studio.map.refused.no_right'))
+      await expect(theirs.locator('[data-decide], [data-open], [data-map-decisions], input[type="checkbox"]')).toHaveCount(0)
+      // an editor brings drafts in; a viewer only reads
+      await expect(theirs.locator('[data-open-page="drafts"]')).toHaveCount(role === 'editor' ? 1 : 0)
+      await expectNoSeriousViolations(theirs)
+      const refused = await send(theirs.request, org, project, key, { decision: 'approve', seen: digest, revision }).then(() => null, (error: { status: number }) => error.status)
+      expect([role, refused]).toEqual([role, 403])
+    })
+  }
+  const outside = await signedInRequestContext('owner@globex.test')
+  try {
+    for (const path of ['', '/reviewers', `/entries/${key}`]) expect([path, (await outside.request.get(`${stack.web}/api/v1/orgs/${org.id}/studio/projects/${project.id}/map${path}`)).status()]).toEqual([path, 404])
+  } finally {
+    await outside.request.dispose()
+  }
+  expect((await now(page.request, org, project, key)).state).toBe('draft')
+})
+
+test('an entry that somebody changes while it is open is not approved, and the page shows what changed', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await addMember(org, 'admin@acme.test', 'admin')
+  const key = 'action/book-refund'
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await expect(entry(page, key)).toBeVisible()
+  await expect(page.locator('[data-entry-field="limit"]')).toContainText(/EUR\s5,000\.00/)
+
+  const theirs = await signedInRequestContext('admin@acme.test')
+  try {
+    const { revision, content } = await now(theirs.request, org, project, key)
+    await send(theirs.request, org, project, key, { decision: 'change', revision, content: { ...content, limit: { ...(content.limit as object), max: '9000.00' } } })
+    await decide(page, 'approve').click()
+    await expect(page.locator('[data-entry-news="changed"]')).toBeVisible()
+    await headingHasFocus(page)
+    await expect(page.locator('[data-entry-news]')).toContainText(/because Adam Admin was faster \(changed, /)
+    // the sentence of the comparison has both limits
+    await expect(page.locator('[data-entry-news] [data-map-changes="1"]')).toContainText(/9,000\.00[\s\S]*5,000\.00/)
+    await expect(page.locator('[data-entry-field="limit"]')).toContainText(/EUR\s9,000\.00/)
+    await shot(page, 'changed-while-open')
+    await expectAccessible(page)
+    expect((await now(page.request, org, project, key)).approvals.given).toEqual([])
+
+    // seen, and approved as it is now; the other person finishes it
+    await page.locator('[data-entry-seen]').click()
+    await expect(page.locator('[data-entry-news]')).toHaveCount(0)
+    await decide(page, 'approve').click()
+    await expect(done(page)).toContainText(en('studio.map.done.needsMore', { title: 'Book a refund' }))
+    await pageOf(browser, 'admin@acme.test', mapPath(org, project, { entry: keyOf(key) }), async (admin) => {
+      await expect(admin.getByText(en('studio.map.approvedSoFar', { at: 1, of: 2, names: 'Olivia Owner' }))).toBeVisible()
+      await expect(decide(admin, 'approve')).toHaveText(en('studio.map.decide.approveOf', { at: 2, of: 2 }))
+      await decide(admin, 'approve').click()
+      await expect(done(admin)).toContainText(en('studio.map.done.approve', { title: 'Book a refund' }))
+    })
+    expect((await now(page.request, org, project, key)).state).toBe('approved')
+
+    // two people at the same moment: the one who was slower is told who decided, and what
+    const second = 'object/invoice'
+    await page.goto(mapPath(org, project, { entry: keyOf(second) }))
+    await expect(entry(page, second)).toBeVisible()
+    const seen = await now(theirs.request, org, project, second)
+    await send(theirs.request, org, project, second, { decision: 'approve', seen: seen.digest, revision: seen.revision })
+    await decide(page, 'approve').click()
+    await expect(page.locator('[data-entry-news]')).toContainText(/because Adam Admin was faster \(approved, /)
+    await expect(page.locator('[data-entry-news]')).toContainText(en('studio.map.changed.decided', { state: 'Approved' }))
+    await expect(decide(page, 'approve')).toHaveCount(0)
+  } finally {
+    await theirs.request.dispose()
+  }
+})
+
+test('an entry that belongs to one person, who then leaves the organisation', async ({ page, org, addMember }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const admin = await addMember(org, 'admin@acme.test', 'admin')
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  const key = 'object/invoice'
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await openForm(page, 'give').click()
+  await page.getByLabel(en('studio.map.give.person')).check()
+  await decide(page, 'give').click()
+  await expect(page.getByText(en('studio.map.give.personMissing'))).toBeVisible()
+  const people = page.getByLabel(en('studio.map.give.personName'), { exact: true })
+  // only who may approve can get an entry
+  await expect(people.locator('option')).toHaveText([en('studio.map.give.choose'), /Olivia Owner/, /Adam Admin/])
+  await people.selectOption('admin@acme.test')
+  await decide(page, 'give').click()
+  await expect(done(page)).toContainText(en('studio.map.done.give', { title: 'Invoice' }))
+  await page.locator('[data-map-done] a').click()
+  await expect(page.locator('[data-entry-blocks="other_owner"]')).toContainText(en('studio.map.refused.other_owner', { name: 'Adam Admin' }))
+  await expect(decide(page, 'approve')).toHaveCount(0)
+
+  await platformClient(page.request).call('orgs.members.remove', { params: { orgId: org.id, userId: admin } })
+  await page.reload()
+  await expect(page.locator('[data-entry-blocks="owner_left"]')).toContainText(en('studio.map.refused.owner_left'))
+  await openForm(page, 'give').click()
+  await page.getByLabel(en('studio.map.give.roleName')).fill('role:finance-head')
+  await decide(page, 'give').click()
+  await page.locator('[data-map-done] a').click()
+  await decide(page, 'approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Invoice' }))
+})
+
+test('drafts from a file, several approved with one click, and who was very fast', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  const project = await makeProject(page.request, org, 'Shop', [])
+  await page.goto(mapPath(org, project))
+  await expect(page.getByText(en('studio.map.empty.map'))).toBeVisible()
+  await expectAccessible(page)
+  await page.locator('[data-open-page="drafts"]').click()
+  const file = page.locator('input[type="file"]')
+  await file.setInputFiles({ name: 'holiday.json', mimeType: 'application/json', buffer: Buffer.from('{"entries":[{"kind":"dream"}]}') })
+  await expect(page.getByText(en('studio.map.drafts.noDrafts', { name: 'holiday.json' }))).toBeVisible()
+  await expect(page.locator('[data-send-drafts]')).toHaveCount(0)
+
+  const many = Array.from({ length: 52 }, (_, index) => objectDraft(`thing-${String(index).padStart(2, '0')}`, `Thing ${String(index).padStart(2, '0')}`))
+  // nobody is responsible for this one, so it cannot be approved yet
+  many[3]!.content.owner = undefined
+  const asFile = (entries: Draft[]) => ({ name: 'map.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ madeAt: '2026-12-20T08:00:00Z', entries: entries.map(one => ({ ...one, sources: [], writtenBy: { kind: 'program', name: 'from-sql' } })) })) })
+  await file.setInputFiles(asFile([...many, actionDraft('pay-back', 'Pay money back')]))
+  await expect(page.getByText(en('studio.map.drafts.found_other', { number: 53 }))).toBeVisible()
+  await page.locator('[data-send-drafts]').click()
+  await expect(page.locator('[data-drafts-count="added"]')).toHaveText(en('studio.map.drafts.count.added_other', { number: 53 }))
+  await expect(total(page)).toHaveAttribute('data-map-total', '53')
+  await expectAccessible(page)
+  await shot(page, 'drafts')
+  // the same file again changes nothing
+  await file.setInputFiles(asFile([...many, actionDraft('pay-back', 'Pay money back')]))
+  await page.locator('[data-send-drafts]').click()
+  await expect(page.locator('[data-drafts-count="unchanged"]')).toHaveText(en('studio.map.drafts.count.unchanged_other', { number: 53 }))
+
+  // 50 at most, and never the action
+  await page.locator('[data-choose-all]').click()
+  await expect(page.locator('[data-map-chosen]')).toHaveAttribute('data-map-chosen', '49')
+  await page.locator('[data-map-more]').click()
+  await row(page, 'object/thing-50').getByRole('checkbox').check()
+  await expect(row(page, 'object/thing-51').getByRole('checkbox')).toBeDisabled()
+  await expect(row(page, 'action/pay-back').getByRole('checkbox')).toHaveCount(0)
+  await page.locator('[data-look-at-chosen]').click()
+  await expect(page.locator('[data-together-blocked="1"]')).toBeVisible()
+  await expect(page.locator('[data-together-entry="object/thing-03"]')).toContainText(en('studio.map.refused.no_owner'))
+  await expect(page.locator('[data-approve-together]')).toBeDisabled()
+  await expectAccessible(page)
+  await page.locator('[data-take-out-blocked]').click()
+  // the list is beside it, so another one can be added now
+  await row(page, 'object/thing-51').getByRole('checkbox').check()
+  await expect(page.locator('[data-map-together="50"]')).toBeVisible()
+  await expect(page.locator('[data-together-entry="object/thing-51"] [data-entry-field="fields"]')).toBeVisible()
+  // one of them changes meanwhile: then none is approved, and the page shows what it says now
+  const seen = await now(page.request, org, project, 'object/thing-10')
+  await send(page.request, org, project, 'object/thing-10', { decision: 'change', revision: seen.revision, content: { ...seen.content, title: 'Another thing' } })
+  await page.locator('[data-approve-together]').click()
+  await expect(page.locator('[data-together-entry="object/thing-10"]')).toContainText(en('studio.map.refused.decided'))
+  await expect(page.locator('[data-together-entry="object/thing-10"] h3')).toHaveText('Another thing')
+  expect((await now(page.request, org, project, 'object/thing-11')).state).toBe('draft')
+  await page.locator('[data-approve-together]').click()
+  await expect(page.locator('[data-map-start="3"]')).toContainText(en('studio.map.done.together_other', { count: 50 }))
+  await expect(total(page)).toHaveAttribute('data-map-total', '3')
+
+  await page.locator('[data-open-page="people"]').click()
+  await expect(page.locator('[data-map-person]')).toContainText(en('studio.map.people.approved_other', { count: 50 }))
+  await expect(page.locator('[data-map-fast="50"]')).toBeVisible()
+  await expect(page.locator('[data-too-few]')).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'people')
+  await page.getByLabel(en('studio.map.people.final')).selectOption('1')
+  await expect(page.locator('[data-too-few]')).toHaveCount(0)
+  const audit = await auditOf(page.request, org)
+  expect(audit.filter(({ action }) => action === 'studio.map.approved_fast').length).toBe(1)
+  expect(audit.filter(({ action }) => action === 'studio.entry.approved').length).toBe(50)
+})
+
+test('5,000 entries, and one with 60 fields', async ({ page, org }) => {
+  test.setTimeout(180_000)
+  const project = await makeProject(page.request, org, 'A large company', [])
+  const entries = Array.from({ length: 5_000 }, (_, index) => objectDraft(`table-${String(index).padStart(4, '0')}`, `Table ${String(index).padStart(4, '0')}`, index === 0 ? 60 : 5, index % 2 ? { source: { kind: 'database', ref: 'billing', place: `table t${index}`, found_by: { method: 'key' } } } : {}))
+  await sendDrafts(page.request, org, project, entries)
+  const timed = async (what: string, limit: number, act: () => Promise<unknown>) => {
+    const start = performance.now()
+    await act()
+    const ms = Math.round(performance.now() - start)
+    console.log(`${what}: ${ms} ms`)
+    expect(ms, what).toBeLessThan(limit)
+  }
+  await timed('the page with the first 50', 8_000, async () => {
+    await page.goto(mapPath(org, project))
+    await expect(row(page, 'object/table-0049')).toBeAttached()
+  })
+  await expect(total(page)).toHaveText(en('studio.map.total_other', { number: '5,000' }))
+  await timed('one with 60 fields', 2_000, async () => {
+    await row(page, 'object/table-0000').getByRole('link').click()
+    await expect(page.locator('[data-show-all="fields"]')).toBeVisible()
+  })
+  await expect(page.locator('[data-entry-field="fields"] li')).toHaveCount(15)
+  await page.locator('[data-show-all="fields"]').click()
+  await expect(page.locator('[data-entry-field="fields"] li')).toHaveCount(60)
+  await openForm(page, 'change').click()
+  // the form has the fields too, folded in
+  await expect(page.locator('[data-change-group="fields"]')).not.toHaveAttribute('open')
+  await page.locator('[data-change-group="fields"] summary').click()
+  await expect(page.locator('[data-change-value^="fields."]').last()).toBeVisible()
+  await page.getByRole('button', { name: en('common.cancel') }).click()
+  await timed('a search in all of them', 3_000, async () => {
+    await page.getByLabel(en('studio.map.filter.search')).fill('Table 4321')
+    await expect(total(page)).toHaveAttribute('data-map-total', '1')
+  })
+  await expect(row(page, 'object/table-4321')).toBeVisible()
+  await page.getByLabel(en('studio.map.filter.search')).fill('')
+  await expect(total(page)).toHaveAttribute('data-map-total', '5000')
+  await page.getByText(en('studio.map.filter.more'), { exact: true }).click()
+  await timed('a filter', 3_000, async () => {
+    await page.locator('[data-map-filters]').getByLabel(en('studio.map.filter.source')).selectOption('database billing')
+    await expect(total(page)).toHaveAttribute('data-map-total', '2500')
+  })
+  // an approval does not wait for the list
+  await timed('an approval, and the next one', 3_000, async () => {
+    await row(page, 'object/table-0001').getByRole('link').click()
+    await decide(page, 'approve').click()
+    await expect(entry(page, 'object/table-0003')).toBeVisible()
+  })
+  await expect(total(page)).toHaveAttribute('data-map-total', '2499')
+})
+
+test('on a phone, at 200%, and with long, Arabic and emoji texts', async ({ page, org }) => {
+  const long = 'A title that somebody made as long as the format allows, with a word like Donaudampfschifffahrtsgesellschaftskapitänswitwe in it, '.repeat(3).slice(0, 200)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await sendDrafts(page.request, org, project, [
+    ruleDraft('long', long, { description: `${'x'.repeat(300)} ${'words '.repeat(200)}` }), ruleDraft('arabic', 'متى يُسمح برد المبلغ', { description: 'حتى هذا المبلغ لا يُسأل أحد.' }), objectDraft('emoji', '退款 🙂👩‍👩‍👧 Größe'), LINK, actionDraft('pay-back', 'Pay money back'),
+  ])
+  for (const [width, height, name] of [[320, 640, 'phone'], [640, 400, 'at 200%']] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(mapPath(org, project))
+    await expect(row(page, 'rule/long')).toBeAttached()
+    await expect(page.locator('[data-map-pane]')).toBeHidden()
+    await expectNoSidewaysScroll(page, `${name}: the list`)
+    await expectNoSeriousViolations(page)
+    for (const key of ['rule/long', 'rule/arabic', 'object/emoji', 'action/pay-back', 'link/order-invoice']) {
+      // the entry takes the place of the list
+      await row(page, key).getByRole('link').click()
+      await expect(entry(page, key)).toBeVisible()
+      await expect(page.locator('[data-map-list]')).toBeHidden()
+      await expectNoSidewaysScroll(page, `${name}: ${key}`)
+      await page.goBack()
+      await expect(row(page, key)).toBeVisible()
+    }
+    await row(page, 'action/pay-back').getByRole('link').click()
+    for (const form of ['change', 'reject', 'give', 'note']) {
+      await openForm(page, form).click()
+      await expect(page.locator(`[data-map-decisions="${form}"]`)).toBeVisible()
+      await expectNoSidewaysScroll(page, `${name}: ${form}`)
+      await expectNoSeriousViolations(page)
+      await page.getByRole('button', { name: en('common.cancel') }).click()
+      // the button that opened it has the focus again
+      await expect(openForm(page, form)).toBeFocused()
+    }
+    for (const view of ['drafts', 'people']) {
+      await page.goto(mapPath(org, project, { page: view }))
+      await expect(page.locator(`[data-map-${view}]`)).toBeVisible()
+      await expectNoSidewaysScroll(page, `${name}: ${view}`)
+      await expectNoSeriousViolations(page)
+    }
+    await shot(page, `${width}`)
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(mapPath(org, project, { entry: keyOf('action/pay-back') }))
+  await expect(page.locator('[data-map-list]')).toBeVisible()
+  await expect(entry(page, 'action/pay-back')).toBeVisible()
+  await expectNoSidewaysScroll(page, 'wide')
+  for (const form of ['change', 'reject', 'give', 'note']) {
+    await openForm(page, form).click()
+    await expect(page.locator(`[data-map-decisions="${form}"]`)).toBeVisible()
+    await expectAccessible(page)
+    await page.getByRole('button', { name: en('common.cancel') }).click()
+  }
+  await shot(page, 'wide')
+})
+
+test('a change as text, a wrong one, and a rule that nobody may use any more', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const key = 'rule/refund-allowed'
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await openForm(page, 'change').click()
+  await page.locator('[data-change-as-text]').click()
+  const text = page.getByLabel(en('studio.map.change.text'))
+  await expect(text).toBeFocused()
+  const before = await text.inputValue()
+  await text.fill(`${before}\n  - : [`)
+  await decide(page, 'change').click()
+  await expect(text).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText(/^Line \d+: /).first()).toBeVisible()
+  await text.fill(before.replace('When a refund is allowed', 'When money goes back'))
+  await page.locator('[data-change-as-form]').click()
+  await expect(page.locator('[data-change-value="title"]')).toHaveValue('When money goes back')
+  await decide(page, 'change-approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'When money goes back' }))
+
+  // the approval is taken back: it says that running agents keep it until a new release
+  await page.locator('[data-map-done] a').click()
+  await expect(entry(page, key)).toBeVisible()
+  await openForm(page, 'stop').click()
+  await expect(page.locator('[data-in-use]')).toHaveText(en('studio.map.decide.inUse'))
+  await page.getByLabel(en('studio.map.decide.reason')).fill('The new handbook says something else.')
+  await decide(page, 'stop').click()
+  await expect(done(page)).toContainText(en('studio.map.done.stop', { title: 'When money goes back' }))
+  await page.locator('[data-map-done] a').click()
+  await expect(page.locator('[data-entry-part="history"] li')).toHaveCount(3)
+  await expect(entry(page, key)).toContainText('The new handbook says something else.')
+  // rejected while agents may still use it, and brought back from the list of what was taken out
+  await openForm(page, 'reject').click()
+  await expect(page.locator('[data-in-use]')).toHaveText(en('studio.map.decide.inUse'))
+  await page.getByLabel(en('studio.map.decide.reason')).fill('We do not need it.')
+  await decide(page, 'reject').click()
+  await expect(done(page)).toBeVisible()
+  await page.getByLabel(en('studio.map.filter.state')).selectOption('removed')
+  await row(page, key).getByRole('link').click()
+  await decide(page, 'bring_back').click()
+  await expect(done(page)).toContainText(en('studio.map.done.bring_back', { title: 'When money goes back' }))
+
+  // a change of an approved entry that is rejected goes, and what was approved stands again
+  await decide(page, 'approve').click()
+  await expect(page.locator('[data-map-start="4"]')).toContainText(en('studio.map.done.approve', { title: 'When money goes back' }))
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await openForm(page, 'change').click()
+  await page.locator('[data-change-value="title"]').fill('Never')
+  await decide(page, 'change').click()
+  await expect(done(page)).toContainText(en('studio.map.done.change', { title: 'Never' }))
+  await page.locator('[data-map-done] a').click()
+  await openForm(page, 'reject').click()
+  await expect(page.locator('[data-in-use]')).toHaveText(en('studio.map.decide.inUseBack'))
+  await page.getByLabel(en('studio.map.decide.reason')).fill('The old title is right.')
+  await decide(page, 'reject').click()
+  await expect(done(page)).toBeVisible()
+  expect(await now(page.request, org, project, key)).toMatchObject({ state: 'approved', title: 'When money goes back' })
+})
+
+test('a slow and a failed request, a double press, back and reload, a deleted project, and Studio turned off', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of (403|404|500|503)|net::ERR_FAILED/)
+  const client = platformClient(page.request)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const params = { orgId: org.id, projectId: project.id }
+  const entries = (path: string) => (url: URL) => url.pathname.startsWith('/api/') && url.pathname.endsWith(`/map${path}`)
+
+  // the list does not come, and comes with the next try
+  await page.route(entries(''), route => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'made up', requestId: 'r' } } }))
+  await page.goto(mapPath(org, project))
+  const retry = page.locator('[data-map-list]').getByRole('button', { name: en('common.retry') })
+  await expect(retry).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await page.unrouteAll()
+  await retry.click()
+  await expect(total(page)).toHaveAttribute('data-map-total', '5')
+
+  // two presses while the answer is on its way are one decision
+  let posts = 0
+  await page.route(entries('/entries/object/invoice'), async (route) => {
+    if (route.request().method() === 'POST') { posts++; await new Promise(resolve => setTimeout(resolve, 800)) }
+    await route.continue()
+  })
+  await row(page, 'object/invoice').getByRole('link').click()
+  await decide(page, 'approve').dblclick()
+  await expect(decide(page, 'approve')).toBeDisabled()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Invoice' }))
+  expect(posts).toBe(1)
+  expect((await now(page.request, org, project, 'object/invoice')).history.length).toBe(1)
+
+  // the answer of a decision is lost: nothing is said to be done, and the same press again is not a second decision
+  await page.goto(mapPath(org, project, { entry: keyOf('read/get-invoice') }))
+  await expect(entry(page, 'read/get-invoice')).toBeVisible()
+  await page.route(entries('/entries/read/get-invoice'), async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await decide(page, 'approve').click()
+  await expect(page.locator('[data-entry-news="refused"]')).toBeVisible()
+  await expect(done(page)).toHaveCount(0)
+  await page.unrouteAll()
+  await decide(page, 'approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Read an invoice' }))
+  expect((await now(page.request, org, project, 'read/get-invoice')).history.length).toBe(1)
+
+  // back, forward and reload show what the address says
+  await page.goto(mapPath(org, project, { state: 'all' }))
+  await row(page, 'rule/refund-allowed').getByRole('link').click()
+  await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
+  await page.reload()
+  await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
+  await expect(page.getByLabel(en('studio.map.filter.state'))).toHaveValue('all')
+  await page.goBack()
+  await expect(page.locator('[data-map-entry]')).toHaveCount(0)
+  await page.goForward()
+  await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
+  // an address of an entry that is not there, and one that somebody typed
+  await page.goto(mapPath(org, project, { entry: { kind: 'rule', id: 'nothing-here' } }))
+  await expect(page.locator('[data-entry-problem]')).toBeVisible()
+  await page.goto(mapPath(org, project, { entry: { kind: 'dream' as never, id: 'x' }, state: 'y' }))
+  await expect(total(page)).toHaveAttribute('data-map-total', '3')
+
+  // the lost answer of several approvals at once: the same press again brings it
+  await row(page, 'read/get-refund').getByRole('checkbox').check()
+  await page.locator('[data-look-at-chosen]').click()
+  await page.route(entries('/approvals'), async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await page.locator('[data-approve-together]').click()
+  await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
+  await expect(done(page)).toHaveCount(0)
+  await page.unrouteAll()
+  await page.locator('[data-approve-together]').click()
+  await expect(page.locator('[data-map-start="2"]')).toContainText(en('studio.map.done.together_one', { count: 1 }))
+
+  await page.goto(mapPath(org, project, { entry: keyOf('rule/refund-allowed') }))
+  await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
+  await client.call('studio.projects.delete', { params })
+  await comeBack(page)
+  await expect(page.locator('[data-project-deleted]')).toBeVisible()
+  await page.getByRole('button', { name: en('studio.project.deleted.bringBack') }).click()
+  await expect(entry(page, 'rule/refund-allowed')).toBeVisible()
+  await closeStudio(page.request, org)
+  await comeBack(page)
+  await expect(page.locator('[data-feature-flag="studio.enabled"]')).toBeVisible()
+})

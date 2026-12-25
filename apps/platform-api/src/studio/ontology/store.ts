@@ -333,6 +333,8 @@ interface BurstRow {
   /** Approvals at this moment, and within the time before it. */
   count: number
   within: number
+  /** The first approval within that time. */
+  began: Date
 }
 
 /** Who decided how much, those who approved the most first, with the times in which somebody approved very many entries very fast. */
@@ -347,22 +349,23 @@ export async function reviewersOf(tx: OrgTx, projectId: string): Promise<StudioM
       select person_id, decided_at, count(*)::int as count from studio_map_decisions
       where org_id = ${tx.orgId} and project_id = ${projectId} and decision = 'approve' group by person_id, decided_at),
     counted as (
-      select *, sum(count) over (partition by person_id order by decided_at range between make_interval(secs => ${L.fastSeconds}) preceding and current row)::int as within from moments)
-    select person_id as "personId", decided_at as at, count, within from counted where within >= ${L.fastApprovals} order by person_id, decided_at limit 5000`
+      select *, sum(count) over close::int as within, min(decided_at) over close as began
+      from moments window close as (partition by person_id order by decided_at range between make_interval(secs => ${L.fastSeconds}) preceding and current row))
+    select person_id as "personId", decided_at as at, count, within, began from counted where within >= ${L.fastApprovals} order by person_id, decided_at limit 5000`
   return people.map(({ personId, name, first, last, ...counts }) => ({
     person: person(personId, name), ...counts, first: first.toISOString(), last: last.toISOString(), fast: burstsOf(moments.filter((moment) => moment.personId === personId)),
   }))
 }
 
-/** Moments that follow each other within the time are one burst. It began before the moment at which there were enough approvals. */
+/** Moments that follow each other within the time are one burst. It began with the first approval that counted for it. */
 function burstsOf(moments: readonly BurstRow[]): StudioMapReviewers['people'][number]['fast'] {
   const bursts: Array<{ from: number; to: number; count: number }> = []
-  for (const { at, count, within } of moments) {
+  for (const { at, count, within, began } of moments) {
     const last = bursts.at(-1)
     if (last && at.getTime() - last.to <= L.fastSeconds * 1_000) {
       last.to = at.getTime()
       last.count += count
-    } else bursts.push({ from: at.getTime() - L.fastSeconds * 1_000, to: at.getTime(), count: within })
+    } else bursts.push({ from: began.getTime(), to: at.getTime(), count: within })
   }
   return bursts.slice(-20).map(({ from, to, count }) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), count }))
 }

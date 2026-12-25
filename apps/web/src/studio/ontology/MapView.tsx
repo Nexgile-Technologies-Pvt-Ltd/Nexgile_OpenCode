@@ -1,0 +1,214 @@
+/**
+ * The business map of a project (ONT-6, docs/agents/map-review.md): the list on one side, and on the other the entry that is open. After a
+ * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { roleAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import type { StudioClient } from '../home-store'
+import { studioProjectPath } from '../paths'
+import type { ProjectViewProps } from '../project/views'
+import { Decisions } from './Decisions'
+import { DraftsPage } from './DraftsPage'
+import { EntryStore } from './entry-store'
+import { EntryView } from './EntryView'
+import { MapList } from './MapList'
+import { MapStore } from './map-store'
+import { LINK, Problem } from './parts'
+import { PeoplePage } from './PeoplePage'
+import { keyText, placeOf, queryOf, type MapFilters, type MapPlace } from './place'
+import { TogetherPage } from './TogetherPage'
+
+/** After these the person is done with the entry. After the others they look at the same one again. */
+const GOES_ON: ReadonlySet<StudioMapDecide['decision']> = new Set(['approve', 'reject', 'change', 'give', 'stop'])
+
+export default function MapView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const search = useShellSearch()
+  const place = useMemo(() => placeOf(search), [search])
+  const { filters, entry: openKey, page } = place
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const mayDecide = roleAllows(org.role, 'studio.entry.approve')
+
+  const list = useMemo(() => new MapStore(client, params.orgId, params.projectId), [client, params])
+  const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])
+  const listed = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
+  const shown = useSyncExternalStore(one.subscribe, one.getSnapshot, one.getSnapshot)
+  const [chosen, setChosen] = useState<ReadonlyMap<string, StudioMapItem>>(new Map())
+  /** What the person just did, for them to read and for a screen reader to say. */
+  const [done, setDone] = useState<{ words: string; key: StudioMapKey | null } | null>(null)
+
+  const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, ...to })), [org.slug, project.id, place])
+  const hrefOf = useCallback(({ kind, id }: StudioMapKey) => path({ entry: { kind, id } }), [path])
+  const onFilters = useCallback((next: MapFilters) => navigateShell(path({ filters: next, entry: openKey, page }), { replace: true }), [path, openKey, page])
+
+  // The files of the project can change the map, so a new version is a reason to read again. The version of the person's own decision is not:
+  // what it changed stands in the answer.
+  const filtersText = JSON.stringify(filters)
+  const own = useRef(new Set<number>())
+  useEffect(() => void list.read(JSON.parse(filtersText) as MapFilters), [list, filtersText])
+  const seenVersion = useRef(version)
+  useEffect(() => {
+    if (seenVersion.current === version) return
+    seenVersion.current = version
+    if (own.current.has(version)) return
+    void list.read(list.getSnapshot().filters)
+    void one.read()
+  }, [version, list, one])
+  const openText = openKey && keyText(openKey)
+  useEffect(() => void one.open(placeOf(`?entry=${encodeURIComponent(openText ?? '')}`).entry), [one, openText])
+
+  // --- The focus follows what the person does, and stays where it is when a page opens by its address ---------------------------------------
+
+  const heading = useRef<HTMLHeadingElement>(null)
+  const isMoving = useRef(false)
+  const move = () => { isMoving.current = true }
+  const isShown = shown.entry !== null && openKey !== null && shown.entry.kind === openKey.kind && shown.entry.id === openKey.id
+  useEffect(() => {
+    if (!isMoving.current || !isShown) return
+    isMoving.current = false
+    heading.current?.focus()
+  }, [isShown, openText])
+  const news = shown.was !== null || shown.refused !== null
+  useEffect(() => { if (news) heading.current?.focus() }, [news])
+  const finished = useRef<HTMLHeadingElement>(null)
+  const isFinished = done !== null && openKey === null && page === null
+  useEffect(() => { if (isFinished) finished.current?.focus() }, [isFinished])
+
+  // --- Decisions -----------------------------------------------------------------------------------------------------------------------
+
+  const goOn = async (from: StudioMapKey) => {
+    const next = await list.nextAfter(from)
+    // The person may have opened another one while the next page of the list was read
+    if (placeOf(window.location.search).entry && keyText(placeOf(window.location.search).entry!) !== keyText(from)) return
+    move()
+    navigateShell(path({ entry: next }), { replace: true })
+  }
+  const took = (entry: StudioMapEntry, newVersion: number | null) => {
+    list.changed(entry)
+    setChosen((all) => { const next = new Map(all); next.delete(keyText(entry)); return next })
+    if (newVersion !== null) {
+      own.current.add(newVersion)
+      void onReload()
+    }
+  }
+  const decide = async (body: StudioMapDecide) => {
+    const decided = await one.decide(body)
+    if (!decided) return
+    const { entry } = decided
+    const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
+    setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
+    if (GOES_ON.has(body.decision)) await goOn(entry)
+    took(entry, decided.version)
+    if (!GOES_ON.has(body.decision)) heading.current?.focus()
+  }
+  const change = async (content: Record<string, unknown>, approve: boolean) => {
+    const { entry } = shown
+    if (!entry) return
+    if (!approve) return decide({ decision: 'change', revision: entry.revision, content })
+    const changed = await one.decide({ decision: 'change', revision: entry.revision, content })
+    if (!changed) return
+    const { blocks, digest, revision, title, id } = changed.entry
+    if (blocks.length === 0 && digest) return decide({ decision: 'approve', seen: digest, revision })
+    // It is saved, and the page says what is still in the way
+    setDone({ words: t('studio.map.done.change', { title: title.trim() || id }), key: null })
+    took(changed.entry, changed.version)
+    heading.current?.focus()
+  }
+  const choose = (items: readonly StudioMapItem[], isChosen: boolean) => setChosen((all) => {
+    const next = new Map(all)
+    for (const item of items) {
+      if (isChosen) next.set(keyText(item), item)
+      else next.delete(keyText(item))
+    }
+    return next
+  })
+  const later = () => {
+    if (!shown.entry) return
+    setDone(null)
+    void goOn(shown.entry)
+  }
+
+  // --- The page ------------------------------------------------------------------------------------------------------------------------
+
+  const roles = useMemo(() => (listed.about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [listed.about])
+  const waiting = listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
+  const first = listed.entries[0]
+  const isBeside = openKey !== null || page !== null || isFinished
+  const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('studio.map.back')}</ShellLink>
+  return (
+    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-ready={listed.about ? '' : undefined}>
+      <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
+        <MapList
+          snapshot={listed} open={openKey} hrefOf={hrefOf} onOpen={() => { move(); setDone(null) }} onFilters={onFilters} onMore={() => void list.more()} onRetry={() => void list.read(filters)} chosen={chosen}
+          onChoose={mayDecide ? choose : null}
+          onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
+        />
+        <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-3 py-2 sm:px-4">
+          {mayEdit && <ShellLink href={path({ page: 'drafts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="drafts">{t('studio.map.drafts.title')}</ShellLink>}
+          <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
+        </p>
+      </div>
+      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="">
+        <div role="status" className="empty:hidden">
+          {done && !isFinished && (
+            <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
+              <span className="min-w-0 wrap-anywhere">{done.words}</span>
+              {done.key && openText !== keyText(done.key) && <ShellLink href={hrefOf(done.key)} onClick={() => { move(); setDone(null) }} className={LINK}>{t('studio.map.done.again')}</ShellLink>}
+            </p>
+          )}
+        </div>
+        {isBeside && <p className="px-4 pt-3 min-[50rem]:hidden">{back}</p>}
+        {openKey && (
+          <>
+            {!isShown && shown.error === null && <p role="status" className="p-4 text-label text-secondary">{t('studio.map.loading')}</p>}
+            {shown.error !== null && (
+              <div className="flex flex-col items-start gap-2 p-4" data-entry-problem="">
+                <Problem error={shown.error} />
+                <SecondaryButton onClick={() => void one.read()} disabled={shown.reading}>{t('common.retry')}</SecondaryButton>
+              </div>
+            )}
+            {isShown && (
+              <EntryView
+                ref={heading} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
+                onDecide={(body) => void decide(body)} onSeen={() => { one.seen(); heading.current?.focus() }}
+              >
+                {mayDecide && <Decisions key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} roles={roles} onDecide={(body) => void decide(body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+              </EntryView>
+            )}
+          </>
+        )}
+        {page === 'together' && (
+          <TogetherPage
+            items={[...chosen.values()]} client={client} params={params} hrefOf={hrefOf} onTakeOut={(some) => choose(some, false)}
+            onApproved={({ approved, version: made }) => {
+              own.current.add(made)
+              setChosen(new Map())
+              setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
+              void list.read(filters)
+              void onReload()
+              navigateShell(path({}), { replace: true })
+            }}
+          />
+        )}
+        {page === 'drafts' && mayEdit && <DraftsPage client={client} params={params} onDone={() => void list.read(filters)} />}
+        {page === 'people' && <PeoplePage client={client} params={params} settings={listed.about?.settings} mayDecide={mayDecide} onSettings={() => void list.read(filters)} />}
+        {openKey === null && page === null && listed.about && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center" data-map-start={waiting}>
+            <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('studio.map.start.title')}</h2>
+            <p className="max-w-md text-label text-secondary">{waiting > 0 ? t(mayDecide ? 'studio.map.start.waiting' : 'studio.map.start.waitingView', { count: waiting, number: formatNumber(waiting) }) : t('studio.map.start.nothing')}</p>
+            {first && waiting > 0 && filters.state === 'open' && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
+            {isFinished && <p className="min-[50rem]:hidden">{back}</p>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

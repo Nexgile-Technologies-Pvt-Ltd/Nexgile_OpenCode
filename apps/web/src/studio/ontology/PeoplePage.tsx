@@ -1,0 +1,72 @@
+/** Who decided about how many entries, and when somebody was very fast (ONT-6). And how many people an action needs that cannot be taken back. */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { TriangleAlert } from 'lucide-react'
+import type { StudioMapList, StudioMapReviewers } from '@nexgile/platform-client'
+import { formatDateTime } from '../../format'
+import { SecondaryButton } from '../../pages/page-parts'
+import type { StudioClient } from '../home-store'
+import { FIELD, Problem } from './parts'
+
+export function PeoplePage({ client, params, settings, mayDecide, onSettings }: { client: StudioClient; params: { orgId: string; projectId: string }; settings: StudioMapList['settings'] | undefined; mayDecide: boolean; onSettings(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { orgId, projectId } = params
+  const [people, setPeople] = useState<StudioMapReviewers['people'] | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
+  const read = useCallback(async () => {
+    setError(null)
+    try {
+      setPeople((await client.call('studio.map.reviewers', { params: { orgId, projectId } })).people)
+    } catch (caught) {
+      setError(caught)
+    }
+  }, [client, orgId, projectId])
+  useEffect(() => void read(), [read])
+  const change = async (peopleForFinal: number) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await client.call('studio.map.settings', { params, body: { peopleForFinal } })
+      onSettings()
+    } catch (caught) {
+      setError(caught)
+    }
+    setBusy(false)
+  }
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex min-w-0 max-w-2xl flex-col gap-4 p-4 text-label" data-map-people={people?.length ?? ''}>
+      <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.map.people.title')}</h2>
+      {error !== null && <div className="flex flex-col items-start gap-2"><Problem error={error} />{!people && <SecondaryButton onClick={() => void read()}>{t('common.retry')}</SecondaryButton>}</div>}
+      {!people && error === null && <p role="status" className="text-secondary">{t('studio.map.loading')}</p>}
+      {people?.length === 0 && <p>{t('studio.map.people.none')}</p>}
+      {people && people.length > 0 && (
+        <ul role="list" className="flex min-w-0 flex-col gap-3">
+          {people.map(({ person, approved, rejected, changed, first, last, fast }, index) => (
+            <li key={person?.id ?? index} className="min-w-0 rounded-lg border border-border p-3" data-map-person={person?.id}>
+              <p dir="auto" className="font-semibold wrap-anywhere">{person?.name ?? t('studio.map.somebody')}</p>
+              <p>{[t('studio.map.people.approved', { count: approved }), t('studio.map.people.rejected', { count: rejected }), t('studio.map.people.changed', { count: changed })].join(', ')}</p>
+              <p className="text-label-sm text-secondary">{formatDateTime(first) === formatDateTime(last) ? t('studio.map.people.once', { time: formatDateTime(first) }) : t('studio.map.people.between', { first: formatDateTime(first), last: formatDateTime(last) })}</p>
+              {fast.map(({ from, count }) => (
+                <p key={from} className="mt-1 flex min-w-0 items-start gap-1.5" data-map-fast={count}><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" /><span className="min-w-0 wrap-anywhere">{t('studio.map.people.fast', { count, time: formatDateTime(from) })}</span></p>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {settings && (
+        <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-4">
+          <label htmlFor={`${id}-final`} className="font-medium">{t('studio.map.people.final')}</label>
+          <p id={`${id}-final-hint`} className="text-label-sm text-secondary">{t('studio.map.people.finalHint')}</p>
+          <select id={`${id}-final`} value={settings.peopleForFinal} disabled={!mayDecide || busy} aria-describedby={`${id}-final-hint`} onChange={(event) => void change(Number(event.target.value))} className={`${FIELD} h-9 w-24`}>
+            {[1, 2, 3].map((count) => <option key={count} value={count}>{count}</option>)}
+          </select>
+          {settings.approvers < settings.peopleForFinal && <p className="text-label-sm text-destructive" data-too-few="">{t('studio.map.people.tooFew', { count: settings.approvers })}</p>}
+        </div>
+      )}
+    </section>
+  )
+}

@@ -495,6 +495,20 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.count.*': 'apps/web/src/studio/changes/values.ts',
   'studio.changes.part.*': 'apps/web/src/studio/changes/places.ts',
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
+  'studio.map.about.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  'studio.map.check.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  'studio.map.did.*': 'apps/web/src/studio/ontology/map-words.ts',
+  'studio.map.done.*': 'apps/web/src/studio/ontology/MapView.tsx',
+  'studio.map.drafts.count.*': 'apps/web/src/studio/ontology/DraftsPage.tsx',
+  'studio.map.field.*': 'apps/web/src/studio/ontology/entry-words.ts',
+  'studio.map.filter.states.*': 'apps/web/src/studio/ontology/MapList.tsx',
+  'studio.map.found.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  'studio.map.history.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  'studio.map.kind.*': 'apps/web/src/studio/ontology/entry-words.ts',
+  'studio.map.point.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  'studio.map.refused.*': 'apps/web/src/studio/ontology/map-words.ts',
+  'studio.map.risk.*': 'apps/web/src/studio/ontology/MapList.tsx',
+  'studio.map.state.*': 'apps/web/src/studio/ontology/EntryView.tsx',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

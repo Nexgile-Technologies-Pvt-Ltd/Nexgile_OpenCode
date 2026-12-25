@@ -1,0 +1,90 @@
+/** Small pieces that the pages of the review share (ONT-6). */
+import { useId, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Box, CircleHelp, Eye, Gavel, Link2, TriangleAlert, Zap, type LucideIcon } from 'lucide-react'
+import type { StudioMapItem, StudioMapKind } from '@nexgile/platform-client'
+import { RequestError } from '../../notifications/RequestError'
+import { Notice } from '../../pages/page-parts'
+import type { ChangeLine } from './entry-changes'
+import { kindWord } from './entry-words'
+import { mapProblem } from './map-words'
+
+export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, link: Link2, read: Eye, object: Box }
+
+export const LABEL = 'text-label-sm font-medium text-secondary'
+export const FIELD = 'min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
+export const LINK = 'font-medium text-accent underline underline-offset-2'
+
+/** The kind, the risk when there is one to look at, and the state when the list holds more than one. */
+export function Marks({ item, withState = true }: { item: StudioMapItem; withState?: boolean }) {
+  const { t } = useTranslation()
+  const Icon = KIND_ICON[item.kind]
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-label-sm text-secondary">
+      <span className="inline-flex items-center gap-1 font-medium"><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, item.kind)}</span>
+      {item.risk === 'high' && <span className="inline-flex items-center gap-1 font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.risk.high')}</span>}
+      {item.alone === 'guess' && <span className="inline-flex items-center gap-1"><CircleHelp aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.guess')}</span>}
+      {withState && <span data-map-state={item.state}>{t(`studio.map.state.${item.state}`)}</span>}
+    </span>
+  )
+}
+
+export function Section({ title, name, children }: { title: string; name: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-entry-part={name}>
+      <h3 id={id} className="text-label font-semibold">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** A refused decision as a notice in the page, and a lost connection as everywhere else. */
+export function Problem({ error }: { error: unknown }) {
+  const { t } = useTranslation()
+  if (error === null) return null
+  const problem = mapProblem(t, error)
+  if ('text' in problem) return <Notice>{problem.text}</Notice>
+  return problem.silent ? null : <RequestError problem={problem} />
+}
+
+/** What changed, one line for each. */
+export function Changes({ lines }: { lines: readonly ChangeLine[] }) {
+  const { t } = useTranslation()
+  if (lines.length === 0) return <p>{t('studio.map.changes.none')}</p>
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-2" data-map-changes={lines.length}>
+      {lines.map((line, index) => (
+        <li key={index} dir="auto" className="min-w-0 wrap-anywhere">
+          {line.form === 'sentence' ? (
+            <>
+              {line.risk === 'riskier' && <TriangleAlert aria-label={t('studio.map.changes.riskier')} role="img" className="me-1 inline size-4 text-destructive" />}
+              {line.sentence.pieces.map(({ text, value }, piece) => (value ? <strong key={piece} className="font-semibold">{text}</strong> : <span key={piece}>{text}</span>))}
+              {line.sentence.below && <Below below={line.sentence.below} />}
+            </>
+          ) : (
+            <>
+              <span className={LABEL}>{line.label}</span>
+              <Sides before={line.before} after={line.after} />
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Below({ below }: { below: NonNullable<Extract<ChangeLine, { form: 'sentence' }>['sentence']['below']> }) {
+  return <Sides before={below.before ?? null} after={below.after ?? null} isData={below.form === 'data'} />
+}
+
+function Sides({ before, after, isData = false }: { before: string | null; after: string | null; isData?: boolean }) {
+  const { t } = useTranslation()
+  const box = `mt-1 block min-w-0 border-s-2 ps-2 whitespace-pre-wrap wrap-anywhere ${isData ? 'font-mono text-label-sm' : ''}`
+  return (
+    <>
+      {before !== null && <span className={`${box} border-[color:var(--border-control)] text-secondary`}><span className="sr-only">{t('studio.map.changes.before')} </span><del className="no-underline">{before}</del></span>}
+      {after !== null && <span className={`${box} border-accent`}><span className="sr-only">{t('studio.map.changes.after')} </span><ins className="no-underline">{after}</ins></span>}
+    </>
+  )
+}

@@ -1,0 +1,36 @@
+/** The address of the review of the map (ONT-6): it keeps the filters and what is open, and an address that somebody typed breaks nothing. */
+import { expect, test } from 'bun:test'
+import { askFor, filterCount, NO_FILTERS, placeOf, queryOf, type MapPlace } from '../place'
+
+const search = (query: Record<string, string | null>) => new URLSearchParams(Object.entries(query).filter((pair): pair is [string, string] => pair[1] !== null)).toString()
+
+test('what is open and every filter come back from the address as they were', () => {
+  const places: MapPlace[] = [
+    { filters: NO_FILTERS, entry: null, page: null },
+    { filters: { state: 'approved', kind: 'action', risk: 'high', owner: 'role:finance-lead', source: 'document Handbook & rules.pdf', search: 'größe 退款 المبلغ 🙂' }, entry: { kind: 'rule', id: 'refund-limit' }, page: null },
+    { filters: { ...NO_FILTERS, state: 'all', owner: 'none' }, entry: null, page: 'together' },
+    { filters: NO_FILTERS, entry: null, page: 'drafts' },
+    { filters: NO_FILTERS, entry: null, page: 'people' },
+  ]
+  for (const place of places) expect(placeOf(`?${search(queryOf(place))}`)).toEqual(place)
+  // the list that waits is the usual one, so its address stays short
+  expect(search(queryOf(places[0]!))).toBe('')
+})
+
+test('what no address of ours says is left out', () => {
+  for (const wrong of ['?state=x&kind=y&risk=z&page=w', '?entry=', '?entry=rule', '?entry=rule/', '?entry=dream/a', `?entry=rule/${'a'.repeat(65)}`, '?entry=../../a', '?owner=&source=&search=']) {
+    expect(placeOf(wrong), wrong).toEqual({ filters: NO_FILTERS, entry: null, page: null })
+  }
+  // an entry is on top of a page
+  expect(placeOf('?entry=rule/a&page=drafts')).toMatchObject({ entry: { kind: 'rule', id: 'a' }, page: null })
+  const long = placeOf(`?search=${'a'.repeat(500)}&owner=${'b'.repeat(500)}&source=${'c'.repeat(2_000)}`).filters
+  expect([long.search.length, long.owner!.length, long.source!.length]).toEqual([200, 300, 1_100])
+})
+
+test('the service gets only the filters that are set', () => {
+  expect(askFor(NO_FILTERS)).toEqual({ state: 'open' })
+  expect(askFor({ state: 'all', kind: 'link', risk: 'low', owner: 'none', source: 'database a', search: '  b ' })).toEqual({ state: 'all', kind: 'link', risk: 'low', owner: 'none', source: 'database a', search: 'b' })
+  expect(askFor({ ...NO_FILTERS, search: '   ' })).toEqual({ state: 'open' })
+  // the state and the words stand outside the folded filters, so they do not count there
+  expect([filterCount(NO_FILTERS), filterCount({ ...NO_FILTERS, state: 'all', search: 'a' }), filterCount({ ...NO_FILTERS, kind: 'rule', owner: 'none' })]).toEqual([0, 0, 2])
+})

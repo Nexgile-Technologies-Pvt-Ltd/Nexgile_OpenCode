@@ -113,14 +113,20 @@ function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>): Entr
 const changesJson = (changes: readonly FieldChange[]): StudioMapChange[] => changes.slice(0, L.changes).map(({ path, ...sides }) => ({ path: path.slice(), ...sides }))
 const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }) }))
 
-/** `source` comes without the words that the reader may not see (`withoutQuotes`). */
+/**
+ * `source` comes without the words that the reader may not see (`withoutQuotes`). It is a draft, so any part of it can be anything: what is
+ * no text is left out here, and stands among the problems of the entry.
+ */
 function sourceJson(source: Source, row: MapRow, closed: ReadonlySet<string>): StudioMapSource {
+  const words = (value: unknown) => (typeof value === 'string' ? value : null)
+  const found = isGroup(source.found_by) ? source.found_by : {}
+  const method = words(found.method)
   const kept = source.kind === 'document' && Object.hasOwn(row.documents ?? {}, source.ref)
   const access = !kept ? 'not_kept' : closed.has(source.ref) ? 'closed' : 'open'
   return {
-    kind: String(source.kind), ref: String(source.ref), place: source.place ?? null, quote: source.quote ?? null, access, file: access === 'open' ? row.documents![source.ref]! : null,
-    readAt: source.read_at ?? null,
-    foundBy: source.found_by ? { method: source.found_by.method, share: source.found_by.share ?? null, model: source.found_by.model ?? null } : null,
+    kind: words(source.kind) ?? '', ref: words(source.ref) ?? '', place: words(source.place), quote: words(source.quote), access, file: access === 'open' ? row.documents![source.ref]! : null,
+    readAt: words(source.read_at),
+    foundBy: method === null ? null : { method, share: typeof found.share === 'number' ? found.share : null, model: words(found.model) },
   }
 }
 

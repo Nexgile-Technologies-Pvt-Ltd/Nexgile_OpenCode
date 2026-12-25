@@ -1,0 +1,63 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`what an entry says one entry of each kind, in full 1`] = `
+[
+  "description: Only what is paid.",
+  "table: when country is one of DE or AT, amount is ≥ 0.00 and < 10.00, and days is 3, then yes: yes, who: “country”. From the handbook. / when country is CH, amount is > 10.00 and ≤ 20.00, and days is “days” is more than 5, then yes: no. / When no row fits: yes: no. / The first row that fits decides.",
+  "input: country: a text, can be left out. / amount: a number or an amount, can be left out. / days: a whole number, can be left out.",
+  "output: yes: yes or no, can be left out. / who: a text, can be left out.",
+  "owner: the role shop-lead",
+  "valid: From Jan 1, 2027 until Dec 31, 2027",
+]
+`;
+
+exports[`what an entry says one entry of each kind, in full 2`] = `
+[
+  "object: invoice",
+  "effect: It cannot be taken back.",
+  "undo: no other action",
+  "limit: At most EUR 5,000.00 a day for each agent.",
+  "approval: finance-lead has to say yes when “amount” is more than 500. After 48 hours without a decision finance-head is asked too.",
+  "input: invoiceId: a text. / amount: a number or an amount in EUR.",
+  "check: The lookup get-refund shows whether it happened: “status” of the result is “booked”.",
+  "output: refundId: a text.",
+  "key: the case and “invoiceId”",
+  "key_sent_as: the header Idempotency-Key",
+  "connection: ledgerly",
+  "call: a request to a web service / method: POST / path: /refunds",
+  "owner: the role finance-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;
+
+exports[`what an entry says one entry of each kind, in full 3`] = `
+[
+  "description: What a customer has to pay, or has paid.",
+  "fields: invoiceId: a text. / customerId: a text. / amount: a number or an amount in EUR. / status: one of open, paid, or refunded.",
+  "key: invoiceId",
+  "owner: the role finance-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;
+
+exports[`what an entry says one entry of each kind, in full 4`] = `
+[
+  "from: letter, by customerId",
+  "to: invoice, by customerId",
+  "many: Several on both sides can belong together.",
+  "owner: the role service-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;
+
+exports[`what an entry says one entry of each kind, in full 5`] = `
+[
+  "object: invoice",
+  "input: invoiceId: a text.",
+  "output: invoiceId: a text. / customerId: a text, can be left out. / amount: a number or an amount in EUR. / status: one of open, paid, or refunded.",
+  "connection: ledgerly",
+  "call: a request to a web service / method: GET / path: /invoices/{invoiceId}",
+  "owner: the role finance-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;

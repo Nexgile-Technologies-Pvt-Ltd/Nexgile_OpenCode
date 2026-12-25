@@ -4,8 +4,8 @@ The [business map](business-map.md) says what a company's objects, links, reads,
 entry, and a person who answers for it approves it. This page is about that decision: who may make it, what it is bound to, and where it is
 kept.
 
-The code is in `apps/platform-api/src/studio/ontology`, the schemas are in `packages/platform-client/src/schemas/studio-map.ts`, and the
-rules of the states are in `packages/agent-ontology/src/entry`.
+The code is in `apps/platform-api/src/studio/ontology`, the schemas are in `packages/platform-client/src/schemas/studio-map.ts`, the
+rules of the states are in `packages/agent-ontology/src/entry`, and the page is in `apps/web/src/studio/ontology`.
 
 ## Where an entry stands
 
@@ -92,6 +92,26 @@ platform, which can also say which file of Knowledge a document is.
 
 A source can be a document of Knowledge. When it was deleted, or the reader may not open it, the answer has its name and the place in it, and
 not its words. Which of the two it is, is not said.
+
+## The page
+
+A [project](projects.md) has the view **Business map** beside its picture: `/o/<organisation>/studio/projects/<project>/map`. The address
+keeps the filters and what is open, so a link leads somebody else to the same entry.
+
+- **The list** shows what waits for a decision, the riskiest first, 50 at a time. On a phone the entry takes the place of the list.
+- **An entry** says in words what its file says, with the same words as the [comparison of two versions](versions-page.md). How a program calls the
+  system is folded in, because it is a part of what somebody approves. Behind it come the source with its words, what a machine guessed, the
+  approved version with what is different since, what was found since then, the checks, and who uses it in the package.
+- **After a decision** the next entry opens and gets the focus. **Later** leaves one out without a decision.
+- **A change** is a form with every single value, or the whole entry as text. Whoever approves can save and approve in one go.
+- When the entry changed while it was open, nothing is decided, and the page says above everything else who was faster and what is different
+  now (`EntryStore.was`).
+- **Several at once**: the page reads each chosen entry and shows it whole. It says which ones cannot be approved before anybody presses the
+  button.
+- Somebody without the right to approve sees the same entry without a button.
+
+A draft can hold anything in any field. The words of a field give way to the value itself when they do not fit (`entry-words.ts`), so the page
+never hides a part of an entry.
 
 ## The routes
 

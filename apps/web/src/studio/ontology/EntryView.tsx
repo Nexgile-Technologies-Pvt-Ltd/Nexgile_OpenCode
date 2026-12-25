@@ -1,0 +1,251 @@
+/** Everything about one entry of the map (ONT-6): what it says, where that comes from, what is open, what changed, and who uses it. */
+import { forwardRef, useMemo, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { usesOf, type Use } from '@nexgile/agent-spec/changes'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
+import { formatDate, formatDateTime, formatPercent } from '../../format'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { ShellLink } from '../../shell/ShellLink'
+import { changeLines, PART, withSide } from './entry-changes'
+import { fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
+
+/** More lines than this in one field are folded in, so that an object with 60 fields does not hide what comes behind them. */
+const MOST_LINES = 15
+
+/** Every field of the entry. How a program does it is a part of what somebody approves, so it is there too, folded in. */
+export function Says({ entry }: { entry: Pick<StudioMapEntry, 'kind' | 'content'> }) {
+  const { t } = useTranslation()
+  const rows = useMemo(() => rowsOf(t, entry.kind, entry.content), [t, entry])
+  const technical = rows.filter((row) => row.technical)
+  return (
+    <>
+      <Rows rows={rows.filter((row) => !row.technical)} />
+      {technical.length > 0 && (
+        <details className="min-w-0 rounded-md border border-border p-3" data-entry-technical="">
+          <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('studio.map.part.technical')}</summary>
+          <div className="mt-3"><Rows rows={technical} /></div>
+        </details>
+      )}
+    </>
+  )
+}
+
+function Rows({ rows }: { rows: readonly EntryRow[] }) {
+  return (
+    <dl className="flex min-w-0 flex-col gap-3">
+      {rows.map((row) => <Row key={row.field} row={row} />)}
+    </dl>
+  )
+}
+
+function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
+  const { t } = useTranslation()
+  const [isWhole, setIsWhole] = useState(false)
+  const shown = isWhole || lines.length <= MOST_LINES ? lines : lines.slice(0, MOST_LINES)
+  const List = ordered ? 'ol' : 'ul'
+  return (
+    <div className="min-w-0" data-entry-field={field}>
+      <dt className={LABEL}>{label}</dt>
+      <dd className="min-w-0">
+        {lines.length === 1 ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{lines[0]}</p> : (
+          <List role="list" className="flex min-w-0 flex-col gap-1">
+            {shown.map((line, index) => <li key={index} dir="auto" className="min-w-0 whitespace-pre-line wrap-anywhere">{line}</li>)}
+          </List>
+        )}
+        {shown.length < lines.length && (
+          <button type="button" onClick={() => setIsWhole(true)} className="mt-1 rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-show-all={field}>
+            {t('studio.map.showAll', { count: lines.length })}
+          </button>
+        )}
+      </dd>
+    </div>
+  )
+}
+
+export function Origin({ source }: { source: StudioMapSource }) {
+  const { t } = useTranslation()
+  const { kind, ref, place, quote, access, readAt, foundBy } = source
+  const how = !foundBy ? null
+    : foundBy.method === 'match' && foundBy.share !== null ? t('studio.map.found.matchShare', { share: formatPercent(foundBy.share) })
+    : foundBy.method === 'model' && foundBy.model ? t('studio.map.found.modelNamed', { model: foundBy.model })
+    : t(`studio.map.found.${foundBy.method}`)
+  const where = sourceWords(t, `${kind} ${ref}`)
+  return (
+    <li className="flex min-w-0 flex-col gap-1.5" data-entry-source={access}>
+      <p dir="auto" className="wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place }) : where}</p>
+      {access === 'closed' ? <p className="text-secondary" data-source-closed="">{t('studio.map.sourceClosed')}</p>
+        : quote && <blockquote dir="auto" className="min-w-0 border-s-2 border-accent bg-sunken px-3 py-2 whitespace-pre-line wrap-anywhere">{quote}</blockquote>}
+      {(how || readAt) && <p className="text-label-sm text-secondary">{[how, readAt && t('studio.map.readAt', { time: formatDate(readAt) })].filter(Boolean).join(' ')}</p>}
+    </li>
+  )
+}
+
+export function Points({ points, entry }: { points: readonly StudioMapPoint[]; entry: Pick<StudioMapEntry, 'kind'> }) {
+  const { t } = useTranslation()
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-2">
+      {points.map(({ kind, field, text, value, reason, risk }, index) => (
+        <li key={index} className={`min-w-0 rounded-md border p-3 ${risk === 'high' ? 'border-destructive' : 'border-[color:var(--border-control)]'}`} data-entry-point={kind}>
+          <p className={LABEL}>{[t(`studio.map.point.${kind}`), field && fieldLabel(t, entry.kind, field.split('.')[0]!)].filter(Boolean).join(', ')}</p>
+          <p dir="auto" className="whitespace-pre-line wrap-anywhere">{text}</p>
+          {value !== undefined && <p dir="auto" className="wrap-anywhere">{t('studio.map.point.value', { value: valueWords(t, value) })}</p>}
+          {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason })}</p>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Who uses it in the package: with what stands between, such as the agent through which a workflow uses a rule. */
+function Uses({ model, entry }: { model: PackageModel; entry: StudioMapEntry }) {
+  const { t } = useTranslation()
+  const uses = useMemo(() => (entry.inPackage ? usesOf(model, { part: PART[entry.kind], id: entry.id }) : []), [model, entry])
+  const name = ({ part, id, title }: Pick<Use, 'part' | 'id' | 'title'>) => t(`studio.changes.part.${part}`, { name: title ?? id })
+  if (uses.length === 0) return <p className="text-secondary" data-entry-uses="0">{t('studio.map.uses.none')}</p>
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-1" data-entry-uses={uses.length}>
+      {uses.map((use) => (
+        <li key={`${use.part}/${use.id}`} dir="auto" className="min-w-0 wrap-anywhere">
+          {use.through.length === 0 ? name(use) : t('studio.map.uses.through', { user: name(use), through: use.through.map(name).join(', ') })}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export interface EntryViewProps {
+  entry: StudioMapEntry
+  /** The entry as the person saw it a moment ago, when somebody else changed it since. */
+  was: StudioMapEntry | null
+  /** Why the last decision did not go through. */
+  refused: unknown
+  busy: boolean
+  mayDecide: boolean
+  model: PackageModel
+  hrefOf(key: StudioMapKey): string
+  onDecide(body: StudioMapDecide): void
+  onSeen(): void
+  children?: ReactNode
+}
+
+/** The reference is its heading, which gets the focus when the entry opens. */
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ entry, was, refused, busy, mayDecide, model, hrefOf, onDecide, onSeen, children }, heading) {
+  const { t } = useTranslation()
+  const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
+  const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content) : null), [t, entry])
+  const proposals = useMemo(() => entry.proposals.map((one) => ({ ...one, lines: changeLines(t, entry.kind, entry.content, withSide(entry.content, one.changes, 'after')) })), [t, entry])
+  // Who may not decide needs one sentence, and not all that would be in the way of somebody else
+  const blocks = !mayDecide ? [] : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right')
+  const name = entry.title.trim() || entry.id
+  return (
+    <article aria-label={name} className="flex min-w-0 flex-col" data-map-entry={`${entry.kind}/${entry.id}`} data-entry-revision={entry.revision}>
+      <div className="flex min-w-0 flex-col gap-5 p-4 text-label">
+        <header className="flex min-w-0 flex-col gap-1">
+          <Marks item={entry} />
+          <h2 ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{name}</h2>
+          <p className="text-secondary">{t(`studio.map.about.${entry.kind}`)}</p>
+        </header>
+
+        {(was || refused !== null) && (
+          <div className="flex min-w-0 flex-col gap-3" data-entry-news={was ? 'changed' : 'refused'}>
+            <Problem error={refused} />
+            {was && (
+              <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent p-3">
+                <p className="font-medium">{t(entry.state === was.state ? 'studio.map.changed.title' : 'studio.map.changed.decided', { state: t(`studio.map.state.${entry.state}`) })}</p>
+                {sinceSeen && sinceSeen.length > 0 && <Changes lines={sinceSeen} />}
+              </div>
+            )}
+            <SecondaryButton onClick={onSeen} className="self-start" data-entry-seen="">{t('studio.map.changed.seen')}</SecondaryButton>
+          </div>
+        )}
+
+        {entry.outdated && <Notice tone="info">{t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
+        {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
+        {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (
+          <Notice tone="info">{t('studio.map.approvedSoFar', { at: entry.approvals.given.length, of: entry.approvals.needed, names: entry.approvals.given.map(({ person }) => person?.name ?? t('studio.map.somebody')).join(', ') })}</Notice>
+        )}
+        {blocks.length === 1 && blocks[0] === 'you_did' ? <div data-entry-blocks="you_did"><Notice tone="info">{t('studio.map.refused.you_did')}</Notice></div> : blocks.length > 0 && (
+          <div className="rounded-md border border-[color:var(--border-control)] p-3" data-entry-blocks={blocks.join(' ')}>
+            <p className="font-medium">{t('studio.map.blocked')}</p>
+            <ul className="list-disc ps-5">
+              {blocks.map((block) => <li key={block} className="wrap-anywhere">{t(`studio.map.refused.${block}`, { name: entry.ownerPerson?.name ?? ownerWords(t, entry.owner) })}</li>)}
+            </ul>
+          </div>
+        )}
+        {entry.problems.length > 0 && (
+          <Section title={t('studio.map.part.problems')} name="problems">
+            <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5">
+              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{message}</li>)}
+            </ul>
+          </Section>
+        )}
+        {entry.open.length > 0 && <Section title={t('studio.map.part.open')} name="open"><Points points={entry.open} entry={entry} /></Section>}
+
+        <Section title={t('studio.map.part.says')} name="says">
+          <Says entry={entry} />
+        </Section>
+        {entry.names.length > 0 && (
+          <Section title={t('studio.map.part.names')} name="names">
+            <ul role="list" className="flex min-w-0 flex-col gap-1">
+              {entry.names.map((other) => (
+                <li key={`${other.kind}/${other.id}`} className="min-w-0 wrap-anywhere">
+                  {other.state === null ? t('studio.map.names.missing', { name: other.id }) : <><ShellLink href={hrefOf(other)} dir="auto" className={LINK}>{other.title || other.id}</ShellLink> <span className="text-secondary">{t(`studio.map.state.${other.state}`)}</span></>}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        <Section title={t('studio.map.part.source')} name="source">
+          {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-3">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
+        </Section>
+
+        {entry.approved && (
+          <Section title={t('studio.map.part.approved')} name="approved">
+            <p className="wrap-anywhere">{t('studio.map.approvedBy', { name: entry.approved.by?.name ?? t('studio.map.somebody'), time: formatDateTime(entry.approved.at) })} {entry.approved.note && <span dir="auto">“{entry.approved.note}”</span>}</p>
+            {sinceApproval && <><p className="font-medium">{t('studio.map.sinceApproval')}</p><Changes lines={sinceApproval} /></>}
+          </Section>
+        )}
+        {proposals.length > 0 && (
+          <Section title={t('studio.map.part.proposals')} name="proposals">
+            <p className="text-secondary">{t('studio.map.proposalsAbout')}</p>
+            {proposals.map(({ digest, at, lines, open }) => (
+              <div key={digest} className="flex min-w-0 flex-col gap-2 rounded-md border border-[color:var(--border-control)] p-3" data-entry-proposal={digest}>
+                <p className={LABEL}>{formatDateTime(at)}</p>
+                <Changes lines={lines} />
+                {open.length > 0 && <Points points={open} entry={entry} />}
+                {mayDecide && (
+                  <div className="flex flex-wrap gap-2">
+                    <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'take', revision: entry.revision, proposal: digest })} data-decide="take">{t('studio.map.decide.take')}</SecondaryButton>
+                    <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'turn_down', revision: entry.revision, proposal: digest })} data-decide="turn_down">{t('studio.map.decide.turnDown')}</SecondaryButton>
+                  </div>
+                )}
+              </div>
+            ))}
+          </Section>
+        )}
+        <Section title={t('studio.map.part.checks')} name="checks">
+          {entry.checks ? (
+            <ul role="list" className="flex min-w-0 flex-col gap-1">
+              {entry.checks.results.map(({ name: check, outcome, note }) => <li key={check} className="wrap-anywhere" data-check={outcome}><span className="font-medium">{t(`studio.map.check.${outcome}`)}</span> {check}{note && ` (${note})`}</li>)}
+            </ul>
+          ) : <p className="text-secondary">{t('studio.map.check.none')}</p>}
+        </Section>
+        <Section title={t('studio.map.part.uses')} name="uses"><Uses model={model} entry={entry} /></Section>
+        {entry.history.length > 0 && (
+          <Section title={t('studio.map.part.history')} name="history">
+            <ul role="list" className="flex min-w-0 flex-col gap-1">
+              {entry.history.map(({ decision, person, at, note }, index) => (
+                <li key={index} className="min-w-0 wrap-anywhere">{t(`studio.map.history.${decision}`, { name: person?.name ?? t('studio.map.somebody'), time: formatDateTime(at) })} {note && <span dir="auto">“{note}”</span>}</li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        <p className="text-label-sm text-secondary wrap-anywhere">{t(entry.inPackage ? 'studio.map.inFile' : 'studio.map.willBeInFile')} <span dir="ltr" className="font-mono">{entry.file}</span></p>
+        {!mayDecide && <p className="text-secondary" data-entry-read-only="">{t('studio.map.refused.no_right')}</p>}
+      </div>
+      {children}
+    </article>
+  )
+})

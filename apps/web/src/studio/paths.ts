@@ -4,13 +4,13 @@
  *
  *   ''                             the start page with the projects
  *   projects/:projectId            a project, seen as a picture (STU-4)
- *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`
+ *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6)
  *
  * Any other address is the not-found page, without a request.
  */
 
 /** The ways to look at a project, in the order of the page. The first one has the short address. A new one also goes into `project/views.ts`. */
-export const PROJECT_VIEWS = ['picture', 'versions'] as const
+export const PROJECT_VIEWS = ['picture', 'map', 'versions'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 export type StudioRoute = { page: 'home' } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }

@@ -150,6 +150,26 @@ describe('the list', () => {
     await m.w.call(m.c.members.A.editor, 'DELETE', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${empty}`)
     expect((await m.w.call(m.c.members.A.admin, 'GET', m.url(empty))).body.error.details.reason).toBe('project_deleted')
   })
+
+  test('a file with anything in any of its fields is a draft that says what is wrong, and never an error', async () => {
+    const odd = ['~', '""', '5', '0.5', '-1', 'true', '[]', '{}', '[~]', '[[a]]', '{ kind: 5 }', '{ kind: document, ref: 7, place: [a], quote: 5, read_at: 3, found_by: match }', '[{ kind: database, ref: shop, found_by: { method: 5, share: many, model: [] } }]', '{ kind: database, ref: shop, found_by: { method: dream, share: 40, model: 5 } }', '{ by: ~, at: 5, digest: x, tested: maybe }', '{ at: 5, reason: ~ }', '2027-01-01', '"größe 退款 \\u202e 🙂"']
+    const fields = ['title', 'owner', 'source', 'valid', 'state', 'approved', 'outdated', 'object', 'from', 'to', 'something_new']
+    const files = odd.flatMap((value, at) => fields.map((field) => ({ path: `ontology/links/odd-${at}-${field.replace('_', '-')}.yaml`, content: `title: A link\nsource: { kind: database, ref: shop }\n`.replace(field === 'title' ? /^title.*$/m : field === 'source' ? /^source.*$/m : /$^/, '') + `${field}: ${value}\n` })))
+    const project = await m.project(files)
+    const keys: string[] = []
+    for (let after: string | null = ''; after !== null;) {
+      const page: Awaited<ReturnType<typeof m.map>> = await m.map(project, `?limit=100${after && `&after=${encodeURIComponent(after)}`}`)
+      keys.push(...page.entries.map(({ kind, id }) => `${kind}/${id}`))
+      after = page.next
+    }
+    expect(keys.length).toBe(odd.length * fields.length)
+    for (const key of keys) {
+      const entry = await m.entry(project, key)
+      expect([key, entry.blocks.includes('not_complete'), entry.state === 'approved']).toEqual([key, true, false])
+    }
+    const [found] = (await m.entry(project, `link/odd-${odd.findIndex((value) => value.includes('dream'))}-source`)).origins
+    expect(found).toMatchObject({ kind: 'database', ref: 'shop', foundBy: { method: 'dream', share: 40, model: null } })
+  }, 60_000)
 })
 
 describe('approving', () => {
@@ -611,7 +631,8 @@ describe('who approved how many in which time', () => {
       await m.approve(id, `object/fast-${n}`)
     }
     const [fast] = await people()
-    expect(fast).toMatchObject({ approved: L.fastApprovals + 2, rejected: 2, fast: [{ to: fast!.last, count: L.fastApprovals + 2 }] })
+    // from the first of them to the last, a second apart
+    expect(fast).toMatchObject({ approved: L.fastApprovals + 2, rejected: 2, fast: [{ from: new Date(Date.parse(fast!.last) - (L.fastApprovals + 1) * 1_000).toISOString(), to: fast!.last, count: L.fastApprovals + 2 }] })
     expect((await auditOf(id))['studio.map.approved_fast']?.map((row) => [row.actor_id, row.details])).toEqual([[admin.userId, { count: 50, seconds: 120 }]])
     // a quarter of an hour later nothing is fast about one more
     m.w.clock.now += 900_000

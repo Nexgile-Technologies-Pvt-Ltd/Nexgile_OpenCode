@@ -69,6 +69,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.home.approval.oneApprover': 'team',
   'studio.home.approval.personalSpace': 'organisations',
   'studio.home.emptyView': 'team',
+  // The business map: what somebody below admin is told
+  'studio.map.refused.no_right': 'team',
+  'studio.map.start.waitingView_one': 'team',
+  'studio.map.start.waitingView_other': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
   'specs.approvals.templates.defaultReadOnly': 'team',

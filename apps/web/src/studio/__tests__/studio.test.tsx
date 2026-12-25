@@ -46,6 +46,8 @@ describe('the addresses', () => {
   test('a project, in the view that the address names, and with what is open in it', () => {
     const project = { page: 'project', projectId: IDS.acme, view: 'picture' } as const
     for (const rest of [`projects/${IDS.acme}`, `projects/${IDS.acme.toUpperCase()}/`, `projects/${IDS.acme}/picture`]) expect(matchStudioRoute(rest), rest).toEqual(project)
+    expect(matchStudioRoute(`projects/${IDS.acme}/map`)).toEqual({ ...project, view: 'map' })
+    expect(studioProjectPath('acme', IDS.acme, 'map', { entry: 'rule/refund-limit' })).toBe(`/o/acme/studio/projects/${IDS.acme}/map?entry=rule%2Frefund-limit`)
     expect(studioProjectPath('a b', IDS.acme)).toBe(`/o/a%20b/studio/projects/${IDS.acme}`)
     expect(studioProjectPath('acme', IDS.acme, 'picture', { workflow: 'refund', step: 'a&b', other: null })).toBe(`/o/acme/studio/projects/${IDS.acme}?workflow=refund&step=a%26b`)
   })

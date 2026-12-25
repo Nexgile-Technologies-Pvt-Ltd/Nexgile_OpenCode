@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, and STU-7's sentences and words", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, and ONT-6's words of the business map", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -161,6 +161,20 @@ describe("prefix registry", () => {
       "studio.changes.say.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.unknown.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.word.*": "apps/web/src/studio/changes/values.ts",
+      "studio.map.about.*": "apps/web/src/studio/ontology/EntryView.tsx",
+      "studio.map.check.*": "apps/web/src/studio/ontology/EntryView.tsx",
+      "studio.map.did.*": "apps/web/src/studio/ontology/map-words.ts",
+      "studio.map.done.*": "apps/web/src/studio/ontology/MapView.tsx",
+      "studio.map.drafts.count.*": "apps/web/src/studio/ontology/DraftsPage.tsx",
+      "studio.map.field.*": "apps/web/src/studio/ontology/entry-words.ts",
+      "studio.map.filter.states.*": "apps/web/src/studio/ontology/MapList.tsx",
+      "studio.map.found.*": "apps/web/src/studio/ontology/EntryView.tsx",
+      "studio.map.history.*": "apps/web/src/studio/ontology/EntryView.tsx",
+      "studio.map.kind.*": "apps/web/src/studio/ontology/entry-words.ts",
+      "studio.map.point.*": "apps/web/src/studio/ontology/EntryView.tsx",
+      "studio.map.refused.*": "apps/web/src/studio/ontology/map-words.ts",
+      "studio.map.risk.*": "apps/web/src/studio/ontology/MapList.tsx",
+      "studio.map.state.*": "apps/web/src/studio/ontology/EntryView.tsx",
     });
   });
 });
