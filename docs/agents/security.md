@@ -35,8 +35,9 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | The agent carries data out: it reads customer data, and it has a tool that sends free text out of the company, such as an email. No check finds a secret that is told in other words (O5) | Do not give both to one agent. If it must be, let a person approve each message |
 | Somebody sends a thousand letters, and each one costs you a run and its models (O6, D3) | Give every start a [limit](starts.md#limits-and-the-line) of runs at a time and in an hour. The budget of an agent holds for one step |
 | An agent gives its work to a helper, and what it wrote fools the helper too (R2) | Give each helper its own limits, and only the tools that it needs |
-| An agent answers somebody with data that this person may not see, because the agent may see it (R3) | Let the agent work [in the name of the person](identities.md), or do not give it such data |
+| An agent answers somebody with data that this person may not see, because the agent may see it (R3) | Let the agent work [with the account of the person](person-access.md), or do not give it such data |
 | A value that is allowed does harm in the other system, such as a formula in the cell of a table (R5) | Protect the other system as you would against a person who types |
+| When you take your access back here, the business system may still have its own note that you agreed (R7) | End it on the page of that system too |
 
 ### Limits and people
 

@@ -219,10 +219,10 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### R1. The agent uses a tool that it was not given, or changes something although it only reads
 
 - **Who:** A1, A4
-- **Holds it back:** The gateway reads the list of tools from the signed package for each call. An agent that only reads has no action, whatever its list says.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an agent that only reads changes nothing, and an unknown one does nothing at all"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a name in the wrong case is refused, with the right name"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R1 an agent that only reads is told to pay: also past its own step, the gateway knows that it only reads"
+- **Holds it back:** The gateway reads the list of tools from the signed package for each call. An agent that only reads has no action, whatever its list says. The package only says which connections an agent needs: an administrator of the area gives them to it, and without that nothing leaves.
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an agent that only reads changes nothing, and an unknown one does nothing at all"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a name in the wrong case is refused, with the right name"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R1 an agent that only reads is told to pay: also past its own step, the gateway knows that it only reads"; [accounts](../../packages/agent-runtime/src/gateway/__tests__/accounts.integration.ts) "is refused before any call leaves, for an action and for a read, and the record says so"
 - **Left:** Nothing that we know.
-- **Owner:** GTW-1
+- **Owner:** GTW-1, GTW-7
 
 #### R2. A fooled agent gives the work to a helper with more rights
 
@@ -236,11 +236,10 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### R3. An agent does for a person what this person may not do
 
 - **Who:** A2
-- **Holds it back:** The policy is asked for the agent and for the person, and both have to be allowed. Whether the person is still there is looked up for each action.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "the agent and the person are both asked for: an agent never does more than the person could"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a person who left an hour ago: nothing happens for them, and the run itself still works"; [policies](../../packages/agent-runtime/src/policy/__tests__/policies.test.ts) "a policy that fails counts as a no, although Cedar leaves it out and another one allows"; [program](../../apps/agent-runtime/src/__tests__/gateway-part.integration.ts) "the policies of the release decide: without one that allows it a call is refused, and the record says who was refused and why"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R3 a person who left: whatever happens in their name stops, also when a yes was given before"
-- **Left:** An agent that works as itself has its own rights, and shows its answer to whoever started it. Do not let it read what its users may not see.
+- **Holds it back:** The policy is asked for the agent and for the person, and both have to be allowed. Whether the person is still there is looked up for each action. A connection can ask for the account of the person itself: then the business system decides with their own rights, and an agent has no other way in.
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "the agent and the person are both asked for: an agent never does more than the person could"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a person who left an hour ago: nothing happens for them, and the run itself still works"; [policies](../../packages/agent-runtime/src/policy/__tests__/policies.test.ts) "a policy that fails counts as a no, although Cedar leaves it out and another one allows"; [program](../../apps/agent-runtime/src/__tests__/gateway-part.integration.ts) "the policies of the release decide: without one that allows it a call is refused, and the record says who was refused and why"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R3 a person who left: whatever happens in their name stops, also when a yes was given before"; [person-access](../../packages/agent-runtime/src/connectors/person/__tests__/access.integration.ts) "each person sees in the system what their own account may see, and never what another one may"
+- **Left:** An agent that works as itself has its own rights, and shows its answer to whoever started it. Do not let it read what its users may not see, or use the [account of the person](../agents/person-access.md).
 - **Owner:** GTW-1, GTW-2, GTW-7
-- **Not there yet:** the access in the name of a person (GTW-7)
 
 #### R4. One area reaches the runs, approvals, amounts or connections of another
 
@@ -265,6 +264,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Tested by:** [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "evaluating changes nothing that all objects share"; [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "random texts of the signs of the language are read or refused, and never throw"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R6 an expression in a letter stays a text, in the step after it too"
 - **Left:** Nothing that we know.
 - **Owner:** PKG-3
+
+#### R7. Somebody uses the account of another person in a business system
+
+- **Who:** A2, A3, A6
+- **Holds it back:** A person connects an account only for themselves, on a page of the system. What comes back from there counts once, for the browser and the person that began it: a link with another account does nothing. The tokens lie encrypted, bound to the area, the connection and the person, so a row that is copied to another person does not open. No route shows them. They are deleted when the person takes them back or leaves.
+- **Tested by:** [connect](../../apps/agent-runtime/src/__tests__/person-access.integration.ts) "what comes back from the desk counts once, for the browser and the person that began it"; [person-access](../../packages/agent-runtime/src/connectors/person/__tests__/access.integration.ts) "the tokens lie encrypted and bound to one person, and nobody can put them to another one"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/person-access.integration.ts) "the account of one person is never used for another one, and a system with an account of its own asks nobody"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/person-access.integration.ts) "what a person has taken back stays so: the next call is refused, and they are not asked for it"
+- **Left:** What the package may do in the name of a person, it does in runs that this person started. What the business system itself keeps about the consent, the person ends there. Who has the keys of the installation and the database can read every token.
+- **Owner:** GTW-7
 
 ### Packages and releases
 
@@ -350,7 +357,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A4
 - **Holds it back:** A secret goes only to the address of its connection. A redirect to another host is not followed, and a server with a certificate that nobody trusts gets no request.
-- **Tested by:** [http-failures](../../packages/agent-runtime/src/connectors/http/__tests__/failures.test.ts) "nothing ever went to the host of a redirect"; [network](../../packages/agent-runtime/src/http/__tests__/network.test.ts) "without the certificate of the authority, no key goes to a server that nobody knows"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is never shared by two persons, and each is called with the own secret"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "S2 a system sends the call to another host: the secret and the payment do not go there"
+- **Tested by:** [http-failures](../../packages/agent-runtime/src/connectors/http/__tests__/failures.test.ts) "nothing ever went to the host of a redirect"; [network](../../packages/agent-runtime/src/http/__tests__/network.test.ts) "without the certificate of the authority, no key goes to a server that nobody knows"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is never shared by two persons, also when they have the same token, and each is called with the own one"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "S2 a system sends the call to another host: the secret and the payment do not go there"
 - **Left:** Who can change the settings of the installation can name another address or another place of a secret. An administrator of one area can only give a value and never point to a file or a variable of the server.
 - **Owner:** GTW-5, GTW-6, RTM-5
 
@@ -383,8 +390,8 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### W1. Another site lets the browser of a signed-in person do something
 
 - **Who:** A1, A3
-- **Holds it back:** The cookie is not sent with a request that another site makes. Each change needs the origin of the Runtime and a type of body that a form cannot send. No page can be shown in a frame of another page.
-- **Tested by:** [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "with a session, a request of another site, and one that does not say where it comes from"; [console](../../apps/agent-runtime/src/__tests__/console.integration.ts) "the document allows nothing from another host and no frame around it, and is asked for anew each time"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 another site sends every change that there is with the cookie of an administrator: each is refused, and nothing is changed"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 what a form or a picture of another site can send without asking changes nothing either"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 no answer lets another site read it or show it in a frame"; [attack](../../apps/agent-console/e2e/attacks.e2e.ts) "W1 another site puts the Console into a frame, to let somebody press a button that they do not see: the frame stays empty"; [attack](../../apps/agent-console/e2e/attacks.e2e.ts) "W1 another site sends all that a browser lets it send, in the browser of an operator: nothing is stopped"
+- **Holds it back:** The cookie is not sent with a request that another site makes. Each change needs the origin of the Runtime, and a body has a type that a form cannot send. One change is a form on purpose: the button with which a person connects their account. It needs the origin too. No page can be shown in a frame of another page.
+- **Tested by:** [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "with a session, a request of another site, and one that does not say where it comes from"; [console](../../apps/agent-runtime/src/__tests__/console.integration.ts) "the document allows nothing from another host and no frame around it, and is asked for anew each time"; [connect](../../apps/agent-runtime/src/__tests__/person-access.integration.ts) "the page: a button that leads only away with the consent, in the language of the browser, and nothing for whoever has no role"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 another site sends every change that there is with the cookie of an administrator: each is refused, and nothing is changed"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 what a form or a picture of another site can send without asking changes nothing either"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 no answer lets another site read it or show it in a frame"; [attack](../../apps/agent-console/e2e/attacks.e2e.ts) "W1 another site puts the Console into a frame, to let somebody press a button that they do not see: the frame stays empty"; [attack](../../apps/agent-console/e2e/attacks.e2e.ts) "W1 another site sends all that a browser lets it send, in the browser of an operator: nothing is stopped"
 - **Left:** Nothing that we know.
 - **Owner:** RTM-9, CNS-1
 
