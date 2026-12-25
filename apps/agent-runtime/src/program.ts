@@ -42,6 +42,7 @@ import { SessionChecks } from './sign-in/checks.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller } from './sign-in/session.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
+import { createSharedTime } from './shared-time.ts'
 import { eventSecrets, lookAtEventSecrets } from './event-secrets.ts'
 import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
@@ -212,7 +213,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const models = tape?.models(vendors) ?? vendors
     const secrets = createSecrets({ settings, store, network, env, clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
-    const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
+    const time = await createSharedTime(clock, options.clock || replayClock ? null : options.sharedTime ?? (() => store.time()), log)
+    const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, time, log }, options.workerTimes)
     const connectors = await createConnectors({ settings, store, network, secrets, people: personAccess, log, toolChanged: ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen) })
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal) => connectors.lookAtTools(area, connection, signal), log })
     const sources = new SourceWatch({
@@ -221,7 +223,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
     const { part: recovery, installation, recoveries } = createRecovery({ isDevelopment: settings.development !== null, store, questions, signer: signersOf(settings.encryptionKeys)[0], copies, clock, log })
-    const { part: actions, gateway, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, clock, sharedTime: options.clock || replayClock ? null : options.sharedTime ?? (() => store.time()) })
+    const { part: actions, gateway, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, time })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock, ...(tape ? { around: (functions) => tape.functions(functions) } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)

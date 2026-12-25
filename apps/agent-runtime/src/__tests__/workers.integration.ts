@@ -9,6 +9,7 @@ import type { AskedCall, CallInput } from '@nexgile/agent-runtime/workers'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until as comesTrue } from './test-runs.ts'
 
 const CONNECTIONS = `    connections:
       probe:
@@ -287,4 +288,28 @@ describe('with the library', () => {
     await worker.exited
     await until(() => worker.output().includes('The worker has ended'))
   }, 40_000)
+})
+
+describe('two Runtimes whose clocks differ by ten minutes', () => {
+  // the last tests: each one ends the program of the others
+  const giveTwo = async (right: (before?: number) => Date): Promise<[string, string]> => {
+    const ids: [string, string] = [await ask(), await ask()]
+    for (const _ of ids) expect((await next()).body.call).not.toBeNull()
+    await program.stop()
+    await t.owner`update worker_calls set given_at = ${right()}, heard_at = ${right()} where id = ${ids[0]}`
+    await t.owner`update worker_calls set given_at = ${right(60_000)}, heard_at = ${right(60_000)} where id = ${ids[1]}`
+    await t.owner`update workers set seen_at = ${right()}`
+    return ids
+  }
+  for (const [words, aheadMs] of [['ahead of', 600_000], ['behind', -600_000]] as const) {
+    test(`this one is ${words} the database: what was just given stays with its worker, what nobody began goes back, and the workers are there`, async () => {
+      const right = (before = 0) => new Date(Date.now() - aheadMs - before)
+      const [fresh, old] = await giveTwo(right)
+      program = await t.start({ parts: ({ workers: part }) => [part], env: { TABLE_KEY: TABLE }, sharedTime: async () => right() })
+      const stateOf = async (id: string) => (await t.owner`select state from worker_calls where id = ${id}`)[0]!.state
+      await comesTrue('it goes back', async () => (await stateOf(old)) === 'waiting', 10_000)
+      expect(await stateOf(fresh)).toBe('given')
+      expect((await program.runtime.workers.here('finance')).map(({ connection }) => connection)).toContain('probe')
+    }, 20_000)
+  }
 })

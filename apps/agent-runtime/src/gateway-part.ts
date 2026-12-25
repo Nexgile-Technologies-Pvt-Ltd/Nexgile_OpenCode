@@ -4,8 +4,7 @@
  *
  * Several Runtimes decide about the same calls and limits, so they take the time from their database (#1459).
  */
-import { SharedClock } from '@nexgile/agent-runtime/clock'
-import type { Clock, ContentChecks, Observations, Stops } from '@nexgile/agent-runtime/contracts'
+import type { ContentChecks, Observations, Stops } from '@nexgile/agent-runtime/contracts'
 import { attemptEvents, Gateway, StoredFacts, WRITE_WITHIN_MS, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
@@ -16,6 +15,7 @@ import { StoredRights } from '@nexgile/agent-runtime/teams'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+import type { SharedTime } from './shared-time.ts'
 
 const SWEEP_EVERY_MS = 60_000
 
@@ -39,21 +39,16 @@ interface Base {
   personAccess: GatewayParts['personAccess']
   operators: GatewayParts['operators']
   log: Log
-  clock: Clock
-  /** The time that all Runtimes of this database share. Null: `clock` is it already. */
-  sharedTime: (() => Promise<Date>) | null
+  time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, aroundCalls, personAccess, operators, log, clock: ownClock, sharedTime }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, aroundCalls, personAccess, operators, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
-  const shared = sharedTime && new SharedClock({ clock: ownClock, timeOf: sharedTime, onChange: (aheadMs) => log.warn(aheadMs === 0 ? 'clock_is_right_again' : 'clock_differs_from_database', { seconds: Math.round(aheadMs / 1000) }) })
-  const clock = shared ?? ownClock
-  const measure = async () => await shared?.measure().catch((err: unknown) => log.warn('clock_not_compared', errorWords(err)))
-  await measure()
+  const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
   const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), clock, log }, { closing: closing.signal })
-  return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock, ownClock, measure }, closing) }
+  return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 
 interface Sweeping {
@@ -61,13 +56,10 @@ interface Sweeping {
   ledger: PostgresLedger
   store: Store
   log: Log
-  clock: Clock
-  /** That of the machine: the deadline of a stop is a time of it. */
-  ownClock: Clock
-  measure: () => Promise<void>
+  time: SharedTime
 }
 
-function gatewayPart({ gateway, ledger, store, log, clock, ownClock, measure }: Sweeping, closing: AbortController): Part {
+function gatewayPart({ gateway, ledger, store, log, time: { clock, ownClock, measure } }: Sweeping, closing: AbortController): Part {
   const stopped = new AbortController()
   let loop = Promise.resolve()
 
