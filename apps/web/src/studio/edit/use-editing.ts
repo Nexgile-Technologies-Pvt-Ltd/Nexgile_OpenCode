@@ -16,7 +16,7 @@ import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
 import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
 import type { StudioClient } from '../home-store'
-import { EditStore, type EditSnapshot } from './edit-store'
+import { EditStore, type EditSnapshot, type UndoHistory } from './edit-store'
 
 export type Done = Extract<Edited, { ok: true }>
 
@@ -48,10 +48,11 @@ export interface EditingOf {
   files: PackageFiles
   findings: readonly Finding[]
   onReload(): Promise<void>
+  history: UndoHistory
   keeper?: DraftKeeper
 }
 
-export function useEditing({ client, project, version, files: saved, findings: first, onReload, keeper }: EditingOf): Editing {
+export function useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper }: EditingOf): Editing {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const userId = useKnownSession().session?.user.id ?? ''
@@ -62,10 +63,11 @@ export function useEditing({ client, project, version, files: saved, findings: f
     const code = new CodeStore({ client, orgId, projectId: project.id, keeper: keeper ?? draftKeeper({ userId, orgId, projectId: project.id }) }, start.current)
     return new EditStore({
       code,
+      history,
       onSaved: () => void page.current.onReload(),
       secretsIn: async (snapshot) => secretsToSave(snapshot, await within(page.current.findingsOf(snapshot.files), WAIT_FOR_CHECK_MS)),
     })
-  }, [client, orgId, project.id, userId, keeper])
+  }, [client, orgId, project.id, userId, history, keeper])
   const now = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { files, toDecide, changes } = now.code
   const { checked, findingsOf } = useCheck(files, first)

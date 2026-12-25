@@ -5,7 +5,7 @@ import { edit } from '@nexgile/agent-spec/edit'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { textsOf, bytes, Keeper, Service, until } from './made-up'
 import { errorAnswer } from '../../../shell/__tests__/fake-fetch'
-import { messageOf, withPlace } from '../edit-store'
+import { messageOf, newHistory, withPlace } from '../edit-store'
 
 const FLOW = 'workflows/refund.yaml'
 const FILES = bytes({
@@ -98,6 +98,27 @@ describe('undo and redo', () => {
     await until(isSaved(olivia))
     expect(flow(service)).toContain('title: Look\n    description: Theirs\n    kind: read')
     expect(olivia.store.redo(again)).toBe('done')
+  })
+  test('go on after a look at another view, also over versions that were put together meanwhile', async () => {
+    const service = new Service(FILES)
+    const history = newHistory()
+    const before = service.person({ history })
+    for (const name of ['One', 'Two', 'Three']) {
+      before.store.do(title('look', name), `${name}.`)
+      await until(isSaved(before))
+    }
+    before.store.undo(back)
+    await until(isSaved(before))
+    before.store.close()
+
+    const { store, now, ...rest } = service.person({ history })
+    expect([now().undo, now().redo]).toEqual(['Two.', 'Three.'])
+    expect([store.undo(back), store.undo(back), store.undo(back), now().undo, now().redo]).toEqual(['done', 'done', 'nothing', null, 'One.'])
+    await until(isSaved({ store, now, ...rest }))
+    expect(flow(service)).toBe(textsOf(FILES).get(FLOW)!)
+    expect([store.redo(again), store.redo(again), store.redo(again), now().redo]).toEqual(['done', 'done', 'done', null])
+    // another project begins with nothing
+    expect(new Service(FILES).person().now()).toMatchObject({ undo: null, redo: null })
   })
   test('a place that somebody else has changed since stays as it is, and the step before that can be taken back', async () => {
     const service = new Service(FILES)

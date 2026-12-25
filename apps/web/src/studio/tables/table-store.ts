@@ -178,9 +178,11 @@ export class TableStore {
           await this.send(base, draft, next, message)
           return true
         } catch (error) {
-          if (reasonOf(error) !== 'same_place_changed' || tries >= MOST_TRIES) throw error
-          const { currentVersion } = detailsOf(error) as StudioSaveConflict
-          if (!(await this.bringIn(currentVersion))) return false
+          const reason = reasonOf(error)
+          if ((reason !== 'same_place_changed' && reason !== 'put_together') || tries >= MOST_TRIES) throw error
+          // The version of the table can be so old that it was put together with others. This page still has what it said
+          const newest = reason === 'put_together' ? await this.newestNumber() : (detailsOf(error) as StudioSaveConflict).currentVersion
+          if (!(await this.bringIn(newest))) return false
         }
       }
     } catch (error) {
@@ -218,9 +220,11 @@ export class TableStore {
 
   /** Puts the changes onto the version of somebody else. False: a person has to decide something first, or the table is gone. */
   private async bringIn(version: number): Promise<boolean> {
-    if (isNew(this.snapshot.base)) {
-      this.set({ refused: 'taken' })
-      return false
+    const { base } = this.snapshot
+    if (isNew(base)) {
+      const isTaken = (await this.read(version)).has(pathOfRule(base.rule.id))
+      this.set(isTaken ? { refused: 'taken' } : { base: { ...base, version } })
+      return !isTaken
     }
     const theirs = version === this.newest.version ? this.newest : ruleIn(await this.read(version), this.snapshot.base.rule.id)
     if (!theirs) {

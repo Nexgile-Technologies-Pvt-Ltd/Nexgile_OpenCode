@@ -56,11 +56,11 @@ interface Question {
   after(): void
 }
 
-export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
+export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
-  const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, keeper })
+  const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
   const { files, model, findings, isLocked, now, store, run, attempt, undo, redo } = editing
 
   // --- What is open ----------------------------------------------------------------------------------------------------------------------

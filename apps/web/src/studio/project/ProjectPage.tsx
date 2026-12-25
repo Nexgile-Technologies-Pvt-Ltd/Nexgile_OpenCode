@@ -16,6 +16,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
+import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
 import { PROJECT_VIEWS, studioPath, studioProjectPath, type ProjectView } from '../paths'
 import { studioProblem } from '../studio-errors'
@@ -25,7 +26,7 @@ import { VIEWS } from './views'
 
 const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void> }) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void>; history: UndoHistory }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -57,7 +58,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload }: { op
         )}
       </header>
       <Suspense fallback={<p role="status" className="p-4 text-label text-secondary">{t('studio.project.loading')}</p>}>
-        <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} />
+        <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} />
       </Suspense>
     </>
   )
@@ -100,6 +101,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const store = useMemo(() => new ProjectStore(client, org.orgId, projectId), [client, org.orgId, projectId])
+  // Of this project only, and gone with the page
+  const history = useMemo<UndoHistory>(() => ({ past: [], future: [] }), [store]) // eslint-disable-line react-hooks/exhaustive-deps
   const { open, error, reading } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => {
     void store.read()
@@ -148,7 +151,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
         </div>
       )}
       {!open && error === null && <p role="status" className="p-4 text-label text-secondary sm:p-6">{t('studio.project.loading')}</p>}
-      {open && !isDeleted && <OpenProjectView open={open} view={view} orgSlug={org.slug} mayEdit={roleAllows(org.role, 'studio.package.edit')} onReload={() => store.read()} />}
+      {open && !isDeleted && <OpenProjectView open={open} view={view} orgSlug={org.slug} mayEdit={roleAllows(org.role, 'studio.package.edit')} onReload={() => store.read()} history={history} />}
     </div>
   )
 }

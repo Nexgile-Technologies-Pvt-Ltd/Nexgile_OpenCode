@@ -3,7 +3,7 @@
  * here, so a shell page shows a time or an amount the same way on every page, in the person's language
  * (`i18n.resolvedLanguage`) and the browser's time zone. The shared screens (`packages/app-ui`) keep `getDateLocale`.
  *
- * - `formatDate`, `formatDateTime`, `formatRelative`, `formatNumber`, `formatMoney`, `formatBytes`: what a page shows.
+ * - `formatDate`, `formatDateTime`, `formatDateTimeRange`, `formatRelative`, `formatNumber`, `formatMoney`, `formatBytes`: what a page shows.
  *   Server times arrive as ISO strings or epoch numbers and are formatted here, in the browser.
  * - `formatLanguageName`: the name of a language in the person's language ("German" for `de`).
  * - `dateTimeFormat`, `numberFormat`, `relativeTimeFormat`, `listFormat`: the formatters themselves, for a page with
@@ -101,6 +101,12 @@ export function formatDate(d: Date | number | string, options: FormatOptions = {
 export function formatDateTime(d: Date | number | string, options: FormatOptions = {}): string {
   const at = toDate(d)
   return at ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).format(at) : ''
+}
+
+/** "1 Dec 2026, 14:05 – 14:31": what both have in common stands there once. Empty when one of them does not parse. */
+export function formatDateTimeRange(from: Date | number | string, to: Date | number | string, options: FormatOptions = {}): string {
+  const [start, end] = [toDate(from), toDate(to)]
+  return start && end ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).formatRange(start, end) : ''
 }
 
 /** "December 2026" in the person's language, for a month `YYYY-MM` (UTC, EDT-8); empty for one that does not parse. */

@@ -5,7 +5,8 @@
  *   in the picture, where each step has a word, and in the files. Everything has an address, works with the keyboard and passes axe in both themes.
  * - The first version, the same version twice, two versions that say the same, going back, a file with a mistake.
  * - 30 changes: the raised limit is in view without scrolling. 200 files: open in under 2 seconds. 500 changes, and a text of 20,000 characters.
- * - A phone (320 px) and a browser at 200%; a viewer; another organisation; 60 versions.
+ * - 60 changes of one person are one line that opens (#1505), and two people who take turns get lines of their own, also more than one page of them.
+ * - A phone (320 px) and a browser at 200%; a viewer; another organisation.
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioSaved } from '@nexgile/platform-client'
@@ -29,6 +30,8 @@ const list = (files: TextFiles) => Object.entries(files).map(([path, content]) =
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 const sentences = (page: Page) => page.locator('[data-sentence]')
 const section = (page: Page, name: string) => page.locator(`[data-section="${name}"]`)
+/** What a person made in one go is one line, "1-3". This shows each of its versions. */
+const openSitting = (page: Page, versions: string) => page.locator(`[data-sitting="${versions}"] [data-open-sitting]`).click()
 const step = (page: Page, id: string) => page.locator(`[data-step="${id}"]`)
 const versionsPath = (org: StudioOrg, project: { id: string }, query: Record<string, string> = {}) => {
   const search = new URLSearchParams(query).toString()
@@ -66,13 +69,23 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   await page.goto(`/o/${org.slug}/studio/projects/${project.id}`)
   await page.getByRole('link', { name: en('studio.project.views.versions') }).click()
   await expect(page).toHaveURL(`${stack.web}${versionsPath(org, project)}`)
-  await expect(page.locator('[data-version]')).toHaveCount(4)
-  await expect(page.locator('[data-version="4"]')).toContainText(en('studio.changes.versions.newest'))
+  await expect(page.locator('[data-sittings]')).toHaveAttribute('data-sittings', '3')
+  await expect(page.locator('[data-version]')).toHaveCount(2)
   await expect(page.locator('[data-version="2"]')).toContainText('Eddie Editor, by hand')
   await expect(page.locator('[data-version="2"]')).toContainText('Season has begun')
-  await expect(page.locator('[data-version="3"]')).toContainText('2 files changed')
+  // The two that Olivia made after that, one after the other
+  const sitting = page.locator('[data-sitting="3-4"]')
+  await expect(sitting).toContainText(en('studio.changes.versions.newest'))
+  await expect(sitting).toContainText('2 changes in one sitting')
   await expectAccessible(page)
   await shot(page, 'versions')
+  await openSitting(page, '3-4')
+  await expect(sitting.locator('[data-version]')).toHaveCount(2)
+  await expect(page.locator('[data-version="4"]')).toContainText(en('studio.changes.versions.newest'))
+  await expect(page.locator('[data-version="3"]')).toContainText('2 files changed')
+  await expect(page.locator('[data-version="3"]')).toContainText('Ask again, and wait')
+  await expectAccessible(page)
+  await shot(page, 'versions-open')
 
   // Any two of them, by their numbers
   await page.getByLabel(en('studio.changes.versions.from')).fill('1')
@@ -174,13 +187,15 @@ test('the first version, the same one twice, one that was restored, a mistake, a
 
   await platformClient(page.request).call('studio.versions.restore', { params: { orgId: org.id, projectId: project.id, version: 1 }, body: { base: 2 } })
   await page.goto(versionsPath(org, project))
+  // One that was restored has a line of its own, although the same person made it a moment later
   await expect(page.locator('[data-version="3"]')).toContainText(en('studio.changes.versions.restored', { version: 1 }))
+  await openSitting(page, '1-2')
   await page.locator('[data-changed-since="1"]').click()
   await expect(page.locator('[data-equal]')).toHaveText(en('studio.changes.note.equal'))
 
   // Something else than a version is the list, and one that is not there says so
   await page.goto(versionsPath(org, project, { from: 'abc', to: '2' }))
-  await expect(page.locator('[data-versions]')).toBeVisible()
+  await expect(page.locator('[data-sittings]')).toBeVisible()
   consoleGuard.allow(/404 \(Not Found\)/)
   await page.goto(versionsPath(org, project, { from: '1', to: '99' }))
   await expect(page.locator('[data-studio-problem="studio.errors.gone"]')).toBeVisible()
@@ -200,6 +215,7 @@ function many(count: number): { before: TextFiles; after: TextFiles } {
 
 /** How long it takes from the press of a link to the sentences on the screen. */
 async function openingMs(page: Page, version: number): Promise<number> {
+  await openSitting(page, `1-${version}`)
   await expect(page.locator(`[data-what-changed="${version}"]`)).toBeVisible()
   return page.evaluate(version => new Promise<number>((done) => {
     const begun = performance.now()
@@ -217,6 +233,7 @@ test('30 changes: the raised limit is there without scrolling. 200 files open in
   const project = await makeProject(page.request, org, '30 changes', list(refund()))
   await save(page.request, org, project, 1, refund(), thirtyChanges(refund()))
   await page.goto(versionsPath(org, project))
+  await openSitting(page, '1-2')
   await page.locator('[data-what-changed="2"]').click()
   await expect(sentences(page)).toHaveCount(30)
   const limit = page.locator('[data-change="action.limit.changed"] [data-sentence]')
@@ -231,6 +248,7 @@ test('30 changes: the raised limit is there without scrolling. 200 files open in
   const times: number[] = []
   for (let round = 0; round < 3; round++) {
     await page.goto(versionsPath(org, large))
+    // The page is new, so the line is folded again
     times.push(await openingMs(page, 2))
     await expect(sentences(page)).toHaveCount(188)
   }
@@ -283,9 +301,11 @@ test('a phone, a browser at 200%, and everything with the keyboard', async ({ pa
   for (const [name, size] of [['phone', { width: 320, height: 640 }], ['zoomed', { width: 640, height: 400 }]] as const) {
     await page.setViewportSize(size)
     await page.goto(versionsPath(org, project))
+    await openSitting(page, '1-2')
     await expect(page.locator('[data-version]')).toHaveCount(2)
     await expectNoSidewaysScroll(page, `${name}, versions`)
     await expectAccessible(page)
+    await shot(page, `${name}-versions`)
     for (const form of ['words', 'picture', 'files']) {
       await page.goto(versionsPath(org, project, { from: '1', to: '2', show: form }))
       await expect(page.locator({ words: '[data-sentence]', picture: '[data-mark]', files: '[data-file-lines]' }[form]!).first()).toBeVisible()
@@ -317,22 +337,37 @@ test('a phone, a browser at 200%, and everything with the keyboard', async ({ pa
   await expect(page.locator('[data-mark]').filter({ hasText: 'Moved' })).toHaveCount(1)
 })
 
-test('60 versions, a viewer, a person of another organisation, and a newer version while the list is open', async ({ page, org, addMember, signInAs, consoleGuard }) => {
-  test.slow()
-  let files = refund()
-  const project = await makeProject(page.request, org, 'Refund a customer', list(files))
-  for (let version = 1; version < 60; version++) {
+/** Saves `count` versions that change only the title of the project, each by the next one of `people`, and gives the files of the last one. */
+async function retitle(people: readonly APIRequestContext[], org: StudioOrg, project: { id: string }, files: TextFiles, count: number): Promise<TextFiles> {
+  for (let version = 1; version <= count; version++) {
     const next = change(files, 'agent-package.yaml', [/^title: .*$/m.exec(files['agent-package.yaml']!)![0], `title: Title ${version + 1}`])
-    await save(page.request, org, project, version, files, next)
+    await save(people[version % people.length]!, org, project, version, files, next, `Title ${version + 1}`)
     files = next
   }
+  return files
+}
+
+test('60 changes in one go are one line, for a viewer too, a person of another organisation, and a newer version while the list is open', async ({ page, org, addMember, signInAs, consoleGuard }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', list(refund()))
+  const files = await retitle([page.request], org, project, refund(), 59)
   await addMember(org, 'viewer@acme.test', 'viewer')
   await signInAs(page, 'viewer@acme.test')
   await page.goto(versionsPath(org, project))
-  await expect(page.locator('[data-version]')).toHaveCount(50)
-  await page.locator('[data-more-versions]').click()
-  await expect(page.locator('[data-version]')).toHaveCount(60)
+  const all = page.locator('[data-sitting="1-60"]')
+  await expect(all).toContainText('Versions 1 to 60')
+  await expect(all).toContainText('60 changes in one sitting')
+  await expect(all).toContainText('Last change: Title 60')
+  await expect(page.locator('[data-version]')).toHaveCount(0)
+  // With the keyboard: it opens where the person is, and closes again
+  await all.locator('[data-open-sitting]').focus()
+  await page.keyboard.press('Enter')
+  await expect(all.locator('[data-open-sitting]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(all.locator('[data-version]')).toHaveCount(60)
   await expect(page.locator('[data-more-versions]')).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-version]')).toHaveCount(0)
+  await openSitting(page, '1-60')
   await page.locator('[data-changed-since="1"]').click()
   await expect(sentences(page)).toHaveCount(1)
   await expect(sentences(page)).toContainText('Title 60')
@@ -341,15 +376,23 @@ test('60 versions, a viewer, a person of another organisation, and a newer versi
   await before.click()
   await expect(page.locator('[data-change] details li').first()).toContainText('in version 59 on')
 
-  // Somebody saves while the list is open: coming back to the window shows it
+  // Both ends of what somebody compared are in the list
   await page.goto(versionsPath(org, project))
-  await expect(page.locator('[data-version]')).toHaveCount(50)
+  await expect(page.locator('[data-version="1"]')).toContainText(en('studio.changes.versions.mark.comparison'))
+  const rest = page.locator('[data-sitting="2-60"]')
+  await expect(rest).toContainText('59 changes in one sitting')
+  await expect(rest.locator('[data-named-by]')).toHaveText([en('studio.changes.versions.mark.comparison')])
+  await openSitting(page, '2-60')
+  await expect(rest.locator('[data-version]')).toHaveCount(59)
+
+  // Somebody saves while the list is open: coming back to the window shows it, and what was open stays open
   const { request: owner } = await signedInRequestContext('owner@acme.test')
   await save(owner, org, project, 60, files, raisedLimit(files))
   await owner.dispose()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page.locator('[data-version="61"]')).toContainText(en('studio.changes.versions.newest'))
   await expect(page.getByLabel(en('studio.changes.versions.to'))).toHaveValue('61')
+  await expect(rest.locator('[data-version]')).toHaveCount(59)
 
   const { request: outside } = await signedInRequestContext('owner@globex.test')
   const answer = await outside.get(`${stack.web}/api/v1/orgs/${org.id}/studio/projects/${project.id}/compare?from=1&to=2`, { failOnStatusCode: false })
@@ -364,4 +407,24 @@ test('60 versions, a viewer, a person of another organisation, and a newer versi
   await page.unroute('**/compare?*')
   await page.getByRole('button', { name: en('common.retry') }).click()
   await expect(sentences(page)).toHaveCount(1)
+})
+
+test('two people who take turns have lines of their own, in the right order, and older ones follow page by page', async ({ page, org, addMember }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', list(refund()))
+  await addMember(org, 'editor@acme.test', 'editor')
+  const { request: editor } = await signedInRequestContext('editor@acme.test')
+  // Olivia makes the odd ones and Eddie the even ones
+  await retitle([page.request, editor], org, project, refund(), 54)
+  await editor.dispose()
+  await page.goto(versionsPath(org, project))
+  const numbers = () => page.locator('[data-version]').evaluateAll(rows => rows.map(row => Number(row.getAttribute('data-version'))))
+  await expect(page.locator('[data-version]')).toHaveCount(50)
+  await expect(page.locator('[data-sitting]')).toHaveCount(0)
+  await expect(page.locator('[data-version="55"]')).toContainText('Olivia Owner, by hand')
+  await expect(page.locator('[data-version="54"]')).toContainText('Eddie Editor, by hand')
+  await page.locator('[data-more-versions]').click()
+  await expect(page.locator('[data-version]')).toHaveCount(55)
+  expect(await numbers()).toEqual(Array.from({ length: 55 }, (_, index) => 55 - index))
+  await expect(page.locator('[data-more-versions]')).toHaveCount(0)
 })

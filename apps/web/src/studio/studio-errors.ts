@@ -2,7 +2,7 @@
  * The words for a failed call of Studio (STU-1): by the code and the status, never the English `message` (PLT-01), with the
  * request's id for what nobody expected.
  */
-import { codeOf, detailNumber, detailString, isHandledBySession, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 
 export interface StudioProblem {
   key: string
@@ -37,6 +37,7 @@ export function studioProblem(error: unknown): StudioProblem {
   if (code === 'feature_disabled') return { key: 'web.flags.disabled', switchedOff: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (code === 'forbidden' || status === 403) return { key: 'studio.errors.notAllowed' }
+  if (reasonOf(error) === 'put_together') return { key: 'studio.errors.putTogether', values: { version: detailNumber(error, 'into') ?? '' } }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
   if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }

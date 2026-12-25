@@ -4,6 +4,7 @@
  * - A person adds, fills in, moves, copies and deletes steps. Each finished change is a version, and only the lines that it is about are
  *   different in the file.
  * - The same with the keyboard alone.
+ * - Undo goes back over changes that the list of versions shows as one line (#1505), also after a look at that list.
  * - Undo and redo, a double click on "Add", what others use, and what cannot be done: a clear sentence and no broken file.
  * - A new action asks its four questions, a value of an earlier step is chosen from a list, and a step goes to another project.
  * - Two people in the same workflow, and a network that is gone for a minute.
@@ -141,6 +142,46 @@ test('a step is added, filled in, moved, copied and deleted, and each change is 
   while (await redo.isEnabled()) await redo.click()
   await isSaved(page)
   expect((await filesOf(page, org, project)).files.get(FLOW)).toContain('question: Which invoice is it?')
+})
+
+test('undo goes back over a sitting that the list of versions shows as one line, also after a look at the list', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const first = await filesOf(page, org, project)
+  const version = (number: number) => expect(page.locator('[data-project-version]')).toHaveAttribute('data-project-version', String(number))
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'book' }))
+  const titled = field(form(page, 'book'), 'title').getByRole('textbox')
+  for (const [index, words] of ['One', 'Two', 'Three'].entries()) {
+    await titled.fill(words)
+    await page.keyboard.press('Tab')
+    await version(index + 2)
+  }
+
+  await page.getByRole('link', { name: en('studio.project.views.versions') }).click()
+  const sitting = page.locator('[data-sitting="1-4"]')
+  await expect(sitting).toContainText('4 changes in one sitting')
+  await expect(page.locator('[data-sittings]')).toHaveAttribute('data-sittings', '1')
+  await sitting.locator('[data-open-sitting]').click()
+  await expect(sitting.locator('[data-version]')).toHaveCount(4)
+
+  await page.getByRole('link', { name: en('studio.project.views.picture') }).click()
+  const [undo, redo] = [page.locator('[data-undo]'), page.locator('[data-redo]')]
+  for (const number of [5, 6, 7]) {
+    await undo.click()
+    await version(number)
+  }
+  await expect(undo).toBeDisabled()
+  expect((await filesOf(page, org, project)).files).toEqual(first.files)
+  await redo.click()
+  await version(8)
+  expect(different(first.files.get(FLOW)!, (await filesOf(page, org, project)).files.get(FLOW)!)).toContainEqual(expect.stringContaining('One'))
+  // They are one line again, with what was taken back
+  await page.getByRole('link', { name: en('studio.project.views.versions') }).click()
+  await expect(page.locator('[data-sitting="1-8"]')).toContainText('8 changes in one sitting')
+
+  // A page that is opened again begins with nothing to undo
+  await page.reload()
+  await page.getByRole('link', { name: en('studio.project.views.picture') }).click()
+  await expect(undo).toBeDisabled()
 })
 
 test('everything with the keyboard alone, also moving a step', async ({ page, org }) => {

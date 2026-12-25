@@ -6,11 +6,11 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { StudioComparison, type StudioChange, type StudioVersion } from '@nexgile/platform-client'
+import { StudioComparison, StudioSitting, type StudioChange, type StudioVersion } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { studioProblem } from '../../studio-errors'
 import { InWords, talkOf } from '../InWords'
-import { VersionRows } from '../VersionList'
+import { SittingRows, VersionRows } from '../VersionList'
 
 setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
@@ -20,7 +20,7 @@ const words = (text: string) => text.replaceAll(/<[^>]+>/g, ' ').replaceAll('&qu
 const ID = '01a2a000-0000-7000-8000-000000000001'
 const version = (number: number, more: Partial<StudioVersion> = {}): StudioVersion => ({
   version: number, madeBy: 'person', author: { id: ID, name: 'Olivia Owner' }, at: '2026-12-25T10:00:00.000Z', message: '', basedOn: number > 1 ? number - 1 : null, joined: false, restoredFrom: null,
-  files: 1, sizeBytes: 1, changedFiles: 1, ...more,
+  files: 1, sizeBytes: 1, changedFiles: 1, previous: number > 1 ? number - 1 : null, standsFor: 1, ...more,
 })
 const change = (more: Partial<StudioChange> = {}): StudioChange => ({
   key: 'action.title', kind: 'changed', risk: 'neutral', file: 'ontology/actions/a.yaml', part: 'actions', id: 'a', title: 'Book', inside: [], before: 'Old', after: 'New', line: { before: 2, after: 3 }, by: [2], sure: true, touches: 0, ...more,
@@ -130,6 +130,57 @@ test('the list of versions: joined and restored ones say so, the first is compar
   expect(words(text)).toContain('Written on version 2, and joined with what somebody else saved meanwhile.')
   expect(words(text)).toContain('Has the files of version 1 again.')
   expect([...text.matchAll(/href="\/([^"]+)"/g)].map(([, path]) => path)).toEqual(['3-4', '2-3', '1-2', '2-4', 'null-1', '1-4'])
+})
+
+test('a version is compared with the one before it that is left, and says how many changes were put together in it', () => {
+  const text = html(<VersionRows versions={[version(9, { previous: 2, standsFor: 7 }), version(2)]} newest={10} pathOf={({ from, to }) => `/${from}-${to}`} />)
+  expect([...text.matchAll(/href="\/([^"]+)"/g)].map(([, path]) => path)).toEqual(['2-9', '1-2', '2-10'])
+  expect(text.match(/data-stands-for/g)).toHaveLength(1)
+  expect(words(text)).toContain('7 changes of one sitting were put together here.')
+})
+
+describe('the sittings', () => {
+  const sitting = (first: number, last: number, more: Partial<StudioSitting> = {}) => StudioSitting.parse({
+    last: version(last, { message: `Change ${last}` }), first, before: first > 1 ? first - 1 : null, startedAt: '2026-12-25T09:30:00.000Z', versions: last - first + 1, changes: last - first + 1, marks: [], ...more,
+  })
+  const rows = (...sittings: StudioSitting[]) => html(<SittingRows sittings={sittings} newest={sittings[0]!.last.version} pathOf={({ from, to }) => `/${from}-${to}`} openWith={() => 'opened'} />)
+
+  test('several changes are one line with its numbers, its time, the last change and one comparison over all of it', () => {
+    const text = rows(sitting(9, 308), sitting(1, 8))
+    expect(text.match(/<li/g)).toHaveLength(2)
+    expect([...text.matchAll(/data-sitting="([^"]+)"/g)].map(([, of]) => of)).toEqual(['9-308', '1-8'])
+    expect(words(text)).toContain('Versions 9 to 308 Newest')
+    expect(words(text)).toContain('Last change: Change 308 300 changes in one sitting')
+    expect([...text.matchAll(/href="\/([^"]+)"/g)].map(([, path]) => path)).toEqual(['8-308', 'null-8', '8-308'])
+    expect(text).toContain('aria-label="What changed in versions 9 to 308"')
+    // closed: nothing is read before somebody opens it
+    expect(text.match(/aria-expanded="false"/g)).toHaveLength(2)
+    expect(text).not.toContain('opened')
+  })
+  test('of which some were put together says all changes, and how many versions are left', () => {
+    const text = words(rows(sitting(1, 300, { versions: 40, changes: 300 })))
+    expect(text).toContain('300 changes in one sitting')
+    expect(text).toContain('Each of its 40 versions')
+  })
+  test('of one version is that version', () => {
+    const text = rows(sitting(3, 3), sitting(2, 2, { last: version(2, { restoredFrom: 1 }) }))
+    expect(text).not.toContain('data-sitting="')
+    expect(text).not.toContain('aria-expanded')
+    expect([...text.matchAll(/data-version="(\d+)"/g)].map(([, number]) => number)).toEqual(['3', '2'])
+    expect(words(text)).toContain('Has the files of version 1 again.')
+  })
+  test('say what names them, and that somebody compared one only when nothing else does', () => {
+    const named = (...marks: StudioSitting['marks']) => [...rows(sitting(2, 5, { marks }), sitting(1, 1, { marks })).matchAll(/data-named-by="[a-z]+">([^<]+)</g)].map(([, word]) => word)
+    expect(named('release', 'tests', 'git', 'comparison')).toEqual(['Release', 'Tested', 'In Git', 'Release', 'Tested', 'In Git'])
+    expect(named('comparison')).toEqual(['Compared', 'Compared'])
+    expect(named()).toEqual([])
+  })
+})
+
+test('a version that was put together with others says which one has its changes', () => {
+  const problem = studioProblem({ status: 404, code: 'not_found', details: { reason: 'put_together', into: 12 } })
+  expect(problem).toMatchObject({ key: 'studio.errors.putTogether', values: { version: 12 } })
+  expect(studioProblem({ status: 404, code: 'not_found' }).key).toBe('studio.errors.gone')
 })
 
 test('an answer that is too large to compare is no unknown problem', () => {

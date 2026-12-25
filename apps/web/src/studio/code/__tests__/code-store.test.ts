@@ -32,10 +32,10 @@ class Keeper implements DraftKeeper {
   close() { this.isClosed = true }
 }
 
-const version = (number: number, more: object = {}) => ({ version: number, madeBy: 'person', author: null, at: AT, message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, ...more })
+const version = (number: number, more: object = {}) => ({ version: number, madeBy: 'person', author: null, at: AT, message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1, ...more })
 const saved = (number: number, more: object = {}): Answer => ({ status: 201, body: { saved: true, version: version(number), joined: null, ...more } })
 
-function setUp({ save = () => saved(2), packages = {} as Record<number, Record<string, string>>, files = OLD as Record<string, string>, keeper = new Keeper(), flush = () => {} } = {} as { flush?: () => void; save?: (body: StudioSave) => Answer | Promise<Answer>; packages?: Record<number, Record<string, string>>; files?: Record<string, string>; keeper?: Keeper }) {
+function setUp({ save = () => saved(2), packages = {} as Record<number, Record<string, string>>, files = OLD as Record<string, string>, keeper = new Keeper(), flush = () => {} } = {} as { flush?: () => void; save?: (body: StudioSave) => Answer | Promise<Answer>; packages?: Record<number, Record<string, string> | Answer>; files?: Record<string, string>; keeper?: Keeper }) {
   const saves: { body: StudioSave; key: string | undefined }[] = []
   const { fetch } = fakeFetch(async ({ method, path, body, headers }) => {
     if (method === 'POST') {
@@ -43,6 +43,7 @@ function setUp({ save = () => saved(2), packages = {} as Record<number, Record<s
       return save(body as StudioSave)
     }
     const number = Number(/versions\/(\d+)\/package$/.exec(path)![1])
+    if (typeof packages[number]!.status === 'number') return packages[number] as Answer
     return { status: 200, body: { version: number, files: Object.entries(packages[number]!).map(([file, content]) => ({ path: file, content, sizeBytes: 1, sha256: '0'.repeat(64), since: 1 })) } }
   })
   const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
@@ -373,6 +374,40 @@ describe('what stays in the browser', () => {
     store.change(HEAD, 'title: Refunds\n')
     store.change(REFUND, 'id: refund\ntitle: Refund\n')
     expect([now().base.version, now().newer, keeper.drafts.size]).toEqual([3, null, 0])
+  })
+
+  test('the version of a draft was put together with others: it goes onto the newest one, and everything different is asked about', async () => {
+    const keeper = new Keeper()
+    const NEW = 'agents/reader.yaml'
+    const changes: [string, string | null][] = [[HEAD, 'title: mine\n'], [REFUND, null], [NEW, 'id: reader\n']]
+    await keeper.keep({ id: 'a', base: 1, changes, at: 1 })
+    const gone = errorAnswer(404, 'not_found', { reason: 'put_together', into: 5 })
+    const { store, saves, now } = setUp({ keeper, packages: { 1: gone }, save: () => saved(8) })
+    store.follow({ version: 7, files: bytes({ ...OLD, [HEAD]: 'title: theirs\n' }) })
+    await store.open()
+    await store.goOnWith(now().kept[0]!)
+    expect([now().base.version, now().newer, now().kept, now().brought]).toEqual([7, null, [], { from: 1, to: 7 }])
+    // the new file is no question, because nobody else has one there
+    expect(changesOf(store)).toEqual({ [HEAD]: 'title: mine\n', [REFUND]: null, [NEW]: 'id: reader\n' })
+    expect([...now().toDecide].map(([path, about]) => [path, about.kind])).toEqual([[HEAD, 'places'], [REFUND, 'file']])
+    expect(await store.save('')).toBe(false)
+    expect(saves).toEqual([])
+    store.keepNow()
+    expect([...keeper.drafts.values()]).toEqual([expect.objectContaining({ id: 'a', base: 7, changes })])
+
+    store.decide(REFUND, true)
+    store.change(HEAD, 'title: both\n', [])
+    expect(await store.save('')).toBe(true)
+    expect(saves[0]!.body).toMatchObject({ base: 7, deleted: [] })
+    expect(Object.fromEntries(saves[0]!.body.files!.map(({ path, content }) => [path, content]))).toEqual({ [HEAD]: 'title: both\n', [NEW]: 'id: reader\n' })
+  })
+  test('a draft whose version cannot be read for another reason stays where it is', async () => {
+    const { store, keeper, now } = setUp({ packages: { 1: errorAnswer(404, 'not_found') } })
+    store.follow({ version: 7, files: bytes(OLD) })
+    await keeper.keep({ id: 'a', base: 1, changes: [[HEAD, 'title: mine\n']], at: 1 })
+    await store.open()
+    await expect(store.goOnWith(now().kept[0]!)).rejects.toMatchObject({ status: 404 })
+    expect([now().kept.length, now().changes.size, keeper.drafts.size]).toEqual([1, 0, 1])
   })
 
   test('a draft is thrown away, and one never takes the place of what was typed since', async () => {

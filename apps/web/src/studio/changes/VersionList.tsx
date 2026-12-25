@@ -1,41 +1,119 @@
-/** The versions of a project, the newest first: who made each one, how and why, and the ways to a comparison (STU-7). */
-import { useCallback, useEffect, useId, useState } from 'react'
+/**
+ * The versions of a project, the newest first: who made each one, how and why, and the ways to a comparison (STU-7). What one person changed
+ * in one sitting is one line that opens (#1505). The server works out what a sitting is, see docs/agents/projects.md, "Sittings".
+ */
+import { useCallback, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { StudioVersion } from '@nexgile/platform-client'
-import { formatDateTime } from '../../format'
+import { ChevronRight } from 'lucide-react'
+import type { StudioSitting, StudioVersion, StudioVersionMark } from '@nexgile/platform-client'
+import { formatDateTime, formatDateTimeRange } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { comparisonPath, type Pair } from './comparison'
 import { FOCUS, LINK, makerWords, Problem, Reading, SCROLLS } from './parts'
-import { useRead } from './use-read'
+import { usePages, type Pages } from './use-pages'
 
-export function VersionRows({ versions, newest, pathOf }: { versions: readonly StudioVersion[]; newest: number; pathOf(pair: Pair): string }) {
+const ROW = 'flex min-w-0 flex-col gap-0.5 border-t border-border p-3 text-label first:border-t-0'
+const LABEL = 'rounded border border-border px-1.5 text-label-sm text-secondary'
+
+const MARKS: Readonly<Record<StudioVersionMark, string>> = {
+  release: 'studio.changes.versions.mark.release', tests: 'studio.changes.versions.mark.tests', git: 'studio.changes.versions.mark.git', comparison: 'studio.changes.versions.mark.comparison',
+}
+
+interface RowContext {
+  newest: number
+  pathOf(pair: Pair): string
+}
+
+function Head({ id, title, isNewest, marks, time }: { id?: string; title: string; isNewest: boolean; marks: readonly StudioVersionMark[]; time: string }) {
+  const { t } = useTranslation()
+  // That somebody looked at it says little beside the others
+  const shown = marks.length > 1 ? marks.filter((mark) => mark !== 'comparison') : marks
+  return (
+    <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <span id={id} className="font-semibold">{title}</span>
+      {isNewest && <span className={LABEL}>{t('studio.changes.versions.newest')}</span>}
+      {shown.map((mark) => <span key={mark} className={LABEL} data-named-by={mark}>{t(MARKS[mark])}</span>)}
+      <span className="text-label-sm text-secondary">{time}</span>
+    </p>
+  )
+}
+
+const Maker = ({ version }: { version: StudioVersion }) => {
+  const { t } = useTranslation()
+  return <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-made-by={version.madeBy}>{makerWords(t, version)}</p>
+}
+
+/** The ways to a comparison: what it changed itself, and what changed after it. */
+function Ways({ of, before, last, words, newest, pathOf, children }: RowContext & { of: string; before: number | null; last: number; words: { what: string; since: string }; children: ReactNode }) {
   const { t } = useTranslation()
   return (
+    <p className="flex flex-wrap gap-x-4 text-label-sm text-secondary">
+      <span>{children}</span>
+      <ShellLink href={pathOf({ from: before, to: last })} className={LINK} aria-label={words.what} data-what-changed={of}>{t('studio.changes.versions.what')}</ShellLink>
+      {last < newest - 1 && <ShellLink href={pathOf({ from: last, to: newest })} className={LINK} aria-label={words.since} data-changed-since={of}>{t('studio.changes.versions.since')}</ShellLink>}
+    </p>
+  )
+}
+
+function VersionRow({ one, marks = [], ...context }: RowContext & { one: StudioVersion; marks?: readonly StudioVersionMark[] }) {
+  const { t } = useTranslation()
+  const { version, message, restoredFrom, joined, basedOn, changedFiles, previous, standsFor } = one
+  return (
+    <li className={ROW} data-version={version}>
+      <Head title={t('studio.changes.version', { version })} isNewest={version === context.newest} marks={marks} time={formatDateTime(one.at)} />
+      <Maker version={one} />
+      {message && <p dir="auto" className="wrap-anywhere">{message}</p>}
+      {restoredFrom !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.restored', { version: restoredFrom })}</p>}
+      {joined && basedOn !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.joined', { version: basedOn })}</p>}
+      {standsFor > 1 && <p className="text-label-sm text-secondary" data-stands-for={standsFor}>{t('studio.changes.versions.standsFor', { count: standsFor })}</p>}
+      <Ways {...context} of={String(version)} before={previous} last={version} words={{ what: t('studio.changes.versions.whatOf', { version }), since: t('studio.changes.versions.sinceOf', { version }) }}>
+        {t('studio.changes.versions.files', { count: changedFiles })}
+      </Ways>
+    </li>
+  )
+}
+
+export function VersionRows({ versions, ...context }: RowContext & { versions: readonly StudioVersion[] }) {
+  return (
     <ol role="list" className="flex min-w-0 flex-col rounded-lg border border-border bg-raised" data-versions={versions.length}>
-      {versions.map((one) => {
-        const { version, message, restoredFrom, joined, basedOn, changedFiles } = one
-        return (
-          <li key={version} className="flex min-w-0 flex-col gap-0.5 border-t border-border p-3 text-label first:border-t-0" data-version={version}>
-            <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <span className="font-semibold">{t('studio.changes.version', { version })}</span>
-              {version === newest && <span className="rounded border border-border px-1.5 text-label-sm text-secondary">{t('studio.changes.versions.newest')}</span>}
-              <span className="text-label-sm text-secondary">{formatDateTime(one.at)}</span>
-            </p>
-            <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-made-by={one.madeBy}>{makerWords(t, one)}</p>
-            {message && <p dir="auto" className="wrap-anywhere">{message}</p>}
-            {restoredFrom !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.restored', { version: restoredFrom })}</p>}
-            {joined && basedOn !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.joined', { version: basedOn })}</p>}
-            <p className="flex flex-wrap gap-x-4 text-label-sm text-secondary">
-              <span>{t('studio.changes.versions.files', { count: changedFiles })}</span>
-              <ShellLink href={pathOf({ from: version === 1 ? null : version - 1, to: version })} className={LINK} aria-label={t('studio.changes.versions.whatOf', { version })} data-what-changed={version}>{t('studio.changes.versions.what')}</ShellLink>
-              {version < newest - 1 && <ShellLink href={pathOf({ from: version, to: newest })} className={LINK} aria-label={t('studio.changes.versions.sinceOf', { version })} data-changed-since={version}>{t('studio.changes.versions.since')}</ShellLink>}
-            </p>
-          </li>
-        )
-      })}
+      {versions.map((one) => <VersionRow key={one.version} one={one} {...context} />)}
+    </ol>
+  )
+}
+
+/** Several changes that one person made in one go. `openWith` shows each of them. */
+function SittingRow({ sitting, openWith, ...context }: RowContext & { sitting: StudioSitting; openWith(sitting: StudioSitting): ReactNode }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [isOpen, setIsOpen] = useState(false)
+  const { first, last, before, startedAt, versions, changes, marks } = sitting
+  const range = { first, last: last.version }
+  return (
+    <li className={ROW} data-sitting={`${first}-${last.version}`}>
+      <Head id={`${id}-title`} title={t('studio.changes.versions.range', range)} isNewest={last.version === context.newest} marks={marks} time={formatDateTimeRange(startedAt, last.at)} />
+      <Maker version={last} />
+      {last.message && <p dir="auto" className="wrap-anywhere">{t('studio.changes.versions.lastMessage', { message: last.message })}</p>}
+      <Ways {...context} of={`${first}-${last.version}`} before={before} last={last.version} words={{ what: t('studio.changes.versions.whatOfRange', range), since: t('studio.changes.versions.sinceOf', { version: last.version }) }}>
+        {t('studio.changes.versions.sitting', { count: changes })}
+      </Ways>
+      <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-each` : undefined} aria-describedby={`${id}-title`} onClick={() => setIsOpen(!isOpen)} className={`-mx-1.5 mt-1 flex items-center gap-1 self-start rounded-md px-1.5 py-1 text-label-sm font-medium hover:bg-fill-hover ${FOCUS}`} data-open-sitting="">
+        <ChevronRight aria-hidden="true" className={`size-4 shrink-0 ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />{t('studio.changes.versions.each', { count: versions })}
+      </button>
+      {isOpen && <div id={`${id}-each`} className="mt-1 flex min-w-0 flex-col gap-3">{openWith(sitting)}</div>}
+    </li>
+  )
+}
+
+export function SittingRows({ sittings, openWith, ...context }: RowContext & { sittings: readonly StudioSitting[]; openWith(sitting: StudioSitting): ReactNode }) {
+  return (
+    <ol role="list" className="flex min-w-0 flex-col rounded-lg border border-border bg-raised" data-sittings={sittings.length}>
+      {/* The first one stays the same while the sitting goes on, so an open one stays open */}
+      {sittings.map((sitting) => (sitting.versions === 1
+        ? <VersionRow key={sitting.first} one={sitting.last} marks={sitting.marks} {...context} />
+        : <SittingRow key={sitting.first} sitting={sitting} openWith={openWith} {...context} />))}
     </ol>
   )
 }
@@ -65,37 +143,58 @@ export function ChoosePair({ newest, pair, onCompare }: { newest: number; pair: 
   )
 }
 
-export function VersionList({ client, orgId, orgSlug, projectId, newest }: { client: StudioClient; orgId: string; orgSlug: string; projectId: string; newest: number }) {
+/** What there is of a list so far, and the way to the rest. */
+function Paged<T>({ pages, children }: { pages: Pages<T>; children(items: readonly T[]): ReactNode }) {
   const { t } = useTranslation()
+  const { items, more, reading, readMore, error, again } = pages
+  return (
+    <>
+      {items && children(items)}
+      {!items && reading && <Reading text={t('studio.changes.versions.reading')} />}
+      {error !== null && <Problem error={error} onRetry={again} />}
+      {more && error === null && <SecondaryButton onClick={readMore} disabled={reading} className="self-start" data-more-versions="">{t('studio.changes.versions.more')}</SecondaryButton>}
+    </>
+  )
+}
+
+interface ListProps {
+  client: StudioClient
+  orgId: string
+  projectId: string
+}
+
+/** As many as one answer can have: most sittings are there at once. */
+const MOST_AT_ONCE = 500
+const numberOf = ({ version }: StudioVersion) => version
+const firstOf = ({ first }: StudioSitting) => first
+
+function EachVersion({ client, orgId, projectId, first, last, ...context }: ListProps & RowContext & { first: number; last: number }) {
+  const read = useCallback(async (before: number | undefined, signal: AbortSignal) => {
+    const { versions, more } = await client.call('studio.versions.list', { params: { orgId, projectId }, query: { before: before ?? last + 1, limit: Math.min(last - first + 1, MOST_AT_ONCE) } }, { signal })
+    const items = versions.filter(({ version }) => version >= first)
+    return { items, more: more && items.length === versions.length && items.at(-1)!.version > first }
+  }, [client, orgId, projectId, first, last])
+  return <Paged pages={usePages(read, numberOf)}>{(versions) => <VersionRows versions={versions} {...context} />}</Paged>
+}
+
+export function VersionList({ client, orgId, orgSlug, projectId, newest }: ListProps & { orgSlug: string; newest: number }) {
+  const { t } = useTranslation()
+  const list = { client, orgId, projectId }
+  const context: RowContext = { newest, pathOf: (pair) => comparisonPath(orgSlug, projectId, pair) }
   // Again when somebody saved a newer version
-  const read = useCallback((signal: AbortSignal) => client.call('studio.versions.list', { params: { orgId, projectId }, query: {} }, { signal }), [client, orgId, projectId, newest]) // eslint-disable-line react-hooks/exhaustive-deps
-  const first = useRead(read)
-  const [shown, setShown] = useState<{ versions: StudioVersion[]; more: boolean } | null>(null)
-  useEffect(() => {
-    if (first.value) setShown(first.value)
-  }, [first.value])
-
-  const [before, setBefore] = useState<number | null>(null)
-  const readMore = useCallback((signal: AbortSignal) => client.call('studio.versions.list', { params: { orgId, projectId }, query: { before: before! } }, { signal }), [client, orgId, projectId, before])
-  const next = useRead(before === null ? null : readMore)
-  useEffect(() => {
-    if (!next.value) return
-    const { versions, more } = next.value
-    setBefore(null)
-    setShown((now) => (now && now.versions.at(-1)!.version === before ? { versions: [...now.versions, ...versions], more } : now))
-  }, [next.value, before])
-
-  const pathOf = (pair: Pair) => comparisonPath(orgSlug, projectId, pair)
+  const read = useCallback(async (before: number | undefined, signal: AbortSignal) => {
+    const { sittings, more } = await client.call('studio.versions.sittings', { params: { orgId, projectId }, query: before === undefined ? {} : { before } }, { signal })
+    return { items: sittings, more }
+  }, [client, orgId, projectId, newest]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = usePages(read, firstOf)
   return (
     <div className={SCROLLS} data-version-list="">
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
         <h2 className="text-label-lg font-semibold">{t('studio.changes.versions.title')}</h2>
-        {newest > 1 && <ChoosePair key={newest} newest={newest} pair={{ from: newest - 1, to: newest }} onCompare={(pair) => navigateShell(pathOf(pair))} />}
-        {first.error !== null && <Problem error={first.error} onRetry={first.again} />}
-        {!shown && first.reading && <Reading text={t('studio.changes.versions.reading')} />}
-        {shown && <VersionRows versions={shown.versions} newest={newest} pathOf={pathOf} />}
-        {next.error !== null && <Problem error={next.error} onRetry={next.again} />}
-        {shown?.more && next.error === null && <SecondaryButton onClick={() => setBefore(shown.versions.at(-1)!.version)} disabled={next.reading} className="self-start" data-more-versions="">{t('studio.changes.versions.more')}</SecondaryButton>}
+        {newest > 1 && <ChoosePair key={newest} newest={newest} pair={{ from: newest - 1, to: newest }} onCompare={(pair) => navigateShell(context.pathOf(pair))} />}
+        <Paged pages={pages}>
+          {(sittings) => <SittingRows sittings={sittings} {...context} openWith={({ first, last }) => <EachVersion {...list} {...context} first={first} last={last.version} />} />}
+        </Paged>
       </div>
     </div>
   )

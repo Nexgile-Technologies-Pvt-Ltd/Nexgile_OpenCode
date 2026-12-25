@@ -36,7 +36,7 @@ describe('the address', () => {
     expect(pair('from=3')).toEqual({ from: 3, to: 9 })
   })
   test('without two versions, or with something else in their place, it is the list', () => {
-    for (const query of ['', 'show=files', 'from=&to=', 'from=abc&to=7', 'from=3&to=abc', 'to=0', 'to=-1', 'to=1.5', 'to=5001', 'from=1e3&to=2', 'to=%201', 'to=99999999999999999999']) expect(pair(query), query).toBeNull()
+    for (const query of ['', 'show=files', 'from=&to=', 'from=abc&to=7', 'from=3&to=abc', 'to=0', 'to=-1', 'to=1.5', 'to=1000001', 'from=1e3&to=2', 'to=%201', 'to=99999999999999999999']) expect(pair(query), query).toBeNull()
   })
   test('what is made is read again, and the first form has the short address', () => {
     const path = comparisonPath('acme', 'p', { from: 3, to: 7, form: 'files', file: 'a b/ü.yaml', line: '12', side: null })

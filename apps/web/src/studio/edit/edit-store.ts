@@ -33,10 +33,19 @@ interface Done {
   words: string
 }
 
+/** What a person can undo and do again. The page of the project keeps it while they look at another view, such as the list of versions, and come back. */
+export interface UndoHistory {
+  past: readonly Done[]
+  future: readonly Done[]
+}
+export const newHistory = (): UndoHistory => ({ past: [], future: [] })
+
 export interface EditStoreDeps {
   code: CodeStore
   /** A version was made, or the project is not what the page shows any more. */
   onSaved(): void
+  /** What was done here before, of the same project. The store writes into it. */
+  history?: UndoHistory
   /** Keys and passwords in what is about to be saved. */
   secretsIn?(code: CodeSnapshot): Promise<readonly SecretLine[]>
   /** Resolves after this time, or when `wake` is called. */
@@ -60,8 +69,7 @@ export type TakenBack = 'done' | 'nothing' | 'changed_since'
 
 export class EditStore {
   private snapshot: EditSnapshot
-  private past: Done[] = []
-  private future: Done[] = []
+  private readonly history: UndoHistory
   /** What was done since the last version, for the list of versions. */
   private words: string[] = []
   private saving: Promise<void> | null = null
@@ -76,7 +84,8 @@ export class EditStore {
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly deps: EditStoreDeps) {
-    this.snapshot = { code: deps.code.getSnapshot(), undo: null, redo: null, isSaving: false, isWaiting: false, secrets: [] }
+    this.history = deps.history ?? newHistory()
+    this.snapshot = { code: deps.code.getSnapshot(), ...this.nextWords(), isSaving: false, isWaiting: false, secrets: [] }
     deps.code.subscribe(() => this.set({ code: deps.code.getSnapshot() }))
   }
 
@@ -121,8 +130,8 @@ export class EditStore {
       last = done
     }
     if (change.size > 0) {
-      this.past = [...this.past, { change, words }].slice(-MOST_STEPS)
-      this.future = []
+      this.history.past = [...this.history.past, { change, words }].slice(-MOST_STEPS)
+      this.history.future = []
       this.put(last.files, change, words)
     }
     return { ...last, change }
@@ -130,21 +139,23 @@ export class EditStore {
 
   /** `say` makes the words for the list of versions from those of the change. */
   undo(say: (words: string) => string): TakenBack {
-    const last = this.past.at(-1)
+    const { history } = this
+    const last = history.past.at(-1)
     if (!last) return 'nothing'
-    this.past = this.past.slice(0, -1)
+    history.past = history.past.slice(0, -1)
     const back = this.takeBack(last, say)
-    if (back.change) this.future = [...this.future, { change: back.change, words: last.words }]
+    if (back.change) history.future = [...history.future, { change: back.change, words: last.words }]
     this.tell()
     return back.how
   }
 
   redo(say: (words: string) => string): TakenBack {
-    const last = this.future.at(-1)
+    const { history } = this
+    const last = history.future.at(-1)
     if (!last) return 'nothing'
-    this.future = this.future.slice(0, -1)
+    history.future = history.future.slice(0, -1)
     const back = this.takeBack(last, say)
-    if (back.change) this.past = [...this.past, { change: back.change, words: last.words }]
+    if (back.change) history.past = [...history.past, { change: back.change, words: last.words }]
     this.tell()
     return back.how
   }
@@ -266,8 +277,11 @@ export class EditStore {
     this.deps.code.follow(newest)
   }
 
+  private nextWords(): Pick<EditSnapshot, 'undo' | 'redo'> {
+    return { undo: this.history.past.at(-1)?.words ?? null, redo: this.history.future.at(-1)?.words ?? null }
+  }
   private tell(): void {
-    this.set({ undo: this.past.at(-1)?.words ?? null, redo: this.future.at(-1)?.words ?? null })
+    this.set(this.nextWords())
   }
 
   private set(next: Partial<EditSnapshot>): void {

@@ -7,6 +7,7 @@ import { FileCode, FlaskConical, GitBranch, History, ListChecks, MapPinned, Mess
 import type { StudioProject } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
+import type { UndoHistory } from '../edit/edit-store'
 import type { ProjectView } from '../paths'
 
 export interface ProjectViewProps {
@@ -22,6 +23,8 @@ export interface ProjectViewProps {
   mayEdit: boolean
   /** Reads the newest version, for example after a save. */
   onReload(): Promise<void>
+  /** What the person can undo on the canvas. It stays while the page of the project is open, whichever view it shows. */
+  history: UndoHistory
 }
 
 interface ViewOfProject {

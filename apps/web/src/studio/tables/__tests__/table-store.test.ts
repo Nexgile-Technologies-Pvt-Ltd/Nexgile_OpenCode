@@ -26,16 +26,18 @@ class Keeper implements DraftKeeper {
   close() {}
 }
 
-const version = (number: number) => ({ version: number, madeBy: 'person', author: null, at: '2026-12-25T09:00:00.000Z', message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1 })
+const version = (number: number) => ({ version: number, madeBy: 'person', author: null, at: '2026-12-25T09:00:00.000Z', message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1 })
 const JOINED = { from: 2, to: 2, files: [PATH] }
 const saved = (number: number, joined: object | null = null): Answer => ({ status: 201, body: { saved: true, version: version(number), joined } })
 const conflict = (currentVersion: number) => errorAnswer(409, 'conflict', { reason: 'same_place_changed', currentVersion, conflicts: [] })
 
 const PROJECT = { id: IDS.created, title: 'Invoices', description: '', files: 1, sizeBytes: 1, createdAt: '2026-12-25T09:00:00.000Z', createdBy: null, updatedAt: '2026-12-25T09:00:00.000Z', updatedBy: null, deleted: null }
 
+const putTogether = (into: number) => errorAnswer(404, 'not_found', { reason: 'put_together', into })
+
 type Save = (body: StudioSave, count: number) => Answer | Promise<Answer>
 /** `packages`: the text of the rule in each version, or all files of it. `newest`: the version that the project has now. */
-function setUp({ save = () => saved(2), packages = {}, keeper = new Keeper(), text = FILE, newest = () => 1, base = madeUp(1, text) }: { save?: Save; packages?: Record<number, string | null | Record<string, string>>; keeper?: Keeper; text?: string; newest?: () => number; base?: TableVersion } = {}) {
+function setUp({ save = () => saved(2), packages = {}, keeper = new Keeper(), text = FILE, newest = () => 1, base = madeUp(1, text) }: { save?: Save; packages?: Record<number, string | null | Record<string, string> | Answer>; keeper?: Keeper; text?: string; newest?: () => number; base?: TableVersion } = {}) {
   const saves: { body: Required<StudioSave>; key: string | undefined }[] = []
   const { fetch } = fakeFetch(async ({ method, path, body, headers }) => {
     if (method === 'POST') {
@@ -46,6 +48,7 @@ function setUp({ save = () => saved(2), packages = {}, keeper = new Keeper(), te
     if (!found) return { status: 200, body: { ...PROJECT, version: newest() } }
     const number = Number(found[1])
     const content = packages[number]
+    if (content && typeof content === 'object' && typeof content.status === 'number') return content as Answer
     const files = Object.entries(content === null ? {} : typeof content === 'object' ? content : { [PATH]: content }).map(([file, words]) => ({ path: file, content: words, sizeBytes: 1, sha256: '0'.repeat(64), since: 1 }))
     return { status: 200, body: { version: number, files } }
   })
@@ -318,6 +321,18 @@ expect: { output: ["\${output.by} == 'finance'"] }
     expect(all.now().brought).toBeNull()
   })
 
+  test('the version of the table was put together with others: the table and the names go into the newest one', async () => {
+    const newer = { ...with_(FILE), [FLOW]: FLOW_TEXT.replace('title: Pay', 'title: Pay it') }
+    // The first look at the newest number still says 1, so that the page finds out only when it reads its own version
+    let looks = 0
+    const all = setUp({ packages: { 1: putTogether(7), 9: newer }, newest: () => (looks++ === 0 ? 1 : 9), save: () => saved(10) })
+    change(all, 'by', { name: 'approver' })
+    expect(await all.store.save('')).toBe(true)
+    expect(all.saves.map(({ body }) => body.base)).toEqual([9])
+    expect(contents(all.saves[0]!)[FLOW]).toContain('title: Pay it')
+    expect(contents(all.saves[0]!)[PATH]).toContain('approver')
+  })
+
   test('both changed one column: what the other person wrote holds, and the page can say so', async () => {
     const theirs = FILE.replace('country: { type: string,', 'country: { type: string, title: Land,')
     const all = setUp({ packages: { 2: theirs }, newest: () => 2, save: () => saved(3) })
@@ -410,9 +425,25 @@ describe('a table that no version has yet', () => {
     expect(all.now().brought).toBeNull()
   })
 
+  test('the version of the page was put together with others: it goes onto the newest one', async () => {
+    const all = setUp({ base: fresh(), packages: { 5: FILE }, save: (_, count) => (count === 1 ? conflict(5) : saved(6)) })
+    fill(all)
+    expect(await all.store.save('')).toBe(true)
+    expect(all.saves.map(({ body }) => body.base)).toEqual([1, 5])
+    expect([all.now().refused, all.now().isChanged]).toEqual([null, false])
+  })
+  test('a rule with this id that has no table, or that nobody can read, is taken too', async () => {
+    for (const text of ['id: who-pays\ntitle: By hand\n', 'id: [']) {
+      const all = setUp({ base: fresh(), packages: { 2: { 'ontology/rules/who-pays.yaml': text } }, save: () => conflict(2) })
+      fill(all)
+      expect(await all.store.save('')).toBe(false)
+      expect([all.now().refused, all.saves.length]).toEqual(['taken', 1])
+    }
+  })
+
   test('somebody else made a rule with this id: nothing of theirs is written over, and the table goes on under another id', async () => {
     const keeper = new Keeper()
-    const all = setUp({ base: fresh('who-approves'), keeper, save: () => conflict(2) })
+    const all = setUp({ base: fresh('who-approves'), packages: { 2: FILE }, keeper, save: () => conflict(2) })
     fill(all)
     all.store.keepNow()
     expect(await all.store.save('')).toBe(false)

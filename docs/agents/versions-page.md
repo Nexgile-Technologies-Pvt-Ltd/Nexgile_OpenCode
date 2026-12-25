@@ -4,6 +4,11 @@ The view **Versions** of a [project](projects.md) in Studio, `/o/<organisation>/
 newest first: who made each one, when, by hand, with the assistant or from the customer's Git, and with which words. It is for the person
 who has to say yes to a new version and who does not read YAML. The code is in `apps/web/src/studio/changes`.
 
+What one person changed in one [sitting](projects.md#sittings) is one line: "Versions 9 to 308", from when to when, the last change, and one
+comparison over all of it. **Each of its 300 versions** opens the line and shows them all. A line says when a release was made of its version,
+when its tests ran, when it is in Git, and when somebody compared it. Undo on the canvas goes on after a look at this list, and goes back over
+everything that the list shows as one line: the page of the project keeps what can be undone while it is open.
+
 ## From one version to another
 
 | Address | What it shows |
@@ -16,7 +21,8 @@ who has to say yes to a new version and who does not read YAML. The code is in `
 
 `show=picture` and `show=files` choose another form of the same comparison, `workflow`, `step` and `side=before` a place in the picture, and
 `file`, `line` and `side=before` a line in a file. So each sentence, step and line has a link that shows the same to somebody else. An address
-with something else than a version number shows the list.
+with something else than a version number shows the list, and one with a version that was [put together](projects.md#room-for-new-versions) with
+others says which version has its changes now.
 
 ## In words
 

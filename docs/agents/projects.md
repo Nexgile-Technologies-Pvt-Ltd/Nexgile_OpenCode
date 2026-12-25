@@ -1,7 +1,7 @@
 # Projects in Studio
 
 A **project** holds one agent package: a set of text files that say what a team of agents does, what it knows and what it may do. People
-work on it at the same time, on the canvas, in the chat or in code. Every change makes a new version, and no version is ever overwritten.
+work on it at the same time, on the canvas, in the chat or in code. Every change makes a new version, and no save ever overwrites one.
 
 The page of a project shows its workflows [as pictures](canvas.md), its [business map](map-review.md), [its versions with what is different
 between two of them](versions-page.md), and [its folder in Git](git.md#the-page).
@@ -18,6 +18,35 @@ the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).
 - A save without a difference makes no version and says so (`saved: false`). So a page that never heard an answer can send its save again.
 - Restoring takes the files of an old version again, as a new version. If somebody saved a version that the person has not seen, the answer
   is 409 `conflict` with `reason: newer_version`.
+
+## Sittings
+
+On the canvas, each finished change is a version of its own. That is right for undo and for two people at once, and it makes hundreds of
+versions in an hour. A **sitting** is what one person changed in one go: versions that one person made in the same way, with at most
+10 minutes between two of them and nobody else's in between. `GET /:projectId/sittings` lists them, and the page shows each one as one line
+that opens. Nothing about sittings is stored: the server works them out on each read, so a list is always right.
+
+These have a line of their own, also in the middle of a sitting, so that everybody finds them again (`marks` says why):
+
+- a version with a release or with a report of its tests, and one that was restored;
+- in Git: the version where the branch and the pull request stand now, a version that came from there, and the last one of each merged pull
+  request. Not each version that Studio wrote there: a connected project has a commit for every one, and all of them would be no list again.
+
+A version that somebody compared with another one ends its line, so that both ends of the comparison are in the list.
+
+## Room for new versions
+
+A project has at most 5,000 versions and 500 MB. Before a save is refused for one of the two, the project makes room, up to 500 versions at a
+time and the oldest ones first: versions from the middle of sittings that ended more than 24 hours ago go into the next version that stays.
+That one then has all their changes, and `standsFor` says of how many versions. Numbers count on, up to 1,000,000, and none is given twice.
+
+The first and the last version of a sitting always stay, and so does everything that something points to: a release, a test report, a state in
+Git, a comparison that somebody opened, a decision about the business map, an order to a Runtime, a try, a draft or an answer of the assistant,
+and the base of a version that was joined or restored. If nothing can go, the save is refused as before.
+
+The audit log says how many versions went, how many are left and how many bytes it freed (`studio.versions.put_together`). A request for a
+version that went answers 404 with `reason: put_together` and the version that has its changes now (`into`). A page that was open all the
+time loses nothing: its save answers 409 `same_place_changed` with every file that is different, and the page joins it with its own copy.
 
 ## What can be saved
 
@@ -71,7 +100,8 @@ project of another organisation answers 404. As long as the switch `studio.enabl
 | `POST /` | makes a project, empty or with `files`; version 1 |
 | `GET`, `PATCH`, `DELETE /:projectId` | the project; its title and description; deletes it |
 | `POST /:projectId/bring-back` | brings a deleted project back |
-| `GET /:projectId/versions` | the versions, the newest first; `limit` (up to 100) and `before` |
+| `GET /:projectId/versions` | the versions, the newest first; `limit` (up to 500) and `before` |
+| `GET /:projectId/sittings` | the same as one line for each sitting; `limit` (up to 100) and `before`, the `first` of the last line |
 | `POST /:projectId/versions` | saves a change: `base`, `files`, `deleted`, `message` |
 | `GET /:projectId/versions/:version` | a version with the files it added, changed and deleted |
 | `GET /:projectId/versions/:version/files` | the names, sizes and SHA-256 of its files |
@@ -111,12 +141,15 @@ more than 20 seconds is stopped with 422 `limit_reached`; that needs several MB 
 took its place). Version *n* is every row with `from_version <= n` and no `to_version` up to *n*. A save of one changed file in a package of
 200 writes one row. A save holds the row of its project, so two saves never get the same number.
 
+When versions are put together, their rows move to the version that stays, and a content that stood only between two that stay is deleted.
+`kept_for` of a version says that a comparison or a merged pull request points to it, because nothing else would know.
+
 Every content has a SHA-256, which is also how a save finds out what changed: the server reads the text of a file only when two people
 changed it.
 
 ## Limits
 
-500 projects in an organisation, 5,000 versions of a project, 2,000 files and 20 MB in a package, 1 MB in a file, and 500 MB for all versions
+500 projects in an organisation, 5,000 versions of a project ([room for more](#room-for-new-versions)), 2,000 files and 20 MB in a package, 1 MB in a file, and 500 MB for all versions
 of a project together. [Limits](../cloud/limits.md#studio) has the answers.
 
 ## Deleting

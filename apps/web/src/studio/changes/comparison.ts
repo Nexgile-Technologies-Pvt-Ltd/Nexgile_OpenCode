@@ -24,7 +24,7 @@ export interface Pair {
   to: number
 }
 
-const versionIn = (text: string): number | null => (/^[1-9]\d*$/.test(text) && Number(text) <= STUDIO_PROJECT_LIMITS.versions ? Number(text) : null)
+const versionIn = (text: string): number | null => (/^[1-9]\d*$/.test(text) && Number(text) <= STUDIO_PROJECT_LIMITS.versionNumber ? Number(text) : null)
 
 /**
  * `?from=3&to=7` compares two versions, and `?to=1` a version with nothing. `?from=3` compares with the newest one, so that a link from

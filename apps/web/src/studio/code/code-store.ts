@@ -187,10 +187,15 @@ export class CodeStore {
     this.deps.flush?.()
     const { base, changes, toDecide } = this.snapshot
     if (to.version <= base.version || changes.size === 0) return
+    this.put(changes, base, to, toDecide)
+  }
+
+  /** Puts changes that were made on `base` onto `to`. Without its files nobody knows what the change was: everything that is different is asked about. */
+  private put(changes: Changes, base: { version: number; files: PackageFiles | null }, to: PackageVersion, toDecide: CodeSnapshot['toDecide']): void {
     const next = new Map<string, string | null>()
     const asked = new Map<string, ToDecide>()
     for (const [path, mine] of changes) {
-      const [before, theirs] = [textOf(base.files, path), textOf(to.files, path)]
+      const [before, theirs] = [base.files === null ? undefined : textOf(base.files, path), textOf(to.files, path)]
       const open = toDecide.get(path)
       if (theirs === before) {
         next.set(path, mine)
@@ -254,14 +259,21 @@ export class CodeStore {
     }
   }
 
-  /** Goes on with a draft of an earlier visit, on the version that it was made on. */
+  /** Goes on with a draft of an earlier visit, on the version that it was made on. When that one was put together with others, on the newest. */
   async goOnWith(draft: KeptDraft): Promise<void> {
     if (this.snapshot.changes.size > 0) return
-    const base = [this.snapshot.base, this.newest].find(({ version }) => version === draft.base) ?? { version: draft.base, files: await this.read(draft.base) }
+    const known = [this.snapshot.base, this.newest].find(({ version }) => version === draft.base)
+    const files = known?.files ?? (await this.read(draft.base).catch((error: unknown) => {
+      if (reasonOf(error) !== 'put_together') throw error
+      return null
+    }))
     if (this.isClosed || this.snapshot.changes.size > 0) return
     this.release()
     this.draft = { id: draft.id, release: this.deps.keeper.hold(draft.id) }
-    this.set({ kept: this.snapshot.kept.filter(({ id }) => id !== draft.id), ...(draft.toDecide && { brought: { from: base.version, to: base.version } }) })
+    this.set({ kept: this.snapshot.kept.filter(({ id }) => id !== draft.id) })
+    if (files === null) return this.put(new Map(draft.changes), { version: draft.base, files }, this.newest, DECIDED)
+    const base: PackageVersion = known ?? { version: draft.base, files }
+    if (draft.toDecide) this.set({ brought: { from: base.version, to: base.version } })
     // A text that is no change any more, because the version has it, falls away here
     this.changed(base, new Map(draft.changes.filter(([path, text]) => (text ?? undefined) !== textOf(base.files, path))), new Map(draft.toDecide))
   }

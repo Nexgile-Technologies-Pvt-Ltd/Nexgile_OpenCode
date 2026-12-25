@@ -16,6 +16,7 @@ import {
   formatBytes,
   formatDate,
   formatDateTime,
+  formatDateTimeRange,
   formatList,
   formatMoney,
   formatNumber,
@@ -37,6 +38,17 @@ afterAll(async () => {
 // 2026-12-01 23:30 UTC: 2 December in Kolkata (UTC+5:30), 1 December in New York
 const AT = Date.UTC(2026, 11, 1, 23, 30)
 const ISO = new Date(AT).toISOString()
+
+it('formatDateTimeRange says once what both times have in common', () => {
+  const options = { locale: 'en-GB', timeZone: 'UTC' }
+  const from = '2026-12-01T14:05:10.000Z'
+  // Browsers do not agree on the spaces around the line
+  const range = (to: string | number) => formatDateTimeRange(from, to, options).replaceAll(/\s*–\s*/g, ' – ')
+  expect(range('2026-12-01T14:31:00.000Z')).toBe('1 Dec 2026, 14:05 – 14:31')
+  expect(range('2026-12-01T14:05:50.000Z')).toBe('1 Dec 2026, 14:05')
+  expect(range('2026-12-02T00:10:00.000Z')).toMatch(/^1 Dec 2026, 14:05 – 2 Dec 2026, 00:10$/)
+  expect([range(Number.NaN), formatDateTimeRange('?', from)]).toEqual(['', ''])
+})
 
 describe('formatDate and formatDateTime', () => {
   it('formats in the language and time zone given', () => {
