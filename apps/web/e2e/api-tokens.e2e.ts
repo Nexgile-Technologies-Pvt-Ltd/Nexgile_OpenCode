@@ -17,6 +17,7 @@
  * Without PLT-14's route ids in platform-client's `ROUTES` the tab is not shown and `/account/api-tokens` is the
  * not-found page: the route table is compiled into the app, so that is `account-tabs.test.ts`'s, not this file's.
  */
+import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
@@ -203,6 +204,33 @@ test('a sign-in older than 15 minutes: reauth_required says why, signs in again 
   await scopeBox(page, 'org:read').check()
   await submit(page).click()
   await expect(revealDialog(page).locator('[data-token-reveal-value]')).toHaveValue(TOKEN)
+})
+
+// Found in #1116: the new sign-in knows no organisation, so the token was made in the person's first one
+test('signing in again comes back to the organisation that was chosen, and the token is made there', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
+  const hex = randomBytes(4).toString('hex')
+  const { org: second } = await platformClient(page.request).call('orgs.create', { body: { name: `E2E tokens ${hex}`, slug: `e2e-tokens-${hex}` } })
+  await openTab(page)
+  const choice = tab(page).locator('[data-api-tokens-org]')
+  const [first, ...others] = await choice.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))
+  const wanted = others.at(-1)!
+  expect([first, ...others]).toEqual(expect.arrayContaining([org.id, second.id]))
+  await choice.selectOption(wanted)
+  await page.route(/\/api\/v1\/orgs\/[^/]+\/me\/api-tokens$/, async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    await r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'reauth_required', message: 'Sign in again.', requestId: 'req_e2e_reauth', details: { signInUrl: '/api/v1/auth/sign-in?prompt=login&returnTo=%2F' } } }) })
+  })
+  const signIn = page.waitForRequest(r => new URL(r.url()).pathname === '/api/v1/auth/sign-in')
+  await fillCreate(page, 'In the second')
+  await submit(page).click()
+  const back = new URL((await signIn).url()).searchParams.get('returnTo')
+  expect(back).toBe(`/account/api-tokens?org=${wanted}`)
+  await page.goto(back!)
+  await expect(choice).toHaveValue(wanted)
+  await tab(page).getByRole('button', { name: en('web.apiTokens.create.open'), exact: true }).click()
+  await expect(createDialog(page)).toBeVisible()
+  await expect(page).toHaveURL(`${stack.web}/account/api-tokens?org=${wanted}`)
 })
 
 test('a viewer sees the scopes their role does not allow disabled, with the reason', async ({ page, org, addMember, signInAs }) => {

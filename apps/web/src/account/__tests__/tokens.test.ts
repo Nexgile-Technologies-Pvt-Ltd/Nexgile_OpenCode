@@ -8,6 +8,8 @@ import { createWebPlatformClient } from '../../shell/platform'
 import { fakeFetch, IDS } from '../../shell/__tests__/fake-fetch'
 import { fakeApiTokens } from '../tokens/__fixtures__/fake-api-tokens'
 import {
+  addressWithPlace,
+  chosenPlace,
   createTokenBody,
   EXPIRY_DAY_CHOICES,
   expiresInDays,
@@ -42,6 +44,26 @@ describe('where a token can be made', () => {
   test('a guest of single documents has none, and somebody who became a member is there once, with their role', () => {
     expect(tokenPlaces([], [{ orgId: IDS.beta, name: 'Globex' }, { orgId: IDS.beta, name: 'Globex', projects: [] }])).toEqual([])
     expect(tokenPlaces([acme], [{ orgId: IDS.acme, name: 'Acme', projects: [project] }]).map(p => p.role)).toEqual(['editor'])
+  })
+})
+
+// Found in #1116: the token was made in the first organisation after signing in again, not in the chosen one
+describe('the chosen place', () => {
+  const places = [{ orgId: IDS.acme }, { orgId: IDS.beta }]
+
+  test('the one in the address, then the one of the session, then the first', () => {
+    expect(chosenPlace(places, `?org=${IDS.beta}`, IDS.acme)?.orgId).toBe(IDS.beta)
+    expect(chosenPlace(places, `?org=${IDS.beta}`, null)?.orgId).toBe(IDS.beta)
+    expect(chosenPlace(places, '', IDS.beta)?.orgId).toBe(IDS.beta)
+    expect(chosenPlace(places, '?org=another', null)?.orgId).toBe(IDS.acme)
+    expect(chosenPlace([], `?org=${IDS.beta}`, IDS.beta)).toBeNull()
+  })
+
+  test('is written into the address, and leaves the rest of it', () => {
+    const tab = { pathname: '/account/api-tokens', search: '', hash: '' }
+    expect(addressWithPlace(tab, IDS.beta)).toBe(`/account/api-tokens?org=${IDS.beta}`)
+    expect(addressWithPlace({ ...tab, search: `?a=1&org=${IDS.acme}`, hash: '#x' }, IDS.beta)).toBe(`/account/api-tokens?a=1&org=${IDS.beta}#x`)
+    expect(addressWithPlace({ ...tab, search: `?org=${IDS.acme}` }, null)).toBe('/account/api-tokens')
   })
 })
 

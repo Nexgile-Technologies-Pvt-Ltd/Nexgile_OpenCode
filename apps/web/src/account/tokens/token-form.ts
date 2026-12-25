@@ -73,6 +73,24 @@ export function tokenPlaces(
   ]
 }
 
+/**
+ * The place that is chosen: the one the address names (`?org=`), else the session's own, else the first. The address holds
+ * it because the choice has to outlive a sign-in again, which PLT-14 asks for before it makes a token: the new session
+ * knows no organisation, and the token would be made in the first one.
+ */
+export function chosenPlace<P extends { orgId: string }>(places: readonly P[], search: string, currentOrgId: string | null | undefined): P | null {
+  const named = new URLSearchParams(search).get('org')
+  return places.find(p => p.orgId === named) ?? places.find(p => p.orgId === currentOrgId) ?? places[0] ?? null
+}
+
+/** The address of the tab with that place in it; without one while there is nothing to choose. */
+export function addressWithPlace(address: { pathname: string; search: string; hash: string }, orgId: string | null): string {
+  const query = new URLSearchParams(address.search)
+  if (orgId === null) query.delete('org')
+  else query.set('org', orgId)
+  return `${address.pathname}${query.size > 0 ? `?${query}` : ''}${address.hash}`
+}
+
 /** The scopes by area, in PLT-14's order. */
 export function scopeGroups(scopes: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES): Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> {
   const groups: Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> = []

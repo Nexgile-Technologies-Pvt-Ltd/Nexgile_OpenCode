@@ -2,7 +2,8 @@
  * `/account/api-tokens` (WEB-15 step 9): the person's own API tokens (PLT-14), for scripts and other tools that use
  * the public REST API without a browser session.
  *
- * - An organisation choice (a token belongs to one; also one whose guest the person is, with a role on a project), then a table of the person's tokens there, the soonest to
+ * - An organisation choice (a token belongs to one; also one whose guest the person is, with a role on a project), kept in
+ *   the address so that signing in again comes back to it, then a table of the person's tokens there, the soonest to
  *   expire first: name, the display prefix (`ngp_AbCd`), scopes, created, expires ("Expires soon" within 7 days),
  *   last used and state. Revoked tokens are not listed.
  * - "Create token" opens `CreateTokenDialog`; the `201` answer's token is shown once in `TokenRevealDialog` and is
@@ -26,7 +27,7 @@ import { everySpaceWording, spaceWording } from '../../shell/space-wording'
 import { spaceName } from '../../shell/spaces'
 import { CreateTokenDialog } from './CreateTokenDialog'
 import { TokenRevealDialog } from './TokenRevealDialog'
-import { expiresSoon, loadMyTokens, revokeMyToken, tokenPlaces, tokenProblem, tokensOf, type CreatedToken, type TokenProblem } from './token-form'
+import { addressWithPlace, chosenPlace, expiresSoon, loadMyTokens, revokeMyToken, tokenPlaces, tokenProblem, tokensOf, type CreatedToken, type TokenProblem } from './token-form'
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: ApiToken[] } | { status: 'failed'; problem: TokenProblem }
 
@@ -37,8 +38,8 @@ export default function ApiTokensTab() {
   const memberships = session?.memberships ?? []
   const guests = useGuestOrgs(session !== null)
   const places = tokenPlaces(memberships, guests.items)
-  const [chosen, setChosen] = useState<string | null>(() => session?.currentOrgId ?? null)
-  const org = places.find(p => p.orgId === chosen) ?? places[0] ?? null
+  const [search, setSearch] = useState(() => window.location.search)
+  const org = chosenPlace(places, search, session?.currentOrgId)
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
   const [revealed, setRevealed] = useState<CreatedToken | null>(null)
@@ -46,6 +47,12 @@ export default function ApiTokensTab() {
   const [revokeBusy, setRevokeBusy] = useState(false)
   const [revokeProblem, setRevokeProblem] = useState<TokenProblem | null>(null)
   const createButton = useRef<HTMLButtonElement>(null)
+
+  /** Puts the place into the address: with a choice, and before a token is asked for. */
+  const choose = (orgId: string) => {
+    window.history.replaceState(window.history.state, '', addressWithPlace(window.location, places.length > 1 ? orgId : null))
+    setSearch(window.location.search)
+  }
 
   const load = useCallback(async () => {
     setList({ status: 'loading' })
@@ -102,7 +109,7 @@ export default function ApiTokensTab() {
           <span className="text-label-sm font-medium">{t('web.apiTokens.organisation', everySpaceWording(memberships))}</span>
           <select
             value={org.orgId}
-            onChange={event => setChosen(event.target.value)}
+            onChange={event => choose(event.target.value)}
             data-api-tokens-org=""
             className="min-h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
@@ -112,7 +119,15 @@ export default function ApiTokensTab() {
           </select>
         </label>
       )}
-      <PrimaryButton ref={createButton} onClick={() => setCreating(true)} className="inline-flex min-h-10 items-center gap-2 rounded-lg" data-api-tokens-create="">
+      <PrimaryButton
+        ref={createButton}
+        onClick={() => {
+          choose(org.orgId)
+          setCreating(true)
+        }}
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg"
+        data-api-tokens-create=""
+      >
         <Plus aria-hidden="true" className="size-4 shrink-0" />
         {t('web.apiTokens.create.open')}
       </PrimaryButton>
