@@ -10,6 +10,7 @@ import { entryDigest, keyOf } from '@nexgile/agent-ontology/entry'
 import { failed, namesIn, notRun, passed, recordsIn, whatIsWrong, withoutPapers, type AnsweredRecords, type Checked, type Looks, type Values } from '@nexgile/agent-ontology/checks'
 import { checkPlace, placesOfAction, placesOfRead, type Place } from '@nexgile/agent-spec/places'
 import { ActionSchema, checkData, ReadSchema, type Action, type AgentPackage, type ConnectionKind, type ObjectData, type Read } from '@nexgile/agent-spec/schema'
+import { systemClock } from '../clock/index.ts'
 import type { ContentChecks, JsonObject, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import { PreparedRelease, type PreparedAction, type PreparedRead } from '../gateway/release.ts'
 import { Systems, type Asking } from '../gateway/systems.ts'
@@ -63,6 +64,7 @@ export async function checkCalls(options: CallOptions): Promise<Called> {
   const pkg = packageOf(map, known, connections)
   const release = new PreparedRelease(pkg)
   const asked = new Systems({
+    clock: systemClock,
     connectors: { of: async (_area, name) => systems.get(name) ?? null },
     content: SHOWN_TO_NOBODY,
     facts: { isForTests: async () => true },

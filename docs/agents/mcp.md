@@ -85,7 +85,7 @@ How a call can end:
 | --- | --- | --- |
 | done | The tool answered, and the answer fits | |
 | refused | The server or the Runtime said no, and nothing was done: `tool_changed`, `no_tool`, `tool_twice`, `sign_in_needed`, `not_allowed`, `server_refused`, `asks_back` | The step ends with this reason. Only `too_many_calls` is tried again, up to three times |
-| not sent | The call never left: `not_reachable`, `no_secret`, `no_settings` | It can be tried again without a risk |
+| not sent | The call never left: `not_reachable`, `no_secret`, `no_settings`. `settings_away`: the settings or the secret cannot be read at the moment | It can be tried again without a risk. After `settings_away` the Runtime [does so by itself](gateway.md#when-our-own-database-is-away) |
 | not known | The call left, and nobody knows what became of it: `connection_lost`, `no_answer`, `server_error`, and after a write also `tool_error` and `bad_answer` | A read is tried again. A write is looked up with the check of the action, or a person decides. It is never repeated blindly |
 
 A tool that answers with `isError` after a write is "not known". The official libraries send this for a refusal and for a crash in the middle alike.

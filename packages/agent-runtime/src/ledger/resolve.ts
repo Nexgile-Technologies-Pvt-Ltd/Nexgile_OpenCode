@@ -5,6 +5,7 @@
  */
 import { pause } from '../clock/index.ts'
 import { LedgerRefused, type Clock, type Problem } from '../contracts/index.ts'
+import { isAway } from '../store/index.ts'
 import type { PostgresLedger } from './ledger.ts'
 import { STALE_CLAIM_MS } from './schedule.ts'
 import { nextMove, type OpenAttempt } from './states.ts'
@@ -44,11 +45,40 @@ export interface ResolveOptions {
 /** While it waits it reads the attempt again and again, because another worker or a late answer may settle it. */
 const PAUSES_MS = [50, 100, 250, 500, 1_000, 2_000, 5_000] as const
 
-/** Between the tries to write down an answer. */
+/** Between the tries to ask the ledger about a call that has left. */
 const SAVE_PAUSES_MS = [100, 500, 1_000, 3_000, 5_000, 10_000] as const
+/** So long a database may be away then, as while it changes over to its other machine. The step of a run has this time too. */
+const LONGEST_AWAY_MS = 10 * 60_000
+/** So often it is still tried when the program ends. */
+const LAST_TRIES = 3
+
+/**
+ * Asks the ledger, or what else a call that has left needs from the database, until there is an answer. To give up would say "nobody knows"
+ * about something that the next look can prove, and the run would go the way of a failure.
+ */
+export async function untilItAnswers<T>({ clock, signal }: Pick<ResolveOptions, 'clock' | 'signal'>, ask: () => Promise<T>): Promise<T> {
+  for (let tries = 0, waited = 0, last = 0; ; tries++) {
+    try {
+      return await ask()
+    } catch (err) {
+      if (err instanceof LedgerRefused || (signal.aborted && ++last >= LAST_TRIES)) throw err
+      const wait = SAVE_PAUSES_MS[tries] ?? (isAway(err) && waited < LONGEST_AWAY_MS ? SAVE_PAUSES_MS.at(-1)! : null)
+      if (wait === null) throw err
+      waited += wait
+      await (signal.aborted ? pause(clock, SAVE_PAUSES_MS[0]) : pause(clock, wait, signal).catch(() => {}))
+    }
+  }
+}
 
 /** The text of an error can quote a value, so only its kind is kept. */
 const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known', message: `The Runtime could not find out (${err instanceof Error ? err.name : typeof err}).` })
+
+/** One look. It rejects when our own database cut it short: such a look has asked nothing, so it must not count as one that proved nothing. */
+const lookAt = (a: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Promise<Evidence> =>
+  tools.look(a, signal).catch((err: unknown) => {
+    if (isAway(err)) throw err
+    return unclear(err)
+  })
 
 export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
   keyIsSent: a.keyIsSent,
@@ -63,23 +93,17 @@ export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
 /** Notes that the call goes out and does it. Null: another worker was faster, so nothing was called. */
 async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt | null> {
   let sent: LedgerAttempt
+  const send = () => ledger.send(a.scope.areaId, a.attemptId, { answerWithinMs: tools.answerWithinMs ?? options.answerWithinMs, lateMs: options.lateMs ?? a.lateMs, seen: a.sent })
   try {
-    sent = await ledger.send(a.scope.areaId, a.attemptId, { answerWithinMs: tools.answerWithinMs ?? options.answerWithinMs, lateMs: options.lateMs ?? a.lateMs, seen: a.sent })
+    // while nothing has left, whoever asked hears at once that nothing was done
+    sent = await (a.state === 'claimed' ? send() : untilItAnswers(options, send))
   } catch (err) {
     if (err instanceof LedgerRefused) return null
     throw err
   }
   const said = await tools.call(sent, options.signal).catch(unclear)
   // nobody else heard this answer, so a database that is away for a moment must not make it lost
-  for (const wait of [...SAVE_PAUSES_MS, null]) {
-    try {
-      return (await ledger.saw(a.scope.areaId, a.attemptId, said, 'answer', a.scope.runId)).attempt
-    } catch (err) {
-      if (wait === null || err instanceof LedgerRefused) throw err
-      await pause(options.clock, wait, options.signal).catch(() => {})
-    }
-  }
-  throw new Error('unreachable')
+  return (await untilItAnswers(options, () => ledger.saw(a.scope.areaId, a.attemptId, said, 'answer', a.scope.runId))).attempt
 }
 
 /**
@@ -89,7 +113,7 @@ async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: Attempt
 export async function carryOut(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> {
   if (attempt.state !== 'claimed' || options.signal.aborted) return resolveAttempt(ledger, attempt, tools, options)
   const called = await callOnce(ledger, attempt, tools, options)
-  return resolveAttempt(ledger, called ?? (await ledger.get(attempt.scope.areaId, attempt.attemptId))!, tools, options)
+  return resolveAttempt(ledger, called ?? (await untilItAnswers(options, () => ledger.get(attempt.scope.areaId, attempt.attemptId)))!, tools, options)
 }
 
 /**
@@ -99,13 +123,13 @@ export async function carryOut(ledger: PostgresLedger, attempt: LedgerAttempt, t
 export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> {
   const { clock, signal } = options
   const until = clock.now().getTime() + (options.patienceMs ?? Number.POSITIVE_INFINITY)
-  const read = async () => (await ledger.get(attempt.scope.areaId, attempt.attemptId))!
+  const read = async () => (await untilItAnswers(options, () => ledger.get(attempt.scope.areaId, attempt.attemptId)))!
   let a = attempt
   for (let tries = 0; (a.state === 'sent' || a.state === 'claimed') && !signal.aborted; ) {
     const now = clock.now().getTime()
     let next = a.state === 'claimed' ? { move: 'wait' as const, until: now + PAUSES_MS.at(-1)! } : nextMove(openAttemptOf(a), now)
     // What the first call did is found out in any case. But a repeat could be the call that does it, long after somebody stopped it
-    const held = next.move === 'repeat' ? ((await tools.heldBack?.(a)) ?? null) : null
+    const held = next.move === 'repeat' && tools.heldBack ? await untilItAnswers(options, () => tools.heldBack!(a)) : null
     if (held) next = nextMove({ ...openAttemptOf(a), keyIsSent: false }, now)
     if (next.move === 'wait') {
       if (next.until > until) return a
@@ -118,10 +142,10 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
       a = (await callOnce(ledger, a, tools, options)) ?? (await read())
       continue
     }
-    const seen = await tools.look(a, signal).catch(unclear)
+    const seen = await untilItAnswers(options, () => lookAt(a, tools, signal))
     // a look that was cut off says nothing, and must not count as the last one
     if (seen.saw === 'unclear' && signal.aborted) break
-    a = (await ledger.saw(a.scope.areaId, a.attemptId, held && seen.saw === 'not_happened' ? { saw: 'not_happened', ...held } : seen, 'check', a.scope.runId)).attempt
+    a = (await untilItAnswers(options, () => ledger.saw(a.scope.areaId, a.attemptId, held && seen.saw === 'not_happened' ? { saw: 'not_happened', ...held } : seen, 'check', a.scope.runId))).attempt
   }
   return a
 }
@@ -178,7 +202,7 @@ export async function sweepArea(ledger: PostgresLedger, areaId: string, toolsOf:
       if (after.state !== 'sent') result.settled++
       return
     }
-    const seen = await tools.look(a, signal).catch(unclear)
+    const seen = await lookAt(a, tools, signal)
     if (seen.saw === 'unclear' && signal.aborted) return
     const after = await ledger.saw(areaId, a.attemptId, seen, 'check', a.scope.runId)
     if (after.kind === 'settled') result.settled++

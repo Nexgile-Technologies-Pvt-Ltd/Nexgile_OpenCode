@@ -116,6 +116,8 @@ export interface GatewayWorld {
   policy: (question: PolicyQuestion) => PolicyAnswer
   /** A part that rejects from now on: `policy`, or one method of it: `ledger.claim`. */
   broken: Set<string>
+  /** With what it rejects. */
+  whyBroken: (name: string) => Error
   /** Forgets the package, as a new process has. */
   restart(options?: GatewayOptions): Gateway
   newRun(startedBy?: string): Promise<RunScope>
@@ -155,7 +157,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
         if (typeof value !== 'function' || typeof method !== 'string') return value
         return (...args: unknown[]) => {
           trace.push(`${name}.${method}`)
-          if (broken.has(name) || broken.has(`${name}.${method}`)) return Promise.reject(new Error(`${name} does not answer`))
+          if (broken.has(name) || broken.has(`${name}.${method}`)) return Promise.reject(world.whyBroken(name))
           return (value as (...given: unknown[]) => unknown).apply(target, args)
         }
       },
@@ -171,6 +173,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
     finance,
     trace,
     broken,
+    whyBroken: (name) => new Error(`${name} does not answer`),
     package: refundsPackage(),
     content: DEFAULT_CONTENT_POLICY,
     stop: () => null,

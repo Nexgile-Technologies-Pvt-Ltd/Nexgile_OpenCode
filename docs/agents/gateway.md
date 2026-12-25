@@ -88,6 +88,15 @@ An `unknown` attempt is looked at again after 15 minutes, 1, 4, 16 and 64 hours.
 
 **A system that does it twice.** Some systems do one call two times, and the Runtime cannot prevent it when they do not take our key. It can notice it when the package says how the read shows it: `check: { read: refunds-of, expect: "len(${output.items}) > 0", times: "len(${output.items})" }`. Above 1, the action is `done`, the limit counts every time, and the operators get an entry. Without `times` nobody hears of it. Write `expect` so that it is still true for two: with `== 1` a second booking looks as if nothing had happened.
 
+### When our own database is away
+
+The database of the Runtime can be away while a call is out: it starts again, changes over to its other machine, or takes no connection for a while. That says nothing about the business system, so it never decides what became of the call:
+
+- The Runtime keeps the answer and writes it down when the database is back. It tries for 10 minutes. After that the result is `unknown` until the next look, which comes by itself.
+- A look that the Runtime could not begin, because it could not read the settings of the connection, does not count as a look.
+- Before the call, a database or a key service that is away is no answer either. The code is `unavailable`, nothing was done, and the step of a workflow is tried again. A secret that is not there, or that the area may not use, is a mistake: the action fails at once with `no_settings`.
+- When the program is told to end while it waits, it ends. The next one finds out what became of the call.
+
 ## Limits
 
 A limit counts a sum in one currency, or the number of actions, for each hour, day, week, month or case, and for each agent, person, workflow or the whole area. Windows are in the time zone of the area.

@@ -6,7 +6,8 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { tryRate } from './capacity.ts'
 import { compare, wrong } from './compare.ts'
 import { Approver, giveCases, untilQuiet } from './drive.ts'
-import { Installation, until } from './installation.ts'
+import { Door } from './faults/door.ts'
+import { Installation, ownDatabase, until } from './installation.ts'
 import { databaseBytes, finishedCases, gatewayCalls, gatewayTimes, openRuns, toldCases } from './measure.ts'
 import { compared, speedBetween } from './scenario.ts'
 
@@ -76,6 +77,34 @@ describe('the load installation', () => {
     const result = compare(given.accepted, await toldCases(all.owner), mine)
     expect(wrong(result)).toBe(0)
     expect(result).toMatchObject({ cases: 60, right: 60 })
+  }, 5 * MINUTE)
+
+  it('the database is away for 25 seconds while refunds are at the finance system, and then connection after connection breaks: each case ends as it would have', async () => {
+    await installation?.close()
+    const door = await Door.before(ownDatabase())
+    try {
+      // slow enough that calls are out when the database goes, and that their answers come while it is away
+      const all = (installation = await Installation.open({ programs: 2, company: { ledgerMs: 1_500, modelMs: 20 }, databaseAt: door.address }))
+      const given = await giveCases(all, { ratePerSecond: 20, count: 36, run: 'd-', workflow: 'waits' })
+      expect(given.accepted.size).toBe(36)
+      const approver = new Approver(all, 0)
+      await until('refunds at the finance system', async () => Object.keys((await all.books()).booked).length >= 3)
+      await door.shutFor(25_000)
+      await until('the rest is on its way', async () => Object.keys((await all.books()).booked).length >= 20)
+      for (let i = 0; i < 60; i++) {
+        await all.owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() order by random() limit 1`
+        await Bun.sleep(50)
+      }
+      expect(await untilQuiet(all, 2 * MINUTE)).toBe(0)
+      await approver.stop()
+      const { booked, repeated } = await all.books()
+      expect(compare(given.accepted, await toldCases(all.owner), booked)).toMatchObject({ cases: 36, right: 36, examples: [] })
+      expect(repeated).toBe(0)
+    } finally {
+      await installation?.close()
+      installation = null
+      await door.close()
+    }
   }, 5 * MINUTE)
 
   // upgrade.test.ts in infra/agent-runtime does the same with images and more cases

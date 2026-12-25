@@ -1,7 +1,7 @@
 /** What a connector needs to sign in, and how it keeps that to itself. */
 import type { FoundDocument, Json, ToolOutcome } from '../contracts/index.ts'
 import { cleanedValue, secretCleaner } from '../secrets/without.ts'
-import { CallFailure } from './failure.ts'
+import { CallFailure, whyNoSettings } from './failure.ts'
 
 /** What the Runtime knows about a connection. Why it cannot be read stays out of the message: that can name where a secret is. */
 export async function readable<T>(connection: string, asked: Promise<T>): Promise<T> {
@@ -9,7 +9,8 @@ export async function readable<T>(connection: string, asked: Promise<T>): Promis
     return await asked
   } catch (error) {
     if (error instanceof CallFailure) throw error
-    throw new CallFailure('not_sent', 'no_settings', `The settings or the secret of the connection "${connection}" cannot be read at the moment.`)
+    const { code, mayPass } = whyNoSettings(error)
+    throw new CallFailure('not_sent', code, `The settings or the secret of the connection "${connection}" cannot be read at the moment.`, mayPass)
   }
 }
 

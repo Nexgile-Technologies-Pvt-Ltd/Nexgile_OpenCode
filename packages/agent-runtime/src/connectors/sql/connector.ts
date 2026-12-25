@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
+import { whyNoSettings } from '../failure.ts'
 import { outputSchemaOf } from '../output.ts'
 import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
@@ -63,9 +64,10 @@ export function createSqlConnector({ connectionOf, now = () => new Date() }: Sql
     let connection: SqlConnection | null
     try {
       connection = await connectionOf(areaId, name)
-    } catch {
+    } catch (error) {
       // the reason can name where a secret is, so it stays with whoever keeps the secrets
-      throw new SqlFailure('not_sent', 'no_settings', `The settings or the password of the connection "${name}" cannot be read at the moment.`)
+      const { code, mayPass } = whyNoSettings(error)
+      throw new SqlFailure('not_sent', code, `The settings or the password of the connection "${name}" cannot be read at the moment.`, mayPass)
     }
     if (!connection) throw new SqlFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = settingsProblem(connection.settings)

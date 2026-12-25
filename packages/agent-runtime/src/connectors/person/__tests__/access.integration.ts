@@ -251,7 +251,7 @@ test('the connection gets another secret while the access is renewed: nothing go
       return oauth.clientSecret
     },
   })
-  await expect(changes.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'no_settings', mayPass: true })
+  await expect(changes.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'settings_away', mayPass: true })
   expect(asked).toEqual(['authorization_code'])
   expect(await changes.tokenOf('finance', 'desk', 'sam')).toStartWith('made-up-servicely-access-')
   expect([read, asked]).toEqual([['client', 'client-2'], ['authorization_code', 'refresh_token']])

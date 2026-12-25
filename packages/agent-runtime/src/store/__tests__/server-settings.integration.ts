@@ -89,3 +89,44 @@ test('whoever waited for a row reads what the one before wrote, and does not fai
   await first
   expect((await second)?.sealed?.keyId).toBe('key-2')
 })
+
+test('while the database changes over, the machine that takes no changes any more counts as away, and reads go on', async () => {
+  const turn = async (to: 'on' | 'off') => {
+    const owner = new SQL(t.ownerUrl, { max: 1 })
+    try {
+      await owner.begin(async (tx) => {
+        await tx`set transaction read write`
+        await tx.unsafe(`do $$ begin execute format('alter database %I set default_transaction_read_only = ${to}', current_database()); end $$`)
+      })
+      // it holds for new connections
+      await owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()`
+    } finally {
+      await owner.close()
+    }
+  }
+  /** The first questions after `turn` still hear that their connection was cut. */
+  const afterTheCut = async <T>(ask: () => Promise<T>): Promise<T> => {
+    for (;;) {
+      try {
+        return await ask()
+      } catch (err) {
+        if (!(err instanceof store.StoreError) || !err.message.includes('does not answer')) throw err
+        await Bun.sleep(5)
+      }
+    }
+  }
+  const write = () => customers.inArea('finance', (tx) => store.putPersonAccess(tx, access('key-3')))
+  const keyOf = async () => (await customers.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada')))?.sealed?.keyId
+  const before = await keyOf()
+  await turn('on')
+  try {
+    const refused = await afterTheCut(write).then(() => 'written', (err: unknown) => err)
+    expect(refused).toMatchObject({ code: 'unreachable', message: 'The database takes no changes now (area).' })
+    expect(store.isAway(refused)).toBe(true)
+    expect(await afterTheCut(keyOf)).toBe(before)
+  } finally {
+    await turn('off')
+  }
+  await afterTheCut(write)
+  expect(await keyOf()).toBe('key-3')
+})

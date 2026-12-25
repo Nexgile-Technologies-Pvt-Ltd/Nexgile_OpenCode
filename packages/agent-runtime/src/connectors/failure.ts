@@ -4,6 +4,8 @@
  * anybody reads them.
  */
 import type { ToolOutcome } from '../contracts/index.ts'
+import { SecretUnreadable } from '../secrets/unreadable.ts'
+import { isAway } from '../store/index.ts'
 
 /**
  * - `refused`: the system answered no, and nothing was changed
@@ -18,6 +20,15 @@ export const NO_PERSON_ACCESS = 'no_person_access'
 
 /** The code when the record has another version than `ToolCall.expectVersion`. */
 export const VERSION_CHANGED = 'version_changed'
+
+/** The settings or the secret of the connection cannot be read now, and in a moment they can. The gateway does not take it for an answer. */
+export const SETTINGS_AWAY = 'settings_away'
+
+/** Why the settings or the secret cannot be read: the database or the key service is away, or it is a mistake that somebody has to put right. */
+export function whyNoSettings(error: unknown): { code: 'settings_away' | 'no_settings'; mayPass: boolean } {
+  const mayPass = isAway(error) || (error instanceof SecretUnreadable && error.code === 'away')
+  return { code: mayPass ? SETTINGS_AWAY : 'no_settings', mayPass }
+}
 
 export class CallFailure extends Error {
   constructor(

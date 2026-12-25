@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ActionRequest, RunScope } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
+import { StoreError } from '../../store/index.ts'
 import { Gateway, type GatewayParts } from '../index.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld } from './world.ts'
 
@@ -18,11 +19,15 @@ afterAll(() => w.drop())
 
 /** What goes wrong at the call with this number. */
 const WAYS = ['does not answer', 'answers, and nobody hears it', 'answers, and the process is gone'] as const
-type Way = (typeof WAYS)[number]
+/** The same from the database: it says itself that it is away, for one question or for as long as another machine takes its place. */
+const AWAY = { 'has no database for a moment': 1, 'has no database for two minutes': 16 } as const
+type Way = (typeof WAYS)[number] | keyof typeof AWAY
+const ALL_WAYS: readonly Way[] = [...WAYS, ...(Object.keys(AWAY) as Array<keyof typeof AWAY>)]
 
 /** The parts of one process. Its calls are counted from 0. */
 function processOf(at: number, way: Way | null): { gateway: Gateway; calls: string[]; gone: Promise<'gone'> } {
   const calls: string[] = []
+  const away = way !== null && way in AWAY ? AWAY[way as keyof typeof AWAY] : 0
   const gone = Promise.withResolvers<'gone'>()
   let isGone = false
   const never = new Promise<never>(() => {})
@@ -33,7 +38,10 @@ function processOf(at: number, way: Way | null): { gateway: Gateway; calls: stri
         if (typeof value !== 'function' || typeof method !== 'string') return value
         return async (...args: unknown[]) => {
           if (isGone) return never
-          const isIt = calls.push(`${name}.${method}`) - 1 === at
+          const number = calls.push(`${name}.${method}`) - 1
+          const isIt = number === at
+          // the system of the customer has its own database
+          if (name !== 'system' && number >= at && number < at + away) throw new StoreError('unreachable', 'The database does not answer (test).')
           if (isIt && way === 'does not answer') throw new Error('It does not answer')
           const answer = await (value as (...given: unknown[]) => unknown).apply(target, args)
           if (isIt && way === 'answers, and nobody hears it') throw new Error('Its answer is lost')
@@ -123,9 +131,18 @@ beforeAll(async () => {
 
 for (const way of WAYS) test(`a part ${way}`, () => nothingWrong(moments.map((_, at) => [{ at, way }])), 60_000)
 
+for (const way of Object.keys(AWAY) as Array<keyof typeof AWAY>) test(`the program ${way}: whoever asked hears "not now" at most, and then that it is done`, async () => {
+  const wrong: string[] = []
+  for (const at of moments.keys()) {
+    const { heard, calls, bad } = await askedAgain([{ at, way }])
+    if (bad.length > 0 || !/^(refused unavailable, )?done$/.test(heard.join(', '))) wrong.push(`${calls[0]} (${at}): ${heard.join(', ')}. ${bad.join('. ')}`)
+  }
+  expect(wrong).toEqual([])
+}, 60_000)
+
 test('two or three things go wrong, one after the other', async () => {
   // always the same ones. `MOMENTS=2000` tries more of them
   const chance = (...of: number[]) => Bun.hash.wyhash(of.join('/')) % 1_000n
   const pick = (of: number, ...what: number[]) => Number(chance(...what)) % of
-  await nothingWrong(Array.from({ length: Number(process.env.MOMENTS ?? 100) }, (_, n) => Array.from({ length: 2 + pick(2, n) }, (_, tries) => ({ at: pick(moments.length, n, tries, 1), way: WAYS[pick(WAYS.length, n, tries, 2)]! }))))
+  await nothingWrong(Array.from({ length: Number(process.env.MOMENTS ?? 100) }, (_, n) => Array.from({ length: 2 + pick(2, n) }, (_, tries) => ({ at: pick(moments.length, n, tries, 1), way: ALL_WAYS[pick(ALL_WAYS.length, n, tries, 2)]! }))))
 }, 600_000)

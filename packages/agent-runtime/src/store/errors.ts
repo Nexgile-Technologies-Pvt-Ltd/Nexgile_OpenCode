@@ -42,6 +42,10 @@ export class StoreError extends Error {
   readonly rule: string | undefined
 }
 
+const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full'])
+/** Whether the same question can have an answer in a moment: the database is away, has no room, or changes over to its other machine. */
+export const isAway = (err: unknown): err is StoreError => err instanceof StoreError && AWAY.has(err.code)
+
 /** `err` as a StoreError. Errors that are not the database's pass through unchanged. `work` names the transaction. */
 export function storeError(err: unknown, work: string): unknown {
   if (err instanceof StoreError) return err
@@ -57,6 +61,8 @@ export function storeError(err: unknown, work: string): unknown {
   // 53100 disk_full; 53300 too_many_connections is a server that has no room for one more
   if (state === '53100') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
   if (state === '53300') return new StoreError('busy', `The database server takes no more connections (${work}).`, { cause: err })
+  // 25006 read_only_sql_transaction: another machine has taken its place, and this one takes no changes any more
+  if (state === '25006') return new StoreError('unreachable', `The database takes no changes now (${work}).`, { cause: err })
   // 28000, 28P01: no such login or a wrong password; 3D000: no such database
   if (state.startsWith('28')) return new StoreError('wrong_login', 'The database refuses the login: its name or its password is wrong, or it may not come from here.', { cause: err })
   if (state === '3D000') return new StoreError('wrong_login', 'The server has no database of this name.', { cause: err })

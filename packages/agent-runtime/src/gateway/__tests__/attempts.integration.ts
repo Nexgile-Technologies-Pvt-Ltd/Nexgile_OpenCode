@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ActionRequest, ActionResult, FoundWrite, RunEvent, RunScope, StopQuestion, ToolCall, ToolConnector } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
+import { StoreError } from '../../store/index.ts'
 import { rejection, until } from '../../testing/cases.ts'
 import { Gateway } from '../index.ts'
 import { refundsPackage } from './package.ts'
@@ -17,7 +18,7 @@ beforeAll(async () => {
 })
 afterAll(() => w.drop())
 beforeEach(async () => {
-  Object.assign(w, { stop: () => null, package: refundsPackage() })
+  Object.assign(w, { stop: () => null, package: refundsPackage(), whyBroken: (name: string) => new Error(`${name} does not answer`) })
   Object.assign(w.finance, { next: [], readsFail: null, words: {}, notes: [], notesOfWrites: null, hasMore: false, version: null, counts: true, findWrite: undefined, onWrite: () => {} })
   w.broken.clear()
   w.people.clock.forward(24 * 3_600_000)
@@ -35,6 +36,7 @@ const askedOf = async (request: ActionRequest): Promise<number> => (await w.even
 /** What the counter of today holds. */
 const used = async (): Promise<number> => Number(((await w.people.sql`select reserved + spent as used from limit_counters where area_id = 'finance' and limit_id like '%/book-refund/%' order by window_ends_at desc limit 1`) as Array<{ used: string }>)[0]!.used)
 
+const MINUTE = 60_000
 /** A timeout that nobody hears, and nobody can look. */
 const silence = { kind: 'not_known', code: 'timeout', message: 'No answer.' } as const
 
@@ -509,6 +511,124 @@ describe('no clear answer', () => {
     w.restart()
     expect((await act(request)).kind).toBe('done')
     expect(w.finance.writes).toHaveLength(1)
+  })
+
+  describe('the database changes over to its other machine', () => {
+    /** Away from now on, for so long. Whoever waits moves the clock. */
+    const awayFor = (ms: number, ...parts: string[]) => {
+      const until = w.people.clock.at + ms
+      w.whyBroken = () => new StoreError('unreachable', 'The database does not answer (test).')
+      for (const part of parts) w.broken.add(part)
+      const watch = setInterval(() => {
+        if (w.people.clock.at < until) return
+        clearInterval(watch)
+        w.broken.clear()
+      }, 0)
+    }
+    const EVERYTHING = ['ledger', 'record', 'facts', 'content', 'packages', 'stops', 'approvals']
+
+    test('two minutes while the call is out, and the answer comes: done, and never "nobody knows"', async () => {
+      w.finance.onWrite = () => awayFor(2 * MINUTE, ...EVERYTHING)
+      const request = book(scope)
+      expect(await act(request)).toMatchObject({ kind: 'done', output: { refundId: expect.any(String) } })
+      expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+      expect(w.finance.writes).toHaveLength(1)
+    })
+
+    test('two minutes while the call is out, and its answer is lost: the look finds it', async () => {
+      w.finance.next = ['loses_answer']
+      w.finance.onWrite = () => awayFor(2 * MINUTE, ...EVERYTHING)
+      expect((await act(book(scope))).kind).toBe('done')
+      expect(w.finance.writes).toHaveLength(1)
+    })
+
+    test('before the look, when the time for late answers is over already: a look that asked nobody is not the last one', async () => {
+      const request = book(scope)
+      const from = w.people.clock.at
+      w.finance.next = ['loses_answer']
+      w.finance.onWrite = () => {
+        // the settings of the connection are read from the database for each call
+        w.finance.readsFail = { kind: 'not_sent', code: 'settings_away', message: 'The settings cannot be read at the moment.' }
+        const watch = setInterval(() => {
+          if (w.people.clock.at - from < 9 * MINUTE) return
+          clearInterval(watch)
+          w.finance.readsFail = null
+        }, 0)
+      }
+      expect((await act(request)).kind).toBe('done')
+      expect(w.finance.writes).toHaveLength(1)
+    })
+
+    test('for longer than ten minutes: then nobody knows, and the sweep finds out later', async () => {
+      w.finance.onWrite = () => awayFor(20 * MINUTE, 'ledger')
+      const request = book(scope)
+      expect((await act(request)).kind).toBe('unknown')
+      w.people.clock.forward(20 * MINUTE)
+      await until('the ledger is back', async () => w.broken.size === 0)
+      const next = new Gateway(w.parts)
+      await sweepArea(w.ledger, 'finance', (attempt) => next.toolsOf(attempt), { clock: w.parts.clock, signal: new AbortController().signal, answerWithinMs: 60_000 })
+      expect(await w.attempts(scope)).toMatchObject([{ state: 'done' }])
+      expect(w.finance.writes).toHaveLength(1)
+    })
+
+    test('the program is told to end while it waits: it ends without a word about the action, and the next one finds it done', async () => {
+      const program = new AbortController()
+      w.restart({ closing: program.signal })
+      w.whyBroken = () => new StoreError('unreachable', 'The database does not answer (test).')
+      w.finance.onWrite = () => void w.broken.add('ledger')
+      const request = book(scope)
+      const asked = rejection(act(request))
+      await until('it has tried a few times', async () => w.trace.filter((name) => name === 'ledger.saw').length >= 3)
+      program.abort(new Error('the program ends'))
+      expect(await asked).toMatchObject({ message: 'the program ends' })
+      expect(await w.attempts(scope)).toMatchObject([{ state: 'sent' }])
+      w.broken.clear()
+      w.finance.onWrite = () => {}
+      w.restart()
+      expect((await act(request)).kind).toBe('done')
+      expect(w.finance.writes).toHaveLength(1)
+    })
+  })
+
+  describe('the settings of the connection cannot be read now', () => {
+    const away = { kind: 'not_sent', code: 'settings_away', message: 'The settings or the secret of the connection "ledgerly" cannot be read at the moment.' } as const
+
+    test('an action: whoever asked hears that nothing was done and to try again, and the same request does it then', async () => {
+      const { write } = w.finance
+      w.finance.write = async () => away
+      const request = book(scope, { amount: '400.00' })
+      try {
+        expect(await act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: `${away.message} Nothing was done now. Try it again later.` })
+      } finally {
+        w.finance.write = write
+      }
+      // nothing left, so the amount is free
+      expect(await used()).toBe(0)
+      expect((await act(request)).kind).toBe('done')
+      // an operator sees all of it
+      expect(await endsOf(request)).toMatchObject([{ type: 'action.failed', problem: { code: 'settings_away' } }, { type: 'action.refused', problem: { code: 'unavailable' } }, { type: 'action.done' }])
+      expect(w.finance.writes).toHaveLength(1)
+    })
+
+    test('a read: the same, and it does not count as the answer of the system', async () => {
+      const request: ActionRequest = { ...book(scope), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-away' } }
+      w.finance.invoices.set('inv-away', { invoiceId: 'inv-away', amount: '1.00' })
+      w.finance.readsFail = away
+      expect(await act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: expect.stringContaining('Try it again later.') })
+      expect(await endsOf(request)).toMatchObject([{ type: 'action.refused', problem: { code: 'unavailable', by: null } }])
+      w.finance.readsFail = null
+      expect((await act(request)).kind).toBe('done')
+    })
+
+    test('a secret that is not there is no matter of time: it fails at once', async () => {
+      const { write } = w.finance
+      w.finance.write = async () => ({ ...away, code: 'no_settings' })
+      try {
+        expect(codeOf(await act(book(scope)))).toBe('failed no_settings')
+      } finally {
+        w.finance.write = write
+      }
+    })
   })
 
   test('an answer that does not fit is left out, and the action stays done', async () => {

@@ -1,7 +1,8 @@
 /** Which connector belongs to a connection of an area, with the Runtime's own tables and a real database of a company. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ToolCall, ToolConnector } from '../../contracts/index.ts'
-import { confirmToolChange, deleteConnection, putConnection, putSecret, putToolChange, type AreaTx } from '../../store/index.ts'
+import { SecretUnreadable } from '../../secrets/unreadable.ts'
+import { confirmToolChange, deleteConnection, putConnection, putSecret, putToolChange, StoreError, type AreaTx } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { MemoryConnector } from '../../testing/index.ts'
 import { connectorsOf, type Connectors } from '../index.ts'
@@ -211,4 +212,41 @@ test('a connection of the kind sharepoint reads as the person, with their token,
   expect(await ask(connectors, 'mia')).toBe('not_sent no_secret')
   await withPeople.close()
   await closeDocuments()
+})
+
+test('the database or the key service is away: each kind says that this passes, and a mistake does not pass', async () => {
+  const url = 'https://nobody.example.com'
+  const person = { person: { authorize_url: `${url}/authorize`, token_url: `${url}/token`, client_id: 'agents' } }
+  const kinds = { sql: { ...shop.settings }, mcp: tools.connection.settings, http: { url, sign_in: 'bearer' }, servicenow: { url, sign_in: signInAs('svc.agents').sign_in }, sharepoint: { tenant: 'contoso', sites: [url], sign_in: person } }
+  await inSales(async (tx) => {
+    await putSecret(tx, { name: 'far', source: 'environment', reference: 'FAR', by: 'olivia', at })
+    for (const [kind, settings] of Object.entries(kinds)) await putConnection(tx, { name: `far-${kind}`, kind, settings: settings as never, secret: 'far', by: 'olivia', at })
+  })
+  let why: Error
+  const reject = () => Promise.reject(why)
+  const far = connectorsOf({ store: runtime.store, secretOf: reject, people: { tokenOf: reject } })
+  const calls: Record<keyof typeof kinds, ToolCall> = {
+    sql: callOf(BY_ID, { id: 'r-1' }),
+    mcp: await tools.call(GET, { id: 'r-1' }),
+    http: httpCall({ method: 'GET', path: '/invoices/{id}' }, { id: 'i-1' }),
+    servicenow: callOf(BY_ID, {}, { operation: { table: 'incident', columns: { number: 'number' }, where: [], limit: 1 }, outputSchema: null }),
+    sharepoint: search('lantern', { forPerson: 'mia' }),
+  }
+  const heard = async () => {
+    const outcomes = await Promise.all(Object.entries(calls).map(async ([kind, call]) => (await far.of('sales', `far-${kind}`))!.read({ ...call, areaId: 'sales', connection: `far-${kind}` })))
+    expect(JSON.stringify(outcomes)).not.toContain('vault.internal')
+    return new Set(outcomes.map((outcome) => (outcome.kind === 'done' ? 'done' : `${outcome.kind} ${outcome.code}`)))
+  }
+  for (const [error, says] of [
+    [new StoreError('unreachable', 'vault.internal does not answer'), 'not_sent settings_away'],
+    [new StoreError('busy', 'vault.internal'), 'not_sent settings_away'],
+    [new SecretUnreadable('away', 'vault.internal does not answer'), 'not_sent settings_away'],
+    [new SecretUnreadable('not_there', 'vault.internal has none'), 'not_sent no_settings'],
+    [new SecretUnreadable('not_allowed', 'vault.internal says no'), 'not_sent no_settings'],
+    [new Error('vault.internal'), 'not_sent no_settings'],
+  ] as const) {
+    why = error
+    expect([error.message, await heard()]).toEqual([error.message, new Set([says])])
+  }
+  await far.close()
 })

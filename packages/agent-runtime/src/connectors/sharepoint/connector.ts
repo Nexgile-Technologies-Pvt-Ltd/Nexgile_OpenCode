@@ -9,7 +9,7 @@ import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { SearchReadCallSchema } from '@nexgile/agent-spec/schema'
 import type { ApprovedVersion, FoundDocument, JsonObject, LeftOut, ToolConnector } from '../../contracts/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
-import { CallFailure, NO_PERSON_ACCESS } from '../failure.ts'
+import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY } from '../failure.ts'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { answerOf, bestParts } from './answer.ts'
@@ -36,7 +36,7 @@ const DOCUMENTS_AT_ONCE = 4
 const READING_ENDS_AT = 0.8
 
 /** Those end the call. Others say something about one document only. */
-const ENDS_THE_CALL: readonly string[] = [NO_PERSON_ACCESS, 'sign_in_needed', 'too_many_calls', 'proxy_refused', 'no_settings', 'bad_connection']
+const ENDS_THE_CALL: readonly string[] = [NO_PERSON_ACCESS, 'sign_in_needed', 'too_many_calls', 'proxy_refused', 'no_settings', SETTINGS_AWAY, 'bad_connection']
 
 export function createSharePointConnector({ reader = createDocumentReader(), ...options }: SharePointConnectorOptions): ToolConnector {
   const way = new HttpWay(SharePointSettingsSchema, options)

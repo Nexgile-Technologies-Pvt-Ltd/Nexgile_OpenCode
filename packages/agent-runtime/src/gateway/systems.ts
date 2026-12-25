@@ -5,7 +5,9 @@
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import type { ApprovedVersion, ContentAnswer, FoundDocument, FoundWrite, Json, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
-import type { Evidence } from '../ledger/index.ts'
+import { type Evidence, untilItAnswers } from '../ledger/index.ts'
+import { SETTINGS_AWAY } from '../connectors/failure.ts'
+import { isAway, StoreError } from '../store/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { BY_SYSTEM } from './events.ts'
 import type { Accounts, GatewayParts } from './parts.ts'
@@ -40,7 +42,7 @@ export interface Asking {
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log' | 'trySystems'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'trySystems'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -93,7 +95,11 @@ export class Systems {
 
   /** The call of an action. */
   async write(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence> {
-    const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) })
+    const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) }).catch((err: unknown): NotSent => {
+      // its connector is found in the database, before anything leaves. What goes wrong later does not come here: see `inTime`
+      if (!isAway(err)) throw err
+      return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
+    })
     if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
     const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}) }
@@ -115,7 +121,10 @@ export class Systems {
     return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen } : { saw: 'said_done', ...seen }
   }
 
-  /** Reads the result back with the `check` of the action. Whatever goes wrong here proves nothing. */
+  /**
+   * Reads the result back with the `check` of the action. Whatever goes wrong at the system proves nothing. It rejects when the settings of the
+   * connection cannot be read now, because then nobody was asked.
+   */
   async look(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<Evidence> {
     const { check } = tool
     const unclear = (code: string, message: string): Evidence => ({ saw: 'unclear', code, message })
@@ -125,6 +134,7 @@ export class Systems {
     const names = Object.keys(check.read.input.properties)
     const question = filled ? (filled.value as JsonObject) : Object.fromEntries(Object.entries(input).filter(([name]) => names.includes(name)))
     const seen = await this.read(asking, check.read, question, personOf(check.read, forPerson))
+    if (seen.kind === 'not_sent' && seen.code === SETTINGS_AWAY) throw new StoreError('unreachable', seen.message)
     if (seen.kind !== 'done') return unclear(seen.code, `The read "${check.read.id}" gave no answer: ${seen.message}`)
     const result = evaluateCondition(check.expect, { input, output: seen.output, run })
     if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
@@ -165,7 +175,8 @@ export class Systems {
       return null
     }
     try {
-      return (await this.shown(asking, fits.value))?.value ?? null
+      // nobody can ask the system for this answer again, so a database that is away for a moment must not make it lost
+      return (await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.shown(asking, fits.value)))?.value ?? null
     } catch (err) {
       this.parts.log.warn('action_answer_not_checked', { action: tool.id, problem: errorName(err) })
       return null

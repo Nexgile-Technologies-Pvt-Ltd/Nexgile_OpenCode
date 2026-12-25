@@ -28,9 +28,9 @@ import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, undoKey,
 } from '../contracts/index.ts'
-import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
+import { NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
-import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt } from '../ledger/index.ts'
+import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { questionOf } from '../observations/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -320,6 +320,7 @@ export class Gateway implements ActionGateway {
       if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, request.forPerson!)
       if (seen.code === NO_WORKER) await this.worker(p, tool, input.value, true)
       if (seen.code === HELD_BACK) await this.stop(p, tool)
+      if (seen.kind === 'not_sent' && seen.code === SETTINGS_AWAY) throw notNow(seen.message)
       const said = { code: seen.code, message: seen.message }
       if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said })
       return this.end(p, 'failed', { type: 'action.failed', v: 2, requestKey, attemptId: null, problem: recordedProblem(said), saw: null, allowedBy: [] }, { kind: 'failed', ...said })
@@ -920,9 +921,9 @@ export class Gateway implements ActionGateway {
     if (attempt.state !== 'sent' && attempt.state !== 'claimed') return attempt
     // Nothing of this request is out when it only waits for another one: then a cancel ends the wait
     const isMine = isOwn(p, attempt)
-    const signal = isMine || !p.signal ? this.closing : AbortSignal.any([p.signal, this.closing])
+    const options = { ...this.resolving(attempt, p.release), signal: isMine || !p.signal ? this.closing : AbortSignal.any([p.signal, this.closing]) }
     try {
-      return await resolveAttempt(this.parts.ledger, attempt, await this.toolsOf(attempt), { ...this.resolving(attempt, p.release), signal })
+      return await resolveAttempt(this.parts.ledger, attempt, await untilItAnswers(options, () => this.toolsOf(attempt)), options)
     } catch (err) {
       if (!isMine) throw err
       return this.lost(attempt, err)
@@ -930,6 +931,8 @@ export class Gateway implements ActionGateway {
   }
 
   private lost(attempt: LedgerAttempt, err: unknown): LedgerAttempt {
+    // the program ends, and that is no answer: the next one goes on with it
+    this.closing.throwIfAborted()
     this.parts.log.warn('action_result_not_written', { attempt: attempt.attemptId, problem: errorName(err) })
     return { ...attempt, state: 'unknown', problem: { code: 'not_written', message: 'The call left, and what became of it could not be written down.' } }
   }
@@ -1025,6 +1028,8 @@ export class Gateway implements ActionGateway {
     // no worker had a place for it: nothing happened, and the same request makes a new attempt when one is free
     if (tool && code === NO_WORKER) await this.worker(p, tool, input, true)
     if (tool && code === HELD_BACK) await this.stop(p, tool)
+    // that is no answer about this action, and the same request makes a new attempt
+    if (code === SETTINGS_AWAY && saidBy(attempt.problem) === null) throw notNow(message)
     const { versionOf = [] } = noteOf(attempt)
     // somebody was faster than our call, in the moment after the second read. What rests on the read is to be decided again
     if (code === VERSION_CHANGED && versionOf.length > 0) return { kind: 'refused', code: 'data_changed', message: `${message} Read it again and decide again.`, changed: versionOf }
@@ -1135,6 +1140,7 @@ const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: scope.runId, caseId: scope.caseId, startedAt: run.startedAt, timeZone })
 
+const notNow = (why: string): Refused => new Refused('unavailable', `${why} Nothing was done now. Try it again later.`)
 const cannotUndo = (reason: NoUndo, message: string): Refused => new Refused('cannot_undo', message, { reason })
 
 /** The action that takes this one back. */

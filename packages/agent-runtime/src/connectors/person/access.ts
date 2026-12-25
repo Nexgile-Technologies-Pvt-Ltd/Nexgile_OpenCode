@@ -16,7 +16,7 @@ import {
   addAccessQuestion, type AreaTx, changePersonAccess, type ConnectionRow, deleteAccessOfGone, getConnection, getPersonAccess, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, type PersonAccessRow,
   putPersonAccess, type Store,
 } from '../../store/index.ts'
-import { CallFailure, NO_PERSON_ACCESS } from '../failure.ts'
+import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, whyNoSettings } from '../failure.ts'
 import { Gate } from '../http/gate.ts'
 import { type PersonSignIn, personSignInOf } from '../settings.ts'
 import { askForTokens, type GivenTokens, lifeOf, TokenRefused } from '../token-service.ts'
@@ -271,7 +271,7 @@ export class PersonAccess {
       let given: GivenTokens | null = null
       try {
         if (kept.refresh !== null) {
-          if (found.row.secret !== row.secret) throw new CallFailure('not_sent', 'no_settings', `The settings of the connection "${connection}" have just changed.`, true)
+          if (found.row.secret !== row.secret) throw new CallFailure('not_sent', SETTINGS_AWAY, `The settings of the connection "${connection}" have just changed.`, true)
           given = await this.asked(found, secret(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
         }
       } catch (error) {
@@ -295,9 +295,10 @@ export class PersonAccess {
     if (row.secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection "${row.name}" needs the secret of its client, and none is stored.`)
     try {
       return await this.deps.secretOf(areaId, row.secret)
-    } catch {
+    } catch (error) {
       // why stays out of the message: it can name where the secret is
-      throw new CallFailure('not_sent', 'no_settings', `The secret of the connection "${row.name}" cannot be read at the moment.`)
+      const { code, mayPass } = whyNoSettings(error)
+      throw new CallFailure('not_sent', code, `The secret of the connection "${row.name}" cannot be read at the moment.`, mayPass)
     }
   }
 
