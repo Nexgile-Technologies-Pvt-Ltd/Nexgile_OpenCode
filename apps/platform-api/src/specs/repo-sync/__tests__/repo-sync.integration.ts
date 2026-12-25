@@ -247,6 +247,14 @@ afterAll(async () => {
   forwarder?.stop(true)
 }, 60_000)
 
+/**
+ * The world's clock stands still and the sync state's time is the database's, so a preview has to come after both. Never back: the tests
+ * before this one can have set the clock further than they took.
+ */
+const later = (): void => {
+  w.clock.now = Math.max(w.clock.now, Date.now()) + 1_000
+}
+
 // ---- the tests, in order: each starts where the one before left the repository ----
 
 describe('export, merge and import through the fake GitHub', () => {
@@ -327,8 +335,7 @@ describe('export, merge and import through the fake GitHub', () => {
   })
 
   test('a tick on main is tasks_status_only; the status names the file changed there; applying writes the tick', async () => {
-    // the world's clock stands still; the sync state's time is the database's, so the preview comes after it
-    w.clock.now = Date.now() + 1_000
+    later()
     const tasks = await markdownOf('tasks')
     await personCommits('main', { '.nexgile/specs/demo/tasks.md': tasks.replace('- [ ] 1. Build the sign-in page', '- [x] 1. Build the sign-in page') }, 'Conductor: task 1 done')
     const plan = await preview({ paths: ['.nexgile/specs/demo'] })
@@ -356,7 +363,7 @@ describe('export, merge and import through the fake GitHub', () => {
     expect(status.lastExport).toMatchObject({ id: e.id, status: 'merged', error: null, errorDetails: null })
     expect([status.changedHere, status.changedThere, status.pendingImport]).toEqual([0, ['.nexgile/specs/demo/tasks.md'], null])
 
-    w.clock.now = Date.now() + 1_000
+    later()
     const plan = await preview({ paths: ['.nexgile/specs/demo'] })
     expect(byPath(plan)).toMatchObject({ 'demo/design.md': 'unchanged', 'demo/tasks.md': 'fast_forward' })
     expect((await apply(plan.id)).status).toBe('applied')
@@ -408,7 +415,7 @@ describe('a push to the default branch', () => {
     expect([status.changedHere, status.changedThere, status.pendingImport]).toEqual([0, [design], null])
     expect(status.sync).toMatchObject({ commitSha: before })
 
-    w.clock.now = Date.now() + 1_000
+    later()
     const plan = await preview(paths)
     expect((await repoStatus()).pendingImport).toMatchObject({ id: plan.id })
     expect((await apply(plan.id)).status).toBe('applied')
@@ -420,7 +427,7 @@ describe('a push to the default branch', () => {
 
   test('after a preview was made puts that preview away: Import reads the repository again', async () => {
     const text = await markdownOf('design')
-    w.clock.now = Date.now() + 1_000
+    later()
     await personCommits('main', { [design]: `${text}\nFirst.\n` })
     const plan = await preview(paths)
     await personCommits('main', { [design]: `${text}\nSecond.\n` })
