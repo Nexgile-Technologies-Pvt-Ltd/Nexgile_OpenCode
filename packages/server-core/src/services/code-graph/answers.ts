@@ -145,7 +145,7 @@ export async function answerCodeGraph(access: CodeGraphAccess, question: CodeGra
   for (let attempt = 0; attempt < 2; attempt++) {
     const reply: CodeGraphReply = await access.graphs.ask(place.root, place.view, question.tool, args)
     if (reply.state === 'building') return `The code graph of this repository is being built: ${progressText(reply.progress)}. ${INSTEAD} Ask again later in this chat.`
-    if (reply.state === 'failed') return `${FAILURES[reply.code]} ${INSTEAD} ${reply.code === 'interrupted' ? 'Ask again later' : 'Do not ask again'} in this chat.`
+    if (reply.state === 'failed') return `${FAILURES[reply.code]} ${INSTEAD} ${reply.code === 'interrupted' || reply.code === 'no_memory' ? 'Ask again later' : 'Do not ask again'} in this chat.`
     if (reply.state === 'error') return `The code graph did not answer${reply.code === 'timeout' ? ' in time' : ''}. ${INSTEAD}`
     const files = await access.graphs.files(place.root, place.view, reply.manifest)
     if (!files) continue

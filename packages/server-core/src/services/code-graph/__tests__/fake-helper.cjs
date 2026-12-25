@@ -1,6 +1,6 @@
 /**
  * Stands in for the CodeGraph helper in tests: the same protocol, no engine. What it does comes from `plan.json` in the
- * indexed folder: `{ "code": "memory" }` fails, `{ "hang": true }` never ends, `{ "slowMs": 200 }` takes its time.
+ * indexed folder: `{ "code": "memory" }` fails, `{ "files": 1000 }` has so many, `{ "hang": true }` never ends, `{ "slowMs": 200 }` takes its time.
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -26,7 +26,7 @@ if (mode === 'build') {
       const file = `graph-${Date.now()}-${process.pid}.db`
       fs.mkdirSync(request.store, { recursive: true })
       fs.writeFileSync(path.join(request.store, file), 'graph')
-      const manifest = { engineId: request.engineId, root: request.root, commit: request.commit ?? null, file, bytes: 5, files: 10, symbols: 20, links: 30, builtAt: Date.now(), checkedAt: Date.now() }
+      const manifest = { engineId: request.engineId, root: request.root, commit: request.commit ?? null, file, bytes: 5, files: plan.files ?? 10, symbols: 20, links: 30, builtAt: Date.now(), checkedAt: Date.now() }
       fs.writeFileSync(path.join(request.store, 'graph.json'), JSON.stringify(manifest))
       // As the helper does: once the new graph is named, and Windows leaves one that a reader still has open
       for (const old of fs.readdirSync(request.store)) {

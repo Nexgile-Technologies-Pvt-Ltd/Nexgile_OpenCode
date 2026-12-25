@@ -12,7 +12,8 @@
  *   the same graphs as data, for platform-api's Uses page, impact reports and configuration tables.
  * - **Where.** `${NEXGILE_WORKSPACE_ROOT}/.code-graph` on the workspace's volume, so a runner that wakes answers at once.
  * - **Limits.** One build at a time, at low priority, with the memory the machine has free less a reserve for the
- *   agent. It waits up to 10 minutes for that memory, and is stopped when the agent needs it.
+ *   agent. Chats that nobody works in give theirs back for it (`chats`). It waits up to 10 minutes for that memory, and
+ *   is stopped when the agent needs it.
  * - **Off.** `cloud.code_graph` (OPS-16) or the workspace's own setting: the tools are not offered and the graphs are
  *   deleted.
  */
@@ -25,10 +26,12 @@ import {
   answerCodeJobs,
   answerCodeSettings,
   answerCodeUses,
+  cgroupFreeMb,
   CODE_GRAPH_ENGINE,
   CodeGraphs,
   graphFolderOf,
   resolveCodeGraphRuntime,
+  RUNNER_RESERVE_MB,
   runnerLimits,
   runnerMemoryShort,
   setCodeGraphAccess,
@@ -38,6 +41,7 @@ import {
   type CodeUsesQuestion,
 } from '@nexgile/server-core/services/code-graph'
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
+import type { SessionManager } from '@nexgile/server-core/sessions'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
 import { CODE_RELEASE_LIMITS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeJobsAnswer, type CodeJobsRequest, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUnusedAnswer, type CodeUnusedRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
@@ -56,6 +60,8 @@ export interface RunnerCodeGraphOptions {
   commitOf: (repository: string) => string
   /** RPO-10: the releases whose code is on the disk. A graph of one is made when somebody asks, and goes after a week without a question. */
   releases?: () => CodeIndexRoot[]
+  /** The chats, once they are there: the memory that their idle agents hold is a build's as well. */
+  chats?: () => Pick<SessionManager, 'releaseIdleAgents' | 'idleAgentsMb'> | null
   /** Tests. */
   runtime?: CodeGraphRuntimeResult
   isEnabled?: () => boolean
@@ -115,7 +121,12 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
   const graphs = new CodeGraphs({
     storeDir: join(opts.workspaceRoot, CODE_GRAPH_FOLDER),
     runtime: found.runtime,
-    limits: () => runnerLimits(),
+    limits: (moreMb = 0) => {
+      const freeMb = cgroupFreeMb()
+      return runnerLimits(freeMb === null ? null : freeMb + moreMb)
+    },
+    reclaimableMb: () => opts.chats?.()?.idleAgentsMb() ?? 0,
+    makeRoom: async buildMb => ((await opts.chats?.()?.releaseIdleAgents({ roomMb: buildMb + RUNNER_RESERVE_MB })) ?? []).length > 0,
     // A build that has no room now may have it in a minute; one that takes the agent's room ends
     shouldPause: () => runnerLimits() === null,
     mustStop: () => runnerMemoryShort(),

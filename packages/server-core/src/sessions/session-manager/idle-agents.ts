@@ -5,7 +5,7 @@
  * That is 150 to 200 MB for each chat, and nothing ended them: in a workspace of 2 GiB the ninth or tenth chat of a
  * day took the last memory, and the kernel then ended the agent that was working. Now the chats that have been idle
  * the longest give their memory back first. Their next message starts the process again and goes on with the
- * conversation, as after a restart of the workspace.
+ * conversation, as after a restart of the workspace. The build of a code graph asks for their memory as well.
  *
  * Only a runner knows how much memory it has left (its cgroup's limit); on a person's computer nothing is ended.
  *
@@ -65,6 +65,12 @@ export async function releaseIdleAgents(this: SessionManager, options: ReleaseId
   const ids = released.filter((id): id is string => id !== null)
   if (ids.length > 0) sessionLog.info(`Ended the idle agents of ${ids.length} chats: ${Math.round(free)} MB were free, ${options.roomMb} MB are wanted`)
   return ids
+}
+
+/** The memory that ending every idle chat's process gives back at least, in MB; 0 where no limit is known. */
+export function idleAgentsMb(this: SessionManager, freeMb: () => number | null = cgroupFreeMb, now = Date.now()): number {
+  if (freeMb() === null) return 0
+  return [...this.sessions.values()].filter(managed => agentIsIdle(managed, now)).length * IDLE_AGENT_MB
 }
 
 /** The runner's own look every few seconds: a build or a test run takes memory while no chat starts. Returns its end. */

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { AGENT_SETTLE_MS, agentIsIdle, ROOM_FOR_TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
+import { AGENT_SETTLE_MS, agentIsIdle, idleAgentsMb, ROOM_FOR_TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
 
 const WORKSPACE = { id: 'ws-idle', name: 'Idle', rootPath: '/tmp/ws-idle', createdAt: 1 }
 const NOW = 1_800_000_000_000
@@ -61,6 +61,12 @@ describe('releaseIdleAgents', () => {
     expect(await sm.releaseIdleAgents({ roomMb: 400, freeMb: () => 400, now: NOW })).toEqual([])
     expect(await sm.releaseIdleAgents({ roomMb: 400, freeMb: () => null, now: NOW })).toEqual([])
     expect(ended).toEqual([])
+  })
+
+  it('says how much memory the idle chats would give back', () => {
+    const { sm } = manager({ one: { idleMin: 90 }, two: { idleMin: 5 }, working: { idleMin: 90, working: true }, asleep: { idleMin: 90, agent: false } })
+    expect(idleAgentsMb.call(sm, () => 100, NOW)).toBe(300)
+    expect(idleAgentsMb.call(sm, () => null, NOW)).toBe(0)
   })
 
   it('leaves a chat its process for some seconds after the answer', () => {

@@ -11,7 +11,7 @@ import { answerCodeGraph, CODE_GRAPH_FAILURES, getCodeGraphAccess, resolveCodeGr
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isCodeGraphAvailable } from '@nexgile/shared/code-graph'
 import type { CodeUsesAnswer } from '@nexgile/shared/protocol'
-import { CODE_GRAPH_FEATURE, CODE_GRAPH_FOLDER, startRunnerCodeGraphs, type RunnerCodeGraphs } from '../code-graph.ts'
+import { CODE_GRAPH_FEATURE, CODE_GRAPH_FOLDER, startRunnerCodeGraphs, type RunnerCodeGraphOptions, type RunnerCodeGraphs } from '../code-graph.ts'
 import { codeIndexPath } from '../code-index.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
 import { onLogEvent, setLogWriters } from '../log.ts'
@@ -65,6 +65,18 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
   }
   const explore = (folder: string) => answerCodeGraph(getCodeGraphAccess()!, { folder, tool: 'nxgraph_explore', args: { query: 'x' }, workspaceRootPath: workspace })
 
+  const start = (options: Partial<RunnerCodeGraphOptions> = {}): RunnerCodeGraphs =>
+    startRunnerCodeGraphs({
+      workspaceRoot: workspace,
+      roots: () => roots,
+      commitOf: repository => commits[repository] ?? '',
+      releases: () => releases,
+      isEnabled: () => enabled,
+      runtime: { ok: true, runtime: { ...(found as Extract<typeof found, { ok: true }>).runtime, host: HELPER } },
+      overrides: { minFreeBytes: 0, limits: () => ({ maxRssMb: 1000, heapMb: 700, maxFiles: 1500, timeoutMs: 60_000, env: {} }), shouldPause: () => false, mustStop: () => false },
+      ...options,
+    })!
+
   beforeEach(() => {
     // As graphFolderOf does: on Windows only `native` turns a short name (RUNNER~1) into the long one
     workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'runner-code-graph-')))
@@ -77,21 +89,22 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
       setLogWriters({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
       onLogEvent((event, fields) => { if (event.startsWith('code_graph.')) events.push({ event, fields }) }),
     ]
-    runner = startRunnerCodeGraphs({
-      workspaceRoot: workspace,
-      roots: () => roots,
-      commitOf: repository => commits[repository] ?? '',
-      releases: () => releases,
-      isEnabled: () => enabled,
-      runtime: { ok: true, runtime: { ...(found as Extract<typeof found, { ok: true }>).runtime, host: HELPER } },
-      overrides: { minFreeBytes: 0, limits: () => ({ maxRssMb: 1000, heapMb: 700, maxFiles: 1500, timeoutMs: 60_000, env: {} }), shouldPause: () => false, mustStop: () => false },
-    })!
+    runner = start()
   })
   afterEach(async () => {
     await runner.dispose()
     resetDisabledFeatures()
     for (const end of stop) end()
     rmSync(workspace, { recursive: true, force: true })
+  })
+
+  it('has the idle chats give their memory back for a build, besides what stays for the agent', async () => {
+    const asked: unknown[] = []
+    await runner.dispose()
+    runner = start({ chats: () => ({ idleAgentsMb: () => 300, releaseIdleAgents: async options => { asked.push(options); return [] } }) })
+    indexed(connect('acme-dev/shop'), 'c1')
+    await until(() => events.some(e => e.event === 'code_graph.build'))
+    expect(asked).toEqual([{ roomMb: 1_084 }])
   })
 
   it('builds from the index worktree at its commit, and answers a chat from the chat\'s own checkout', async () => {

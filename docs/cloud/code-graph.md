@@ -226,7 +226,12 @@ hidden, and only the copy it reads and the graph's folder writable. Where the sa
 | Workers | half the CPUs, 4 at most; one below 3.5 GB or for a repository with more files than MB of its memory | the same |
 | Disk | 1 GB must stay free, plus 2.5 times the graph | the same |
 
-A build that failed is tried again after 10 minutes, then after twice as long each time, a day at most. One that ran out
+In the cloud a chat keeps its agent's process after an answer, about 150 MB each, and a few of them hold the memory of a small
+machine. A build that has no room ends the processes of chats that nobody works in, the longest idle first, as many as it
+needs. The next message of such a chat starts it again and goes on with the conversation.
+
+A build that failed is tried again after 10 minutes, then after twice as long each time, a day at most; one that found no room, also as
+soon as there is some. One that ran out
 of memory waits for a week, or for a quarter more memory. One with too many files is tried again as soon as the machine has memory for
 that many: a machine that has just started has less to give. The graph people read stays as it was.
 
@@ -277,7 +282,8 @@ code. In the cloud `runner_code_graph_build_seconds`, `runner_code_graph_errors_
 
 | `code` | Meaning |
 |---|---|
-| `memory`, `too_large`, `no_memory` | the repository is too large for the memory the machine can give |
+| `memory`, `too_large` | the repository is too large for the memory the machine can give |
+| `no_memory` | the machine was busy: for 10 minutes less than 700 MB were free besides the agent's reserve |
 | `interrupted` | stopped because the agent needed the memory |
 | `timeout` | 60 minutes were not enough |
 | `disk_full`, `not_writable` | the disk is full, or the folder cannot be written to |

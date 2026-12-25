@@ -23,7 +23,7 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     storeDir: join(dir, 'store'),
     runtime: { ...(found as Extract<typeof found, { ok: true }>).runtime, host: join(import.meta.dir, 'fake-helper.cjs') },
     launcher: null,
-    limits: () => buildLimits(memoryMb, 2),
+    limits: (moreMb = 0) => buildLimits(memoryMb + moreMb, 2),
     minFreeBytes: 0,
     now: () => clock,
     log: (event, fields) => logs.push({ event, fields }),
@@ -189,6 +189,55 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     const path = project('app')
     expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'no_memory' })
     expect(builds(path)).toHaveLength(0)
+  })
+
+  it('gets the memory of idle chats back for a build that has no room, instead of waiting until it gives up', async () => {
+    const path = project('app')
+    await graphs.dispose()
+    memoryMb = 500
+    const asked: number[] = []
+    graphs = make({ shouldPause: () => memoryMb < 700, pauseCheckMs: 5, maxPauseMs: 50, makeRoom: async mb => { asked.push(mb); memoryMb = 900; return true } })
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toMatchObject({ state: 'answered' })
+    expect(asked).toEqual([700])
+    // The next one knows how many files there are: 450 MB for the engine and 0.4 MB for each
+    writeFileSync(join(graphs.status({ path }).manifest!.root, 'plan.json'), JSON.stringify({ files: 1_000 }))
+    graphs.request({ path, commit: 'b' })
+    await until(() => graphs.status({ path }).manifest?.commit === 'b')
+    graphs.request({ path, commit: 'c' })
+    await until(() => graphs.status({ path }).manifest?.commit === 'c')
+    expect(asked).toEqual([700, 700, 850])
+  })
+
+  it('tries again after some minutes when the machine was only busy, not after a week', async () => {
+    memoryMb = 500
+    const path = project('app')
+    const ask = () => graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })
+    const failures = () => logs.filter(l => l.fields.code === 'no_memory').length
+    expect(await ask()).toEqual({ state: 'failed', code: 'no_memory' })
+    clock += 5 * 60_000
+    await ask()
+    expect(failures()).toBe(1)
+    clock += 6 * 60_000
+    await ask()
+    expect(failures()).toBe(2)
+    // At once when there is room again
+    memoryMb = 1_000
+    expect(await ask()).toMatchObject({ state: 'answered' })
+  })
+
+  it('counts the memory that idle chats would give back before it says that a repository is too large', async () => {
+    const path = project('many', { code: 'too_large', files: 2_267 })
+    await graphs.dispose()
+    memoryMb = 1_000
+    let idleMb = 0
+    graphs = make({ reclaimableMb: () => idleMb, makeRoom: async mb => { memoryMb = mb; idleMb = 0; return true } })
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'too_large' })
+    memoryMb = 1_000
+    rmSync(join(path, 'plan.json'))
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'too_large' })
+    idleMb = 300
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toMatchObject({ state: 'answered' })
+    expect(builds(path)).toHaveLength(2)
   })
 
   it('waits longer after each other failure, and starts from nothing then', async () => {

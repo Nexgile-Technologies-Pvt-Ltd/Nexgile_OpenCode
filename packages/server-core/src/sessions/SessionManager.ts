@@ -890,6 +890,11 @@ export class SessionManager implements ISessionManager {
     return idleAgents.releaseIdleAgents.call(this, options)
   }
 
+  /** What `releaseIdleAgents` could give back now, in MB. */
+  idleAgentsMb(): number {
+    return idleAgents.idleAgentsMb.call(this)
+  }
+
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
     return agentRuntime.tryRefreshAgentRuntime.call(this, managed, reason)
   }

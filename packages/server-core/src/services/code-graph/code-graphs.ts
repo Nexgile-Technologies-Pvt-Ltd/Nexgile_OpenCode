@@ -14,6 +14,8 @@
  *   tried again until the machine can give a quarter more memory or a week has passed. One with too many files is tried
  *   as soon as the machine has memory for that many: it may have been busy, as it is when it starts. Any other failure
  *   waits longer each time (10 minutes, doubled, a day at most).
+ * - **Memory.** A build that has no room asks the host for it (`makeRoom`): in the cloud, chats that nobody works in
+ *   hold most of a small machine's memory, and a graph would never follow a push there.
  * - **Logs** say what a build did, never a path, a question or code (`log`; the host adds the repository's name).
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs'
@@ -31,7 +33,7 @@ import { graphEndings } from '@nexgile/shared/codebase-index/file-rules'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { storeName } from './folders.ts'
 import { GraphReader, runBuild, type BuildHandle, type BuildOutcome } from './helper.ts'
-import type { BuildLimits } from './limits.ts'
+import { usualBuildMb, type BuildLimits } from './limits.ts'
 import type { CodeGraphRuntime } from './runtime.ts'
 
 /** Why a graph could not be built: the engine's reasons, and those of this process. */
@@ -72,8 +74,15 @@ export interface CodeGraphsOptions {
   /** The graphs' folder: one folder a repository. */
   storeDir: string
   runtime: CodeGraphRuntime
-  /** Read before each build, so it follows what the machine has free. Null: too little for any build. */
-  limits: () => BuildLimits | null
+  /**
+   * Read before each build, so it follows what the machine has free. Null: too little for any build. With `moreMb`:
+   * what they would be with so much more free.
+   */
+  limits: (moreMb?: number) => BuildLimits | null
+  /** The memory that `makeRoom` could get back now, in MB. */
+  reclaimableMb?: () => number
+  /** Gets memory back before a build that may need `buildMb`, where that is not free. True when it did. */
+  makeRoom?: (buildMb: number) => Promise<boolean>
   launcher?: CommandLauncher | null
   /** A build waits while this says so (the runner near its memory limit), at most `maxPauseMs`. */
   shouldPause?: () => boolean
@@ -143,8 +152,12 @@ const LAST_DELETE_RETRY_MS = 15_000
 const FIRST_RETRY_MS = 10 * 60_000
 /** `follow` keeps a graph up to date for this long after the last question. */
 const FOLLOW_WHILE_USED_MS = 7 * DAY
+/** The system counts the memory of a program that ended as free some moments later. */
+const ROOM_IS_FREE_MS = 1_000
 /** Failures that come from the repository's size against the machine's memory, not from chance. */
-const SIZE_FAILURES: ReadonlySet<CodeGraphFailure> = new Set(['memory', 'too_large', 'no_memory'])
+const SIZE_FAILURES: ReadonlySet<CodeGraphFailure> = new Set(['memory', 'too_large'])
+/** One that ran out of memory is tried again with a quarter more. */
+const MORE_MEMORY = 1.25
 const PHASES: ReadonlySet<string> = new Set(['scanning', 'parsing', 'resolving', 'linking'])
 
 export class CodeGraphs {
@@ -269,10 +282,12 @@ export class CodeGraphs {
   /** When a failure may be tried again. */
   private retryAt(failure: FailureRecord): number {
     if (failure.engineId !== ENGINE_ID) return 0
+    // The machine was busy: that says nothing about the repository
+    if (failure.code === 'no_memory' && this.options.limits()) return 0
     if (SIZE_FAILURES.has(failure.code)) {
-      const limits = this.options.limits()
+      const limits = this.options.limits(this.options.reclaimableMb?.() ?? 0)
       // A record without the number of files is of an older version, which did not know when they fit
-      const fits = limits && (failure.code === 'too_large' ? limits.maxFiles >= (failure.files ?? 0) : limits.maxRssMb >= failure.maxRssMb * 1.25)
+      const fits = limits && (failure.code === 'too_large' ? limits.maxFiles >= (failure.files ?? 0) : limits.maxRssMb >= failure.maxRssMb * MORE_MEMORY)
       return fits ? 0 : failure.at + 7 * DAY
     }
     return failure.at + Math.min(DAY, FIRST_RETRY_MS * 2 ** Math.max(0, failure.attempts - 1))
@@ -373,7 +388,7 @@ export class CodeGraphs {
     try {
       for (let graph = this.queue.shift(); graph && !this.disposed; graph = this.queue.shift()) {
         if (graph.removed) continue
-        await this.pause()
+        await this.pause(graph)
         if (this.disposed) break
         if (graph.removed) continue
         try {
@@ -404,12 +419,22 @@ export class CodeGraphs {
     return { stop: () => { clearInterval(timer); return stopped } }
   }
 
-  /** Waits for memory before a build, at most `maxPauseMs`. */
-  private async pause(): Promise<void> {
+  /** Has the host get memory back for a build of `graph`, and waits for it, at most `maxPauseMs`. */
+  private async pause(graph: Graph): Promise<void> {
     const until = Date.now() + (this.options.maxPauseMs ?? 10 * 60_000)
-    while (!this.disposed && this.options.shouldPause?.() && Date.now() < until) {
-      await new Promise(resolve => setTimeout(resolve, this.options.pauseCheckMs ?? 15_000))
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+    for (;;) {
+      if (await this.options.makeRoom?.(this.wantedMb(graph)).catch(() => false)) await wait(ROOM_IS_FREE_MS)
+      if (this.disposed || !this.options.shouldPause?.() || Date.now() >= until) return
+      await wait(this.options.pauseCheckMs ?? 15_000)
     }
+  }
+
+  /** The memory the next build of `graph` should have. */
+  private wantedMb(graph: Graph): number {
+    const { failure } = graph
+    if (failure?.code === 'memory') return failure.maxRssMb * MORE_MEMORY
+    return usualBuildMb(failure?.files ?? readGraphManifest(graph.store)?.files ?? 0)
   }
 
   private async buildOne(graph: Graph): Promise<void> {

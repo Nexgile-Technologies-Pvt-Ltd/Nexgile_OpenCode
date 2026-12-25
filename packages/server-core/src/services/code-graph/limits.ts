@@ -27,6 +27,8 @@ export interface BuildLimits {
 const ENGINE_BASE_MB = 450
 /** What a file is counted at before a build. Low on purpose: a build that needs more watches its own memory and ends itself, and one that is refused never gets a chance. */
 const FILE_MB = 0.3
+/** What a file needs in most repositories: how much room is made for a build before it starts. */
+const USUAL_FILE_MB = 0.4
 /** Below this a build is not worth starting. */
 export const MIN_BUILD_MB = 700
 /** More than this does not make a build faster; a repository that needs more is refused. */
@@ -41,6 +43,11 @@ export const RUNNER_STOP_MB = 160
 const FLOWS_FROM_MB = 2500
 /** From here on more than one worker parses and links. */
 const PARALLEL_FROM_MB = 3500
+
+/** The memory that a build of so many files needs in most repositories, in MB. */
+export function usualBuildMb(files: number): number {
+  return Math.min(MAX_BUILD_MB, Math.max(MIN_BUILD_MB, Math.ceil(ENGINE_BASE_MB + files * USUAL_FILE_MB)))
+}
 
 /** The limits of a build that may use `memoryMb`, or null when that is too little for any build. */
 export function buildLimits(memoryMb: number, cpus: number): BuildLimits | null {

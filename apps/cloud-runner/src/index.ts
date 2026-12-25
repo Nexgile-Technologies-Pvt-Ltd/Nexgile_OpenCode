@@ -862,6 +862,8 @@ let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
 let releaseIndexes: import('@nexgile/server-core/services/code-index').RepoCodeIndexes | null = null
 /** The code graphs of the agent's `nxgraph_*` tools, built from the code index's worktrees (docs/cloud/code-graph.md). */
 let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
+/** The chats, once they are there: a graph's build gets the memory of those that nobody works in. */
+let chats: InstanceType<typeof SessionManager> | null = null
 /** Which commits changed some lines, for platform-api (DBR-3.2). */
 let codeHistory: import('@nexgile/server-core/handlers/rpc/code-history').CodeHistorySource | null = null
 if (github) {
@@ -902,6 +904,7 @@ if (github) {
     roots: () => index.roots(),
     commitOf: repository => index.indexes.commitOf(repository),
     releases: () => g.releases.roots(),
+    chats: () => chats,
   })
   codeGraph = graph
   // RPO-5.1: what the agent opens on demand is indexed too, and its code graph goes with it
@@ -1398,6 +1401,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // ACC-5: a turn on Nexgile's own model is the platform's usage
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     await sessionManager.initialize()
+    chats = sessionManager
     watchIdleAgents(sessionManager)
     runnerState.sessionManagerReady = true
   },
