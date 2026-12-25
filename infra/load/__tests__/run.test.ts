@@ -129,6 +129,8 @@ describe('the command line', () => {
     expect(parseRunArgs(['--scenario', 'L1', '--env', 'staging']).scale).toBe(1)
     expect(parseRunArgs(['--scenario', 'GA', '--env', 'staging', '--scale', '0.2', '--duration', '1h']).durationSeconds).toBe(3600)
     expect([parseDuration('90'), parseDuration('90s'), parseDuration('5m')]).toEqual([90, 90, 300])
+    // a week, for A2
+    expect(parseDuration('168h')).toBe(7 * 86_400)
   })
 
   it('refuses an unknown scenario, env, option, a bad scale or duration (exit 64)', async () => {

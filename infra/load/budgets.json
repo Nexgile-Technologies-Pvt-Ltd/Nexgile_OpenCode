@@ -117,6 +117,77 @@
         { "id": "agents-capacity", "metric": "agents.cases_per_hour", "op": ">=", "value": 10000, "unit": "cases/h", "source": "driver", "describe": "most cases in an hour with the gateway under 100 ms p95" }
       ],
       "record": ["agents.cases", "agents.start.p95_ms", "agents.case.p95_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors", "agents.database_mib_per_1000_cases", "agents.objects_mib_per_1000_cases"]
+    },
+    "A2": {
+      "title": "Agent Runtime, a week: 120 cases an hour, and memory that does not grow",
+      "thresholds": [
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-repeated", "metric": "agents.repeated_calls", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments sent a second time with the same key" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs still open at the end" },
+        { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
+        { "id": "agents-gateway-p95", "metric": "agents.gateway.p95_ms", "op": "<=", "value": 100, "unit": "ms", "source": "driver", "describe": "time that the gateway adds to a call p95" },
+        { "id": "agents-memory-growth", "metric": "agents.memory_growth.ratio", "op": "<=", "value": 0.1, "unit": "ratio", "source": "driver", "describe": "memory at the end beside memory after the first hour" },
+        { "id": "agents-connections", "metric": "agents.connections.grown", "op": "<=", "value": 5, "unit": "count", "source": "driver", "describe": "connections of the database more than after the first hour" },
+        { "id": "agents-files", "metric": "agents.files.grown", "op": "<=", "value": 20, "unit": "count", "source": "driver", "describe": "open files of a program more than after the first hour" }
+      ],
+      "record": ["agents.cases", "agents.memory_mib", "agents.memory_slope_mib_per_hour", "agents.connections.most", "agents.database_mib", "agents.objects_mib"]
+    },
+    "A3": {
+      "title": "Agent Runtime, a rush: 5,000 runs start in a minute, and the model answers one call in five with 429",
+      "thresholds": [
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-repeated", "metric": "agents.repeated_calls", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments sent a second time with the same key" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs still open at the end" },
+        { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
+        { "id": "agents-drain", "metric": "agents.drain_s", "op": "<=", "value": 900, "unit": "s", "source": "driver", "describe": "time until the last case of the rush is done" },
+        { "id": "agents-health", "metric": "agents.health.p95_ms", "op": "<=", "value": 2000, "unit": "ms", "source": "driver", "describe": "a program says that it is alive p95" }
+      ],
+      "record": ["agents.cases", "agents.start.p95_ms", "agents.model_busy_answers", "agents.memory_mib"]
+    },
+    "A4": {
+      "title": "Agent Runtime: 100,000 cases wait for a person",
+      "thresholds": [
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-repeated", "metric": "agents.repeated_calls", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments sent a second time with the same key" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs still open at the end" },
+        { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
+        { "id": "agents-gateway-p95", "metric": "agents.gateway.p95_ms", "op": "<=", "value": 100, "unit": "ms", "source": "driver", "describe": "time that the gateway adds to a call p95" },
+        { "id": "agents-waiting-missing", "metric": "agents.waiting_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that should wait and do not" },
+        { "id": "agents-decided", "metric": "agents.decided_not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases with a yes that are not paid within a minute" },
+        { "id": "agents-inbox", "metric": "agents.inbox.p95_ms", "op": "<=", "value": 1000, "unit": "ms", "source": "driver", "describe": "the inbox answers p95" },
+        { "id": "agents-decide", "metric": "agents.decide.p95_ms", "op": "<=", "value": 1000, "unit": "ms", "source": "driver", "describe": "a yes is taken p95" },
+        { "id": "agents-restart", "metric": "agents.restart_s", "op": "<=", "value": 60, "unit": "s", "source": "driver", "describe": "a program is ready after a new start" }
+      ],
+      "record": ["agents.waiting", "agents.gateway_before.p95", "agents.case.p95_s", "agents.case_before.p95_s", "agents.memory_grown_mib", "agents.database_mib_per_1000_waiting"]
+    },
+    "A5": {
+      "title": "Agent Runtime: a business system that needs 25 seconds, beside a fast one",
+      "thresholds": [
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-repeated", "metric": "agents.repeated_calls", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments sent a second time with the same key" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs still open at the end" },
+        { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
+        { "id": "agents-gateway-p95", "metric": "agents.gateway.p95_ms", "op": "<=", "value": 100, "unit": "ms", "source": "driver", "describe": "time that the gateway adds to a call p95" },
+        { "id": "agents-slower", "metric": "agents.case.slower_ratio", "op": "<=", "value": 1.2, "unit": "times", "source": "driver", "describe": "a case of the fast system beside the slow one, compared with before, p95" }
+      ],
+      "record": ["agents.slow_cases_open", "agents.letters_failed", "agents.gateway_before.p95", "agents.case.p95_s"]
+    },
+    "A6": {
+      "title": "Agent Runtime: the database moves to a smaller machine",
+      "thresholds": [
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-repeated", "metric": "agents.repeated_calls", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments sent a second time with the same key" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs still open at the end" },
+        { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
+        { "id": "agents-gateway-p95", "metric": "agents.gateway.p95_ms", "op": "<=", "value": 100, "unit": "ms", "source": "driver", "describe": "time that the gateway adds to a call p95" },
+        { "id": "agents-open-move", "metric": "agents.open_at_the_move", "op": ">", "value": 0, "unit": "count", "source": "driver", "describe": "cases that were open when it moved" }
+      ],
+      "record": ["agents.away_s", "agents.gateway_before.p95", "agents.case.p95_s", "agents.case_before.p95_s"]
     }
   }
 }

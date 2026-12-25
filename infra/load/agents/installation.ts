@@ -6,6 +6,7 @@
  * refused before anything is sent.
  */
 import { SQL } from 'bun'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -29,6 +30,16 @@ export const loadFiles = (): Map<string, Uint8Array> =>
 export function ownDatabase(env: Record<string, string | undefined> = process.env): string {
   const given = env.AGENTS_LOAD_DATABASE_URL || env.TEST_DATABASE_URL
   if (!given) throw new Error('Set AGENTS_LOAD_DATABASE_URL or TEST_DATABASE_URL to an administrator\'s login of a PostgreSQL on this machine.')
+  return onThisMachine(given)
+}
+
+/** The second server, to which A6 moves the database. */
+export function secondDatabase(env: Record<string, string | undefined> = process.env): string {
+  if (!env.AGENTS_LOAD_SECOND_DATABASE_URL) throw new Error('Set AGENTS_LOAD_SECOND_DATABASE_URL to an administrator\'s login of a second PostgreSQL on this machine, a smaller one.')
+  return onThisMachine(env.AGENTS_LOAD_SECOND_DATABASE_URL)
+}
+
+function onThisMachine(given: string): string {
   const url = new URL(given)
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error(`A load test runs on a PostgreSQL of this machine and not on ${url.hostname}.`)
   if (['host', 'hostaddr', 'port', 'service', 'servicefile'].some((name) => url.searchParams.has(name))) throw new Error('The address of the database names another server in its parameters.')
@@ -63,6 +74,14 @@ function withLogin(url: string, user: string, password: string, database: string
   return changed.toString()
 }
 
+/** Runs `pg_dump` or `pg_restore`. The password goes in the environment, because everybody on a machine can read the arguments. */
+function copyTool(tool: 'pg_dump' | 'pg_restore', url: string, args: string[]): void {
+  const { hostname, port, username, password, pathname } = new URL(url)
+  const env = { PATH: process.env.PATH ?? '', PGHOST: hostname.replace(/^\[|\]$/g, ''), PGPORT: port || '5432', PGUSER: decodeURIComponent(username), PGPASSWORD: decodeURIComponent(password), PGDATABASE: pathname.slice(1) }
+  const { status, stderr, error } = spawnSync(tool, args, { env, encoding: 'utf8' })
+  if (status !== 0) throw new Error(`${tool} failed: ${error?.message ?? stderr.slice(0, 500)}`)
+}
+
 async function freePort(): Promise<number> {
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
   const { port } = server
@@ -81,114 +100,189 @@ export async function until<T>(what: string, look: () => Promise<T | null | fals
   }
 }
 
-export class Installation {
-  readonly programs: Program[] = []
-  private readonly children: Bun.Subprocess[] = []
-  private readonly after: Array<() => Promise<unknown> | unknown> = []
-  private headers!: { program: Record<string, string>; lead: Record<string, string>; operator: Record<string, string> }
-  private next = 0
+interface Place {
+  folder: string
+  settings: string
+  port: number
+  processors: string | undefined
+  child: Bun.Subprocess | null
+}
 
+/** A database of its own on a server of this machine, with a login of its own. */
+class OwnDatabase {
   private constructor(
-    readonly folder: string,
-    readonly owner: SQL,
-    readonly store: Store,
-    readonly companyUrl: string,
-    readonly databaseName: string,
-    readonly eventSecret: string,
-    private readonly startOne: () => Promise<void>,
+    readonly name: string,
+    private readonly server: SQL,
+    /** For the programs, and for the one who makes the tables. */
+    readonly urls: { program: string; owner: string },
   ) {}
 
-  static async open(options: InstallationOptions = {}): Promise<Installation> {
-    const { programs = 1, company = {}, files = loadFiles(), event, connections = 10, processors = [], log = () => {} } = options
-    const admin = ownDatabase()
-    const folder = mkdtempSync(join(tmpdir(), 'agents-load-'))
-    const undo: Array<() => Promise<unknown> | unknown> = [() => rmSync(folder, { recursive: true, force: true })]
+  static async make(admin: string, name: string, password: string): Promise<OwnDatabase> {
+    const { username, password: adminPassword } = new URL(admin)
+    const made = new OwnDatabase(name, new SQL(admin, { max: 1 }), { program: withLogin(admin, name, password, name), owner: withLogin(admin, username, adminPassword, name) })
     try {
-      const name = `nexgile_load_${crypto.randomUUID().slice(0, 8)}`
-      const [password, server] = [crypto.randomUUID(), new SQL(admin, { max: 1 })]
-      undo.unshift(() => server.close())
-      await server.unsafe(`create role ${name} login password '${password}'`)
-      undo.unshift(() => server.unsafe(`drop role if exists ${name}`))
-      await server.unsafe(`create database ${name}`)
-      undo.unshift(() => server.unsafe(`drop database if exists ${name} with (force)`))
-      const adminUrl = new URL(admin)
-      const ownerUrl = withLogin(admin, adminUrl.username, adminUrl.password, name)
-
-      const around = Bun.spawn(['bun', '--no-env-file', join(import.meta.dir, 'company.ts'), JSON.stringify(company)], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit', env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' } })
-      undo.unshift(() => (around.kill(), around.exited))
-      const first = await around.stdout.getReader().read()
-      const { url: companyUrl } = JSON.parse(new TextDecoder().decode(first.value)) as { url: string }
-
-      const key = await testKey('Load')
-      writeFileSync(join(folder, 'release-key.pem'), key.trust.public_key)
-      mkdirSync(join(folder, 'objects'))
-      const env = {
-        PATH: process.env.PATH ?? '',
-        HOME: process.env.HOME ?? '',
-        TMPDIR: process.env.TMPDIR ?? tmpdir(),
-        LOAD_DATABASE: withLogin(admin, name, password, name),
-        LOAD_DATABASE_OWNER: ownerUrl,
-        LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'),
-        LOAD_SYSTEM: crypto.randomUUID(),
-        LOAD_EVENTS: crypto.randomUUID(),
-      }
-
-      const made: { of?: Installation } = {}
-      let address = ''
-      const startOne = async (): Promise<void> => {
-        const installation = made.of!
-        const at = installation.programs.length
-        const port = await freePort()
-        address ||= `http://127.0.0.1:${port}`
-        const file = join(folder, `runtime-${at + 1}.yaml`)
-        writeFileSync(file, settingsOf({ address, port, companyUrl, connections, event }))
-        const logFile = join(folder, `runtime-${at + 1}.log`)
-        const out = openSync(logFile, 'w')
-        const pin = processors[at] === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', processors[at]]
-        const child = Bun.spawn([...pin, 'bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), 'run', '--settings', file], { cwd: folder, stdin: 'ignore', stdout: out, stderr: out, env })
-        installation.children.push(child)
-        await until(`the program ${at + 1} (${logFile})`, async () => {
-          if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${readFileSync(logFile, 'utf8').split('\n').slice(-4).join(' ')}`)
-          return fetch(`http://127.0.0.1:${port}/health/ready`).then(({ ok }) => ok, () => false)
-        })
-        installation.programs.push({ address: `http://127.0.0.1:${port}`, pid: child.pid, logFile })
-        log(`program ${at + 1} answers on port ${port}${pin.length ? `, on processor ${processors[at]}` : ''}`)
-      }
-
-      const owner = new SQL(ownerUrl, { max: 3 })
-      undo.unshift(() => owner.close())
-      // the tables are made by the first program, so the store is opened after it
-      const opening = { store: null as Store | null }
-      const lazy = new Proxy({} as Store, { get: (_, of) => Reflect.get(opening.store!, of) as unknown })
-      const installation = (made.of = new Installation(folder, owner, lazy, companyUrl, name, env.LOAD_EVENTS, startOne))
-      installation.after.push(...undo)
-      await startOne()
-      opening.store = await openStore({ url: ownerUrl, objects: new FolderObjects(join(folder, 'objects')), allowOwner: true, connections: 2 } as Parameters<typeof openStore>[0])
-      installation.after.unshift(() => opening.store!.close())
-      await installation.people(address)
-      await installation.release(await testRelease(key, { files }), files)
-      while (installation.programs.length < programs) await startOne()
-      return installation
+      await made.server.unsafe(`create role ${name} login password '${password}'`)
+      await made.server.unsafe(`create database ${name}`)
+      return made
     } catch (err) {
-      for (const one of undo) await one()
+      await made.remove()
       throw err
     }
   }
 
+  async remove(): Promise<void> {
+    await this.server.unsafe(`drop database if exists ${this.name} with (force)`)
+    await this.server.unsafe(`drop role if exists ${this.name}`)
+    await this.server.close()
+  }
+}
+
+export class Installation {
+  readonly programs: Program[] = []
+  readonly folder = mkdtempSync(join(tmpdir(), 'agents-load-'))
+  readonly databaseName = `nexgile_load_${crypto.randomUUID().slice(0, 8)}`
+  /** The owner of the tables looks into them directly: it measures, and nothing in the programs goes through it. */
+  owner!: SQL
+  companyUrl!: string
+  private readonly password = crypto.randomUUID()
+  private readonly places = new Map<Program, Place>()
+  private readonly after: Array<() => Promise<unknown> | unknown> = [() => rmSync(this.folder, { recursive: true, force: true })]
+  private readonly secrets = { LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), LOAD_SYSTEM: crypto.randomUUID(), LOAD_EVENTS: crypto.randomUUID() }
+  /** The last one is in use. There is a second one only while the database moves. */
+  private readonly databases: OwnDatabase[] = []
+  private store!: Store
+  private address = ''
+  private headers!: { program: Record<string, string>; lead: Record<string, string>; operator: Record<string, string> }
+  private next = 0
+
+  private constructor(private readonly options: InstallationOptions) {}
+
+  get eventSecret(): string {
+    return this.secrets.LOAD_EVENTS
+  }
+
+  private get database(): OwnDatabase {
+    return this.databases.at(-1)!
+  }
+
+  static async open(options: InstallationOptions = {}): Promise<Installation> {
+    const admin = ownDatabase()
+    const installation = new Installation(options)
+    try {
+      await installation.begin(admin)
+      return installation
+    } catch (err) {
+      await installation.close()
+      throw err
+    }
+  }
+
+  private async begin(admin: string): Promise<void> {
+    this.after.unshift(async () => {
+      for (const one of this.databases) await one.remove()
+    })
+    this.databases.push(await OwnDatabase.make(admin, this.databaseName, this.password))
+
+    const company = Bun.spawn(['bun', '--no-env-file', join(import.meta.dir, 'company.ts'), JSON.stringify(this.options.company ?? {})], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit', env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' } })
+    this.after.unshift(() => (company.kill(), company.exited))
+    const first = await company.stdout.getReader().read()
+    this.companyUrl = (JSON.parse(new TextDecoder().decode(first.value)) as { url: string }).url
+
+    const key = await testKey('Load')
+    writeFileSync(join(this.folder, 'release-key.pem'), key.trust.public_key)
+    mkdirSync(join(this.folder, 'objects'))
+    this.after.unshift(() => this.owner?.close(), () => this.store?.close())
+    // the first program makes the tables
+    await this.addProgram()
+    await this.connect()
+    await this.people()
+    const { files = loadFiles() } = this.options
+    await this.release(await testRelease(key, { files }), files)
+    while (this.programs.length < (this.options.programs ?? 1)) await this.addProgram()
+  }
+
+  private async connect(): Promise<void> {
+    this.owner = new SQL(this.database.urls.owner, { max: 3 })
+    this.store = await openStore({ url: this.database.urls.owner, objects: new FolderObjects(join(this.folder, 'objects')), allowOwner: true, connections: 2 } as Parameters<typeof openStore>[0])
+  }
+
   /** One more program on the same database. */
-  async addProgram(): Promise<void> {
-    await this.startOne()
+  async addProgram(): Promise<Program> {
+    const { folder, options, places } = this
+    const [number, port] = [places.size + 1, await freePort()]
+    this.address ||= `http://127.0.0.1:${port}`
+    const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], child: null }
+    writeFileSync(place.settings, settingsOf({ address: this.address, port, companyUrl: this.companyUrl, connections: options.connections ?? 10, event: options.event }))
+    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
+    places.set(program, place)
+    await this.start(program)
+    this.programs.push(program)
+    options.log?.(`program ${number} answers on port ${port}${place.processors ? `, on the processors ${place.processors}` : ''}`)
+    return program
+  }
+
+  private async start(program: Program): Promise<void> {
+    const place = this.places.get(program)!
+    const pin = place.processors === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', place.processors]
+    const out = openSync(program.logFile, 'a')
+    const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: this.database.urls.program, LOAD_DATABASE_OWNER: this.database.urls.owner, ...this.secrets }
+    const child = (place.child = Bun.spawn([...pin, 'bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), 'run', '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
+    program.pid = child.pid
+    await until(`the program (${program.logFile})`, async () => {
+      if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${readFileSync(program.logFile, 'utf8').split('\n').slice(-4).join(' ')}`)
+      return fetch(`${program.address}/health/ready`).then(({ ok }) => ok, () => false)
+    }, 5 * 60_000)
+  }
+
+  private async stop(program: Program, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
+    const { child } = this.places.get(program)!
+    if (!child) return
+    child.kill(signal)
+    const late = setTimeout(() => child.kill('SIGKILL'), 40_000)
+    await child.exited
+    clearTimeout(late)
   }
 
   /** Ends one program at once, as a machine does that loses its power. The others go on. */
   async kill(at: number): Promise<void> {
-    const [gone] = this.programs.splice(at, 1)
-    const child = this.children.find(({ pid }) => pid === gone!.pid)!
-    child.kill('SIGKILL')
-    await child.exited
+    await this.stop(this.programs.splice(at, 1)[0]!, 'SIGKILL')
   }
 
-  private async people(address: string): Promise<void> {
+  /** Stops one program in good order and starts it again. Answers how many seconds it took from the start until it was ready. */
+  async restart(at: number): Promise<number> {
+    const program = this.programs[at]!
+    await this.stop(program, 'SIGTERM')
+    const from = performance.now()
+    await this.start(program)
+    return (performance.now() - from) / 1000
+  }
+
+  /**
+   * Moves the database to another server, as the guide says it: all programs stop, a copy is made and read back there, and they start again
+   * with the new address. The old database is taken away. Answers the seconds without a program.
+   */
+  async moveTo(admin: string): Promise<number> {
+    const from = performance.now()
+    await Promise.all(this.programs.map((program) => this.stop(program, 'SIGTERM')))
+    await this.store.close()
+    await this.owner.close()
+    const [old, file] = [this.database, join(this.folder, 'copy.dump')]
+    const next = await OwnDatabase.make(admin, this.databaseName, this.password)
+    this.databases.push(next)
+    const server = new SQL(next.urls.owner, { max: 1 })
+    // the role without a login, to which the rights in the copy belong
+    await server.unsafe(`do $$ begin create role nexgile_agents nologin; exception when duplicate_object then null; end $$`).finally(() => server.close())
+    copyTool('pg_dump', old.urls.owner, ['--format=custom', '--no-owner', `--file=${file}`])
+    copyTool('pg_restore', next.urls.owner, ['--no-owner', '--exit-on-error', `--dbname=${this.databaseName}`, file])
+    rmSync(file)
+    await old.remove()
+    this.databases.shift()
+    for (const program of this.programs) await this.start(program)
+    await this.connect()
+    return (performance.now() - from) / 1000
+  }
+
+  private async people(): Promise<void> {
     const { store } = this
     const at = new Date()
     const person = async (id: string, roles: string[]): Promise<Record<string, string>> => {
@@ -200,7 +294,7 @@ export class Installation {
       await store.inArea(AREA, async (tx) => {
         for (const role of roles) await giveRole(tx, { personId: id, role, by: 'load', at })
       })
-      return { cookie: `${cookieName({ secure: false, origin: address })}=${token}`, origin: address }
+      return { cookie: `${cookieName({ secure: false, origin: this.address })}=${token}`, origin: this.address }
     }
     const [operator, lead] = [await person('otto', ['operator', 'administrator']), await person('lea', ['finance-lead'])]
     const key = `${KEY_START}${newSessionToken()}`
@@ -239,9 +333,8 @@ export class Installation {
 
   /** Ends everything, and takes the database and the folder away. */
   async close(): Promise<void> {
-    for (const child of this.children) child.kill('SIGTERM')
-    await Promise.all(this.children.map((child) => Promise.race([child.exited, Bun.sleep(40_000).then(() => child.kill('SIGKILL'))])))
-    for (const one of this.after) await one()
+    await Promise.all([...this.places.keys()].map((program) => this.stop(program, 'SIGTERM')))
+    for (const one of this.after.splice(0)) await one()
   }
 }
 

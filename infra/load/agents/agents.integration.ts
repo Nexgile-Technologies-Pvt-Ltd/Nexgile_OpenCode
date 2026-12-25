@@ -31,8 +31,10 @@ describe('the load installation', () => {
 
     const now = new Date(Date.now() + 1)
     // each of them waited for a person, so none of them says how fast the gateway is
-    expect(gatewayTimes(await gatewayCalls(installation.owner, from, now), books.tookMs)).toEqual([])
-    expect(await finishedCases(installation.owner, from, now)).toEqual({ count: 60, seconds: [] })
+    expect(gatewayTimes(await gatewayCalls(installation.owner, 'waits', from, now), books.tookMs)).toEqual([])
+    expect(await finishedCases(installation.owner, 'waits', from, now)).toEqual({ count: 60, seconds: [] })
+    // and another workflow has its own numbers
+    expect((await finishedCases(installation.owner, 'refund', from, now)).count).toBe(0)
     expect(await databaseBytes(installation.owner)).toBeGreaterThan(1_000_000)
   }, 2 * MINUTE)
 

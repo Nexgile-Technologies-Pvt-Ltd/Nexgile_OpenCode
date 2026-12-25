@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const SCENARIOS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'GA', 'A1'] as const
+export const SCENARIOS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'GA', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6'] as const
 export type ScenarioId = (typeof SCENARIOS)[number]
 
 export type Op = '<=' | '<' | '>=' | '>' | '=='

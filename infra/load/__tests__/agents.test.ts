@@ -9,9 +9,14 @@ import { highestRate } from '../agents/capacity.ts'
 import { serveCompany, type Behaviour, type Books, type Company } from '../agents/company.ts'
 import { compare, wrong, type ToldCase } from '../agents/compare.ts'
 import { giveCases, waiting } from '../agents/drive.ts'
-import { loadFiles, ownDatabase, type Installation } from '../agents/installation.ts'
+import { loadFiles, ownDatabase, secondDatabase, type Installation } from '../agents/installation.ts'
 import { gatewayTimes, usageOf, Watch } from '../agents/measure.ts'
-import { A1, programsOf } from '../scenarios/A1-agents-day.ts'
+import { programsOf, safetyMetrics } from '../agents/scenario.ts'
+import { A1 } from '../scenarios/A1-agents-day.ts'
+import { A2 } from '../scenarios/A2-agents-week.ts'
+import { A3 } from '../scenarios/A3-agents-rush.ts'
+import { A4 } from '../scenarios/A4-agents-waiting.ts'
+import { A6 } from '../scenarios/A6-agents-moved-database.ts'
 
 const paid = (invoiceId: string, over: Partial<ToldCase> = {}): ToldCase => ({ invoiceId, state: 'done', payment: 'done', ...over })
 
@@ -236,6 +241,31 @@ describe('A1: the plan and the size', () => {
     expect(A1.plan(1)).toEqual({ cases: 10_000, stepsOfACase: 8, modelCallsOfACase: 3, readsOfACase: 2, actionsOfACase: 1, waitForAPersonPercent: 10 })
     expect(A1.plan(0.05).cases).toBe(500)
     expect(A1.plan(0.0001).cases).toBe(20)
+  })
+
+  it('the week and the corner cases are what the issue asks for at scale 1', () => {
+    expect(A2.plan(1)).toEqual({ casesAnHour: 120 })
+    expect(A2.plan(0.001)).toEqual({ casesAnHour: 1 })
+    expect(A3.plan(1)).toEqual({ cases: 5_000, modelBusyPercent: 20 })
+    expect(A4.plan(1).waiting).toBe(100_000)
+  })
+
+  it('A6 says what it needs before it starts anything', async () => {
+    const before = process.env.AGENTS_LOAD_SECOND_DATABASE_URL
+    delete process.env.AGENTS_LOAD_SECOND_DATABASE_URL
+    try {
+      await expect(A6.run({ env: 'local', scale: 1, durationMs: 5_000, log: () => {}, server: {} as never, settle: async () => {} })).rejects.toThrow('Set AGENTS_LOAD_SECOND_DATABASE_URL')
+    } finally {
+      if (before !== undefined) process.env.AGENTS_LOAD_SECOND_DATABASE_URL = before
+    }
+    expect(() => secondDatabase({ AGENTS_LOAD_SECOND_DATABASE_URL: 'postgres://a:b@db.example.com/x' })).toThrow('not on db.example.com')
+  })
+
+  it('a payment that nobody knows about counts as not paid, and a case that the API never took is told', () => {
+    const result = compare(['a', 'b', 'c'], [paid('a'), paid('b', { payment: 'unknown', state: 'failed' }), paid('c', { payment: null, state: 'failed' })], { a: 1 })
+    expect(safetyMetrics({ result, repeated: 2 }, { given: 5, accepted: 3, open: 1 })).toEqual({
+      'agents.cases': 3, 'agents.right': 1, 'agents.wrong': 0, 'agents.repeated_calls': 2, 'agents.not_paid': 2, 'agents.open_at_the_end': 1, 'agents.not_taken': 2,
+    })
   })
 
   it('reads how many programs run, and on which processors', () => {

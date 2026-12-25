@@ -50,7 +50,7 @@ export async function tryRate(installation: Installation, ratePerSecond: number,
   const given = await giveCases(installation, { ratePerSecond, count, run })
   const [until, open] = [new Date(), await openRuns(installation.owner)]
   const times = new Samples()
-  for (const ms of gatewayTimes(await gatewayCalls(installation.owner, new Date(began + warmMs), until), (await installation.books()).tookMs)) times.add(ms)
+  for (const ms of gatewayTimes(await gatewayCalls(installation.owner, 'refund', new Date(began + warmMs), until), (await installation.books()).tookMs)) times.add(ms)
   const gatewayP95Ms = metric(times.summary().p95)
   const notTaken = count - given.accepted.size
   const holds = gatewayP95Ms !== null && gatewayP95Ms <= GATEWAY_P95_MS && notTaken === 0 && open <= Math.max(10, ratePerSecond * OPEN_SECONDS)

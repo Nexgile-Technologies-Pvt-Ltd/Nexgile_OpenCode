@@ -45,7 +45,7 @@ under the staging one, is refused before anything is sent.
 
 ### The Agent Runtime
 
-A1 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) needs no stack. It starts an installation of its own: the real program, one or several, on a new database of a
+A1 to A6 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
 PostgreSQL on this machine, with a signed release, and takes it all away afterwards. An address on another machine is
 refused.
 
@@ -57,6 +57,7 @@ bun run load:run --scenario A1 --env local --scale 1 --duration 10m
 | Setting | What it says |
 |---|---|
 | `AGENTS_LOAD_DATABASE_URL` | the login of an administrator of the PostgreSQL; without it `TEST_DATABASE_URL` |
+| `AGENTS_LOAD_SECOND_DATABASE_URL` | for A6: a second PostgreSQL on this machine, a smaller one |
 | `AGENTS_LOAD_PROGRAMS` | how many programs share the work (1) |
 | `AGENTS_LOAD_PROCESSORS` | on Linux, the processors of each program: `0;1`, or `0,1;2,3` (all) |
 
@@ -108,6 +109,11 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | L7 MCP | 100 clients, 2 requests/s each (list, get, update status of work items) | 5 clients | p95 ≤ 300 ms, errors < 0.1% |
 | GA | five times L1, L2, L3 and L6 together, 50 editors a document | `--scale 0.01`: 10 requests/s, 100 WebSockets, 5 runners, 2 documents of 50 | API p95 ≤ 300 ms, p99 ≤ 1 s, round trip p95 ≤ 50 ms, task start p95 ≤ 3 s, propagation p95 ≤ 300 ms (OPS-04's GA targets), no unexpected disconnect, lost turn or diverged client, the driver's loop lag p95 ≤ 50 ms |
 | A1 Agent Runtime, a day | 10,000 cases of 8 steps: 3 calls of a model, 2 reads, 1 action; 10% wait for a person, 5% are given twice. Then the rate rises until it is too much | 500 cases | no payment lost, doubled or sent twice, no case left open, the gateway adds ≤ 100 ms p95, at least 10,000 cases in an hour under that limit |
+| A2 Agent Runtime, a week | 120 cases an hour, by hand with `--duration 168h` | 30 min | memory at the end ≤ 10% above memory after the first hour, no connection and no open file left behind |
+| A3 Agent Runtime, a rush | 5,000 runs start in a minute, and the model answers one call in five with 429 | 250 runs | every case is paid once, all are done within 15 min, a program says that it is alive within 2 s |
+| A4 Agent Runtime, waiting | 100,000 cases wait for a person, and others go on beside them | 5,000 cases | the gateway adds ≤ 100 ms p95, the inbox and a yes ≤ 1 s, a program that starts again is ready within 60 s |
+| A5 Agent Runtime, a slow system | the archive needs 25 s, and 10 cases a second ask it; 5 refunds a second go on beside them | the same | a refund takes at most 1.2 times as long as before |
+| A6 Agent Runtime, a moved database | the database moves to a second, smaller server while cases are open | the same | every case goes on, and the gateway adds ≤ 100 ms p95 there |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local

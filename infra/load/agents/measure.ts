@@ -29,15 +29,15 @@ export function gatewayTimes(calls: Iterable<GatewayCall>, tookMs: Books['tookMs
   return [...sums.values()].map(({ ms, count, kind, invoiceId }) => Math.max(0, ms - (tookMs[invoiceId]?.[kind] ?? 0)) / count)
 }
 
-/** The calls through the gateway that ended between two moments, without those that a person was asked about. */
-export async function gatewayCalls(owner: SQL, from: Date, to: Date): Promise<GatewayCall[]> {
+/** The calls of one workflow through the gateway that ended between two moments, without those that a person was asked about. */
+export async function gatewayCalls(owner: SQL, workflow: string, from: Date, to: Date): Promise<GatewayCall[]> {
   return owner<GatewayCall[]>`
     select c.key as "invoiceId", a.details->'tool'->>'kind' as kind, (extract(epoch from d.at - a.at) * 1000)::float8 as ms
     from run_events d
     join run_events a on a.area_id = d.area_id and a.run_id = d.run_id and a.type = 'action.asked' and a.details->>'requestKey' = d.details->>'requestKey'
     join runs r on r.area_id = d.area_id and r.id = d.run_id
     join cases c on c.area_id = r.area_id and c.id = r.case_id
-    where d.type = 'action.done' and d.at >= ${from} and d.at < ${to}
+    where r.workflow = ${workflow} and d.type = 'action.done' and d.at >= ${from} and d.at < ${to}
       and not exists (select 1 from run_events p where p.area_id = d.area_id and p.run_id = d.run_id and p.type = 'approval.asked')`
 }
 
@@ -47,10 +47,10 @@ export interface FinishedCases {
   seconds: number[]
 }
 
-export async function finishedCases(owner: SQL, from: Date, to: Date): Promise<FinishedCases> {
+export async function finishedCases(owner: SQL, workflow: string, from: Date, to: Date): Promise<FinishedCases> {
   const rows = await owner<Array<{ seconds: number; waited: boolean }>>`
     select extract(epoch from r.ended_at - r.created_at)::float8 as seconds, exists (select 1 from approvals p where p.area_id = r.area_id and p.run_id = r.id) as waited
-    from runs r where r.ended_at >= ${from} and r.ended_at < ${to}`
+    from runs r where r.workflow = ${workflow} and r.ended_at >= ${from} and r.ended_at < ${to}`
   return { count: rows.length, seconds: rows.filter(({ waited }) => !waited).map(({ seconds }) => seconds) }
 }
 
