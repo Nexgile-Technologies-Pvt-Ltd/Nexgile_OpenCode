@@ -1,5 +1,5 @@
 /** What a reader needs of a connection. The driver, the address and the password lie with whoever opens it. */
-import { ConnectionLost, type NotRead } from './describe.ts'
+import { ConnectionLost, tableKey, type NotRead, type TableDescription, type TableName } from './describe.ts'
 
 /**
  * Runs one query, in a transaction that can only read and that the database itself ends after a time.
@@ -21,14 +21,45 @@ export class SqlFailed extends Error {
   }
 }
 
+/** Why a query was refused, when that says something about its tables. Null: the query itself is wrong, or the server is in trouble. */
+export type WhyOf = (error: SqlFailed) => NotRead['why'] | null
+
 /** The answer of a query, or null when the database refused it for a reason that concerns only this query. */
-export async function orNull<T>(work: () => Promise<T>, why: (error: SqlFailed) => NotRead['why']): Promise<T | null> {
+export async function orNull<T>(work: () => Promise<T>, why: WhyOf): Promise<T | null> {
   try {
     return await work()
   } catch (error) {
-    if (error instanceof ConnectionLost || !(error instanceof SqlFailed) || why(error) === 'failed') throw error
+    if (!(error instanceof SqlFailed) || why(error) === null) throw error
     return null
   }
+}
+
+/**
+ * Takes out the views that the database itself cannot read, such as one that divides by zero: in old databases a view breaks when a table
+ * under it changes. `look` reads one row of a view with all its columns.
+ */
+export async function withoutBroken(
+  { tables, notRead }: { tables: TableDescription[]; notRead: NotRead[] },
+  isView: (table: TableDescription) => boolean,
+  look: (view: TableName) => Promise<unknown>,
+  says: (error: SqlFailed) => string | null,
+): Promise<{ tables: TableDescription[]; notRead: NotRead[] }> {
+  const broken: NotRead[] = []
+  for (const table of tables) {
+    if (!table.readable || !isView(table)) continue
+    try {
+      await look(table)
+    } catch (error) {
+      const message = error instanceof SqlFailed ? says(error) : null
+      // Nothing is wrong with a view that is slow, or of which the account may read only some columns
+      if (error instanceof SqlFailed && message === null) continue
+      if (message === null) throw error
+      broken.push({ table: { schema: table.schema, name: table.name }, why: 'failed', message })
+    }
+  }
+  if (broken.length === 0) return { tables, notRead }
+  const gone = new Set(broken.map((one) => tableKey(one.table)))
+  return { tables: tables.filter((table) => !gone.has(tableKey(table))), notRead: [...notRead, ...broken] }
 }
 
 export const asNumber = (value: unknown): number => Number(value ?? 0)

@@ -1,5 +1,5 @@
 /** Reads what a SQL Server database says about itself, from version 2016 on. The same answers as `postgres.ts`, from other catalogues. */
-import { SqlFailed, asNumber, asText, orNull, type SqlConnection } from './connection.ts'
+import { SqlFailed, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
 import { placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
@@ -18,15 +18,24 @@ const table = (name: TableName): string => `${quoted(name.schema)}.${quoted(name
 
 /** The code of a query that took longer than its time. The driver ends it at the server, and SQL Server has no number for it. */
 export const SQLSERVER_TIMEOUT = 'timeout'
-const whyOf = ({ code }: SqlFailed): NotRead['why'] =>
-  ['229', '230', '300', '916'].includes(code)
-    ? 'no_right'
-    : // 1222: somebody else holds the rows. 601: they moved while they were read
-      [SQLSERVER_TIMEOUT, '1222', '601'].includes(code)
-      ? 'too_slow'
-      : ['207', '208'].includes(code)
-        ? 'gone'
-        : 'failed'
+/** What a row, a view or another server under it can answer with: a division by zero, a text that is no number, a view whose tables changed. */
+const BY_A_ROW = new Set(['220', '232', '241', '242', '244', '245', '248', '295', '512', '530', '3930', '4413', '4502', '8114', '8115', '8134', '8152', '9100'])
+const whyOf: WhyOf = ({ code }) => {
+  if (['229', '230', '300', '916'].includes(code)) return 'no_right'
+  // 1222: somebody else holds the rows. 601: they moved while they were read
+  if ([SQLSERVER_TIMEOUT, '1222', '601'].includes(code)) return 'too_slow'
+  if (['207', '208'].includes(code)) return 'gone'
+  return BY_A_ROW.has(code) || /^7[34]\d\d$/.test(code) ? 'failed' : null
+}
+/** 701, 8645, 1105, 9002: no memory or no place, which says nothing about a view. */
+const IN_TROUBLE = new Set(['701', '802', '1105', '1205', '8645', '8651', '9002'])
+/** Without the words of the database, because those can quote a value. */
+const brokenView = (error: SqlFailed): string | null => {
+  const { code } = error
+  if (['no_right', 'too_slow'].includes(whyOf(error)!) || IN_TROUBLE.has(code)) return null
+  const what = code === '8134' ? 'it divides by zero' : ['207', '208', '4413', '4502'].includes(code) ? 'something that it uses is not there' : /^7[34]\d\d$/.test(code) ? 'the server behind it does not give it' : BY_A_ROW.has(code) ? 'a value in it does not fit' : 'it fails'
+  return `The database cannot read it: ${what} (${code}).`
+}
 
 /** Two texts with different orders of letters. */
 const differentOrders = (error: unknown): boolean => error instanceof SqlFailed && ['468', '457'].includes(error.code)
@@ -136,7 +145,8 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
   return {
     engine: 'sqlserver',
     name,
-    describe,
+    // Into a table of its own, so that every column is needed
+    describe: async (wanted) => await withoutBroken(await describe(wanted), (one) => one.kind === 'view', (one) => connection.query(`select top (1) * into #row from ${table(one)}; select 1 as done`, []), brokenView),
 
     async account(): Promise<AccountReport> {
       const [row] = await connection.query(

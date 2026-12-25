@@ -105,6 +105,8 @@ Drafts from both databases are the same for the same tables. `bun run test:sqlse
 
 **Large tables.** A table with more than 200,000 rows gives a sample of its pages, and at most 50,000 rows and 1,000 different values of it are compared. Row counts come from the statistics.
 
+**A broken view.** In old databases a view breaks when a table under it changes. The reader looks at one row of each view first. A view that the database itself cannot read is left out with the reason and the code of the database, without its words, because those can quote a value. All others are drafted. A view that fails only in a later row is drafted, and its links rest on the names alone.
+
 **A broken connection.** `save` gets everything that was read, as plain JSON, after each part. The same call with that `progress` asks only for what is missing, and no answer of a model is paid for twice.
 
 **With a model** (`DraftModel`), the drafts also get titles, a sentence of meaning, and the currency of an amount. It sees names, types and comments, never a value without the setting. What it names and the database does not have is thrown away and counted (`thrown`). `estimateDraft` gives the tokens and the price before anything is read.

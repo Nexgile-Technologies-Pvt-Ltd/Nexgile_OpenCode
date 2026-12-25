@@ -172,6 +172,56 @@ describe('counting values', () => {
   })
 })
 
+describe('a view that is broken', () => {
+  const VIEWS = ['v_changed', 'v_late', 'v_text', 'v_writes', 'v_zero']
+  beforeAll(async () => {
+    await admin.unsafe(`
+      create view sales.v_zero as select id / 0 as id, 'x'::text as state from (values (1), (2)) v(id);
+      create view sales.v_text as select customer_no::integer as customer_no from sales.customers;
+      create sequence sales.counter; grant usage on sequence sales.counter to ${reads};
+      create view sales.v_writes as select nextval('sales.counter') as id;
+      create function sales.old_price(integer) returns integer language plpgsql as 'begin return (select price from sales.prices_of_2019 where id = $1); end';
+      create view sales.v_changed as select id as customer_id, sales.old_price(id) as price from sales.customers;
+      create view sales.v_late as select case when id = (select max(id) from sales.customers) then (1 / (id - (select max(id) from sales.customers)))::text else customer_no end as customer_no from sales.customers order by id;
+      grant select on all tables in schema sales to ${reads}; revoke select on sales.secret from ${reads}`)
+  })
+  afterAll(async () => {
+    await admin.unsafe(`drop view ${VIEWS.map((name) => `sales.${name}`).join(', ')}; drop function sales.old_price; drop sequence sales.counter`)
+  })
+
+  test('is left out with the reason and without a value of a row, and all others are drafted', async () => {
+    const { found, map } = await drafts(reader)
+    expect(found.leftOut.filter((one) => one.why === 'failed').map(({ table, message }) => [table, message])).toEqual([
+      ['sales.v_changed', 'The database cannot read it: something that it uses is not there (42P01).'],
+      ['sales.v_text', 'The database cannot read it: a value in it does not fit (22P02).'],
+      ['sales.v_writes', 'The database cannot read it: it writes when somebody reads it (25006).'],
+      ['sales.v_zero', 'The database cannot read it: it divides by zero (22012).'],
+    ])
+    expect(linksOf(map)).toContain('sales.tickets.customer_id = sales.customers.id')
+    expect(JSON.stringify(found)).not.toMatch(/C-1\d{3}/)
+  })
+
+  test('only in a later row is drafted, and its link rests on the name alone', async () => {
+    const late = { schema: 'sales', name: 'v_late', columns: ['customer_no'] }
+    expect((await connection.query('select customer_no from sales.v_late limit 1', [])).length).toBe(1)
+    expect(await reader.matches({ from: late, to: { schema: 'sales', name: 'customers', columns: ['customer_no'] } })).toBeNull()
+    expect(await reader.search({ from: { schema: 'sales', name: 'v_late', column: 'customer_no' }, to: [{ schema: 'sales', name: 'customers', column: 'customer_no' }] })).toBeNull()
+    expect(await reader.isKey(late)).toBeNull()
+    expect(await reader.examples({ schema: 'sales', name: 'v_late' }, 'customer_no', 5)).toBeNull()
+    const { found, map } = await drafts(reader)
+    expect(found.tables.map((one) => one.name)).toContain('v_late')
+    expect(linksOf(map).filter((one) => one.includes('v_late'))).toEqual(['sales.v_late.customer_no = sales.customers.customer_no'])
+    const link = found.links.find(({ from }) => from.name === 'v_late')!
+    expect([link.reason, link.matches]).toEqual(['same', undefined])
+  })
+
+  test('a query of ours that is wrong still ends the work, so that nobody takes it for a broken view', async () => {
+    const wrong = open(urlOf(reads))
+    const broken = { ...wrong.reader, matches: async () => { await wrong.connection.query('select from where', []); return null } }
+    await expect(drafts(broken)).rejects.toMatchObject({ name: 'SqlFailed', code: '42601' })
+  })
+})
+
 describe('drafts from this database', () => {
   const EXPECTED = [
     'Lager 2.Lieferungen.(order_no, line_no) = sales.order_lines.(order_no, line_no)',

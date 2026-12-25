@@ -98,7 +98,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
       for (const { text } of [...questions, ...placed.questions].slice(0, 20)) output.out(`- ${text}`)
     }
     const why = { technical: 'a program keeps it for itself', copy: 'a copy', no_columns: 'no column that can be read', odd_name: 'a name that no file may hold', unreadable: 'no right to read it', no_right: 'no right to read it', too_slow: 'too slow', gone: 'gone', failed: 'the database refused' }
-    if (drafts.leftOut.length > 0) output.out(`Left out: ${drafts.leftOut.map((one) => `${one.table} (${why[one.why]})`).join(', ')}.`)
+    if (drafts.leftOut.length > 0) output.out(`Left out: ${drafts.leftOut.map((one) => `${one.table} (${one.why === 'failed' && one.message ? one.message.replace(/\.$/, '') : why[one.why]})`).join(', ')}.`)
     if (drafts.outside.length > 0) output.out(`The database also links to tables that were not chosen: ${[...new Set(drafts.outside.map((one) => one.to))].join(', ')}.`)
     if (drafts.notCompared > 0) output.out(`The values of ${count(drafts.notCompared, 'column')} were not compared, because there were too many.`)
     if (model) output.out(`The model answered with ${number(drafts.usage.input)} tokens in and ${number(drafts.usage.output)} out. Thrown away: ${drafts.thrown.invented} names that do not exist, ${drafts.thrown.impossible} that cannot be, ${drafts.thrown.unusable} texts that no file may hold. Without an answer: ${count(drafts.unanswered, 'question')}.`)

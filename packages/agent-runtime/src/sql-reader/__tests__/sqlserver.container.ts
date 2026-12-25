@@ -167,6 +167,28 @@ describe('counting values', () => {
   })
 })
 
+test('a view that is broken is left out with the reason and without a value of a row, and all others are drafted', async () => {
+  await server.script(database, [
+    'create view sales.v_zero as select n / (n - n) as id, 1 as state from dbo.numbers(2)',
+    'create view sales.v_text as select cast(customer_no as int) as customer_no from sales.customers',
+    'create table sales.prices_of_2019 (id int, price int); insert into sales.prices_of_2019 values (1, 1)',
+    'create view sales.v_changed as select id as customer_id, price from sales.prices_of_2019',
+    'drop table sales.prices_of_2019',
+  ].join('\nGO\n'))
+  try {
+    const { found, map } = await drafts(reader)
+    expect(found.leftOut.filter((one) => one.why === 'failed').map(({ table, message }) => [table, message])).toEqual([
+      ['sales.v_changed', 'The database cannot read it: something that it uses is not there (208).'],
+      ['sales.v_text', 'The database cannot read it: a value in it does not fit (245).'],
+      ['sales.v_zero', 'The database cannot read it: it divides by zero (8134).'],
+    ])
+    expect(linksOf(map)).toContain('sales.tickets.customer_id = sales.customers.id')
+    expect(JSON.stringify(found)).not.toMatch(/C-1\d{3}/)
+  } finally {
+    await server.script(database, 'drop view sales.v_zero, sales.v_text, sales.v_changed')
+  }
+})
+
 describe('drafts from this database', () => {
   const EXPECTED = [
     'Lager 2.Lieferungen.(order_no, line_no) = sales.order_lines.(order_no, line_no)',

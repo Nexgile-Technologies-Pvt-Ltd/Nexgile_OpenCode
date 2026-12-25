@@ -1,5 +1,5 @@
 /** Reads what a PostgreSQL database says about itself, from version 13 on. */
-import { SqlFailed, asList, asNumber, asText, orNull, type SqlConnection } from './connection.ts'
+import { SqlFailed, asList, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
 import { placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
@@ -17,7 +17,22 @@ export function kindOfType(type: string, scale: number | null = null): ColumnKin
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 const table = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
 
-const whyOf = (error: SqlFailed): NotRead['why'] => (error.code === '42501' ? 'no_right' : error.code === '57014' || error.code === '55P03' ? 'too_slow' : ['42P01', '42703', '3F000'].includes(error.code) ? 'gone' : 'failed')
+/** The server has no room or no time for anybody, which says nothing about a table. */
+const inTrouble = (code: string): boolean => /^(?:53|57)/.test(code)
+const whyOf: WhyOf = ({ code }) => {
+  if (code === '42501') return 'no_right'
+  if (code === '57014' || code === '55P03') return 'too_slow'
+  if (['42P01', '42703', '3F000'].includes(code)) return 'gone'
+  // A row in a view, a function or another server under it, a damaged page. What is left of class 42 is a query of ours that is wrong
+  return /^(?:2[1235]|2F|3[89]|40|54|58|HV|P0|XX)/.test(code) ? 'failed' : null
+}
+/** Without the words of the database, because those can quote a value. */
+const brokenView = (error: SqlFailed): string | null => {
+  const { code } = error
+  if (['no_right', 'too_slow'].includes(whyOf(error)!) || inTrouble(code)) return null
+  const what = code === '22012' ? 'it divides by zero' : code.startsWith('22') ? 'a value in it does not fit' : code === '25006' ? 'it writes when somebody reads it' : /^(?:42|3F)/.test(code) ? 'something that it uses is not there' : code.startsWith('HV') ? 'the server behind it does not give it' : 'it fails'
+  return `The database cannot read it: ${what} (${code}).`
+}
 
 /** No operator for these two types, or two texts with different orders of letters. */
 const differentTexts = (error: unknown): boolean => error instanceof SqlFailed && ['42883', '42P22', '42P21'].includes(error.code)
@@ -160,7 +175,9 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
         }
       })
       const there = new Set(tables.map(tableKey))
-      return { tables, notRead: wanted.filter((one) => !there.has(tableKey(one))).map((one) => ({ table: { schema: one.schema, name: one.name }, why: 'gone', message: `There is no table "${placeOf(one)}" any more.` })) }
+      const notRead = wanted.filter((one) => !there.has(tableKey(one))).map((one): NotRead => ({ table: { schema: one.schema, name: one.name }, why: 'gone', message: `There is no table "${placeOf(one)}" any more.` }))
+      // The whole row as a text needs every column
+      return await withoutBroken({ tables, notRead }, (one) => believed.get(tableKey(one))!.view, (one) => connection.query(`select row(v.*)::text is null as empty from (select * from ${table(one)} limit 1) v`, []), brokenView)
     },
 
     async matches({ from, to, when }: LinkQuestion): Promise<Matches | null> {
