@@ -61,6 +61,12 @@ describe('the catalogue', () => {
     }
   });
 
+  it('reverse engineering: what a rule says of code that nothing uses stands in the language of the documents', () => {
+    const says = builtinSkillOf('builtin/reverse-engineering')!.markdown.split('**Code that nothing seems to use.**')[1]!.split('\n')[0]!;
+    // the words are given for English only: before, a Chinese rule ended with this English sentence
+    expect(says).toMatch(/in the language of the documents[^"]*\(in English with the words "; nothing in the code uses it, and whether it still runs is not known"\)/);
+  });
+
   it('refuses a file that is not a usable skill, saying why', () => {
     const cases: Array<[string, string, RegExp]> = [
       ['plan.md', plan(null), /no `version`/],

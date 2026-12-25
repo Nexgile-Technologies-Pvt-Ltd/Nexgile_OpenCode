@@ -1346,9 +1346,10 @@ describe('Get started on a new project with two notes', () => {
     expect(offeredTools({ ...ALL_ON, workflows: false }).filter((t) => t.endsWith('_workflow_state'))).toEqual([])
     await off.ask('Get started', scriptedSkillModel([[{ calls: [call('get_workflow_state', { project: 'TOOL', workflow: 'get_started' })] }, { text: 'Going on without saved progress.' }]]), { chosen: 'get-started' })
     expect(off.turns[0]!.calls[0]).toMatchObject({ accepted: false, code: 'not_offered' })
-    // as on the server, a quote is one table cell at most, and italics copied with the quote are found without them
+    // as on the server, a row copied from the table is found by its cells, and italics copied with the quote are found without them
     const measures = startDoc('measures')
-    expect(anchorProblem(measures.markdown, { exact: '| _Name a measure._ | _Its value now._ | _The value to reach._ | _Where the number comes from._ |' }, 'x')).toBe('anchor_not_found')
+    expect(anchorProblem(measures.markdown, { exact: '| _Name a measure._ | _Its value now._ | _The value to reach._ | _Where the number comes from._ |' }, 'x')).toBeNull()
+    expect(anchorProblem(measures.markdown, { exact: '| _Name a measure._ | _The value to reach._ |' }, 'x')).toBe('anchor_not_found')
     expect(anchorProblem(measures.markdown, { exact: '_Name a measure._' }, 'x')).toBeNull()
     expect(anchorProblem(measures.markdown, { exact: 'Name a measure.' }, 'x')).toBeNull()
     // a feature name already used by another feature is refused; a product document's name is not
@@ -1423,9 +1424,9 @@ async function runPartly(script: SkillModelStep[][], cards: readonly SkillCardAn
 }
 
 describe('Get started on a product that is partly built, partly new (RPL-4)', () => {
-  test('version 4: the third answer, step 1a with its rules, and every value it saves is one the tool takes', () => {
+  test('since version 4: the third answer, step 1a with its rules, and every value it saves is one the tool takes', () => {
     const shipped = BUILTIN_SKILLS.find((k) => k.source === GET_STARTED_SOURCE)!
-    expect(shipped.version).toBe(4)
+    expect(shipped.version).toBeGreaterThanOrEqual(4)
     const md = startSkill.markdown
     expect(md).toContain('"A new product", "An existing product with code" and "Partly built, partly new"')
     const step = md.slice(md.indexOf('## 1a. Partly built, partly new'), md.indexOf('## 2. Interview'))
