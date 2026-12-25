@@ -9,7 +9,7 @@ import { refundsPackage } from '../../gateway/__tests__/package.ts'
 import { verifyRecord } from '../../record/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
 import { activateRelease, addAccessKey, deactivateRelease, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
-import { addTestRun } from '../../store/testing/index.ts'
+import { addTestRelease, addTestRun } from '../../store/testing/index.ts'
 import { MAY_HAVE_HAPPENED, NEEDS_CASE, type DoorAnswer, type OpenDoor, type OutsideAgent } from '../door.ts'
 import { createStoredDoor, MOST_SEEN, type StoredDoor } from '../stored.ts'
 
@@ -552,6 +552,74 @@ describe('what the second look at slice 2 found (#1473)', () => {
     w.people.clock.at = deadline.getTime() - 1
     expect((await door.approval(CLERK, approvalId)).state).toBe('done')
     expect(w.finance.writes.length).toBe(1)
+  })
+
+  test('after a new release an open case sees and uses the tools of its own release, and a new case and a call without a case those of the new one', async () => {
+    const { store } = w.people.t
+    const newerId = await addTestRelease(store, 'finance', '2.0.0')
+    // the next release: a refund wants to know why
+    const [older, newer] = [refundsPackage(), refundsPackage()]
+    const wants = newer.actions['book-refund']!.input as unknown as { properties: Record<string, unknown>; required: string[] }
+    wants.properties.reason = { type: 'string' }
+    wants.required = [...wants.required, 'reason']
+    // and the step of the workflow that books gives it too, as a release that passed its checks would
+    const books = newer.workflows.refund!.steps.find((step) => step.id === 'book') as unknown as { with: Record<string, string> }
+    books.with.reason = 'as asked'
+    const packages = new Map([[sha256('refunds 1.0.0'), older], [sha256('refunds 2.0.0'), newer]])
+    const load = async (_area: string, digest: string) => packages.get(digest) ?? null
+    const parts = w.parts as { packages: unknown }
+    const kept = parts.packages
+    const serve = (): void => {
+      parts.packages = { load }
+      w.restart()
+      stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, clock: w.people.clock })
+      door = stored.door
+    }
+    const fieldsOf = async (caseId: string | null): Promise<string[]> => Object.keys(((await door.tools(CLERK, caseId)).find(({ name }) => name === 'book-refund')!.input as { properties: object }).properties)
+    const why = (invoiceId: string): JsonObject => ({ ...refund(invoiceId, '10.00'), reason: 'broken' })
+    const versions = async (caseId: string): Promise<string[]> =>
+      ((await w.people.sql`select l.version from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id join releases l on l.area_id = r.area_id and l.id = r.release_id where c.key = ${caseId} order by r.created_at, r.id`) as Array<{ version: string }>).map(({ version }) => version)
+    const activate = (releaseId: string, instead: string) => store.inArea('finance', (tx) => activateRelease(tx, { releaseId, instead, by: 'otto', reason: 'For a test', at: w.people.clock.now() }))
+    serve()
+    try {
+      const [open, next, late] = [fresh(), fresh(), fresh()]
+      expect((await read(CLERK, open.invoiceId, open.caseId)).state).toBe('done')
+      expect((await read(CLERK, late.invoiceId, late.caseId)).state).toBe('done')
+      expect(await fieldsOf(open.caseId)).toEqual(['invoiceId', 'amount', 'note'])
+      expect(await activate(newerId, RELEASE_ID)).toEqual({ isActive: true })
+
+      // the list: the open case has the fields of its release, everything new has those of the new one
+      expect(await fieldsOf(open.caseId)).toEqual(['invoiceId', 'amount', 'note'])
+      expect(await fieldsOf(next.caseId)).toEqual(['invoiceId', 'amount', 'note', 'reason'])
+      expect(await fieldsOf(null)).toEqual(['invoiceId', 'amount', 'note', 'reason'])
+
+      // the open case, as its list says: done. With the field of the new release its own release says no, as its list said it would
+      expect((await door.call(CLERK, { tool: 'book-refund', input: refund(open.invoiceId, '10.00'), caseId: open.caseId })).state).toBe('done')
+      expect(await door.call(CLERK, { tool: 'book-refund', input: why(`${open.invoiceId}-b`), caseId: open.caseId })).toMatchObject({ state: 'refused', code: 'bad_input' })
+      // a new case, and a call without a case, as their list says: done. Without the new field: no
+      expect((await door.call(CLERK, { tool: 'book-refund', input: why(next.invoiceId), caseId: next.caseId })).state).toBe('done')
+      expect(await door.call(CLERK, { tool: 'book-refund', input: refund(`${next.invoiceId}-b`, '10.00'), caseId: next.caseId })).toMatchObject({ state: 'refused', code: 'bad_input' })
+      expect((await door.call(CLERK, { tool: 'book-refund', input: why(`${next.invoiceId}-c`), caseId: null })).state).toBe('done')
+      expect(w.finance.writes.map(({ input }) => input.invoiceId)).toEqual([open.invoiceId, next.invoiceId, `${next.invoiceId}-c`])
+      expect([await versions(open.caseId), await versions(next.caseId)]).toEqual([['1.0.0'], ['2.0.0']])
+
+      // the agent closes the open case: its next run is of the new release, and the list says so before the first call
+      expect((await door.closeCase(CLERK, open.caseId)).state).toBe('done')
+      expect(await fieldsOf(open.caseId)).toEqual(['invoiceId', 'amount', 'note', 'reason'])
+      expect((await door.call(CLERK, { tool: 'book-refund', input: why(`${open.invoiceId}-c`), caseId: open.caseId })).state).toBe('done')
+      expect(await versions(open.caseId)).toEqual(['1.0.0', '2.0.0'])
+
+      // a case whose time is over and that nothing has ended yet: the next call begins a new run, so the list is the new one already
+      expect(await fieldsOf(late.caseId)).toEqual(['invoiceId', 'amount', 'note'])
+      const [{ deadline }] = (await w.people.sql`select max(r.deadline_at) as deadline from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where c.key = ${late.caseId}`) as [{ deadline: Date }]
+      w.people.clock.at = deadline.getTime()
+      expect(await fieldsOf(late.caseId)).toEqual(['invoiceId', 'amount', 'note', 'reason'])
+      expect((await door.call(CLERK, { tool: 'book-refund', input: why(late.invoiceId), caseId: late.caseId })).state).toBe('done')
+      expect(await versions(late.caseId)).toEqual(['1.0.0', '2.0.0'])
+    } finally {
+      await activate(RELEASE_ID, newerId)
+      parts.packages = kept
+    }
   })
 
   test('a workflow that this Runtime cannot run: the agent has no door and hears so, and is not told to take another case id', async () => {

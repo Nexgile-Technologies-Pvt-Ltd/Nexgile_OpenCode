@@ -79,12 +79,21 @@ export interface DoorRuns {
   close(scope: RunScope): Promise<void>
   /** The agent says that its case is done: its open run ends. False: no run of this agent was open for the case. */
   closeCase(agent: OutsideAgent, caseId: string): Promise<boolean>
+  /**
+   * The digest of the release of the open run of this agent for the case: its calls are checked by this release, also when a newer one is
+   * active by now. Null: nothing is open for the case, or its time is over, so the next call begins a new run with the active release.
+   */
+  releaseOf(agent: OutsideAgent, caseId: string): Promise<string | null>
 }
 
 export interface DoorParts {
   gateway: ActionGateway
-  /** Null: the agent has no door in its area any more, or its package has no active release. */
-  release(agent: OutsideAgent): Promise<DoorRelease | null>
+  /**
+   * The release that an agent works with: the active one of its package, or with `digest` the one of an open case that began before.
+   * Null: the agent has no door in its area any more, or its package has no active release. With `digest`: the area does not have this
+   * release of the package any more.
+   */
+  release(agent: OutsideAgent, digest?: string): Promise<DoorRelease | null>
   runs: DoorRuns
   /** Null: there is no such approval in the area. */
   waiting(areaId: string, approvalId: string): Promise<WaitingRequest | null>
@@ -153,10 +162,27 @@ export class OpenDoor {
   /**
    * What this agent may use now: the reads and actions that its file names and that are approved and hold today. An agent that only reads
    * gets no action. Empty when it has no door any more.
+   *
+   * `caseId`: the case that the program around the agent named. While a run of it is open, the tools are those of the release of that
+   * run, with their fields of then: the gateway checks each call of the case by that release. What the active release does not name for
+   * the agent any more is left out.
    */
-  async tools(agent: OutsideAgent): Promise<DoorTool[]> {
-    const release = await this.parts.release(agent)
-    return release ? toolsOf(agent, release) : []
+  async tools(agent: OutsideAgent, caseId: string | null = null): Promise<DoorTool[]> {
+    const releases = await this.releasesOf(agent, caseId)
+    return releases ? toolsOf(agent, releases) : []
+  }
+
+  /**
+   * The active release, and the one that the calls of this case are checked by (`own`): the release of its open run, or with `digest`
+   * the release of this digest. Null: the agent has no door.
+   */
+  private async releasesOf(agent: OutsideAgent, caseId: string | null, digest?: string): Promise<{ active: DoorRelease; own: DoorRelease } | null> {
+    const active = await this.parts.release(agent)
+    if (!active) return null
+    const ofCase = digest ?? (caseId !== null && isCaseId(caseId) ? await this.parts.runs.releaseOf(agent, caseId) : null)
+    if (ofCase === null || ofCase === active.digest) return { active, own: active }
+    // when the release of the run is not there any more, the gateway says so at the call. Until then the agent sees what a new case would
+    return { active, own: (await this.parts.release(agent, ofCase)) ?? active }
   }
 
   /**
@@ -166,16 +192,23 @@ export class OpenDoor {
    * - Cancel: as the gateway says. Before the call to the business system nothing happens.
    */
   async call(agent: OutsideAgent, call: { tool: string; input: JsonObject; caseId: string | null }, signal?: AbortSignal): Promise<DoorAnswer> {
-    const release = await this.parts.release(agent)
-    if (!release) return noDoor()
-    const tool = toolsOf(agent, release).find(({ name }) => name === call.tool)
+    const releases = await this.releasesOf(agent, call.caseId)
+    if (!releases) return noDoor()
     // the same words as for a tool that is there and not named for this agent: nobody learns from the answer what else the package has
-    if (!tool) return { state: 'refused', code: 'not_named', message: `There is no tool "${call.tool}" for you.` }
+    const notNamed: DoorAnswer = { state: 'refused', code: 'not_named', message: `There is no tool "${call.tool}" for you.` }
+    const named = (among: { active: DoorRelease; own: DoorRelease }): DoorTool | undefined => toolsOf(agent, among).find(({ name }) => name === call.tool)
+    // before a run begins: the agent has the tool in the release of its open case, or in the active one, with which a new run would begin
+    const known = named(releases) ?? (releases.own === releases.active ? undefined : named({ active: releases.active, own: releases.active }))
+    if (!known) return notNamed
     if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
     // before a run begins: a call without a case would be a case of its own, and a second call a second case with a second key
-    if (call.caseId === null && tool.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
-    const run = await this.parts.runs.open(agent, release, call.caseId)
+    if (call.caseId === null && known.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
+    const run = await this.parts.runs.open(agent, releases.active, call.caseId)
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
+    // The gateway checks by the release of the run that the call got. That is the one looked at above, unless the run began or ended in between
+    const ofRun = run.scope.releaseDigest === releases.own.digest ? releases : await this.releasesOf(agent, call.caseId, run.scope.releaseDigest)
+    const tool = ofRun ? named(ofRun) : undefined
+    if (!tool) return notNamed
     const requestKey = requestKeyOf(tool.ref, call.input)
     const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, accessKey: agent.keyId, forPerson: null, observationIds: [...run.observationIds] }, signal)
     if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)
@@ -226,7 +259,15 @@ export function requestKeyOf(tool: ToolRef, input: JsonObject): string {
   return `door/${tool.kind}/${tool.id}/${createHash('sha256').update(canonicalJson(input)).digest('hex').slice(0, 32)}`
 }
 
-function toolsOf(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
+/** The tools of the release of a case (`own`). What the active release does not name for the agent any more stays closed, also in a case that began before. */
+function toolsOf(agent: OutsideAgent, { active, own }: { active: DoorRelease; own: DoorRelease }): DoorTool[] {
+  const tools = toolsIn(agent, own)
+  if (own === active) return tools
+  const still = new Set(toolsIn(agent, active).map(({ ref }) => `${ref.kind}:${ref.id}`))
+  return tools.filter(({ ref }) => still.has(`${ref.kind}:${ref.id}`))
+}
+
+function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
   const file = Object.hasOwn(pkg.agents, agent.agentId) ? pkg.agents[agent.agentId] : undefined
   if (!file) return []
   const named: Array<{ ref: ToolRef; entry: Read | Action }> = []

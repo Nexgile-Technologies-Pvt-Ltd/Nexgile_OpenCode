@@ -53,6 +53,10 @@ export class MemoryDoorRuns implements DoorRuns {
     if (run) Object.assign(run, { isOpen: false, isOver: true })
   }
 
+  async releaseOf(agent: OutsideAgent, caseId: string): Promise<string | null> {
+    return this.runs.find((one) => one.isOpen && sameAgent(one.agent, agent) && one.scope.caseId === caseId)?.scope.releaseDigest ?? null
+  }
+
   async closeCase(agent: OutsideAgent, caseId: string): Promise<boolean> {
     const run = this.runs.find((one) => one.isOpen && sameAgent(one.agent, agent) && one.scope.caseId === caseId)
     if (run) Object.assign(run, { isOpen: false, isOver: true })
@@ -69,6 +73,12 @@ export interface World {
   clock: ManualClock
   /** The package of the area. A test changes it to try what the door shows then. */
   pkg: AgentPackage
+  /** The digest of the active release. */
+  digest: string
+  /** A newer release of the package becomes the active one. The release from before stays in the area, for the cases that began with it. */
+  activate(pkg: AgentPackage, digest: string): void
+  /** The area does not have this older release any more. */
+  forget(digest: string): void
   /** The invoices of the made-up finance system, and what was paid back of each. */
   refunded: Map<string, string>
   /** The refunds that the system booked, in their order. */
@@ -91,7 +101,8 @@ export function world(): World {
   const clock = new ManualClock()
   const runs = new MemoryDoorRuns()
   let stop: Stop | null = null
-  const w = { pkg: examplePackage(), refunded: new Map<string, string>([['inv-1', '0.00'], ['inv-2', '0.00'], ['inv-3', '0.00'], ['inv-4', '0.00']]), booked: [] as JsonObject[], hasDoor: true, next: null as World['next'], cannotCheck: false }
+  const older = new Map<string, AgentPackage>()
+  const w = { pkg: examplePackage(), digest: DIGEST, refunded: new Map<string, string>([['inv-1', '0.00'], ['inv-2', '0.00'], ['inv-3', '0.00'], ['inv-4', '0.00']]), booked: [] as JsonObject[], hasDoor: true, next: null as World['next'], cannotCheck: false }
   const gateway = new MemoryGateway({
     clock,
     stops: { covering: async () => stop },
@@ -126,8 +137,16 @@ export function world(): World {
     const approval = gateway.approvals.find((one) => one.approvalId === approvalId && one.request.scope.areaId === areaId)
     return approval ? { state: approval.state, scope: approval.request.scope, requestKey: approval.request.requestKey, actionId: approval.request.tool.id, input: approval.request.input, observationIds: approval.request.observationIds } : null
   }
-  const door = new OpenDoor({ gateway, runs, waiting, clock, release: async (agent) => (w.hasDoor && agent.areaId === 'finance' && agent.package === 'refund-clerk' ? { id: 'release-1', digest: DIGEST, pkg: w.pkg, today: '2027-01-04' } : null) })
-  return Object.assign(w, { door, gateway, runs, clock, stop: (isStopped: boolean) => void (stop = isStopped ? { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'made up', by: 'ivan', at: '2027-01-04T08:00:00.000Z' } : null) })
+  const door = new OpenDoor({ gateway, runs, waiting, clock, release: async (agent, digest) => {
+    if (!w.hasDoor || agent.areaId !== 'finance' || agent.package !== 'refund-clerk') return null
+    const pkg = digest === undefined || digest === w.digest ? w.pkg : older.get(digest)
+    return pkg ? { id: `release-${digest ?? w.digest}`, digest: digest ?? w.digest, pkg, today: '2027-01-04' } : null
+  } })
+  const activate = (pkg: AgentPackage, digest: string): void => {
+    older.set(w.digest, w.pkg)
+    Object.assign(w, { pkg, digest })
+  }
+  return Object.assign(w, { door, gateway, runs, clock, activate, forget: (digest: string) => void older.delete(digest), stop: (isStopped: boolean) => void (stop = isStopped ? { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'made up', by: 'ivan', at: '2027-01-04T08:00:00.000Z' } : null) })
 }
 
 export const refund = (invoiceId: string, amount: string, reason = 'broken'): JsonObject => ({ invoiceId, amount, reason })

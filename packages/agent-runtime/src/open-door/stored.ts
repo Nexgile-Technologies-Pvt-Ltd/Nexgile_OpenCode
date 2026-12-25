@@ -9,7 +9,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/index.ts'
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
 import { dayOf } from '../ledger/index.ts'
-import { doorRun, doorRunById, doorRunOfCase, type DoorRunRow, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
+import { doorRun, doorRunById, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
 
 /** An action rests on what the newest reads of its run saw. More than these are not compared. */
@@ -43,14 +43,21 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
   const { store, gateway, approvals, releases, clock } = options
   const runs = new StoredDoorRuns(options)
 
-  const release = async (agent: OutsideAgent): Promise<DoorRelease | null> => {
-    const found = await store.inArea(agent.areaId, async (tx) => ({ area: await getArea(tx), active: await releaseForNewRun(tx, agent.package) }), 'door.release')
+  const release = async (agent: OutsideAgent, digest?: string): Promise<DoorRelease | null> => {
+    const found = await store.inArea(
+      agent.areaId,
+      async (tx) => ({ area: await getArea(tx), active: await releaseForNewRun(tx, agent.package), older: digest === undefined ? null : await findReleaseByDigest(tx, digest) }),
+      'door.release',
+    )
     // a release whose key nobody trusts any more is not used for something new
     if (!found.area || found.active.kind !== 'ready') return null
-    const pkg = await releases.load(agent.areaId, found.active.release.digest)
+    // the release of an open case: an older one of the same package, which the area still has
+    const row = digest === undefined ? found.active.release : found.older?.package === agent.package ? found.older : null
+    if (!row) return null
+    const pkg = await releases.load(agent.areaId, row.digest)
     if (!pkg || !canRun(pkg, agent.workflowId)) return null
     const today = dayOf(clock.now(), found.area.timeZone)
-    return { id: found.active.release.id, digest: found.active.release.digest, pkg, today }
+    return { id: row.id, digest: row.digest, pkg, today }
   }
 
   const waiting = async (areaId: string, approvalId: string): Promise<WaitingRequest | null> => {
@@ -117,6 +124,13 @@ class StoredDoorRuns implements DoorRuns {
 
   async close(scope: RunScope): Promise<void> {
     await this.end(scope.areaId, scope.runId, 'done')
+  }
+
+  async releaseOf(agent: OutsideAgent, caseId: string): Promise<string | null> {
+    const { store, clock } = this.options
+    const run = await store.inArea(agent.areaId, (tx) => doorRunOfCase(tx, { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }, caseId), 'door.case')
+    // a run whose time is over is ended by the next call, and that call begins a new one
+    return run && !(run.deadlineAt !== null && run.deadlineAt <= clock.now()) ? run.releaseDigest : null
   }
 
   async closeCase(agent: OutsideAgent, caseId: string): Promise<boolean> {

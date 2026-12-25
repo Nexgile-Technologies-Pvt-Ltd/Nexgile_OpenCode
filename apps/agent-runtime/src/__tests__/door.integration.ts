@@ -39,6 +39,8 @@ const closing: Array<() => Promise<void>> = []
 interface Answer { state: string; code?: string; message?: string; approvalId?: string; output?: Record<string, unknown>; receipt?: string }
 interface Agent {
   tools(): Promise<string[]>
+  /** The fields that a tool says it needs, as the list of this agent has it. */
+  needs(tool: string): Promise<string[]>
   call(tool: string, input: Record<string, unknown>): Promise<Answer & { isError: boolean }>
 }
 
@@ -52,6 +54,7 @@ async function agent(caseId: string | null, more: { key?: string; older?: boolea
   closing.push(() => client.close())
   return {
     tools: async () => (await client.listTools()).tools.map(({ name }) => name),
+    needs: async (tool) => ((await client.listTools()).tools.find(({ name }) => name === tool)!.inputSchema as { required?: string[] }).required ?? [],
     call: async (name, input) => {
       const result = (await client.callTool({ name, arguments: input })) as { structuredContent?: Answer; isError?: boolean }
       return { ...result.structuredContent!, isError: result.isError === true }
@@ -398,6 +401,54 @@ describe('more than one key of an agent (#1473)', () => {
     // the key itself is in no answer, only its id and its name
     expect(JSON.stringify(told.body)).not.toContain(made.body.key)
     expect(JSON.stringify(told.body)).not.toContain(key)
+  })
+})
+
+describe('a new release while a case is open (#1473)', () => {
+  test('the list of the open case keeps the fields of its release and its calls go through as that list says, and a new case gets the new fields', async () => {
+    await t.owner`update limit_counters set reserved = 0, spent = 0`
+    const before = booked().length
+    const open = await agent('letter 90')
+    expect((await open.call('get-invoice', { invoiceId: 'inv-12' })).state).toBe('done')
+    expect(await open.needs('book-refund')).toEqual(['invoiceId', 'amount', 'reason'])
+
+    // the next release of the package: a refund wants a note too
+    const action = 'ontology/actions/book-refund.yaml'
+    const newerId = await installedRelease(program, {
+      files,
+      version: '1.1.0',
+      change: { [action]: ['  required: [invoiceId, amount, reason]\noutput:', '    note: { type: string, maxLength: 200 }\n  required: [invoiceId, amount, reason, note]\noutput:'] },
+    })
+    const by = { actor: { kind: 'person', id: 'test' }, reason: 'For a test' } as const
+    expect((await program.runtime.releases.activate({ areaId: 'finance', releaseId: newerId, ...by })).kind).not.toBe('refused')
+    try {
+      for (const older of [false, true]) {
+        const [same, fresh, bare] = [await agent('letter 90', { older }), await agent(`letter 91 ${older}`, { older }), await agent(null, { older })]
+        expect([older, await same.needs('book-refund')]).toEqual([older, ['invoiceId', 'amount', 'reason']])
+        expect([older, await fresh.needs('book-refund')]).toEqual([older, ['invoiceId', 'amount', 'reason', 'note']])
+        expect([older, await bare.needs('book-refund')]).toEqual([older, ['invoiceId', 'amount', 'reason', 'note']])
+      }
+      // the open case, as its list says: booked. A new case, as its list says: booked. A new case with the fields of before: refused
+      expect((await open.call('book-refund', refund('inv-12', '10.00'))).state).toBe('done')
+      const fresh = await agent('letter 92')
+      expect((await fresh.call('book-refund', { ...refund('inv-11', '10.00'), note: 'As agreed on the phone' })).state).toBe('done')
+      expect(await (await agent('letter 93')).call('book-refund', refund('inv-10', '10.00'))).toMatchObject({ state: 'refused', code: 'bad_input', isError: true })
+      expect(booked().length).toBe(before + 2)
+      const versions = (await t.owner`
+        select c.key, l.version from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id join releases l on l.area_id = r.area_id and l.id = r.release_id
+        where c.key in ('letter 90', 'letter 92') and r.ended_at is null order by c.key`) as Array<{ key: string; version: string }>
+      expect(versions.map(({ key: caseKey, version }) => [caseKey, version])).toEqual([['letter 90', '1.0.0'], ['letter 92', '1.1.0']])
+
+      // the agent closes its case: the next list of this case is the new one
+      expect((await (await agent('letter 90')).call('close_case', {})).state).toBe('done')
+      expect(await (await agent('letter 90')).needs('book-refund')).toEqual(['invoiceId', 'amount', 'reason', 'note'])
+    } finally {
+      const back = await program.runtime.releases.activate({ areaId: 'finance', releaseId, ...by })
+      expect(back.kind).not.toBe('refused')
+    }
+    // with the first release active again, the case that began with the newer one keeps the newer fields
+    expect(await (await agent('letter 92')).needs('book-refund')).toEqual(['invoiceId', 'amount', 'reason', 'note'])
+    expect(await (await agent('letter 94')).needs('book-refund')).toEqual(['invoiceId', 'amount', 'reason'])
   })
 })
 

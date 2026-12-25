@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../contracts/index.ts'
 import { MAY_HAVE_HAPPENED, NEEDS_CASE } from '../door.ts'
 import { APPROVAL_TOOL, CASE_HEADER, CLOSE_TOOL, createDoorHandler, MOST_BODY_BYTES, NOT_ANSWERED } from '../mcp.ts'
-import { CLERK, NOT_CHECKED, refund, world, type World } from './world.ts'
+import { CLERK, DIGEST, examplePackage, NOT_CHECKED, refund, world, type World } from './world.ts'
 
 /** A made-up access key. The real ones are checked by the Runtime's program; here the test server stands for it. */
 const KEY = 'made-up-key-of-the-clerk'
@@ -137,6 +137,24 @@ for (const kind of Object.keys(CLIENTS)) {
       const answers = [await client.call('book-refund', refund('inv-1', '120.00')), await client.call('book-refund', refund('inv-1', '120.00')), await (await speaker(kind, url, 'case-1')).call('book-refund', refund('inv-1', '120.00'))]
       expect(answers.map((answer) => answerOf(answer))).toEqual(Array.from({ length: 3 }, () => ({ state: 'done', output: { id: 'rf-1' }, receipt: expect.any(String) })))
       expect(w.booked.length).toBe(1)
+    })
+
+    test('after a new release the list of an open case has the fields of its own release, and a new case and no case have the new ones (#1473)', async () => {
+      const { w, url } = served()
+      const open = await speaker(kind, url, 'open case')
+      await open.call('get-invoice', { invoiceId: 'inv-1' })
+      const before = w.pkg.actions['book-refund']!.input
+      const newer = examplePackage()
+      const input = newer.actions['book-refund']!.input as unknown as { properties: Record<string, unknown>; required: string[] }
+      input.properties.note = { type: 'string' }
+      input.required.push('note')
+      w.activate(newer, 'd'.repeat(64))
+
+      expect((await open.list())[1]!.inputSchema).toEqual(before as never)
+      for (const other of [await speaker(kind, url, 'new case'), await speaker(kind, url)]) expect((await other.list())[1]!.inputSchema).toEqual(newer.actions['book-refund']!.input as never)
+      // what the list of the open case says is what its calls are checked by: the call goes to the gateway with the release of its run
+      await open.call('book-refund', refund('inv-1', '10.00'))
+      expect(w.gateway.requests.at(-1)!.scope).toMatchObject({ caseId: 'open case', releaseDigest: DIGEST })
     })
 
     test('an action that is done once for each case: without the header the list says so and the call is refused, with it it is done once (#1465)', async () => {

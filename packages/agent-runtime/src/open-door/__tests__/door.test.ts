@@ -1,7 +1,7 @@
 /** The open door (ADK-7), in front of the gateway double: what an agent of another kit sees, and what becomes of its calls. */
 import { describe, expect, test } from 'bun:test'
 import { isCaseId, MAY_HAVE_HAPPENED, MOST_CASE_ID, NEEDS_CASE, requestKeyOf, type DoorAnswer, type OutsideAgent } from '../door.ts'
-import { CLERK, DIGEST, NOT_CHECKED, refund, world } from './world.ts'
+import { CLERK, DIGEST, examplePackage, NOT_CHECKED, refund, world } from './world.ts'
 
 const UNKNOWN = 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.'
 
@@ -240,6 +240,110 @@ describe('an action that is done once for each case (#1465)', () => {
     expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'two\nlines' })).toMatchObject({ state: 'refused', code: 'bad_input', message: expect.stringContaining('one line') })
     w.pkg.agents['refund-clerk']!.tools = ['read:get-invoice']
     expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: null })).toMatchObject({ state: 'refused', code: 'not_named' })
+  })
+})
+
+describe('a new release while a case is open (#1473)', () => {
+  const NEWER = 'd'.repeat(64)
+  const fieldsOf = (tools: Awaited<ReturnType<ReturnType<typeof world>['door']['tools']>>, name: string): string[] => Object.keys((tools.find((tool) => tool.name === name)!.input as { properties: object }).properties)
+  /** The next release: the refund wants a note too, the agent gets one more read, and a test may take something away. */
+  function next(change: (pkg: ReturnType<typeof examplePackage>) => void = () => {}): ReturnType<typeof examplePackage> {
+    const pkg = examplePackage()
+    const refundInput = pkg.actions['book-refund']!.input as unknown as { properties: Record<string, unknown>; required: string[] }
+    refundInput.properties.note = { type: 'string' }
+    refundInput.required.push('note')
+    pkg.reads['get-customer'] = structuredClone(pkg.reads['get-invoice']!)
+    pkg.agents['refund-clerk']!.tools.push('read:get-customer')
+    change(pkg)
+    return pkg
+  }
+
+  test('the open case sees the tools of its own release with their fields of then, and a new case and a call without a case those of the new one', async () => {
+    const w = world()
+    await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
+    expect(fieldsOf(await w.door.tools(CLERK, 'open case'), 'book-refund')).toEqual(['invoiceId', 'amount', 'reason'])
+    w.activate(next(), NEWER)
+
+    const [open, fresh, bare] = [await w.door.tools(CLERK, 'open case'), await w.door.tools(CLERK, 'new case'), await w.door.tools(CLERK)]
+    expect(fieldsOf(open, 'book-refund')).toEqual(['invoiceId', 'amount', 'reason'])
+    expect(open.map(({ name }) => name)).toEqual(['get-invoice', 'book-refund'])
+    for (const tools of [fresh, bare]) {
+      expect(fieldsOf(tools, 'book-refund')).toEqual(['invoiceId', 'amount', 'reason', 'note'])
+      expect(tools.map(({ name }) => name)).toEqual(['get-invoice', 'book-refund', 'get-customer'])
+    }
+
+    // each call is checked by the release of its run, and the door sends it there with that release
+    await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'open case' })
+    await w.door.call(CLERK, { tool: 'book-refund', input: { ...refund('inv-2', '10.00'), note: 'n' }, caseId: 'new case' })
+    expect(w.gateway.requests.slice(-2).map(({ scope }) => [scope.caseId, scope.releaseDigest])).toEqual([['open case', DIGEST], ['new case', NEWER]])
+    // the case is closed: its next run is of the new release, and so are its tools
+    await w.door.closeCase(CLERK, 'open case')
+    expect(fieldsOf(await w.door.tools(CLERK, 'open case'), 'book-refund')).toEqual(['invoiceId', 'amount', 'reason', 'note'])
+  })
+
+  test('a tool that only the new release has is not there for the open case: nothing of it reaches the gateway', async () => {
+    const w = world()
+    await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
+    w.activate(next(), NEWER)
+    const asked = w.gateway.requests.length
+    expect(await w.door.call(CLERK, { tool: 'get-customer', input: { invoiceId: 'inv-1' }, caseId: 'open case' })).toEqual({ state: 'refused', code: 'not_named', message: 'There is no tool "get-customer" for you.' })
+    expect(w.gateway.requests.length).toBe(asked)
+    expect(w.runs.runs.length).toBe(1)
+  })
+
+  test('what the new release does not name for the agent any more stays closed in the open case too', async () => {
+    const w = world()
+    await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
+    w.activate(next((pkg) => void (pkg.agents['refund-clerk']!.tools = ['read:get-invoice'])), NEWER)
+    expect((await w.door.tools(CLERK, 'open case')).map(({ name }) => name)).toEqual(['get-invoice'])
+    const asked = w.gateway.requests.length
+    expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'open case' })).toMatchObject({ state: 'refused', code: 'not_named' })
+    expect(w.gateway.requests.length).toBe(asked)
+    expect(w.booked).toEqual([])
+    // and an agent that only reads now gets no action in the open case either
+    const reader = world()
+    await reader.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
+    reader.activate(next((pkg) => void (pkg.agents['refund-clerk']!.mode = 'read')), NEWER)
+    expect((await reader.door.tools(CLERK, 'open case')).map(({ name }) => name)).toEqual(['get-invoice'])
+  })
+
+  test('the area does not have the release of the open case any more: the agent sees what a new case would, and the gateway decides', async () => {
+    const w = world()
+    await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
+    w.activate(next(), NEWER)
+    w.forget(DIGEST)
+    expect(fieldsOf(await w.door.tools(CLERK, 'open case'), 'book-refund')).toEqual(['invoiceId', 'amount', 'reason', 'note'])
+    await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'open case' })
+    expect(w.gateway.requests.at(-1)!.scope).toMatchObject({ caseId: 'open case', releaseDigest: DIGEST })
+  })
+
+  test('the case was closed between the look at its release and the call: the tool is looked up in the release of the run that the call got', async () => {
+    const w = world()
+    await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
+    w.activate(next(), NEWER)
+    // the look says "nothing is open", as it would a moment before another call began the run: so the door thinks of the new release
+    const releaseOf = w.runs.releaseOf.bind(w.runs)
+    w.runs.releaseOf = async () => null
+    const asked = w.gateway.requests.length
+    expect(await w.door.call(CLERK, { tool: 'get-customer', input: { invoiceId: 'inv-1' }, caseId: 'open case' })).toMatchObject({ state: 'refused', code: 'not_named' })
+    expect(w.gateway.requests.length).toBe(asked)
+    // and the other way: the look names the old release, and the call gets a new run of the new one
+    w.runs.releaseOf = async () => DIGEST
+    await w.door.call(CLERK, { tool: 'get-customer', input: { invoiceId: 'inv-1' }, caseId: 'another case' })
+    expect(w.gateway.requests.at(-1)).toMatchObject({ tool: { kind: 'read', id: 'get-customer' }, scope: { caseId: 'another case', releaseDigest: NEWER } })
+    w.runs.releaseOf = releaseOf
+  })
+
+  test('a case id that is no case id asks for no run, and without a new release nothing is looked up twice', async () => {
+    const w = world()
+    let looks = 0
+    const releaseOf = w.runs.releaseOf.bind(w.runs)
+    w.runs.releaseOf = async (...args) => (looks++, releaseOf(...args))
+    expect((await w.door.tools(CLERK, ' not a case id ')).map(({ name }) => name)).toEqual(['get-invoice', 'book-refund'])
+    expect((await w.door.tools(CLERK, null)).length).toBe(2)
+    expect(looks).toBe(0)
+    await w.door.tools(CLERK, 'a case')
+    expect(looks).toBe(1)
   })
 })
 

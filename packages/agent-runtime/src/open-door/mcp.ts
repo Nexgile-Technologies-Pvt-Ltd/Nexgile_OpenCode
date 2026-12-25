@@ -70,7 +70,8 @@ export function createDoorHandler(door: OpenDoor, { version, onError }: DoorHand
       const caseId = sent === null || sent === '' ? null : sent
       // the list is made new for each request, and nobody is told when it changes: a client asks again
       const server = new McpServer({ name: 'nexgile-open-door', version }, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS })
-      for (const tool of await door.tools(agent)) {
+      // with a case: the tools as the release of its open run has them, because its calls are checked by that release
+      for (const tool of await door.tools(agent, caseId)) {
         server.registerTool(
           tool.name,
           { title: tool.title, description: caseId === null && tool.needsCase ? `${tool.description} ${SAYS_NEEDS_CASE}` : tool.description, inputSchema: fromJsonSchema<JsonObject>(tool.input, anything), annotations: { readOnlyHint: tool.ref.kind === 'read' } },
