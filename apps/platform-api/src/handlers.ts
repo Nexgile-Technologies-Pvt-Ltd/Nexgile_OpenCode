@@ -73,6 +73,7 @@ import { studioProjectHandlers } from './studio/projects/routes.ts'
 import { studioLinkHandlers } from './studio/runtimes/link-routes.ts'
 import { studioRuntimeHandlers } from './studio/runtimes/routes.ts'
 import { studioHandlers } from './studio/routes.ts'
+import { studioTestsHandlers } from './studio/tests/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
@@ -142,6 +143,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...studioHandlers(deps),
     ...studioGitHandlers(deps),
     ...studioMapHandlers(deps),
+    ...studioTestsHandlers(deps),
     ...studioProjectHandlers(deps),
     ...studioRuntimeHandlers(deps),
     ...studioLinkHandlers(deps),

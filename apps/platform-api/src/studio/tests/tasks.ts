@@ -1,0 +1,295 @@
+/**
+ * What the tests of a project need a package for (EVL-4): reading a file of settled cases, running the cases of a rule, finding what no test
+ * touches, and making the tests of the rules. Pure, and never on the thread that answers requests: a package can have 20 MB and a file
+ * 10,000 rows (`threads.ts`).
+ *
+ * A draft can have files that nobody can read. They count as not there.
+ */
+import { readPackage, writePackage, type OpenPackage, type PackageModel } from '@nexgile/agent-spec/files'
+import {
+  checkReading, dayOfTest, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
+  type CharacterSet, type PastCase, type PastFile, type PastReading, type PersonalFinder, type RuleRun, type Separator, type Unusable,
+} from '@nexgile/agent-spec/make-tests'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { STUDIO_TESTS_LIMITS as L, type StudioPastLooked, type StudioPastSample, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
+import { findInText } from '@nexgile/shared/personal-data'
+
+export type Texts = Array<[path: string, content: string]>
+type Fields = Record<string, unknown>
+
+/** A case that is ready, as far as a test needs it. */
+export interface ReadyCase {
+  id: string
+  input: Fields
+  start: Fields | null
+  day: string | null
+  right: Fields
+}
+
+export type TestsTask =
+  /** What the page shows of a project's tests. */
+  | { task: 'overview'; files: Texts; sets: Array<{ id: string; tests: StudioTested; open: ReadyCase[]; locked: ReadyCase[] }>; withLocked: boolean }
+  /** What is in a file of settled cases, and with a reading: which cases it gives. `all`: every one of them, to keep them. */
+  | { task: 'past'; files: Texts; tests: StudioTested; content: Uint8Array; characters?: CharacterSet; separator?: Separator; reading: Fields | null; last: Fields | null; secret: string; all: boolean }
+  /** What the rule of a set decides about these inputs now. `right`: what the test expects. */
+  | { task: 'now'; files: Texts; tests: StudioTested; cases: Array<Omit<ReadyCase, 'right'> & { right: Fields | null }> }
+  /** Whether a set can expect this decision. */
+  | { task: 'decision'; files: Texts; tests: StudioTested; decision: Fields }
+  /** The tests of the rules and limits, made again. */
+  | { task: 'make'; files: Texts }
+  /** Cases as tests of the package. */
+  | { task: 'tests'; files: Texts; sets: Array<{ tests: StudioTested; cases: ReadyCase[] }> }
+
+export interface Overview {
+  package: StudioTests['package']
+  tested: StudioTests['tested']
+  untouched: NonNullable<StudioTests['untouched']>
+  results: Record<string, { open: StudioTestResults; locked: StudioTestResults } | null>
+}
+
+export type Past =
+  | { ok: false; message: string }
+  | { ok: true; looked: Omit<StudioPastLooked, 'read'> & { read: StudioPastLooked['read'] }; cases: KeptCase[]; unusable: Array<Pick<Unusable, 'place' | 'code' | 'column'>> }
+
+/** A case with every different decision about it. */
+export interface KeptCase {
+  id: string
+  places: number[]
+  input: Fields
+  start: Fields | null
+  day: string | null
+  said: Array<{ decision: Fields; day: string | null; times: number }>
+  because: 'two_decisions' | 'rule_differs' | null
+}
+
+export interface Now {
+  decision: Fields | null
+  row: string | null
+  result: RuleRun['result'] | null
+  message: string | null
+}
+
+export interface MadeFiles {
+  files: Texts
+  deleted: string[]
+  made: Omit<StudioTestsMade, 'version' | 'saved'>
+}
+
+export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
+  ? Overview
+  : T extends { task: 'past' }
+    ? Past
+    : T extends { task: 'now' }
+      ? Now[]
+      : T extends { task: 'decision' }
+        ? { problem: string | null }
+        : T extends { task: 'make' }
+          ? MadeFiles | { unreadable: string[] }
+          : { tests: PackageTest[] }
+
+const find: PersonalFinder = (text) => findInText(text)
+const encoder = new TextEncoder()
+
+function open(files: Texts): { read: OpenPackage; pkg: AgentPackage; broken: string[]; isWhole: boolean } {
+  const read = readPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])))
+  return { read: read.package, pkg: read.package.model as PackageModel as AgentPackage, broken: [...read.package.broken], isWhole: read.ok }
+}
+
+export async function runTestsTask<T extends TestsTask>(task: T): Promise<TestsResult<T>>
+export async function runTestsTask(task: TestsTask): Promise<unknown> {
+  switch (task.task) {
+    case 'overview':
+      return overview(task)
+    case 'past':
+      return past(task)
+    case 'now':
+      return now(task)
+    case 'decision':
+      return { problem: problemOf(open(task.files).pkg, task.tests, task.decision) }
+    case 'make':
+      return make(task.files)
+    case 'tests': {
+      const { pkg } = open(task.files)
+      return { tests: task.sets.flatMap(({ tests, cases }) => cases.flatMap((one) => testOf(pkg, tests, one) ?? [])) }
+    }
+  }
+}
+
+const testOf = (pkg: AgentPackage, tests: StudioTested, { right, ...past }: ReadyCase): PackageTest | null =>
+  testOfPastCase(pkg, tests, past as Pick<PastCase, 'id' | 'input' | 'start' | 'day'>, right as PastCase['decision'])
+
+/** Why no test can expect this, or null. */
+function problemOf(pkg: AgentPackage, tests: StudioTested, decision: Fields): string | null {
+  const tested = testedOf(pkg, tests)
+  if (!tested) return `The package has no ${tests.kind} "${tests.id}" now.`
+  const unknown = Object.keys(decision).find((name) => !Object.hasOwn(tested.decision.properties, name))
+  if (unknown !== undefined) return `"${unknown}" is nothing that is decided here.`
+  if (!testOf(pkg, tests, { id: '0'.repeat(16), input: {}, start: null, day: null, right: decision })) return 'Nothing in this decision can be compared.'
+  return null
+}
+
+// ── the page ─────────────────────────────────────────────────────────────────
+
+async function overview({ files, sets, withLocked }: Extract<TestsTask, { task: 'overview' }>): Promise<Overview> {
+  const { pkg, broken } = open(files)
+  const all = Object.values(pkg.tests)
+  const made = await Promise.all(all.map(async (test) => test.made_from !== undefined && !(await isChangedByHand(test))))
+  const entries = new Set(all.flatMap(({ made_from: from }) => from?.entry ?? []))
+  const titleOf = (entry: string): string => {
+    const [kind, id] = [entry.slice(0, entry.indexOf(':')), entry.slice(entry.indexOf(':') + 1)]
+    const from: Record<string, { title: string }> = kind === 'rule' ? pkg.rules : pkg.actions
+    return Object.hasOwn(from, id) ? from[id]!.title : id
+  }
+  const run = ruleRunner(pkg)
+  const results: Overview['results'] = {}
+  const tests: PackageTest[] = [...all]
+  for (const set of sets) {
+    const [opened, locked] = [set.open, set.locked].map((cases) => cases.flatMap((one) => testOf(pkg, set.tests, one) ?? [])) as [PackageTest[], PackageTest[]]
+    tests.push(...opened, ...(withLocked ? locked : []))
+    const count = (some: PackageTest[], of: number): StudioTestResults => {
+      const each = some.map((test) => run(test).result)
+      const passed = each.filter((result) => result === 'passed').length
+      const failed = each.filter((result) => result === 'failed').length
+      return { passed, failed, couldNotRun: of - passed - failed }
+    }
+    results[set.id] = set.tests.kind === 'rule' ? { open: count(opened, set.open.length), locked: count(locked, set.locked.length) } : null
+  }
+  const approved = [...Object.values(pkg.rules).map((one) => ({ entry: `rule:${one.id}`, one })), ...Object.values(pkg.actions).map((one) => ({ entry: `action:${one.id}`, one }))]
+  return {
+    package: {
+      byHand: made.filter((one) => !one).length,
+      made: made.filter(Boolean).length,
+      old: (await oldTests(pkg)).map(({ entry, tests: old, why }) => ({ entry, title: titleOf(entry), tests: old.length, why })),
+      without: approved.filter(({ entry, one }) => one.state === 'approved' && !entries.has(entry)).map(({ entry, one }) => ({ entry, title: one.title })),
+      unreadable: broken.length,
+    },
+    tested: [
+      ...Object.values(pkg.rules).map(({ id, title }) => ({ kind: 'rule' as const, id, title })),
+      ...Object.values(pkg.workflows).map(({ id, title }) => ({ kind: 'workflow' as const, id, title })),
+      ...Object.values(pkg.agents).map(({ id, title }) => ({ kind: 'agent' as const, id, title })),
+    ],
+    untouched: untouched(pkg, tests),
+    results,
+  }
+}
+
+function now({ files, tests, cases }: Extract<TestsTask, { task: 'now' }>): Now[] {
+  const { pkg } = open(files)
+  const run = ruleRunner(pkg)
+  return cases.map(({ right, ...one }) => {
+    const expected = right && testOf(pkg, tests, { ...one, right })
+    // an open case expects nothing yet, and a person wants to see what the rule says to it
+    const day = dayOfTest(pkg, tests, one.day)
+    const decided = run(expected ?? { rule: tests.id, input: one.input as PackageTest['input'], ...(day !== null && { at: `${day}T12:00:00Z` }), expect: { state: 'done' } })
+    return { decision: decided.output, row: decided.row, result: expected ? decided.result : null, message: decided.message }
+  })
+}
+
+// ── settled cases ────────────────────────────────────────────────────────────
+
+const clip = (text: string, characters: number): string => ([...text].length <= characters ? text : `${[...text].slice(0, characters - 1).join('')}…`)
+const shown = (cell: unknown): string => clip(cell === undefined || cell === null ? '' : typeof cell === 'string' ? cell : JSON.stringify(cell), 200).toWellFormed()
+
+async function past({ files, tests, content, characters, separator, reading: sent, last, secret, all }: Extract<TestsTask, { task: 'past' }>): Promise<Past> {
+  const found = readPastFile(content, { ...(characters && { characters }), ...(separator && { separator }) })
+  if (!found.file) return { ok: false, message: found.message }
+  const { file } = found
+  const { pkg } = open(files)
+  const tested = testedOf(pkg, tests)
+  if (!tested) return { ok: false, message: `The package has no ${tests.kind} "${tests.id}" now.` }
+
+  const reading = sent === null ? null : PastReadingSchema.safeParse({ ...sent, tests })
+  const problems = reading === null ? [] : reading.success ? checkReading(pkg, file, reading.data) : reading.error.issues.map(({ path, message }) => ({ field: path.join('.'), message }))
+  const { proposal, sure } = propose(pkg, file, tests, last)
+  const fieldsOf = ({ properties, required = [] }: { properties: Record<string, { type: string; title?: string; format?: string }>; required?: string[] }) =>
+    Object.entries(properties).map(([id, one]) => ({ id, title: one.title ?? id, type: one.format ?? one.type, required: required.includes(id) }))
+  const looked = {
+    file: { kind: file.kind, characters: file.characters, separator: file.separator, columns: file.columns, rows: file.rows.length + file.unusable.length, first: file.rows.slice(0, L.firstRows).map(({ cells }) => cells.map(shown)) },
+    fields: { input: fieldsOf(tested.input), decision: fieldsOf(tested.decision) },
+    proposal, sure,
+    problems: problems.slice(0, 100),
+    read: null,
+  }
+  if (!reading?.success || problems.length > 0) return { ok: true, looked, cases: [], unusable: [] }
+
+  const { cases, questions, unusable, notes } = await readPastCases(pkg, file, reading.data as PastReading, { find, secret })
+  const kept: KeptCase[] = []
+  const large: Unusable[] = []
+  for (const sides of [...cases.map((one) => [one]), ...questions.map((question) => question.sides.map((side) => side.past))]) {
+    const [first] = sides as [PastCase]
+    const places = sides.flatMap((side) => [side.place, ...side.also])
+    if (encoder.encode(JSON.stringify([first.input, first.start])).length > L.caseBytes) {
+      large.push(...places.map((place): Unusable => ({ place, code: 'does_not_fit', message: `This case is larger than ${L.caseBytes / 1024} KB.` })))
+      continue
+    }
+    kept.push({
+      id: first.id, places, input: first.input, start: first.start as Fields | null, day: first.day,
+      said: sides.map(({ decision, day, also }) => ({ decision, day, times: also.length + 1 })),
+      because: sides.length > 1 ? 'two_decisions' : first.now ? 'rule_differs' : null,
+    })
+  }
+  const stays = new Set(kept.map(({ id }) => id))
+  const everyone = [...cases, ...questions.flatMap(({ sides }) => sides.map((side) => side.past))].filter(({ id }) => stays.has(id)).sort((a, b) => a.place - b.place)
+  const named = everyone.filter(({ perhapsNames, isBlind }) => perhapsNames.length > 0 || isBlind)
+  const reasons = [...unusable, ...large].sort((a, b) => a.place - b.place)
+  return {
+    ok: true,
+    looked: {
+      ...looked,
+      read: {
+        seen: await digestOf(kept),
+        cases: kept.length,
+        questions: kept.filter(({ because }) => because === 'two_decisions').length,
+        differ: kept.filter(({ because }) => because === 'rule_differs').length,
+        unusable: reasons.length,
+        firstUnusable: reasons.slice(0, L.unusable),
+        notes,
+        sample: [...named, ...everyone.filter((one) => !named.includes(one))].slice(0, L.sample).map(sampleOf),
+        withNames: named.length,
+        names: [...new Set(named.flatMap(({ perhapsNames }) => perhapsNames))].slice(0, L.names),
+      },
+    },
+    cases: all ? kept : [],
+    unusable: reasons.map(({ place, code, column }) => ({ place, code, ...(column !== undefined && { column }) })),
+  }
+}
+
+const sampleOf = ({ place, input, start, decision, day, replaced, perhapsNames, isBlind, now: differs }: PastCase): StudioPastSample => ({ place, input, start: start as Fields | null, decision, day, replaced, perhapsNames, isBlind, now: differs })
+
+async function digestOf(cases: readonly KeptCase[]): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(cases))))
+  return Buffer.from(hash).toString('base64url')
+}
+
+/** The columns by their names, and what the last file of this set had, as far as this one has the same columns. */
+function propose(pkg: AgentPackage, file: PastFile, tests: StudioTested, last: Fields | null): { proposal: Fields; sure: { decimal: boolean; days: boolean } } {
+  const values = file.rows.slice(0, 1_000).flatMap(({ cells }) => cells)
+  const { isSure: sure, ...writing } = guessWriting(values)
+  if (last !== null) {
+    const before = PastReadingSchema.safeParse({ ...last, tests })
+    if (before.success && checkReading(pkg, file, before.data).length === 0) {
+      const { tests: _, ...same } = before.data
+      return { proposal: { ...same, writing: { decimal: sure.decimal ? writing.decimal : same.writing.decimal, days: sure.days ? writing.days : same.writing.days } }, sure: { decimal: true, days: true } }
+    }
+  }
+  return { proposal: { ...proposeReading(pkg, file, tests), writing }, sure }
+}
+
+// ── the tests of the rules ───────────────────────────────────────────────────
+
+async function make(files: Texts): Promise<MadeFiles | { unreadable: string[] }> {
+  const { read, pkg, broken, isWhole } = open(files)
+  if (!isWhole) return { unreadable: broken }
+  const remade = await remakeTests(pkg)
+  const written = writePackage(withRemade(pkg, remade), read as OpenPackage<AgentPackage>)
+  if (!written.ok) return { unreadable: written.problems.map(({ file }) => file) }
+  const decoder = new TextDecoder()
+  return {
+    files: written.changed.map((path) => [path, decoder.decode(written.files.get(path)!)]),
+    deleted: [...written.removed],
+    made: {
+      added: remade.add.length, changed: remade.change.length, removed: remade.remove.length,
+      notes: remade.made.map(({ entry, title, tests, notes }) => ({ entry, title, tests: tests.length, notes })),
+    },
+  }
+}

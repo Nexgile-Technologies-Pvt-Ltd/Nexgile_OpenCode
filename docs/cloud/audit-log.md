@@ -1042,6 +1042,13 @@ audit rows until retention or OPS-07 removes them.
 | `studio.map.approved_fast` | `studio_project` | `count`, `seconds` |  | A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve. |
 | `studio.map.drafts_put` | `studio_project` | `from`, `added`, `updated`, `proposed`, `unchanged`, `stayRemoved` |  | A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. |
 | `studio.map.settings_changed` | `studio_project` | `peopleForFinal` |  | A person changed how many people have to approve an action that cannot be taken back. |
+| `studio.tests.set_created` | `studio_project` | `setId`, `tests`, `ownerId` |  | A person made a set of settled cases for a rule, an agent or a workflow of the project. |
+| `studio.tests.set_changed` | `studio_project` | `setId`, `changed`, `ownerId` |  | A person gave a set of settled cases another title or another owner. `ownerId`: who owns it now. |
+| `studio.tests.set_deleted` | `studio_project` | `setId`, `cases` |  | A person deleted a set of settled cases with all its cases. |
+| `studio.tests.cases_kept` | `studio_project` | `setId`, `added`, `known`, `open`, `unusable`, `leftOut` |  | A person put settled cases from a file into a set, after they saw a sample without personal data. `open`: somebody has to say who was right. `unusable`: rows of the file that give no case. `leftOut`: cases that the person did not want. |
+| `studio.tests.case_decided` | `studio_project` | `setId`, `caseId`, `who`, `because`, `locked` |  | A person said who was right in a settled case: a person of then, the rule, nobody of the two (`other`), or that the case is left out (`nobody`). `because`: why it was a question, or null when the person changed an answer. |
+| `studio.tests.locked` | `studio_project` | `setId`, `cases`, `locked`, `all` |  | A person locked settled cases, so that whoever improves the agent sees only how many pass, or opened locked ones. `all`: how many of the set are locked now. |
+| `studio.tests.locked_read` | `studio_project` | `cases` |  | A person took all locked cases of a project as tests. |
 | `studio.runtime.created` | `studio_runtime` | (none) |  | A person made a place for a Runtime in Studio, and got the one-time code that pairs the program in their network with it. |
 | `studio.runtime.renamed` | `studio_runtime` | (none) |  | A person gave a connected Runtime another name. |
 | `studio.runtime.code_made` | `studio_runtime` | `again` |  | A person made another one-time code for a Runtime (`again`: one is connected already, and the program that uses the code takes its place). |

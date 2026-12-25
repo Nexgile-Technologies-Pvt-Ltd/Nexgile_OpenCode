@@ -235,6 +235,7 @@ import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
+import { closeTestsThreads } from './studio/tests/threads.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
@@ -710,6 +711,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
   deps.lifecycle.onShutdown('specs.contracts', () => closeSpecsContracts())
   deps.lifecycle.onShutdown('studio.reading', () => closePackageReading())
+  deps.lifecycle.onShutdown('studio.tests', () => closeTestsThreads())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null

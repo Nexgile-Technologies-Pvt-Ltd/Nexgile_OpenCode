@@ -1,7 +1,7 @@
 /**
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
- * decision about it (ONT-6), the connected Runtimes with their numbers (STU-12), and a project's folder in a repository with the commits of
- * its versions (STU-11), as `tables/studio_*.jsonl`. The types only of export-tables.ts are used here: it takes these in.
+ * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
+ * in a repository with the commits of its versions (STU-11), as `tables/studio_*.jsonl`. The types only of export-tables.ts are used here: it takes these in.
  */
 import type { TableFile } from './export-tables.ts'
 
@@ -90,6 +90,24 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, runtime_id, kind, area, project_id, project_version, state, failed, created_by, created_at, taken_at, ended_at
       from studio_runtime_orders where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  // EVL-4: without the secret that the ids of the cases are made with
+  studio_test_sets: {
+    columns: ['id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_sets')<Row>`
+      select id, org_id, project_id, title, tests_kind, tests_id, owner_id, reading, created_by, created_at, updated_at
+      from studio_test_sets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  // the locked cases too: who takes this export out is an Owner
+  studio_test_cases: {
+    columns: ['org_id', 'project_id', 'set_id', 'case_id', 'state', 'because', 'locked', 'revision', 'input', 'start', 'day', 'said', 'right_answer', 'who_was_right', 'decided_by', 'decided_at', 'note', 'added_by', 'added_at'],
+    pageRows: 100,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_cases')<Row>`
+      select org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, to_char(day, 'YYYY-MM-DD') as day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at
+      from studio_test_cases where org_id = ${tx.orgId}
+        and (${id(after, 'set_id')}::uuid is null or (set_id, case_id) > (${id(after, 'set_id')}::uuid, ${id(after, 'case_id')}::text collate "C"))
+      order by set_id, case_id limit ${limit}`,
   },
   studio_runtime_numbers: {
     columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'cost_usd', 'told_at'],

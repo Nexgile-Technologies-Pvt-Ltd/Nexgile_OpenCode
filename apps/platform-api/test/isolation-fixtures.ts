@@ -3467,6 +3467,29 @@ function studioMapFixture(request: { entry?: true; body?: (entry: { id: string; 
   }
 }
 
+/** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
+function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const [title, caseId] = [`a-secret-set-${++n}`, createHash('sha1').update(id).digest('hex').slice(0, 16)]
+      const { userId } = ctx.members.A.admin
+      await ctx.world.t.admin`
+        insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, created_by) values (${id}, ${A(ctx)}, ${p.projectId}, ${title}, 'rule', 'a-secret-rule', ${userId}, ${'5e'.repeat(32)}, ${userId})`
+      await ctx.world.t.admin`
+        insert into studio_test_cases (org_id, project_id, set_id, case_id, state, locked, input, said, right_answer, added_by)
+        values (${A(ctx)}, ${p.projectId}, ${id}, ${caseId}, 'ready', true, '{"word":"a secret input of A"}', '[{"decision":{"allowed":true},"day":null,"times":1}]', '{"allowed":true}', ${userId})`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...((request.ofSet || request.ofCase) && { setId: id }), ...(request.ofCase && { caseId }) },
+        ...(request.query && { query: request.query }),
+        ...(request.body !== undefined && { body: request.body }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, id, title, caseId, 'a-secret-rule', 'a secret input of A', '5e'.repeat(32)], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-12: a fixture of a route that names a Runtime that A connected with Studio in its path. */
 function studioRuntimeFixture(body?: unknown): IsolationFixture {
   return {
@@ -5686,6 +5709,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.map.decide': studioMapFixture({ entry: true, body: ({ digest, revision }) => ({ decision: 'approve', seen: digest, revision }) }),
   'studio.map.approve': studioMapFixture({ body: ({ id, digest, revision }) => ({ entries: [{ kind: 'object', id, seen: digest, revision }] }) }),
   'studio.map.drafts': studioMapFixture({ body: () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: 'b' } } }] }) }),
+  // EVL-4: the tests of a project of A
+  'studio.tests.get': studioTestsFixture(),
+  'studio.tests.make': studioTestsFixture({ body: { base: 2 } }),
+  'studio.tests.files': studioTestsFixture({ query: { part: 'locked' } }),
+  'studio.tests.createSet': studioTestsFixture({ body: { title: 'Made by B', tests: { kind: 'rule', id: 'b' } } }),
+  'studio.tests.updateSet': studioTestsFixture({ ofSet: true, body: { title: 'Changed by B' } }),
+  'studio.tests.deleteSet': studioTestsFixture({ ofSet: true }),
+  'studio.tests.lookPast': studioTestsFixture({ ofSet: true, body: { content: 'YSxiCjEsMgo=' } }),
+  'studio.tests.keepPast': studioTestsFixture({ ofSet: true, body: { content: 'YSxiCjEsMgo=', reading: {}, seen: 'x' } }),
+  'studio.tests.cases': studioTestsFixture({ ofSet: true }),
+  'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
+  'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
   'studio.runtimes.list': {
     setup: async (ctx) => {
       const { ids } = await studioRuntimeFixture().setup!(ctx)

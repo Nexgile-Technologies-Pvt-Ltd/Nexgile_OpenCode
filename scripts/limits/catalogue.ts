@@ -174,6 +174,7 @@ import {
   UNUSED_CODE_LIMITS,
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
+  STUDIO_TESTS_LIMITS,
   STUDIO_PROJECT_LIMITS,
   STUDIO_RUNTIME_LIMITS,
   FIGMA_LIMITS,
@@ -485,6 +486,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],
+  ['studio.tests.*', 'EVL-4'],
   ['studio.projects.*', 'STU-2'],
   ['studio.versions.*', 'STU-2'],
   ['studio.runtimes.*', 'STU-12'],
@@ -1756,12 +1758,13 @@ function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
   const g = STUDIO_GIT_LIMITS
+  const t = STUDIO_TESTS_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
   return {
     title: 'Studio',
-    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected.',
+    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with.',
     limits: [
       row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
       row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
@@ -1780,6 +1783,12 @@ function studioArea(): LimitArea {
       { what: 'Characters of a folder in a repository and of the name of a branch', key: 'project', limit: `${num(g.folder)} and ${num(g.branch)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-11' },
       { what: 'Versions whose commits an answer about Git names, and the files and places in it', key: 'answer', limit: `${num(g.commits)} and ${num(g.names)}`, window: '—', over: 'the answer counts all of them', owner: 'STU-11' },
       { what: 'Looks at a repository whose Git host does not tell of a push', key: 'project', limit: '1', window: duration(g.lookMinutes * 60), over: 'a person can ask for a look at once', owner: 'STU-11' },
+      { what: 'Sets of settled cases', key: 'project', limit: num(t.sets), window: '—', over: reached('studio_test_sets_per_project'), owner: 'EVL-4' },
+      { what: 'Settled cases of all sets, and their size together', key: 'project', limit: `${num(t.cases)} and ${bytes(t.storedBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_test_cases_per_project` or `studio_test_cases_bytes`)', owner: 'EVL-4' },
+      { what: 'A file of settled cases, and what went into one case', key: 'file', limit: `${bytes(t.fileBytes)} and ${bytes(t.caseBytes)}`, window: '—', over: '413 `payload_too_large` for the file; a larger case is a row that cannot be used', owner: 'EVL-4' },
+      { what: 'Cases of the sample that a person looks at, and unusable rows and possible names in the answer', key: 'answer', limit: `${num(t.sample)}, ${num(t.unusable)} and ${num(t.names)}`, window: '—', over: 'the answer counts all of them', owner: 'EVL-4' },
+      { what: 'Cases on one page, and cases that one click locks', key: 'request', limit: `${num(t.page)} and ${num(t.locks)}`, window: '—', over: '400 `validation_failed`', owner: 'EVL-4' },
+      { what: 'Reading a file, running the cases of the rules, or making the tests of the rules', key: 'request', limit: '25 seconds', window: '—', over: '400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches', owner: 'EVL-4' },
       ...runtimeRows(),
     ],
   }

@@ -1,0 +1,84 @@
+/**
+ * The routes of a project's tests (EVL-4, `STUDIO_TESTS_ROUTES`; docs/agents/test-sets.md). Every member sees the page, and the cases that
+ * are not locked. Owners, Admins and Editors add cases. Owners and Admins decide who was right, lock cases and read the locked ones.
+ */
+import { createJobQueue } from '@nexgile/db'
+import { personalSpaceAllows, type STUDIO_TESTS_ROUTES } from '@nexgile/platform-client'
+import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
+import { roleAllows } from '../../authz/policy.ts'
+import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { actorOf } from '../projects/routes.ts'
+import type { StudioEnv } from '../projects/service.ts'
+import { casesOf, createSet, decide, keepPast, lock, lookPast, makeAgain, removeSet, testFiles, testsOf, updateSet } from './service.ts'
+
+/** Each of them reads the whole package. */
+const PAGES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** A file of 10,000 rows works for seconds. A person who maps its columns looks again after each choice. */
+const FILES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
+
+const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
+const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
+const DECIDE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as const
+const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
+
+export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS_ROUTES> {
+  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  /** Whether the caller may read locked cases. */
+  const readsLocked = (ctx: RequestContext): boolean => roleAllows(orgScope(ctx).role, 'studio.entry.approve') && personalSpaceAllows('studio.entry.approve')
+
+  return {
+    'studio.tests.get': {
+      authz: VIEW, rateLimit: PAGES, audit: null,
+      handle: (ctx, { params }) => testsOf(orgScope(ctx).tx, params.projectId, readsLocked(ctx)),
+    },
+    'studio.tests.make': {
+      authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => makeAgain(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body.base),
+    },
+    'studio.tests.files': {
+      authz: VIEW, rateLimit: PAGES, audit: { none: 'reading the locked cases writes studio.tests.locked_read; reading the others changes nothing' },
+      handle(ctx, { params, query }) {
+        if (query.part === 'locked' && !readsLocked(ctx)) throw new AuthzRefusal('studio.entry.approve', 'role', 'forbidden', { message: 'These cases are locked. Only Owners and Admins read them, so that the people who improve the agent do not know them.' })
+        return testFiles(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, query.part)
+      },
+    },
+    'studio.tests.createSet': {
+      authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => createSet(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),
+    },
+    'studio.tests.updateSet': {
+      authz: DECIDE, rateLimit: CHANGES, audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => updateSet(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId, body),
+    },
+    'studio.tests.deleteSet': {
+      authz: DECIDE, rateLimit: CHANGES, audit: OWN_ROWS,
+      async handle(ctx, { params }) {
+        await removeSet(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId)
+        return undefined
+      },
+    },
+    'studio.tests.lookPast': {
+      authz: EDIT, rateLimit: FILES, audit: { none: 'reads a file and stores nothing of it' },
+      handle: (ctx, { params, body }) => lookPast(orgScope(ctx).tx, params.projectId, params.setId, body),
+    },
+    'studio.tests.keepPast': {
+      authz: EDIT, rateLimit: FILES, audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => keepPast(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId, body),
+    },
+    'studio.tests.cases': {
+      authz: VIEW, rateLimit: PAGES, audit: null,
+      handle: (ctx, { params, query }) => casesOf(orgScope(ctx).tx, params.projectId, params.setId, query, readsLocked(ctx)),
+    },
+    'studio.tests.decide': {
+      authz: DECIDE, rateLimit: { key: 'user', limit: 120, windowSeconds: 60 }, audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => decide(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId, params.caseId, body),
+    },
+    'studio.tests.lock': {
+      authz: DECIDE, rateLimit: CHANGES, audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => lock(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId, body),
+    },
+  }
+}

@@ -87,7 +87,7 @@ the same result, only what both need counts. So a step can be called untouched a
 # Tests from past cases
 
 A company has settled such cases for years, and its people know more than the rule says. A table of those cases, with what went in and what
-somebody decided, becomes tests. `readPastFile` and `readPastCases` of `packages/agent-spec/src/make-tests/past` read it. They ask no model.
+somebody decided, becomes tests. Studio keeps such cases in [test sets](test-sets.md). `readPastFile` and `readPastCases` of `packages/agent-spec/src/make-tests/past` read it. They ask no model.
 
 ## The file
 
@@ -118,7 +118,8 @@ It is replaced before anything is stored, in three ways:
 1. **The columns that a person names** are replaced as a whole. The same value is looked for in every text of the row, also as "Miller, Jane"
    and "Mr. Miller". One person has one made-up name in the whole file, so a rule that compares the customer with the payer still does.
 2. **What has a shape** is found by the finder that the caller gives: email addresses, account, card and telephone numbers and more.
-3. **What may still be a name** in free text is only shown: after a greeting, before the end of a letter, two words with capital letters. No
+3. **What may still be a name** in free text is only shown: after a greeting, before the end of a letter, two words with capital letters (in
+   German not at the beginning of a sentence, where every noun has one). No
    pattern finds every name, so a person looks at the cases before they are kept. In a script without capital letters nothing is
    found, and it says so. A name that this person sees can be given for the whole file, and is then replaced in every row.
 

@@ -1,8 +1,8 @@
 /**
  * What a person's own export has of Studio (OPS-07; docs/privacy/data-inventory.md): the list of the versions that they made,
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
- * `studio-decisions.json` (ONT-6). The files and the entries belong to the organisation, whose export has them
- * (privacy/export-studio-tables.ts).
+ * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
+ * cases. The files, the entries and the cases belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  */
 import { registerExportPart, type ExportPartContext } from '../privacy/index.ts'
 
@@ -30,6 +30,17 @@ interface DecisionRow {
   version: number | null
 }
 
+interface TestDecisionRow {
+  org_id: string
+  project_id: string
+  title: string
+  tests: string
+  case_id: string
+  who_was_right: string | null
+  decided_at: Date
+  note: string
+}
+
 export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
     ctx.userId,
@@ -40,6 +51,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   )
   const versions: VersionRow[] = []
   const decisions: DecisionRow[] = []
+  const tests: TestDecisionRow[] = []
   for (const { org_id } of orgs) {
     versions.push(
       ...(await ctx.db.withOrg(
@@ -61,6 +73,16 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    tests.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_test_decisions')<TestDecisionRow>`
+          select c.org_id, c.project_id, p.title, s.title as tests, c.case_id, c.who_was_right, c.decided_at, c.note
+          from studio_test_cases c join studio_test_sets s on s.org_id = c.org_id and s.id = c.set_id join studio_projects p on p.org_id = c.org_id and p.id = c.project_id
+          where c.org_id = ${tx.orgId} and c.decided_by = ${ctx.userId} order by c.decided_at, c.set_id, c.case_id`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
   }
   ctx.archive.addRedactedJson(
     'studio-versions.json',
@@ -72,6 +94,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     decisions.map((d) => ({ orgId: d.org_id, projectId: d.project_id, project: d.title, entry: `${d.kind}/${d.entry_id}`, decision: d.decision, decidedAt: new Date(d.decided_at).toISOString(), note: d.note, version: d.version })),
   )
   ctx.count('studioDecisions', decisions.length)
+  ctx.archive.addRedactedJson(
+    'studio-test-decisions.json',
+    tests.map((d) => ({ orgId: d.org_id, projectId: d.project_id, project: d.title, set: d.tests, case: d.case_id, whoWasRight: d.who_was_right, decidedAt: new Date(d.decided_at).toISOString(), note: d.note })),
+  )
+  ctx.count('studioTestDecisions', tests.length)
 }
 
 let registered = false

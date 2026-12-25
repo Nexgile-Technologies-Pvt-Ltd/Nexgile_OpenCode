@@ -46,6 +46,8 @@ const WITHOUT: Record<string, string> = {
   studio_maps: 'the same',
   studio_map_entries: 'the same; the words of a document in it are left out for who cannot open the document (studio/ontology/view.ts)',
   studio_map_decisions: 'the same',
+  studio_test_sets: 'the same',
+  studio_test_cases: 'the same; a locked case is read by Owners and Admins only (studio/tests/service.ts)',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
 

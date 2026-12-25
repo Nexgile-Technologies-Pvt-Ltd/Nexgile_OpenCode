@@ -426,6 +426,8 @@ describe('bun run db:migrate', () => {
       'studio_runtime_numbers',
       'studio_runtime_orders',
       'studio_runtimes',
+      'studio_test_cases',
+      'studio_test_sets',
       'studio_versions',
       'subprocessor_notices',
       'subprocessor_subscribers',

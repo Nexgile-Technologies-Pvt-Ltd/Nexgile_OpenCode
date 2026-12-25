@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readPackage, writePackage } from '@nexgile/agent-spec/files'
-import { MOST_FOR_ONE, remakeTests, type Remade } from '@nexgile/agent-spec/make-tests'
+import { MOST_FOR_ONE, remakeTests, type Remade, withRemade } from '@nexgile/agent-spec/make-tests'
 import { filePath, type AgentPackage, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { Command } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
@@ -68,10 +68,7 @@ export const testsMake: Command = {
     if (mistakes.length > 0) return { exit: EXIT.problem, json: {}, findings: mistakes }
 
     const remade = await remakeTests(pkg, { most, ...(lists.only ? { only: lists.only } : {}) })
-    const tests = { ...pkg.tests }
-    for (const { test } of remade.remove) delete tests[test.id]
-    for (const test of [...remade.add, ...remade.same, ...remade.change.map(({ after }) => after)]) tests[test.id] = test
-    const written = writePackage({ ...pkg, tests }, read.package)
+    const written = writePackage(withRemade(pkg, remade), read.package)
     if (!written.ok) throw new Error('The made tests could not be written as files')
     const after = checkFiles(written.files, show)
     const wrong = after.findings.filter(({ file, severity }) => severity === 'error' && (file === show('') || written.changed.some((path) => show(path) === file)))

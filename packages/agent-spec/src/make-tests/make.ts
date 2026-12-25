@@ -131,6 +131,14 @@ export async function remakeTests(pkg: AgentPackage, options: MakeTestsOptions =
   return result
 }
 
+/** The package with its made tests of today. */
+export function withRemade(pkg: AgentPackage, { add, change, remove, same }: Remade): AgentPackage {
+  const tests = { ...pkg.tests }
+  for (const { test } of remove) delete tests[test.id]
+  for (const test of [...add, ...same, ...change.map(({ after }) => after)]) tests[test.id] = test
+  return { ...pkg, tests }
+}
+
 const isWaiting = (pkg: AgentPackage, { rule, action }: PackageTest): boolean => {
   const entry = rule !== undefined ? Object.hasOwn(pkg.rules, rule) && pkg.rules[rule] : action !== undefined && Object.hasOwn(pkg.actions, action) && pkg.actions[action]
   return entry !== false && entry !== undefined && entry.state !== 'approved'

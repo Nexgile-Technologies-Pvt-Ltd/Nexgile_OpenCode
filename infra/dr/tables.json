@@ -1115,6 +1115,12 @@
   "studio_runtimes": {
     "optional": true
   },
+  "studio_test_cases": {
+    "optional": true
+  },
+  "studio_test_sets": {
+    "optional": true
+  },
   "studio_versions": {
     "optional": true
   },

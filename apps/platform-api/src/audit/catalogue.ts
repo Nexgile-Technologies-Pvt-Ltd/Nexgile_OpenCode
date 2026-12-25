@@ -113,7 +113,9 @@ import {
   TEST_RESULT_SOURCES,
   SPECS_AREA_ROLES,
   STUDIO_GIT_MODES,
+  STUDIO_CASE_BECAUSE,
   STUDIO_GIT_PROBLEMS,
+  STUDIO_WHO_WAS_RIGHT,
   STUDIO_MADE_BY,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
@@ -490,6 +492,8 @@ const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_perm
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
 const MapEntryName = z.string().max(80).regex(/^(object|link|read|rule|action)\/.{1,64}$/)
+/** EVL-4: what settled cases test. */
+const TestedName = z.string().max(80).regex(/^(rule|agent|workflow)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
 const SAMPLE_MAP_DIGEST = 'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
 const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
@@ -5963,6 +5967,50 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ peopleForFinal: z.strictObject({ from: Count, to: Count }) }),
     description: 'A person changed how many people have to approve an action that cannot be taken back.',
     sample: { peopleForFinal: { from: 2, to: 1 } },
+  },
+
+  // EVL-4: sets of settled cases that a project tests with. A case is its id alone: no row holds a word of one, and least of all of a locked one.
+  'studio.tests.set_created': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, tests: TestedName, ownerId: Uuid }),
+    description: 'A person made a set of settled cases for a rule, an agent or a workflow of the project.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', tests: 'rule/refund-limit', ownerId: '01a2273d-97a2-7000-9e62-918f72541c98' },
+  },
+  'studio.tests.set_changed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, changed: z.array(z.enum(['title', 'ownerId'])).min(1), ownerId: Uuid.nullable() }),
+    description: 'A person gave a set of settled cases another title or another owner. `ownerId`: who owns it now.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', changed: ['ownerId'], ownerId: '01a2273d-97a2-7000-9e62-918f72541c98' },
+  },
+  'studio.tests.set_deleted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, cases: Count }),
+    description: 'A person deleted a set of settled cases with all its cases.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', cases: 212 },
+  },
+  'studio.tests.cases_kept': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, added: Count, known: Count, open: Count, unusable: Count, leftOut: Count }),
+    description: 'A person put settled cases from a file into a set, after they saw a sample without personal data. `open`: somebody has to say who was right. `unusable`: rows of the file that give no case. `leftOut`: cases that the person did not want.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', added: 212, known: 3, open: 9, unusable: 4, leftOut: 1 },
+  },
+  'studio.tests.case_decided': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, caseId: z.string().max(16).regex(/^[0-9a-f]{16}$/), who: z.enum([...STUDIO_WHO_WAS_RIGHT, 'nobody']), because: z.enum(STUDIO_CASE_BECAUSE).nullable(), locked: z.boolean() }),
+    description: 'A person said who was right in a settled case: a person of then, the rule, nobody of the two (`other`), or that the case is left out (`nobody`). `because`: why it was a question, or null when the person changed an answer.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', caseId: '3f9a1c0be2d47a65', who: 'rule', because: 'rule_differs', locked: false },
+  },
+  'studio.tests.locked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, cases: Count, locked: z.boolean(), all: Count }),
+    description: 'A person locked settled cases, so that whoever improves the agent sees only how many pass, or opened locked ones. `all`: how many of the set are locked now.',
+    sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', cases: 60, locked: true, all: 60 },
+  },
+  'studio.tests.locked_read': {
+    targetType: 'studio_project',
+    details: z.strictObject({ cases: Count }),
+    description: 'A person took all locked cases of a project as tests.',
+    sample: { cases: 60 },
   },
   // STU-12: the Runtimes in the customers' networks that are connected with Studio (never a name, a code or a key).
   'studio.runtime.created': {

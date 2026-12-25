@@ -89,11 +89,14 @@ describe('what may still be a name', () => {
     ['The lamp is broken.\n\nKind regards,\nTom Okafor', ['Tom Okafor']],
     ['Die Lampe ist kaputt.\nMit freundlichen Grüßen\n\nJürgen von der Heide', ['Jürgen von der Heide']],
     ['I spoke with Tom Okafor on Monday.', ['Tom Okafor']],
+    ['Tom Okafor called today. Ana Souza Lima knows it.', ['Souza Lima', 'Tom Okafor', 'Ana Souza Lima']],
+    // one word too many is better than half a name: a person chooses
+    ['Yesterday Tom Okafor called.', ['Tom Okafor', 'Yesterday Tom Okafor']],
     ['my name is Tom', ['Tom']],
     ['Hola María, gracias.', ['María']],
   ] as Array<[string, string[]]>)('%s', (text, names) => expect(perhapsNames(text).names).toEqual(names))
 
-  test.each(['Dear Sir or Madam,\nthe lamp arrived broken.', 'Dear Support Team, please help.', 'Die Lampe kam kaputt an. Ich möchte mein Geld zurück.', 'Mit freundlichen Grüßen\nIhr Kundendienst', 'Hello Ada Example, thank you.\nBest,\nBen Example', 'I want my money back.'])('nobody in: %s', (text) => expect(perhapsNames(text)).toEqual({ names: [], isBlind: false }))
+  test.each(['Dear Sir or Madam,\nthe lamp arrived broken.', 'Dear Support Team, please help.', 'Die Lampe kam kaputt an. Ich möchte mein Geld zurück.', 'Mit freundlichen Grüßen\nIhr Kundendienst', 'Hello Ada Example, thank you.\nBest,\nBen Example', 'I want my money back.', 'Please Help me. The Invoice is wrong. Our Order never came.', 'Neue Rechnung bitte. Defektes Gerät kam an.', 'Dear Customer Service, hello.', 'Ada Example knows it. Ben Example too.'])('nobody in: %s', (text) => expect(perhapsNames(text)).toEqual({ names: [], isBlind: false }))
 
   test('a script without capital letters is said and not searched', () => {
     expect(perhapsNames('我叫李雷，灯坏了。').isBlind).toBe(true)

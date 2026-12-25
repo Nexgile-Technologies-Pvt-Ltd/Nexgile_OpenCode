@@ -1381,6 +1381,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.runtimes.numbers` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/numbers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.rename` (PATCH /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.takeBack` (POST /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/take-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.tests.cases` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.createSet` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.deleteSet` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.files` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.keepPast` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/past) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.lock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/locks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.lookPast` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/past/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.make` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/made) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.updateSet` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.versions.compare` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.files` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/files) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -1603,6 +1614,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
+| A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.versions.save` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
 | A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.ask` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
@@ -2401,7 +2414,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 
 ## Studio
 
-STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected.
+STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with.
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -2422,6 +2435,12 @@ STU-2: projects, and the packages of agents in them. ONT-6: the review of their 
 | Characters of a folder in a repository and of the name of a branch | project | 200 and 200 | — | 400 `validation_failed` | STU-11 |
 | Versions whose commits an answer about Git names, and the files and places in it | answer | 30 and 20 | — | the answer counts all of them | STU-11 |
 | Looks at a repository whose Git host does not tell of a push | project | 1 | 15 min | a person can ask for a look at once | STU-11 |
+| Sets of settled cases | project | 20 | — | 422 `limit_reached` (`details.limit`: `studio_test_sets_per_project`) | EVL-4 |
+| Settled cases of all sets, and their size together | project | 10,000 and 40 MiB | — | 422 `limit_reached` (`details.limit`: `studio_test_cases_per_project` or `studio_test_cases_bytes`) | EVL-4 |
+| A file of settled cases, and what went into one case | file | 10 MiB and 64 KiB | — | 413 `payload_too_large` for the file; a larger case is a row that cannot be used | EVL-4 |
+| Cases of the sample that a person looks at, and unusable rows and possible names in the answer | answer | 20, 200 and 200 | — | the answer counts all of them | EVL-4 |
+| Cases on one page, and cases that one click locks | request | 50 and 1,000 | — | 400 `validation_failed` | EVL-4 |
+| Reading a file, running the cases of the rules, or making the tests of the rules | request | 25 seconds | — | 400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches | EVL-4 |
 | Runtimes | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`) | STU-12 |
 | A code that pairs a Runtime | Runtime | 1 | 15 min | a new one takes its place; it works once | STU-12 |
 | Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |

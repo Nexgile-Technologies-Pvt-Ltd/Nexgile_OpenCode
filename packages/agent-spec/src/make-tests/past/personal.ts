@@ -171,8 +171,8 @@ export class RowReplacer {
   }
 
   text(from: string): string {
-    // the sign that marks a place below
-    const text = from.normalize('NFC').replaceAll('\u0000', '')
+    // half a character (a file that was cut) is no text that a file of a package can hold, and \u0000 marks a place below
+    const text = from.normalize('NFC').replace(/\p{Cs}/gu, '\uFFFD').replaceAll('\u0000', '')
     const known = this.whole.get(text.replace(/\s+/g, ' ').trim().toLowerCase())
     if (known) {
       this.count(known.kind)
@@ -227,6 +227,11 @@ const LOOKS_LIKE = [
 ]
 /** Two or three words with capitals in the middle of a sentence. In German every noun has one, so only words that follow each other count. */
 const TWO_WORDS = new RegExp(`(?<=[\\p{Ll},;:(][ \\t])(${WORD}(?:[ \\t]+${WORD}){1,2})(?![\\p{L}])`, 'gu')
+/** The same at the beginning of a sentence, where the first word has a capital anyway: not after a word with which many sentences begin. */
+const FIRST_WORDS = '(?:An?|Any|At|Best|Every|For|From|Good|Happy|He|I|If|In|It|Kind|New|No|On|Our|Please|Re|She|Thank|That|These|They|Those|To|We|With|Il|Le|La|Les|Une?|Mon|Ma|Mes|Votre|Bonne|El|Los|Las|Mi|Su|Lo|Gli|De|Het|Een|Goede|Buenos|Buenas|Buon|Buona)'
+const BEGINS = new RegExp(`(?:^|[.!?\\n][ \\t]*)(?!(?:${FIRST_WORDS}|${GREETING}|${TITLE})(?!\\p{L}))(${WORD}(?:[ \\t]+${WORD}){1,2})(?![\\p{L}])`, 'gu')
+/** In German "Neue Rechnung" begins a sentence as often as a name does. */
+const IS_GERMAN = /(?<!\p{L})(?:und|der|das|ist|nicht|ich|wir|eine?|bitte|für)(?!\p{L})/iu
 /** What follows a greeting and is nobody's name. */
 const NOBODY = /^(?:Sir|Madam|Sirs|Team|All|Everyone|Support|Customer|Service|Damen|Herren|Herr|Frau|Zusammen|Ihr|Sie|Mr|Mrs|Ms|Dr|There|Again|You|The|Your|My|This)(?!\p{L})/u
 const MOST_NAMES = 10
@@ -240,7 +245,7 @@ export interface PerhapsNames {
 /** What a person should look at. Text that the replacer made is not named again. */
 export function perhapsNames(text: string): PerhapsNames {
   const names = new Set<string>()
-  for (const pattern of [...LOOKS_LIKE, TWO_WORDS]) {
+  for (const pattern of [...LOOKS_LIKE, TWO_WORDS, ...(IS_GERMAN.test(text) ? [] : [BEGINS])]) {
     for (const match of text.matchAll(pattern)) {
       const name = match[1]!.replace(/\s+/g, ' ')
       // with the flag `i`, a word in small letters fits too
