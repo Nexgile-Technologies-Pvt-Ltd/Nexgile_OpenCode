@@ -1,0 +1,573 @@
+/**
+ * The gateway (GTW-1): the only way to a business system. Every request goes through the same checks in the same order, and
+ * the first one that says no ends it. No answer is a no: when something cannot be asked, nothing is allowed.
+ *
+ *    1. Stop      a stop covers it
+ *    2. Who       the agent, its release or the person behind it is not valid any more
+ *    3. Tool      the file of the agent does not name this tool
+ *    4. State     the entry, or one that it rests on, is not approved, outdated or outside of its valid dates
+ *    5. Input     it does not fit the schema, or a check of the content refuses it
+ *    6. Policy    no policy allows it
+ *    7. Key       it was done before: the first result comes back
+ *    8. Approval  a person has to say yes: it waits, and begins again at 1 with the approval
+ *    9. Data      what the decision rests on has changed since it was read
+ *   10. Limit     the amount is not left. The amount and the key are taken in one transaction
+ *   11. Do it     the business system says no
+ *   12. Look      the check of the action shows that it happened
+ *
+ * A read goes through 1 to 6, and what it saw is kept.
+ */
+import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
+import { checkData, durationMs, holdsOn } from '@nexgile/agent-spec/schema'
+import {
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, type JsonObject, type LimitUse, notJson, type Principal,
+} from '../contracts/index.ts'
+import { type AttemptTools, carryOut, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
+import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
+import { type AttemptNote, askedEvent, BY_GATEWAY, endKey, endOf, saidBy } from './events.ts'
+import type { GatewayParts, PersonFacts, RunFacts } from './parts.ts'
+import { Refused } from './refused.ts'
+import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedTool } from './release.ts'
+import { type Asking, errorName, personOf, Systems, WRITE_WITHIN_MS } from './systems.ts'
+
+export interface GatewayOptions {
+  /** Aborted when the program ends: calls that are out get their answer, and nothing new begins. */
+  closing?: AbortSignal
+}
+
+/** Releases whose packages are kept ready. */
+const MOST_RELEASES = 100
+const LONGEST_REQUEST_KEY = 500
+/** An approval that a check of the content asks for, when the package names nobody for the action. */
+const CONTENT_APPROVAL = { deadlineMs: 24 * 3_600_000, endMs: 48 * 3_600_000 }
+/** What the ledger may need on top of the call, to write down the answer. */
+const ANSWER_WITHIN_MS = WRITE_WITHIN_MS + 10_000
+
+/** One request, as the record knows it. */
+interface Asked {
+  request: ActionRequest
+  by: Actor
+  /** The input with signs in place of hidden values, once it is checked. Before that, as it was asked. */
+  shown: JsonObject
+}
+
+/** One request on its way through the checks. */
+interface Passage extends Asked {
+  signal: AbortSignal | undefined
+  run: RunFacts
+  release: PreparedRelease
+  by: Extract<Actor, { kind: 'agent' | 'workflow' }>
+}
+
+interface Who {
+  holder: Holder
+  person: (PersonFacts & { id: string }) | null
+  timeZone: string
+}
+
+interface CheckedInput {
+  /** With the true values: for the decisions of the gateway and for the business system alone. */
+  value: JsonObject
+  shown: JsonObject
+  /** A person has to allow that this leaves. */
+  needsPerson: boolean
+  /** The next change waits for a person, whatever the package says. */
+  raisesApproval: boolean
+}
+
+export class Gateway implements ActionGateway {
+  private readonly releases = new Map<string, Promise<PreparedRelease | null>>()
+  private readonly systems: Systems
+  private readonly closing: AbortSignal
+
+  constructor(
+    private readonly parts: GatewayParts,
+    options: GatewayOptions = {},
+  ) {
+    this.systems = new Systems(parts)
+    this.closing = options.closing ?? new AbortController().signal
+  }
+
+  async act(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> {
+    const problem = notJson({ ...request, approvalId: request.approvalId ?? null })
+    if (problem) throw new TypeError(`The request ${JSON.stringify(request.requestKey)} is not JSON: ${problem}`)
+    if (request.requestKey === '' || Buffer.byteLength(request.requestKey) > LONGEST_REQUEST_KEY) throw new TypeError(`The key of a request has 1 to ${LONGEST_REQUEST_KEY} bytes`)
+    signal?.throwIfAborted()
+    const asked: Asked = { request: structuredClone(request), shown: request.input, by: request.agentId === null ? { kind: 'system' } : { kind: 'agent', id: request.agentId } }
+    try {
+      const passage = Object.assign(asked, await this.begin(asked.request), { signal })
+      return await (request.tool.kind === 'read' ? this.read(passage) : this.change(passage))
+    } catch (err) {
+      if (signal?.aborted) throw signal.reason
+      if (this.closing.aborted) throw this.closing.reason
+      return await this.refuse(asked, err)
+    }
+  }
+
+  // --- The two ways -------------------------------------------------------------------------------------------------------
+
+  private async read(p: Passage): Promise<ActionResult> {
+    const { request } = p
+    const known = p.release.tool(request.tool)
+    await this.stop(p, known) // 1
+    const who = await this.who(p) // 2
+    const tool = this.tool(p, who, known) // 3
+    if (tool.kind !== 'read') throw new Refused('not_named')
+    await this.state(p, who, tool) // 4
+    const input = await this.input(p, tool) // 5
+    if (input.needsPerson) throw new Refused('content', 'A person has to allow that this leaves, and nobody is asked for a read.')
+    const allowedBy = await this.policy(p, who, tool, input) // 6
+    p.signal?.throwIfAborted()
+
+    await this.noteAsked(p)
+    const seen = await this.systems.read(this.asking(p), tool, input.value, personOf(tool, request.forPerson))
+    p.signal?.throwIfAborted()
+    const { requestKey } = request
+    if (seen.kind !== 'done') {
+      const said = { code: seen.code, message: seen.message }
+      if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 1, requestKey, problem: said }, { kind: 'refused', ...said })
+      return this.end(p, 'failed', { type: 'action.failed', v: 1, requestKey, attemptId: null, problem: said, saw: null }, { kind: 'failed', ...said })
+    }
+    if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
+    const output = seen.shown.value
+    const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output })
+    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 1, requestKey, receipt: observationId, output, allowedBy, saw: null }, { kind: 'done', output, receipt: observationId })
+  }
+
+  private async change(p: Passage): Promise<ActionResult> {
+    const { request, release } = p
+    // Whatever was decided since: what this request did already is told, and never as a refusal
+    const before = await this.parts.ledger.findRequest(request.scope.areaId, { runId: request.scope.runId, requestKey: request.requestKey, actionId: request.tool.id })
+    if (before && before.state !== 'claimed' && noteOf(before).asked === inputDigest(request.input)) return this.answer(p, await this.outcome(p, before))
+
+    const known = release.tool(request.tool)
+    await this.stop(p, known) // 1
+    const who = await this.who(p) // 2
+    const tool = this.tool(p, who, known) // 3
+    if (tool.kind !== 'action') throw new Refused('not_named')
+    await this.state(p, who, tool) // 4
+    const input = await this.input(p, tool) // 5
+    const policies = await this.policy(p, who, tool, input) // 6
+    const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
+    await this.noteAsked(p)
+
+    for (;;) {
+      p.signal?.throwIfAborted()
+      const held = await this.parts.ledger.find(claim) // 7
+      if (held) {
+        if (held.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: held.attempt.attemptId })
+        const attempt = held.attempt as LedgerAttempt
+        // A claim of this same request that did not leave: the process stopped, or its twin is at work beside this one
+        if (!(isOwn(p, attempt) && attempt.state === 'claimed')) {
+          const end = await this.outcome(p, attempt)
+          if (end.state === 'failed' && end.contradiction === null && !isOwn(p, end)) continue
+          return this.answer(p, end)
+        }
+      }
+      const approval = await this.approval(p, tool, input, claim, who.timeZone) // 8
+      if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
+      const version = await this.data(p, tool) // 9
+      p.signal?.throwIfAborted()
+
+      const note: AttemptNote = { by: p.by, forPerson: request.forPerson, allowedBy: approval ? [...policies, approval.approvalId] : policies, version, asked: inputDigest(request.input) }
+      const taken = await this.parts.ledger.claim(claim, { shown: { input: input.shown, key: this.shownKey(p, tool, input, who.timeZone) }, note }) // 10
+      if (taken.kind === 'over_limit') throw new Refused('over_limit', this.overLimit(tool, claim, taken), { counter: taken.counter, left: taken.left })
+      if (taken.kind === 'refused') throw new Refused('bad_input', taken.message)
+      if (taken.kind === 'key_reused' || (taken.kind === 'exists' && !(isOwn(p, taken.attempt) && taken.attempt.state === 'claimed'))) continue
+
+      const attempt = await this.lastLook(p, tool, taken.attempt as LedgerAttempt, approval)
+      return this.answer(p, attempt.state === 'claimed' ? await this.carryOut(p, attempt, input.value) : await this.outcome(p, attempt)) // 11 and 12
+    }
+  }
+
+  // --- The checks, in their order -------------------------------------------------------------------------------------------
+
+  /** What has to be known before the first check: which run, and what its release says. */
+  private async begin({ scope, agentId }: ActionRequest): Promise<Pick<Passage, 'run' | 'release' | 'by'>> {
+    const run = await this.parts.facts.run(scope.areaId, scope.runId)
+    if (!run || run.release.digest !== scope.releaseDigest) throw new Refused('not_valid', 'This run is not known here.')
+    const release = await this.release(scope.areaId, scope.releaseDigest)
+    if (!release) throw new Refused('not_valid', 'The release of this run is not here any more.')
+    return { run, release, by: agentId === null ? { kind: 'workflow', id: run.workflowId } : { kind: 'agent', id: agentId } }
+  }
+
+  private async stop(p: Passage, tool: PreparedTool | null): Promise<void> {
+    const { scope, tool: { id } } = p.request
+    const stop = await this.parts.stops.covering({
+      areaId: scope.areaId, runId: scope.runId, workflowId: p.run.workflowId, toolId: id, ...(p.request.agentId === null ? {} : { agentId: p.request.agentId }), ...(tool ? { connection: tool.connection.name } : {}),
+    })
+    if (stop) throw new Refused('stopped', 'A person stopped this. Do not try it another way.', { stopId: stop.stopId, covers: stop.covers, id: stop.id, by: stop.by, reason: stop.reason })
+  }
+
+  private async who(p: Passage): Promise<Who> {
+    const { scope, agentId, forPerson } = p.request
+    if (!p.run.release.isUsable) throw new Refused('not_valid', 'The release of this run was taken back.')
+    const workflow = p.release.workflow(p.run.workflowId)
+    const holder = agentId === null ? workflow : p.release.agent(agentId)
+    if (!holder || !workflow) throw new Refused('not_valid', agentId === null ? 'The workflow of this run is not in its release.' : 'This agent is not in the release of the run.')
+    const person = forPerson === null ? null : await this.parts.facts.person(scope.areaId, forPerson)
+    if (forPerson !== null && !person?.isHere) throw new Refused('not_valid', 'The person for whom this happens has no access any more.')
+    return { holder, person: person && { ...person, id: forPerson! }, timeZone: workflow.timeZone }
+  }
+
+  private tool(p: Passage, { holder }: Who, tool: PreparedTool | null): PreparedTool {
+    const { tool: ref, forPerson } = p.request
+    if (!tool || !holder.tools.has(`${ref.kind}:${ref.id}`)) throw new Refused('not_named', `There is no tool "${ref.kind}:${ref.id}" for you.`)
+    if (ref.kind === 'action' && !holder.mayAct) throw new Refused('not_named', 'This agent only reads. It cannot change anything.')
+    if (tool.connection.access === 'person' && forPerson === null) throw new Refused('not_valid', 'This system is used with the access of a person, and nobody is named.')
+    return tool
+  }
+
+  private async state(p: Passage, { holder }: Who, tool: PreparedTool): Promise<void> {
+    const { areaId } = p.request.scope
+    const entries = tool.kind === 'action' ? [...tool.entries, ...holder.rules] : tool.entries
+    const day = windowOf('day', this.parts.clock.now(), p.run.timeZone, null).key.slice('day:'.length)
+    for (const entry of entries) {
+      if (!entry.isApproved) throw new Refused('not_approved', `Nobody approved "${entry.entry}", so it cannot be used.`)
+      if (!holdsOn(entry, day)) throw new Refused('outdated', `"${entry.entry}" does not hold today.`, { from: entry.valid.from, until: entry.valid.until, day })
+    }
+    const [bad] = await this.parts.facts.notUsable(areaId, p.release.name, entries)
+    if (bad?.state === 'outdated') throw new Refused('outdated', `"${bad.entry}" is outdated. Its owner has to confirm it first.`, { reason: bad.reason })
+    if (bad) throw new Refused('not_approved', `Nobody approved "${bad.entry}", so it cannot be used.`, { state: bad.state, reason: bad.reason })
+  }
+
+  private async input(p: Passage, tool: PreparedTool): Promise<CheckedInput> {
+    const { scope: { areaId, caseId }, input } = p.request
+    const checked = await this.parts.content.check({ areaId, caseId, place: 'to_system', value: input }, p.signal)
+    p.shown = checked.value as JsonObject
+    await this.noteContent(p, checked)
+    if (checked.verdict === 'refuse') throw new Refused('content', checked.refusedBy ? `The check "${checked.refusedBy.name}" refuses this input.` : 'The input holds something that must not leave.', { found: checked.found.map(({ kind, count }) => ({ kind, count })), by: checked.refusedBy?.name ?? null })
+    const { value, revealed, unknown } = await this.parts.content.reveal({ areaId, caseId, value: checked.value })
+    if (unknown[0]) throw new Refused('content', `The input holds the sign of a hidden value that nobody here can put back: ${unknown[0].sign}.`, { places: unknown.map(({ path }) => path) })
+
+    const problems = checkData(tool.input, value)
+    if (problems.length > 0) {
+      const hidden = new Set(revealed.map(({ path }) => path))
+      const said = problems.slice(0, 5).map(({ path, message }) => {
+        const place = path.map((part) => `/${String(part).replaceAll('~', '~0').replaceAll('/', '~1')}`).join('')
+        return `${path.length === 0 ? 'The input' : path.join('.')}: ${hidden.has(place) ? 'the hidden value does not fit here.' : message}`
+      })
+      throw new Refused('bad_input', `The input does not fit. ${said.join(' ')}`)
+    }
+    return { value: value as JsonObject, shown: p.shown, needsPerson: checked.verdict === 'ask', raisesApproval: checked.verdict === 'ask' || checked.raisesApproval || p.run.isMarked }
+  }
+
+  /** For an agent that works for a person both are asked: it can never do more than the person could. */
+  private async policy(p: Passage, { person }: Who, tool: PreparedTool, { value }: CheckedInput): Promise<string[]> {
+    const { scope, tool: ref } = p.request
+    const question = {
+      areaId: scope.areaId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
+      person: person && { id: person.id, roles: person.roles }, time: this.parts.clock.now().toISOString(),
+    }
+    const principals: Principal[] = [p.by, ...(person ? [{ kind: 'person' as const, id: person.id, roles: person.roles }] : [])]
+    const allowedBy = new Set<string>()
+    for (const principal of principals) {
+      const { allowed, decidedBy, errors } = await this.parts.policy.decide({ ...question, principal })
+      if (!allowed || errors.length > 0) {
+        const message = principal.kind === 'person' ? 'The person for whom you work may not do this.' : 'This is not allowed.'
+        throw new Refused('not_allowed', message, { principal: `${principal.kind}:${principal.id}`, decidedBy: decidedBy.map(({ id }) => id), errors })
+      }
+      for (const { id } of decidedBy) allowedBy.add(id)
+    }
+    return [...allowedBy]
+  }
+
+  /** Whether a person has to say yes, and whether one did. Null: nobody has to. */
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, timeZone: string): Promise<{ approvalId: string; digest: string; isWaiting: boolean } | null> {
+    const { request } = p
+    const isAsked = this.needsApproval(p, tool, input, timeZone)
+    if (!isAsked && !input.raisesApproval) return null
+    const money = claim.limits.find((limit) => limit.currency !== null)
+    const amount = money ? { value: money.amount, currency: money.currency! } : null
+    const seen = await this.parts.facts.digestsOf(request.scope, request.observationIds)
+    if (seen.includes(null)) throw new Refused('data_changed', 'What this rests on is not there any more. Read it again.')
+    // With the signs: the same value has the same sign in a case, and nobody has to see it to decide about it
+    const digest = approvalDigest({ scope: request.scope, actionId: tool.id, input: input.shown, amount, seen: seen as string[] })
+
+    if (request.approvalId !== undefined) {
+      const given = await this.parts.approvals.get(request.scope.areaId, request.approvalId)
+      if (!given || given.request.scope.runId !== request.scope.runId || given.request.requestKey !== request.requestKey) throw new Refused('approval_refused', 'This approval belongs to something else.')
+      // The yes that was given stays with what it was given for
+      if (given.request.digest !== digest) throw new Refused('approval_refused', 'This approval was given for another input, or for other facts. This needs one of its own.', { approvalId: given.approvalId })
+      return { approvalId: given.approvalId, digest, isWaiting: this.waits(given) }
+    }
+    const asks = tool.approval?.asks
+    const now = this.parts.clock.now().getTime()
+    const at = (ms: number) => new Date(now + ms).toISOString()
+    const deadlineMs = asks ? durationMs(asks.deadline)! : CONTENT_APPROVAL.deadlineMs
+    const asking: ApprovalRequest = {
+      scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
+      askedBy: isAsked ? `action:${tool.id}` : 'content-check',
+      excluded: [...new Set([...p.run.startedBy, ...(request.forPerson === null ? [] : [request.forPerson])])],
+      ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
+      people: { role: asks?.by ?? OPERATOR_ROLE, standInRole: asks?.stand_in ?? null, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
+    }
+    const approval = await this.parts.approvals.ask(asking)
+    this.waits(approval)
+    // Only with its number is an approval used: then the caller has seen the decision
+    return { approvalId: approval.approvalId, digest, isWaiting: true }
+  }
+
+  /** A condition that cannot be decided is one more reason to ask. */
+  private needsApproval(p: Passage, { id, approval }: PreparedAction, { value }: CheckedInput, timeZone: string): boolean {
+    if (!approval) return false
+    if (approval.when === 'always') return true
+    const result = evaluateCondition(approval.when, { input: value, run: runOf(p.request, p.run, timeZone) })
+    if (!result.ok) this.parts.log.warn('approval_condition_failed', { action: id, problem: result.problem.code })
+    return !result.ok || result.value
+  }
+
+  /** True: it is open. Throws when it was not given. */
+  private waits({ state, decisions }: Approval): boolean {
+    if (state === 'open') return true
+    if (state === 'given' || state === 'used') return false
+    const no = decisions.findLast(({ answer }) => answer === 'no')
+    const message = state === 'refused' && no ? `A person said no${no.reason ? `: "${no.reason}"` : ''}.${no.wanted ? ` They want this instead: ${JSON.stringify(no.wanted)}` : ''}` : state === 'over' ? 'Nobody answered in time. That is a no.' : 'This was asked for a run that is over, or for something that has changed.'
+    throw new Refused('approval_refused', message, { state })
+  }
+
+  /** What the decision rests on is read again. Gives the version that the record must have when it is written. */
+  private async data(p: Passage, tool: PreparedAction): Promise<string | null> {
+    const { scope, observationIds } = p.request
+    if (observationIds.length === 0) return null
+    const asking = this.asking(p)
+    const result = await this.parts.observations.compare({
+      areaId: scope.areaId,
+      observationIds,
+      fields: tool.action.depends_on ?? null,
+      readAgain: async (observation) => {
+        const again = p.release.tool(observation.tool)
+        if (again?.kind !== 'read') return null
+        const { value, unknown } = await this.parts.content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: observation.input })
+        if (unknown.length > 0) return null
+        const seen = await this.systems.read(asking, again, value as JsonObject, personOf(again, observation.forPerson))
+        if (seen.kind === 'done') return seen.shown && { output: seen.shown.value, version: seen.version }
+        if (seen.kind === 'refused') return null
+        throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
+      },
+    })
+    if (result.kind === 'same') return result.version
+    if (result.kind === 'gone') throw new Refused('data_changed', 'What this rests on cannot be read any more. Read it again and decide again.', { reason: result.reason })
+    const fields = result.fields.map((field) => field.slice(field.indexOf('.') + 1))
+    throw new Refused('data_changed', `This has changed since it was read: ${[...new Set(fields)].slice(0, 10).join(', ')}. Read it again and decide again.`, { fields: result.fields })
+  }
+
+  private claimOf(p: Passage, tool: PreparedAction, { value }: CheckedInput, timeZone: string): Claim {
+    const { request, run } = p
+    const values: ExprValues = { input: value, run: runOf(request, run, timeZone) }
+    const key = keyOf(tool, values)
+    if (typeof key === 'string') throw new Refused('bad_input', key)
+    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key, input: value, keyIsSent: tool.action.key_sent_as !== 'none', limits: tool.limits.map((limit) => this.useOf(p, limit, values)) }
+  }
+
+  /** What a person sees of the key: as the true one, with signs in place of hidden values. */
+  private shownKey(p: Passage, tool: PreparedAction, { shown }: CheckedInput, timeZone: string): string[] {
+    const key = keyOf(tool, { input: shown, run: runOf(p.request, p.run, timeZone) })
+    return typeof key === 'string' ? ['(hidden)'] : key
+  }
+
+  private useOf(p: Passage, { limit, amount, name }: PreparedLimit, values: ExprValues): LimitUse {
+    const { scope, forPerson } = p.request
+    const whose = { agent: `${p.by.kind}:${p.by.id}`, workflow: `workflow:${p.run.workflowId}`, person: forPerson === null ? null : `person:${forPerson}`, area: `area:${scope.areaId}` }[limit.for]
+    if (whose === null) throw new Refused('not_valid', 'This action has a limit for each person, and nobody is named.')
+    const use = { counter: `${name}/${whose}`, max: String(limit.max), per: limit.per, timeZone: p.run.timeZone }
+    if (!amount || !('currency' in limit)) return { ...use, amount: '1', currency: null }
+    const result = evaluate(amount, values)
+    if (!result.ok) throw new Refused('bad_input', `The amount of this action cannot be told: ${result.problem.message}`)
+    if (result.currency !== undefined && result.currency !== limit.currency) throw new Refused('bad_input', `The limit of this action counts ${limit.currency}, and this amount is in ${result.currency}. Nothing is converted.`)
+    return { ...use, amount: String(result.value), currency: limit.currency }
+  }
+
+  private overLimit(tool: PreparedAction, claim: Claim, { counter, left }: { counter: string; left: string }): string {
+    const at = claim.limits.findIndex((use) => use.counter === counter)
+    const { limit } = tool.limits[at]!
+    const per = limit.per === 'case' ? 'for this case' : `for this ${limit.per}`
+    return `The limit does not leave this. ${left}${claim.limits[at]!.currency ? ` ${claim.limits[at]!.currency}` : ' more'} of ${limit.max} is left ${per}.`
+  }
+
+  /** The key is ours. The approval is used now, and a stop that came meanwhile still holds the call back. */
+  private async lastLook(p: Passage, tool: PreparedAction, attempt: LedgerAttempt, approval: { approvalId: string; digest: string } | null): Promise<LedgerAttempt> {
+    const { scope, requestKey } = p.request
+    try {
+      if (approval) {
+        const used = await this.parts.approvals.use({ areaId: scope.areaId, approvalId: approval.approvalId, runId: scope.runId, requestKey, digest: approval.digest })
+        if (used.kind !== 'ok') throw new Refused('approval_refused', used.kind === 'open' ? 'This approval is not given yet.' : used.problem.message)
+      }
+      await this.stop(p, tool)
+      p.signal?.throwIfAborted()
+      this.closing.throwIfAborted()
+      return attempt
+    } catch (err) {
+      const problem = p.signal?.aborted || this.closing.aborted ? { code: 'canceled', message: 'It was canceled before the call.' } : { ...(err instanceof Refused ? { code: err.code, message: err.message } : { code: 'unavailable', message: 'A check could not be made.' }), details: BY_GATEWAY }
+      const back = await this.parts.ledger.giveBack(scope.areaId, attempt.attemptId, problem)
+      // Its twin was faster: the call is out, and what becomes of it is the answer
+      if (back.state !== 'failed') return back
+      throw err
+    }
+  }
+
+  // --- Doing it, and finding out what became of it ---------------------------------------------------------------------------
+
+  private async carryOut(p: Passage, attempt: LedgerAttempt, input: JsonObject): Promise<LedgerAttempt> {
+    let hasLeft = false
+    const tools = this.toolsFor(attempt, p.release, p.run, input)
+    const watched: AttemptTools = {
+      ...tools,
+      call(a, signal) {
+        hasLeft = true
+        return tools.call(a, signal)
+      },
+    }
+    try {
+      return await carryOut(this.parts.ledger, attempt, watched, this.resolving(attempt, p.release))
+    } catch (err) {
+      if (!hasLeft) throw err
+      return this.lost(attempt, err)
+    }
+  }
+
+  /** Waits until it is known what became of an attempt, and looks itself when nobody else does. */
+  private async outcome(p: Passage, attempt: LedgerAttempt): Promise<LedgerAttempt> {
+    if (attempt.state !== 'sent' && attempt.state !== 'claimed') return attempt
+    // Nothing of this request is out when it only waits for another one: then a cancel ends the wait
+    const isMine = isOwn(p, attempt)
+    const signal = isMine || !p.signal ? this.closing : AbortSignal.any([p.signal, this.closing])
+    try {
+      return await resolveAttempt(this.parts.ledger, attempt, await this.toolsOf(attempt), { ...this.resolving(attempt, p.release), signal })
+    } catch (err) {
+      if (!isMine) throw err
+      return this.lost(attempt, err)
+    }
+  }
+
+  private lost(attempt: LedgerAttempt, err: unknown): LedgerAttempt {
+    this.parts.log.warn('action_result_not_written', { attempt: attempt.attemptId, problem: errorName(err) })
+    return { ...attempt, state: 'unknown', problem: { code: 'not_written', message: 'The call left, and what became of it could not be written down.' } }
+  }
+
+  private resolving(attempt: LedgerAttempt, release: PreparedRelease) {
+    const tool = release.tool({ kind: 'action', id: attempt.actionId })
+    const lateMs = tool?.kind === 'action' ? tool.check.lateMs : null
+    return { clock: this.parts.clock, signal: this.closing, answerWithinMs: ANSWER_WITHIN_MS, ...(lateMs === null ? {} : { lateMs }) }
+  }
+
+  /** The way to the business system for an attempt that this process may never have seen. For the sweep and after a restart. */
+  async toolsOf(attempt: LedgerAttempt): Promise<AttemptTools> {
+    const { areaId, caseId, runId, releaseDigest } = attempt.scope
+    const [release, run] = await Promise.all([this.release(areaId, releaseDigest), this.parts.facts.run(areaId, runId)])
+    const { value, unknown } = await this.parts.content.reveal({ areaId, caseId, value: attempt.input })
+    if (!release || !run || unknown.length > 0) {
+      const gone = async () => ({ saw: 'unclear' as const, code: 'cannot_look', message: 'The release, the run or the hidden values of this action are not here any more, so the Runtime cannot look by itself.' })
+      return { call: gone, look: gone }
+    }
+    return this.toolsFor(attempt, release, run, value as JsonObject)
+  }
+
+  private toolsFor({ scope, requestKey, note, actionId }: LedgerAttempt, release: PreparedRelease, run: RunFacts, input: JsonObject): AttemptTools {
+    const tool = release.tool({ kind: 'action', id: actionId })
+    if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
+    const { forPerson = null, version = null } = note as Partial<AttemptNote>
+    const asking = (signal: AbortSignal): Asking => ({ scope, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
+    const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
+    return {
+      call: (a, signal) => this.systems.write(asking(signal), tool, { input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.action.key_sent_as === 'none' ? null : a.sentKey, expectVersion: version }),
+      look: (_, signal) => this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone)),
+    }
+  }
+
+  private release(areaId: string, digest: string): Promise<PreparedRelease | null> {
+    const key = `${areaId}/${digest}`
+    const known = this.releases.get(key)
+    if (known) {
+      // the one that was used last stays longest
+      this.releases.delete(key)
+      this.releases.set(key, known)
+      return known
+    }
+    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg))
+    this.releases.set(key, made)
+    made.then(
+      (release) => release || this.releases.delete(key),
+      () => this.releases.delete(key),
+    )
+    if (this.releases.size > MOST_RELEASES) this.releases.delete(this.releases.keys().next().value!)
+    return made
+  }
+
+  // --- Answers and the record ----------------------------------------------------------------------------------------------
+
+  private async answer(p: Passage, attempt: LedgerAttempt): Promise<ActionResult> {
+    const { requestKey, scope } = p.request
+    const { attemptId, state } = attempt
+    if (state === 'claimed' || state === 'sent') {
+      p.signal?.throwIfAborted()
+      throw this.closing.aborted ? this.closing.reason : new Error('gateway: the attempt has no end')
+    }
+    // The ledger wrote the end of its own request. This one asked for the same work
+    if (!isOwn(p, attempt)) {
+      await this.noteAsked(p)
+      const event = endOf(requestKey, attempt)
+      if (event) await this.parts.record.append({ scope, eventKey: endKey(requestKey, attemptId, state), actor: p.by, event })
+    }
+    p.signal?.throwIfAborted()
+    if (state === 'done') return { kind: 'done', output: attempt.output, receipt: attemptId }
+    // It counted as failed, and it happened after all: only a person can say what follows from that
+    if (state === 'unknown' || attempt.contradiction) return { kind: 'unknown', attemptId }
+    const { code, message } = attempt.problem ?? { code: 'failed', message: 'It did not happen.' }
+    return { kind: saidBy(attempt.problem) === null ? 'failed' : 'refused', code, message }
+  }
+
+  private async refuse(asked: Asked, err: unknown): Promise<ActionResult> {
+    const refused = err instanceof Refused ? err : new Refused('unavailable', 'A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) })
+    const { request } = asked
+    if (!(err instanceof Refused)) this.parts.log.warn('gateway_check_failed', { tool: request.tool.id, problem: errorName(err) })
+    try {
+      await this.noteAsked(asked)
+      await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/refused/${refused.code}`, actor: asked.by, event: { type: 'action.refused', v: 1, requestKey: request.requestKey, problem: refused.problem } })
+    } catch (failed) {
+      this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
+    }
+    return { kind: 'refused', code: refused.code, message: refused.message }
+  }
+
+  private async noteAsked({ request, shown, by }: Asked): Promise<void> {
+    await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/asked`, actor: by, event: askedEvent(request, shown, null) })
+  }
+
+  private async end(p: Passage, name: string, event: Parameters<GatewayParts['record']['append']>[0]['event'], result: ActionResult): Promise<ActionResult> {
+    await this.parts.record.append({ scope: p.request.scope, eventKey: `${p.request.requestKey}/${name}`, actor: p.by, event })
+    return result
+  }
+
+  private asking(p: Passage): Asking {
+    return { scope: p.request.scope, signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
+  }
+
+  private noteContent(p: Passage, answer: ContentAnswer): Promise<void> {
+    return this.writeContent(p.request.scope, p.request.requestKey, 'to_system', answer)
+  }
+
+  /** Written only when something was found or could not be looked at. */
+  private async writeContent(scope: ActionRequest['scope'], requestKey: string, place: 'to_system' | 'from_outside', { verdict, found, marks, gaps, raisesApproval }: ContentAnswer): Promise<void> {
+    if (found.length + marks.length + gaps.length === 0 && verdict === 'pass' && !raisesApproval) return
+    const what = { verdict, found, marks, gaps, raisesApproval }
+    const digest = inputDigest(JSON.parse(JSON.stringify(what))).slice(0, 16)
+    await this.parts.record.append({ scope, eventKey: `${requestKey}/content/${place}/${digest}`, actor: { kind: 'system' }, event: { type: 'content.checked', v: 1, step: null, requestKey, place, ...what } })
+  }
+}
+
+const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pick<LedgerAttempt, 'scope' | 'requestKey'>): boolean => scope.runId === request.scope.runId && requestKey === request.requestKey
+const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
+
+const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: scope.runId, caseId: scope.caseId, startedAt: run.startedAt, timeZone })
+
+/** The fields that say which work it is, or why they cannot be told. */
+function keyOf(tool: PreparedAction, values: ExprValues): string[] | string {
+  const key: string[] = []
+  for (const template of tool.key) {
+    const result = evaluateTemplate(template, values)
+    if (!result.ok) return `The key of this action cannot be made: ${result.problem.message}`
+    key.push(String(result.value))
+  }
+  return isUsableKey(key) ? key : 'A field that belongs to the key of this action is empty.'
+}

@@ -36,6 +36,9 @@ export interface ResolveOptions {
 /** While it waits it reads the attempt again and again, because another worker or a late answer may settle it. */
 const PAUSES_MS = [50, 100, 250, 500, 1_000, 2_000, 5_000] as const
 
+/** Between the tries to write down an answer. */
+const SAVE_PAUSES_MS = [100, 500, 1_000, 3_000, 5_000, 10_000] as const
+
 const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known', message: err instanceof Error ? err.message : String(err) })
 
 export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
@@ -57,7 +60,17 @@ async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: Attempt
     if (err instanceof LedgerRefused) return null
     throw err
   }
-  return (await ledger.saw(a.scope.areaId, a.attemptId, await tools.call(sent, options.signal).catch(unclear), 'answer')).attempt
+  const said = await tools.call(sent, options.signal).catch(unclear)
+  // nobody else heard this answer, so a database that is away for a moment must not make it lost
+  for (const pause of [...SAVE_PAUSES_MS, null]) {
+    try {
+      return (await ledger.saw(a.scope.areaId, a.attemptId, said, 'answer')).attempt
+    } catch (err) {
+      if (pause === null || err instanceof LedgerRefused) throw err
+      await options.clock.waitUntil(new Date(options.clock.now().getTime() + pause), options.signal).catch(() => {})
+    }
+  }
+  throw new Error('unreachable')
 }
 
 /**

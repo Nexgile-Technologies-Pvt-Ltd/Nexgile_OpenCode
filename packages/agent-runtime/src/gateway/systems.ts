@@ -1,0 +1,133 @@
+/**
+ * The only place that calls a business system. It gives the connector what the package says about the call, takes no answer
+ * that does not fit, and lets no call last longer than it may.
+ */
+import { evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
+import { type DataSchema, fitData } from '@nexgile/agent-spec/schema'
+import type { ContentAnswer, Json, JsonObject, RunScope, ToolCall, ToolOutcome } from '../contracts/index.ts'
+import type { Evidence } from '../ledger/index.ts'
+import { BY_SYSTEM } from './events.ts'
+import type { GatewayParts } from './parts.ts'
+import type { PreparedAction, PreparedRead } from './release.ts'
+
+/** How long a read may take, its repeats included. */
+export const READ_WITHIN_MS = 30_000
+/** How long the call of an action may take. */
+export const WRITE_WITHIN_MS = 60_000
+/** A connector ends its call by itself. When it does not, nobody waits longer than this after the time is over. */
+const GRACE_MS = 5_000
+
+/** `shown` is what an agent, the record and an observation get: with signs in place of hidden values. Null: a check refuses to show anything. */
+export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string } | Exclude<ToolOutcome, { kind: 'done' }>
+
+/** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
+export interface Asking {
+  scope: RunScope
+  signal: AbortSignal
+  note(answer: ContentAnswer): Promise<void>
+}
+
+type Parts = Pick<GatewayParts, 'connectors' | 'content' | 'log'>
+
+export class Systems {
+  constructor(private readonly parts: Parts) {}
+
+  /** One read. Rejects when the content of the answer cannot be checked. */
+  async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null): Promise<Seen> {
+    const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
+    if (outcome.kind !== 'done') return { ...outcome, message: await this.words(asking, outcome.message) }
+    const fits = fitData(tool.output, outcome.output)
+    if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
+    const { version, at, notes, more } = outcome
+    return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version, at, notes: more ? ['There is more than this: a limit cut it.', ...notes] : notes }
+  }
+
+  /** The call of an action. */
+  async write(asking: Asking, tool: PreparedAction, call: Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>): Promise<Evidence> {
+    const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: WRITE_WITHIN_MS })
+    if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output) }
+    const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
+    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}) }
+  }
+
+  /** Reads the result back with the `check` of the action. Whatever goes wrong here proves nothing. */
+  async look(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<Evidence> {
+    const { check } = tool
+    const unclear = (code: string, message: string): Evidence => ({ saw: 'unclear', code, message })
+    const filled = check.with ? evaluateValue(check.with, { input, run }) : null
+    if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
+    // without "with", the fields of the same name are taken
+    const names = Object.keys(check.read.input.properties)
+    const question = filled ? (filled.value as JsonObject) : Object.fromEntries(Object.entries(input).filter(([name]) => names.includes(name)))
+    const seen = await this.read(asking, check.read, question, personOf(check.read, forPerson))
+    if (seen.kind !== 'done') return unclear(seen.code, `The read "${check.read.id}" gave no answer: ${seen.message}`)
+    const result = evaluateCondition(check.expect, { input, output: seen.output, run })
+    if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
+    if (!result.value) return { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }
+    // the answer to the call says more. When it was lost, the check may hold the same fields
+    return { saw: 'happened', output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null }
+  }
+
+  /** That it happened must not be lost with its answer: an answer that nobody can use becomes none. */
+  private async answerOf(asking: Asking, tool: PreparedAction, output: Json): Promise<Json> {
+    if (!tool.output) return null
+    const fits = fitData(tool.output, output)
+    if (!fits.ok) {
+      this.parts.log.warn('action_answer_does_not_fit', { action: tool.id, problem: whereOf(fits.problems) })
+      return null
+    }
+    try {
+      return (await this.shown(asking, fits.value))?.value ?? null
+    } catch (err) {
+      this.parts.log.warn('action_answer_not_checked', { action: tool.id, problem: errorName(err) })
+      return null
+    }
+  }
+
+  /** What a system wrote goes to a model and into the record, so it is checked as everything from outside. */
+  private async words(asking: Asking, text: string): Promise<string> {
+    const shown = await this.shown(asking, text).catch(() => null)
+    // the code of the outcome says enough
+    return typeof shown?.value === 'string' ? shown.value : 'The words of the system are left out.'
+  }
+
+  private async shown({ scope, signal, note }: Asking, value: Json): Promise<{ value: Json } | null> {
+    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value }, signal)
+    await note(answer)
+    return answer.verdict === 'refuse' ? null : { value: answer.value }
+  }
+
+  private async call(way: 'read' | 'write', { scope: { areaId }, signal }: Asking, tool: PreparedRead | PreparedAction, call: Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'timeoutMs'>): Promise<ToolOutcome> {
+    const { name, kind } = tool.connection
+    const connector = await this.parts.connectors.of(areaId, name)
+    if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
+    if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
+    const { operation, outputSchema } = tool
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const silence = new Promise<ToolOutcome>((resolve) => {
+      timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), call.timeoutMs + GRACE_MS)
+    })
+    try {
+      return await Promise.race([connector[way]({ areaId, connection: name, operation, outputSchema, ...call }, signal), silence])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+/** With whose access a system is called: the person's own, or the account of the connection. The two never mix. */
+export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)
+
+const fitted = (schema: DataSchema, value: Json): Json => {
+  const fits = fitData(schema, value)
+  return fits.ok ? fits.value : null
+}
+
+/** Where something does not fit, without the value itself. */
+const whereOf = (problems: ReadonlyArray<{ path: (string | number)[]; code: string }>): string =>
+  problems
+    .slice(0, 5)
+    .map(({ path, code }) => `${code} at ${path.length === 0 ? 'the top' : path.join('.')}`)
+    .join(', ')
+
+export const errorName = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}`.slice(0, 500) : 'unknown error')

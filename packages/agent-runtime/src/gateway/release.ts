@@ -1,0 +1,208 @@
+/**
+ * What the gateway needs of the package of a release: which agent and which workflow may use what, and for each action its
+ * key, its limits, its approval and its check with their expressions read and checked. It is made once for a release and kept,
+ * because the content behind a digest never changes.
+ */
+import type { CheckedExpression, CheckedTemplate, CheckedValue } from '@nexgile/agent-spec/expr'
+import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
+import {
+  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, durationMs, jsonSchemaOf, limitsOf, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
+  type ToolKind, toolOf, walkSteps,
+} from '@nexgile/agent-spec/schema'
+import type { JsonObject, ToolRef } from '../contracts/index.ts'
+import type { NamedEntry } from './parts.ts'
+
+interface Tool {
+  title: string
+  /** The business object that it is about. */
+  object: string | null
+  input: ObjectData
+  connection: { name: string; kind: ConnectionKind; access: 'person' | 'itself' }
+  /** What the connector gets as `operation` and as `outputSchema`. */
+  operation: JsonObject
+  outputSchema: JsonObject | null
+  /** Itself and what it rests on: each of them has to be approved and valid. */
+  entries: Entry[]
+}
+
+/** An entry of the business map with what the package says about it. */
+export interface Entry extends NamedEntry {
+  isApproved: boolean
+  valid: { from: string; until: string | null }
+}
+
+export interface PreparedRead extends Tool {
+  kind: 'read'
+  id: string
+  output: DataSchema
+}
+
+export interface PreparedLimit {
+  limit: SumLimit | CountLimit
+  /** The amount of one action; null for a limit that counts actions. */
+  amount: CheckedExpression | null
+  /** Names the counter within the area, without whose it is. The same in each release that words the limit the same way. */
+  name: string
+}
+
+export interface PreparedAction extends Tool {
+  kind: 'action'
+  id: string
+  action: Action
+  output: ObjectData | null
+  key: CheckedTemplate[]
+  limits: PreparedLimit[]
+  /** Null: the package needs none. */
+  approval: { asks: NeededApproval; when: CheckedExpression | 'always' } | null
+  check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; lateMs: number | null }
+}
+
+export type PreparedTool = PreparedRead | PreparedAction
+
+/** Who may use which tools: an agent by its file, a workflow by its steps. */
+export interface Holder {
+  tools: ReadonlySet<string>
+  mayAct: boolean
+  /** The rules that it decides with. */
+  rules: Entry[]
+}
+
+/** The package says something that nobody can use. Its check (PKG-4) finds this before it is signed. */
+export class BrokenPackage extends Error {
+  override readonly name = 'BrokenPackage'
+}
+
+const own = <T>(all: Readonly<Record<string, T>>, id: string): T | null => (Object.hasOwn(all, id) ? all[id]! : null)
+const nameOf = (kind: ToolKind, id: string): string => `${kind}:${id}`
+
+export class PreparedRelease {
+  readonly name: string
+  private readonly tools = new Map<string, PreparedTool>()
+  private readonly holders = new Map<string, Holder>()
+
+  constructor(private readonly pkg: AgentPackage) {
+    this.name = pkg.manifest.name
+  }
+
+  agent(id: string): Holder | null {
+    const agent = own(this.pkg.agents, id)
+    return agent && this.holder(`agent/${id}`, () => {
+      const refs = [...agent.tools, ...(agent.knows ?? [])].map(toolOf)
+      return { tools: new Set(agent.tools), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)) }
+    })
+  }
+
+  workflow(id: string): (Holder & { timeZone: string }) | null {
+    const workflow = own(this.pkg.workflows, id)
+    if (!workflow) return null
+    const holder = this.holder(`workflow/${id}`, () => {
+      const tools = new Set<string>()
+      const rules: string[] = []
+      walkSteps(workflow, (step) => {
+        if (step.kind === 'read') tools.add(nameOf('read', step.read))
+        if (step.kind === 'action') tools.add(nameOf('action', step.action))
+        if (step.kind === 'rule') rules.push(step.rule)
+      })
+      return { tools, mayAct: true, rules: this.rules(rules) }
+    })
+    return { ...holder, timeZone: workflow.time_zone }
+  }
+
+  /** Null: the package has no such tool. */
+  tool(ref: ToolRef): PreparedTool | null {
+    const name = nameOf(ref.kind, ref.id)
+    const known = this.tools.get(name)
+    if (known) return known
+    const made = ref.kind === 'read' ? this.makeRead(ref.id) : this.makeAction(ref.id)
+    if (made) this.tools.set(name, made)
+    return made
+  }
+
+  private holder(key: string, make: () => Holder): Holder {
+    let holder = this.holders.get(key)
+    if (!holder) this.holders.set(key, (holder = make()))
+    return holder
+  }
+
+  private rules(ids: readonly string[]): Entry[] {
+    return [...new Set(ids)].map((id) => this.entry('rule', id, own(this.pkg.rules, id)))
+  }
+
+  private entry(kind: 'object' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
+    if (!file) throw new BrokenPackage(`There is no ${kind} "${id}" in the package.`)
+    return { entry: `${kind}/${id}`, digest: file.approved?.digest ?? null, isApproved: file.state === 'approved', valid: file.valid }
+  }
+
+  private connection(name: string): Tool['connection'] {
+    const connection = own(this.pkg.connections?.connections ?? {}, name)
+    if (!connection) throw new BrokenPackage(`There is no connection "${name}" in the package.`)
+    return { name, kind: connection.kind, access: connection.access }
+  }
+
+  private makeRead(id: string): PreparedRead | null {
+    const read = own(this.pkg.reads, id)
+    if (!read) return null
+    return {
+      kind: 'read',
+      id,
+      title: read.title,
+      object: read.object ?? null,
+      input: read.input,
+      output: read.output,
+      connection: this.connection(read.connection),
+      operation: read.call as Read['call'] & JsonObject,
+      outputSchema: jsonSchemaOf(read.output),
+      entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
+    }
+  }
+
+  private makeAction(id: string): PreparedAction | null {
+    const action = own(this.pkg.actions, id)
+    if (!action) return null
+    const look = this.makeRead(action.check.read)
+    if (!look) throw new BrokenPackage(`The check of the action "${id}" names the read "${action.check.read}", which is not there.`)
+
+    const places = new Map(placesOfAction(action, this.pkg).map((place) => [place.path.join('.'), place]))
+    const at = <F extends keyof Forms>(path: string, form: F): Forms[F] => read(id, path, places.get(path), form)
+    const isList = Array.isArray(action.limit)
+    const counted = new Map<string, number>()
+    const limits = limitsOf(action).map((limit, index): PreparedLimit => {
+      const what = 'sum_of' in limit ? `sum-${limit.currency}` : 'count'
+      const name = `${this.name}/${id}/${what}/${limit.per}`
+      const times = (counted.get(`${name}/${limit.for}`) ?? 0) + 1
+      counted.set(`${name}/${limit.for}`, times)
+      return { limit, name: times === 1 ? name : `${name}/${times}`, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }
+    })
+    const late = action.check.late === undefined ? null : durationMs(action.check.late)
+    return {
+      kind: 'action',
+      id,
+      title: action.title,
+      object: action.object,
+      action,
+      input: action.input,
+      output: action.output ?? null,
+      connection: this.connection(action.connection),
+      // where the key goes is a part of how the system is called, and the connector puts it there
+      operation: { ...(action.call as JsonObject), key_sent_as: action.key_sent_as },
+      outputSchema: action.output ? jsonSchemaOf(action.output) : null,
+      entries: [this.entry('action', id, action), this.entry('object', action.object, own(this.pkg.objects, action.object)), this.entry('read', look.id, own(this.pkg.reads, look.id))],
+      key: action.key.map((_, index) => at(`key.${index}`, 'template')),
+      limits,
+      approval: needsApproval(action.approval) ? { asks: action.approval, when: action.approval.when === 'always' ? 'always' : at('approval.when', 'expression') } : null,
+      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), lateMs: late },
+    }
+  }
+}
+
+interface Forms {
+  expression: CheckedExpression
+  template: CheckedTemplate
+  value: CheckedValue
+}
+
+function read<F extends keyof Forms>(action: string, path: string, place: Place | undefined, form: F): Forms[F] {
+  const result = place && checkPlace(place)
+  if (result?.checked?.form === form) return result.checked.checked as Forms[F]
+  throw new BrokenPackage(`"${path}" of the action "${action}" cannot be used: ${result?.errors[0]?.message ?? 'it is not there'}`)
+}

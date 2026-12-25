@@ -1,0 +1,281 @@
+/**
+ * What becomes of a call: two requests at once, a process that stops on the way, an answer that is lost, a system that says
+ * yes and does nothing. Two gateways on one database are two workers.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { ActionRequest, ActionResult, RunEvent, RunScope } from '../../contracts/index.ts'
+import { sweepArea } from '../../ledger/index.ts'
+import { rejection, until } from '../../testing/cases.ts'
+import { Gateway } from '../index.ts'
+import { refundsPackage } from './package.ts'
+import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
+
+let w: GatewayWorld
+let scope: RunScope
+beforeAll(async () => {
+  w = await gatewayWorld()
+})
+afterAll(() => w.drop())
+beforeEach(async () => {
+  Object.assign(w, { stop: () => null, package: refundsPackage() })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
+  w.broken.clear()
+  w.people.clock.forward(24 * 3_600_000)
+  w.restart()
+  scope = await w.newRun()
+  w.trace.length = 0
+  w.finance.writes.length = 0
+  w.finance.reads.length = 0
+})
+
+const act = (request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> => w.gateway.act(request, signal)
+const endsOf = async (request: ActionRequest): Promise<RunEvent[]> =>
+  (await w.events(request.scope.runId)).filter((event) => event.type.startsWith('action.') && event.type !== 'action.asked' && 'requestKey' in event && event.requestKey === request.requestKey)
+const askedOf = async (request: ActionRequest): Promise<number> => (await w.events(request.scope.runId)).filter((event) => event.type === 'action.asked' && event.requestKey === request.requestKey).length
+/** What the counter of today holds. */
+const used = async (): Promise<number> => Number(((await w.people.sql`select reserved + spent as used from limit_counters where area_id = 'finance' and limit_id like '%/book-refund/%' order by window_ends_at desc limit 1`) as Array<{ used: string }>)[0]!.used)
+
+/** A timeout that nobody hears, and nobody can look. */
+const silence = { kind: 'not_known', code: 'timeout', message: 'No answer.' } as const
+
+describe('the same work at the same moment', () => {
+  test('twenty times from two workers and ten runs: one call, one amount, one result for all', async () => {
+    const second = new Gateway(w.parts)
+    const scopes = await Promise.all(Array.from({ length: 10 }, () => w.newRun()))
+    const requests = scopes.map((one) => book(one, { invoiceId: 'inv-twenty', amount: '60.00' }))
+    const results = await Promise.all(requests.flatMap((request) => [w.gateway.act(request), second.act(request)]))
+    expect(results[0]!.kind).toBe('done')
+    for (const result of results) expect(result).toEqual(results[0]!)
+    expect(w.finance.writes).toHaveLength(1)
+    // each run tells what it asked and what it got, once
+    for (const request of requests) {
+      expect(await askedOf(request)).toBe(1)
+      expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+    }
+    // 940 are left: 940 pass, and a cent more does not
+    expect(codeOf(await act(book(scope, { amount: '499.00' })))).toBe('done')
+    expect(codeOf(await act(book(scope, { amount: '441.01' })))).toBe('refused over_limit')
+    expect(codeOf(await act(book(scope, { amount: '441.00' })))).toBe('done')
+  })
+
+  test('ten times with an approval: one is asked, and after the yes it happens once', async () => {
+    const request = book(scope, { amount: '600.00' })
+    const second = new Gateway(w.parts)
+    const waiting = await Promise.all(Array.from({ length: 10 }, (_, at) => (at % 2 ? w.gateway : second).act(request)))
+    const ids = new Set(waiting.map((result) => (result.kind === 'waiting' ? result.approvalId : JSON.stringify(result))))
+    expect(ids.size).toBe(1)
+    const [approvalId] = [...ids] as [string]
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId, person: 'ben', answer: 'yes', reason: null })).kind).toBe('taken')
+    const results = await Promise.all(Array.from({ length: 10 }, (_, at) => (at % 2 ? w.gateway : second).act({ ...request, approvalId })))
+    for (const result of results) expect(result).toEqual(results[0]!)
+    expect(results[0]!.kind).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+  })
+
+  test('whoever waits for the call of another run can be canceled, and the call goes on', async () => {
+    w.finance.next = ['held']
+    const first = act(book(scope, { invoiceId: 'inv-wait' }))
+    await until('the call is out', async () => w.finance.writes.length === 1)
+    const stop = new AbortController()
+    const reason = new Error('this run is over')
+    const other = rejection(act(book(await w.newRun(), { invoiceId: 'inv-wait' }), stop.signal))
+    await until('the other one waits', async () => w.trace.filter((name) => name === 'ledger.get').length > 1)
+    stop.abort(reason)
+    expect(await other).toBe(reason)
+    w.finance.release()
+    expect((await first).kind).toBe('done')
+  })
+
+  test('the first one fails: whoever waited does it, because it is still wanted', async () => {
+    w.finance.next = ['refuses']
+    w.finance.onWrite = () => new Promise((resolve) => setTimeout(resolve, 50))
+    const first = book(scope, { invoiceId: 'inv-both' })
+    const other = book(await w.newRun(), { invoiceId: 'inv-both' })
+    const one = act(first)
+    await until('the call is out', async () => w.finance.writes.length === 1)
+    const results = await Promise.all([one, act(other)])
+    expect(results.map(codeOf)).toEqual(['refused invoice_closed', 'done'])
+    expect(w.finance.writes).toHaveLength(2)
+  })
+})
+
+describe('a stop', () => {
+  test('between the limit and the call: nothing leaves, the amount is free again, and it goes on afterwards', async () => {
+    const request = book(scope, { amount: '600.00' })
+    const waiting = await act(request)
+    if (waiting.kind !== 'waiting') throw new Error(codeOf(waiting))
+    await w.people.approvals.decide({ areaId: 'finance', approvalId: waiting.approvalId, person: 'ben', answer: 'yes', reason: null })
+    request.approvalId = waiting.approvalId
+    w.trace.length = 0
+    w.stop = () => (w.trace.includes('ledger.claim') ? STOP : null)
+    expect(codeOf(await act(request))).toBe('refused stopped')
+    expect(w.trace).toContain('ledger.claim')
+    expect(w.finance.writes).toHaveLength(0)
+    expect(await w.attempts(scope)).toEqual([{ requestKey: request.requestKey, action: 'book-refund', state: 'failed' }])
+    // it is told once, as the refusal that it was
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.refused', problem: { code: 'stopped', details: { by: 'otto' } } }])
+    w.stop = () => null
+    // the whole sum of the day is there for others: 1000 less 600 in the end
+    expect((await act(request)).kind).toBe('done')
+    expect(codeOf(await act(book(scope, { amount: '400.01' })))).toBe('refused over_limit')
+    expect(codeOf(await act(book(scope, { amount: '400.00' })))).toBe('done')
+  })
+
+  test('after the action was done: whoever asks again gets the result, not a refusal', async () => {
+    const request = book(scope)
+    const first = await act(request)
+    w.stop = () => STOP
+    w.restart()
+    expect(await act(request)).toEqual(first)
+    // new work is stopped
+    expect(codeOf(await act({ ...request, requestKey: 'work/again' }))).toBe('refused stopped')
+  })
+})
+
+describe('a process that stops', () => {
+  test('after the key is taken and before the call: the next one does it, with the amount taken once', async () => {
+    const request = book(scope, { amount: '400.00' })
+    w.broken.add('ledger.send')
+    w.broken.add('ledger.giveBack')
+    expect(codeOf(await act(request))).toBe('refused unavailable')
+    expect(await w.attempts(scope)).toMatchObject([{ state: 'claimed' }])
+    w.broken.clear()
+    w.restart()
+    expect((await act(request)).kind).toBe('done')
+    expect(await w.attempts(scope)).toMatchObject([{ state: 'done' }])
+    expect(w.finance.writes).toHaveLength(1)
+    expect(codeOf(await act(book(scope, { amount: '499.00' })))).toBe('done')
+    expect(codeOf(await act(book(scope, { amount: '101.01' })))).toBe('refused over_limit')
+  })
+
+  test('while the call is out: the answer is still taken, and the next process has the result', async () => {
+    const closing = new AbortController()
+    const gateway = w.restart({ closing: closing.signal })
+    w.finance.next = ['held']
+    const request = book(scope)
+    const stopped = rejection(gateway.act(request))
+    await until('the call is out', async () => w.finance.writes.length === 1)
+    closing.abort(new Error('the program ends'))
+    w.finance.release()
+    expect((await stopped).message).toBe('the program ends')
+    w.restart()
+    const result = await act(request)
+    expect(result).toMatchObject({ kind: 'done' })
+    expect(w.finance.writes).toHaveLength(1)
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+  })
+
+  test('the machine lost its power while the call was out: the next process looks and finds it', async () => {
+    const request = book(scope, { amount: '400.00' })
+    // the first process never comes back
+    w.finance.next = ['held']
+    void act(request).catch(() => {})
+    await until('the call is out', async () => w.finance.writes.length === 1)
+    const next = new Gateway(w.parts)
+    const result = await next.act(request)
+    expect(result).toMatchObject({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` } })
+    expect(w.finance.writes).toHaveLength(1)
+    // the late answer of the first one changes nothing
+    w.finance.release()
+    await until('the first one ends', async () => w.trace.filter((name) => name === 'ledger.saw').length >= 2)
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+  })
+
+  test('and nobody asks again: the sweep of the area finds out what became of it', async () => {
+    const request = book(scope, { amount: '400.00' })
+    w.finance.next = ['held']
+    void act(request).catch(() => {})
+    await until('the call is out', async () => w.finance.writes.length === 1)
+    // hours later, in a process that has never seen the run
+    const next = new Gateway(w.parts)
+    w.people.clock.forward(3_600_000)
+    const swept = await sweepArea(w.ledger, 'finance', (attempt) => next.toolsOf(attempt), { clock: w.parts.clock, signal: new AbortController().signal, answerWithinMs: 60_000 })
+    expect(swept.settled).toBeGreaterThan(0)
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+    w.finance.release()
+  })
+})
+
+describe('no clear answer', () => {
+  test('the answer is lost and the look shows it: done, with what the look says', async () => {
+    w.finance.next = ['loses_answer']
+    const request = book(scope)
+    expect(await act(request)).toMatchObject({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` } })
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('the call is lost: when late answers are over and the look shows nothing, it failed, and the amount is free', async () => {
+    w.finance.next = ['loses_call']
+    const request = book(scope, { amount: '400.00' })
+    expect(codeOf(await act(request))).toStartWith('failed')
+    // the next try does it
+    expect((await act({ ...request, requestKey: 'work/later' })).kind).toBe('done')
+    expect(await used()).toBe(400)
+  })
+
+  test('done, and reading the result fails: unknown and not failed; the amount stays taken, and it is not sent again', async () => {
+    w.finance.onWrite = () => void (w.finance.readsFail = silence)
+    const request = book(scope, { amount: '499.00' })
+    const result = await act(request)
+    expect(result).toEqual({ kind: 'unknown', attemptId: expect.any(String) })
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.unknown'])
+    expect(await act(request)).toEqual(result)
+    expect(await act({ ...request, requestKey: 'work/again' })).toEqual(result)
+    expect(w.finance.writes).toHaveLength(1)
+    expect(await used()).toBe(499)
+  })
+
+  test('the system says yes and does nothing: unknown, because nobody can see it', async () => {
+    w.finance.next = ['says_yes']
+    const request = book(scope)
+    expect((await act(request)).kind).toBe('unknown')
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown', problem: { code: 'not_shown' } }])
+  })
+
+  test('the ledger is away when the answer comes: the action is done all the same, and written down later', async () => {
+    w.finance.onWrite = () => void w.broken.add('ledger.saw')
+    let tries = 0
+    const watch = setInterval(() => {
+      tries = w.trace.filter((name) => name === 'ledger.saw').length
+      if (tries >= 3) w.broken.clear()
+    }, 1)
+    const request = book(scope)
+    try {
+      expect((await act(request)).kind).toBe('done')
+    } finally {
+      clearInterval(watch)
+    }
+    expect(tries).toBeGreaterThanOrEqual(3)
+    expect(await w.attempts(scope)).toMatchObject([{ state: 'done' }])
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('the ledger does not come back: unknown, and never a refusal, because the call has left', async () => {
+    w.finance.onWrite = () => void w.broken.add('ledger')
+    const request = book(scope)
+    expect(await act(request)).toEqual({ kind: 'unknown', attemptId: expect.any(String) })
+    w.broken.clear()
+    w.finance.onWrite = () => {}
+    w.restart()
+    expect((await act(request)).kind).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('an answer that does not fit is left out, and the action stays done', async () => {
+    w.finance.words = { refundId: 7 }
+    expect(await act(book(scope))).toMatchObject({ kind: 'done', output: null })
+  })
+
+  test('the system says no in words that a model must not get as they are', async () => {
+    w.finance.write = async () => ({ kind: 'refused', code: 'invoice_closed', message: 'DE89370400440532013000 is closed.' })
+    try {
+      const result = await act(book(scope))
+      expect(codeOf(result)).toBe('refused invoice_closed')
+      expect(JSON.stringify(result)).not.toContain('DE89370400440532013000')
+    } finally {
+      delete (w.finance as { write?: unknown }).write
+    }
+  })
+})

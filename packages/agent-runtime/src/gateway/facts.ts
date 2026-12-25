@@ -1,0 +1,65 @@
+/** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
+import type { RunScope } from '../contracts/index.ts'
+import { type AreaTx, getArea, getObservations, getPersonInArea, getRelease, getRun, isRunMarked, listEntryStates, type RunRow, type Store } from '../store/index.ts'
+import type { GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
+
+/** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
+const MOST_LEVELS = 10
+
+export class StoredFacts implements GatewayFacts {
+  constructor(private readonly store: Store) {}
+
+  run(areaId: string, runId: string): Promise<RunFacts | null> {
+    return this.store.inArea(areaId, async (tx) => {
+      const run = await getRun(tx, runId)
+      if (!run) return null
+      const [area, release] = [await getArea(tx), await getRelease(tx, run.releaseId)]
+      if (!area || !release) return null
+      return {
+        workflowId: run.workflow,
+        startedAt: (run.startedAt ?? run.createdAt).toISOString(),
+        timeZone: area.timeZone,
+        startedBy: await startersOf(tx, run),
+        release: { digest: release.digest, isUsable: release.state !== 'revoked' },
+        isMarked: await isRunMarked(tx, runId),
+      }
+    }, 'gateway.run')
+  }
+
+  async person(areaId: string, personId: string): Promise<PersonFacts | null> {
+    const person = await this.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'gateway.person')
+    return person && { isHere: person.active && person.roles.length > 0, roles: person.roles }
+  }
+
+  /**
+   * `outdated` holds for every version of an entry, because its source changed. Another state speaks about one content alone: while a
+   * new version of an entry is a draft, the approved one of the release stays in use.
+   */
+  async notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>> {
+    const rows = await this.store.inArea(areaId, (tx) => listEntryStates(tx, packageName, entries.flatMap(({ entry }) => [entry, idOf(entry)])), 'gateway.entries')
+    return entries.flatMap(({ entry, digest }) =>
+      rows
+        .filter((row) => (row.entry === entry || row.entry === idOf(entry)) && row.state !== 'approved' && (row.state === 'outdated' || row.digest === digest))
+        .map(({ state, reason }) => ({ entry, state, reason })),
+    )
+  }
+
+  async digestsOf({ areaId, runId }: RunScope, ids: readonly string[]): Promise<Array<string | null>> {
+    if (ids.length === 0) return []
+    const seen = await this.store.inArea(areaId, (tx) => getObservations(tx, ids), 'gateway.observations')
+    return ids.map((id) => seen.find((one) => one.id === id && one.runId === runId)?.digest ?? null)
+  }
+}
+
+const idOf = (entry: string): string => entry.slice(entry.indexOf('/') + 1)
+
+/** The people at the beginning: a run that another run started was started by whoever started that one. */
+async function startersOf(tx: AreaTx, run: RunRow): Promise<string[]> {
+  const people = new Set<string>()
+  let at: RunRow | null = run
+  for (let level = 0; at && level < MOST_LEVELS; level++) {
+    if (at.startedBy.kind === 'person') people.add(at.startedBy.id)
+    at = at.parentRunId === null ? null : await getRun(tx, at.parentRunId)
+  }
+  return [...people]
+}

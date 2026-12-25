@@ -1,0 +1,72 @@
+/**
+ * What the gateway asks the other parts of the Runtime. Most of it are the shared interfaces of `../contracts`. What stands
+ * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
+ */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { ActionRequest, Approvals, Clock, ContentChecks, Observations, PolicyDecider, RunRecord, Stops, Time, ToolConnector } from '../contracts/index.ts'
+import type { PostgresLedger } from '../ledger/index.ts'
+
+export interface RunFacts {
+  workflowId: string
+  startedAt: Time
+  /** Of the area. */
+  timeZone: string
+  /** The people who started it, through every run above it. They cannot approve what it does. */
+  startedBy: string[]
+  release: { digest: string; isUsable: boolean }
+  /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
+  isMarked: boolean
+}
+
+export interface PersonFacts {
+  /** Has an account and at least one role in the area now. */
+  isHere: boolean
+  roles: string[]
+}
+
+/** An entry of the business map, as `<kind>/<id>`, with the digest of what was approved when the release has it. */
+export interface NamedEntry {
+  entry: string
+  digest: string | null
+}
+
+export interface GatewayFacts {
+  /** Null: there is no such run in this area. */
+  run(areaId: string, runId: string): Promise<RunFacts | null>
+  person(areaId: string, personId: string): Promise<PersonFacts | null>
+  /** Those of the entries that must not be used any more, with the state that they have now in the area. */
+  notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
+  /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */
+  digestsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<Array<string | null>>
+}
+
+export interface PackageSource {
+  /** The checked package with this digest, also when it may not start anything any more: a call that left is still looked after. */
+  load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
+}
+
+export interface ConnectorSource {
+  /** The connector that is set up in the area for this connection. Null: there is none. */
+  of(areaId: string, connection: string): Promise<ToolConnector | null>
+}
+
+/** For what the answer to the agent does not say. Never holds an input, an answer of a system or a secret. */
+export interface GatewayLog {
+  warn(event: string, details: Record<string, string | number | null>): void
+}
+
+export interface GatewayParts {
+  packages: PackageSource
+  facts: GatewayFacts
+  stops: Stops
+  policy: PolicyDecider
+  content: ContentChecks
+  observations: Observations
+  approvals: Pick<Approvals, 'ask' | 'get' | 'use'>
+  /** With `attemptEvents` as its `onChange`. */
+  ledger: PostgresLedger
+  record: Pick<RunRecord, 'append'>
+  connectors: ConnectorSource
+  clock: Clock
+  log: GatewayLog
+}

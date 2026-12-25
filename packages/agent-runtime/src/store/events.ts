@@ -183,3 +183,11 @@ export async function followAreaEvents(tx: AreaTx, page: { after: number; limit?
     where area_id = ${tx.area} and number > ${page.after} order by number limit ${pageSize(page.limit, 1000)}`
   return rows.map(toAreaEvent)
 }
+
+/** Whether a check of the content noted for this run that its next change waits for a person (`content.checked` with `raisesApproval`). */
+export async function isRunMarked(tx: AreaTx, runId: string): Promise<boolean> {
+  // details that are too large for a row lie in the object store. They are not read here: the careful answer is yes
+  const rows = await sqlOf(tx)`
+    select 1 from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'content.checked' and (details is null or details -> 'raisesApproval' = 'true'::jsonb) limit 1`
+  return rows.length > 0
+}

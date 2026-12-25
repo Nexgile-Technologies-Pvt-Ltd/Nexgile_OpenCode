@@ -17,6 +17,7 @@ import {
   endAttempt,
   endLooksAtFailures,
   findAttempt,
+  findAttemptOfRequest,
   findContradictedFailure,
   findUndoOf,
   getAttempt,
@@ -39,7 +40,7 @@ import { isAmount } from './amount.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { nextLookIn } from './schedule.ts'
 import { LATE_ANSWER_MS, nextLookAt } from './states.ts'
-import type { Contradiction, ContradictionKind, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
+import type { ClaimOptions, Contradiction, ContradictionKind, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { windowOf, type Window } from './window.ts'
 
 export interface LedgerOptions {
@@ -89,16 +90,15 @@ export class PostgresLedger implements Ledger {
     this.onChange = options.onChange ?? (async () => {})
   }
 
-  /** `undoes` names the attempt that this one takes back. When another one does so already, it `exists`, whatever its key is. */
-  async claim(claim: Claim, options: { undoes?: string } = {}): Promise<ClaimResult> {
+  async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
     const { areaId, runId } = claim.scope
     // the gateway refuses it before; a key with a gap would make different work look the same
     if (!isUsableKey(claim.key)) throw new TypeError('ledger: a key field has no value that can be used')
     const digests = { key: keyDigest(areaId, claim.actionId, claim.key), input: inputDigest(claim.input) }
-    const input = await this.store.keep(areaId, `runs/${runId}`, claim.input)
+    const input = await this.store.keep(areaId, `runs/${runId}`, options.shown?.input ?? claim.input)
     for (let i = 0; i < CLAIM_TRIES; i++) {
       try {
-        const attempt = await this.store.inArea(areaId, (tx) => this.tryClaim(tx, claim, digests, input, options.undoes ?? null), 'ledger.claim')
+        const attempt = await this.store.inArea(areaId, (tx) => this.tryClaim(tx, claim, digests, input, options), 'ledger.claim')
         if (attempt) return { kind: 'claimed', attempt: await this.whole(areaId, attempt) }
       } catch (err) {
         if (!(err instanceof Without)) throw err
@@ -109,15 +109,15 @@ export class PostgresLedger implements Ledger {
   }
 
   /** Null: the attempt that had the key failed in this moment and let it go. */
-  private async tryClaim(tx: AreaTx, claim: Claim, digests: { key: string; input: string }, input: Kept, undoes: string | null): Promise<AttemptRow | null> {
+  private async tryClaim(tx: AreaTx, claim: Claim, digests: { key: string; input: string }, input: Kept, options: ClaimOptions): Promise<AttemptRow | null> {
     const at = this.now()
     const { runId, caseId, releaseDigest } = claim.scope
-    const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, undoes, at })
+    const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: options.shown?.key ?? claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, undoes: options.undoes ?? null, note: options.note ?? {}, at })
     // a failure that happened after all keeps the key: another attempt would be the second booking
     const other = mine ? await findContradictedFailure(tx, claim.actionId, digests.key) : await findAttempt(tx, claim.actionId, digests.key)
     if (other) throw new Without({ kind: other.inputDigest === digests.input ? 'exists' : 'key_reused', attempt: other })
     if (!mine) {
-      const undo = undoes === null ? null : await findUndoOf(tx, undoes)
+      const undo = options.undoes === undefined ? null : await findUndoOf(tx, options.undoes)
       if (undo) throw new Without({ kind: 'exists', attempt: undo })
       return null
     }
@@ -138,6 +138,12 @@ export class PostgresLedger implements Ledger {
     const key = keyDigest(areaId, claim.actionId, claim.key)
     const row = await this.store.inArea(areaId, async (tx) => (await findAttempt(tx, claim.actionId, key)) ?? (await findContradictedFailure(tx, claim.actionId, key)), 'ledger.find')
     return row && { kind: row.inputDigest === inputDigest(claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, row) }
+  }
+
+  /** The attempt that this request of the run made, unless it failed. */
+  async findRequest(areaId: string, request: { runId: string; requestKey: string; actionId: string }): Promise<LedgerAttempt | null> {
+    const row = await this.store.inArea(areaId, (tx) => findAttemptOfRequest(tx, { ...request, action: request.actionId }), 'ledger.find_request')
+    return row && this.whole(areaId, row)
   }
 
   /** The attempt that takes this one back, unless it failed. */
@@ -167,6 +173,14 @@ export class PostgresLedger implements Ledger {
       const settledBy = to === 'unknown' ? null : by?.actor.kind === 'person' ? 'person' : a.state === 'unknown' ? 'check' : 'answer'
       return this.end(tx, a, now, { ...end, settledBy, ...(by ? { said: by } : {}) })
     }).then((row) => this.whole(areaId, row))
+  }
+
+  /**
+   * Gives the key and the amounts back, because the call will not be made after all. Only while it did not leave: another
+   * worker with the same request may have sent it meanwhile, and then the attempt comes back as it is.
+   */
+  async giveBack(areaId: string, attemptId: string, problem: Problem): Promise<LedgerAttempt> {
+    return this.change(areaId, attemptId, 'ledger.give_back', async (tx, a, now) => (a.state === 'claimed' ? this.end(tx, a, now, { state: 'failed', settledBy: 'answer', problem }) : a)).then((row) => this.whole(areaId, row))
   }
 
   /** What a person saw in the business system. Only an `unknown` attempt can be answered; the first answer counts, and the next person sees it. */
@@ -297,6 +311,7 @@ export class PostgresLedger implements Ledger {
       lookAt: r.lookAt,
       isAnswered: r.answeredAt !== null,
       undoes: r.undoes,
+      note: r.note,
       endedBy: r.settledBy,
       contradiction: r.contradiction as Contradiction | null,
     }
@@ -348,7 +363,7 @@ export class PostgresLedger implements Ledger {
     return this.contradict(tx, a, { kind, at: now.toISOString(), from, times, message })
   }
 
-  private async didNotHappen(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, seen: { code: string; message: string }): Promise<RowResult> {
+  private async didNotHappen(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, seen: Problem): Promise<RowResult> {
     if (a.state === 'unknown' && a.answeredAt !== null) return this.lookedAgain(tx, a, now, from)
     if (a.state === 'sent' || a.state === 'unknown') return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'failed', settledBy: from, problem: problemOf(seen) }) }
     // somebody may have undone it since; only against the word of a person does a look say something new

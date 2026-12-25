@@ -1,0 +1,22 @@
+/** A no of the gateway. The checks throw it, and `act` makes a result of it: nobody outside of this folder sees an exception. */
+import { type JsonObject, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
+
+export class Refused extends Error {
+  override readonly name = 'Refused'
+  /**
+   * `message` is what an agent reads: a short sentence that helps it to go on, without the text of a policy. `details` is the full
+   * reason, for the record alone.
+   */
+  constructor(
+    readonly code: Refusal,
+    message: string = `${REFUSALS[code]}.`,
+    readonly details?: JsonObject,
+  ) {
+    super(message)
+  }
+
+  /** For the record. */
+  get problem(): Problem {
+    return { code: this.code, message: this.message, ...(this.details ? { details: this.details } : {}) }
+  }
+}

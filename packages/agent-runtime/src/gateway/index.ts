@@ -1,0 +1,6 @@
+/** The gateway (GTW-1): the only way from the Runtime to a business system. docs/agents/gateway.md describes it. */
+export { attemptEvents, type AttemptNote } from './events.ts'
+export { StoredFacts } from './facts.ts'
+export { Gateway, type GatewayOptions } from './gateway.ts'
+export type { ConnectorSource, GatewayFacts, GatewayLog, GatewayParts, NamedEntry, PackageSource, PersonFacts, RunFacts } from './parts.ts'
+export { READ_WITHIN_MS, WRITE_WITHIN_MS } from './systems.ts'

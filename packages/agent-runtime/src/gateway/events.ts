@@ -1,0 +1,73 @@
+/**
+ * What the gateway writes into the run record. A request begins with `action.asked`. What an attempt became is written by the
+ * ledger in the transaction that changes the attempt (`attemptEvents`), so that one is never there without the other; the
+ * end of a request without an attempt is written here.
+ */
+import type { ActionRequest, Actor, Json, Problem, RunEvent, RunScope } from '../contracts/index.ts'
+import type { LedgerAttempt, LedgerOptions } from '../ledger/index.ts'
+import type { StoredRunRecord } from '../record/index.ts'
+import type { AttemptRow, Store } from '../store/index.ts'
+
+/** What the gateway leaves beside an attempt, for whoever goes on with it: another worker after a restart, or the sweep. */
+export type AttemptNote = {
+  by: Actor
+  forPerson: string | null
+  allowedBy: string[]
+  /** The version that the record must still have. */
+  version: string | null
+  /** The digest of the input as it was asked. The attempt itself keeps the input with signs in place of hidden values. */
+  asked: string
+}
+
+/** Why a call never left although its key was taken: the gateway writes the refusal itself. */
+export const BY_GATEWAY = { by: 'gateway' } as const
+/** The business system said no. */
+export const BY_SYSTEM = { by: 'system' } as const
+export const saidBy = (problem: Problem | null): Json => (typeof problem?.details === 'object' && problem.details !== null && !Array.isArray(problem.details) ? (problem.details.by ?? null) : null)
+
+export const askedEvent = (request: ActionRequest, input: ActionRequest['input'], undoes: string | null): RunEvent => ({
+  type: 'action.asked',
+  v: 1,
+  requestKey: request.requestKey,
+  step: stepOf(request),
+  tool: request.tool,
+  agentId: request.agentId,
+  forPerson: request.forPerson,
+  input,
+  undoes,
+})
+
+/** A step of a workflow asks once and with its own key; an agent asks often, and the last part of the key counts its calls. */
+const stepOf = ({ agentId, requestKey }: ActionRequest): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
+
+/** How an attempt ended, for the request with this key. Null while nobody knows. */
+export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }): RunEvent | null {
+  const problem = a.problem ?? { code: 'not_known', message: 'Nobody knows why.' }
+  switch (a.state) {
+    case 'done':
+      return { type: 'action.done', v: 1, requestKey, receipt: a.attemptId, output: a.output, allowedBy: a.note.allowedBy ?? [], saw: a.settledBy?.saw ?? null }
+    case 'unknown':
+      return { type: 'action.unknown', v: 1, requestKey, attemptId: a.attemptId, problem }
+    case 'failed':
+      return saidBy(a.problem) === 'system'
+        ? { type: 'action.refused', v: 1, requestKey, problem }
+        : { type: 'action.failed', v: 1, requestKey, attemptId: a.attemptId, problem, saw: a.settledBy?.saw ?? null }
+    default:
+      return null
+  }
+}
+
+/** Names the end of an attempt within its run: written once, whoever writes it. */
+export const endKey = (requestKey: string, attemptId: string, state: string): string => `${requestKey}/${state}/${attemptId}`
+
+/** The `onChange` of the ledger: the end of an attempt and its event are one transaction. */
+export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: Pick<Store, 'load'>): NonNullable<LedgerOptions['onChange']> {
+  return async (tx, { what, attempt: row }) => {
+    if (what !== 'ended' || saidBy(row.problem) === 'gateway') return
+    const scope: RunScope = { areaId: tx.area, runId: row.runId, caseId: row.caseId, releaseDigest: row.releaseDigest }
+    const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
+    if (event) await record.appendIn(tx, { scope, eventKey: endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
+  }
+}
+
+const actorOf = (row: AttemptRow): Actor => row.said?.actor ?? (row.note as Partial<AttemptNote>).by ?? { kind: 'system' }

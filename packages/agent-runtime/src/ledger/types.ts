@@ -8,7 +8,8 @@ export type Evidence =
   | { saw: 'happened'; output: Json; times?: number }
   /** Only as the answer to a call: the system says that it did it, and a look has to show it. */
   | { saw: 'said_done'; output: Json }
-  | { saw: 'not_happened'; code: string; message: string }
+  /** `details`: what the caller wants to know about it later. It is kept with the attempt. */
+  | { saw: 'not_happened'; code: string; message: string; details?: Json }
   | { saw: 'unclear'; code: string; message: string }
 
 /** Where the evidence comes from: the answer to the call itself, or a look at the system with the action's `check`. */
@@ -41,6 +42,18 @@ export interface PersonsAnswer {
   words: string
 }
 
+export interface ClaimOptions {
+  /** The attempt that this one takes back. When another one does so already, it `exists`, whatever its key is. */
+  undoes?: string
+  /**
+   * What is kept in place of the input and the key fields, for example with signs in place of hidden values. Whether two inputs
+   * or two keys are the same is decided by the true ones, of which only digests are kept.
+   */
+  shown?: { input: JsonObject; key: string[] }
+  /** For whoever goes on with the attempt after a restart. */
+  note?: JsonObject
+}
+
 export interface LedgerAttempt extends Attempt {
   input: JsonObject
   keyIsSent: boolean
@@ -59,6 +72,8 @@ export interface LedgerAttempt extends Attempt {
   isAnswered: boolean
   /** The attempt that this one takes back, or null. */
   undoes: string | null
+  /** What the caller wrote beside the claim (`ClaimOptions`). */
+  note: JsonObject
   endedBy: SettledBy | null
   contradiction: Contradiction | null
 }
