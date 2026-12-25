@@ -39,6 +39,11 @@ const DATA_RULE =
 const ACTION_RULE =
   'A tool call can be refused. Then nothing happened. Do not say that something was done unless a tool said so.'
 
+const SIGN_RULE =
+  'A sign in square brackets, such as "[card 1 ...]" or "[email 2 ...]", stands for a value that you may not see. The ' +
+  'same sign is the same value. Where the value belongs, write the whole sign exactly as you read it: it is replaced ' +
+  'when an action is done. Never make up a value or a sign.'
+
 const ANSWER_RULE =
   'When your work is finished, answer with one JSON value that fits this JSON Schema, and with no other text:'
 
@@ -48,7 +53,7 @@ export function buildInstructions(parts: PromptParts): string {
   const rules = parts.knowledge.filter((entry) => entry.kind === 'rule')
   if (objects.length > 0) sections.push(entries('Business objects', objects))
   if (rules.length > 0) sections.push(entries('Business rules that hold', rules))
-  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}`)
+  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}`)
   sections.push(`# Your answer\n\n${ANSWER_RULE}\n\n${JSON.stringify(parts.outputSchema, null, 2)}`)
   return sections.filter((section) => section !== '').join('\n\n')
 }

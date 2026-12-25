@@ -2,6 +2,7 @@
 
 import type {
   ActionGateway,
+  ContentChecks,
   Decimal,
   DurableContext,
   Json,
@@ -9,6 +10,7 @@ import type {
   ModelClient,
   ModelFailure,
   ModelMessage,
+  Questions,
   RunRecord,
   RunScope,
   Stops,
@@ -55,6 +57,10 @@ export interface AgentStepRequest {
 export interface AgentStepServices {
   ctx: DurableContext
   models: ModelClient
+  /** Looks at everything before a model gets it, and hides what the area hides (SHP-3). */
+  content: ContentChecks
+  /** For an area that wants a person to decide whether a kind of value may go to a model. */
+  questions: Questions
   gateway: ActionGateway
   record: RunRecord
   stops: Stops
@@ -71,6 +77,8 @@ export type AgentStepFailure =
   | 'answer_invalid'
   /** The answer was cut at its highest length, also after two repairs. */
   | 'answer_cut'
+  /** The rules of the area do not let a value go to a model, or a person said no to it. */
+  | 'content_refused'
   /** An action was started and nobody knows its result. A person has to look before the work goes on. */
   | 'action_unknown'
 

@@ -1,0 +1,173 @@
+/**
+ * What goes to a model is looked at first (SHP-3): the instructions, the tools and every message, by the rules of the area.
+ * What the area hides gives way to a sign, and the gateway puts the true value back into the input of an action. The step
+ * itself keeps its messages as they are; only the model gets the others.
+ */
+
+import { createHash } from 'node:crypto'
+import {
+  type ContentAnswer,
+  type ContentChecks,
+  type ContentKind,
+  type DurableContext,
+  type Json,
+  type JsonObject,
+  type ModelMessage,
+  type ModelRequest,
+  type Question,
+  type Questions,
+  questionSignal,
+  type RunScope,
+} from '../contracts/index.ts'
+import { RECORD_OPTIONS } from './steps.ts'
+
+/** What was found, for the record and for a person: kinds and numbers, never a value. */
+export type ContentNote = Omit<ContentAnswer, 'value'>
+
+export interface CheckedRequest {
+  request: ModelRequest
+  note: ContentNote
+}
+
+/** Who is asked when the area wants a person to decide, and how long each of them has. */
+const ASKED = { role: 'approver', standInRole: 'administrator', hours: 24 }
+
+const WORDS: Readonly<Record<ContentKind, readonly [one: string, several: string]>> = {
+  card: ['card number', 'card numbers'],
+  iban: ['IBAN', 'IBANs'],
+  us_ssn: ['social security number', 'social security numbers'],
+  email: ['email address', 'email addresses'],
+  phone: ['phone number', 'phone numbers'],
+  secret: ['key or password', 'keys or passwords'],
+}
+
+/** The request as the model may get it. The ids, the names of the tools and what the vendor wants back unchanged stay. */
+export async function checkForModel(
+  checks: ContentChecks,
+  scope: RunScope,
+  request: ModelRequest,
+  allowed: readonly ContentKind[],
+  signal: AbortSignal,
+): Promise<CheckedRequest> {
+  const { value, ...note } = await checks.check(
+    {
+      areaId: scope.areaId,
+      caseId: scope.caseId,
+      place: 'to_model',
+      value: {
+        instructions: request.instructions,
+        tools: request.tools.map(({ description, input }) => ({ description, input })),
+        messages: request.messages.map((message): JsonObject =>
+          message.role === 'assistant'
+            ? { text: message.text, inputs: message.toolCalls.map((call) => call.input) }
+            : { text: message.text },
+        ),
+      },
+      allowed,
+    },
+    signal,
+  )
+  const checked = value as {
+    instructions: string
+    tools: Array<{ description: string; input: JsonObject }>
+    messages: Array<{ text: string; inputs?: JsonObject[] }>
+  }
+  return {
+    request: {
+      ...request,
+      instructions: checked.instructions,
+      tools: request.tools.map((tool, index) => ({ ...tool, ...checked.tools[index]! })),
+      messages: request.messages.map((message, index) => asChecked(message, checked.messages[index]!)),
+    },
+    note,
+  }
+}
+
+function asChecked(message: ModelMessage, { text, inputs }: { text: string; inputs?: JsonObject[] }): ModelMessage {
+  if (message.role === 'assistant') {
+    return { ...message, text, toolCalls: message.toolCalls.map((call, index) => ({ ...call, input: inputs![index]! })) }
+  }
+  return text === message.text ? message : { ...message, text: withNewBorders(text) }
+}
+
+const BORDER = /(?<=<\/?data-)[0-9a-f]{16}(?=[ >])/g
+
+/**
+ * The name of a border is a digest of the text in it (`markAsData`). When a value in the text was hidden, the old name would
+ * still tell it to somebody who tries out all card numbers. So the border gets a name from the text without the value.
+ */
+function withNewBorders(text: string): string {
+  const old = [...new Set(text.match(BORDER))]
+  const digest = createHash('sha256').update(text.replace(BORDER, '')).digest('hex')
+  return text.replace(BORDER, (name) =>
+    createHash('sha256').update(`${digest} ${old.indexOf(name)}`).digest('hex').slice(0, 16),
+  )
+}
+
+/** Whether there is something to write down. */
+export function saysSomething({ verdict, found, marks, gaps }: ContentNote): boolean {
+  return verdict !== 'pass' || found.length + marks.length + gaps.length > 0
+}
+
+/** Why the request may not go to the model, for the person who looks at the run. */
+export function whyHeld(note: ContentNote): string {
+  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let this step go to a model: ${note.refusedBy.reason}`
+  const kinds = kindsWith(note, note.verdict === 'refuse' ? 'refuse' : 'ask')
+  if (kinds.length > 0) return `The rules of the area do not let this go to a model: ${counted(note, kinds)}.`
+  const failed = note.gaps.find((gap) => gap.kind === 'outside_check_failed')
+  if (failed) return `The check "${failed.by}" could not be asked, and the area lets nothing go to a model without it.`
+  return 'A value of this step has too many levels to be checked, so it does not go to a model.'
+}
+
+export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentKind[] {
+  return note.found.filter((finding) => finding.rule === rule).map((finding) => finding.kind)
+}
+
+function counted(note: ContentNote, kinds: readonly ContentKind[]): string {
+  const parts = note.found.filter(({ kind }) => kinds.includes(kind))
+  return parts.map(({ kind, count }) => `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`).join(', ')
+}
+
+/**
+ * Asks a person whether the kinds of `note` may go to the model in this step. Only a clear yes in time is a yes. The person
+ * reads how many there are and not the values: these stand in the case.
+ */
+export async function askPerson(
+  { ctx, questions }: { ctx: DurableContext; questions: Questions },
+  { scope, key, agentId, note }: { scope: RunScope; key: string; agentId: string; note: ContentNote },
+): Promise<boolean> {
+  const what = counted(note, kindsWith(note, 'ask'))
+  const requestKey = `${key}/content`
+  const now = ctx.now().getTime()
+  const asked = await ctx.step(
+    requestKey,
+    async (): Promise<Json> => {
+      const { questionId } = await questions.ask({
+        scope,
+        requestKey,
+        title: `May the agent "${agentId}" give its model ${what}?`,
+        text:
+          `The step "${key}" is about to send texts to a model, and the area wants a person to decide about ${what} in them. ` +
+          'With a yes, all values of these kinds go to the model until the step ends. With a no, the step ends.',
+        form: {
+          type: 'object',
+          properties: { letThrough: { enum: ['yes', 'no'] } },
+          required: ['letThrough'],
+          additionalProperties: false,
+        },
+        people: {
+          role: ASKED.role,
+          standInRole: ASKED.standInRole,
+          deadline: new Date(now + ASKED.hours * 3_600_000).toISOString(),
+          end: new Date(now + 2 * ASKED.hours * 3_600_000).toISOString(),
+        },
+      })
+      return questionId
+    },
+    RECORD_OPTIONS,
+  )
+  const signal = await ctx.waitFor(questionSignal(asked as string), {})
+  if (signal.kind !== 'signal') return false
+  const { state, answer } = signal.value as unknown as Pick<Question, 'state' | 'answer'>
+  return state === 'answered' && (answer as { letThrough?: unknown } | null)?.letThrough === 'yes'
+}

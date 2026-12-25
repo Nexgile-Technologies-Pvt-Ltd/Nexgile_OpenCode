@@ -26,9 +26,15 @@ const LINE_ENDS = String.raw`\u0085\u2028\u2029`
 const SHAPES = String.raw`\uFF01-\uFF5E\u{1D400}-\u{1D7FF}`
 /** `\_` in Markdown is `_`; see `packages/shared/src/utils/markdown-escapes.ts`. */
 const ESCAPE = String.raw`\\(?=[!-/:-@[-\x60{-~])`
+/**
+ * A line end, a tab or a character by its number, as a text of JSON writes them, also when it stands in another one: `\n`, `\\n`,
+ * `\u00a0`. What a step gives to a model is JSON, so a card number over two lines comes as `4111\n1111 …`. `\textcolor` of LaTeX
+ * stays, because it hides words.
+ */
+const WRITTEN = String.raw`\\{1,8}(?:[nr]|t(?!extcolor)|u[0-9a-fA-F]{4})`
 const ENTITY = String.raw`&(?:nbsp|ensp|emsp|thinsp|shy|zwnj|zwj|commat|#\d{1,7}|#[xX][0-9a-fA-F]{1,6});`
 
-const SPECIAL = new RegExp(`[${INVISIBLE}${TAGS}${SPACES}${DASHES}${LINE_ENDS}${SHAPES}]|(?![0-9])\\p{Nd}|${ESCAPE}|${ENTITY}`, 'gu')
+const SPECIAL = new RegExp(`[${INVISIBLE}${TAGS}${SPACES}${DASHES}${LINE_ENDS}${SHAPES}]|(?![0-9])\\p{Nd}|${WRITTEN}|${ESCAPE}|${ENTITY}`, 'gu')
 const MAYBE_SPECIAL = /[^\x00-\x7F]|\\|&/
 const ONLY_INVISIBLE = new RegExp(`^[${INVISIBLE}]$`, 'u')
 const ONLY_SPACE = new RegExp(`^[${SPACES}]$`, 'u')
@@ -53,8 +59,17 @@ function readCharacter(char: string): string {
   return /\p{Nd}/u.test(char) && code > 0x7f ? digitOf(code) : char
 }
 
+function readWritten(written: string): string {
+  const [, letter, number] = /^\\+(.)(.*)$/.exec(written)!
+  if (letter !== 'u') return letter === 'n' ? '\n' : letter === 'r' ? '\r' : '\t'
+  const code = parseInt(number!, 16)
+  // a half of a character is none
+  return code >= 0xd800 && code <= 0xdfff ? written : readCharacter(String.fromCharCode(code))
+}
+
 function readSpecial(written: string): string {
   if (written === '\\') return ''
+  if (written[0] === '\\') return readWritten(written)
   if (written.length < 4 || written[0] !== '&') return readCharacter(written)
   const name = written.slice(1, -1)
   if (name[0] !== '#') return NAMED_ENTITIES[name]!

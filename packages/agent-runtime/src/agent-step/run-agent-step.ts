@@ -18,6 +18,7 @@ import {
 import type { Validator } from '@earendil-works/pi-schema'
 import type {
   Actor,
+  ContentKind,
   Json,
   JsonObject,
   ModelAnswer,
@@ -28,6 +29,7 @@ import type {
   ToolRef,
 } from '../contracts/index.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
+import { askPerson, checkForModel, type ContentNote, kindsWith, saysSomething, whyHeld } from './content-step.ts'
 import { asMoney, emptyUse, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { callModel } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
@@ -78,6 +80,10 @@ class AgentStep {
   private ready: Array<{ callId: string; tool: ToolRef; input: JsonObject; key: string }> = []
   private readonly running = new Map<string, Promise<ToolOutcome>>()
   private readonly outcomes = new Map<string, ToolOutcome>()
+  /** The kinds of values that a person let go to the model in this step. */
+  private readonly allowed: ContentKind[] = []
+  /** The last thing that was written about the content. Each call sends all messages, so each one finds the same again. */
+  private noted = ''
   /** What the model wrote as input, by the id of the call. */
   private readonly asked = new Map<string, unknown>()
 
@@ -153,7 +159,7 @@ class AgentStep {
   }
 
   private async nextAnswer(): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
-    const { ctx, models, stops } = this.services
+    const { ctx, models, stops, content, questions } = this.services
     const { agent, key, scope, workflowId } = this.request
     const result = await callModel({
       ctx,
@@ -162,12 +168,22 @@ class AgentStep {
       key: `${key}/model-${++this.modelCalls}`,
       who: { runId: scope.runId, agentId: agent.id, workflowId },
       request: this.modelRequest(),
+      check: (request, signal) => checkForModel(content, scope, request, this.allowed, signal),
+      ask: async (callKey, note) => {
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note })
+        if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
+        return isAllowed
+      },
       limits: agent.limits,
       use: this.use,
       counted: this.counted,
-      report: (callKey, answer) => this.recordCall(callKey, answer),
+      report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
     })
     if (result.kind === 'limit') return this.end(result.hit)
+    if (result.kind === 'held') {
+      this.ending = { kind: 'failed', code: 'content_refused', message: whyHeld(result.note), attemptId: null }
+      return null
+    }
     if (result.kind === 'failed') return this.endWithFailure(result.answer.code, result.answer.message, result.triedOften)
 
     const { ended, message, usage } = result.answer
@@ -203,7 +219,8 @@ class AgentStep {
       name: tool.ref.id,
       label: tool.ref.id,
       description: tool.description,
-      parameters: tool.input,
+      // `checkCall` holds the input to the schema of the tool. Pi's own check knows no signs, and it guesses.
+      parameters: { type: 'object' },
       executionMode: tool.ref.kind === 'read' ? 'parallel' : 'sequential',
       execute: async (callId) => {
         try {
@@ -328,13 +345,22 @@ class AgentStep {
     }
   }
 
-  private recordCall(callKey: string, answer: ModelAnswer): Promise<void> {
-    const failure = answer.kind === 'failed' ? answer.code : null
-    const { model, usage, costUsd } = answer
+  private async recordCall(callKey: string, answer: ModelAnswer | null, note: ContentNote): Promise<void> {
     const { key, agent } = this.request
-    return this.write(`${callKey}/event`, [
-      { type: 'model.called', v: 1, step: key, role: agent.model, model, usage, costUsd, failure },
-    ])
+    const events: RunEvent[] = []
+    const { verdict, found, marks, gaps, raisesApproval } = note
+    const noted = JSON.stringify([verdict, found, marks, gaps, raisesApproval])
+    if (saysSomething(note) && noted !== this.noted) {
+      this.noted = noted
+      const place = 'to_model'
+      events.push({ type: 'content.checked', v: 1, step: key, requestKey: null, place, verdict, found, marks, gaps, raisesApproval })
+    }
+    if (answer) {
+      const failure = answer.kind === 'failed' ? answer.code : null
+      const { model, usage, costUsd } = answer
+      events.push({ type: 'model.called', v: 1, step: key, role: agent.model, model, usage, costUsd, failure })
+    }
+    if (events.length > 0) await this.write(`${callKey}/event`, events)
   }
 
   private async write(key: string, events: RunEvent[]): Promise<void> {

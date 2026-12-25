@@ -1,9 +1,10 @@
 /**
- * One answer of the model as a durable step (RTM-4). The stops and the limits are checked in the same step as the
- * call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
+ * One answer of the model as a durable step (RTM-4). The stops, the content (SHP-3) and the limits are checked in the same
+ * step as the call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
  */
 
 import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, Stops } from '../contracts/index.ts'
+import type { CheckedRequest, ContentNote } from './content-step.ts'
 import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import { modelOptions } from './steps.ts'
 
@@ -28,7 +29,13 @@ type SavedCall = {
   ms: number
   /** Calls whose cost nobody told us, with the most that they can have used. */
   lost: { calls: number; cost: number; tokens: number }
-} & ({ kind: 'limit'; hit: LimitHit } | { kind: 'stopped'; stopId: string } | { kind: 'called'; answer: ModelAnswer })
+} & (
+  | { kind: 'limit'; hit: LimitHit }
+  | { kind: 'stopped'; stopId: string }
+  /** The rules of the area hold the request back. */
+  | { kind: 'held'; note: ContentNote }
+  | { kind: 'called'; answer: ModelAnswer; note: ContentNote }
+)
 
 export interface ModelStepInput {
   ctx: DurableContext
@@ -37,18 +44,26 @@ export interface ModelStepInput {
   key: string
   who: { runId: string; agentId: string; workflowId: string }
   request: ModelRequest
+  /** The request as the model may get it, by the rules of the area. Only this one leaves the step. */
+  check: (request: ModelRequest, signal: AbortSignal) => Promise<CheckedRequest>
+  /** Asks a person who may let it go on. */
+  ask: (key: string, note: ContentNote) => Promise<boolean>
   limits: StepLimits
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
   counted: { messages: number; tokens: number }
-  /** Writes down what a call used. A step of its own: when it fails, the paid answer is not lost with it. */
-  report: (key: string, answer: ModelAnswer) => Promise<void>
+  /**
+   * Writes down what was found in the request and what the call used; `answer` is null when there was no call. A step of its
+   * own: when it fails, the paid answer is not lost with it.
+   */
+  report: (key: string, answer: ModelAnswer | null, note: ContentNote) => Promise<void>
 }
 
 export type ModelStepResult =
   | { kind: 'answered'; answer: Answered }
   | { kind: 'limit'; hit: LimitHit }
+  | { kind: 'held'; note: ContentNote }
   | { kind: 'failed'; answer: Failed; triedOften: boolean }
 
 export async function callModel(input: ModelStepInput): Promise<ModelStepResult> {
@@ -63,8 +78,13 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       await ctx.waitFor(`continue:${saved.stopId}`, { until: later(ctx.now(), LOOK_AGAIN_MS) })
       continue
     }
+    if (saved.kind === 'held') {
+      await report(key, null, saved.note)
+      if (saved.note.verdict === 'ask' && (await input.ask(key, saved.note))) continue
+      return { kind: 'held', note: saved.note }
+    }
     const { answer } = saved
-    await report(key, answer)
+    await report(key, answer, saved.note)
     if (answer.kind === 'answer') return { kind: 'answered', answer }
     if (answer.code === 'stopped') {
       await ctx.sleepUntil(later(ctx.now(), LOOK_AGAIN_MS))
@@ -78,14 +98,16 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
 }
 
 async function oneCall(input: ModelStepInput, key: string): Promise<SavedCall> {
-  const { ctx, models, stops, request, limits, use, who } = input
+  const { ctx, models, stops, limits, use, who } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const lost = { calls: 0, cost: 0, tokens: 0 }
   const saved = await ctx.step(
     key,
     async (_attempt, stepSignal): Promise<Json> => {
-      const stop = await stops.covering({ areaId: request.areaId, ...who })
+      const stop = await stops.covering({ areaId: input.request.areaId, ...who })
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost }
+      const { request, note } = await input.check(input.request, stepSignal)
+      if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost }
       const price = await models.highestCost(request)
       const highest = {
         cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null,
@@ -104,7 +126,8 @@ async function oneCall(input: ModelStepInput, key: string): Promise<SavedCall> {
       }
       try {
         const answer = await models.call(request, AbortSignal.any([stepSignal, timer.signal]))
-        return { kind: 'called', answer: answer as unknown as Json, ms: since(started), lost }
+        const kept = { answer, note } as unknown as { [key: string]: Json }
+        return { kind: 'called', ...kept, ms: since(started), lost }
       } catch (error) {
         // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
         countAsLost()

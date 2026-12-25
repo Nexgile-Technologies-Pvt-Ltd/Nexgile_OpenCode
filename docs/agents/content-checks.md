@@ -60,6 +60,21 @@ What a sign stands for lies encrypted in the Runtime's database (`hidden_values`
 never in the database (`packages/agent-runtime/src/sealing`). When the personal data of a case is deleted, its signs mean
 nothing any more, and no later value gets one of them.
 
+## What an agent step does with it
+
+Every call of a model in an agent step goes through `to_model`, in the same durable step as the call and right before it
+(`packages/agent-runtime/src/agent-step/content-step.ts`): the instructions, the descriptions of the tools and every message.
+Ids, names of tools and what a vendor wants back unchanged are not touched. When the check cannot be made, no model is called.
+
+| The rule | What happens |
+| --- | --- |
+| `hide` | The model reads the sign. It may write the sign into the input of an action or into its answer. There a sign passes the format, the pattern and the length of its field; the gateway checks the input again with the true value |
+| `ask` | The people with the role `approver` get a question that names kinds and numbers, not values, and after 24 hours the administrators get it too. A yes holds for these kinds until the step ends. A no, or no answer in 48 hours, ends the step with `content_refused` |
+| `refuse` | The step ends with `content_refused`, and no model was called |
+
+What was found stands in the record as `content.checked`, once until something new is found. The messages that the
+step gives back hold the values; what the model wrote, and with it the output of the step, holds the signs.
+
 ## Marks for hidden orders
 
 A mark raises the need for an approval: the next action of the run that changes something waits for a person, also where

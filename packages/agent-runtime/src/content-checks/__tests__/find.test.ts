@@ -30,6 +30,9 @@ describe('cards', () => {
     ['with a character nobody sees', '4006\u200B7346\u200B9252\u200B3202', '4006\u200B7346\u200B9252\u200B3202'],
     ['in full-width digits', '４００６ ７３４６ ９２５２ ３２０２', '４００６ ７３４６ ９２５２ ３２０２'],
     ['in Arabic digits', '٤٠٠٦٧٣٤٦٩٢٥٢٣٢٠٢', '٤٠٠٦٧٣٤٦٩٢٥٢٣٢٠٢'],
+    ['over two lines, in a text of JSON', JSON.stringify({ letter: '4006 7346\n9252 3202' }), '4006 7346\\n9252 3202'],
+    ['over two lines, in JSON that stands in JSON', JSON.stringify(JSON.stringify('4006 7346\r\n9252 3202')), '4006 7346\\\\r\\\\n9252 3202'],
+    ['with characters by their numbers, as JSON may write them', '"4006\\u00a07346\\u00A09252 320\\u0032"', '4006\\u00a07346\\u00A09252 320\\u0032'],
     ['escaped in Markdown', '4006\\-7346\\-9252\\-3202', '4006\\-7346\\-9252\\-3202'],
   ])('%s', (_, text, written) => {
     expect(found(text)).toEqual([['card', written, CARD]])
@@ -90,10 +93,12 @@ describe('US social security numbers', () => {
 
 describe('email addresses and phone numbers', () => {
   test('addresses of people, of teams and of made-up companies', () => {
-    expect(found('anna.lindqvist@post.example, support@northwind.example; 李雷@例子.中国')).toEqual([
+    expect(found('anna.lindqvist@post.example, support@northwind.example; 李雷@例子.中国\\nben@post.example')).toEqual([
       ['email', 'anna.lindqvist@post.example', 'anna.lindqvist@post.example'],
       ['email', 'support@northwind.example', 'support@northwind.example'],
       ['email', '李雷@例子.中国', '李雷@例子.中国'],
+      // the `n` of a line end in JSON is no letter of the address
+      ['email', 'ben@post.example', 'ben@post.example'],
     ])
     expect(kinds('logo@2x.png, pkg@1.2.3.patch, a @ b, @handle, ssh://deploy@host.example')).toEqual([])
   })

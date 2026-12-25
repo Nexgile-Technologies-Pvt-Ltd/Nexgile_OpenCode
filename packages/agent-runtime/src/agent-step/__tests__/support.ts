@@ -11,6 +11,8 @@ import {
   type ModelClient,
   type ModelRequest,
   type ModelToolCall,
+  type QuestionRequest,
+  type Questions,
   RunCanceled,
   type RunEvent,
   type RunRecord,
@@ -18,6 +20,7 @@ import {
   type Stop,
   type Stops,
 } from '../../contracts/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
 import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, runAgentStep, type StepTool } from '../index.ts'
 
 /** The process stopped. Nothing in memory is left. */
@@ -251,6 +254,20 @@ export class PlayedStops implements Stops {
   }
 }
 
+/** A person who is asked. The answer comes as a signal of the context, like the real one. */
+export class PlayedQuestions implements Questions {
+  readonly asked: QuestionRequest[] = []
+
+  async ask(request: QuestionRequest) {
+    if (!this.asked.some((old) => old.requestKey === request.requestKey)) this.asked.push(structuredClone(request))
+    return { questionId: `question-${request.requestKey}`, request, state: 'open' as const, answer: null, answeredBy: null }
+  }
+
+  async answer(): Promise<never> {
+    throw new Error('nobody answers here')
+  }
+}
+
 export const readInvoice: StepTool = {
   ref: { kind: 'read', id: 'get-invoice' },
   description: 'Reads one invoice.',
@@ -310,6 +327,9 @@ export function services(
     gateway,
     record: new KeptRecord(),
     stops: new PlayedStops(),
+    // the real ones, with the values in memory
+    content: createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => DEFAULT_CONTENT_POLICY }),
+    questions: new PlayedQuestions(),
     ...more,
   } as AgentStepServices & { ctx: TestContext; record: KeptRecord }
 }

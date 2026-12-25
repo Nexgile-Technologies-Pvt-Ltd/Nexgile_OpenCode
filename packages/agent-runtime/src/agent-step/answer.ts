@@ -6,6 +6,7 @@
 
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
+import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
 
 export type AnswerProblem = 'empty' | 'not_json' | 'several_answers' | 'wrong_shape'
@@ -17,14 +18,23 @@ export type AnswerReading =
 /** At most this many schema errors go back to the model: more do not help it, and each costs tokens. */
 const MAX_ERRORS_SHOWN = 10
 
+const holdsSign = (value: unknown): boolean => typeof value === 'string' && signsIn(value).length > 0
+
+/** A sign such as `[email 1 …]` stands for a value that the model must not see (SHP-3), so it cannot have its form. */
+const SIGN_FORMATS = Object.fromEntries(
+  Object.entries(formats).map(([name, check]) => [name, (value: string) => holdsSign(value) || check(value)]),
+)
+/** What a sign cannot fulfil in the place of its value. The gateway checks the input of an action again, with the true value. */
+const FORM_OF_A_TEXT = new Set(['format', 'pattern', 'minLength', 'maxLength', 'enum', 'const'])
+
 /** Compiles a schema once. A reference that names nothing is an error of the package, so it throws here. */
 export function compileSchema(schema: JsonSchema): Validator {
-  return compile(schema, { formats })
+  return compile(schema, { formats: SIGN_FORMATS })
 }
 
 /** The errors of a value as lines a model and a person understand, or an empty list when the value fits. */
 export function schemaErrors(validator: Validator, value: unknown): string[] {
-  const errors = validator.errors(value)
+  const errors = validator.errors(value).filter(({ path, keyword }) => !(FORM_OF_A_TEXT.has(keyword) && holdsSign(valueAt(value, path))))
   const lines = errors.slice(0, MAX_ERRORS_SHOWN).map((error) => `${readablePath(error.path)}: ${error.message}`)
   if (errors.length > MAX_ERRORS_SHOWN) lines.push(`and ${errors.length - MAX_ERRORS_SHOWN} more`)
   return lines
@@ -105,6 +115,16 @@ function endOfFirstValue(text: string): number | null {
     }
   }
   return null
+}
+
+/** The part of a value that a JSON Pointer names. */
+function valueAt(value: unknown, pointer: string): unknown {
+  let at = value
+  for (const part of pointer.split('/').slice(1)) {
+    if (typeof at !== 'object' || at === null) return undefined
+    at = (at as Record<string, unknown>)[part.replace(/~1/g, '/').replace(/~0/g, '~')]
+  }
+  return at
 }
 
 function readablePath(pointer: string): string {
