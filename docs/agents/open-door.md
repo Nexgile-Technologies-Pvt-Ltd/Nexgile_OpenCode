@@ -180,7 +180,7 @@ Twenty of these clients also made one booking on a bad day, four times each, beh
 | The answer never came | They give up after 60 seconds with `Request timed out`, and the same client goes on. The AI SDK still waited after 75 seconds | The OpenAI Agents SDK gives up after 5 seconds, Agno after 10 and LlamaIndex after 30, and the same client goes on. The client alone, FastMCP 4, Pydantic AI, Strands and the Google Agent Development Kit still waited after 75 seconds | All still waited after 75 seconds |
 | The business system took 8 seconds | All waited and got `done` | The same, but the OpenAI Agents SDK gave up after its 5 seconds with `Request 'tools/call' timed out`. The booking was made, and the same call again got the first answer | All waited and got `done` |
 
-So give every call a time limit in your program where the kit has none, and after a connection that broke make a new client before you send the call again.
+So give every call a time limit in your program where the kit has none, and after a connection that broke make a new client before you send the call again. A limit of 30 seconds or more lets the door answer first when the work behind a call takes long: it [says so after 25 seconds](#a-call-is-answered-within-25-seconds).
 
 ## Cases
 
@@ -228,7 +228,7 @@ Each answer of a tool has a `state`, as text and as structured content:
 | `refused` | A rule says no, and this call did nothing: `code` and `message` say which rule, such as `over_limit`, `stopped`, `data_changed` | Do not try it another way. Tell a person |
 | `needs_access` | An account that the call needs is not connected. This call has done nothing yet | Ask again later with the same input |
 | `failed` | This call did nothing. `code` and `message` say why | You may ask again |
-| `not_known_yet` | The Runtime could not check now, for example because its database did not answer. This call did nothing, or nobody looked at what it did. **An earlier call for the same may have done it** | Do not tell anybody that it did not happen. Ask for the same again later: it is done at most once, and that call says how it stands |
+| `not_known_yet` | The Runtime could not check now, for example because its database did not answer. This call did nothing, or nobody looked at what it did. **An earlier call for the same may have done it.** With the `code` `takes_long`: the call [takes longer than the door waits](#a-call-is-answered-within-25-seconds), and it may have happened or may still happen | Do not tell anybody that it did not happen. Ask for the same again later: it is done at most once, and that call says how it stands |
 | `unknown` | The call left and no answer came. Nobody can say yet whether it happened. A person looks at it | Do not try it another way. Ask for the same again later to hear how it ended: nothing is sent a second time |
 
 `refused`, `failed`, `not_known_yet` and `unknown` are marked as errors of the tool (`isError`), so a kit shows them to the model as such.
@@ -236,6 +236,18 @@ Each answer of a tool has a `state`, as text and as structured content:
 Only `done` says that something happened, and only `failed` and `refused` say that this call did nothing. `refused` says nothing about an earlier call either: when your program sends no case id and a stop holds, a call that was done before the stop is refused like a new one. With a case id, the same call again always gets the first result.
 
 **The same call again does nothing twice.** The same tool with the same input in the same case is the same request, however often it comes and in whatever order its fields stand. So when your kit gives up after its own timeout and tries again, the action is done once and both calls get the same answer.
+
+### A call is answered within 25 seconds
+
+The work behind a call can take much longer than a kit waits. A business system answers slowly. Or it says yes, and what the Runtime reads afterwards does not show it yet: then the Runtime [looks again and again](gateway.md#the-same-work-is-done-once) for as long as the `late` of the action's check says, 5 minutes when the package says nothing. Or the database of the Runtime is away for some minutes.
+
+So after 25 seconds the door answers `not_known_yet` with the `code` `takes_long`. That is below the 30 and 60 seconds that most kits wait when nobody sets a limit, and below the 60 seconds of a proxy as it comes, so your model reads the words of the door and not the "timed out" or the 504 of something in between.
+
+- **An action that has left for the business system is brought to its end**, as when your program had gone away. The same call again waits up to 25 seconds once more, and then says how it stands: `done` with the first receipt, `not_known_yet` again, or `unknown` when the looks are over and nothing showed it.
+- **An action that had not left yet does not leave any more.** The same call again begins it anew.
+- **The answer says nothing about how it ends.** Never read it as "it did not happen", and never change the input to get it through.
+- A read gets the same answer when its system takes that long. Asking again reads again.
+- A kit that gives up earlier than after 25 seconds, such as the OpenAI Agents SDK with its 5 seconds, sees its own timeout as before. The rule is the same: send the same call again.
 
 Ask for the state of an approval once a minute at most. People take hours. A question changes nothing: while nobody has decided, it asks nothing of the business system and writes nothing to the record. It is a request like every other, so it counts for [the number of requests in a minute](#too-many-requests).
 
@@ -250,7 +262,7 @@ Your program stands outside the Runtime, so it sees what a program of the Runtim
 | No answer: the connection broke, the Runtime restarted, or your kit waited long enough. A kit can call this "failed" ([above](#two-example-agents)) | Send the same call again, with the same case id and the same input. With more than one address of the Runtime, any of them will do: they share one ledger |
 | An HTTP answer from 500 on | The same |
 | The HTTP answer 429 | Wait as `retry-after` says, then send the same call again |
-| `not_known_yet` | Wait a moment, then send the same call again |
+| `not_known_yet` | Wait a moment, then send the same call again. With `takes_long`, wait some seconds longer each time: the answer can take minutes to be known |
 | `unknown` | Stop the work on this case and tell a person. The same call later says how it ended |
 
 Never change the input to "get it through": another amount or another text is another request, and the package decides whether that is other work (`key_reused` when it is not).

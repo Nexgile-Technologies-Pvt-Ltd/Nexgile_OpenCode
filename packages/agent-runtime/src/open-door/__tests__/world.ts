@@ -100,6 +100,8 @@ export interface World {
   next: 'refused' | 'not_known' | null
   /** The gateway cannot look into its ledger now, as when the database does not answer: it refuses every booking with its words for that. */
   cannotCheck: boolean
+  /** The made-up system takes a booking and answers when this is over, as one that is slow. Null: at once. */
+  answersAfter: Promise<void> | null
 }
 
 /** The words of the real gateway when a check could not be made (`gateway.ts`, `unavailable`). */
@@ -111,7 +113,7 @@ export function world(): World {
   const runs = new MemoryDoorRuns()
   let stop: Stop | null = null
   const older = new Map<string, AgentPackage>()
-  const w = { pkg: examplePackage(), digest: DIGEST, refunded: new Map<string, string>([['inv-1', '0.00'], ['inv-2', '0.00'], ['inv-3', '0.00'], ['inv-4', '0.00']]), booked: [] as JsonObject[], hasDoor: true, next: null as World['next'], cannotCheck: false }
+  const w = { pkg: examplePackage(), digest: DIGEST, refunded: new Map<string, string>([['inv-1', '0.00'], ['inv-2', '0.00'], ['inv-3', '0.00'], ['inv-4', '0.00']]), booked: [] as JsonObject[], hasDoor: true, next: null as World['next'], cannotCheck: false, answersAfter: null as World['answersAfter'] }
   const gateway = new MemoryGateway({
     clock,
     stops: { covering: async () => stop },
@@ -131,13 +133,16 @@ export function world(): World {
         needsApproval: (input) => Number(input.amount) > 500,
         limits: (input) => [{ counter: 'book-refund/agent:refund-clerk/day', amount: input.amount as string, max: '1000.00', currency: 'EUR', per: 'day', timeZone: 'Europe/Berlin' }],
         run: (input) => {
-          const said = w.next
-          w.next = null
-          if (said === 'refused') throw new SystemSays('refused', 'invoice_closed', 'The invoice is closed.')
-          w.booked.push(input)
-          w.refunded.set(String(input.invoiceId), String(input.amount))
-          if (said === 'not_known') throw new SystemSays('not_known', 'no_answer')
-          return { id: `rf-${w.booked.length}` }
+          const book = () => {
+            const said = w.next
+            w.next = null
+            if (said === 'refused') throw new SystemSays('refused', 'invoice_closed', 'The invoice is closed.')
+            w.booked.push(input)
+            w.refunded.set(String(input.invoiceId), String(input.amount))
+            if (said === 'not_known') throw new SystemSays('not_known', 'no_answer')
+            return { id: `rf-${w.booked.length}` }
+          }
+          return w.answersAfter ? w.answersAfter.then(book) : book()
         },
       },
     },

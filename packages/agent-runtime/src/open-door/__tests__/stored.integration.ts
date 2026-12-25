@@ -13,7 +13,9 @@ import { verifyRecord, type RuntimeKeys } from '../../record/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
 import { activateRelease, addAccessKey, addObservation, deactivateRelease, listSeenByRun, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRelease, addTestRun } from '../../store/testing/index.ts'
+import { until } from '../../testing/cases.ts'
 import { HIDDEN_IN_CASE, MAY_HAVE_HAPPENED, NEEDS_CASE, type DoorAnswer, type OpenDoor, type OutsideAgent } from '../door.ts'
+import { CASE_HEADER, createDoorHandler, TAKES_LONG } from '../mcp.ts'
 import { createStoredDoor, MOST_SEEN, type StoredDoor } from '../stored.ts'
 
 const RELEASE_ID = 'finance-refunds-1.0.0'
@@ -583,6 +585,58 @@ describe('what the second look found (#1465)', () => {
     expect(await door.call(CLERK, call)).toEqual({ state: 'done', output: { refundId: `rf-${invoiceId}` }, receipt: attempt!.id })
     expect(w.finance.writes.length).toBe(1)
     expect(await eventsOf(run.id)).toEqual(['run.started', 'action.asked', 'action.unknown', 'action.done'])
+  })
+})
+
+describe('a call that takes longer than a kit waits', () => {
+  const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'by-hand', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} }
+  /** The door as a client of the protocol reaches it, with a wait of 300 milliseconds in place of the 25 seconds. */
+  function served(): { errors: Error[]; ask(caseId: string, name: string, input: JsonObject): Promise<DoorAnswer> } {
+    const errors: Error[] = []
+    const handler = createDoorHandler(door, { version: '0.0.0-test', answerWithinMs: 300, onError: (error) => void errors.push(error) })
+    return {
+      errors,
+      async ask(caseId, name, input) {
+        const request = new Request('http://door.test/mcp', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/call', 'mcp-name': name, [CASE_HEADER]: caseId },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input, _meta: META } }),
+        })
+        const answer = await handler.fetch(request, CLERK)
+        expect(answer.status).toBe(200)
+        return ((await answer.json()) as { result: { structuredContent: DoorAnswer } }).result.structuredContent
+      },
+    }
+  }
+  const attemptsOf = async (caseId: string): Promise<string[]> => {
+    const run = (await doorRuns(caseId)).at(-1)!
+    return ((await w.people.sql`select state from action_attempts where area_id = 'finance' and run_id = ${run.id} order by claimed_at`) as Array<{ state: string }>).map(({ state }) => state)
+  }
+
+  test('the finance system books and answers late: the door says "not known yet" in time, the same call again looks itself and finds the refund, and the late answer changes nothing', async () => {
+    const { invoiceId, caseId } = fresh()
+    const { errors, ask } = served()
+    w.finance.next = ['held']
+    const began = Date.now()
+    expect(await ask(caseId, 'book-refund', refund(invoiceId, '120.00'))).toEqual({ state: 'not_known_yet', code: 'takes_long', message: TAKES_LONG })
+    expect(Date.now() - began).toBeLessThan(3_000)
+    // the call is out, and the ledger knows that it is
+    expect(w.finance.writes.length).toBe(1)
+    expect(await attemptsOf(caseId)).toEqual(['sent'])
+    // the agent does what the words say. The gateway sends nothing: it reads the finance system, and the refund is there
+    const found = await ask(caseId, 'book-refund', refund(invoiceId, '120.00'))
+    expect(found).toMatchObject({ state: 'done', output: { refundId: `rf-${invoiceId}` } })
+    expect(w.finance.writes.length).toBe(1)
+    // the finance system answers the first call when nobody waits for it any more
+    w.finance.release()
+    await until('the first call has ended', async () => w.trace.filter((name) => name === 'ledger.saw').length >= 2, 10_000)
+    expect(await ask(caseId, 'book-refund', refund(invoiceId, '120.00'))).toEqual(found)
+    expect(w.finance.writes.length).toBe(1)
+    expect(await attemptsOf(caseId)).toEqual(['done'])
+    const run = (await doorRuns(caseId)).at(-1)!
+    expect(await eventsOf(run.id)).toEqual(['run.started', 'action.asked', 'action.done'])
+    // a call that takes long is no error for the log
+    expect(errors).toEqual([])
   })
 })
 

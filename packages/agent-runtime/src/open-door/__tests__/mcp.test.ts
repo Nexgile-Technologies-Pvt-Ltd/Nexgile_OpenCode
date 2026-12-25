@@ -9,7 +9,8 @@ import { jsonSchemaOf } from '@nexgile/agent-spec/schema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../contracts/index.ts'
 import { MAY_HAVE_HAPPENED, NEEDS_CASE } from '../door.ts'
-import { APPROVAL_TOOL, CASE_HEADER, CLOSE_TOOL, createDoorHandler, MOST_BODY_BYTES, NOT_ANSWERED } from '../mcp.ts'
+import { until } from '../../testing/cases.ts'
+import { ANSWER_WITHIN_MS, APPROVAL_TOOL, CASE_HEADER, CLOSE_TOOL, createDoorHandler, MOST_BODY_BYTES, NOT_ANSWERED, TAKES_LONG } from '../mcp.ts'
 import { CLERK, DIGEST, examplePackage, NOT_CHECKED, refund, world, type World } from './world.ts'
 
 /** A made-up access key. The real ones are checked by the Runtime's program; here the test server stands for it. */
@@ -50,10 +51,10 @@ afterEach(async () => {
 })
 
 /** The door of a made-up area behind a port of this machine. */
-function served(w: World = world()): { w: World; url: string; errors: Error[]; seen: Array<{ method: string; version: string | null; mcpMethod: string | null }> } {
+function served(w: World = world(), answerWithinMs?: number): { w: World; url: string; errors: Error[]; seen: Array<{ method: string; version: string | null; mcpMethod: string | null }> } {
   const errors: Error[] = []
   const seen: Array<{ method: string; version: string | null; mcpMethod: string | null }> = []
-  const handler = createDoorHandler(w.door, { version: '0.0.0-test', onError: (error) => void errors.push(error) })
+  const handler = createDoorHandler(w.door, { version: '0.0.0-test', onError: (error) => void errors.push(error), ...(answerWithinMs === undefined ? {} : { answerWithinMs }) })
   const http = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
@@ -272,6 +273,34 @@ for (const kind of Object.keys(CLIENTS)) {
       expect(w.runs.runs.length).toBe(10)
       expect(errors).toEqual([])
     })
+
+    test('a call that is not over in time is answered "not known yet" in the words of the door, an action that has left is brought to its end, and the same call again says how it ended', async () => {
+      const { w, url, errors } = served(world(), 150)
+      let answer!: () => void
+      // the business system takes the booking and answers when the test lets it
+      w.answersAfter = new Promise<void>((resolve) => (answer = resolve))
+      const client = await speaker(kind, url, 'case-1')
+      const began = Date.now()
+      const early = await client.call('book-refund', refund('inv-1', '120.00'))
+      expect(answerOf(early)).toEqual({ state: 'not_known_yet', code: 'takes_long', message: TAKES_LONG })
+      expect(early.isError).toBe(true)
+      // in time: long before a kit gives up by itself, so no kit makes "failed" of it
+      expect(Date.now() - began).toBeLessThan(3_000)
+      expect(w.gateway.calls.filter(({ kind }) => kind === 'action').length).toBe(1)
+      expect(w.booked).toEqual([])
+      // the same call again waits its time and hears the same, and nothing is sent a second time
+      expect(answerOf(await client.call('book-refund', refund('inv-1', '120.00')))).toEqual({ state: 'not_known_yet', code: 'takes_long', message: TAKES_LONG })
+      expect(w.gateway.calls.filter(({ kind }) => kind === 'action').length).toBe(1)
+      answer()
+      // nobody waits for it any more, and it is brought to its end
+      await until('the refund is booked after the door has answered', () => w.booked.length === 1, 4_000)
+      w.answersAfter = null
+      expect(answerOf(await client.call('book-refund', refund('inv-1', '120.00')))).toMatchObject({ state: 'done', output: { id: 'rf-1' } })
+      // three calls, one booking, and nothing for the log: a call that takes long is no error
+      expect(w.booked).toEqual([refund('inv-1', '120.00')])
+      expect(w.gateway.calls.filter(({ kind }) => kind === 'action').length).toBe(1)
+      expect(errors).toEqual([])
+    })
   })
 }
 
@@ -298,7 +327,7 @@ describe('the wire', () => {
     expect((await said(greeting)).result).toMatchObject({ protocolVersion: '2025-11-25', serverInfo: { name: 'nexgile-open-door', version: '0.0.0-test' }, capabilities: { tools: { listChanged: false } }, instructions: expect.stringContaining('waits_for_approval') })
     // what the server tells every agent about its answers: only "done" says that it happened, and nothing says "nothing happened" about a call that may have (#1465)
     const { instructions } = (await said(await post(url, JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'by-hand', version: '1' } } })))).result as { instructions: string }
-    expect(instructions).toContain('"not_known_yet": it could not be checked now. It may have happened, in this call or in an earlier one for the same, so do not say that it did not. Ask for the same again later: it is done at most once.')
+    expect(instructions).toContain('"not_known_yet": it could not be checked now, or it takes longer than a call waits. It may have happened, in this call or in an earlier one for the same, so do not say that it did not. Ask for the same again later: it is done at most once.')
     expect(instructions).toContain('"unknown": nobody knows yet whether it happened, and a person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended.')
     expect(instructions).toContain('"refused": a rule said no, and this call did nothing')
     expect(instructions).toContain('"failed": this call did nothing, and you may ask again.')
@@ -432,5 +461,76 @@ describe('the wire', () => {
       expect(text).not.toContain('"tools"')
       expect([answer.status >= 500 || text.includes('"error"'), text.includes('"result"')]).toEqual([true, false])
     }
+  })
+
+  test('a call that has not left yet when the door answers does not leave any more, as when the caller had gone away: asking again does it once', async () => {
+    const { w, url, errors } = served(world(), 150)
+    const act = w.gateway.act.bind(w.gateway)
+    let goOn!: () => void
+    const held = new Promise<void>((resolve) => (goOn = resolve))
+    const ended: boolean[] = []
+    // the Runtime itself is slow before anything leaves, as when it waits for its database
+    w.gateway.act = async (request, signal) => {
+      await held
+      ended.push(signal?.aborted === true)
+      return act(request, signal)
+    }
+    expect((await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-1', '120.00') }))).result).toMatchObject({ isError: true, structuredContent: { state: 'not_known_yet', code: 'takes_long', message: TAKES_LONG } })
+    goOn()
+    await until('the gateway goes on', () => ended.length === 1, 4_000)
+    // the door has told the gateway that nobody waits, and the gateway sent nothing
+    expect(ended).toEqual([true])
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(w.booked).toEqual([])
+    expect(w.gateway.calls).toEqual([])
+    // that end of the wait is the door's own doing, and no error for the log
+    expect(errors).toEqual([])
+    // the agent asks for the same again, as the words say
+    w.gateway.act = act
+    expect((await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-1', '120.00') }))).result).toMatchObject({ structuredContent: { state: 'done', output: { id: 'rf-1' } } })
+    expect(w.booked).toEqual([refund('inv-1', '120.00')])
+  })
+
+  test('a read that takes too long gets the same words, as does the tool for approvals, an error that comes after the answer still reaches the log, and an answer in time is not held', async () => {
+    const { w, url, errors } = served(world(), 150)
+    const act = w.gateway.act.bind(w.gateway)
+    const secret = new Error('the password of the database is made-up-secret')
+    let fail!: () => void
+    const held = new Promise<void>((resolve) => (fail = resolve))
+    w.gateway.act = async () => {
+      await held
+      throw secret
+    }
+    const late = await newer(url, 'tools/call', { name: 'get-invoice', arguments: { invoiceId: 'inv-1' } })
+    expect(late.status).toBe(200)
+    expect((await said(late)).result).toMatchObject({ isError: true, structuredContent: { state: 'not_known_yet', code: 'takes_long', message: TAKES_LONG } })
+    expect(errors).toEqual([])
+    fail()
+    await until('the late error is reported', () => errors.length === 1, 4_000)
+    expect(errors).toEqual([secret])
+
+    // the tool that asks about an approval does the action after the yes, and that can take as long
+    w.gateway.act = act
+    const waits = (await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-2', '700.00') }))).result!.structuredContent as { state: string; approvalId: string }
+    expect(waits.state).toBe('waits_for_approval')
+    w.gateway.decide(waits.approvalId, 'given')
+    let answer!: () => void
+    w.answersAfter = new Promise<void>((resolve) => (answer = resolve))
+    expect((await said(await newer(url, 'tools/call', { name: APPROVAL_TOOL, arguments: { approvalId: waits.approvalId } }))).result).toMatchObject({ isError: true, structuredContent: { state: 'not_known_yet', code: 'takes_long' } })
+    answer()
+    await until('the approved refund is booked', () => w.booked.length === 1, 4_000)
+    w.answersAfter = null
+    expect((await said(await newer(url, 'tools/call', { name: APPROVAL_TOOL, arguments: { approvalId: waits.approvalId } }))).result).toMatchObject({ structuredContent: { state: 'done' } })
+    expect(w.booked).toEqual([refund('inv-2', '700.00')])
+
+    // an answer in time comes as before, without the wait
+    const began = Date.now()
+    expect((await said(await newer(url, 'tools/call', { name: 'get-invoice', arguments: { invoiceId: 'inv-1' } }))).result).toMatchObject({ structuredContent: { state: 'done' } })
+    expect(Date.now() - began).toBeLessThan(140)
+    expect(errors).toEqual([secret])
+
+    // the number and the words are what the guide says: who changes one changes the other
+    expect(ANSWER_WITHIN_MS).toBe(25_000)
+    expect(TAKES_LONG).toBe('This is not answered yet: it takes longer than a call waits here. It may have happened, or may still happen. Ask for the same again later to hear how it stands: it is done at most once.')
   })
 })

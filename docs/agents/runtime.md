@@ -305,6 +305,7 @@ Many proxies have limits that are too low until somebody raises them:
 - **A file is the whole body of its request**, and no part of a form. A firewall for web applications that has one limit for bodies and a higher one for files in forms counts it as a body.
 - **What a proxy refuses never reaches the Runtime.** The Console and the [command line](command-line.md) then say that something in front of the Runtime takes no request as large as this (HTTP 413). The log of the Runtime has no line about it.
 - **An answer that the proxy did not wait for** changes nothing about what was done: the work goes on, and the page of the Console shows how it ended.
+- **The [open door](open-door.md) answers a call of a tool within 25 seconds**, however long the work behind it takes: it [says that it is not known yet](open-door.md#a-call-is-answered-within-25-seconds), and the agent asks again. So it gets along with the 60 seconds of a proxy as it comes.
 
 ### Access keys
 
@@ -314,7 +315,7 @@ The key of an agent of another kit (`"role": "agent"`) names the agent with `"ag
 
 `GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, and the agents of the active packages with their workflows. `DELETE …/access-keys/<key>` ends a key at once.
 
-The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`, for some routes with a `reason` that says more than the code, and for a wrong request with `fields`, which names each field that is wrong. No request can have a text with the sign 0 or with half of a character in it, because the database cannot hold one: that is a wrong field too. The input of a run, an event and the result of a worker can, and go into the run as they came.
+The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`, for some routes with a `reason` that says more than the code, and for a wrong request with `fields`, which names each field that is wrong. The one route that answers in another form is the open door, because its clients speak a protocol of their own: there the same words stand in [an error of that protocol](open-door.md#when-the-door-sends-a-request-back). No request can have a text with the sign 0 or with half of a character in it, because the database cannot hold one: that is a wrong field too. The input of a run, an event and the result of a worker can, and go into the run as they came.
 
 ## Reading runs
 

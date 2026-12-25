@@ -136,7 +136,8 @@ export interface DoorTool {
  * - `needs_access`: a person has to connect their account first.
  * - `failed`: proven that this call did nothing. It can be asked again.
  * - `not_known_yet`: it could not be checked now. An earlier call for the same may have done it, and after an error inside the door this
- *   call may have: only the same call again, later, says how it stands. It never means that nothing happened.
+ *   call may have: only the same call again, later, says how it stands. It never means that nothing happened. The server of the protocol
+ *   says it too for a call that is not over in time (`takes_long`, `mcp.ts`): its work goes on.
  * - `unknown`: nobody can say whether it happened. A person looks. The same call again later says how it ended, and sends nothing again.
  */
 export type DoorAnswer =
