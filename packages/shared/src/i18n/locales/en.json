@@ -11540,6 +11540,7 @@
   "specs.comments.thread.deleteNo": "Keep it",
   "specs.comments.thread.deleteOne": "Delete the comment by {{name}}",
   "specs.comments.thread.deleteYes": "Delete it",
+  "specs.comments.thread.deleteYesOne": "Delete it: the comment by {{name}}",
   "specs.comments.thread.deleted": "Comment deleted",
   "specs.comments.thread.edit": "Edit",
   "specs.comments.thread.editLabel": "Edit your comment",

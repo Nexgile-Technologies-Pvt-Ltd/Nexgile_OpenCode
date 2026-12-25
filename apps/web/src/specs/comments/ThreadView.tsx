@@ -138,7 +138,7 @@ export function DeleteAsk({ author, busy, onDelete, onKeep }: { author: string; 
       <span id={labelId} className="text-label-sm text-foreground/80">
         {t('specs.comments.thread.deleteAsk')}
       </span>
-      <DangerButton className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onDelete} aria-label={t('specs.comments.thread.deleteOne', { name: author })} data-comment-delete-yes="">
+      <DangerButton className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onDelete} aria-label={t('specs.comments.thread.deleteYesOne', { name: author })} data-comment-delete-yes="">
         {t('specs.comments.thread.deleteYes')}
       </DangerButton>
       <SecondaryButton ref={keep} className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onKeep} data-comment-delete-no="">

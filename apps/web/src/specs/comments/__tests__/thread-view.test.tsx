@@ -197,7 +197,7 @@ describe('a thread', () => {
     expect(textOf(asked)).toContain('Delete this comment for good? Its words and files cannot be brought back.')
     expect(textOf(asked)).toContain('Delete it')
     expect(textOf(asked)).toContain('Keep it')
-    expect(asked).toContain('aria-label="Delete the comment by Ana"')
+    expect(asked).toContain('aria-label="Delete it: the comment by Ana"')
   })
 
   test('the author may edit (within 7 days) and delete their own comment and resolve their thread; others may only reply', () => {
