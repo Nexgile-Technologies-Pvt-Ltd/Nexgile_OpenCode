@@ -105,16 +105,19 @@ test('the gateway of the program calls with the account of the agent, and a tool
   const runId = await addTestRun(store, 'finance', { releaseId })
   const [run] = (await t.owner`select r.case_id as "caseId", l.digest as "releaseDigest" from runs r join releases l on l.id = r.release_id and l.area_id = r.area_id where r.id = ${runId}`) as Array<Pick<RunScope, 'caseId' | 'releaseDigest'>>
   const read = (requestKey: string): ActionRequest => ({ scope: { areaId: 'finance', runId, ...run! }, requestKey, tool: { kind: 'read', id: 'get-record' }, input: { id: 'r-1' }, agentId: 'letter-reader', forPerson: null, observationIds: [] })
-  // the policies are still to come, and nothing is allowed without them
+  // the server is called. What an agent has seen is not kept yet, so the read ends without it
   expect(await gateway.act(read('one'))).toMatchObject({ kind: 'refused', code: 'unavailable' })
+  const calls = () => mcp.asked.filter(({ method }) => method === 'tools/call').length
+  expect(calls()).toBe(1)
   await call(program, admin, 'DELETE', READER)
   expect(await gateway.act(read('two'))).toMatchObject({ kind: 'refused', code: 'no_access' })
+  expect(calls()).toBe(1)
   await call(program, admin, 'PUT', READER, body())
 
-  // the call itself: the connector meets another tool than the approved one, by the name of the account
+  // the call itself: the connector meets another tool than the approved one, by the name of the account. Before a write it always looks
   mcp.tools = [{ ...GET, description: 'Gives every record.' }]
   const connector = (await program.runtime.connectors.of('finance', 'tools-of-reader'))!
-  const outcome = await connector.read({ areaId: 'finance', connection: 'tools-of-reader', operation: { tool: 'get_record', digest: GET_DIGEST }, input: { id: 'r-1' }, outputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 10_000 })
+  const outcome = await connector.write({ areaId: 'finance', connection: 'tools-of-reader', operation: { tool: 'get_record', digest: GET_DIGEST }, input: { id: 'r-1' }, outputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 10_000 })
   expect(outcome).toMatchObject({ kind: 'refused', code: 'tool_changed' })
   expect((await call(program, admin, 'GET', '/api/v1/areas/finance/tool-changes')).body.changes).toMatchObject([{ package: 'refund', entry: { kind: 'read', id: 'get-record' }, connection: 'tools', what: 'changed' }])
   expect(await gateway.act(read('three'))).toMatchObject({ kind: 'refused', code: 'outdated' })

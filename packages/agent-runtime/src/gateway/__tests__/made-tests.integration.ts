@@ -9,6 +9,7 @@ import type { ActionRequest, ActionResult, JsonObject } from '../../contracts/in
 import { runnableOf } from '../../evals/agent-alone.ts'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { InboxClockwork } from '../../people/index.ts'
+import { openConnections } from '../../store/testing/index.ts'
 import { gatewayWorld, type GatewayWorld } from './world.ts'
 
 const HOUR = 3_600_000
@@ -25,6 +26,7 @@ afterAll(() => w.drop())
 async function run(of: AgentPackage, one: PackageTest): Promise<{ state: 'done' | 'failed' | 'waiting'; times: number; result: ActionResult }> {
   const { pkg: runnable, workflow } = runnableOf(of, one)
   w.package = runnable
+  await openConnections(w.people.t.store, 'finance', runnable)
   w.restart()
   w.people.clock.at = Date.parse(one.at!)
   w.finance.refunds.clear()
