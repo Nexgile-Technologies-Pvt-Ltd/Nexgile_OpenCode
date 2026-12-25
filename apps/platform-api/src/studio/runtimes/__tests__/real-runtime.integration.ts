@@ -541,6 +541,8 @@ test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also w
 
   const editor = await r.fresh(c.members.A.editor)
   const draft = await r.approved(packageFiles())
+  // 1.0.0 of this package is released already, with other files
+  await r.number(draft, '3.0.0', editor)
   await r.lockedCases(draft)
   const place = { runtimeId: id, area: 'try-out' }
   expect((await r.page(draft)).tests.places).toEqual(['sandbox', 'try-out'].map((area) => ({ ...place, area, name: 'Westwind', isThere: true })))
@@ -581,7 +583,7 @@ test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also w
   const asked = await r.ask(draft, {}, editor)
   await r.approve(draft, asked.id, admin)
   const one = await r.sign(draft, asked.id, owner)
-  await r.number(draft, '1.1.0', editor)
+  await r.number(draft, '3.1.0', editor)
   await press()
   await untilShown('the second report came', async () => (await now()).state === 'done', 60_000)
   expect((await r.page(draft)).report).toMatchObject({ source: 'runtime', result: 'passed', comparedWith: { version: one.version, digest: one.digest } })
