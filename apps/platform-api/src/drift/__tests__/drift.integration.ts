@@ -863,7 +863,7 @@ describe('the agent job and its verdict (M2)', () => {
     expect(req.prompt).toContain('<untrusted_changed_files>\n{{DIFF_STAT}}\n</untrusted_changed_files>')
     expect(req.prompt).toContain('<untrusted_spec_document file="requirements.md" title=')
     expect(req.prompt).toContain('<untrusted_spec_document file="design.md" title=')
-    expect(req.prompt).toContain(`<untrusted_work_item key="${k1}" title="Lock the account">\nAcceptance:\n- WHEN five sign-ins fail`)
+    expect(req.prompt).toContain(`<untrusted_work_item key="${k1}" title="Lock the account">\nPurpose:\nLock the account.\nAcceptance:\n- WHEN five sign-ins fail`)
     // the pull request's text is read from GitHub for the prompt only: no row, job payload, activity, audit or log line holds it
     const stored = (await scalar(w.t.admin`
       select (select coalesce(string_agg(row_to_json(j)::text, ''), '') from agent_jobs j)

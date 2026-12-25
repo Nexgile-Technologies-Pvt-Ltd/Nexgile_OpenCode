@@ -143,8 +143,8 @@ organisation's default shared AI connection. The agent reads:
 - the pull request's title and description (read from GitHub for the check and never stored by Nexgile);
 - the files the pull request changes compared with its base branch, at its head commit (the first 300 changed files;
   the agent is told when there are more, so it does not judge what it did not see);
-- the linked work items (at most 50) and the spec they belong to: its requirements or bugfix document and its design
-  document.
+- the linked work items (at most 50), with their purpose, acceptance lines and what is out of scope, and the spec they belong to:
+  its requirements or bugfix document and its design document. Each item is judged by its own part of the spec.
 
 The pull request's text is written by whoever opened it, and may try to instruct the agent. The agent is told to treat
 it as data. Whatever it answers, nothing in the spec changes without a person: proposed changes are suggestions, and
@@ -153,7 +153,7 @@ the conclusion follows the project's setting, never the pull request's text.
 ## What the check says
 
 For each linked work item the agent gives a verdict, **Matches**, **Partial**, **Differs** or **Not addressed**, with
-a short piece of evidence. It also lists changed files that no linked item covers, and the spec sections it would
+a short piece of evidence, which begins with what is missing or different. It also lists changed files that no linked item covers, and the spec sections it would
 update.
 
 Nexgile adds the changed files that **no document covers**, under **Not covered by any document** (SYNC-6). A file is

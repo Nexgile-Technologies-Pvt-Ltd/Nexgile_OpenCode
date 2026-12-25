@@ -7,7 +7,7 @@
  * - The start: `specs.agent_drafting` off completes the row `neutral` with `feature_disabled`; a refusal at the daily
  *   cost or job limit `skipped` with the limit named (`cost_limit`, `jobs_limit`); any other refusal `neutral`
  *   `could_not_run:<code>`. No runner is woken for any of them.
- * - The request (dispatcher's transaction): the row goes `running`; the linked items (key, title, acceptance lines),
+ * - The request (dispatcher's transaction): the row goes `running`; the linked items (key, title, purpose, acceptance lines, what is out of scope),
  *   the documents of the spec most of them belong to (requirements, bugfix, design), and the checkout
  *   `{ repositoryPath, ref: 'refs/pull/<n>/head', diffBase: <base branch>, maxFiles: 300 }` (SYNC-6, GitLab:
  *   `refs/merge-requests/<iid>/head`; RPO-3.2 and RPO-4, Azure DevOps and Bitbucket: its source branch), whose changed files the runner puts where the prompt holds `{{DIFF_STAT}}`. With `specs.drift_checks` off by then, the row completes
@@ -213,7 +213,7 @@ export function chooseSpec(items: ReadonlyArray<Pick<WorkItemRow, 'specId'>>): s
   return best
 }
 
-const driftItemOf = (item: WorkItemRow): DriftItem => ({ id: item.id, key: keyOf(item), title: item.title, acceptance: item.acceptance })
+const driftItemOf = (item: WorkItemRow): DriftItem => ({ id: item.id, key: keyOf(item), title: item.title, purpose: item.purpose, acceptance: item.acceptance, outOfScope: item.outOfScope })
 
 /** The pull request that is still the one checked: open, at the checked head; else the job ends. */
 function stillChecked(pr: PullRequestData | null, headSha: string): { title: string; body: string; headRef: string } {

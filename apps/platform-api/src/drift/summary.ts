@@ -18,6 +18,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DriftCounts, DriftReport } from '@nexgile/platform-client'
+import { DRIFT_EVIDENCE_SHOWN_CHARS } from '@nexgile/spec-model'
 import type { DriftEnv } from './env.ts'
 import { OUTPUT_MAX_CHARS } from './github-writes.ts'
 import { contractDiffers, type DriftContract } from './contracts.ts'
@@ -26,8 +27,8 @@ import type { CheckOutput } from './output.ts'
 import { DRIFT_MAX_FILES } from './pull-request-job.ts'
 import type { DriftCheckRow } from './store.ts'
 
-/** Evidence on GitHub is at most this long. */
-export const GITHUB_EVIDENCE_MAX_CHARS = 300
+/** Evidence on GitHub is at most this long, and the agent is asked for no more. */
+export const GITHUB_EVIDENCE_MAX_CHARS = DRIFT_EVIDENCE_SHOWN_CHARS
 /** The hidden first line of the one comment a pull request gets. */
 export const COMMENT_MARKER = '<!-- nexgile-drift-check -->'
 

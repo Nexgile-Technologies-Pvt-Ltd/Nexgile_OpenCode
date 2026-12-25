@@ -25,7 +25,10 @@ export interface DriftItem {
   /** `NEX-12`. */
   key: string;
   title: string;
+  /** What the item asks for in the words of the people who plan it: its part of the spec. */
+  purpose?: string;
   acceptance: string[];
+  outOfScope?: string;
 }
 
 export interface DriftVerdict {
@@ -37,6 +40,10 @@ export interface DriftVerdict {
 
 /** Limits of what an answer keeps (the rest is cut or dropped). */
 export const DRIFT_EVIDENCE_MAX_CHARS = 500;
+/** What the prompt asks for: a code host's page shows no more of it. */
+export const DRIFT_EVIDENCE_SHOWN_CHARS = 300;
+/** The purpose, and what is out of scope, of one item the prompt holds at most (the rest is cut). */
+export const DRIFT_ITEM_TEXT_MAX_CHARS = 4_000;
 export const DRIFT_REASON_MAX_CHARS = 500;
 export const DRIFT_SECTION_MAX_CHARS = 20_000;
 export const DRIFT_MAX_SPEC_UPDATES = 20;
@@ -82,12 +89,13 @@ export function buildDriftCheckPrompt(opts: { pr: { number: number; title: strin
     '',
     '## Task',
     '',
-    'For each work item in <untrusted_work_item> below, say whether the pull request implements it as its acceptance lines and the spec describe:',
+    'For each work item in <untrusted_work_item> below, say whether the pull request implements it as its own text and the spec describe:',
     '- `matches`: the change does what the item and the spec say.',
     '- `partial`: some of it is there; say what is missing.',
     '- `differs`: the change does something other than the item or the spec says; say what differs.',
     '- `not_addressed`: the pull request does not touch it.',
-    'Give the file and line, and what in them shows it, as evidence.',
+    'An item is one part of the work on its spec, and other items bring the rest. What its own text does not ask for, and another part of the code has to do, is not missing.',
+    'As evidence, give the file and line, and what in them shows it. For `partial` and `differs`, begin with what is missing or different: a reader may see only the start.',
     'When the code is right and the spec is out of date, propose a spec update: an existing heading of requirements.md, bugfix.md or design.md, and the whole section under it rewritten (the heading line first, down to the next heading of the same level).',
     'Name a heading of level 2 or deeper that appears once in that document (a requirement\'s own heading, not a repeated one such as "Acceptance Criteria"). Never propose a heading that is not in the document.',
     ...documentLanguagesLine(opts.documents),
@@ -114,7 +122,9 @@ export function buildDriftCheckPrompt(opts: { pr: { number: number; title: strin
   }
   for (const item of items) {
     lines.push(`<untrusted_work_item key="${untrustedAttr(item.key)}" title="${untrustedAttr(item.title)}">`);
+    if (item.purpose?.trim()) lines.push('Purpose:', escapeUntrustedData(cut(item.purpose.trim(), DRIFT_ITEM_TEXT_MAX_CHARS)));
     if (item.acceptance.length) lines.push('Acceptance:', ...item.acceptance.map((a) => `- ${escapeUntrustedData(a)}`));
+    if (item.outOfScope?.trim()) lines.push('Out of scope:', escapeUntrustedData(cut(item.outOfScope.trim(), DRIFT_ITEM_TEXT_MAX_CHARS)));
     lines.push('</untrusted_work_item>', '');
   }
   lines.push(
@@ -124,7 +134,7 @@ export function buildDriftCheckPrompt(opts: { pr: { number: number; title: strin
     '```json',
     DRIFT_REPLY_SHAPE,
     '```',
-    `Use the keys exactly as given (${items.slice(0, 5).map((i) => untrustedAttr(i.key)).join(', ')}${items.length > 5 ? ', …' : ''}), one entry per item. Keep each evidence under ${DRIFT_EVIDENCE_MAX_CHARS} characters. Leave specUpdates and unexpected empty when there is nothing to say.`,
+    `Use the keys exactly as given (${items.slice(0, 5).map((i) => untrustedAttr(i.key)).join(', ')}${items.length > 5 ? ', …' : ''}), one entry per item. Keep each evidence under ${DRIFT_EVIDENCE_SHOWN_CHARS} characters. Leave specUpdates and unexpected empty when there is nothing to say.`,
   );
   return `${lines.join('\n')}\n`;
 }
