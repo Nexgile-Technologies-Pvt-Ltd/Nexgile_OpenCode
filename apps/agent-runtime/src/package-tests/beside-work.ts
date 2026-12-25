@@ -19,6 +19,9 @@ export async function besideWork(settings: Settings, areaId: string, folder: str
   const area = areas.find(({ id }) => id === areaId)
   if (!area) throw new NoTestsHere(`This Runtime has no area "${areaId}".`)
   if (!area.forTests) throw new NoTestsHere(`The area "${areaId}" is for real work. Tests of a draft run only in one that the settings mark with "forTests".`)
+  // it would have to know the address and the key of a program that is there for a few minutes
+  const worker = area.connections.find(({ kind, test }) => kind === 'worker' && test !== undefined)
+  if (worker) throw new NoTestsHere(`The connection "${worker.name}" of the area "${areaId}" leads to a worker, and no worker comes to tests that somebody starts in Studio. Run them with "nexgile-agents test" and add the report by hand, or take an area without this connection.`)
   if (!studio?.testDatabase) throw new NoTestsHere('The settings of this Runtime have no "studio.testDatabase".')
   const database = await newDatabase(studio.testDatabase)
   const own = join(folder, 'objects')

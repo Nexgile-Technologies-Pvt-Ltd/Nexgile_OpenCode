@@ -156,6 +156,8 @@ test('what they run with has nothing of the real work: no key of it, no area bes
   await expect(besideWork(real, 'nowhere', folder)).rejects.toThrow('This Runtime has no area "nowhere".')
   const areas = real.areas.map((area) => ({ ...area, forTests: false }))
   await expect(besideWork({ ...real, areas }, 'try-out', folder)).rejects.toThrow('The area "try-out" is for real work.')
+  const worker = { ...real.areas[0]!.connections[0], name: 'shop', kind: 'worker', test: true } as never
+  await expect(besideWork({ ...real, areas: real.areas.map((area) => ({ ...area, connections: [...area.connections, worker] })) }, 'try-out', folder)).rejects.toThrow('The connection "shop" of the area "try-out" leads to a worker, and no worker comes to tests that somebody starts in Studio.')
   await expect(besideWork({ ...real, studio: { ...real.studio!, testDatabase: null } }, 'try-out', folder)).rejects.toThrow('have no "studio.testDatabase"')
 })
 
