@@ -88,8 +88,10 @@ describe('install', () => {
     writeFileSync(join(cli.folder, 'large.tar.gz'), new Uint8Array(3_000_000).fill(0x1f))
     const proxy = createServer((request, response) => {
       if (request.method === 'GET') return void fetch(`http://127.0.0.1:${double.port}${request.url}`, { headers: { authorization: request.headers.authorization! } }).then(async (answer) => response.writeHead(answer.status).end(await answer.text()))
-      // as nginx does it: the answer comes before the body was read
-      response.writeHead(413, { 'content-type': 'text/html', connection: 'close' }).end('<h1>413 Request Entity Too Large</h1>')
+      // as nginx does it: the answer comes before the body was read, and the rest of the body is read all the same. Who closes at once
+      // instead takes the answer away from a client that is still sending
+      response.writeHead(413, { 'content-type': 'text/html', connection: 'close' }).write('<h1>413 Request Entity Too Large</h1>')
+      request.resume().on('end', () => response.end())
     })
     const port = await listen(proxy)
     try {
