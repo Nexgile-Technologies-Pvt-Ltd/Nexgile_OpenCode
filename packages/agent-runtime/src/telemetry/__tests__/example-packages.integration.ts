@@ -10,7 +10,9 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
+import { agentProblem } from '../../agent-step/index.ts'
 import { workflowFile } from '../../interpreter/__tests__/made-up.ts'
+import { checkedWorkflow } from '../../interpreter/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { putReceivers } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
@@ -162,7 +164,11 @@ async function send(): Promise<void> {
 
 describe('the example packages', () => {
   test('are those that this test runs', () => {
-    expect(EXAMPLES).toEqual(['complaints', 'everything', 'refund', 'smallest'])
+    expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest'])
+    // a team, which this Runtime refuses to run until it can keep the rules of a team (TMS-1 #1428)
+    const credit = example('credit')
+    expect(() => checkedWorkflow(credit, 'credit')).toThrow('cannot keep one budget for a case')
+    expect(agentProblem(credit, 'lead')).toContain('cannot run an agent that asks helpers')
   })
 
   test('run, and none of 20 values of the business is in what goes to the collector', async () => {

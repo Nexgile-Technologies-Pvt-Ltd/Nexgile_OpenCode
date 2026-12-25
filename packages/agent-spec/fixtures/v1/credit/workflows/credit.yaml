@@ -1,0 +1,63 @@
+id: credit
+title: Raise a credit limit
+time_zone: Europe/Berlin
+case: { key: "${input.requestId}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    requestId: { type: string, minLength: 1, maxLength: 40 }
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+    limit: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+  required: [requestId, customerId, limit]
+steps:
+  - id: assess
+    title: How reliable is the customer?
+    kind: agent
+    agent: lead
+    with: { customerId: "${input.customerId}" }
+
+  - id: who
+    title: Who decides?
+    kind: rule
+    rule: who-decides
+    with: { limit: "${input.limit}", reliable: "${steps.assess.output.reliable}" }
+
+  - id: decide
+    title: Decide
+    kind: choose
+    branches:
+      - id: by-person
+        title: A person decides
+        when: ${steps.who.output.by} == 'person'
+        steps:
+          - id: ask
+            title: Raise the limit?
+            kind: ask
+            to: role:finance-lead
+            question: |
+              The customer ${input.customerId} wants a credit limit of ${input.limit} EUR. What do you decide?
+
+              ${steps.assess.output.why}
+            form:
+              - { id: limit, label: What happens with it?, kind: choice, required: true, options: [{ value: raise, label: Raise it }, { value: leave, label: Leave it }] }
+            deadline: 24h
+            stand_in: role:finance-head
+          - id: answered
+            title: What did the person say?
+            kind: choose
+            branches:
+              - id: leave
+                title: Leave it
+                when: ${steps.ask.output.limit} == 'leave'
+                steps:
+                  - { id: refused, title: Refused, kind: end, result: refused }
+            otherwise:
+              steps:
+                - { id: allowed, title: Allowed, kind: end, result: allowed }
+    otherwise:
+      steps:
+        - { id: small, title: Allowed, kind: end, result: allowed }
+deadline: 10d
+budget: { money: { amount: "3.00", currency: USD }, tokens: 5000000 }

@@ -27,6 +27,46 @@ const noneTwice = (values: readonly string[], ctx: z.core.$RefinementCtx<string[
   })
 }
 
+const BudgetSchema = z.strictObject({
+  money: MoneySchema.describe('What the calls of models may cost in one step.'),
+  tokens: z.int().min(1).max(PACKAGE_LIMITS.tokens).describe('Tokens of one step, read and written.').optional(),
+})
+
+/** Several agents on one piece of work: this one asks its helpers, and each of them answers it. A helper has no helpers. */
+export const TeamSchema = z.strictObject({
+  helpers: z
+    .array(
+      z.strictObject({
+        agent: IdSchema.describe('Another agent of the package. What it is for stands in its own file: the title, the description and the input.'),
+        hands_over: z
+          .array(IdSchema)
+          .min(1)
+          .max(PACKAGE_LIMITS.tools)
+          .superRefine(noneTwice)
+          .describe('The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them.')
+          .optional(),
+      }),
+    )
+    .min(1)
+    .max(PACKAGE_LIMITS.agents)
+    .superRefine((helpers, ctx) => {
+      const seen = new Set<string>()
+      helpers.forEach(({ agent }, index) => {
+        if (seen.has(agent)) ctx.addIssue({ code: 'custom', message: `"${agent}" stands here twice.`, path: [index, 'agent'] })
+        seen.add(agent)
+      })
+    })
+    .describe('The agents that this one can ask.'),
+  tools: z
+    .array(ToolRefSchema)
+    .max(PACKAGE_LIMITS.tools)
+    .superRefine(noneTwice)
+    .describe('What only its helpers use. A helper may never do more than the agent that asks it, so each tool of a helper stands here or in "tools".')
+    .optional(),
+  at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('How many helpers work side by side. 4 when nothing is written. Those that can change something work one after the other.').optional(),
+})
+export type Team = z.infer<typeof TeamSchema>
+
 export const AgentSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -45,12 +85,8 @@ export const AgentSchema = z
     skills: z.array(IdSchema).max(PACKAGE_LIMITS.skills).superRefine(noneTwice).describe('Names of folders in skills/.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
-    budget: z
-      .strictObject({
-        money: MoneySchema.describe('What the calls of models may cost in one step.'),
-        tokens: z.int().min(1).max(PACKAGE_LIMITS.tokens).describe('Tokens of one step, read and written.').optional(),
-      })
-      .describe('What one step of this agent may cost. The step ends before the call that would pass it.'),
+    team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),
+    budget: BudgetSchema.describe('What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it.'),
     max_model_calls: z.int().min(1).max(PACKAGE_LIMITS.modelCalls).describe('The most calls of a model in one step.'),
     max_answer_tokens: z.int().min(1).max(PACKAGE_LIMITS.answerTokens).describe('The longest answer of the model in one call, in tokens. 4096 when nothing is written. The budget has to hold for one answer of this length.').optional(),
     max_tool_calls: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('The most calls of tools in one step. 50 when nothing is written.').optional(),

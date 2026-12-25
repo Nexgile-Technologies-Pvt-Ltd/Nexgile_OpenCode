@@ -97,6 +97,17 @@ export const named: Phrase = (value, say) => {
   return kind && name ? wordOf('named', kind, say, { name }) : raw(value)
 }
 export const tools: Phrase = (value, say) => (Array.isArray(value) && value.length > 0 ? formatList(value.map((one) => named(one, say))) : names(value, say))
+/** What an agent may use, and what its helpers may use through it. */
+export const toolsOfTeam: Phrase = (value, say) => {
+  const { tools: own, team: helpers } = fieldsOf(value)
+  return tools([...new Set([...itemsOf(own), ...itemsOf(fieldsOf(helpers).tools)])], say)
+}
+/** One helper: its name, and which objects it may change. */
+export const helper: Phrase = (value, say) => {
+  const { agent, hands_over: objects } = fieldsOf(value)
+  return itemsOf(objects).length > 0 ? say.t('studio.changes.value.helperWrites', { name: raw(agent), objects: formatList(itemsOf(objects).map(raw)) }) : raw(agent)
+}
+export const team: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).helpers).map((one) => helper(one, say))) || MISSING
 
 // --- The shape of data ------------------------------------------------------------------------------------------------------------------
 

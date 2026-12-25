@@ -25,6 +25,11 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
     agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
     agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))
+    agent.team?.helpers.forEach((helper, index) => {
+      add('agents', helper.agent, ['team', 'helpers', index, 'agent'])
+      helper.hands_over?.forEach((object, at) => add('objects', object, ['team', 'helpers', index, 'hands_over', at]))
+    })
+    agent.team?.tools?.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['team', 'tools', index]))
   },
   workflows(workflow: Model['workflows'][string], add) {
     walkSteps(workflow, (step, path) => {

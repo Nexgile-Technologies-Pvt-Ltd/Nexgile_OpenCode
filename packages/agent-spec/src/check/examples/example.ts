@@ -17,7 +17,7 @@ export interface Example {
   code: string
   /** What somebody did, as a short name. */
   name: string
-  base: 'refund' | 'complaints'
+  base: 'refund' | 'complaints' | 'credit'
   /** The first change shows the mistake. The others make sure that it is the only one. */
   changes: readonly [Change, ...Change[]]
   /** What repairs it, for the page. Without this, the page shows the good package. */

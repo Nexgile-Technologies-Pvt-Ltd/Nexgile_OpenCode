@@ -1,0 +1,12 @@
+id: customer
+title: Customer
+description: Who buys from the shop.
+key: [customerId]
+fields:
+  customerId: { type: string, title: Number of the customer }
+  name: { type: string, personal: true }
+  note: { type: string, title: What the finance team noted }
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /customers/{customerId}" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

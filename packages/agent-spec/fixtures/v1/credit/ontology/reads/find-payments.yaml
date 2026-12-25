@@ -1,0 +1,22 @@
+id: find-payments
+title: Find the payments of a customer
+object: customer
+connection: ledgerly
+call: { method: GET, path: "/customers/{customerId}/payments" }
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      number: { type: string }
+      late: { type: boolean }
+    required: [number, late]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /customers/{customerId}/payments" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

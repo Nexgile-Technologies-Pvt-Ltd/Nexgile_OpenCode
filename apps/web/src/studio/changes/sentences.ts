@@ -50,15 +50,15 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('call.body test.start', DATA),
   // numbers, times and money
-  ...all('agent.budget.money', { as: v.money }),
-  ...all('agent.budget.tokens agent.max_answer_tokens', { as: v.count('tokens') }),
+  ...all('agent.budget.money workflow.budget.money', { as: v.money }),
+  ...all('agent.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),
   ...all('agent.max_model_calls agent.max_tool_calls step.max step.retry.attempts', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
   ...all('trigger.limit.at_once trigger.limit.per_hour', { as: v.count('runs') }),
   ...all('call.limit', { as: v.count('results') }),
   ...all('approval.people', { as: v.count('people') }),
-  ...all('step.at_once', { as: v.number }),
+  ...all('agent.team.at_once step.at_once', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('form_field.max_bytes', { as: v.bytes }),
   ...all('agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
@@ -76,7 +76,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // people and lists
   ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to', { as: v.who }),
   ...all('action.depends_on data.enum form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
-  ...all('agent.knows agent.tools', { as: v.named }),
+  ...all('agent.knows agent.team.tools agent.tools', { as: v.named }),
   // words of the format
   ...all('action.effect', { as: v.word('effect') }),
   ...all('agent.mode', { as: v.word('mode') }),
@@ -109,8 +109,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['call.order', { as: v.order }],
   ['call.person', { as: v.callPerson }],
   // agents, connections and the business map
-  ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: inside('tools', v.tools), money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
+  ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
   ['agent.input', { as: v.fieldNames }],
+  ['agent.team', { as: v.team }],
+  ['agent.team.helpers', { as: v.helper }],
   ['connection', { facts: { kind: inside('kind', v.word('connection')), access: inside('access', v.word('access')) } }],
   ['data.enum.value', { as: v.any }],
   ['data.field', { as: v.field }],
@@ -138,6 +140,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['trigger.cron', { as: v.schedule }],
   ['trigger.kind', { as: v.trigger }],
   ['workflow', { facts: { steps: v.steps } }],
+  ['workflow.budget', { as: inside('money', v.money) }],
   ['workflow.decides_about', { as: v.decidesAbout }],
   // tests
   ['test.answers', { as: v.answers }],

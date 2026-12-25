@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'rights'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'teams'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -22,6 +22,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   order: { title: 'The order of the steps', about: 'What a picture of the workflow would show: circles, steps that nothing reaches, and ways that lead nowhere.' },
   names: { title: 'Names in other files', about: 'A name that one file uses has to be there in another one.' },
   rights: { title: 'Rights and policies', about: 'What the Runtime would refuse, said before the release.' },
+  teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
 }
 
 const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
@@ -184,6 +185,32 @@ export const CODES = codes({
     group: 'rights', severity: 'error',
     says: 'A read that is used, or the object that it gives, is not approved.',
     why: 'The Runtime refuses what its owner has not approved.',
+  },
+
+  WRITE_WITHOUT_HANDOVER: {
+    group: 'teams', severity: 'error',
+    says: 'A helper can change an object, and the agent that asks it does not hand the right to it over.',
+    why: 'In one case, only one agent may change an object. The Runtime refuses the helper.',
+  },
+  HELPER_WITHOUT_RIGHT: {
+    group: 'teams', severity: 'error',
+    says: 'A helper has a tool that the agent which asks it does not have.',
+    why: 'A helper may never do more than the agent that asks it. The Runtime refuses the call.',
+  },
+  HELPER_HAS_HELPERS: {
+    group: 'teams', severity: 'error',
+    says: 'A helper has helpers of its own, or an agent is its own helper.',
+    why: 'A team has one level. The Runtime does not start the second one.',
+  },
+  HELPER_WITHOUT_INPUT: {
+    group: 'teams', severity: 'error',
+    says: 'A helper does not say what it needs to know.',
+    why: 'The agent that asks it could not give it anything, and nobody could check what is handed over.',
+  },
+  TEAM_GIVES_TOO_MUCH: {
+    group: 'teams', severity: 'warning',
+    says: 'An agent hands an object over, or holds a tool for its helpers, and no helper uses it.',
+    why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
   },
 })
 export type CheckCode = keyof typeof CODES

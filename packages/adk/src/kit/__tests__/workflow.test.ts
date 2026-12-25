@@ -79,6 +79,7 @@ describe('workflow', () => {
         { id: 'by-event', kind: 'event', proof: 'signature' },
         { id: 'at-night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'never', input: { letterId: 'all', letter: '' } },
       ],
+      budget: { money: money('2.00', 'EUR'), tokens: 9000 },
       onFailure: (f: W) => f.end('failed', { state: 'failed', message: 'It failed.' }),
       decidesAbout: { person: 'the customer', review: { by: role('finance-head'), how: 'Write to us within a month.' } },
     })
@@ -90,6 +91,7 @@ describe('workflow', () => {
         { id: 'by-event', kind: 'event', proof: 'signature' },
         { id: 'at-night', kind: 'schedule', cron: '30 2 * * *', time_zone: 'UTC', when_missed: 'never', input: { letterId: 'all', letter: '' } },
       ],
+      budget: { money: { amount: '2.00', currency: 'EUR' }, tokens: 9000 },
       on_failure: { steps: [{ id: 'failed', title: 'Failed', kind: 'end', result: 'failed', state: 'failed', message: 'It failed.' }] },
       decides_about: { person: 'the customer', review: { by: 'role:finance-head', how: 'Write to us within a month.' } },
     })

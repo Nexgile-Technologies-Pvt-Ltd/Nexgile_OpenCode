@@ -64,11 +64,14 @@ export function checkRights(known: Known, cedar: CedarEngine | null, add: Add): 
     })
   }
   for (const agent of Object.values(pkg.agents)) {
-    agent.tools.forEach((ref, index) => {
+    const own = agent.tools.map((ref, index) => ({ ref, path: ['tools', index] }))
+    // What its helpers do, the policies have to allow for both.
+    const ofHelpers = (agent.team?.tools ?? []).map((ref, index) => ({ ref, path: ['team', 'tools', index] }))
+    for (const { ref, path } of [...own, ...ofHelpers.filter(({ ref }) => !agent.tools.includes(ref))]) {
       const { kind, id } = toolOf(ref)
       // An action of an agent that only reads is a mistake of its own.
-      if (kind === 'read' || (kind === 'action' && agent.mode === 'act')) need({ type: 'Agent', id: agent.id }, kind, id, filePath('agents', agent.id), ['tools', index])
-    })
+      if (kind === 'read' || (kind === 'action' && agent.mode === 'act')) need({ type: 'Agent', id: agent.id }, kind, id, filePath('agents', agent.id), path)
+    }
   }
   for (const workflow of Object.values(pkg.workflows)) {
     const said = new Set<string>()

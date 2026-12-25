@@ -1,14 +1,24 @@
 /** Agents, skills, policies and the head of the package in code. */
 import { objectOf, type Described, type Duration, type Shape } from './data.ts'
-import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
+import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
+
+/** The agents that one can ask, and what they may do. A helper has no helpers. */
+export interface TeamSpec {
+  /** Agents with an `input`. One that changes something also says which objects it gets the right to: `{ agent: clerk, handsOver: [customer] }`. */
+  helpers: readonly (Ref<AgentEntry> | { readonly agent: Ref<AgentEntry>; readonly handsOver?: readonly Ref<ObjectEntry>[] })[]
+  /** What only its helpers use. A helper may never do more than the agent that asks it. */
+  tools?: readonly Ref<ReadEntry | RuleEntry | ActionEntry>[]
+  /** How many helpers work side by side. 4 when nothing is written. */
+  atOnce?: number
+}
 
 interface AgentBase<I extends Shape, O extends Shape> {
   /** A short name for people. Without it, the id with spaces. */
@@ -28,7 +38,9 @@ interface AgentBase<I extends Shape, O extends Shape> {
   input?: Described<I>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
-  /** What one step of this agent may cost. The step ends before the call that would pass it. */
+  /** Only for an agent that asks others. */
+  team?: TeamSpec
+  /** What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it. */
   budget: { money: Money; tokens?: number }
   /** The most calls of a model in one step. */
   maxModelCalls: number
@@ -79,6 +91,9 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     const tools = named(spec.tools, 'tools', 'reads', 'rules', 'actions')
     const action = tools.find((tool) => tool.startsWith('action:'))
     if (spec.mode === 'read' && action) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and "${action.slice('action:'.length)}" in its tools is an action. Write "mode: 'act'", or take the action out.`)
+    const team = spec.team && teamOf(spec.team, compiler, named)
+    const given = team?.tools?.find((tool) => tool.startsWith('action:'))
+    if (spec.mode === 'read' && given) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and it lets its helpers do "${given.slice('action:'.length)}". Write "mode: 'act'", or take the action out.`)
     if (!isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one step may cost: { money: money('0.20', 'EUR') }.`)
     only(spec.budget, '"budget"', ['money', 'tokens'])
     return {
@@ -94,11 +109,26 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
+      ...said({ team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       max_model_calls: spec.maxModelCalls,
       ...said({ max_answer_tokens: spec.maxAnswerTokens, max_tool_calls: spec.maxToolCalls, timeout: spec.timeout }),
     }
   })
+}
+
+function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
+  if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')
+  only(team, '"team"', ['helpers', 'tools', 'atOnce'])
+  const helpers = team.helpers.map((one, index) => {
+    const place = `team.helpers[${index}]`
+    const isPlain = isEntry(one) || typeof one === 'function'
+    if (!isPlain && !isGroup(one)) throw new DescriptionError(`"${place}" is an agent, or { agent: clerk, handsOver: [customer] }.`)
+    if (!isPlain) only(one, `"${place}"`, ['agent', 'handsOver'])
+    const { agent, handsOver } = isPlain ? { agent: one as Ref<AgentEntry>, handsOver: undefined } : (one as Exclude<TeamSpec['helpers'][number], Ref<AgentEntry>>)
+    return said({ agent: compiler.use(agent, isPlain ? place : `${place}.agent`, 'agents').id, hands_over: handsOver && handsOver.map((object, at) => compiler.use(object, `${place}.handsOver[${at}]`, 'objects').id) })
+  })
+  return said({ helpers, tools: team.tools && named(team.tools, 'team.tools', 'reads', 'rules', 'actions'), at_once: team.atOnce })
 }
 
 /**

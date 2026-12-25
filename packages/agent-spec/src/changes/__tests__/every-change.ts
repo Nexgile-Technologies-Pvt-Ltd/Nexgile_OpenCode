@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The two examples: a package as a person writes it, and one with every field. */
-export const models = ['v1/refund', 'v1/everything'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -52,6 +52,7 @@ function others(value: unknown): unknown[] {
 }
 /** Fields that the examples do not have, or not everywhere. */
 const MORE: Record<string, unknown[]> = {
+  team: [{ helpers: [{ agent: 'x' }], tools: ['action:y'], at_once: 2 }, { helpers: [{ agent: 'x' }], tools: ['read:y'] }], hands_over: [['x'], ['x', 'z']], budget: [{ money: { amount: '1.00', currency: 'EUR' }, tokens: 9 }],
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],
   give_up: ['400h'], stand_in: ['role:b'], retry: [{ attempts: 2, wait: '1s' }], timeout: ['3m'], after: [[]], on_failure: ['continue', { steps: [{ id: 'new-end', title: 'New', kind: 'end', result: 'x' }], then: 'continue' }], otherwise: [{ steps: [] }],

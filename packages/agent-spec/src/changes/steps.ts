@@ -64,7 +64,7 @@ function weightOf(steps: readonly Step[], agents: readonly Agents[], except?: Re
   for (const step of steps) {
     let own: Weight = 'none'
     if (!except?.has(step.id)) {
-      if (step.kind === 'action' || step.kind === 'workflow' || (step.kind === 'agent' && agents.some((side) => side[step.agent]?.mode === 'act'))) own = 'does'
+      if (step.kind === 'action' || step.kind === 'workflow' || (step.kind === 'agent' && agents.some((side) => mayAct(side, step.agent)))) own = 'does'
       else if (step.kind === 'ask' || step.kind === 'rule') own = 'guards'
     }
     const inside = listsInside(step)
@@ -74,6 +74,8 @@ function weightOf(steps: readonly Step[], agents: readonly Agents[], except?: Re
   }
   return all
 }
+/** An agent that only looks can still have a helper that acts, in a package that the check refuses. */
+const mayAct = (agents: Agents, id: string): boolean => [id, ...(agents[id]?.team?.helpers ?? []).map(({ agent }) => agent)].some((one) => agents[one]?.mode === 'act')
 const together = (a: Weight, b: Weight): Weight => (a === b || b === 'none' ? a : a === 'none' ? b : 'both')
 
 export function weightOfWorkflow(workflow: Workflow, agents: readonly Agents[]): Weight {

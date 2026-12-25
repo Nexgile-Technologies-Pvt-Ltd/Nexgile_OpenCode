@@ -1,0 +1,33 @@
+id: lead
+title: Finds out how reliable a customer is
+description: Asks four helpers and puts together what they found. It does not decide about the limit.
+role: You work in the finance team of a shop. You find out how reliable a customer is, and you never decide about a credit limit.
+instructions: |
+  A customer wants a higher credit limit. Ask your helpers about the payments, the orders and the letters of this customer.
+  Then let the clerk write a note with what you found into the file of the customer.
+  Say at the end how reliable the customer is, and why. When a helper found nothing or failed, write "unsure".
+model: main
+mode: act
+tools: []
+team:
+  helpers:
+    - { agent: payments }
+    - { agent: orders }
+    - { agent: letters }
+    - { agent: clerk, hands_over: [customer] }
+  tools: [read:find-payments, read:find-orders, read:find-letters, read:get-customer, action:write-note]
+  at_once: 3
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    reliable: { type: string, enum: [good, unsure, bad] }
+    why: { type: string, maxLength: 2000 }
+  required: [reliable, why]
+budget: { money: { amount: "2.00", currency: USD } }
+max_model_calls: 10
+max_tool_calls: 20

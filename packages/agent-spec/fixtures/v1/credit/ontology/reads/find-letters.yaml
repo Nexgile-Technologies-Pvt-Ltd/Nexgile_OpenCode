@@ -1,0 +1,22 @@
+id: find-letters
+title: Find the letters of a customer
+object: customer
+connection: ledgerly
+call: { method: GET, path: "/customers/{customerId}/letters" }
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      number: { type: string }
+      text: { type: string, maxLength: 5000 }
+    required: [number, text]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /customers/{customerId}/letters" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

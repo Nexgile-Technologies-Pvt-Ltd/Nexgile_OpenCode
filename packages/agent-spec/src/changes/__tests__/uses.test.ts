@@ -81,11 +81,11 @@ describe('who uses it', () => {
 /** A field that names another file is a field that can only hold an id. Those that name something else are listed here. */
 test('no field of the format that names a file is forgotten', () => {
   const OWN = new Set(['id', 'name', 'step', 'result', 'event', 'after'])
-  const model: Record<string, unknown> = everything as never
   const known = new Set<string>()
-  for (const part of Object.keys(PACKAGE_PARTS) as PartName[]) {
+  for (const { model: read } of models) for (const part of Object.keys(PACKAGE_PARTS) as PartName[]) {
+    const model: Record<string, unknown> = read as never
     if (part === 'policies' || part === 'manifest') continue
-    const files = PACKAGE_PARTS[part].after === undefined ? [model[part]] : Object.values(model[part] as object)
+    const files = PACKAGE_PARTS[part].after === undefined ? [model[part]].filter((file) => file !== undefined) : Object.values(model[part] as object)
     for (const file of files) for (const { path } of referencesOf(part, file as never)) {
       // "faults.connection", and for the reserve of a model also without the name of the model: "models.reserve"
       const names = path.filter((name) => typeof name === 'string')

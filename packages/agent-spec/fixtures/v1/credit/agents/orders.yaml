@@ -1,0 +1,23 @@
+id: orders
+title: Looks at the orders
+description: Says how much a customer orders.
+role: You work in the finance team of a shop.
+instructions: |
+  Read the orders of the customer with the tool read:find-orders. Count those that are open.
+model: main
+mode: read
+tools: [read:find-orders]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    open: { type: integer, minimum: 0, description: "How many orders are open." }
+    summary: { type: string, maxLength: 1000 }
+  required: [open, summary]
+budget: { money: { amount: "0.40", currency: USD } }
+max_model_calls: 6
+max_tool_calls: 5

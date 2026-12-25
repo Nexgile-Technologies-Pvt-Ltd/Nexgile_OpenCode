@@ -177,7 +177,7 @@ test('500 policies and one of 100 KB are checked in a second', () => {
 })
 
 test('the good packages have no finding', () => {
-  for (const name of ['smallest', 'refund', 'complaints', 'everything'] as const) expect([name, checkPackage(good(name), { cedar }).findings.filter(({ code }) => code.startsWith('POLICY') || code === 'TOOL_NAME_TWICE')]).toEqual([name, []])
+  for (const name of ['smallest', 'refund', 'complaints', 'credit', 'everything'] as const) expect([name, checkPackage(good(name), { cedar }).findings.filter(({ code }) => code.startsWith('POLICY') || code === 'TOOL_NAME_TWICE')]).toEqual([name, []])
   const model: AgentPackage = readPackage(good('refund')).package.model as AgentPackage
   expect(Object.keys(model.policies)).toEqual(['refund'])
 })

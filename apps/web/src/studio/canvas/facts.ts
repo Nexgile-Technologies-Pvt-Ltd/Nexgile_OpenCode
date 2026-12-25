@@ -182,6 +182,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
       { label: t('studio.canvas.row.mode'), text: agent.mode === 'act' ? t('studio.canvas.mode.act') : t('studio.canvas.mode.read') },
       { label: t('studio.canvas.row.tools'), text: agent.tools.length > 0 ? agent.tools : t('studio.canvas.noTools') },
     )
+    if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => usedTitle(model.agents, helper.agent)) })
   }
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map(({ label, required }) => (required === true ? t('studio.canvas.required', { label: textOf(label) }) : textOf(label))))

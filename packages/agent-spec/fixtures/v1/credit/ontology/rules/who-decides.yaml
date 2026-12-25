@@ -1,0 +1,24 @@
+id: who-decides
+title: Who decides about a credit limit
+input:
+  type: object
+  properties:
+    limit: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+    reliable: { type: string, enum: [good, unsure, bad] }
+  required: [limit, reliable]
+output:
+  type: object
+  properties:
+    by: { type: string, enum: [rule, person] }
+  required: [by]
+table:
+  fits: first
+  rows:
+    - id: small
+      when: { limit: { at_most: "1000.00" }, reliable: good }
+      then: { by: rule }
+  otherwise: { by: person }
+state: approved
+source: { kind: document, ref: finance-handbook.pdf, place: page 7 }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

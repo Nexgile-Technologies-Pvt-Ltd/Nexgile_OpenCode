@@ -86,6 +86,63 @@
           "description": "The shape of the answer. An answer of another shape is refused.",
           "$ref": "#/$defs/ObjectData"
         },
+        "team": {
+          "type": "object",
+          "properties": {
+            "helpers": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "Another agent of the package. What it is for stands in its own file: the title, the description and the input."
+                  },
+                  "hands_over": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]*$",
+                      "maxLength": 64
+                    },
+                    "description": "The objects that this helper may change while it works, such as \"invoice\". In that time nobody else in the case may change them."
+                  }
+                },
+                "required": [
+                  "agent"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The agents that this one can ask."
+            },
+            "tools": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(read|action|rule):[a-z0-9][a-z0-9-]*$"
+              },
+              "description": "What only its helpers use. A helper may never do more than the agent that asks it, so each tool of a helper stands here or in \"tools\"."
+            },
+            "at_once": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "How many helpers work side by side. 4 when nothing is written. Those that can change something work one after the other."
+            }
+          },
+          "required": [
+            "helpers"
+          ],
+          "additionalProperties": false,
+          "description": "Only for an agent that asks others: its helpers, and what they may do."
+        },
         "budget": {
           "type": "object",
           "properties": {
@@ -121,7 +178,7 @@
             "money"
           ],
           "additionalProperties": false,
-          "description": "What one step of this agent may cost. The step ends before the call that would pass it."
+          "description": "What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it."
         },
         "max_model_calls": {
           "type": "integer",

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: credit
+version: "1.0.0"
+title: Raise the credit limit of a customer
+description: Looks at the payments, the orders and the letters of a customer side by side, notes what it found, and lets a rule or a person decide.
+owner: role:finance-head

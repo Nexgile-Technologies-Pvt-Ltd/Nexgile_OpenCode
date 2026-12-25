@@ -12,9 +12,9 @@ const BOOK = 'ontology/actions/book-refund.yaml'
 
 describe('good packages', () => {
   test('the example packages have no finding', () => {
-    for (const name of ['smallest', 'refund', 'complaints'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
-    // the fourth holds every field of the format, and makes no sense as a process
-    expect(fixtureNames.sort()).toEqual(['complaints', 'everything', 'refund', 'smallest'])
+    for (const name of ['smallest', 'refund', 'complaints', 'credit'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
+    // the last one holds every field of the format, and makes no sense as a process
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest'])
   })
 
   test('it takes what was read already', () => {
@@ -184,7 +184,7 @@ test('it never throws, whatever a file holds', () => {
   let seed = 7
   const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below
   for (let round = 0; round < 200; round++) {
-    const base = good((['refund', 'complaints', 'everything'] as const)[round % 3]!)
+    const base = good((['refund', 'complaints', 'everything', 'credit'] as const)[round % 4]!)
     const files = new Map(base)
     for (let change = 0; change < 3; change++) {
       const name = [...base.keys()][random(base.size)]!

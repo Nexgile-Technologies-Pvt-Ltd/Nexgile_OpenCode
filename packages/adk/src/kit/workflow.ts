@@ -9,12 +9,12 @@
 import { formShape, type FormField } from '@nexgile/agent-spec/schema'
 import type { AgentEntry } from './agent.ts'
 import { dataOf, objectOf, type DecimalText, type Day, type Described, type Duration, type Fields, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
-import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Ref, type Role } from './entry.ts'
+import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, itemsOf, passedOn, root, runRoot, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type ObjectExpr, type RunExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
-export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'onFailure', 'decidesAbout'] as const
+export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'input'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
@@ -211,6 +211,8 @@ export interface WorkflowSpec<I extends Shape> {
   input: Described<I>
   /** After this time the case is overdue: the run ends, and "onFailure" is done. */
   deadline: Duration
+  /** What all agents of one case may cost together. Without it, only the budget of each agent counts. */
+  budget?: { money: Money; tokens?: number }
   /** What is done when the run fails or is overdue. */
   onFailure?: Steps<I>
   /** Only for a workflow that decides about a person. Then each run has a decision record, and each "end" says in "message" what was decided. */
@@ -250,6 +252,8 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
     const main = whole.list(['steps'], steps)
     const failure = spec.onFailure === undefined ? undefined : { steps: whole.list(['on_failure', 'steps'], spec.onFailure, 'onFailure').steps }
+    if (spec.budget !== undefined && !isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one case may cost: { money: money('2.00', 'EUR') }.`)
+    if (spec.budget) only(spec.budget, '"budget"', ['money', 'tokens'])
     const about = spec.decidesAbout
     if (about) only(about, '"decidesAbout"', ['person', 'review'])
     return said({
@@ -263,6 +267,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       steps: main.steps,
       output: main.result === undefined ? undefined : passedOn(main.result, 'the output of the workflow'),
       deadline: spec.deadline,
+      budget: spec.budget && said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       on_failure: failure,
       decides_about: about && { person: about.person, review: about.review && { ...about.review } },
     })

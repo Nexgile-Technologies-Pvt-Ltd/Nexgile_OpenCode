@@ -6,6 +6,7 @@ import type { Step } from '../../schema/index.ts'
 import { changedWords, describeChanges, type Change, type PackageChanges, type Risk, type Version } from '../index.ts'
 
 const refund = example('v1/refund')
+const credit = example('v1/credit')
 const [ACTION, WORKFLOW, AGENT, RULE, CONNECTIONS] = ['ontology/actions/book-refund.yaml', 'workflows/refund.yaml', 'agents/letter-reader.yaml', 'ontology/rules/refund-allowed.yaml', 'connections.yaml']
 type Files = Map<string, Uint8Array>
 type Edit = [from: string, to: string]
@@ -29,11 +30,11 @@ const line = ({ risk, key, kind, inside }: Change) => [risk, key, kind, ...insid
 const opposite: Record<Risk, Risk> = { riskier: 'safer', safer: 'riskier', neutral: 'neutral', unclear: 'unclear' }
 
 /** What is said about this edit; the way back has to say the opposite. */
-function says(path: string, edits: Edit[], expected: string[]): Change[] {
-  const after = edited(path, edits)
-  const there = between(refund, after)
+function says(path: string, edits: Edit[], expected: string[], files: Files = refund): Change[] {
+  const after = edited(path, edits, files)
+  const there = between(files, after)
   expect(there.changes.map(line)).toEqual(expected)
-  const back = between(after, refund).changes.map(({ risk }) => opposite[risk])
+  const back = between(after, files).changes.map(({ risk }) => opposite[risk])
   expect(back.sort()).toEqual(there.changes.map(({ risk }) => risk).sort())
   expect([there.form, there.unreadable]).toEqual([[], []])
   return there.changes
@@ -116,6 +117,22 @@ describe('more is riskier, less is safer', () => {
     says(AGENT, [['max_model_calls: 8', 'max_model_calls: 9'], ['max_tool_calls: 5\n', ''], ['timeout: 5m', 'timeout: 4m'], ['amount: "0.20"', 'amount: "0.10"']], [
       'safer agent.budget.money changed', 'riskier agent.max_model_calls changed', 'riskier agent.max_tool_calls changed', 'safer agent.timeout changed',
     ])
+  })
+
+  test('a team: who is asked, what a helper may change, and one budget for the case', () => {
+    const [LEAD, FLOW] = ['agents/lead.yaml', 'workflows/credit.yaml']
+    const team = (edits: Edit[], expected: string[], path = LEAD) => says(path, edits, expected, credit)
+    team([['    - { agent: letters }\n', '']], ['neutral agent.team.helpers removed'])
+    team([['{ agent: letters }', '{ agent: letters, hands_over: [customer] }']], ['riskier agent.team.helpers changed'])
+    team([['hands_over: [customer] }', 'hands_over: [letter] }']], ['unclear agent.team.helpers changed'])
+    team([[', hands_over: [customer] }', ' }'], [', action:write-note]', ']']], ['safer agent.team.helpers changed', 'safer agent.team.tools removed'])
+    team([['  at_once: 3\n', '']], ['riskier agent.team.at_once changed'])
+    const whole = /team:\n(?: .*\n)+/.exec(textOf(credit, LEAD))![0]
+    team([[whole, '']], ['safer agent.team removed'])
+    team([['budget: { money: { amount: "3.00", currency: USD }, tokens: 5000000 }\n', '']], ['riskier workflow.budget removed'], FLOW)
+    team([['"3.00"', '"4.00"'], [', tokens: 5000000', '']], ['riskier workflow.budget.money changed', 'riskier workflow.budget.tokens removed'], FLOW)
+    // a step whose helper may act does something, whatever the agent says about itself
+    says(FLOW, [['    kind: agent\n    agent: lead', `    when: \${input.customerId} != 'C-1'\n    kind: agent\n    agent: lead`]], ['safer step.when added assess'], edited(LEAD, [['mode: act', 'mode: read']], credit))
   })
 
   test('a connection, its account, and a test', () => {

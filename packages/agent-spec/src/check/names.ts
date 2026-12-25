@@ -88,6 +88,14 @@ export function checkNames(known: Known, add: Add): void {
       })
     }
     agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
+    agent.team?.helpers.forEach(({ agent: helper, hands_over }, index) => {
+      file(from, ['team', 'helpers', index, 'agent'], 'agents', helper)
+      hands_over?.forEach((name, at) => file(from, ['team', 'helpers', index, 'hands_over', at], 'objects', name))
+    })
+    agent.team?.tools?.forEach((ref, index) => {
+      const { kind, id: name } = toolOf(ref)
+      file(from, ['team', 'tools', index], OF_TOOL[kind], name, `${kind}:`)
+    })
   }
 
   for (const [id, workflow] of Object.entries(pkg.workflows)) {

@@ -1,0 +1,23 @@
+id: letters
+title: Looks at the letters
+description: Says what a customer wrote to us.
+role: You work in the finance team of a shop.
+instructions: |
+  Read the letters of the customer with the tool read:find-letters. Count the complaints.
+model: main
+mode: read
+tools: [read:find-letters]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    complaints: { type: integer, minimum: 0, description: "How many letters are complaints." }
+    summary: { type: string, maxLength: 1000 }
+  required: [complaints, summary]
+budget: { money: { amount: "0.40", currency: USD } }
+max_model_calls: 6
+max_tool_calls: 5

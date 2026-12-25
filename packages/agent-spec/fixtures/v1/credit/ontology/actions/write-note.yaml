@@ -1,0 +1,22 @@
+id: write-note
+title: Write a note into the file of a customer
+object: customer
+connection: ledgerly
+call: { method: PUT, path: "/customers/{customerId}/note", body: { note: "${input.note}" } }
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+    note: { type: string, minLength: 1, maxLength: 1000 }
+  required: [customerId, note]
+effect: reversible
+undo: remove-note
+key: ["${run.caseId}", "${input.customerId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-customer, expect: "${output.note} == ${input.note}" }
+limit: { count_of: actions, max: 100, per: day, for: area }
+approval: { when: never, reason: "A note costs nothing, and can be taken away." }
+state: approved
+source: { kind: service, ref: ledgerly, place: "PUT /customers/{customerId}/note" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

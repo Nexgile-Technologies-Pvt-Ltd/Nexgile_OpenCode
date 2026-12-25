@@ -4,6 +4,7 @@ import { copy, swap, write, type Example } from './example.ts'
 const REFUND = 'workflows/refund.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 
+const LEAD = 'agents/lead.yaml'
 const SERVICE_POLICY = 'policies/service.cedar'
 const REFUND_POLICY = 'policies/refund.cedar'
 const REFUNDS_UP_TO = `permit (principal, action == Action::"get-invoice", resource);
@@ -258,6 +259,46 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
       swap('agents/reader.yaml', 'tools: [read:find-invoices]', 'tools: [read:search-invoices]'),
       copy('ontology/reads/find-invoices.yaml', 'ontology/reads/search-invoices.yaml', ['id: find-invoices', 'id: search-invoices'], ['state: approved', 'state: draft']),
       swap(SERVICE_POLICY, 'action == Action::"find-invoices"', 'action == Action::"search-invoices"'),
+    ],
+  },
+  // --- teams of agents ---
+  {
+    code: 'WRITE_WITHOUT_HANDOVER', name: 'the-clerk-changes-the-customer', base: 'credit', at: { file: LEAD, path: 'team.helpers[3]' },
+    changes: [swap(LEAD, '{ agent: clerk, hands_over: [customer] }', '{ agent: clerk }')],
+  },
+  {
+    code: 'HELPER_WITHOUT_RIGHT', name: 'a-helper-sees-more-than-the-agent-that-asks-it', base: 'credit', at: { file: LEAD, path: 'team.helpers[2].agent' },
+    changes: [swap(LEAD, 'read:find-letters, ', '')],
+  },
+  {
+    code: 'HELPER_HAS_HELPERS', name: 'a-helper-asks-another-one', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].agent' },
+    changes: [
+      swap('agents/payments.yaml', 'tools: [read:find-payments]\n', 'tools: [read:find-payments]\nteam:\n  helpers: [{ agent: orders }]\n  tools: [read:find-orders]\n'),
+      swap('policies/finance.cedar', 'permit (principal == Agent::"payments", action == Action::"find-payments", resource);', 'permit (principal == Agent::"payments", action in [Action::"find-payments", Action::"find-orders"], resource);'),
+    ],
+  },
+  {
+    code: 'HELPER_HAS_HELPERS', name: 'an-agent-asks-itself', base: 'credit', at: { file: LEAD, path: 'team.helpers[4].agent' },
+    changes: [swap(LEAD, '    - { agent: clerk, hands_over: [customer] }\n', '    - { agent: clerk, hands_over: [customer] }\n    - { agent: lead }\n')],
+  },
+  {
+    code: 'HELPER_WITHOUT_INPUT', name: 'nobody-tells-the-helper-which-customer', base: 'credit', at: { file: 'agents/orders.yaml' },
+    changes: [swap('agents/orders.yaml', `input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+`, '')],
+  },
+  {
+    code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },
+    changes: [swap(LEAD, '{ agent: payments }', '{ agent: payments, hands_over: [customer] }')],
+  },
+  {
+    code: 'TEAM_GIVES_TOO_MUCH', name: 'a-tool-that-no-helper-uses', base: 'credit', at: { file: LEAD, path: 'team.tools[5]' },
+    changes: [
+      swap(LEAD, 'action:write-note]', 'action:write-note, action:remove-note]'),
+      swap('policies/finance.cedar', 'Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"lead"', 'Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"lead", action == Action::"remove-note", resource);\npermit (principal == Agent::"lead"'),
     ],
   },
 ]

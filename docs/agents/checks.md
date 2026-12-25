@@ -586,6 +586,99 @@ A call has the form of another kind of system than its connection. A database ha
 
 <!-- end -->
 
+## Teams of agents
+
+An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time. The rules are in
+[Teams of agents](teams.md).
+
+<!-- codes: teams -->
+
+### WRITE_WITHOUT_HANDOVER
+
+A helper can change an object, and the agent that asks it does not hand the right to it over. In one case, only one agent may change an object. The Runtime refuses the helper.
+
+`agents/lead.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { agent: letters }
+-  - { agent: clerk }
++  - { agent: clerk, hands_over: [customer] }
+ tools: [read:find-payments, read:find-orders, read:find-letters, read:get-customer, action:write-note]
+```
+
+- **The check says:** The helper "clerk" can change the object "customer" with "write-note", and "lead" does not hand the right to it over.
+- **Repair:** Write hands_over: [customer] for this helper in line 17 of agents/lead.yaml, or take "action:write-note" out of agents/clerk.yaml.
+
+### HELPER_WITHOUT_RIGHT
+
+A helper has a tool that the agent which asks it does not have. A helper may never do more than the agent that asks it. The Runtime refuses the call.
+
+`agents/lead.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { agent: clerk, hands_over: [customer] }
+-tools: [read:find-payments, read:find-orders, read:get-customer, action:write-note]
++tools: [read:find-payments, read:find-orders, read:find-letters, read:get-customer, action:write-note]
+ at_once: 3
+```
+
+- **The check says:** The helper "letters" uses "read:find-letters", and "lead" has no right to it. A helper may never do more than the agent that asks it.
+- **Repair:** Add "read:find-letters" to "tools" under "team" in agents/lead.yaml, or take it out of agents/letters.yaml.
+
+### HELPER_HAS_HELPERS
+
+A helper has helpers of its own, or an agent is its own helper. A team has one level. The Runtime does not start the second one.
+
+`agents/payments.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:find-payments]
+-team:
+-  helpers: [{ agent: orders }]
+-  tools: [read:find-orders]
+ input:
+```
+
+- **The check says:** The helper "payments" has helpers of its own ("orders"). A team has one level.
+- **Repair:** Take "team" out of agents/payments.yaml, or let "lead" ask "orders" itself.
+
+### HELPER_WITHOUT_INPUT
+
+A helper does not say what it needs to know. The agent that asks it could not give it anything, and nobody could check what is handed over.
+
+`agents/orders.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:find-orders]
++input:
++  type: object
++  properties:
++    customerId: { type: string, minLength: 1, maxLength: 40 }
++  required: [customerId]
+ output:
+```
+
+- **The check says:** The agent "lead" asks "orders" as a helper, and "orders" does not say what it needs to know.
+- **Repair:** Add "input" to agents/orders.yaml: { type: object, properties: { orderId: { type: string } }, required: [orderId] }, with the fields that the helper needs.
+
+### TEAM_GIVES_TOO_MUCH
+
+**A warning.** An agent hands an object over, or holds a tool for its helpers, and no helper uses it. Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.
+
+`agents/lead.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ helpers:
+-  - { agent: payments, hands_over: [customer] }
++  - { agent: payments }
+   - { agent: orders }
+```
+
+- **The check says:** "lead" hands "customer" over to the helper "payments", which has no action that changes it.
+- **Repair:** Take "customer" out of "hands_over" in line 14 of agents/lead.yaml.
+
+<!-- end -->
+
 ## One file alone
 
 What can stand in each file is in [the package format](package-format.md).

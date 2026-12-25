@@ -512,6 +512,27 @@ describe('an agent', () => {
     expect(problems([agent('a', { ...base, maxModelCalls: 0, timeout: '5 minutes' as never })]).map(({ path }) => path.join('.'))).toEqual(['max_model_calls', 'timeout'])
     expect(problems([agent('a', { ...base, tools: [getInvoice, getInvoice] })])).toMatchObject([{ path: ['tools', 1], message: '"read:get-invoice" stands here twice.' }])
   })
+  test('a team is written with the ids of its helpers, and they are in the package because the agent asks them', () => {
+    const reader = agent('reader', { ...base, tools: [getInvoice], input: { letter: 'text' } })
+    const clerk = agent('clerk', { ...base, mode: 'act', tools: [bookRefund], input: { letter: 'text' } })
+    const lead = agent('lead', { ...base, mode: 'act', team: { helpers: [reader, { agent: clerk, handsOver: [invoice] }, { agent: () => other }], tools: [getInvoice, () => bookRefund], atOnce: 2 } })
+    const other = agent('other', { ...base, input: { letter: 'text' } })
+    const { agents } = built([lead], { models: { main: {} } }).package
+    expect(agents.lead!.team).toEqual({ helpers: [{ agent: 'reader' }, { agent: 'clerk', hands_over: ['invoice'] }, { agent: 'other' }], tools: ['read:get-invoice', 'action:book-refund'], at_once: 2 })
+    expect(Object.keys(agents).sort()).toEqual(['clerk', 'lead', 'other', 'reader'])
+    expect(built([agent('alone', { ...base, team: { helpers: [reader] } })], { models: { main: {} } }).package.agents.alone!.team).toEqual({ helpers: [{ agent: 'reader' }] })
+  })
+  test('a team that says something wrong', () => {
+    const reader = agent('reader', { ...base, input: { letter: 'text' } })
+    const team = (value: unknown, more = {}) => messages([agent('a', { ...base, ...more, team: value as never })])
+    expect(team([reader])).toEqual(['The agent "a": "team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.'])
+    expect(team({ helpers: [getInvoice] })).toEqual(['The agent "a": "team.helpers[0]" needs an agent, and "get-invoice" is a read.'])
+    expect(team({ helpers: ['reader'] })).toEqual(['The agent "a": "team.helpers[0]" is an agent, or { agent: clerk, handsOver: [customer] }.'])
+    expect(team({ helpers: [{ agent: reader, hands_over: [invoice] }] })).toEqual(['The agent "a": "team.helpers[0]" has no field "hands_over". Write "handsOver".'])
+    expect(team({ helpers: [{ agent: reader, handsOver: [getInvoice] }] })).toEqual(['The agent "a": "team.helpers[0].handsOver[0]" needs an object, and "get-invoice" is a read.'])
+    expect(team({ helpers: [reader], tools: [bookRefund] })).toEqual(['The agent "a": This agent can only look ("mode: \'read\'"), and it lets its helpers do "book-refund". Write "mode: \'act\'", or take the action out.'])
+    expect(problems([agent('a', { ...base, team: { helpers: [reader, reader], atOnce: 0 } })]).map(({ path }) => path.join('.'))).toEqual(['team.helpers.1.agent', 'team.at_once'])
+  })
   test('a skill and a policy say what they need', () => {
     expect(messages([skill('s', { description: 'x' } as never)])).toEqual(['The skill "s": "body" is missing. Every one of them has to be said, also when the answer is "none".'])
     expect(messages([skill('s', { description: 'x', body: 'y', title: 'z' } as never)])).toEqual(['The skill "s": A skill has no field "title". Its fields are: description, body.'])

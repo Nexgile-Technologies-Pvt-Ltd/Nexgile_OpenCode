@@ -12,7 +12,7 @@ import { canonical } from '../values.ts'
 import { versionOf } from './every-change.ts'
 
 type Model = AgentPackage & Record<string, unknown>
-const models = ['v1/refund', 'v1/everything'].map((name) => readPackage(example(name)).package.model as Model)
+const models = ['v1/refund', 'v1/everything', 'v1/credit'].map((name) => readPackage(example(name)).package.model as Model)
 const parts = Object.keys(PACKAGE_PARTS) as (keyof AgentPackage)[]
 const isWhole = (part: keyof AgentPackage) => PACKAGE_PARTS[part].after === undefined
 

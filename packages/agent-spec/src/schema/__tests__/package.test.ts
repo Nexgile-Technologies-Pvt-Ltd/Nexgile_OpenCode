@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['complaints', 'everything', 'refund', 'smallest'])
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -89,8 +89,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    const content = fixture('everything')[part]
-    for (const value of after === undefined ? [content] : Object.values(content!)) {
+    for (const value of ['everything', 'credit'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>
@@ -101,7 +100,7 @@ test('every text and every list has a maximum', () => {
     }
   }
   // What a business system holds at the start of a test is free data: it is as large as the file may be, 200,000 values.
-  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)'])
+  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'start.ledgerly.customers (list)'])
 })
 
 describe('a package as a whole', () => {

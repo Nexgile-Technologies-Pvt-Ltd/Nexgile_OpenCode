@@ -73,6 +73,8 @@ export function rulesOf(pkg: AgentPackage, { kind, id }: PastReading['tests']): 
       if (step.kind === 'agent') agents.add(step.agent)
     })
   }
+  // what its helpers ask, belongs to its answer too
+  for (const agent of [...agents]) for (const { agent: helper } of own(pkg.agents, agent)?.team?.helpers ?? []) agents.add(helper)
   for (const agent of agents) for (const tool of own(pkg.agents, agent)?.tools ?? []) if (tool.startsWith('rule:')) rules.add(tool.slice('rule:'.length))
   return [...rules]
 }

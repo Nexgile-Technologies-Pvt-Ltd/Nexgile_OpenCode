@@ -85,6 +85,43 @@
           "pattern": "^([1-9][0-9]{0,6})([smhd])$",
           "description": "After this time the case is overdue: the run ends, and \"on_failure\" is done."
         },
+        "budget": {
+          "type": "object",
+          "properties": {
+            "money": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                  "description": "How much, in quotes: \"0.10\"."
+                },
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$",
+                  "description": "The currency, with three capital letters: EUR, USD."
+                }
+              },
+              "required": [
+                "amount",
+                "currency"
+              ],
+              "additionalProperties": false,
+              "description": "What the calls of models may cost in one case."
+            },
+            "tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000000,
+              "description": "Tokens of one case, read and written."
+            }
+          },
+          "required": [
+            "money"
+          ],
+          "additionalProperties": false,
+          "description": "What all agents of one case may cost together, also those of the workflows that a step starts. Without it, only the budget of each agent counts."
+        },
         "on_failure": {
           "type": "object",
           "properties": {

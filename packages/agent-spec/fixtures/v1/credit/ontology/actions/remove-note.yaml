@@ -1,0 +1,21 @@
+id: remove-note
+title: Take the note away
+object: customer
+connection: ledgerly
+call: { method: DELETE, path: "/customers/{customerId}/note" }
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+effect: reversible
+undo: write-note
+key: ["${run.caseId}", "${input.customerId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-customer, expect: "${output.note} == ''" }
+limit: { count_of: actions, max: 100, per: day, for: area }
+approval: { when: never, reason: "A note costs nothing, and can be taken away." }
+state: approved
+source: { kind: service, ref: ledgerly, place: "DELETE /customers/{customerId}/note" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

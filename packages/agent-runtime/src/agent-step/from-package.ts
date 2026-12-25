@@ -100,6 +100,7 @@ export function agentProblem(pkg: AgentPackage, agentId: string): string | null 
   const has = (all: Record<string, unknown>, id: string) => Object.hasOwn(all, id)
   if (!has(pkg.agents, agentId)) return `The release has no agent "${agentId}".`
   const agent = pkg.agents[agentId]!
+  if (agent.team) return `${file}: this Runtime cannot run an agent that asks helpers ("team") yet.`
   const parts = { read: pkg.reads, action: pkg.actions, rule: pkg.rules, object: pkg.objects }
   for (const ref of [...agent.tools, ...(agent.knows ?? [])]) {
     const { kind, id } = partOf(ref)

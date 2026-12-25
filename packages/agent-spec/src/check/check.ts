@@ -11,6 +11,7 @@ import { checkOrder } from './order.ts'
 import { readingOf } from './reading.ts'
 import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
+import { checkTeams } from './teams.ts'
 import { Writes } from './writes.ts'
 
 /** The most findings in one answer. Nobody reads more, and most of them come from a few mistakes. */
@@ -62,6 +63,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null }
   }
   writes.check()
   writes.checkKeys()
+  checkTeams(known, add)
   checkRights(known, cedar, add)
   checkSecrets(files, known, add)
 

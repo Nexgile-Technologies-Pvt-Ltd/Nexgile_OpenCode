@@ -17,7 +17,7 @@ import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } 
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, RoleSchema, TitleSchema, text } from './text.ts'
-import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, TemplateSchema, TimeZoneSchema, durationMs, type Json } from './values.ts'
+import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
 
 export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'] as const
 export type StepKind = (typeof STEP_KINDS)[number]
@@ -326,6 +326,8 @@ export interface Workflow {
   steps: Step[]
   output?: StepInput
   deadline: string
+  /** What all agents of one case may cost together. */
+  budget?: { money: Money; tokens?: number }
   on_failure?: { steps: Step[] }
   decides_about?: DecidesAbout
 }
@@ -368,6 +370,13 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
     steps: StepsSchema.describe('One after the other, unless "after" says something else.'),
     output: outputMap.describe('What the workflow gives: { refundId: "${steps.book.output.refundId}" }.').optional(),
     deadline: DurationSchema.describe('After this time the case is overdue: the run ends, and "on_failure" is done.'),
+    budget: z
+      .strictObject({
+        money: MoneySchema.describe('What the calls of models may cost in one case.'),
+        tokens: z.int().min(1).max(PACKAGE_LIMITS.tokens).describe('Tokens of one case, read and written.').optional(),
+      })
+      .describe('What all agents of one case may cost together, also those of the workflows that a step starts. Without it, only the budget of each agent counts.')
+      .optional(),
     on_failure: z.strictObject({ steps }).describe('What is done when the run fails or is overdue.').optional(),
     decides_about: z
       .strictObject({

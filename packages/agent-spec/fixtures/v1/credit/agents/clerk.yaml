@@ -1,0 +1,23 @@
+id: clerk
+title: Keeps the file of the customer
+description: Writes one note into the file of a customer.
+role: You work in the finance team of a shop. You are exact.
+instructions: |
+  Look at the customer with the tool read:get-customer. Write the note with the tool action:write-note, once, and change nothing in its words.
+model: main
+mode: act
+tools: [read:get-customer, action:write-note]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+    note: { type: string, minLength: 1, maxLength: 1000 }
+  required: [customerId, note]
+output:
+  type: object
+  properties:
+    written: { type: boolean }
+  required: [written]
+budget: { money: { amount: "0.40", currency: USD } }
+max_model_calls: 6
+max_tool_calls: 5

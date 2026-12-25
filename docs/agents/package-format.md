@@ -152,6 +152,8 @@ wrong and may repair it twice, then the step fails. `budget` and `max_model_call
 without tools takes one call, and each use of a tool about one more. What the model reads, what each limit does and what
 each failure means stands in [agent-step.md](agent-step.md).
 
+With `team`, an agent can ask other agents of the package. How that is written and what it allows stands in [teams.md](teams.md).
+
 <!-- example: refund/agents/letter-reader.yaml -->
 
 ```yaml
@@ -211,7 +213,13 @@ timeout: 5m
 | `skills` |  | list: text | Names of folders in skills/. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
-| `budget` | yes | fields | What one step of this agent may cost. The step ends before the call that would pass it. |
+| `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
+| `team.helpers` | yes | list: fields | The agents that this one can ask. |
+| `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |
+| `team.helpers[].hands_over` |  | list: text | The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. |
+| `team.tools` |  | list: text | What only its helpers use. A helper may never do more than the agent that asks it, so each tool of a helper stands here or in "tools". |
+| `team.at_once` |  | whole number | How many helpers work side by side. 4 when nothing is written. Those that can change something work one after the other. |
+| `budget` | yes | fields | What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it. |
 | `budget.money` | yes | fields | What the calls of models may cost in one step. |
 | `budget.money.amount` | yes | text | How much, in quotes: "0.10". |
 | `budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
@@ -381,6 +389,11 @@ decides_about:
 | `steps` | yes | list: [step](#the-kinds-of-steps) | One after the other, unless "after" says something else. |
 | `output` |  | by name: any value | What the workflow gives: { refundId: "${steps.book.output.refundId}" }. |
 | `deadline` | yes | text | After this time the case is overdue: the run ends, and "on_failure" is done. |
+| `budget` |  | fields | What all agents of one case may cost together, also those of the workflows that a step starts. Without it, only the budget of each agent counts. |
+| `budget.money` | yes | fields | What the calls of models may cost in one case. |
+| `budget.money.amount` | yes | text | How much, in quotes: "0.10". |
+| `budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `budget.tokens` |  | whole number | Tokens of one case, read and written. |
 | `on_failure` |  | fields | What is done when the run fails or is overdue. |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `decides_about` |  | fields | Only for a workflow that decides about a person. Then each run has a decision record: what was decided, why, with which data, and how to ask for a review. The "message" of each "end" says to the person what was decided. |

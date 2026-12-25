@@ -147,6 +147,12 @@ describe('the words about a step', () => {
     expect(labels('close')).toEqual(['What happens', 'The action', 'Can it be taken back?', 'Limit', 'Approval', 'Taken back by', 'When it is done', 'Begins after', 'What it gets', 'Attempts', 'Longest time of one attempt', 'If it fails'])
     expect(labels('ask')).toEqual(['What happens', 'The question', 'What the person fills in', 'Without any answer it fails after', 'When it is done', 'Begins after', 'If it fails'])
   })
+  test('an agent that asks others: its helpers stand on the side page, by their titles', () => {
+    const credit = look(fixture('credit'), 'credit')
+    const rows = rowsOf(credit.context, credit.step('assess'))
+    expect(rows.find(({ label }) => label === 'Whom it asks')).toEqual({ label: 'Whom it asks', text: ['Looks at the payments', 'Looks at the orders', 'Looks at the letters', 'Keeps the file of the customer'] })
+    expect(rowsOf(refund.context, refund.step('read-letter')).map(({ label }) => label)).not.toContain('Whom it asks')
+  })
   test('a field that this version does not know stands there with its own name', () => {
     const newer = look(file('w', { id: 'w', steps: [{ id: 'a', title: 'A', kind: 'read', read: 'x', colour: 'blue', weights: { a: 1 } }] }), 'w')
     expect(rowsOf(newer.context, newer.step('a')).slice(-2)).toEqual([{ label: 'colour', text: 'blue' }, { label: 'weights', text: '{"a":1}' }])

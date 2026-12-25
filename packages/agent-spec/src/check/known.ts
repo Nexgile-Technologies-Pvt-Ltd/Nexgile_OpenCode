@@ -59,4 +59,9 @@ export class Known {
   actionsOf(agent: Agent): string[] {
     return agent.mode === 'act' ? agent.tools.map(toolOf).flatMap(({ kind, id }) => (kind === 'action' ? [id] : [])) : []
   }
+
+  /** An agent and the helpers that it can ask, as far as they can be read. */
+  teamOf(agent: Agent): Agent[] {
+    return [agent, ...(agent.team?.helpers ?? []).flatMap(({ agent: id }) => (id === agent.id ? [] : (this.agent(id) ?? [])))]
+  }
 }

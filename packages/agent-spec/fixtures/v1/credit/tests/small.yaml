@@ -1,0 +1,19 @@
+id: small
+title: A reliable customer and a small limit need no person
+workflow: credit
+start:
+  ledgerly:
+    customers:
+      - { customerId: C-1, name: Ada Lind, note: "" }
+input:
+  requestId: L-1
+  customerId: C-1
+  limit: "800.00"
+expect:
+  result: allowed
+  actions:
+    - { action: write-note, times: 1 }
+  systems:
+    - read: get-customer
+      with: { customerId: C-1 }
+      expect: "${output.note} != ''"

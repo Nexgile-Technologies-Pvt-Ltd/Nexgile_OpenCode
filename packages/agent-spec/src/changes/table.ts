@@ -6,7 +6,7 @@ import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import {
   bringsIn, count, duration, flip, forAction, gives, guards, inInput, largest, least, less, letsThrough, level, money, more, neutral, rank, smallest, unclear, whenDone, yes,
-  type RiskRule,
+  type Compare, type RiskRule,
 } from './risk.ts'
 import type { ChangeKind, Thing } from './types.ts'
 
@@ -327,6 +327,18 @@ const RULE: Shape = {
 
 const writes = level((tool) => (typeof tool === 'string' && tool.startsWith('action:') ? 1 : 0))
 
+/** More objects that a helper may change. Other ones are neither more nor less. */
+const handsOver: Compare = (before, after) => {
+  const [was, is] = [before, after].map((helper) => (own(helper, 'hands_over') ?? []) as string[]) as [string[], string[]]
+  const [gone, come] = [was.some((object) => !is.includes(object)), is.some((object) => !was.includes(object))]
+  return gone && come ? null : come ? 1 : gone ? -1 : 0
+}
+
+const budget = (name: string): Shape => ({
+  name,
+  fields: { money: value(more(money), { covers: ['amount', 'currency'], same: (a, b) => money(a, b) === 0 }), tokens: value(more(count), optional) },
+})
+
 const AGENT: Shape = {
   name: 'agent',
   fields: {
@@ -342,7 +354,20 @@ const AGENT: Shape = {
     skills: { as: 'set', one: neutral, optional: true },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
-    budget: { as: 'group', shape: { name: 'agent.budget', fields: { money: value(more(money), { covers: ['amount', 'currency'], same: (a, b) => money(a, b) === 0 }), tokens: value(more(count), optional) } } },
+    team: {
+      as: 'group',
+      optional: true,
+      risk: more(level((team) => ((own(team, 'tools') as string[] | undefined)?.some((tool) => writes(undefined, tool)! > 0) ? 1 : 0))),
+      shape: {
+        name: 'agent.team',
+        fields: {
+          helpers: { as: 'items', covers: ['agent', 'hands_over'], like: (helper) => helper.agent as string, one: more(handsOver) },
+          tools: { as: 'set', one: more(writes), optional: true },
+          at_once: value(more(count), absent(4)),
+        },
+      },
+    },
+    budget: { as: 'group', shape: budget('agent.budget') },
     max_model_calls: value(more(count)),
     max_answer_tokens: value(more(count), absent(4096)),
     max_tool_calls: value(more(count), absent(50)),
@@ -495,6 +520,7 @@ const WORKFLOW: Shape = {
     steps: inner,
     output: { as: 'values', one: neutral, optional: true },
     deadline: time(more(duration)),
+    budget: { as: 'group', shape: budget('workflow.budget'), risk: guards(), optional: true },
     on_failure: { as: 'steps', optional: true },
     // Without it, nobody tells the person why, and how to ask for a review
     decides_about: value(guards(), {

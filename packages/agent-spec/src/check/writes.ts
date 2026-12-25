@@ -51,9 +51,11 @@ export class Writes {
     }
     if (step.kind === 'agent') {
       const agent = this.known.agent(step.agent)
-      for (const id of agent ? this.known.actionsOf(agent) : []) {
-        const action = this.known.action(id)
-        if (action) inside.push({ action: id, object: action.object, agent: agent!.id })
+      for (const member of agent ? this.known.teamOf(agent) : []) {
+        for (const id of this.known.actionsOf(member)) {
+          const action = this.known.action(id)
+          if (action) inside.push({ action: id, object: action.object, agent: member.id })
+        }
       }
     }
     if (step.kind === 'workflow') inside.push(...this.changesOfWorkflow(step.workflow))
@@ -75,13 +77,23 @@ export class Writes {
 
   private reader(agent: Agent): void {
     if (agent.mode !== 'read') return
+    const file = filePath('agents', agent.id)
     agent.tools.forEach((ref, index) => {
       const { kind, id } = toolOf(ref)
       if (kind !== 'action') return
       this.add({
-        code: 'READER_WRITES', file: filePath('agents', agent.id), path: ['tools', index],
+        code: 'READER_WRITES', file, path: ['tools', index],
         message: `The agent "${agent.id}" has "mode: read" and the action "${id}" among its tools.`,
         fix: `Take "action:${id}" out of "tools", and let a step of the kind "action" do it in the workflow. Only when the agent itself has to decide about it, write "mode: act".`,
+      })
+    })
+    agent.team?.tools?.forEach((ref, index) => {
+      const { kind, id } = toolOf(ref)
+      if (kind !== 'action') return
+      this.add({
+        code: 'READER_WRITES', file, path: ['team', 'tools', index],
+        message: `The agent "${agent.id}" has "mode: read" and lets its helpers do the action "${id}".`,
+        fix: `Take "action:${id}" out of "tools" under "team", and let a step of the kind "action" do it in the workflow. Only when a helper has to decide about it, write "mode: act".`,
       })
     })
   }
@@ -225,7 +237,7 @@ export class Writes {
         case 'action': return skipped(acts([step.action]))
         case 'agent': {
           const agent = this.known.agent(step.agent)
-          return skipped(agent ? acts(this.known.actionsOf(agent), agent.id) : before)
+          return skipped(agent ? join(this.known.teamOf(agent).map((member) => acts(this.known.actionsOf(member), member.id))) : before)
         }
         case 'ask': return skipped(isAnswered(step) ? NOTHING : before)
         case 'choose': {
