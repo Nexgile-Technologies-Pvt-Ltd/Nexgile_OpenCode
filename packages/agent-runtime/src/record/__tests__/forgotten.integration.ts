@@ -11,7 +11,7 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import { inputDigest, keyDigest, sentKey } from '../../ledger/key.ts'
 import { subjectDigests, wholeDigest } from '../../people/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
-import { addRun, getRun, sha256 } from '../../store/index.ts'
+import { addDecision, addRun, getRun, sha256 } from '../../store/index.ts'
 import { deletePersonalData } from '../deletion.ts'
 import { verifyRecord } from '../verify.ts'
 
@@ -249,6 +249,35 @@ describe('of a case that was forgotten', () => {
     expect(await change(`forgotten:test:${'b'.repeat(64)}`)).toContain('cannot be changed')
     expect(await change('c'.repeat(64))).toContain('cannot be changed')
   })
+})
+
+test('who gave an approval can still be checked: a forged first yes stays a problem, and two real people are none', async () => {
+  Object.assign(w.package.actions['book-refund']!.approval, { people: 2 })
+  w.restart()
+  try {
+    for (const isForged of [true, false]) {
+      const scope = await w.newRun()
+      const request = book(scope, { invoiceId: `for ${ADA}, ${isForged}`, amount: '600.00', requestKey: 'pay' })
+      const waiting = await w.gateway.act(request)
+      if (waiting.kind !== 'waiting') throw new Error(codeOf(waiting))
+      const { approvalId } = waiting
+      const saw = `It is for ${ADA}`
+      if (isForged) await w.people.t.store.inArea('finance', (tx) => addDecision(tx, { id: crypto.randomUUID(), approvalId, person: 'ben', answer: 'yes', reason: null, wanted: null, role: 'finance-lead', ownReason: null, saw, seenDigest: sha256(saw), asStandIn: false, at: w.people.clock.now() }))
+      for (const person of isForged ? ['ada'] : ['ben', 'ada']) expect(await w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer: 'yes', reason: `${ADA} is right` })).toMatchObject({ kind: 'taken' })
+      expect(await act({ ...request, approvalId })).toBe('done')
+      const check = async () => (await verifyRecord({ store: w.people.t.store }, { areaId: 'finance', runId: scope.runId })).problem
+      const before = await check()
+      expect(before?.code).toBe(isForged ? 'not_decided' : undefined)
+      await endAndForget([scope])
+      expect(await check()).toEqual(before)
+      const events = (await w.record.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 100 })).map(({ event }) => event)
+      expect(events.filter(({ type }) => type === 'approval.said')).toEqual((isForged ? ['ada'] : ['ben', 'ada']).map((person, index, all): RunEvent => ({ type: 'approval.said', v: 1, approvalId, requestKey: 'pay', person, answer: 'yes', role: 'finance-lead', moreNeeded: all.length - 1 - index, reason: null, saw: '' })))
+      w.people.clock.forward(DAY_MS)
+    }
+  } finally {
+    delete (w.package.actions['book-refund']!.approval as { people?: 2 }).people
+    w.restart()
+  }
 })
 
 describe('events from before', () => {

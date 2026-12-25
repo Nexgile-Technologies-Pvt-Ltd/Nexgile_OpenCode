@@ -161,12 +161,27 @@ export async function placesOfLooks(tx: AreaTx, runId: string, attemptId: string
   return rows.map(({ number }) => number).reverse()
 }
 
-/** Where the run says that a person gave one of these approvals. */
-export async function findDecisions(tx: AreaTx, runId: string, approvalIds: readonly string[]): Promise<Array<{ number: number; approvalId: string }>> {
+/** What the record of a run says about an approval in one event. A field that this kind of event does not have is null, or empty. */
+export interface ApprovalWord {
+  number: number
+  type: 'approval.asked' | 'approval.said' | 'approval.decided'
+  v: number
+  approvalId: string
+  peopleNeeded: number | null
+  person: string | null
+  answer: string | null
+  result: string | null
+  people: string[]
+}
+
+/** The events of a run about these approvals, in their order. */
+export async function listApprovalWords(tx: AreaTx, runId: string, approvalIds: readonly string[]): Promise<ApprovalWord[]> {
   return all(
-    await sqlOf(tx)<{ number: number; approvalId: string }>`
-      select number, details->>'approvalId' as "approvalId" from run_events
-      where area_id = ${tx.area} and run_id = ${runId} and type = 'approval.decided' and details->>'result' = 'given' and jsonb_array_length(details->'people') > 0
+    await sqlOf(tx)<ApprovalWord>`
+      select number, type, v, details->>'approvalId' as "approvalId", (details->>'peopleNeeded')::int as "peopleNeeded", details->>'person' as person, details->>'answer' as answer,
+        details->>'result' as result, coalesce(details->'people', '[]') as people
+      from run_events
+      where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.decided')
         and details->>'approvalId' in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
       order by number`,
   )

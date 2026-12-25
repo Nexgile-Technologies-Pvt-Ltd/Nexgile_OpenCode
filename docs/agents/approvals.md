@@ -51,7 +51,7 @@ How the page of the [Console](console.md#inbox) shows all this, and what it hide
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
 
-The record of the run keeps for each decision the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word.
+The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
 ## Questions
 

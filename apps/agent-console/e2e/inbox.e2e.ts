@@ -444,7 +444,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   const [role, head] = [newRole(), newRole()]
   const starts = await browser.newContext({ locale: 'en-GB' })
   const { id: olga } = await bench.signInAs(starts, 'Olga', { finance: ['operator', role] })
-  const { id } = await bench.tell('ask', { role, standIn: head, twoPeople: true, excluded: [olga], startedBy: { kind: 'person', id: olga } })
+  const { id, run } = await bench.tell('ask', { role, standIn: head, twoPeople: true, excluded: [olga], startedBy: { kind: 'person', id: olga } })
   const { page } = await open(bench, context, role, id)
   await expect(yes(page)).toBeVisible()
   await settled(page)
@@ -498,6 +498,10 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await page.goto(place(bench, id))
   await expect(page.getByText('You said yes. Another person has to say yes too before it happens.')).toBeVisible()
   await expect(yes(page)).toHaveCount(0)
+  // the run tells it too, and that it is not enough
+  await asked.goto(`${bench.address}/areas/finance/runs/${run}`)
+  await expect(main(asked).getByRole('listitem').filter({ hasText: 'needed an approval by 2 people' })).toBeVisible()
+  await expect(main(asked).getByRole('listitem').filter({ hasText: 'Mia said yes to' })).toContainText('1 more person has to say yes.')
 
   const second = await browser.newContext({ locale: 'en-GB' })
   const { page: stands } = await open(bench, second, head, id, 'Hedda')

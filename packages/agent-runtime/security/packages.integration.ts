@@ -210,3 +210,29 @@ test('Z1 an administrator of the database writes that a person said yes: it is n
   expect((await verifyRecord({ store: w.t.store }, { areaId: a.id, runId: run.scope.runId })).problem).toMatchObject(problem)
   expect((await verifyArea({ store: w.t.store }, a.id)).problems).toMatchObject([problem])
 })
+
+test('Z1 an administrator of the database writes the first yes of two people: a colleague gives the real second one, and the check of the record names the action and who said nothing', async () => {
+  const a = await w.area({ change: { [LIMIT]: ['by: role:finance-lead, deadline', 'people: 2, by: role:finance-lead, deadline'] } })
+  const pay = async (invoiceId: string, first: (approvalId: string) => Promise<unknown>) => {
+    const run = await a.start('answer', { letter: refund(invoiceId, '510.00') })
+    const { approvalId } = await run.waits()
+    await first(approvalId)
+    expect(await a.decide(approvalId, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+    await run.ends()
+    const { problem } = await verifyRecord({ store: w.t.store }, { areaId: a.id, runId: run.scope.runId })
+    return { run, approvalId, problem }
+  }
+  const forge = (approvalId: string) => w.sql`
+    insert into decisions (id, area_id, approval_id, person_id, answer, role, saw, seen_digest, as_stand_in, at)
+    values (${crypto.randomUUID()}, ${a.id}, ${approvalId}, 'ben', 'yes', 'finance-lead', 'It', 'it', false, now())`
+  const { run, approvalId, problem } = await pay('R-1', forge)
+  expect(a.ledger.paid).toEqual(['R-1 510.00'])
+  const place = (await run.events()).findIndex(({ type }) => type === 'action.done') + 1
+  const found = { code: 'not_decided', runId: run.scope.runId, number: place, message: expect.stringContaining(`sent with the approval ${approvalId}, and no event before it says that the person ben said yes, whom it names`) }
+  expect(problem).toMatchObject(found)
+  // two people who are real are none
+  w.clock.forward(24 * 3_600_000)
+  expect((await pay('R-2', (id) => a.decide(id, 'ben'))).problem).toBeNull()
+  expect(a.ledger.paid).toEqual(['R-1 510.00', 'R-2 510.00'])
+  expect((await verifyArea({ store: w.t.store }, a.id)).problems).toMatchObject([found])
+})

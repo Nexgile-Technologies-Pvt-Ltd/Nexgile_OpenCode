@@ -21,7 +21,7 @@ export type RecordProblemCode =
   | 'bytes_lost'
   /** A signed list names another event with this number. */
   | 'not_as_listed'
-  /** An action was sent with an approval that nobody gave. The events are right: one that has to be before it was never written. */
+  /** An action was sent with an approval that nobody gave, or not everybody who had to. The events are right: one that has to be before it was never written. */
   | 'not_decided'
   /** A run is on a signed list and not in the area. */
   | 'run_missing'

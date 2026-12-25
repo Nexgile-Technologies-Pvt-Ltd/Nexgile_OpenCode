@@ -21,7 +21,7 @@ Each run has a list of events, numbered from 1 without a gap. An event has its t
 | An administrator of the database | Change every row. The check finds it |
 | Who has `encryptionKeys` as well, and can write where the copies are | Everything, and nobody finds it. Give these to different people |
 
-Once an hour, the Runtime writes a **signed list**: the number and the digest of the last event of each run that changed, and of the area. Each list names the digest of the list before it. The lists are signed with a key that is made from `encryptionKeys`, and with the setting `record.copies` each one is copied to another place. Before it signs, the Runtime checks what is new. A record that is wrong comes on no list; it stands in the log as `record_is_wrong` and among the troubles of the area. So does an action that was sent with an approval that nobody gave (`not_decided`). There the record is right and is signed: it is the yes that is missing.
+Once an hour, the Runtime writes a **signed list**: the number and the digest of the last event of each run that changed, and of the area. Each list names the digest of the list before it. The lists are signed with a key that is made from `encryptionKeys`, and with the setting `record.copies` each one is copied to another place. Before it signs, the Runtime checks what is new. A record that is wrong comes on no list; it stands in the log as `record_is_wrong` and among the troubles of the area. So does an action that was sent with an approval that nobody gave, or only one of two people who had to (`not_decided`). There the record is right and is signed: it is the yes that is missing.
 
 For `record.copies`, take a bucket or a folder that the administrators of the database cannot write to. A bucket that keeps every version (object lock) is best.
 
@@ -45,13 +45,15 @@ Run 0193…, event 17: it was changed after it was written.
 | A run that was taken away with all its events | When a signed list names the run |
 | Lists that were changed or taken away | Always for one in the middle. For the newest ones only with `record.copies`. With `--run`, see below |
 | Bytes in the object store that are gone or were changed | Always |
-| An action that was sent with an approval that nobody gave: somebody wrote the yes into the database | Always. The Runtime looks for it by itself before each signed list. Where two people have to say yes, a false first one is not found when a real person gives the second, until [#1469](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1469) is done |
+| An action that was sent with an approval that nobody gave, or not everybody who had to: somebody wrote a yes into the database, or that one yes is enough where it takes two | Always. The Runtime looks for it by itself before each signed list. Each yes and each no is an event of its own (`approval.said`), written together with the decision of that person, and the request says how many people have to say yes. See below for approvals from before |
 
 **The check of one run** (`--run`, and the check of a run in the console) reads the events of this run and the newest list that names it. Of all other lists it looks at whether one is missing or was replaced, and whether each still has as many runs as it was signed with: somebody can take a run from a list and then write its events again. When a list is not as it was, the check says so for every run, because nobody can say which one was on it. It does not compute the digests of the other lists again. Only the check of the whole area does that, so let it run once a day.
 
 After the database [came back from a backup](restore.md), the lists that were signed since are in `record.copies` only. The new lists take the numbers after them, and the check names the gap with the day on which it was found. That is no fault of the record.
 
-**What it does not find:** an event that somebody with every right in the database adds or changes before the next list is signed, so within the last hour. The check says how many events are on no list yet.
+**What it does not find:** an event that somebody with every right in the database adds or changes before the next list is signed, so within the last hour. The check says how many events are on no list yet. Nor does it say whether somebody who said yes had the role for it: who may write into the database can give a role there too.
+
+**Approvals from before** `approval.said` have no event for each yes. For them, the check looks only at whether a person decided. One case can be named wrongly: while an update is put in place and the older Runtime still runs beside the new one, the new one asks two people, the older one takes the first yes, and the new one the second. The check then says that the first person did not say yes. The decision of that person is on the page of the approval.
 
 An auditor who may not see the settings takes the public key once from an administrator (`record key`) and gives it to the check: `--public-key <key>`. The copies can be checked without the Runtime: each is a file of JSON with `list`, `digest` (SHA-256 of `list` as JSON with sorted names and without spaces), `key` and `signature` (Ed25519, over the text `nexgile.record-list/1 <digest>`).
 

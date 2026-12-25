@@ -1227,7 +1227,7 @@
   "runs.proof.file": "Als Datei für Programme sichern (JSON)",
   "runs.proof.good_one": "{{count}} Ereignis, so wie es geschrieben wurde. Geprüft am {{at}}",
   "runs.proof.good_other": "Alle {{count}} Ereignisse sind so, wie sie geschrieben wurden. Geprüft am {{at}}",
-  "runs.proof.notDecided": "Ereignis {{number}}: Eine Aktion wurde ausgeführt, obwohl niemand zugestimmt hatte. Geprüft am {{at}}",
+  "runs.proof.notDecided": "Ereignis {{number}}: Eine Aktion wurde ausgeführt, obwohl nicht alle nötigen Zustimmungen vorlagen. Geprüft am {{at}}",
   "runs.proof.notListed_one": "{{count}} davon ist so neu, dass es noch in keiner unterschriebenen Liste steht.",
   "runs.proof.notListed_other": "{{count}} davon sind so neu, dass sie noch in keiner unterschriebenen Liste stehen.",
   "runs.proof.paper": "Für Papier oder PDF",

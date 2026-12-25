@@ -91,6 +91,24 @@ describe.skipIf(process.platform === 'win32')('at a terminal', () => {
     expect(await dev.ended).toBe(0)
   }, 60_000)
 
+  test('an action that needs two people: the first yes is told with what is missing, and the second one is told once', async () => {
+    const folder = shop('two-people')
+    change(join(folder, 'ontology/actions/book-refund.yaml'), 'approval: {', 'approval: { people: 2,')
+    reads('900.00')
+    const dev = folders.atTerminal(folder, ['--run', 'large-refund-refused'])
+    await dev.line(/^ {2}It needs the yes of 2 people$/)
+    await dev.line(/^Colleague, yes or no\? $/)
+    dev.type('yes')
+    await dev.line(/^INV-2 book: Colleague said yes, and one more person has to$/)
+    await dev.line(/^Second colleague, yes or no\? $/)
+    dev.type('yes')
+    await dev.line(/^INV-2 book: Colleague and Second colleague said yes$/)
+    await dev.line(/^INV-2: done, after /)
+    expect(dev.read().match(/said yes/g)).toHaveLength(2)
+    dev.press(CTRL_C)
+    expect(await dev.ended).toBe(0)
+  }, 60_000)
+
   test('what somebody answers in the Console is not asked any more; a run of before goes on, and what was typed so far stays', async () => {
     const folder = shop('two-doors')
     const options = ['--run', 'large-refund-refused']

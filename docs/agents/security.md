@@ -72,7 +72,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 
 | What can still happen | What you can do |
 | --- | --- |
-| **An administrator of the database can make the Runtime act.** Somebody who may write into its tables can write that an approval was given. The [record](record.md) shows what was changed afterwards, but it does not prevent it, and it does not see everything: what is changed within the hour before the next signed list, and at the moment an approval that nobody gave (Z1) | Give nobody a login that may write, as a rule. Copy the signed lists to a place where the administrators of the database cannot write (`record.copies`) |
+| **An administrator of the database can make the Runtime act.** Somebody who may write into its tables can write that an approval was given, or give somebody a role. The check of the [record](record.md) finds a yes that nobody said, but only afterwards. It does not find a role that was given in this way, nor what is changed in the record itself within the hour before the next signed list (Z1) | Give nobody a login that may write, as a rule. Copy the signed lists to a place where the administrators of the database cannot write (`record.copies`) |
 | An administrator of the server can do everything that the Runtime may do (Z2) | Give the Runtime an account of its own at each business system, with as few rights as possible |
 | Somebody uses the computer of a colleague who is signed in, or breaks into your sign-in service (W3, Z3) | A second factor at the sign-in service. The record knows the account and not the hand at the keyboard |
 | Somebody deletes the personal data of a case to hide something (Z4) | That it was deleted, by whom and why, stays in the record. Look at these entries |

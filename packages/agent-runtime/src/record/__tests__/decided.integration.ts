@@ -1,6 +1,7 @@
 /**
- * A yes that nobody gave (RTM-8, #1456): somebody writes it into the database, and the action is done. The check of the record names that
- * action, and it has nothing to say about any way in which people give a yes. With the real gateway, ledger, approvals and record.
+ * A yes that nobody gave (RTM-8, #1456), or only one of two people (#1469): somebody writes the rest into the database, and the action is done.
+ * The check of the record names that action, and it has nothing to say about any way in which people give a yes. With the real gateway, ledger,
+ * approvals and record.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { ActionRequest, RunEvent, RunScope } from '../../contracts/index.ts'
@@ -60,6 +61,20 @@ describe('a yes of people', () => {
       expect(await say(request, 'ada')).toBe('taken')
       expect(await act(request)).toBe('done')
     },
+    'of two people at the same moment': async (scope) => {
+      forTwo()
+      const request = await asked(scope)
+      expect(await Promise.all([say(request, 'ben'), say(request, 'ada')])).toEqual(['taken', 'taken'])
+      expect(await act(request)).toBe('done')
+    },
+    'of a person and the stand-in': async (scope) => {
+      forTwo()
+      const request = await asked(scope)
+      expect(await say(request, 'ben')).toBe('taken')
+      expect((await w.people.approvals.handOver({ areaId: 'finance', approvalId: request.approvalId, person: 'ada' })).kind).toBe('taken')
+      expect(await say(request, 'cora')).toBe('taken')
+      expect(await act(request)).toBe('done')
+    },
     'of the stand-in': async (scope) => {
       const request = await asked(scope)
       w.people.clock.forward(48 * 3_600_000 + 1)
@@ -78,6 +93,18 @@ describe('a yes of people', () => {
       if (second.kind !== 'waiting') throw new Error(codeOf(second))
       expect(second.approvalId).not.toBe(approvalId)
       expect(await say(second, 'ben')).toBe('taken')
+      expect(await act({ ...again, approvalId: second.approvalId })).toBe('done')
+    },
+    'after a yes and a no of two people, when the same payment was asked for again with less': async (scope) => {
+      forTwo()
+      const { approvalId: _first, ...first } = await asked(scope, 'pay/1').then(async (request) => {
+        expect([await say(request, 'ben'), await say(request, 'ada', 'no')]).toEqual(['taken', 'taken'])
+        return request
+      })
+      const again = { ...first, requestKey: 'pay/2', input: { ...first.input, amount: '550.00' } }
+      const second = await w.gateway.act(again)
+      if (second.kind !== 'waiting') throw new Error(codeOf(second))
+      expect([await say(second, 'ben'), await say(second, 'ada')]).toEqual(['taken', 'taken'])
       expect(await act({ ...again, approvalId: second.approvalId })).toBe('done')
     },
     'that nobody had to give': async (scope) => {
@@ -101,34 +128,72 @@ describe('a yes of people', () => {
 })
 
 describe('a yes that somebody wrote into the database', () => {
+  const yesOf = (person: string, approvalId: string, answer: 'yes' | 'no' = 'yes') =>
+    w.people.t.store.inArea('finance', (tx) => addDecision(tx, { id: crypto.randomUUID(), approvalId, person, answer, reason: answer === 'no' ? 'No.' : null, wanted: null, role: 'finance-lead', ownReason: null, saw: 'It', seenDigest: sha256('It'), asStandIn: false, at: w.people.clock.now() } as never))
   const forge = (approvalId: string) => w.people.sql`update approvals set state = 'given', ended_at = now(), next_at = null where id = ${approvalId}`
   const givenBy = ({ approvalId, requestKey }: { approvalId: string; requestKey: string }, people: string[]): RunEvent => ({ type: 'approval.decided', v: 1, approvalId, requestKey, result: 'given', people, reason: null, askedBy: 'x', decisions: [], saw: '' })
   const numberOf = async ({ runId }: RunScope, type: string): Promise<number> => ((await w.people.sql`select number from run_events where run_id = ${runId} and type = ${type}`) as [{ number: number }])[0].number
 
   const ways: Record<string, (request: ActionRequest & { approvalId: string }) => Promise<unknown>> = {
     'for one person': ({ approvalId }) => forge(approvalId),
-    'with a decision that looks like one of a person': async ({ approvalId, scope }) => {
+    'with a decision that looks like one of a person': async ({ approvalId }) => {
       await forge(approvalId)
-      await w.people.t.store.inArea('finance', (tx) => addDecision(tx, { id: `forged-${scope.runId}`, approvalId, person: 'ben', answer: 'yes', reason: null, wanted: null, role: 'finance-lead', ownReason: null, saw: 'It', seenDigest: sha256('It'), asStandIn: false, at: w.people.clock.now() } as never))
+      await yesOf('ben', approvalId)
     },
   }
+  /** It stands in the check of the run and of the area, and in the log at the next signed list. */
+  async function isFound({ scope, approvalId }: ActionRequest & { approvalId: string }, missing: string): Promise<void> {
+    const number = await numberOf(scope, 'action.done')
+    const problem = { code: 'not_decided', areaId: 'finance', runId: scope.runId, number, message: `Run ${scope.runId}, event ${number}: the action was sent with the approval ${approvalId}, and no event before it says that ${missing}.` } as const
+    expect(await checked(scope)).toEqual(problem)
+    expect(await inArea(scope)).toEqual([problem])
+    // the record tells what happened, so it is signed, and the operator hears it once
+    const signed = await lists.sign('finance')
+    expect(signed.problems).toEqual([problem])
+    expect(signed.lists).toHaveLength(1)
+    expect(await lists.sign('finance')).toEqual({ lists: [], problems: [] })
+    expect(await inArea(scope)).toEqual([problem])
+  }
+
   for (const [what, way] of Object.entries(ways))
     test(`${what}: the action is a problem, for the run, for the area and at the next signed list`, async () => {
-      const scope = await w.newRun()
-      const request = await asked(scope)
+      const request = await asked(await w.newRun())
       await way(request)
       expect(await act(request)).toBe('done')
-      const number = await numberOf(scope, 'action.done')
-      const problem = { code: 'not_decided', areaId: 'finance', runId: scope.runId, number, message: `Run ${scope.runId}, event ${number}: the action was sent with the approval ${request.approvalId}, and no event before it says that a person gave it.` } as const
-      expect(await checked(scope)).toEqual(problem)
-      expect(await inArea(scope)).toEqual([problem])
-      // the record tells what happened, so it is signed, and the operator hears it once
-      const signed = await lists.sign('finance')
-      expect(signed.problems).toEqual([problem])
-      expect(signed.lists).toHaveLength(1)
-      expect(await lists.sign('finance')).toEqual({ lists: [], problems: [] })
-      expect(await inArea(scope)).toEqual([problem])
+      await isFound(request, 'a person gave it')
     })
+
+  describe('where two people have to say yes and one of them is real', () => {
+    /** What the attacker does before the real yes of Ada, who ends the approval. */
+    const ways: Record<string, [way: (approvalId: string) => Promise<unknown>, missing: string]> = {
+      'a first yes in the name of a colleague': [(approvalId) => yesOf('ben', approvalId), 'the person ben said yes, whom it names'],
+      'a first yes of somebody who is nobody here': [(approvalId) => yesOf('sam', approvalId), 'the person sam said yes, whom it names'],
+      'a first word that is a no, and counts as one of two': [(approvalId) => yesOf('ben', approvalId, 'no'), 'the person ben said yes, whom it names'],
+      'one yes that is enough now': [(approvalId) => w.people.sql`update approvals set people_needed = 1 where id = ${approvalId}`, '2 people said yes, as many as it needs'],
+    }
+    for (const [what, [way, missing]] of Object.entries(ways))
+      test(`${what} is found, for the run, for the area and at the next signed list`, async () => {
+        forTwo()
+        const request = await asked(await w.newRun())
+        await way(request.approvalId)
+        expect(await say(request, 'ada')).toBe('taken')
+        expect(await act(request)).toBe('done')
+        await isFound(request, missing)
+      })
+
+    test('a first yes that is forged after a real one, in place of the second', async () => {
+      forTwo()
+      const request = await asked(await w.newRun())
+      expect(await say(request, 'ben')).toBe('taken')
+      await yesOf('ada', request.approvalId)
+      // the real second person hears that they said it already, so somebody else has to end it
+      expect(await say(request, 'ada')).toBe('taken')
+      expect(await act(request)).toBe('waiting')
+      await forge(request.approvalId)
+      expect(await act(request)).toBe('done')
+      await isFound(request, 'a person gave it')
+    })
+  })
 
   test('after a person said no', async () => {
     const scope = await w.newRun()
@@ -186,4 +251,45 @@ describe('a yes that somebody wrote into the database', () => {
     await w.record.append({ scope, eventKey: 'late', actor: { kind: 'person', id: 'ben' }, event: givenBy(request, ['ben']) })
     expect(await checked(scope)).toMatchObject({ code: 'not_decided', number: await numberOf(scope, 'action.done') })
   })
+})
+
+describe('what the events of an approval say', () => {
+  const by = (person: string) => ({ kind: 'person', id: person }) as const
+  const id = '01980000-0000-7000-8000-000000000001'
+  const other = '01980000-0000-7000-8000-000000000002'
+  type Of = 'approval.asked' | 'approval.said' | 'approval.decided'
+  const askedFor = (v: 2 | 3, peopleNeeded = 2, approvalId = id) => ({ type: 'approval.asked', v, approvalId, requestKey: 'pay', title: 'It', digest: 'c'.repeat(64), role: 'finance-lead', deadline: '2027-01-04T09:00:00.000Z', askedBy: 'x', ...(v === 3 && { peopleNeeded }) }) as Extract<RunEvent, { type: Of }>
+  const said = (person: string, answer: 'yes' | 'no' = 'yes', approvalId = id) => ({ type: 'approval.said', v: 1, approvalId, requestKey: 'pay', person, answer, role: 'finance-lead', moreNeeded: 0, reason: null, saw: '' }) as Extract<RunEvent, { type: Of }>
+  const decided = (v: 1 | 2, people: string[], result: 'given' | 'refused' = 'given', approvalId = id) => ({ type: 'approval.decided', v, approvalId, requestKey: 'pay', result, people, reason: null, askedBy: 'x', decisions: [], saw: '' }) as Extract<RunEvent, { type: Of }>
+  const done: RunEvent = { type: 'action.done', v: 3, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: ['small-refund', id], saw: null, notes: [], documents: [] }
+
+  const NO_YES = 'a person gave it'
+  const cases: Array<[what: string, events: RunEvent[], missing: string | null]> = [
+    // written by a program from before, whole or in part: it wrote no event for the word of a person
+    ['a run from before, with one person', [askedFor(2), decided(1, ['ben']), done], null],
+    ['a run from before, with two people', [askedFor(2), decided(1, ['ben', 'ada']), done], null],
+    ['asked before the update and decided after it', [askedFor(2), said('ada'), decided(2, ['ben', 'ada']), done], null],
+    ['asked by the new program and decided by the old one, to which somebody stepped back', [askedFor(3), decided(1, ['ben', 'ada']), done], null],
+    ['a run from before that nobody decided', [askedFor(2), done], NO_YES],
+    // and by this one
+    ['two people', [askedFor(3), said('ben'), said('ada'), decided(2, ['ben', 'ada']), done], null],
+    ['one person who had to', [askedFor(3, 1), said('ben'), decided(2, ['ben']), done], null],
+    ['nobody', [askedFor(3, 1), decided(2, ['ben']), done], 'the person ben said yes, whom it names'],
+    ['one of two who said no', [askedFor(3), said('ben', 'no'), said('ada'), decided(2, ['ben', 'ada']), done], 'the person ben said yes, whom it names'],
+    ['a word about another approval', [askedFor(3), said('ben', 'yes', other), said('ada'), decided(2, ['ben', 'ada']), done], 'the person ben said yes, whom it names'],
+    ['a word after the decision', [askedFor(3), said('ada'), decided(2, ['ben', 'ada']), said('ben'), done], 'the person ben said yes, whom it names'],
+    ['a decision after the action', [askedFor(3, 1), said('ben'), done, decided(2, ['ben'])], NO_YES],
+    ['one person twice', [askedFor(3), said('ada'), said('ada'), decided(2, ['ada', 'ada']), done], '2 people said yes, as many as it needs'],
+    ['fewer than it needs', [askedFor(3), said('ada'), decided(2, ['ada']), done], '2 people said yes, as many as it needs'],
+    ['a no', [askedFor(3, 1), said('ben', 'no'), decided(2, ['ben'], 'refused'), done], NO_YES],
+    ['the decision about another approval', [askedFor(3, 1), said('ben'), decided(2, ['ben'], 'given', other), done], NO_YES],
+  ]
+  for (const [what, events, missing] of cases)
+    test(`${what}: ${missing === null ? 'no problem' : `nothing says that ${missing}`}`, async () => {
+      const scope = await w.newRun()
+      let number = 0
+      for (const event of events) await w.record.append({ scope, eventKey: `made-up:${number++}`, actor: event.type === 'approval.said' ? by(event.person) : { kind: 'system' }, event })
+      const problem = await checked(scope)
+      expect(problem?.message ?? null).toBe(missing && `Run ${scope.runId}, event ${events.indexOf(done) + 1}: the action was sent with the approval ${id}, and no event before it says that ${missing}.`)
+    })
 })

@@ -354,7 +354,7 @@ test('the record is checked, saved as a file, and printed with everything open',
   const forged = await bench.tell('run', { caseKey: 'INV-forged', events: [started(), begin('pay', 'action'), paid, end('pay'), finished] })
   await open(page, bench, forged.id)
   await page.getByRole('button', { name: 'Check the record' }).click()
-  await expect(page.getByText(/^Event 3: an action was sent although nobody had said yes to it\./)).toBeVisible()
+  await expect(page.getByText(/^Event 3: an action was sent without the yes of everybody who had to give it\./)).toBeVisible()
   await expect(page.getByText(/is not as it was written/)).toBeHidden()
 })
 

@@ -1,18 +1,21 @@
 /**
- * Finds an action that was sent with an approval that nobody gave (RTM-8, #1456). Somebody who can write into the database can set an approval to
- * "given", and the action is done. Nothing holds that back. But the word of a person and its event are written in one transaction, so in such a
- * run the event is missing, although every event that is there is right.
+ * Finds an action that was sent with an approval that nobody gave (RTM-8, #1456), or that not everybody gave who had to (#1469). Somebody who
+ * can write into the database can set an approval to "given", write a first yes in the name of a colleague, or let one yes be enough. Then the
+ * action is done, and nothing holds that back. But the word of a person and its event are written in one transaction, so in such a run an event
+ * is missing, although every event that is there is right.
  */
 import type { Json } from '../contracts/index.ts'
-import { findDecisions, type RunEventRow, type Store } from '../store/index.ts'
+import { type ApprovalWord, listApprovalWords, type RunEventRow, type Store } from '../store/index.ts'
 import { problemOf, type RecordProblem } from './chain.ts'
 
 /** The form of the number of an approval. A policy has a name. */
 const APPROVAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
+type Sent = { number: number; approvalId: string }
+
 /** Shown each event of a run, or the newest ones in their order. */
 export class SentActions {
-  private readonly sent: Array<{ number: number; approvalId: string }> = []
+  private readonly sent: Sent[] = []
   constructor(
     private readonly store: Store,
     private readonly run: { areaId: string; runId: string },
@@ -23,11 +26,28 @@ export class SentActions {
     for (const id of details.allowedBy) if (typeof id === 'string' && APPROVAL.test(id)) this.sent.push({ number, approvalId: id })
   }
 
-  /** The first action for which no person had said yes before. */
+  /** The first action for which not everybody had said yes before who had to. */
   async firstUndecided(): Promise<RecordProblem | null> {
     if (this.sent.length === 0) return null
-    const given = await this.store.inArea(this.run.areaId, (tx) => findDecisions(tx, this.run.runId, [...new Set(this.sent.map(({ approvalId }) => approvalId))]), 'record.check')
-    const first = this.sent.find(({ number, approvalId }) => !given.some((decision) => decision.approvalId === approvalId && decision.number < number))
-    return first ? problemOf(this.run, first.number, 'not_decided', `the action was sent with the approval ${first.approvalId}, and no event before it says that a person gave it.`) : null
+    const words = await this.store.inArea(this.run.areaId, (tx) => listApprovalWords(tx, this.run.runId, [...new Set(this.sent.map(({ approvalId }) => approvalId))]), 'record.check')
+    for (const sent of this.sent) {
+      const missing = missingYes(words.filter(({ approvalId, number }) => approvalId === sent.approvalId && number < sent.number))
+      if (missing) return problemOf(this.run, sent.number, 'not_decided', `the action was sent with the approval ${sent.approvalId}, and no event before it says that ${missing}.`)
+    }
+    return null
   }
+}
+
+/** What the record does not say about an approval, from its events before the action. Null: everybody who had to say yes did. */
+function missingYes(words: readonly ApprovalWord[]): string | null {
+  const decided = words.find(({ type, result, people }) => type === 'approval.decided' && result === 'given' && people.length > 0)
+  if (!decided) return 'a person gave it'
+  const asked = words.find(({ type }) => type === 'approval.asked')
+  // A program from before wrote no event for the word of each person. It may have asked, taken the first yes, or decided
+  if (decided.v < 2 || (asked && asked.v < 3)) return null
+  const said = new Set(words.filter(({ type, answer, number }) => type === 'approval.said' && answer === 'yes' && number < decided.number).map(({ person }) => person))
+  const forged = decided.people.find((person) => !said.has(person))
+  if (forged !== undefined) return `the person ${forged} said yes, whom it names`
+  const needed = asked?.peopleNeeded ?? 1
+  return said.size < needed ? `${needed} people said yes, as many as it needs` : null
 }
