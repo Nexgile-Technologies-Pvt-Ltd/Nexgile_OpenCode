@@ -7,6 +7,7 @@
  * the checkboxes, so the file's text is never reformatted. Parents whose
  * required sub-tasks are all done are rolled up to done as well. Pure.
  */
+import { answerJson } from './answer-json.ts';
 import { effectiveStatus, leafTasks, parseTasksMd, setTaskStatuses, taskLabel, type ParsedTasksMd, type SpecTaskStatus } from './tasks-md.ts';
 
 export interface SyncFilesVerdict {
@@ -49,15 +50,10 @@ export function buildSyncFilesPrompt(opts: { specName: string; specDir: string; 
  * Sync Files (the task ids of tasks.md), SAG-08's Check against code (work item keys) and SAG-06 read it.
  */
 export function parseImplementedVerdict(text: string, isKnownId: (id: string) => boolean): SyncFilesVerdict | null {
-  const blocks = [...text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  if (blocks.length === 0) {
-    const bare = /\{[\s\S]*"done"[\s\S]*\}/.exec(text);
-    if (bare) blocks.push(bare[0]);
-  }
-  for (const block of blocks.reverse()) {
+  for (const block of answerJson(text, 'done')) {
     let raw: unknown;
     try {
-      raw = JSON.parse(block.trim());
+      raw = JSON.parse(block);
     } catch {
       continue;
     }

@@ -190,6 +190,7 @@ export {
   type SyncFilesVerdict,
   type SyncFilesResult,
 } from './sync.ts';
+export { answerJson, answerJsonBlocks, type AnswerJsonBlock } from './answer-json.ts';
 export { buildStarterDocument } from './starter-documents.ts';
 export {
   SPEC_AGENT_JOB_KINDS,

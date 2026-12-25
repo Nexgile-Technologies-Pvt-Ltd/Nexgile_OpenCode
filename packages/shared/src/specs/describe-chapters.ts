@@ -7,7 +7,7 @@
  * Pure string building and parsing, browser-safe. The file's name, its headings and the start of each chapter are untrusted
  * data in `<untrusted_…>` tags, with SAG-01's escaping; the answer can only name chapters the prompt gave.
  */
-import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import { answerJson, escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
 /** At most this many chapters of a file are described; those after them are found by their headings. */
 export const DESCRIBE_CHAPTERS_MAX = 200;
@@ -97,13 +97,10 @@ export function buildDescribeChaptersPrompt(opts: { fileName: string; chapters: 
 
 /** The sentences of an answer, or null when it holds no JSON block with a `chapters` list. */
 export function parseDescribeChaptersReply(text: string, count: number): DescribeChaptersReply | null {
-  const blocks = [...text.matchAll(/```(?:json)?[^\S\n]*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  const bare = /\{[\s\S]*"chapters"[\s\S]*\}/.exec(text);
-  if (blocks.length === 0 && bare) blocks.push(bare[0]);
-  for (const block of blocks.reverse()) {
+  for (const block of answerJson(text, 'chapters')) {
     let raw: { chapters?: unknown } | null;
     try {
-      raw = JSON.parse(block.trim());
+      raw = JSON.parse(block);
     } catch {
       continue;
     }

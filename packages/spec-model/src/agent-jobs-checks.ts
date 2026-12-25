@@ -15,6 +15,7 @@
  */
 import { formatRequirementsAnalysis, type FindingCategory, type FindingSeverity, type RequirementsAnalysis } from './analyze.ts';
 import { escapeUntrustedData, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
+import { answerJson } from './answer-json.ts';
 import { isEarsStatement, parseRequirementsMd, requirementsPromptGuide } from './ears.ts';
 import { citationsIn, EARS_LANGUAGES, translatedUserStory, type SpecLanguage } from './ears-languages.ts';
 import { DEFAULT_REQUIREMENTS_STANDARD, writtenCriterionId } from './requirement-ids.ts';
@@ -172,15 +173,10 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
 
 /** The last fenced JSON block (or a bare object naming `key`) of a reply that parses to an object holding `key`. */
 function lastJsonObject(text: string, key: string): Record<string, unknown> | null {
-  const blocks = [...text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  if (blocks.length === 0) {
-    const bare = new RegExp(`\\{[\\s\\S]*"${key}"[\\s\\S]*\\}`).exec(text);
-    if (bare) blocks.push(bare[0]);
-  }
-  for (const block of blocks.reverse()) {
+  for (const block of answerJson(text, key)) {
     let raw: unknown;
     try {
-      raw = JSON.parse(block.trim());
+      raw = JSON.parse(block);
     } catch {
       continue;
     }

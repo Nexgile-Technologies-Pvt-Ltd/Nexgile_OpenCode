@@ -8,7 +8,7 @@
  * Pure string building and parsing, browser-safe. The file's name, the places and the text around a picture are
  * untrusted data in `<untrusted_…>` tags, with SAG-01's escaping; the answer can only name pictures the prompt gave.
  */
-import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import { answerJson, escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
 /** At most this many pictures go into one job; the others wait for the next. */
 export const DESCRIBE_DRAWINGS_MAX_PICTURES = 20;
@@ -95,13 +95,10 @@ export function buildDescribeDrawingsPrompt(opts: { organisation: string; fileId
 
 /** The descriptions of an answer, or null when it holds no JSON block with a `descriptions` list. */
 export function parseDescribeDrawingsReply(text: string, known: ReadonlySet<number>): DescribeDrawingsReply | null {
-  const blocks = [...text.matchAll(/```(?:json)?[^\S\n]*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  const bare = /\{[\s\S]*"descriptions"[\s\S]*\}/.exec(text);
-  if (blocks.length === 0 && bare) blocks.push(bare[0]);
-  for (const block of blocks.reverse()) {
+  for (const block of answerJson(text, 'descriptions')) {
     let raw: { descriptions?: unknown } | null;
     try {
-      raw = JSON.parse(block.trim());
+      raw = JSON.parse(block);
     } catch {
       continue;
     }

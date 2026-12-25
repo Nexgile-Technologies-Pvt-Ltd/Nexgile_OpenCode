@@ -38,7 +38,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
+import { answerJsonBlocks, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -592,11 +592,10 @@ export function resolveAgentChatProposalLinks(markdown: string, resolve: (propos
  * `AGENT_CHAT_PARSE_LIMITS.proposals` are kept.
  */
 export function extractAgentChatProposals(text: string): AgentChatProposalsFound {
-  const blocks = [...text.matchAll(/```(?:json)?[^\S\n]*\n([\s\S]*?)```/gi)].reverse();
-  for (const b of blocks) {
+  for (const b of answerJsonBlocks(text)) {
     let raw: unknown;
     try {
-      raw = JSON.parse(b[1]!.trim());
+      raw = JSON.parse(b.json);
     } catch {
       continue;
     }
@@ -612,8 +611,7 @@ export function extractAgentChatProposals(text: string): AgentChatProposalsFound
       dropped += found.dropped;
       if (found.proposal) proposals.push(found.proposal);
     }
-    const start = b.index!;
-    const rest = `${text.slice(0, start)}${text.slice(start + b[0].length)}`;
+    const rest = `${text.slice(0, b.start)}${text.slice(b.end)}`;
     return { text: rest.replace(/\n{3,}/g, '\n\n').trim(), proposals, dropped };
   }
   return { text, proposals: [], dropped: 0 };

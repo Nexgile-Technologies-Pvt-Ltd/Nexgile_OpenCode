@@ -9,7 +9,7 @@
  * Pure string building and parsing, browser-safe. The file's name and its text are untrusted data in `<untrusted_…>`
  * tags, with SAG-01's escaping.
  */
-import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import { answerJson, escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
 /** Rows one answer holds; the others are counted as skipped. */
 export const PAST_APPROVALS_MAX_ROWS = 100;
@@ -141,12 +141,9 @@ const str = (value: unknown): string | null => (typeof value === 'string' && one
 
 /** The entries of an answer, unchecked; null when it holds no JSON block with an `entries` list. */
 function entriesOf(reply: string): unknown[] | null {
-  const blocks = [...reply.matchAll(/```(?:json)?[^\S\n]*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  const bare = /\{[\s\S]*"entries"[\s\S]*\}/.exec(reply);
-  if (blocks.length === 0 && bare) blocks.push(bare[0]);
-  for (const block of blocks.reverse()) {
+  for (const block of answerJson(reply, 'entries')) {
     try {
-      const raw = JSON.parse(block.trim()) as { entries?: unknown } | null;
+      const raw = JSON.parse(block) as { entries?: unknown } | null;
       if (Array.isArray(raw?.entries)) return raw.entries;
     } catch {
       // the block before it may be the answer

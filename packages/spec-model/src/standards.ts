@@ -8,6 +8,7 @@
  * words that break it. Pure and browser-safe.
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
+import { answerJson } from './answer-json.ts';
 import { findQuote } from './quote-find.ts';
 
 /** A rule that must be kept, or one that should be. */
@@ -269,15 +270,10 @@ export interface StandardsCheckResult {
 }
 
 function resultsOf(text: string): unknown[] | null {
-  const blocks = [...text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  if (blocks.length === 0) {
-    const bare = /\{[\s\S]*"results"[\s\S]*\}/.exec(text);
-    if (bare) blocks.push(bare[0]);
-  }
-  for (const block of blocks.reverse()) {
+  for (const block of answerJson(text, 'results')) {
     let raw: unknown;
     try {
-      raw = JSON.parse(block.trim());
+      raw = JSON.parse(block);
     } catch {
       continue;
     }

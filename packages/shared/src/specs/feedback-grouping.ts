@@ -11,7 +11,7 @@
  * only name item keys and theme keys the prompt gave, or new themes with a short plain-text title and description.
  * The prompt never holds a submitter's name, email or any other field of the item.
  */
-import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import { answerJson, escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
 /** At most this many New items go into one job (the oldest first). */
 export const FEEDBACK_GROUPING_MAX_ITEMS = 200;
@@ -126,16 +126,6 @@ export function buildGroupFeedbackPrompt(opts: { items: FeedbackGroupingItem[]; 
   return `${lines.join('\n')}\n`;
 }
 
-/** The fenced JSON blocks of a reply, last first; a bare object with `assignments` when there is no fence. */
-function jsonCandidates(text: string): string[] {
-  const blocks = [...text.matchAll(/```(?:json)?[^\S\n]*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  if (blocks.length === 0) {
-    const bare = /\{[\s\S]*"assignments"[\s\S]*\}/.exec(text);
-    if (bare) blocks.push(bare[0]);
-  }
-  return blocks.reverse();
-}
-
 /**
  * The proposals of a `group_feedback` answer, or null when it holds no JSON block with an `assignments` list.
  * An assignment of an unknown item, to an unknown theme or to a new theme that is not in `newThemes`, or of an item
@@ -144,10 +134,10 @@ function jsonCandidates(text: string): string[] {
  * names are left out (they would make no proposal).
  */
 export function parseGroupFeedbackReply(text: string, known: { items: ReadonlySet<string>; themes: ReadonlySet<string> }): FeedbackGroupingReply | null {
-  for (const block of jsonCandidates(text)) {
+  for (const block of answerJson(text, 'assignments')) {
     let raw: unknown;
     try {
-      raw = JSON.parse(block.trim());
+      raw = JSON.parse(block);
     } catch {
       continue;
     }

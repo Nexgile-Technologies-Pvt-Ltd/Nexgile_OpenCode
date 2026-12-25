@@ -10,6 +10,7 @@
 import { RECOVERY_LIMITS, type RecoveryMerge, type RecoveryPath } from '@nexgile/platform-client'
 import { agentChatSkillLines, type AgentChatPromptChosenSkill } from '@nexgile/shared/specs/agent-chat-prompt'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model/agent-jobs'
+import { answerJsonBlocks } from '@nexgile/spec-model/answer-json'
 import type { ChatDocument, DocumentRow } from './work-store.ts'
 
 /** What the chat shows as asked: nothing from a repository is in it, since a question is an instruction. */
@@ -179,11 +180,10 @@ export function mergePromptLines(features: readonly MergeCandidate[]): string[] 
  * feature goes into another one once, and never one that others go into. Null: the answer has no such list.
  */
 export function mergesOf(text: string, features: ReadonlyArray<Pick<DocumentRow, 'name' | 'title' | 'parent' | 'areaId'>>): RecoveryMerge[] | null {
-  const blocks = [...text.matchAll(/```(?:json)?[^\S\n]*\n([\s\S]*?)```/gi)].reverse()
   let named: unknown[] | null = null
-  for (const block of blocks) {
+  for (const { json } of answerJsonBlocks(text)) {
     try {
-      const value = JSON.parse(block[1]!) as { merges?: unknown }
+      const value = JSON.parse(json) as { merges?: unknown }
       if (value && Array.isArray(value.merges)) {
         named = value.merges
         break

@@ -9,6 +9,7 @@
  * SAG-01's prompts wrap them. The runner puts the changed files where the prompt holds `{{DIFF_STAT}}`.
  */
 import { escapeUntrustedData, SPEC_AGENT_DIFF_STAT_PLACEHOLDER, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
+import { answerJson } from './answer-json.ts';
 import { EARS_LANGUAGES } from './ears-languages.ts';
 import { writingLanguageOf } from './writing-language.ts';
 
@@ -142,15 +143,10 @@ const oneLine = (s: string): string => s.replace(/[\u0000-\u0008\u000b-\u001f\u0
  * that document's (`knownHeadings`: document → its headings) is dropped. Evidence and reasons are one line, cut.
  */
 export function parseDriftCheckReply(text: string, knownKeys: ReadonlySet<string>, knownHeadings: ReadonlyMap<string, readonly string[]>): DriftVerdict | null {
-  const blocks = [...text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
-  if (blocks.length === 0) {
-    const bare = /\{[\s\S]*"items"[\s\S]*\}/.exec(text);
-    if (bare) blocks.push(bare[0]);
-  }
-  for (const block of blocks.reverse()) {
+  for (const block of answerJson(text, 'items')) {
     let raw: unknown;
     try {
-      raw = JSON.parse(block.trim());
+      raw = JSON.parse(block);
     } catch {
       continue;
     }
