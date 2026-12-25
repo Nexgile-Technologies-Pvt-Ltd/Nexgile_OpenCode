@@ -28,6 +28,7 @@ export interface ItemActionsProps {
   orgId: string
   project: Pick<SpecProjectDetail, 'allowed'>
   item: ChangeableItem
+  showIcons?: boolean
   /** After a rename: the document's name as it is now (null for a spec, whose address stays). */
   onRenamed(name: string | null): void
   onDeleted(): void
@@ -35,7 +36,7 @@ export interface ItemActionsProps {
 
 const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 
-export function ItemActions({ client, orgId, project, item, onRenamed, onDeleted }: ItemActionsProps) {
+export function ItemActions({ client, orgId, project, item, showIcons = item.of === 'spec', onRenamed, onDeleted }: ItemActionsProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<'rename' | 'delete' | null>(null)
   const mayRename = projectAllows(project, 'document.edit') && !(item.of === 'document' && item.locked)
@@ -45,13 +46,13 @@ export function ItemActions({ client, orgId, project, item, onRenamed, onDeleted
     <>
       {mayRename && (
         <SecondaryButton className="h-7 px-2" onClick={() => setOpen('rename')} data-item-rename={item.of}>
-          {item.of === 'spec' && <Pencil aria-hidden className="size-3.5 shrink-0" />}
+          {showIcons && <Pencil aria-hidden className="size-3.5 shrink-0" />}
           {t('specs.itemActions.rename.open')}
         </SecondaryButton>
       )}
       {mayDelete && (
         <SecondaryButton className="h-7 px-2" onClick={() => setOpen('delete')} data-item-delete={item.of}>
-          {item.of === 'spec' && <Trash2 aria-hidden className="size-3.5 shrink-0" />}
+          {showIcons && <Trash2 aria-hidden className="size-3.5 shrink-0" />}
           {t('specs.itemActions.delete.open')}
         </SecondaryButton>
       )}

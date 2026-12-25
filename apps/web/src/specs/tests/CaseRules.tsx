@@ -8,6 +8,7 @@
  * People who may not write test cases see the rules alone. The page shows nothing of this while `specs.test_case_rules` is off,
  * and nothing to somebody with a part of the project.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_LIMIT_SIDES, TEST_RULE_LIMITS, type CaseRules as CaseRulesAnswer, type FoundTestRules, type LinkTestRuleBody, type TestLimitSide, type TestRule, type TestRuleLink } from '@nexgile/platform-client'
@@ -116,7 +117,7 @@ export function CaseRulesView({ at, items, canEdit, isBusy, problem, found, isSe
   return (
     <section aria-labelledby={`${id}-h`} className={`${SPECS_PANEL} case-panel flex min-w-0 flex-col gap-3`} data-case-rules={items?.length ?? ''} aria-busy={isBusy}>
       <h2 id={`${id}-h`} className="flex min-w-0 items-center gap-2 text-label-lg font-semibold"><Scale aria-hidden="true" className="size-4 shrink-0 text-accent" />{t('specs.tests.rules.ofCase')}</h2>
-      {!items && !problem && <p role="status" className="text-label-sm text-foreground/70">{t('specs.tests.rules.loading')}</p>}
+      {!items && !problem && <LoadingStatus>{t('specs.tests.rules.loading')}</LoadingStatus>}
       {items?.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.rules.noneOfCase')}</p>}
       {items && items.length > 0 && (
         <ul className="flex flex-col gap-3">

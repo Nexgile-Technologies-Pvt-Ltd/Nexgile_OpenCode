@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { SessionListItem } from '@nexgile/platform-client'
 import { Check, LogOut, Monitor, MonitorSmartphone, UserRound } from 'lucide-react'
 import { SettingsCard } from '../settings/components/SettingsCard'
+import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { nameProps } from '../shell/display'
 import { isHandledBySession, requestIdOf } from '../shell/errors'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -153,7 +154,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             ? { key: 'web.common.unexpectedWithId', values: { requestId: notice.requestId } }
             : { key: 'web.common.unexpected' }} />
         )}
-        {sessions.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.shell.loading')}</p>}
+        {sessions.status === 'loading' && <SettingsTableSkeleton />}
         {sessions.status === 'failed' && (
           <div className="flex flex-col items-start gap-2">
             <Notice>{sessions.requestId ? t('web.common.unexpectedWithId', { requestId: sessions.requestId }) : t('web.common.unexpected')}</Notice>

@@ -37,8 +37,11 @@
 
     &:hover:not(:disabled, [aria-disabled="true"], .text-destructive, .text-on-accent) {
       color: var(--accent-text);
-      background-color: var(--accent-tint);
-      border-radius: var(--radius-sm);
+      /* Text links in lists use the row hover. Padded actions keep their own hit area. */
+      &:not(:where([data-project-page] a[href])) {
+        background-color: var(--accent-tint);
+        border-radius: var(--radius-sm);
+      }
     }
   }
 }

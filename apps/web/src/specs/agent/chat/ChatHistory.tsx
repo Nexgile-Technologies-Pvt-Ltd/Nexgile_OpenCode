@@ -15,6 +15,7 @@
  * - **The drawer's tabs** (`ChatTabs`): the chats opened in the drawer, at most 8, each with its mark and a × that
  *   closes the tab only (the chat and its answer go on).
  */
+import { LoadingStatus } from '../../../shell/LoadingState'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type AgentChat } from '@nexgile/platform-client'
@@ -403,7 +404,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
       <div id={listId} className={sidebar ? 'contents' : 'flex min-w-0 flex-col gap-2'} hidden={!sidebar && !expanded}>
         {!sidebar && archiveToggle}
         {shown === undefined ? (
-          <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.loading')}</p>
+          <LoadingStatus>{t('specs.agent.chat.loading')}</LoadingStatus>
         ) : shown.length === 0 ? (
           <p className="text-label-sm text-foreground/65" data-chat-none="">
             {!sidebar && <MessageSquare aria-hidden className="size-4 shrink-0 text-muted-foreground" />}

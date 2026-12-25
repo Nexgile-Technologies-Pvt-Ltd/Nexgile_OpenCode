@@ -8,6 +8,7 @@
  *   What they write stays with its page while they look at another one.
  * - When somebody else corrected the page meanwhile, their text is shown and nothing is replaced before the person says so.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_PAGE_TEXT_MAX_CHARS, type KnowledgeFile, type KnowledgeScan, type KnowledgeScans, type KnowledgeScanText, type PlatformClient } from '@nexgile/platform-client'
@@ -117,7 +118,7 @@ export function ScanText(p: ScanTextProps) {
       {!scan ? (
         <p className="text-label-sm text-foreground/70">{t('specs.knowledge.scans.own')}</p>
       ) : !p.shown ? (
-        !p.problem && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.loading')}</p>
+        !p.problem && <LoadingStatus>{t('specs.knowledge.loading')}</LoadingStatus>
       ) : (
         <>
           <p className="text-label-sm text-foreground/70" data-knowledge-scan-from="">

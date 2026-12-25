@@ -7,6 +7,7 @@
  * A change of the count is read out by a polite live region. Titles and subjects are text.
  * It shows only once the tab knows who is signed in (it never asks for the session itself).
  */
+import { LoadingRows } from '../shell/LoadingState'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -95,7 +96,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
             {count > 0 && <span className="rounded-md bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('web.notifications.bell.announce', { count })}</span>}
           </DropdownMenuPrimitive.Label>
           {inbox.status === 'error' && items.length === 0 && <p className="rounded-xl bg-sunken px-3 py-4 text-center text-label-sm text-muted-foreground">{t('web.notifications.error.load')}</p>}
-          {inbox.status !== 'error' && inbox.status !== 'ready' && <p className="rounded-xl bg-sunken px-3 py-4 text-center text-label-sm text-muted-foreground">{t('web.notifications.loading')}</p>}
+          {inbox.status !== 'error' && inbox.status !== 'ready' && <LoadingRows rows={2} label={t('web.notifications.loading')} />}
           {inbox.status === 'ready' && items.length === 0 && (
             <div className="flex shrink-0 flex-col items-center gap-2.5 rounded-xl bg-sunken px-3 py-5 text-center" data-notification-empty="">
               <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-accent-tint text-accent">

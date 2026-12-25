@@ -137,6 +137,45 @@ async function pick(page: Page, query: string, choice: string): Promise<void> {
   await expect(picker(page)).toHaveCount(0)
 }
 
+test('system design controls keep the link picker and document panels reachable on narrow screens', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Leave', key: 'LV' })
+  const doc = await clientOf(team).call('specs.projectDocs.create', {
+    params: { orgId: team.orgId, projectId: project.id },
+    body: { kind: 'system_design', name: 'leave-service', title: 'Leave Management Service', scope: 'service' },
+  })
+  await openDesignDoc(page, team, 'LV', 'leave-service')
+  await expect(editorContent(page).locator('.spec-front-matter .spec-text-block-label')).toHaveText(en('specs.productDocs.frontMatter.title'))
+  const toolbar = page.locator('[data-document-toolbar]')
+  const headings = page.locator('[data-outline] ul')
+  const outlineToggle = page.locator('[data-outline] h2 button')
+  await expect(headings).toHaveCSS('overflow-y', 'visible')
+  await outlineToggle.click()
+  await expect(headings).toBeHidden()
+  await outlineToggle.click()
+  await expect(headings).toBeVisible()
+  const toggle = page.getByRole('button', { name: en('specs.editor.sidePanel.label'), exact: true })
+  await toggle.click()
+  await expect(page.locator('[data-editor-sidebar]')).toBeHidden()
+  await toggle.click()
+  await sideTab(page, 'design-docs.backlinks').click()
+  await expect(sideTab(page, 'design-docs.backlinks')).toHaveAttribute('aria-selected', 'true')
+  await page.screenshot({ path: test.info().outputPath('service-design.png') })
+
+  await page.setViewportSize({ width: 360, height: 800 })
+  await toolbar.getByRole('button', { name: en('specs.editor.toolbar.share'), exact: true }).click()
+  await page.locator('[data-document-action="design-docs.link-design"]').click()
+  await expect(picker(page)).toHaveAttribute('data-link-picker', 'design')
+  await page.keyboard.press('Escape')
+  await expect(picker(page)).toHaveCount(0)
+  await expect(editorContent(page)).toContainText('Leave Management Service')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath('service-design-narrow.png') })
+  await caretAtEndOf(page, 'Leave Management Service')
+  await page.keyboard.type(' QA')
+  await untilStored(team, doc.id, md => md.includes('Leave Management Service QA'), 'the edited service title')
+})
+
 test('a service design: the diagram draws as typed, keeps the last drawing on an error, and is clean; the picker links code; Check again marks found and Not on main', async ({ page, browser, specsTeam, fakeGithub }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])

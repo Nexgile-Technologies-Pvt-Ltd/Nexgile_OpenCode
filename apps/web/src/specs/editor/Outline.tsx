@@ -3,7 +3,8 @@
  * scrolls to it. Entries are keyed by their text and how many headings before them have the same text, so typing
  * that moves the headings changes nothing here.
  */
-import { memo } from 'react'
+import { memo, useId, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { OutlineEntry } from './presence'
 
@@ -18,19 +19,26 @@ export function outlineKeys(entries: readonly OutlineEntry[]): string[] {
 }
 
 /**
- * The list takes at most two fifths of the window's height and scrolls: a design with thirty headings would push the
- * side panel below it (comments, checks, the agent) off the screen. `onGo` gets the entry's index in `entries`. Drawn
- * again only when `entries` or `onGo` change.
+ * The sidebar owns scrolling. A long outline can be folded to reach the document panels directly.
+ * `onGo` gets the entry's index in `entries`.
  */
 export const Outline = memo(function Outline({ entries, onGo }: { entries: readonly OutlineEntry[]; onGo: (index: number) => void }) {
   const { t } = useTranslation()
+  const listId = useId()
+  const [expanded, setExpanded] = useState(true)
   if (entries.length === 0) return null
   const top = entries.reduce((lowest, entry) => Math.min(lowest, entry.level), Infinity)
   const keys = outlineKeys(entries)
   return (
     <nav aria-label={t('specs.editor.outline.label')} className="flex flex-col gap-1" data-outline="">
-      <h2 className="text-label-sm font-semibold text-foreground/70">{t('specs.editor.outline.title')}</h2>
-      <ul className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto">
+      <h2 className="text-label-sm font-semibold text-foreground/70">
+        <button type="button" className="flex min-h-7 w-full items-center justify-between gap-2 rounded-md text-start hover:text-accent"
+          aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)}>
+          {t('specs.editor.outline.title')}
+          <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${expanded ? '' : '-rotate-90 rtl:rotate-90'}`} />
+        </button>
+      </h2>
+      <ul id={listId} hidden={!expanded} className="flex flex-col gap-0.5">
         {entries.map((entry, index) => (
           <li key={keys[index]} style={{ paddingInlineStart: `${(entry.level - top) * 0.75}rem` }}>
             <button

@@ -447,7 +447,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                     {!aside && doc.status === 'ready' && session && (
                       <div data-spec-document={doc.value.kind}>
                         <SpecDocumentEditor
-                          specDetails
+                          groupedControls
                           key={doc.value.id}
                           orgId={org.orgId}
                           projectId={project.id}

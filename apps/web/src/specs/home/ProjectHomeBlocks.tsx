@@ -133,8 +133,8 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
   return (
     <section aria-labelledby={`${boxId}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`} data-home-ask="">
       <h2 id={`${boxId}-heading`} className="text-label-lg font-semibold">{t('specs.project.ask.title')}</h2>
-      <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <form onSubmit={onSubmit} className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="contents">
           <label htmlFor={boxId} className="sr-only">{t('specs.project.ask.label')}</label>
           <textarea
             ref={box}
@@ -148,11 +148,11 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
             className="min-h-[3.5rem] w-full min-w-0 resize-y rounded-md border border-border bg-background px-3 py-2 text-label focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-home-question=""
           />
-          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`} data-home-question-hint="">
+          <p id={hintId} className={`text-label-sm sm:col-span-2 ${tooLong ? 'text-destructive' : 'text-foreground/65'}`} data-home-question-hint="">
             {tooLong ? t('specs.project.ask.tooLong', { chars: formatNumber(chars, { locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale }) }) : t('specs.project.ask.hint')}
           </p>
         </div>
-        <PrimaryButton type="submit" disabled={asking || !text.trim()} className="self-start sm:mb-6" data-home-send="">
+        <PrimaryButton type="submit" disabled={asking || !text.trim()} className="min-h-10 sm:col-start-2 sm:row-start-1 sm:min-w-20 sm:self-center" data-home-send="">
           {t('specs.project.ask.send')}
         </PrimaryButton>
       </form>
@@ -198,14 +198,12 @@ export function ContinueView({ entries, now, locale }: { entries: readonly Recen
         : (
             <ul className="flex flex-col gap-1">
               {shown.map(entry => (
-                <li key={`${entry.kind}:${entry.id}`} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-label-sm" data-home-recent={entry.kind}>
-                  <ShellLink href={entry.href} className="min-w-0 break-words font-medium text-accent underline underline-offset-2" data-home-recent-link="">
+                <li key={`${entry.kind}:${entry.id}`} className="min-w-0 text-label-sm" data-home-recent={entry.kind}>
+                  <ShellLink href={entry.href} className="-mx-2 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 text-accent transition-colors hover:bg-accent-tint focus-visible:bg-accent-tint focus-visible:ring-2 focus-visible:ring-accent" data-home-recent-link="">
                     <span className="sr-only">{t(entry.kind === 'document' ? 'specs.project.continue.document' : 'specs.project.continue.workItem')}: </span>
-                    <span {...nameProps(entry.label, 300)} />
+                    <span className="min-w-0 wrap-anywhere font-medium" {...nameProps(entry.label, 300)} />
+                    <time className="text-foreground/65 tabular-nums" dateTime={new Date(entry.at).toISOString()}>{relativeTime(new Date(entry.at).toISOString(), now, locale) ?? ''}</time>
                   </ShellLink>
-                  <span className="text-foreground/65">
-                    <time dateTime={new Date(entry.at).toISOString()}>{relativeTime(new Date(entry.at).toISOString(), now, locale) ?? ''}</time>
-                  </span>
                 </li>
               ))}
             </ul>
@@ -227,7 +225,7 @@ export function RuleCountsView({ rules, place }: { rules: ProjectHome['rules']; 
         <span data-home-rules-counts="">{t(counts.key, counts.values)}</span>. <span className="text-foreground/70">{t('specs.project.rules.detail', { count: rules.features })}</span>
       </p>
       <p className="text-label-sm">
-        <ShellLink href={featuresPath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-rules-link="">{t('specs.project.rules.open')}</ShellLink>
+        <ShellLink href={featuresPath(place.orgSlug, place.projectKey)} className="font-medium text-accent hover:text-foreground" data-home-rules-link="">{t('specs.project.rules.open')}</ShellLink>
       </p>
     </section>
   )
@@ -249,7 +247,7 @@ export function SourceCountsView({ sources, place, mayOpen = true }: { sources: 
       <p className="min-w-0 break-words text-label-sm">{t('specs.sources.without.counts', { count: sources.requirements, withSource: sources.withSource })}</p>
       {missing > 0 && mayOpen && (
         <p className="text-label-sm">
-          <ShellLink href={requirementsWithoutSourcePath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-sources-link="">{t('specs.project.sources.open', { count: missing })}</ShellLink>
+          <ShellLink href={requirementsWithoutSourcePath(place.orgSlug, place.projectKey)} className="font-medium text-accent hover:text-foreground" data-home-sources-link="">{t('specs.project.sources.open', { count: missing })}</ShellLink>
         </p>
       )}
     </section>
@@ -273,7 +271,7 @@ function Entry({ href, label, detail, kind }: { href: string | null; label: stri
   return (
     <li className="flex min-w-0 flex-col text-label-sm" data-attention-entry={kind}>
       {href
-        ? <ShellLink href={href} className="min-w-0 break-words font-medium text-accent underline underline-offset-2" data-attention-link=""><span {...nameProps(label, 300)} /></ShellLink>
+        ? <ShellLink href={href} className="min-w-0 break-words font-medium text-accent hover:text-foreground" data-attention-link=""><span {...nameProps(label, 300)} /></ShellLink>
         : <span className="min-w-0 break-words font-medium" {...nameProps(label, 300)} />}
       <span className="min-w-0 break-words text-foreground/70">{detail}</span>
     </li>

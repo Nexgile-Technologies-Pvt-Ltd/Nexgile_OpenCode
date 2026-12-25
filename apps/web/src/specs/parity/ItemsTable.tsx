@@ -111,7 +111,7 @@ export function ItemsTable({ level, list, plan, caption, indent = false, oneFeat
           {ticked.length > 0 && !tooMany && <ActButtons items={ticked} plan={plan} busy={busy} onAct={onAct} onRefuseDrop={onRefuseDrop} />}
         </div>
       )}
-      <table className="w-full border-collapse text-left text-label-sm max-md:block" data-parity-list={level}>
+      <table className="spec-list-table w-full border-collapse text-left text-label-sm max-md:block" data-parity-list={level}>
         <caption className="sr-only">{caption}</caption>
         <thead className="max-md:sr-only">
           <tr className="border-b border-border">

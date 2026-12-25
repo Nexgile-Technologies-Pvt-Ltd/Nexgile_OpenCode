@@ -27,6 +27,7 @@
  * - A knowledge note (KB-3, kind `knowledge`, opened as `shared`): at most 200 KB, and text only: images are not
  *   uploaded into it (a pasted image is left out, a dropped file ignored).
  */
+import { LoadingRows } from '../../shell/LoadingState'
 import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
@@ -103,7 +104,8 @@ export interface EditorParts {
 }
 
 export interface SpecDocumentEditorProps {
-  specDetails?: boolean
+  /** Group document actions in menus and allow the reader to collapse the outline and side panel. */
+  groupedControls?: boolean
   orgId: string
   projectId: string
   /** The project's `allowed` (SPC-01, PLT-04's matrix for the person's role). */
@@ -344,16 +346,16 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }, [refusal])
 
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-spec-editor={documentInfo.kind} data-editor-mode={mode} data-grouped-editor={props.groupedControls ? '' : undefined}>
       <section aria-label={documentInfo.title} className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3" data-editor-controls="">
           <div className="flex flex-wrap items-center gap-3" data-editor-control-actions="">
             <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
             {termMeanings.offered && <TermsToggle on={termMeanings.on} onChange={termMeanings.setOn} />}
-            <DocumentToolbar ctx={ctx} grouped={props.specDetails} />
+            <DocumentToolbar ctx={ctx} grouped={props.groupedControls} />
           </div>
           <Presence provider={collab.provider} generation={collab.generation} user={user} />
-          {props.specDetails && (
+          {props.groupedControls && (
             <button type="button" aria-expanded={!collapsed} aria-controls={sidebarId} title={t('specs.editor.sidePanel.label')}
               aria-label={t('specs.editor.sidePanel.label')} onClick={() => setCollapsed(value => !value)}
               className="grid size-9 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-accent-tint hover:text-accent">
@@ -428,7 +430,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           />
           </EditorBoundary>
         ) : (
-          <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-editor-loading="" />
+          <LoadingRows rows={5} label={t('specs.project.spec.loading')} data-editor-loading="" />
         )}
         <CheckAtCaret editor={editor} />
         {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}

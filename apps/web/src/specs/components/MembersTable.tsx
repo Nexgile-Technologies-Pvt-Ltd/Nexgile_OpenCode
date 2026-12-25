@@ -148,13 +148,16 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         const controls = memberControls(project, m)
         if (controls.roleOptions.length === 0) return <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
         return (
-          <RoleSelect
-            value={m.role}
-            options={controls.roleOptions}
-            label={t('specs.members.roleOf', { name: nameOf(m) })}
-            disabled={changing !== null}
-            onChange={role => void changeRole(m, role)}
-          />
+          <div className="flex min-w-0 flex-col gap-1">
+            <span aria-hidden="true" className="hidden text-muted-foreground @max-[34rem]:block">{t('specs.members.columnRole')}</span>
+            <RoleSelect
+              value={m.role}
+              options={controls.roleOptions}
+              label={t('specs.members.roleOf', { name: nameOf(m) })}
+              disabled={changing !== null}
+              onChange={role => void changeRole(m, role)}
+            />
+          </div>
         )
       },
     },

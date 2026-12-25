@@ -53,6 +53,7 @@
  * HTML. The page never decides access: the server answers every request, and its error is worded with
  * `knowledgeProblem`.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { SPECS_LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -508,7 +509,7 @@ export function FileRow(p: FileRowProps) {
       {p.expanded && !inEditor && (
         <div id={`${id}-versions`} data-knowledge-versions="">
           {p.versions === null ? (
-            <p className="text-label-sm text-foreground/70">{t('specs.knowledge.loading')}</p>
+            <LoadingStatus>{t('specs.knowledge.loading')}</LoadingStatus>
           ) : (
             <ul className="flex flex-col gap-1 text-label-sm">
               {p.versions.map((v) => (

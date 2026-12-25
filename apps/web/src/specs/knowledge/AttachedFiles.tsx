@@ -3,6 +3,7 @@
  * with, and an email has a button that lists its files, read when it is opened. Each name is a button that shows that
  * file's row (`onShow`). Names are text, never HTML.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Paperclip } from 'lucide-react'
@@ -63,7 +64,7 @@ function FileNames({ id, label, load, onShow }: Pick<AttachedFilesProps, 'load' 
     // once each time the list is opened or its number changes, whatever the parent passes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  if (files === 'loading') return <p id={id} className="text-foreground/70">{t('specs.knowledge.loading')}</p>
+  if (files === 'loading') return <LoadingStatus id={id}>{t('specs.knowledge.loading')}</LoadingStatus>
   if (files === 'failed') return <p id={id} role="alert" className="text-destructive">{t('specs.knowledge.attached.failed')}</p>
   return (
     <ul id={id} aria-label={label} className="flex min-w-0 flex-col gap-1 pl-5" data-knowledge-attached-files="">

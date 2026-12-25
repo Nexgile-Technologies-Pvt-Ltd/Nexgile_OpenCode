@@ -13,6 +13,7 @@
  *
  * Nothing on this page calls the sender's organisation a project: the person sending may know nothing about Nexgile.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { checkFeedbackFields, FEEDBACK_LIMITS, type PublicFeedbackForm } from '@nexgile/platform-client'
@@ -207,7 +208,7 @@ function FormHolder({ orgId, token, form, client }: { orgId: string; token: stri
 function SignedInOnly({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const { state } = useSession()
-  if (state === 'loading') return <p role="status" className="text-label-sm">{t('specs.feedback.public.loading')}</p>
+  if (state === 'loading') return <LoadingStatus>{t('specs.feedback.public.loading')}</LoadingStatus>
   if (state !== 'signed-in') {
     return (
       <div className="flex flex-col gap-3" data-public-form-sign-in="">
@@ -244,7 +245,7 @@ export function PublicFormPage({ params, client = platform }: ShellPageProps & {
   return (
     <PageColumn wide>
       {load.status === 'loading' ? (
-        <p role="status" className="text-label-sm">{t('specs.feedback.public.loading')}</p>
+        <LoadingStatus>{t('specs.feedback.public.loading')}</LoadingStatus>
       ) : load.status === 'problem' ? (
         <div className="flex flex-col gap-3" data-public-form-problem={load.problem.key}>
           <h1 className="text-title font-semibold">{load.problem.gone ? t(load.problem.key) : t('specs.feedback.public.failedTitle')}</h1>

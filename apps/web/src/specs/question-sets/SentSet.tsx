@@ -109,7 +109,7 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
         <ProgressBar done={set.answers} of={set.asked} label={t('specs.questionSets.progress')} text={t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })} />
         <p className="text-label-sm text-foreground/70" data-set-answered={set.answers}>{t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })}</p>
         <div className={`${SPECS_PANEL} min-w-0 overflow-hidden`}>
-          <table className="w-full border-collapse text-label-sm max-md:block max-md:px-3" data-set-people={set.asks.length}>
+          <table className="spec-list-table w-full border-collapse text-label-sm max-md:block max-md:px-3" data-set-people={set.asks.length}>
             <thead className="max-md:sr-only">
               <tr>
                 <th scope="col" className={HEAD}>{t('specs.questionSets.table.person')}</th>

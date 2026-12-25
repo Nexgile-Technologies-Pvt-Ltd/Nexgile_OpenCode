@@ -34,8 +34,7 @@ export interface MentionChipsMeta {
 
 export const mentionChipsKey = new PluginKey<MentionChipsState>('specMentionChips')
 
-function chipElement(m: DocumentMention, path: string | null, t: Translate, navigate: (path: string) => void): HTMLElement {
-  const text = chipText(m, t)
+function chipElement(m: DocumentMention, path: string | null, text: string, compact: boolean, t: Translate, navigate: (path: string) => void): HTMLElement {
   const kind = t(TARGET_KIND_KEYS[m.target])
   const el = document.createElement(path ? 'a' : 'span')
   el.contentEditable = 'false'
@@ -43,7 +42,11 @@ function chipElement(m: DocumentMention, path: string | null, t: Translate, navi
   el.setAttribute('data-mention-chip', m.target)
   el.setAttribute('data-mention-found', String(m.found))
   if (m.ref) el.setAttribute('data-mention-ref', m.ref)
-  el.textContent = text
+  if (compact) {
+    el.classList.add('spec-mention-jump')
+    el.title = text
+    el.textContent = '↗'
+  } else el.textContent = text
   // the kind is said, not shown: the link's text already reads as a key or a title
   el.setAttribute('aria-label', `${kind}: ${text}`)
   if (path && el instanceof HTMLAnchorElement) {
@@ -67,9 +70,12 @@ export function mentionDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind,
     if (!m) continue
     const path = pathOf(m)
     decos.push(Decoration.inline(range.from, range.to, { class: `spec-mention spec-mention-${m.found ? 'found' : 'broken'}`, 'data-mention': m.target }))
-    const key = `mention-${m.target}-${m.found}-${chipText(m, t)}-${path ?? ''}`
+    // Keep the app navigation target without repeating the adjacent title. A renamed or broken link still explains why.
+    const text = chipText(m, t)
+    const compact = !!path && m.target === 'document' && m.found && doc.textBetween(range.from, range.to).trim() === text
+    const key = `mention-${m.target}-${m.found}-${text}-${path ?? ''}-${compact}`
     // beside its link, outside the link's own element: what is typed after the mention goes after the chip too
-    decos.push(Decoration.widget(range.to, () => chipElement(m, path, t, navigate), { side: -1, marks: [], key, ignoreSelection: true, stopEvent: () => true }))
+    decos.push(Decoration.widget(range.to, () => chipElement(m, path, text, compact, t, navigate), { side: -1, marks: [], key, ignoreSelection: true, stopEvent: () => true }))
   }
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }

@@ -7,6 +7,7 @@
  * again and the dialog keeps the person's values to save again), then the cases are added. A case that stopped being
  * Active meanwhile is left out and named.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type AddTestRunCasesAnswer, type TestExecutionPage, type TestRun, type TestRunAnswer, type UpdateTestRunBody } from '@nexgile/platform-client'
@@ -201,7 +202,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
       )}
       <h3 className="text-label font-semibold">{t('specs.tests.run.addCases')}</h3>
       {inRun === null ? (
-        <p className="text-label-sm text-foreground/70" role="status">{t('specs.tests.picker.loading')}</p>
+        <LoadingStatus>{t('specs.tests.picker.loading')}</LoadingStatus>
       ) : (
         <CasePicker orgId={orgId} projectId={projectId} client={client} variant={new VariantIndex(variants).chosen(run.variant) ? run.variant : []} selected={values.cases} inRun={inRun} busy={busy} onSelecting={setSelecting} onSelected={(cases) => setValues((v) => ({ ...v, cases }))} />
       )}

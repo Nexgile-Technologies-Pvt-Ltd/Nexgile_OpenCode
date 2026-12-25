@@ -17,6 +17,7 @@
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
@@ -196,7 +197,7 @@ export interface RulesListProps {
 export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, decisions = null, place = null, why = null, onShow, onRetry }: RulesListProps) {
   const { t } = useTranslation()
   const id = useId()
-  if (state.status === 'loading') return <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.rules.loading')}</p>
+  if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.rules.loading')}</LoadingStatus>
   if (state.status === 'error') return <RulesError error={state.error} onRetry={onRetry} />
   const all = state.value.items
   const date = (iso: string) => formatDate(iso, { locale })

@@ -67,7 +67,7 @@ export default function KnowledgeFilePage({ projectKey, fileId, client = platfor
   if (problem?.gone) return <NotFoundPage />
   const name = state.status === 'ready' ? state.detail.file.name : null
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-knowledge-file-page={fileId}>
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-knowledge-file-page={fileId}>
       <nav aria-label={t('specs.knowledge.notePage.back')} className="text-label-sm">
         <ShellLink href={back} className="hover:text-accent" data-knowledge-file-back="">
           {t('specs.knowledge.notePage.back')}

@@ -151,7 +151,7 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
       )}
       <section aria-labelledby={`${id}-people`} className="flex min-w-0 flex-col gap-2">
         <h2 id={`${id}-people`} className="text-label-lg font-semibold">{t('specs.ruleChecks.overview.people')}</h2>
-        <table className="w-full border-collapse text-label-sm max-md:block" data-progress-people={progress.people.length}>
+        <table className="spec-list-table w-full border-collapse text-label-sm max-md:block" data-progress-people={progress.people.length}>
           <thead className="max-md:sr-only">
             <tr><th scope="col" className={HEAD}>{t('specs.ruleChecks.overview.person')}</th>{columns}<th scope="col" className={HEAD}><span className="sr-only">{t('specs.ruleChecks.overview.passOn')}</span></th></tr>
           </thead>
@@ -172,7 +172,7 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
       </section>
       <section aria-labelledby={`${id}-features`} className="flex min-w-0 flex-col gap-2">
         <h2 id={`${id}-features`} className="text-label-lg font-semibold">{t('specs.ruleChecks.overview.features')}</h2>
-        <table className="w-full border-collapse text-label-sm max-md:block" data-progress-features={progress.areas.length}>
+        <table className="spec-list-table w-full border-collapse text-label-sm max-md:block" data-progress-features={progress.areas.length}>
           <thead className="max-md:sr-only">
             <tr><th scope="col" className={HEAD}>{t('specs.ruleChecks.overview.feature')}</th><th scope="col" className={HEAD}>{t('specs.ruleChecks.overview.confirmedColumn')}</th>{columns}</tr>
           </thead>

@@ -13,6 +13,7 @@
  * Arguments, reasons, notes and messages are customer content: they are shown as text (answers through the chat's own
  * Markdown, which makes no raw HTML), never as markup.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_LIMITS, type AgentChatMessage, type AutomationPendingCall } from '@nexgile/platform-client'
@@ -272,7 +273,7 @@ export function RunConversation(p: RunConversationProps) {
       ) : (
         <>
           <p className="text-label-sm text-foreground/70">{t('specs.automations.conversation.intro')}</p>
-          {p.chat.status === 'loading' && <p className="text-label-sm text-foreground/65">{t('specs.automations.conversation.loading')}</p>}
+          {p.chat.status === 'loading' && <LoadingStatus>{t('specs.automations.conversation.loading')}</LoadingStatus>}
           {p.chat.status === 'gone' && (
             <p className="text-label-sm text-foreground/70" data-run-conversation-gone="">
               {t('specs.automations.conversation.gone')}

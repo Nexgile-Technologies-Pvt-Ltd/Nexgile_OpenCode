@@ -2,6 +2,7 @@
  * SRC-15: a file's confidentiality labels and what they let happen to it, on its row and its page. Who may change files gives
  * it a label; a less strict one, or none, only an Owner or Admin gives. The labels of its source and of the file itself stay.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -128,7 +129,7 @@ function FileLabelForm({ name, given, busy, load, onSet, onClose }: FileLabelFor
       }}
       data-knowledge-file-label-form=""
     >
-      {!list && !problem && <p role="status" className="text-foreground/70">{t('specs.knowledge.labels.loading')}</p>}
+      {!list && !problem && <LoadingStatus>{t('specs.knowledge.labels.loading')}</LoadingStatus>}
       {list && !isReady && <p className="text-foreground/70" data-knowledge-file-label-none="">{t(list.mayDecide ? 'specs.knowledge.labels.noneAdmin' : 'specs.knowledge.labels.none')}</p>}
       {isReady && (
         <div className="flex min-w-0 flex-col gap-1.5">

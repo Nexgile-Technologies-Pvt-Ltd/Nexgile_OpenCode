@@ -11,6 +11,7 @@
  * SPC-02's project event stream says something changed; a read that fails says so with Retry, and a later quiet read
  * that fails keeps the list. The tab changes nothing.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeatureConnected } from '@nexgile/platform-client'
@@ -160,7 +161,7 @@ function GroupRows({ group, connected: c, place }: { group: ConnectedGroup; conn
 /** The tab's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function ConnectedList({ state, place, onRetry, graph }: ConnectedListProps) {
   const { t } = useTranslation()
-  if (state.status === 'loading') return <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.features.connected.loading')}</p>
+  if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.features.connected.loading')}</LoadingStatus>
   if (state.status === 'error') {
     return (
       <div className="flex flex-col items-start gap-2" role="alert" data-feature-connected-error="">

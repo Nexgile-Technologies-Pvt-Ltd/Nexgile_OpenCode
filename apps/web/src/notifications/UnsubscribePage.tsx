@@ -6,6 +6,7 @@
  * opened in the same tab (only the fragment changes, so the page does not load again) is read the same way. The page
  * loads nothing from another site (WEB-10's policy and `Referrer-Policy: no-referrer`).
  */
+import { LoadingStatus } from '../shell/LoadingState'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -74,7 +75,7 @@ export default function UnsubscribePage() {
 
   let body
   if (state.step === 'loading') {
-    body = <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>
+    body = <LoadingStatus>{t('web.notifications.loading')}</LoadingStatus>
   } else if (state.step === 'confirm' || state.step === 'sending') {
     // The type's title reads as it does in that space too (ADR 0014)
     const question = questionOf(state.description, key => t(key, spaceWording(state.description)))

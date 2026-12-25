@@ -6,6 +6,7 @@
  * **Select all** ticks every Active case the filters match, on every page (at most 500, a run's limit), and says how many
  * Draft cases it left out. The picker reads 100 cases a page; **Show more** reads the next.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -98,7 +99,7 @@ export function CasePickerView(props: CasePickerViewProps) {
         </p>
       )}
       {state.status === 'loading' && state.items.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" role="status">{t('specs.tests.picker.loading')}</p>
+        <LoadingStatus>{t('specs.tests.picker.loading')}</LoadingStatus>
       ) : state.status === 'error' && state.items.length === 0 ? (
         <TestsProblemNotice problem={state.problem} onRetry={props.onRetry} />
       ) : shown.length === 0 ? (

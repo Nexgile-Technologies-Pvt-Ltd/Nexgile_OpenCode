@@ -19,7 +19,7 @@ import { nameProps } from '../../shell/display'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Cell, CellActionsContext, type CellActions } from './cells'
-import { ariaSort, clampWidth, COLUMNS, type ColumnChoice, type TableColumnId } from './model/columns'
+import { ariaSort, clampWidth, COLUMNS, COLUMN_WIDTH, type ColumnChoice, type TableColumnId } from './model/columns'
 import { cellId, clampPos, moveCell, parseCellId, withRow, type GridPos, type GridRowKind } from './model/grid-nav'
 import { NONE, type ProjectRow, type Row, type Section } from './model/sections'
 import type { Selection } from './model/selection'
@@ -167,6 +167,8 @@ export function TableView(props: TableViewProps) {
     const cell = target.closest<HTMLElement>('[data-grid-cell]')
     if (!cell) return
     if (target !== cell) {
+      // The open picker owns Enter and Escape. Cancelling either here leaves it open.
+      if (target.closest('select') && CSS.supports('selector(select:open)') && cell.querySelector('select:open')) return
       // in the cell's control: Escape, or Enter after a pick or a typed value, comes back to the cell
       const picked = target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'checkbox')
       if (event.key === 'Escape' || (event.key === 'Enter' && picked)) {
@@ -204,13 +206,23 @@ export function TableView(props: TableViewProps) {
   }
   const check = selection ? CHECK_WIDTH : 0
   const width = check + headers.reduce((sum, h) => sum + h.getSize(), 0)
+  // Fill the title first, then distribute any space beyond its resize limit among default columns.
+  // The grid's minimum width keeps short screens scrollable. Explicit widths stay in the saved layout.
+  const autoTitle = columns.some(c => c.id === 'title' && c.width === COLUMNS.title.width)
+  const columnStyle = (id: TableColumnId, size: number) => {
+    if (!autoTitle || id === 'key' || size !== COLUMNS[id].width) return { width: size }
+    if (id === 'title') return { width: `min(${COLUMN_WIDTH.max}px, 100% - ${width - size}px)` }
+    return { width: size, flexGrow: 1 }
+  }
+  const keyWidth = columns.find(c => c.id === 'key')?.width ?? COLUMNS.key.width
   const height = Math.min(REGION_MAX, (rows.length + 1) * ROW_HEIGHT + 2)
   const loadMore = useMemo(() => (id: string) => latest.current.onLoadMore(id), [])
 
-  const startResize = (event: ReactPointerEvent<HTMLDivElement>, id: TableColumnId, from: number) => {
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>, id: TableColumnId) => {
     event.preventDefault()
     const x0 = event.clientX
     const target = event.currentTarget
+    const from = target.parentElement!.offsetWidth
     target.setPointerCapture?.(event.pointerId)
     const move = (e: PointerEvent) => latest.current.onResize(id, clampWidth(from + e.clientX - x0))
     const up = () => {
@@ -227,9 +239,9 @@ export function TableView(props: TableViewProps) {
   const bodyCell = `${cellBox} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent`
   return (
     <CellActionsContext.Provider value={props.actions}>
-      <div ref={regionRef} className="w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: ROW_HEIGHT }} data-table-region="">
+      <div ref={regionRef} className="@container w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: ROW_HEIGHT }} data-table-region="">
         <div role="grid" aria-label={props.label} aria-rowcount={rows.length + 1} aria-colcount={headers.length + (selection ? 1 : 0)} aria-multiselectable={selection ? true : undefined} style={{ width, minWidth: '100%' }} className="text-label-sm">
-          <div role="rowgroup" className="sticky top-0 z-10 bg-background">
+          <div role="rowgroup" className="sticky top-0 z-10 bg-sunken">
             <div role="row" aria-rowindex={1} className="flex border-b border-border" style={{ height: ROW_HEIGHT }}>
               {selection && (
                 <div role="columnheader" className={`${cellBox} justify-center`} style={{ width: CHECK_WIDTH }}>
@@ -242,7 +254,7 @@ export function TableView(props: TableViewProps) {
                 const size = h.getSize()
                 const words = flexRender(h.column.columnDef.header, h.getContext())
                 return (
-                  <div key={h.id} role="columnheader" aria-sort={def.sort ? ariaSort(props.sort, def.sort) : undefined} className={`${cellBox} relative font-medium text-foreground/80`} style={{ width: size }} data-column={id}>
+                  <div key={h.id} role="columnheader" aria-sort={def.sort ? ariaSort(props.sort, def.sort) : undefined} className={`${cellBox} relative font-medium text-foreground/80`} style={columnStyle(id, size)} data-column={id}>
                     {def.sort ? (
                       <button type="button" className="flex min-w-0 items-center gap-1 rounded-sm text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => props.onSort(id)} data-sort-column={id}>
                         <span className="truncate">{words}</span>
@@ -260,11 +272,11 @@ export function TableView(props: TableViewProps) {
                       aria-valuemax={800}
                       tabIndex={0}
                       className="absolute right-0 top-1 h-[calc(100%-0.5rem)] w-2 cursor-col-resize touch-none border-r border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      onPointerDown={(event) => startResize(event, id, size)}
+                      onPointerDown={(event) => startResize(event, id)}
                       onKeyDown={(event) => {
                         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                           event.preventDefault()
-                          props.onResize(id, clampWidth(size + (event.key === 'ArrowLeft' ? -16 : 16)))
+                          props.onResize(id, clampWidth(event.currentTarget.parentElement!.offsetWidth + (event.key === 'ArrowLeft' ? -16 : 16)))
                         }
                       }}
                       data-resize-column={id}
@@ -295,10 +307,12 @@ export function TableView(props: TableViewProps) {
               }
               if (row.kind === 'project') {
                 return (
-                  <div key={`p:${row.projectId}`} role="row" aria-rowindex={v.index + 2} className="flex border-b border-border bg-foreground/[0.03]" style={style} data-project-row={row.key}>
-                    <div role="gridcell" aria-colspan={headers.length} className={`${bodyCell} sticky left-0 font-medium`} {...cellProps(v.index, '*')}>
-                      <span className="font-mono">{row.key}</span>
-                      <span className="ml-2 truncate" {...nameProps(row.name)} />
+                  <div key={`p:${row.projectId}`} role="row" aria-rowindex={v.index + 2} className="flex border-b border-border bg-accent-tint" style={style} data-project-row={row.key}>
+                    <div role="gridcell" aria-colspan={headers.length} className={`${bodyCell} sticky left-0 max-w-[100cqi] font-medium`} {...cellProps(v.index, '*')}>
+                      <span className="shrink-0 pe-2 @max-md:!w-auto" style={{ width: keyWidth }}>
+                        <span className="block w-fit max-w-full truncate rounded-md border border-accent/20 bg-raised px-1.5 py-0.5 font-mono text-caption font-semibold text-accent" title={row.key}>{row.key}</span>
+                      </span>
+                      <span className="line-clamp-2 min-w-0 wrap-anywhere font-semibold leading-4 @md:truncate" {...nameProps(row.name)} />
                     </div>
                   </div>
                 )
@@ -342,7 +356,7 @@ export function TableView(props: TableViewProps) {
                     </div>
                   )}
                   {tr?.getVisibleCells().map((cell, c) => (
-                    <div key={cell.id} role={cell.column.id === 'title' ? 'rowheader' : 'gridcell'} className={bodyCell} style={{ width: cell.column.getSize() }} data-cell={cell.column.id} {...cellProps(v.index, c + (selection ? 1 : 0))}>
+                    <div key={cell.id} role={cell.column.id === 'title' ? 'rowheader' : 'gridcell'} className={bodyCell} style={columnStyle(cell.column.id as TableColumnId, cell.column.getSize())} data-cell={cell.column.id} {...cellProps(v.index, c + (selection ? 1 : 0))}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </div>
                   ))}

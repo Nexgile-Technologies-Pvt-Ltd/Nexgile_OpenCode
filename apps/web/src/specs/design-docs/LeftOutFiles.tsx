@@ -4,6 +4,7 @@
  * **Show files**: the names of at most 200 of them (`specs.designDocs.coverageLeftOut`), read when the person asks. Below
  * it, in the same way, the files that count but are searched as plain text only (CIX-8). A note says when so many files are of unknown type that the share above says less than it seems.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CoverageLeftOut, CoverageLeftOutFiles } from '@nexgile/platform-client'
@@ -54,7 +55,7 @@ function RowFiles({ row, phrase, read }: { row: LeftOutRow; phrase: string; read
       </button>
       {open && (
         <div id={id} aria-live="polite" className="mt-1 min-w-0" data-left-out-names={files.status}>
-          {files.status === 'loading' && <p className="text-foreground/70">{t('specs.leftOut.loading')}</p>}
+          {files.status === 'loading' && <LoadingStatus>{t('specs.leftOut.loading')}</LoadingStatus>}
           {files.status === 'error' && <p className="text-destructive">{files.message}</p>}
           {files.status === 'open' && files.found.items.length === 0 && <p className="text-foreground/70">{t('specs.leftOut.noFiles')}</p>}
           {files.status === 'open' && files.found.items.length > 0 && (

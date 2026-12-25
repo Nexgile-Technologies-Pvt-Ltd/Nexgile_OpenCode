@@ -20,7 +20,7 @@ export default function DeputiesTab() {
   const orgs = organisationsOf(session.memberships).filter((m) => !m.suspended)
   const me = { userId: session.user.id, displayName: session.user.displayName }
   return (
-    <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-account-deputies={orgs.length}>
+    <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(32rem,100%),1fr))] gap-4 sm:gap-5" data-account-deputies={orgs.length}>
       {orgs.length === 0 && (
         <SettingsCard id="account-deputies" icon={UserRoundCheck} title={t('specs.deputies.title')} subtitle={t('specs.deputies.description')}>
           <p className="text-label-sm text-foreground/70">{t('specs.deputies.nobodyElse')}</p>
@@ -35,7 +35,7 @@ function OrgDeputies({ org, me, alone }: { org: Membership; me: DeputyPerson; al
   const { t } = useTranslation()
   const on = useFlag(DEPUTIES_FLAG, org.orgId)
   return (
-    <div className="min-w-0" data-account-deputies-of={org.slug}>
+    <div className="min-w-0 [&>section]:h-full" data-account-deputies-of={org.slug}>
       <DeputiesCard id={`account-deputies-${org.slug}`} title={alone ? t('specs.deputies.title') : t('specs.deputies.titleOf', { org: org.name })} subtitle={t('specs.deputies.description')}>
         {on ? <DeputiesBlock client={platform} orgId={org.orgId} me={me} scope={{ kind: 'mine' }} /> : <p className="text-label-sm text-foreground/70" data-deputies-off="">{t('specs.deputies.off')}</p>}
       </DeputiesCard>

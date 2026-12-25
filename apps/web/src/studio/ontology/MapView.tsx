@@ -2,6 +2,7 @@
  * The business map of a project (ONT-6, docs/agents/map-review.md): the list on one side, and on the other the entry that is open. After a
  * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
  */
+import { LoadingRows } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
@@ -170,7 +171,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
         {isBeside && <p className="px-4 pt-3 min-[50rem]:hidden">{back}</p>}
         {openKey && (
           <>
-            {!isShown && shown.error === null && <p role="status" className="p-4 text-label text-secondary">{t('studio.map.loading')}</p>}
+            {!isShown && shown.error === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
             {shown.error !== null && (
               <div className="flex flex-col items-start gap-2 p-4" data-entry-problem="">
                 <Problem error={shown.error} />

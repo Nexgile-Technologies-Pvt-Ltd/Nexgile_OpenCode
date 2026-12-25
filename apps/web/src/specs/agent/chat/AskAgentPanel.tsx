@@ -39,6 +39,7 @@
  * RPO-13: under the answer in which a recovery run ended, the offer to keep its documents in step with the code
  * (`automations/DriftOffer.tsx`), while no automation does; read again each time an answer ends.
  */
+import { LoadingStatus } from '../../../shell/LoadingState'
 import { SpecsIcon } from '../../components/SpecsIcon'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -1233,7 +1234,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         </p>
       )}
       {state.opening ? (
-        <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.loading')}</p>
+        <LoadingStatus>{t('specs.agent.chat.loading')}</LoadingStatus>
       ) : (
         <ol className="flex flex-col gap-2" aria-label={t('specs.agent.chat.messages')} data-chat-messages="">
           {inChatOrder(state.messages).map((m) => (

@@ -94,7 +94,7 @@ export interface ChecklistBlockProps {
   focusOnShow?: boolean
 }
 
-const LINK = 'inline-flex min-h-7 items-center gap-1.5 self-start rounded-md text-start text-label-sm font-medium wrap-anywhere text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const LINK = '-mx-2 inline-flex min-h-8 max-w-[calc(100%+1rem)] items-center gap-1.5 self-start rounded-lg px-2 py-1.5 text-start text-label-sm leading-5 font-medium text-accent transition-colors hover:bg-accent-tint focus-visible:bg-accent-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The checklist, or nothing when it does not apply or the person hid it. */
 export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec, focusOnShow = false }: ChecklistBlockProps) {
@@ -163,10 +163,16 @@ export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec
                 </span>
                 {!item.done && <span className="min-w-0 break-words text-label-sm text-foreground/70">{t(words.detail)}</span>}
                 {!item.done && target === 'new_spec' && (
-                  <button type="button" onClick={onNewSpec} className={`${LINK} mt-auto`} data-checklist-action={item.step}>{t(words.action)}<ArrowRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" /></button>
+                  <button type="button" onClick={onNewSpec} className={`${LINK} mt-auto`} data-checklist-action={item.step}>
+                    <span className="min-w-0 wrap-anywhere">{t(words.action)}</span>
+                    <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                  </button>
                 )}
                 {!item.done && target !== null && target !== 'new_spec' && (
-                  <ShellLink href={target} className={`${LINK} mt-auto`} data-checklist-action={item.step}>{t(words.action)}<ArrowRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" /></ShellLink>
+                  <ShellLink href={target} className={`${LINK} mt-auto`} data-checklist-action={item.step}>
+                    <span className="min-w-0 wrap-anywhere">{t(words.action)}</span>
+                    <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                  </ShellLink>
                 )}
                 {!item.done && target === null && item.step === 'repository' && (
                   <span className="min-w-0 break-words text-label-sm text-foreground/70" data-checklist-no-action={item.step}>{t('specs.project.checklist.repositoryAdmin')}</span>

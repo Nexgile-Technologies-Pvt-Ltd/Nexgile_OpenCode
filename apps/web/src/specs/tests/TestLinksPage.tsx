@@ -251,7 +251,7 @@ function Links({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const ask = (from: Element) =>
     void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: title ? t('specs.tests.rules.requestFeature', { feature: title }) : t('specs.tests.rules.request'), source: null, from })
   return (
-    <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-rules-page="">
+    <section className="spec-list-panel" aria-labelledby={`${id}-title`} data-rules-page="">
       <TestsNav orgSlug={org.slug} projectKey={project.key} current="rules" />
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.tests.rules.title')}</h2>

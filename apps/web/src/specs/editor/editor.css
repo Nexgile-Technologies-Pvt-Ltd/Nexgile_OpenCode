@@ -882,8 +882,20 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
-.spec-editor a.spec-mention-chip:hover,
-.spec-editor a.spec-mention-chip:focus-visible { text-decoration: underline; }
+.spec-editor .spec-editor-content a:has(.spec-mention-found),
+.spec-editor .spec-editor-content a.spec-mention-chip-found {
+  text-decoration: none;
+}
+.spec-editor .spec-editor-content a.spec-mention-jump {
+  display: inline;
+  padding-inline: .375rem;
+  vertical-align: baseline;
+  font-size: inherit;
+}
+.spec-editor .spec-editor-content a.spec-mention-chip:is(:hover, :focus-visible) {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
 .spec-editor .spec-mention-broken { text-decoration: underline wavy var(--destructive-solid); text-underline-offset: 0.25em; }
 .spec-editor .spec-mention-chip-broken { color: var(--destructive-text); }
 

@@ -17,6 +17,7 @@
  *
  * Both are views: the pages read the catalogue and send Add and the update; the server decides both.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -568,7 +569,7 @@ export function RecommendedUpdate(p: RecommendedUpdateProps) {
               </SecondaryButton>
             )}
           </p>
-          {p.canManage && p.reviewing && p.entry.status === 'loading' && <p className="text-label-sm">{t('specs.automations.loading')}</p>}
+          {p.canManage && p.reviewing && p.entry.status === 'loading' && <LoadingStatus>{t('specs.automations.loading')}</LoadingStatus>}
           {p.canManage && p.reviewing && p.entry.status === 'ready' && p.entry.entry && <UpdateReview {...p} entry={{ status: 'ready', entry: p.entry.entry }} />}
         </div>
       )}

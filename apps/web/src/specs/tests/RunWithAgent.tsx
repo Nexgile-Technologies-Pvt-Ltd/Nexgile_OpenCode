@@ -14,6 +14,7 @@
  * - The progress says what the agent runs now (`TC-2`, 2 of 3), what it cost of the run's limit, and how it ended;
  *   **Stop** (who started it, the run's owner, a project admin) stops the running case and leaves the rest Untested.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_AGENT_LIMITS, TEST_RUN_LIMITS, type StartTestAgentRunBody, type TestAgentRunAnswer, type TestEnvironment, type TestExecutionSummary } from '@nexgile/platform-client'
@@ -202,7 +203,7 @@ export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, m
     >
       <fieldset className="flex min-w-0 flex-col gap-1" aria-describedby={executionsFault ? `${id}-executions-fault` : undefined}>
         <legend className={LABEL}>{t('specs.tests.agent.executions')}</legend>
-        {loaded.status === 'loading' && <p className="text-label-sm text-foreground/70" role="status">{t('specs.tests.agent.loadingExecutions')}</p>}
+        {loaded.status === 'loading' && <LoadingStatus>{t('specs.tests.agent.loadingExecutions')}</LoadingStatus>}
         {loaded.status === 'failed' && (
           <div className="flex flex-col items-start gap-1">
             <p role="alert" className="text-label-sm text-destructive">{t('specs.tests.agent.executionsFailed')}</p>

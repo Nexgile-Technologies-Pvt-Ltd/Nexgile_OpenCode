@@ -72,7 +72,7 @@ export function UrgentFixesView({ orgSlug, projectKey, list, head, filter, onFil
         </ProjectEmpty>
       )}
       {list.items.length > 0 && (
-        <table className="w-full border-collapse text-left text-label-sm max-md:block" data-urgent-list="">
+        <table className="spec-list-table w-full border-collapse text-left text-label-sm max-md:block" data-urgent-list="">
           <caption className="sr-only">{t('specs.urgentFixes.title')}</caption>
           <thead className="max-md:sr-only">
             <tr className="border-b border-border">
@@ -174,18 +174,20 @@ function UrgentFixes({ org, project, client, exportClient }: { org: CurrentOrg; 
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={t('specs.urgentFixes.title')}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <nav aria-label={t('specs.workItems.page.backLabel')}>
-          <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.workItems.page.back')}</ShellLink>
-        </nav>
-        <UrgentFixButton org={org} project={project} client={client} />
+      <div className="spec-list-panel">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <nav aria-label={t('specs.workItems.page.backLabel')}>
+            <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.workItems.page.back')}</ShellLink>
+          </nav>
+          <UrgentFixButton org={org} project={project} client={client} />
+        </div>
+        <p className="max-w-3xl text-label-sm text-muted-foreground">
+          {t('specs.urgentFixes.intro')}{' '}
+          <ShellLink href={projectSettingsPath(org.slug, project.key, 'urgent-fixes')} className="underline underline-offset-2" data-urgent-settings-link="">{t('specs.urgentFixes.seeSettings')}</ShellLink>
+        </p>
+        <UrgentFixesView orgSlug={org.slug} projectKey={project.key} list={list} head={head} filter={filter} onFilter={setFilter} onMore={() => void pages.loadMore()} onRetry={() => void pages.load()} />
+        {list.status === 'ready' && <ExportQuarter client={exportClient} orgId={org.orgId} project={project} now={now} />}
       </div>
-      <p className="max-w-3xl text-label-sm text-muted-foreground">
-        {t('specs.urgentFixes.intro')}{' '}
-        <ShellLink href={projectSettingsPath(org.slug, project.key, 'urgent-fixes')} className="underline underline-offset-2" data-urgent-settings-link="">{t('specs.urgentFixes.seeSettings')}</ShellLink>
-      </p>
-      <UrgentFixesView orgSlug={org.slug} projectKey={project.key} list={list} head={head} filter={filter} onFilter={setFilter} onMore={() => void pages.loadMore()} onRetry={() => void pages.load()} />
-      {list.status === 'ready' && <ExportQuarter client={exportClient} orgId={org.orgId} project={project} now={now} />}
     </ProjectFrame>
   )
 }

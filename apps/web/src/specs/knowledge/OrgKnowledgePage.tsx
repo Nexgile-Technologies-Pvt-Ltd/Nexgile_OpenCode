@@ -15,7 +15,7 @@
  * DSI-6: under that, what the organisation does with personal data that is found (PersonalDataPanel.tsx).
  */
 import { useEffect, useState } from 'react'
-import { FileX2, KeyRound, Mic, ShieldAlert } from 'lucide-react'
+import { ArrowRight, FileX2, KeyRound, Mic, Scale, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type KnowledgeSource } from '@nexgile/platform-client'
 import { PersonalDataPanel } from '../../settings/PersonalDataPanel'
@@ -68,9 +68,13 @@ export default function OrgKnowledgePage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('specs.knowledge.org.title')}>{t('specs.knowledge.org.intro')}</SettingsPageHeading>
-      <p className="text-label-sm">
-        {t('specs.standards.fromKnowledge')} <ShellLink href={standardsPath(org.slug)} className="underline underline-offset-2" data-standards-link="">{t('specs.standards.title')}</ShellLink>
-      </p>
+      <ShellLink href={standardsPath(org.slug)} className="flex items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-3 text-label-sm no-underline hover:bg-accent-tint" data-standards-link="">
+        <Scale aria-hidden="true" className="size-4 shrink-0 text-accent" />
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          {t('specs.standards.fromKnowledge')} <span className="font-semibold text-accent">{t('specs.standards.title')}</span>
+        </span>
+        <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-accent" />
+      </ShellLink>
       <UndecidedLabels count={undecidedLabels} />
       {canConnect && <SourceAsks key={`${org.orgId}:asks`} orgId={org.orgId} sources={sources} round={reread} client={platform} onShared={() => setSharedRound((round) => round + 1)} />}
       <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={platform} onFilesChanged={() => setReread((n) => n + 1)} onRead={(answer) => setSources(answer.sources)} round={sharedRound} />

@@ -43,7 +43,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, n
   const heading = usePageHeadingFocus()
   const connect = mayManage && <PrimaryButton onClick={onConnect} data-connect-runtime="">{t('studio.runtimes.connect')}</PrimaryButton>
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 font-sans text-foreground sm:px-6 sm:py-8" data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>
       <header className="flex min-w-0 flex-col gap-1.5">
         <p><ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink></p>
         <div className="flex flex-wrap items-center justify-between gap-2">

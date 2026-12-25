@@ -98,12 +98,6 @@
   color: var(--text);
 }
 
-.product-document [data-outline] > ul {
-  max-height: 12rem;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
 .product-document [data-outline-entry] {
   min-height: 1.75rem;
   border-radius: var(--radius-sm);

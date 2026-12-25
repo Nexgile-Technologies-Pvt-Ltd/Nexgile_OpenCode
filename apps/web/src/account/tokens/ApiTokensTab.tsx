@@ -17,6 +17,7 @@ import type { ApiToken } from '@nexgile/platform-client'
 import { KeyRound, Plus } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsCard } from '../../settings/components/SettingsCard'
+import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ListEmpty } from '../../settings/components/SettingsList'
 import { useGuestOrgs } from '../../guest/orgs'
@@ -105,7 +106,7 @@ export default function ApiTokensTab() {
   const toolbar = org && (
     <div className="flex min-w-0 flex-wrap items-end gap-3">
       {places.length > 1 && (
-        <label className="flex min-w-0 max-w-full flex-col gap-1.5">
+        <label className="flex min-w-0 max-w-full flex-col gap-1.5 sm:min-w-44">
           <span className="text-label-sm font-medium">{t('web.apiTokens.organisation', everySpaceWording(memberships))}</span>
           <select
             value={org.orgId}
@@ -138,7 +139,7 @@ export default function ApiTokensTab() {
     <div data-api-tokens="">
       <SettingsCard id={`${id}-heading`} title={t('web.apiTokens.heading')} subtitle={t('web.apiTokens.intro', everySpaceWording(memberships))} icon={KeyRound} toolbar={toolbar}>
         {!org && guests.status !== 'unknown' && <p className="text-label-sm text-foreground/70">{t('web.apiTokens.noOrganisation')}</p>}
-        {list.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}
+        {list.status === 'loading' && <SettingsTableSkeleton />}
         {list.status === 'failed' && (
           <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
             <span className="flex-1">{t(list.problem.key, { ...list.problem.values, ...spaceWording(org) })}</span>
@@ -160,7 +161,7 @@ export default function ApiTokensTab() {
               <thead className="bg-sunken">
                 <tr className="border-b border-border text-muted-foreground">
                   <th scope="col" className="px-3 py-2.5 font-medium">{t('web.apiTokens.list.name')}</th>
-                  <th scope="col" className="hidden py-1.5 pr-3 font-medium md:table-cell">{t('web.apiTokens.list.scopes')}</th>
+                  <th scope="col" className="hidden py-1.5 pr-3 font-medium lg:table-cell">{t('web.apiTokens.list.scopes')}</th>
                   <th scope="col" className="hidden py-1.5 pr-3 font-medium md:table-cell">{t('web.apiTokens.list.created')}</th>
                   <th scope="col" className="hidden py-1.5 pr-3 font-medium md:table-cell">{t('web.apiTokens.list.expires')}</th>
                   <th scope="col" className="hidden py-1.5 pr-3 font-medium md:table-cell">{t('web.apiTokens.list.lastUsed')}</th>
@@ -169,8 +170,8 @@ export default function ApiTokensTab() {
               </thead>
               <tbody>
                 {rows.map(token => (
-                  <tr key={token.id} className="border-b border-border/60 align-top last:border-0" data-api-token={token.id} data-api-token-state={token.state}>
-                    <th scope="row" className="px-3 py-2 font-normal md:min-w-36">
+                  <tr key={token.id} className="border-b border-border/60 align-middle last:border-0 hover:bg-fill-hover focus-within:bg-fill-hover" data-api-token={token.id} data-api-token-state={token.state}>
+                    <th scope="row" className="px-3 py-3 font-normal md:min-w-36">
                       <span className="block font-medium wrap-anywhere text-foreground" data-api-token-name="">{token.name}</span>
                       <code className="block font-mono text-foreground/70" data-api-token-prefix="">{token.displayPrefix}</code>
                       {token.state === 'expired' && <span className="block text-destructive">{t('web.apiTokens.list.expired')}</span>}
@@ -178,12 +179,12 @@ export default function ApiTokensTab() {
                         <span className="mt-0.5 inline-block rounded bg-destructive-tint px-1.5 text-destructive" data-api-token-soon="">{t('web.apiTokens.list.expiresSoon')}</span>
                       )}
                       <span className="mt-1 block text-muted-foreground md:hidden">{t('web.apiTokens.list.expires')} {day(token.expiresAt)}</span>
-                      <details className="mt-1 md:hidden">
+                      <details className="mt-1 lg:hidden">
                         <summary className="cursor-pointer rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('web.apiTokens.list.scopes')}</summary>
                         <span className="block font-mono text-caption wrap-anywhere text-muted-foreground">{token.scopes.join(', ')}</span>
                       </details>
                     </th>
-                    <td className="hidden py-2 pr-3 md:table-cell">
+                    <td className="hidden py-2 pr-3 lg:table-cell">
                       <span className="font-mono wrap-anywhere text-foreground/80">{token.scopes.join(', ')}</span>
                     </td>
                     <td className="hidden py-2 pr-3 whitespace-nowrap md:table-cell">{day(token.createdAt)}</td>

@@ -82,7 +82,7 @@ export function RequestsView({ orgSlug, projectKey, view, list, head, onView, on
         </ProjectEmpty>
       )}
       {list.items.length > 0 && (
-        <table className="w-full border-collapse text-left text-label-sm max-md:block" data-request-list={view.side}>
+        <table className="spec-list-table w-full border-collapse text-left text-label-sm max-md:block" data-request-list={view.side}>
           <caption className="sr-only">{t(SIDE_KEYS[view.side])}</caption>
           <thead className="max-md:sr-only">
             <tr className="border-b border-border">
@@ -138,17 +138,19 @@ function Requests({ org, project, client }: { org: CurrentOrg; project: SpecProj
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={t('specs.projectRequests.title')}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <nav aria-label={t('specs.workItems.page.backLabel')}>
-          <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.workItems.page.back')}</ShellLink>
-        </nav>
-        <AskProjectButton org={org} project={project} client={client} subject={null} />
+      <div className="spec-list-panel">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <nav aria-label={t('specs.workItems.page.backLabel')}>
+            <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.workItems.page.back')}</ShellLink>
+          </nav>
+          <AskProjectButton org={org} project={project} client={client} subject={null} />
+        </div>
+        <p className="max-w-3xl text-label-sm text-muted-foreground">
+          {t('specs.projectRequests.intro')}{' '}
+          <ShellLink href={projectSettingsPath(org.slug, project.key, 'requests')} className="underline underline-offset-2" data-request-settings-link="">{t('specs.projectRequests.seeSettings')}</ShellLink>
+        </p>
+        <RequestsView orgSlug={org.slug} projectKey={project.key} view={view} list={list} head={head} onView={setView} onMore={() => void pages.loadMore()} onRetry={() => void pages.load()} />
       </div>
-      <p className="max-w-3xl text-label-sm text-muted-foreground">
-        {t('specs.projectRequests.intro')}{' '}
-        <ShellLink href={projectSettingsPath(org.slug, project.key, 'requests')} className="underline underline-offset-2" data-request-settings-link="">{t('specs.projectRequests.seeSettings')}</ShellLink>
-      </p>
-      <RequestsView orgSlug={org.slug} projectKey={project.key} view={view} list={list} head={head} onView={setView} onMore={() => void pages.loadMore()} onRetry={() => void pages.load()} />
     </ProjectFrame>
   )
 }

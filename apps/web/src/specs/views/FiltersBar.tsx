@@ -309,7 +309,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
     <div className="min-w-0 rounded-lg border border-border bg-sunken" data-views-filters="">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3">
         {viewControls}
-        <div className="flex min-w-0 grow basis-72 flex-wrap items-center gap-2 lg:max-w-lg">
+        <div className="flex min-w-0 grow basis-72 flex-wrap items-center gap-2">
           <TextFilter name="q" type="search" label={t('specs.views.filters.search')} value={f.q ?? ''} onCommit={(v) => set('q', v || undefined)} />
           <SecondaryButton
             className="h-9 gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint"

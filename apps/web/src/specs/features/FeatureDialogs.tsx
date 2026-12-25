@@ -6,6 +6,7 @@
  * `Idempotency-Key` per submission (`Submitter`), so a double click makes one feature; every dialog keeps its values
  * after a failure and says the server's words.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_FEATURE_LIMITS, type CreateProjectDocBody, type ProjectDocumentSummary, type SpecFeature, type UpdateProjectDocBody } from '@nexgile/platform-client'
@@ -421,7 +422,7 @@ export function SpecFeaturesDialog({ orgId, projectId, specId, client, current, 
         </>
       }
     >
-      {features.status === 'loading' && <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.features.page.loading')}</p>}
+      {features.status === 'loading' && <LoadingStatus aria-busy="true">{t('specs.features.page.loading')}</LoadingStatus>}
       {features.status === 'error' && <SpecsProblemNotice problem={featureProblem(features.error)} onRetry={() => setRound((n) => n + 1)} />}
       {features.status === 'ready' && features.items.length === 0 && <p className="text-label-sm text-foreground/70" data-spec-features-none="">{t('specs.features.spec.noFeatures')}</p>}
       {features.status === 'ready' && features.items.length > 0 && <FeaturePicker features={features.items} selected={selected} onChange={setSelected} busy={busy} legend={t('specs.features.spec.legend')} />}

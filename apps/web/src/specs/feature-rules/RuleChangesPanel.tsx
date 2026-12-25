@@ -8,6 +8,7 @@
  * The rules of the features are read when the form opens. A failed change says so in place and keeps what was entered;
  * a link someone else took away meanwhile is gone from the list with the next read.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FEATURE_RULE_LIMITS, RULE_CHANGE_ACTIONS, type FeatureRuleView, type SpecRuleChange, type SpecRuleChangeList } from '@nexgile/platform-client'
@@ -112,7 +113,7 @@ export function RuleChangeForm({ criteria, features, editing, busy, error, onSav
     if (busy || noReason || noRule || !draft.criterionId) return
     onSave({ ...draft, reason: draft.reason.trim() })
   }
-  if (!editing && features.status === 'loading') return <p className="text-foreground/70" aria-busy="true">{t('specs.rules.link.loadingRules')}</p>
+  if (!editing && features.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.rules.link.loadingRules')}</LoadingStatus>
   if (!editing && features.status === 'error') return <RulesError error={features.error} onRetry={onRetry} />
   if (!editing && total === 0) {
     return (
@@ -397,7 +398,7 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
     if (ok) (opener.current ?? box.current)?.focus()
   }
 
-  if (state.status === 'loading') return <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.rules.spec.loading')}</p>
+  if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.rules.spec.loading')}</LoadingStatus>
   if (state.status === 'error') return <RulesError error={state.error} onRetry={() => void reload(false)} />
   const key = projectKeyOfPage()
   return (

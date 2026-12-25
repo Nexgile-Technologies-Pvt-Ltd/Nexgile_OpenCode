@@ -221,7 +221,21 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
             {t('specs.project.settings.label')}
           </div>
-          <div ref={navList} data-specs-segments="spacious" className="min-h-0 overflow-x-auto [scrollbar-width:thin] md:overflow-x-hidden md:overflow-y-auto md:rounded-t-none">
+          <label className="flex min-w-0 items-center gap-3 p-3 text-label-sm font-medium md:hidden">
+            {t('specs.project.settings.label')}
+            <select
+              className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2"
+              value={tab}
+              onChange={event => {
+                const next = tabs.find(item => item === event.target.value)
+                if (next) navigateShell(projectSettingsPath(org.slug, project.key, next))
+              }}
+              data-settings-section=""
+            >
+              {tabs.map(item => <option key={item} value={item}>{t(SETTINGS_TAB_KEYS[item])}</option>)}
+            </select>
+          </label>
+          <div ref={navList} data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:block md:rounded-t-none">
             <ul className="flex w-max min-w-full gap-0.5 md:w-full md:flex-col">
               {tabs.map(item => {
                 const Icon = SETTINGS_TAB_ICONS[item]

@@ -211,16 +211,6 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
               {mayCreate && projects.length > 0 && newButton}
             </div>
           </div>
-          <nav aria-label={t('specs.project.home.title')} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:grid-rows-2">
-            <PageLink href={myWorkPath(orgSlug)} icon={ListTodo} color="accent" label={t('specs.views.myWork.title')} description={t('specs.project.home.pages.myWork')} data-my-work-link="" />
-            <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />
-            <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />
-            <PageLink href={standardsPath(orgSlug)} icon={Scale} color="info" label={t('specs.standards.title')} description={t('specs.project.home.pages.standards')} data-standards-link="" />
-            <PageLink href={orgQualityPath(orgSlug)} icon={Gauge} color="success" label={t('specs.quality.entries.title')} description={t('specs.project.home.pages.quality')} data-quality-questions-link="" />
-            <PageLink href={orgTopicsPath(orgSlug)} icon={ListChecks} color="accent" label={t('specs.topics.own.title')} description={t('specs.project.home.pages.topics')} data-org-topics-link="" />
-            {controlsOn && <PageLink href={orgControlsPath(orgSlug)} icon={ClipboardCheck} color="info" label={t('specs.controls.org.title')} description={t('specs.project.home.pages.controls')} data-org-controls-link="" />}
-            {compareOn && <PageLink href={compareSystemsPath(orgSlug)} icon={GitCompare} color="neutral" label={t('specs.compareSystems.title')} description={t('specs.project.home.pages.compare')} data-compare-systems-link="" />}
-          </nav>
         </div>
         <div aria-live="polite" data-home-notice="">
           {notice && (
@@ -261,6 +251,16 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           </ul>
         </section>
       )}
+      <nav aria-label={t('specs.project.home.title')} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:grid-rows-2">
+        <PageLink href={myWorkPath(orgSlug)} icon={ListTodo} color="accent" label={t('specs.views.myWork.title')} description={t('specs.project.home.pages.myWork')} data-my-work-link="" />
+        <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />
+        <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />
+        <PageLink href={standardsPath(orgSlug)} icon={Scale} color="info" label={t('specs.standards.title')} description={t('specs.project.home.pages.standards')} data-standards-link="" />
+        <PageLink href={orgQualityPath(orgSlug)} icon={Gauge} color="success" label={t('specs.quality.entries.title')} description={t('specs.project.home.pages.quality')} data-quality-questions-link="" />
+        <PageLink href={orgTopicsPath(orgSlug)} icon={ListChecks} color="accent" label={t('specs.topics.own.title')} description={t('specs.project.home.pages.topics')} data-org-topics-link="" />
+        {controlsOn && <PageLink href={orgControlsPath(orgSlug)} icon={ClipboardCheck} color="info" label={t('specs.controls.org.title')} description={t('specs.project.home.pages.controls')} data-org-controls-link="" />}
+        {compareOn && <PageLink href={compareSystemsPath(orgSlug)} icon={GitCompare} color="neutral" label={t('specs.compareSystems.title')} description={t('specs.project.home.pages.compare')} data-compare-systems-link="" />}
+      </nav>
       {programmes}
       {shared}
       {archived && <ArchivedProjects {...archived} />}

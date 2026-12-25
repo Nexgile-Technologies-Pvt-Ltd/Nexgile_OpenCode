@@ -8,6 +8,7 @@
  *
  * Repository names are React text, never HTML; the runner's own error text is never shown (a fixed sentence per code).
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { formatNumber } from '../../format'
 import { useTranslation } from 'react-i18next'
 import type { CodeIndexAnswer, Workspace } from '@nexgile/platform-client'
@@ -51,7 +52,7 @@ export function CodeIndexLines({ ws, answer, failed, manager, rebuilding, onRebu
 
   return (
     <div aria-live="polite" className="flex flex-col gap-3" data-code-index-status="">
-      {!answer && !failed && <p className="text-label-sm text-foreground/70">{t('specs.codeIndex.loading')}</p>}
+      {!answer && !failed && <LoadingStatus>{t('specs.codeIndex.loading')}</LoadingStatus>}
       {answer?.cached && repositories.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-code-index-cached="">{t(ws.state === 'running' ? 'specs.codeIndex.cachedSlow' : 'specs.codeIndex.cachedStopped')}</p>
       )}

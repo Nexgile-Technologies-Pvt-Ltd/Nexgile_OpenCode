@@ -11,7 +11,7 @@
  * (the requirements, or every document, of the specs the filter shows) is under the filters.
  * A key that does not resolve (another organisation's included) is WEB-01's not-found page.
  *
- * ACC-3: above the list, the question box to the project's agent with the prompt chips for what the project needs
+ * ACC-3: below the list, the question box to the project's agent with the prompt chips for what the project needs
  * next, **Needs attention** (what waits for the person) and **Continue where you left off** (what they opened last in
  * this browser): `home/ProjectHomeBlocks.tsx`. They are read again with the list.
  *
@@ -162,26 +162,28 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
       )}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <>
-          <div className="flex flex-wrap gap-3" role="group" aria-label={t('specs.project.filter.label')}>
-            <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
-              <span className="font-medium">{t('specs.project.filter.type')}</span>
-              <select value={type} onChange={event => setType(event.target.value as TypeFilter)} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="type">
-                <option value="all">{t('specs.project.filter.all')}</option>
-                <option value="feature">{t(TYPE_KEYS.feature)}</option>
-                <option value="bugfix">{t(TYPE_KEYS.bugfix)}</option>
-              </select>
-            </label>
-            <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
-              <span className="font-medium">{t('specs.project.filter.phase')}</span>
-              <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
-                <option value="all">{t('specs.project.filter.all')}</option>
-                {choices.map(choice => <option key={choice} value={choice}>{t(PHASE_FILTER_KEYS[choice])}</option>)}
-              </select>
-            </label>
-            <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>
+          <div className="spec-list-tools">
+            <div className="flex flex-wrap gap-3" role="group" aria-label={t('specs.project.filter.label')}>
+              <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
+                <span className="font-medium">{t('specs.project.filter.type')}</span>
+                <select value={type} onChange={event => setType(event.target.value as TypeFilter)} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="type">
+                  <option value="all">{t('specs.project.filter.all')}</option>
+                  <option value="feature">{t(TYPE_KEYS.feature)}</option>
+                  <option value="bugfix">{t(TYPE_KEYS.bugfix)}</option>
+                </select>
+              </label>
+              <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
+                <span className="font-medium">{t('specs.project.filter.phase')}</span>
+                <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
+                  <option value="all">{t('specs.project.filter.all')}</option>
+                  {choices.map(choice => <option key={choice} value={choice}>{t(PHASE_FILTER_KEYS[choice])}</option>)}
+                </select>
+              </label>
+              <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>
+            </div>
+            {download?.(shownIds, snapshot.complete || !filtered)}
           </div>
-          {download?.(shownIds, snapshot.complete || !filtered)}
-          <table className="w-full border-collapse bg-raised text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
+          <table className="spec-list-table w-full border-collapse bg-raised text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
             <caption className="sr-only">{t('specs.project.specs.caption')}</caption>
             <thead className="max-md:sr-only">
               <tr>
@@ -327,23 +329,6 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         }}
         onRefresh={() => void refreshHome()}
       />
-      {guestMayAsk(org.guest, agentForGuest) && (
-        <HomeAsk
-          place={place}
-          prompts={home.status === 'ready' ? home.home.prompts : null}
-          onAsk={(text, from) => askFromHome(agent(), text, from)}
-          onPrompt={(prompt, from) => {
-            const words = PROMPT_WORDS[prompt].prompt
-            if (words) void fillFromHome(agent(), t(words), from)
-          }}
-        />
-      )}
-      <div className="grid min-w-0 gap-6 md:grid-cols-2">
-        <NeedsAttentionView snapshot={home} place={place} now={Date.now()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
-        <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
-      </div>
-      <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
-      <SourceCountsView sources={home.status === 'ready' ? home.home.sources : null} place={place} mayOpen={!part} />
       <LeftBehindBlock
         client={client}
         orgId={org.orgId}
@@ -376,6 +361,23 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         download={part ? undefined : (specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}
       />
       {projectAllows(project, 'spec.delete') && !part && <DeletedSpecs client={client} orgId={org.orgId} projectId={project.id} refreshKey={changes} onRestored={refreshAll} />}
+      {guestMayAsk(org.guest, agentForGuest) && (
+        <HomeAsk
+          place={place}
+          prompts={home.status === 'ready' ? home.home.prompts : null}
+          onAsk={(text, from) => askFromHome(agent(), text, from)}
+          onPrompt={(prompt, from) => {
+            const words = PROMPT_WORDS[prompt].prompt
+            if (words) void fillFromHome(agent(), t(words), from)
+          }}
+        />
+      )}
+      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+        <NeedsAttentionView snapshot={home} place={place} now={Date.now()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
+        <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
+      </div>
+      <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
+      <SourceCountsView sources={home.status === 'ready' ? home.home.sources : null} place={place} mayOpen={!part} />
       <ActivityList
         snapshot={activity}
         lookup={lookup}

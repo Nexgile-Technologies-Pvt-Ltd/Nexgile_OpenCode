@@ -129,7 +129,7 @@ export function RunTable({ runs, runsInAll, mayEdit, busy, onDelete, onRows }: {
   ] as const
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <table className="w-full border-collapse text-label-sm max-md:block" data-runs-days={runs.length}>
+      <table className="spec-list-table w-full border-collapse text-label-sm max-md:block" data-runs-days={runs.length}>
         <caption className="sr-only">{t('specs.parityRuns.day.title')}</caption>
         <thead className="max-md:sr-only">
           <tr className="border-b border-border">

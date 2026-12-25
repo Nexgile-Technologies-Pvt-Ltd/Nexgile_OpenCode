@@ -12,6 +12,7 @@
  * Titles are plain text. The inbox reads the list again after a change of its own, a decision on a proposal, and
  * when a new item was sent from here.
  */
+import { ListSearch } from '../components/ListSearch'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FEEDBACK_SOURCES, type FeedbackStatus, type FeedbackSummary, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
@@ -28,7 +29,6 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
@@ -97,17 +97,15 @@ function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'f
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>div]:max-w-full [&_select]:min-h-11 [&_select]:max-w-full [&_select]:rounded-lg" role="search" aria-label={t('specs.feedback.filters.label')} data-feedback-filters="">
+    <div className="spec-list-filters" role="search" aria-label={t('specs.feedback.filters.label')} data-feedback-filters="">
       <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.feedback.filters.search')}</label>
-        <input
+        <ListSearch
           id={`${id}-q`}
-          type="search"
           value={filters.query}
           maxLength={200}
           placeholder={t('specs.feedback.filters.searchHint')}
           onChange={(event) => onFilters({ ...filters, query: event.target.value })}
-          className={SPECS_FIELD}
           data-feedback-search=""
         />
       </div>
@@ -159,7 +157,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
   const { orgSlug, projectKey, filters, themes, list, canSend, canTriage, selected, now } = props
   const allTicked = list.items.length > 0 && list.items.every((i) => selected.has(i.id))
   return (
-    <div className="flex flex-col gap-4" data-feedback-inbox="">
+    <div className="spec-list-panel" data-feedback-inbox="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="inbox" />
         <div className="flex flex-wrap gap-2">
@@ -199,14 +197,17 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
           <p className="text-label-sm text-muted-foreground">{hasFilters(filters) ? t('specs.feedback.inbox.noMatch') : t('specs.feedback.inbox.empty')}</p>
         </ProjectEmpty>
       ) : (
-        <div className={`${SPECS_PANEL} overflow-x-auto p-3`}>
-          <table className="w-full min-w-[40rem] border-collapse text-left text-label-sm" data-feedback-table="">
+        <div className="overflow-x-auto">
+          <table className="spec-list-table spec-records w-full md:min-w-[40rem] border-collapse text-left text-label-sm" data-feedback-table="">
             <caption className="sr-only">{t('specs.feedback.inbox.caption')}</caption>
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 {canTriage && (
                   <th scope="col" className="w-8 py-2 pr-2">
-                    <input type="checkbox" className="size-4" checked={allTicked} aria-label={t('specs.feedback.bulk.all')} onChange={(event) => props.onToggleAll(event.target.checked)} data-feedback-tick-all="" />
+                    <label className="inline-flex items-center gap-2">
+                      <input type="checkbox" className="size-4" checked={allTicked} aria-label={t('specs.feedback.bulk.all')} onChange={(event) => props.onToggleAll(event.target.checked)} data-feedback-tick-all="" />
+                      <span aria-hidden="true" className="md:hidden">{t('specs.feedback.bulk.all')}</span>
+                    </label>
                   </th>
                 )}
                 <th scope="col" className="py-2 pr-3 font-medium">{t('specs.feedback.field.key')}</th>
@@ -225,29 +226,29 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
                       <input type="checkbox" className="size-4" checked={selected.has(item.id)} aria-label={t('specs.feedback.bulk.tick', { key: item.key })} onChange={(event) => props.onToggle(item.id, event.target.checked)} data-feedback-tick={item.key} />
                     </td>
                   )}
-                  <td className="py-2 pr-3 font-mono">
+                  <td className="whitespace-nowrap py-2 pr-3 font-mono">
                     <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key)} className="underline-offset-2 hover:underline">{item.key}</ShellLink>
                   </td>
-                  <td className="max-w-md py-2 pr-3">
+                  <td className="spec-record-title max-w-md py-2 pr-3">
                     <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key)} className="break-words underline-offset-2 hover:underline" data-feedback-title="">{item.title}</ShellLink>
                     {props.onAddToChat && (
                       <button
                         type="button"
                         onClick={(event) => props.onAddToChat?.(item, event.currentTarget)}
                         aria-label={t('specs.agent.chat.addToChatItem', { key: item.key })}
-                        className="ml-2 inline-flex min-h-6 items-center whitespace-nowrap rounded px-1 text-label-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="ms-2 inline-flex min-h-7 items-center whitespace-nowrap rounded-md bg-accent-tint px-2 text-label-sm font-medium text-accent hover:bg-accent-tint-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         data-feedback-add-to-chat={item.key}
                       >
                         {t('specs.agent.chat.addToChat')}
                       </button>
                     )}
                   </td>
-                  <td className="py-2 pr-3">{t(SOURCE_KEYS[item.source])}</td>
-                  <td className="py-2 pr-3"><StatusBadge status={item.status} /></td>
-                  <td className="py-2 pr-3">
+                  <td data-field={t('specs.feedback.field.source')} className="py-2 pr-3">{t(SOURCE_KEYS[item.source])}</td>
+                  <td data-field={t('specs.feedback.field.status')} className="py-2 pr-3"><StatusBadge status={item.status} /></td>
+                  <td data-field={t('specs.feedback.field.theme')} className="py-2 pr-3">
                     {item.theme ? <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink> : <span className="text-foreground/65">{t('specs.feedback.filters.noTheme')}</span>}
                   </td>
-                  <td className="whitespace-nowrap py-2" title={item.createdAt}>{relativeTime(item.createdAt, now, i18n.language)}</td>
+                  <td data-field={t('specs.feedback.field.age')} className="whitespace-nowrap py-2" title={item.createdAt}>{relativeTime(item.createdAt, now, i18n.language)}</td>
                 </tr>
               ))}
             </tbody>

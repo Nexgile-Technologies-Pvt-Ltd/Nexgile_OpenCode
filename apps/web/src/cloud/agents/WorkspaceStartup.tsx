@@ -8,6 +8,7 @@
  * trusted. With `goesBack` the person is only here to trust the repositories (HND-02's Run in cloud): the view says that
  * they go back then, and does not offer to open the workspace. Everything the runner or other people wrote (names, paths, Git's message, hook commands) is React text.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, FolderGit2, GitFork, LoaderCircle, Power, ShieldCheck } from 'lucide-react'
@@ -176,7 +177,7 @@ function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepos
         {t('cloud.trust.title')} <span className="break-all font-mono" {...nameProps(repo.nameWithOwner)} />
       </h3>
       {view?.changed && <Notice tone="info">{t('cloud.trust.changed')}</Notice>}
-      {view?.loading && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.trust.loading')}</p>}
+      {view?.loading && <LoadingStatus>{t('cloud.trust.loading')}</LoadingStatus>}
       {view?.problem && (
         <div className="flex flex-col items-start gap-2">
           <Notice>{t(view.problem.key)}</Notice>

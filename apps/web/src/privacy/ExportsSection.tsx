@@ -3,6 +3,7 @@
  * Data page (`exports.ts` has the rules). The table lists when each export was asked for, its state, its size and, on
  * the organisation's page, who asked; a ready export the person asked for has Download, which opens a fresh link.
  */
+import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, CalendarClock, Clock3, Database, Download, History, LoaderCircle, ShieldCheck } from 'lucide-react'
@@ -109,7 +110,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
           {problem.action === 'load' && <SecondaryButton onClick={() => void store.load()}>{t('web.notifications.retry')}</SecondaryButton>}
         </div>
       )}
-      {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.privacy.export.loading')}</p>}
+      {snap.status === 'loading' && <LoadingRows label={t('web.privacy.export.loading')} />}
       {snap.status === 'ready' && (snap.exports.length === 0 ? (
         org ? (
           <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-strong bg-sunken px-4 py-8 text-center">

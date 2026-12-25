@@ -17,6 +17,7 @@
  * A file over KNOWLEDGE_PREVIEW_MAX_BYTES is not requested. A refusal says why (too large, previews turned off) and
  * every failure offers the download; one that may pass offers Try again.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type KnowledgeReadingNote, type KnowledgeReadingNoteCode, type KnowledgeScans, type PlatformClient } from '@nexgile/platform-client'
@@ -153,9 +154,7 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
       <div className={scans ? 'grid min-w-0 gap-4 lg:grid-cols-2' : 'contents'}>
         <div className={scans ? 'flex min-w-0 flex-col gap-2' : 'contents'}>
           {loaded.state === 'loading' && (
-            <p className="text-label-sm text-foreground/70" role="status" data-knowledge-preview-loading="">
-              {t('specs.knowledge.preview.loading')}
-            </p>
+            <LoadingStatus data-knowledge-preview-loading="">{t('specs.knowledge.preview.loading')}</LoadingStatus>
           )}
           {loaded.state === 'problem' && <Problem problem={loaded.problem} downloadHref={downloadHref} name={file.name} onRetry={retry} />}
           {loaded.state === 'ready' && kind && <PreviewBody kind={kind} bytes={loaded.bytes} file={file} downloadHref={downloadHref} locale={locale} page={page} onPage={setPage} mark={mark} {...(onMark ? { onMark } : {})} />}
@@ -249,7 +248,7 @@ export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onP
   if (kind === 'image') return <ImagePreview bytes={bytes} contentType={file.contentType} alt={file.description?.trim() || file.name} />
   if (kind === 'pdf') {
     return (
-      <Suspense fallback={<p className="text-label-sm text-foreground/70">{t('specs.knowledge.preview.loading')}</p>}>
+      <Suspense fallback={<LoadingStatus>{t('specs.knowledge.preview.loading')}</LoadingStatus>}>
         <InlinePdfPreview
           data={bytes}
           name={file.name}

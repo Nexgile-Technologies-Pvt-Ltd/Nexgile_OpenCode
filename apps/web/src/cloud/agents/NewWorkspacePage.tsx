@@ -18,6 +18,7 @@
  *
  * The rules are in `new-workspace.ts`; names other people chose are React text (`nameProps`).
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type LucideIcon } from 'lucide-react'
@@ -162,7 +163,7 @@ function RepositoryList({
         </div>
       </div>
       {selection.full && <p id={`${id}-max`} className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.maxRepositories', { max: WORKSPACE_REPOSITORIES_MAX })}</p>}
-      {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.loading')}</p>}
+      {snap.status === 'loading' && <LoadingStatus>{t('cloud.newWorkspace.repositories.loading')}</LoadingStatus>}
       {snap.status === 'error' && snap.problem && (
         <div className="flex flex-col items-start gap-2">
           <Notice>{t(snap.problem.key, snap.problem.values)}</Notice>
@@ -438,7 +439,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                   <SecondaryButton onClick={() => setAttempt(n => n + 1)}>{t('cloud.common.retry')}</SecondaryButton>
                 </div>
               )}
-              {!loadProblem && installations === null && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.installations.loading')}</p>}
+              {!loadProblem && installations === null && <LoadingStatus>{t('cloud.newWorkspace.installations.loading')}</LoadingStatus>}
               {installations && installations.length === 0 && (
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-border bg-sunken p-3">
                   <div className="flex min-w-0 grow basis-64 items-start gap-3">

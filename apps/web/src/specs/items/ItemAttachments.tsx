@@ -11,6 +11,7 @@
  * it is, then "Checking…" while the server inspects it, and a failure keeps the row with its sentence, Retry when the
  * same file may go through (the same `Idempotency-Key`, so one attachment) and Remove.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, createIdempotencyKey, isAttachmentVideoType, type AttachmentSummary } from '@nexgile/platform-client'
@@ -127,7 +128,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
           </span>
         </Notice>
       ) : props.items === null ? (
-        <p className="text-label-sm text-foreground/70" role="status">{t('specs.workItems.attachments.loading')}</p>
+        <LoadingStatus>{t('specs.workItems.attachments.loading')}</LoadingStatus>
       ) : items.length === 0 && props.uploads.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p>
       ) : null}

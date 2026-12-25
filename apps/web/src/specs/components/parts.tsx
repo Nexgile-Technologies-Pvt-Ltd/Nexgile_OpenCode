@@ -2,6 +2,7 @@
  * Small pieces the Specs pages share (SPC-16): the shell's link, an error with
  * Retry, skeleton rows that hold the list's place while it loads (no layout shift), and the role words.
  */
+import { LoadingRows } from '../../shell/LoadingState'
 import { useTranslation } from 'react-i18next'
 import type { SpecsRole } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
@@ -37,14 +38,7 @@ export function SpecsProblemNotice({ problem, onRetry, retrying = false }: { pro
 /** Grey rows in the list's place while it loads; read out once as "Loading…". */
 export function SkeletonRows({ rows = 3, label }: { rows?: number; label?: string }) {
   const { t } = useTranslation()
-  return (
-    <div className="flex flex-col gap-2" data-specs-skeleton="">
-      <p role="status" className="sr-only">{label ?? t('specs.project.loading')}</p>
-      {Array.from({ length: rows }, (_, index) => (
-        <div key={index} aria-hidden="true" className="h-14 animate-pulse rounded-md border border-border bg-foreground/[0.04]" />
-      ))}
-    </div>
-  )
+  return <LoadingRows rows={rows} label={label ?? t('specs.project.loading')} data-specs-skeleton="" />
 }
 
 export function RoleBadge({ role }: { role: SpecsRole }) {

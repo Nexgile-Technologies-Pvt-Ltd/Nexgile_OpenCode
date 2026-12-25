@@ -61,7 +61,7 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests">
-      <div className="flex flex-col gap-4" data-test-bugs="">
+      <div className="spec-list-panel" data-test-bugs="">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <TestsNav orgSlug={org.slug} projectKey={project.key} current="bugs" />
           {rights.write && <PrimaryButton onClick={() => setCreating(true)} data-new-bug-open="">{t('specs.tests.bugs.new.open')}</PrimaryButton>}

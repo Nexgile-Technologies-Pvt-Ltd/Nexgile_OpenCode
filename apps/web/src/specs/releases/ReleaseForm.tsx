@@ -10,6 +10,7 @@
  * - A spec or feature deleted since a planned release named it is no longer chosen, and the dialog says so.
  * - Create sends one `Idempotency-Key` per submission (`Submitter`), so a double press makes one release.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, codeVersionTag, type CodeImport, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
@@ -75,7 +76,7 @@ function Choices({ label, choices, chosen, busy, fault, none, onChange }: { labe
   const { t } = useTranslation()
   const id = useId()
   const [filter, setFilter] = useState('')
-  if (choices === null) return <p role="status" className="text-label-sm text-foreground/70">{t('specs.releases.form.loadingChoices')}</p>
+  if (choices === null) return <LoadingStatus>{t('specs.releases.form.loadingChoices')}</LoadingStatus>
   if (choices.length === 0) return <p className="text-label-sm text-foreground/70">{none}</p>
   const words = filter.trim().toLowerCase()
   const shown = words ? choices.filter((c) => c.title.toLowerCase().includes(words)) : choices

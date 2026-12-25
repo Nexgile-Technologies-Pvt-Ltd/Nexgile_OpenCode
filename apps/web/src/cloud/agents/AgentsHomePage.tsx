@@ -6,6 +6,7 @@
  *
  * Names other people chose (workspace, owner, repositories) are React text, cut by `nameProps`, never HTML.
  */
+import { LoadingRows } from '../../shell/LoadingState'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Plus } from 'lucide-react'
@@ -229,7 +230,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
 
   return (
     <div className="min-h-full bg-background font-sans text-foreground">
-      <div className="flex w-full flex-col gap-5 px-4 pt-3 pb-5 sm:gap-8 sm:px-8 sm:pt-6 sm:pb-12">
+      <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-5 sm:gap-8 sm:px-8 sm:pt-6 sm:pb-12">
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">
@@ -243,7 +244,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
         {notice && <div role="status"><Notice tone="info">{notice}</Notice></div>}
         {retrying && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.retrying')}</p>}
         {problem && <ProblemNotice problem={problem} orgSlug={org.slug} />}
-        {status === 'loading' && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.loading')}</p>}
+        {status === 'loading' && <LoadingRows label={t('cloud.agents.loading')} />}
         {listProblem && !listProblem.silent && (
           <div className="flex flex-col items-start gap-2">
             <ProblemNotice problem={listProblem} orgSlug={org.slug} inline />

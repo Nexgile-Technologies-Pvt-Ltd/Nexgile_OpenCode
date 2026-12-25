@@ -8,6 +8,7 @@
  *   gone, its links say "Release not found" in the place of what was found last.
  * - **Linked from**: the project's documents whose links point at this one, each with its links as written (text).
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useReducer, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type Backlink, type DocumentLink, type DocumentLinkStatus } from '@nexgile/platform-client'
@@ -78,7 +79,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
     return view.status === 'error' ? (
       <p className="text-label-sm" role="alert">{t(specsProblem(view.error).key)}</p>
     ) : (
-      <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.designDocs.links.loading')}</p>
+      <LoadingStatus aria-busy="true">{t('specs.designDocs.links.loading')}</LoadingStatus>
     )
   }
   const code = list.items.filter(l => l.kind === 'code')
@@ -191,7 +192,7 @@ export function BacklinksPanel({ ctx, client = platform }: { ctx: SpecDocumentCo
     }
   }, [client, ctx.documentId, ctx.orgId, round])
 
-  if (state.status === 'loading') return <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.designDocs.backlinks.loading')}</p>
+  if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.designDocs.backlinks.loading')}</LoadingStatus>
   if (state.status === 'error') return <p className="text-label-sm" role="alert">{t(specsProblem(state.error).key)}</p>
   if (state.items.length === 0) return <p className="text-label-sm text-foreground/70" data-backlinks="0">{t('specs.designDocs.backlinks.none')}</p>
   const key = projectKeyOfPage()

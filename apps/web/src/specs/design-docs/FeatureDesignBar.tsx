@@ -5,6 +5,7 @@
  * one suggestion too). Changing the spec's own design level stays SPC-01's spec setting.
  */
 import { useEffect, useReducer } from 'react'
+import { CheckCircle2, Layers3, Link2, ListPlus } from 'lucide-react'
 import type { Transaction } from '@tiptap/pm/state'
 import { useTranslation } from 'react-i18next'
 import { suggestionsIn } from '@nexgile/spec-editor'
@@ -35,6 +36,7 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
   const names = sectionNames(editor.state.doc)
   const level = designLevelOf(names)
   const missing = missingLowLevelHeadings(names)
+  const LevelIcon = missing.length === 0 ? CheckCircle2 : Layers3
   const canChange = ctx.mode !== 'viewing' && editor.isEditable
 
   // In Suggesting the new blocks are one whole-block suggestion, registered as Suggesting registers what is typed
@@ -59,20 +61,27 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
 
   return (
     <div className="flex flex-col gap-3" data-feature-design-bar={level}>
-      <p className="text-label-sm">{t(level === 'low-level' ? 'specs.designDocs.feature.lowLevel' : 'specs.designDocs.feature.highLevel')}</p>
+      <p className="flex items-start gap-2 text-label-sm font-medium">
+        <LevelIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+        {t(level === 'low-level' ? 'specs.designDocs.feature.lowLevel' : 'specs.designDocs.feature.highLevel')}
+      </p>
       {missing.length > 0 && <p className="text-label-sm text-foreground/70" data-feature-design-missing={missing.length}>{t('specs.designDocs.feature.missing', { sections: missing.join(', ') })}</p>}
       <SecondaryButton
-        className="self-start"
+        className="min-h-9 w-full gap-2 wrap-anywhere"
         disabled={!canChange || missing.length === 0}
         onClick={() => void addSections()}
         data-add-low-level=""
       >
+        <ListPlus aria-hidden="true" className="size-4 shrink-0" />
         {t('specs.designDocs.feature.addLowLevel')}
       </SecondaryButton>
-      <SecondaryButton className="self-start" disabled={!canChange} onClick={addAffects} data-add-affects="">
-        {t('specs.designDocs.feature.addAffects')}
-      </SecondaryButton>
-      <p className="text-label-sm text-foreground/70">{t('specs.designDocs.feature.affectsHint')}</p>
+      <div className="flex flex-col gap-2 border-t border-border pt-3">
+        <p className="text-label-sm text-secondary">{t('specs.designDocs.feature.affectsHint')}</p>
+        <SecondaryButton className="min-h-9 w-full gap-2 wrap-anywhere" disabled={!canChange} onClick={addAffects} data-add-affects="">
+          <Link2 aria-hidden="true" className="size-4 shrink-0" />
+          {t('specs.designDocs.feature.addAffects')}
+        </SecondaryButton>
+      </div>
     </div>
   )
 }

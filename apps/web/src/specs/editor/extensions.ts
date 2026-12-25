@@ -159,7 +159,8 @@ export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?
         })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
-          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(frozen ? 'frozen-front-matter' : kind === 'skill' ? 'skill-front-matter' : kindHasLanguageOnly(kind) ? 'language-front-matter' : 'front-matter', node, view, t),
+          // System designs have no Front matter tab, so use the plain label without editing instructions.
+          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(frozen || kind === 'system_design' ? 'frozen-front-matter' : kind === 'skill' ? 'skill-front-matter' : kindHasLanguageOnly(kind) ? 'language-front-matter' : 'front-matter', node, view, t),
         })
       case N.image:
         if (!attachments) return extension

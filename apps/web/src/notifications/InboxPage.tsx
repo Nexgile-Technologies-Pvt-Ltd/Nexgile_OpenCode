@@ -10,6 +10,7 @@
  * (a focused button that becomes disabled drops the focus to the page in every browser), and when
  * the last page takes the button away the focus goes to the first new item.
  */
+import { LoadingRows } from '../shell/LoadingState'
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, Bot, Building2, CheckCheck, CreditCard, FileText, Inbox, Shield, UserRound, type LucideIcon } from 'lucide-react'
@@ -93,7 +94,7 @@ export default function InboxPage() {
   const every = everySpaceWording(memberships)
 
   return (
-    <div className="flex w-full flex-col gap-4 px-4 pt-3 pb-5 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10">
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-5 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('web.notifications.inbox.title')}</h1>
         <SecondaryButton className="min-h-11 gap-2 rounded-lg" onClick={() => void inbox.markAllRead()} disabled={!inbox.unread} data-inbox-mark-all="">
@@ -144,7 +145,7 @@ export default function InboxPage() {
           <SecondaryButton onClick={() => void inbox.reload()}>{t('web.notifications.retry')}</SecondaryButton>
         </div>
       )}
-      {(inbox.status === 'loading' || inbox.status === 'idle') && <p role="status" className="text-label-sm text-muted-foreground">{t('web.notifications.loading')}</p>}
+      {(inbox.status === 'loading' || inbox.status === 'idle') && <LoadingRows label={t('web.notifications.loading')} />}
       {inbox.status === 'ready' && inbox.items.length === 0 && (
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-raised px-4 py-8 text-center shadow-lift-1 sm:gap-5 sm:py-12" data-inbox-empty="">
           <span className="grid size-11 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent sm:size-14 sm:rounded-2xl">

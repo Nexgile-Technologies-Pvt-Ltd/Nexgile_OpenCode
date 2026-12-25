@@ -449,7 +449,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.sourcesToCheck.title')}</h2>
           <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.sourcesToCheck.intro')}</p>
           {owners && (
-            <p className="text-label-sm"><ShellLink href={sourceQuestionsPath(org.slug, project.key)} className="rounded-sm underline underline-offset-2" data-check-questions="">{t('specs.sourceQuestions.list.link')}</ShellLink></p>
+            <p className="text-label-sm"><ShellLink href={sourceQuestionsPath(org.slug, project.key)} className="-mx-2 inline-flex items-center rounded-lg px-2 py-1.5 font-medium text-accent hover:bg-accent-tint focus-visible:bg-accent-tint" data-check-questions="">{t('specs.sourceQuestions.list.link')}</ShellLink></p>
           )}
           {document && (
             <p className="text-label-sm" data-check-document={document}>

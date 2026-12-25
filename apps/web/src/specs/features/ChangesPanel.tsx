@@ -9,6 +9,7 @@
  * update is queued or running. A read that fails says so with Retry; a later quiet read that fails keeps the list.
  * Everyone who may read the feature sees the tab; it changes nothing.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeatureChange } from '@nexgile/platform-client'
@@ -47,7 +48,7 @@ export interface ChangesListProps {
 /** The tab's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function ChangesList({ state, locale, hrefOf, onRetry }: ChangesListProps) {
   const { t } = useTranslation()
-  if (state.status === 'loading') return <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.features.changes.loading')}</p>
+  if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.features.changes.loading')}</LoadingStatus>
   if (state.status === 'error') {
     return (
       <div className="flex flex-col items-start gap-2" role="alert" data-feature-changes-error="">

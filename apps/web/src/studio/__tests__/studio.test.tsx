@@ -106,7 +106,8 @@ describe('the start page', () => {
   })
   test('loading says so; a failed first read shows the problem with Retry, a failed later one keeps the page', () => {
     const loading = render({ snapshot: ready(null, { reading: true }) })
-    expect(loading).toMatch(/role="status"[^>]*>Loading Studio…/)
+    expect(loading).toContain('role="status"')
+    expect(textOf(loading)).toContain('Loading Studio…')
     expect(loading).not.toContain('data-studio-rights')
     const failed = render({ snapshot: ready(null, { error: { status: 500, code: 'internal', requestId: 'req_1' } }) })
     expect(failed).toContain('data-studio-problem="web.common.unexpectedWithId"')

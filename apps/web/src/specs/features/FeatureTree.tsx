@@ -13,6 +13,8 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ListSearch } from '../components/ListSearch'
+import { ChevronDown, ChevronRight, FileText, Keyboard } from 'lucide-react'
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type MoveFeatureBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { nameProps } from '../../shell/display'
@@ -238,9 +240,6 @@ export function FeatureTree(props: FeatureTreeProps) {
   const unreadText = (count: number) => t('specs.features.tree.unread', { count })
   return (
     <div className="flex flex-col gap-2" data-feature-tree={view}>
-      <p id={helpId} className={compact ? 'sr-only' : 'text-label-sm text-foreground/70'}>
-        {mayMove && view === 'tree' ? t('specs.features.tree.helpMove') : t('specs.features.tree.help')}
-      </p>
       <p
         role="status"
         className={announcement.text === '' ? 'sr-only' : `${compact ? 'text-label-sm' : 'text-label-sm'} ${announcement.tone === 'refused' ? 'text-destructive' : 'text-foreground/70'}`}
@@ -312,7 +311,7 @@ export function FeatureTree(props: FeatureTreeProps) {
             >
               <span
                 aria-hidden="true"
-                className={`inline-flex size-4 shrink-0 items-center justify-center text-foreground/65 ${isFeature && row.hasChildren ? 'cursor-pointer' : ''}`}
+                className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/70 ${isFeature && row.hasChildren ? 'cursor-pointer transition-colors hover:bg-accent-tint hover:text-accent' : ''}`}
                 onClick={(event) => {
                   if (!isFeature || !row.hasChildren) return
                   event.stopPropagation()
@@ -321,9 +320,11 @@ export function FeatureTree(props: FeatureTreeProps) {
                 }}
                 data-feature-toggle={isFeature && row.hasChildren ? (row.expanded ? 'open' : 'closed') : undefined}
               >
-                {isFeature && row.hasChildren ? (row.expanded ? '▾' : '▸') : row.kind === 'spec' ? '·' : ''}
+                {isFeature && row.hasChildren
+                  ? row.expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4 rtl:rotate-180" />
+                  : row.kind === 'spec' && <FileText aria-hidden="true" className="size-4 text-muted-foreground" />}
               </span>
-              <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} title={title} className={`min-w-0 flex-1 hover:text-accent ${compact ? 'line-clamp-2 wrap-anywhere' : 'truncate'} ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
+              <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} title={title} className={`min-w-0 flex-1 hover:text-accent ${compact ? 'line-clamp-2 wrap-anywhere' : 'wrap-anywhere md:truncate'} ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
                 {row.kind === 'more' ? t('specs.features.tree.more', { count: row.count }) : <span {...nameProps(title, compact ? 60 : 120)} />}
               </ShellLink>
               {said.length > 0 && <span className="sr-only">{t('specs.features.tree.marks', { marks: said.join(', ') })}</span>}
@@ -340,15 +341,19 @@ export function FeatureTree(props: FeatureTreeProps) {
                 </span>
               )}
               {!compact && isFeature && (
-                <span aria-hidden="true" className="hidden shrink-0 gap-3 text-foreground/65 md:flex">
-                  <span className="font-mono">{featureFile(row.feature.name)}</span>
-                  <time dateTime={row.feature.updatedAt}>{relativeTime(row.feature.updatedAt, now, locale) ?? ''}</time>
+                <span aria-hidden="true" className="hidden min-w-0 max-w-[50%] items-center gap-4 text-muted-foreground md:flex">
+                  <span className="truncate font-mono" title={featureFile(row.feature.name)}>{featureFile(row.feature.name)}</span>
+                  <time className="shrink-0" dateTime={row.feature.updatedAt}>{relativeTime(row.feature.updatedAt, now, locale) ?? ''}</time>
                 </span>
               )}
             </li>
           )
         })}
       </ul>
+      <p id={helpId} className={compact ? 'sr-only' : 'flex items-start gap-2 border-t border-border px-4 py-3 text-label-sm text-muted-foreground'}>
+        {!compact && <Keyboard aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+        {mayMove && view === 'tree' ? t('specs.features.tree.helpMove') : t('specs.features.tree.help')}
+      </p>
     </div>
   )
 }
@@ -380,14 +385,12 @@ export function FeatureTreeControls({ view, filter, onView, onFilter, compact = 
         <label htmlFor={`${id}-filter`} className={compact ? 'sr-only' : 'text-label-sm font-medium'}>
           {t('specs.features.tree.filter')}
         </label>
-        <input
+        <ListSearch
           id={`${id}-filter`}
-          type="search"
           value={filter}
           maxLength={200}
           placeholder={compact ? t('specs.features.tree.filter') : undefined}
           onChange={(event) => onFilter(event.target.value)}
-          className="h-8 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-feature-filter=""
         />
       </div>

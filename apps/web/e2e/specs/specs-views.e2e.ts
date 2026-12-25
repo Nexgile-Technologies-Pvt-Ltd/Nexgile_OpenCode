@@ -492,6 +492,18 @@ test('AC10: "My work" lists my open items of every project I can view, project b
   expect(await rows(editor).evaluateAll((els) => els.map((e) => e.getAttribute('data-work-item-row')))).toEqual(['MA-1', 'MB-1'])
   await expect(editor.locator('[data-project-row]')).toHaveCount(2)
   await expect(editor.locator('[data-project-row="MA"]')).toContainText('Alpha project')
+  // The default layout fills the grid, including on wide screens with only six columns.
+  const viewport = editor.viewportSize()!
+  await editor.setViewportSize({ width: 1536, height: viewport.height })
+  const titleHeader = editor.locator('[data-column="title"]')
+  const titleCell = rows(editor).first().locator('[data-cell="title"]')
+  const titleWidth = await titleHeader.evaluate(el => el.clientWidth)
+  expect(titleWidth).toBeGreaterThan(320)
+  expect(await titleCell.evaluate(el => el.clientWidth)).toBe(titleWidth)
+  expect(await editor.locator('[data-column]').last().evaluate(el =>
+    Math.abs(el.parentElement!.getBoundingClientRect().right - el.getBoundingClientRect().right),
+  )).toBeLessThan(1)
+  await editor.setViewportSize(viewport)
   await expectNoSeriousViolations(editor)
   await at360(editor, '"My work" at 360 px')
 
@@ -923,6 +935,18 @@ test('the table with the keyboard: the arrows move one Tab stop, Enter edits a c
   await expect(row(page, 'KY-2').locator(`[data-cell-edit="${field}"]`)).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(row(page, 'KY-2').locator(`[data-cell="${field}"]`)).toBeFocused()
+  // Escape in an open picker cancels the pick before the grid takes focus back.
+  if (await page.evaluate(() => CSS.supports('appearance: base-select') && CSS.supports('selector(select:open)') && !matchMedia('(forced-colors: active)').matches)) {
+    const priority = cell(page, 'KY-2', 'priority')
+    const value = await priority.inputValue()
+    await expect(priority).toHaveCSS('appearance', 'base-select')
+    await priority.click()
+    await expect.poll(() => priority.evaluate(el => el.matches(':open'))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => priority.evaluate(el => el.matches(':open'))).toBe(false)
+    await expect(priority).toHaveValue(value)
+    await row(page, 'KY-2').locator(`[data-cell="${field}"]`).focus()
+  }
   // Home, End and the Tab key leaves the grid in one press
   await page.keyboard.press('Home')
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-grid-cell'))).toBe('1:0')

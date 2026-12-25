@@ -10,6 +10,7 @@
  *   dialog by its owner.
  * - Read again with the item (`reload`), and when the drawer beside the page shares or unshares a chat on this item.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient, SharedAgentChat, SharedAgentChatMessage, SharedAgentChatSummary } from '@nexgile/platform-client'
@@ -125,7 +126,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
         </div>
       </div>
       <div id={`${id}-copy`} hidden={!open}>
-        {open && copy?.status === 'loading' && <p className="text-label-sm text-foreground/65">{t('specs.workItems.sharedChats.loadingChat')}</p>}
+        {open && copy?.status === 'loading' && <LoadingStatus>{t('specs.workItems.sharedChats.loadingChat')}</LoadingStatus>}
         {open && copy?.status === 'error' && (
           <div className="flex flex-wrap items-center gap-2 text-label-sm" data-shared-chat-problem="">
             <span className="text-destructive">{t(copy.problem.key, copy.problem.values)}</span>
@@ -149,7 +150,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
 /** The section's list as it stands: reading, refused (with Try again), none, or the chats. */
 export function SharedChatsList({ list, props, onRetry, onUnshare }: { list: SharedChatsState; props: ItemSharedChatsProps; onRetry(): void; onUnshare(share: SharedAgentChatSummary): void }) {
   const { t } = useTranslation()
-  if (list.status === 'loading') return <p className="text-label-sm text-foreground/65">{t('specs.workItems.sharedChats.loading')}</p>
+  if (list.status === 'loading') return <LoadingStatus>{t('specs.workItems.sharedChats.loading')}</LoadingStatus>
   if (list.status === 'error') {
     return (
       <div className="flex flex-wrap items-center gap-2 text-label-sm" data-item-shared-chats-problem="">

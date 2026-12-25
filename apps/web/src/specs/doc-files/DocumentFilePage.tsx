@@ -21,7 +21,7 @@ export default function DocumentFilePage({ projectKey, fileId, client = platform
   const heading = usePageHeadingFocus()
   const { file, problem, retry } = useDocumentFile(client, org.orgId, fileId)
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-document-file-page={fileId}>
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-document-file-page={fileId}>
       <nav aria-label={t('specs.project.home.title')} className="text-label-sm">
         <ShellLink href={projectPath(org.slug, projectKey)} className="inline-flex items-center gap-2 hover:text-accent">
           {t('specs.docFiles.page.back')} <KeyBadge projectKey={projectKey} />

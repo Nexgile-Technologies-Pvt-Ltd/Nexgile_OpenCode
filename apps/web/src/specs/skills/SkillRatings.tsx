@@ -49,7 +49,7 @@ export function SkillRatingsTable({ state, month, locale, onRetry }: { state: Ra
     )
   }
   return (
-    <table className="w-full table-fixed text-start text-label-sm" data-skill-ratings-table="">
+    <table className="spec-list-table w-full table-fixed text-start text-label-sm" data-skill-ratings-table="">
       <caption className="sr-only">{t('specs.skills.ratings.caption', { month: formatMonth(month, { locale }) })}</caption>
       <thead>
         <tr className="border-b border-border bg-sunken text-muted-foreground">

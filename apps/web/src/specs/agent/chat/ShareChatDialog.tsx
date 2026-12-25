@@ -13,6 +13,7 @@
  * - Shown only while `specs.agent_chat_sharing` is on, to people whose role may comment (a Viewer reads shared chats
  *   on items and shares none), once the chat has a finished answer.
  */
+import { LoadingStatus } from '../../../shell/LoadingState'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type PlatformClient, type SharedAgentChatSummary } from '@nexgile/platform-client'
@@ -69,7 +70,7 @@ export function SharedOnList({ list, place, now, locale, unsharing, busy, onRetr
   onFollow(): void
 }) {
   const { t } = useTranslation()
-  if (list.status === 'loading') return <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.share.loading')}</p>
+  if (list.status === 'loading') return <LoadingStatus>{t('specs.agent.chat.share.loading')}</LoadingStatus>
   if (list.status === 'error') {
     return (
       <div className="flex flex-wrap items-center gap-2 text-label-sm" data-chat-share-list-problem="">

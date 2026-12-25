@@ -13,6 +13,7 @@
  * - A refusal is said in words (`createProblem`) with what comes next: **View run** for `run_active`, **Take over and
  *   run** for `assigned_to_other`, **Start anyway** for new open items it waits for.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
@@ -343,7 +344,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
       onSubmit={() => void start()}
       actions={actions}
     >
-      {load.kind === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.cloudRun.dialog.loading')}</p>}
+      {load.kind === 'loading' && <LoadingStatus>{t('specs.cloudRun.dialog.loading')}</LoadingStatus>}
       {load.kind === 'failed' && <SpecsProblemNotice problem={load.problem} onRetry={() => setAttempt(n => n + 1)} />}
       {options && activeRunId && <Notice tone="info"><span data-run-active="">{t('specs.cloudRun.errors.runActive')}</span></Notice>}
       {options && values && !activeRunId && (

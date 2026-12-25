@@ -22,7 +22,7 @@ export function SettingsCard({ id, title, subtitle, icon: Icon, children, action
       {/* The title keeps 10rem: with larger text the toolbar wraps, and does not push the title out of sight. On a phone
           with letters of twice the size, a long word ("Confidentiality") has no room beside the icon: it goes below. */}
       <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-center @max-[13rem]:grid-cols-1 gap-x-3 gap-y-4 p-4 sm:p-6 ${action || toolbar ? 'lg:grid-cols-[auto_minmax(10rem,1fr)_minmax(0,auto)]' : ''}`}>
-        <span className={`grid size-10 place-items-center rounded-lg ${tone}`}>
+        <span className={`grid size-10 place-items-center self-start rounded-lg sm:self-center ${tone}`}>
           <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
         </span>
         <div className="flex min-w-0 flex-col gap-1">

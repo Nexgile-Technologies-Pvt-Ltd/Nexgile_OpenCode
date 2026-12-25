@@ -144,9 +144,9 @@ export default function ConnectionsPage() {
   const orphan = problem && !snapshot.items.some(c => c.id === problem.id)
   return (
     <SettingsColumn>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:[&>div]:min-w-0">
         <SettingsPageHeading title={t('web.settings.connections.title')}>{t('web.settings.connections.description')}</SettingsPageHeading>
-        <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={!enabled} onClick={() => open({ kind: 'connect' })} data-connection-action="connect">
+        <PrimaryButton className="min-h-9 shrink-0 gap-2 sm:self-start lg:self-center" disabled={!enabled} onClick={() => open({ kind: 'connect' })} data-connection-action="connect">
           <Plus aria-hidden="true" className="size-4 shrink-0" />
           {t('web.settings.connections.connectTitle')}
         </PrimaryButton>

@@ -1,5 +1,5 @@
 export const SPECS_PANEL = 'rounded-xl border border-border bg-raised shadow-lift-1'
-export const SPECS_PAGE = 'flex w-full min-w-0 flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10'
+export const SPECS_PAGE = 'flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10'
 export const SPECS_CONTROL = 'min-h-11 rounded-lg'
 export const SPECS_FIELD = `${SPECS_CONTROL} w-full border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent [&:not([aria-invalid=true])]:border-[color:var(--border-control)] aria-invalid:border-destructive`
 

@@ -10,6 +10,7 @@
  *   Words that a person is writing are kept.
  * - Everyone else sees the pictures and what is confirmed. A picture the browser cannot show says so.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ImageOff } from 'lucide-react'
@@ -292,7 +293,7 @@ export function FilePicturesDialog({ orgId, orgSlug, file, canManage, client, pr
       actions={<SecondaryButton onClick={onClose} data-knowledge-pictures-close="">{t('specs.knowledge.pictures.close')}</SecondaryButton>}
     >
       {data === null ? (
-        <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.loading')}</p>
+        <LoadingStatus>{t('specs.knowledge.loading')}</LoadingStatus>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
           {agent && (

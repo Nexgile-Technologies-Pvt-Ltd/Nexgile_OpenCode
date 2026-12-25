@@ -124,7 +124,7 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
             )}
           </>
         ) : (
-          <table className="w-full border-collapse text-label-sm max-md:block" data-product-list={kind}>
+          <table className="spec-list-table w-full border-collapse text-label-sm max-md:block" data-product-list={kind}>
             <caption className="sr-only">{t(kind === 'product' ? 'specs.productDocs.page.productTitle' : 'specs.productDocs.page.steeringTitle')}</caption>
             <thead className="max-md:sr-only">
               <tr>

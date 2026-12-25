@@ -8,6 +8,7 @@
  * step stands now, and a checkbox to run it at the same time as the step above. What a step still misses is said under
  * its fields, and a policy that the people there are cannot fulfil says so before it is saved (`shortOf`).
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, type EarlierApprovals, type SpecPhase } from '@nexgile/platform-client'
@@ -470,7 +471,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
   const id = useId()
   const [find, setFind] = useState('')
   const someone = t('specs.approvals.someone')
-  if (candidates === null) return <p className="text-label-sm text-foreground/70">{t('specs.approvals.policy.loadingPeople')}</p>
+  if (candidates === null) return <LoadingStatus>{t('specs.approvals.policy.loadingPeople')}</LoadingStatus>
   const known = new Set(candidates.map((c) => c.userId))
   // people named who cannot be named any more: shown so they can be taken out
   const people: Array<PolicyCandidate & { gone?: boolean }> = [...candidates, ...who.approvers.filter((userId) => !known.has(userId)).map((userId) => ({ userId, displayName: null, gone: true }))]

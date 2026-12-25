@@ -55,7 +55,7 @@ export function TestSetsView({ items, at, mayImport, onImport }: TestSetsViewPro
   }
   return (
     <div className="min-w-0 overflow-x-auto">
-      <table className="w-full min-w-[44rem] border-collapse text-label-sm" data-ai-sets={items.length}>
+      <table className="spec-list-table w-full min-w-[44rem] border-collapse text-label-sm" data-ai-sets={items.length}>
         <caption className="sr-only">{t('specs.ai.sets.title')}</caption>
         <thead>
           <tr className="border-b border-border text-foreground/70">
@@ -106,7 +106,7 @@ function TestSets({ org, project, client }: { org: CurrentOrg; project: SpecProj
     if (wanted !== null) navigateShell(aiTestSetsPath(org.slug, project.key), { replace: true })
   }
   return (
-    <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-ai-sets-page="">
+    <section className="spec-list-panel" aria-labelledby={`${id}-title`} data-ai-sets-page="">
       <TestsNav orgSlug={org.slug} projectKey={project.key} current="ai" />
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">

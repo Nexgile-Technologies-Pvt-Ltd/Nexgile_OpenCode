@@ -76,7 +76,7 @@ export function FindingsView({ orgSlug, projectKey, list, contact, state, now, o
         </ProjectEmpty>
       )}
       {list.items.length > 0 && (
-        <table className="w-full border-collapse text-left text-label-sm max-md:block" data-findings-list="">
+        <table className="spec-list-table w-full border-collapse text-left text-label-sm max-md:block" data-findings-list="">
           <caption className="sr-only">{t('specs.security.title')}</caption>
           <thead className="max-md:sr-only">
             <tr className="border-b border-border">

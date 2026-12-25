@@ -16,6 +16,7 @@ import { dateTimeFormat } from '../format'
 import { RequestError } from '../notifications/RequestError'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { SettingsCard } from '../settings/components/SettingsCard'
+import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
@@ -117,7 +118,7 @@ export default function GitAccountsTab() {
           </Notice>
         )}
 
-        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.shell.loading')}</p>}
+        {state.status === 'loading' && <SettingsTableSkeleton />}
         {state.status === 'failed' && (
           <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
             <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>

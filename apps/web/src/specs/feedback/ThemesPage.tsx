@@ -104,13 +104,13 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
   const assigneeKnown = !f.assignee || f.assignee === 'none' || f.assignee === 'me' || (choices?.people ?? []).some((x) => x.userId === f.assignee)
   const labelKnown = !f.label || labels.some((l) => l.name.toLowerCase() === f.label?.toLowerCase())
   return (
-    <div className="flex flex-col gap-4" data-feedback-themes="">
+    <div className="spec-list-panel" data-feedback-themes="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
         <div className="flex flex-wrap items-center gap-3">
           {themes?.some((theme) => theme.caseState) && <ShellLink href={compareCasesPath(orgSlug, projectKey)} className="text-label-sm underline underline-offset-2" data-themes-compare="">{t('specs.cases.compareLink')}</ShellLink>}
           {canTriage && (
-            <PrimaryButton className="min-h-10 gap-2" onClick={onNewTheme} data-new-theme-open="">
+            <PrimaryButton className="gap-2" onClick={onNewTheme} data-new-theme-open="">
               <Plus aria-hidden="true" className="size-4 shrink-0" />
               {t('specs.feedback.themes.new')}
             </PrimaryButton>

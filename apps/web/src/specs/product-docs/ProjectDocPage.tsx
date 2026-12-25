@@ -107,37 +107,38 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   if (doc.status === 'notFound') return <NotFoundPage />
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
-  const productDocument = tab === 'product'
+  const collection = tab === 'product' || tab === 'design' ? tab : null
   const body = (
     <>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
       {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
       {ready && (
-        <div className={`flex min-w-0 flex-col gap-4 ${productDocument ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
-          <div className={productDocument ? `${SPECS_PANEL} flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-4` : undefined}>
-            {productDocument && (
-              <ShellLink href={productPath(org.slug, project.key)} className="inline-flex min-h-8 items-center gap-1.5 px-1 text-label-sm font-medium text-muted-foreground hover:text-accent">
+        <div className={`flex min-w-0 flex-col gap-4 ${tab === 'product' ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
+          <div className={collection ? `${SPECS_PANEL} flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-4 ${collection === 'design' ? 'design-document-header' : 'justify-between'}` : undefined}>
+            {collection && (
+              <ShellLink href={(collection === 'design' ? designPath : productPath)(org.slug, project.key)} className="inline-flex min-h-8 items-center gap-1.5 px-1 text-label-sm font-medium text-muted-foreground hover:text-accent">
                 <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-                {t('specs.project.tabs.product')}
+                {t(collection === 'design' ? 'specs.project.tabs.design' : 'specs.project.tabs.product')}
               </ShellLink>
             )}
             <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-label-sm">
-              <div className={productDocument ? 'rounded-md bg-accent-tint px-2 py-1 font-medium text-accent' : 'flex gap-1.5'}>
-                <dt className={productDocument ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.kind')}</dt>
+              <div className={collection ? 'rounded-md bg-accent-tint px-2 py-1 font-medium text-accent' : 'flex gap-1.5'}>
+                <dt className={collection ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.kind')}</dt>
                 <dd>{t(PROJECT_DOC_KIND_KEYS[ready.kind])}</dd>
               </div>
               <div className="flex min-w-0 items-center gap-1.5">
-                <dt className={productDocument ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.file')}</dt>
+                <dt className={collection ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.file')}</dt>
                 <dd className="flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground">
-                  {productDocument && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
+                  {collection && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
                   <span className="wrap-anywhere">{projectDocFile(ready)}</span>
                 </dd>
               </div>
             </dl>
             {/* a feature and a skill are renamed and deleted on their own pages */}
-            {(tab === 'product' || tab === 'design') && !seesLess(project) && (
-              <div className={`flex flex-wrap items-center gap-2 ${productDocument ? '' : 'mt-2'}`}>
+            {collection && !seesLess(project) && (
+              <div className="flex flex-wrap items-center gap-2 empty:hidden">
                 <ItemActions
+                  showIcons={collection === 'design'}
                   client={client}
                   orgId={org.orgId}
                   project={project}
@@ -161,6 +162,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
           {session && (
             <SpecDocumentEditor
               key={ready.id}
+              groupedControls={tab === 'design'}
               orgId={org.orgId}
               projectId={project.id}
               allowed={project.allowed}

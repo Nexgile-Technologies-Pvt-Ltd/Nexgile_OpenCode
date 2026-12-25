@@ -13,6 +13,7 @@
  * Nothing here changes the document: the agent's answer becomes SPC-04 suggestions, which reach the editor through
  * SPC-02's sync, and a person accepts or rejects them.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { formatNumber } from '../../format'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -202,7 +203,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           </div>
         </form>
       )}
-      {props.status === 'loading' && <p className="text-label-sm text-foreground/70">{t('specs.agent.panel.loading')}</p>}
+      {props.status === 'loading' && <LoadingStatus>{t('specs.agent.panel.loading')}</LoadingStatus>}
       {props.status === 'ready' && job === null && composing === null && (
         <p className="text-label-sm text-foreground/70" data-agent-empty="">
           {t(props.canStart ? 'specs.agent.panel.empty' : 'specs.agent.panel.emptyReader')}

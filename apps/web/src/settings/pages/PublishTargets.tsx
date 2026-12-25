@@ -19,6 +19,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
+import { ListEmpty } from '../components/SettingsList'
+import { SettingsTableSkeleton } from '../components/SettingsLoading'
 import { usePagedList } from '../components/use-paged-list'
 import { formatDate, formatShortDateTime } from '../format'
 import { reportSettingsProblem } from '../settings-crash'
@@ -149,12 +151,12 @@ export function PublishTargets() {
   if (!enabled && items.length === 0) return null
   return (
     <section aria-labelledby="publish-targets" className="flex min-w-0 flex-col gap-4 border-t border-border pt-6" data-publish-targets={items.length}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 max-w-prose flex-col gap-1">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
           <h2 id="publish-targets" className="text-label-lg font-semibold">{t('web.settings.publishing.title')}</h2>
           <p className="text-label-sm text-secondary">{t('web.settings.publishing.description')}</p>
         </div>
-        <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={!enabled} onClick={() => open({ kind: 'add' })} data-publish-action="add">
+        <PrimaryButton className="min-h-9 shrink-0 gap-2 sm:self-start lg:self-center" disabled={!enabled} onClick={() => open({ kind: 'add' })} data-publish-action="add">
           <Plus aria-hidden="true" className="size-4 shrink-0" />
           {t('web.settings.publishing.addTitle')}
         </PrimaryButton>
@@ -162,7 +164,10 @@ export function PublishTargets() {
       {!enabled && <Notice tone="info">{t('web.settings.publishing.offRemove')}</Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none" data-publish-notice=""><Notice tone="info">{notice.text}</Notice></div>}
       {snapshot.status === 'error' && items.length === 0 && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} />}
-      {snapshot.status === 'ready' && items.length === 0 && <p className="text-label-sm text-secondary" data-publish-empty="">{t('web.settings.publishing.empty')}</p>}
+      {snapshot.status === 'loading' && items.length === 0 && <SettingsTableSkeleton />}
+      {snapshot.status === 'ready' && items.length === 0 && (
+        <div data-publish-empty=""><ListEmpty icon={BookUp} title={t('web.settings.publishing.empty')} /></div>
+      )}
       {items.map(target => (
         <div key={target.id} className="flex flex-col gap-2">
           <PublishTargetCard

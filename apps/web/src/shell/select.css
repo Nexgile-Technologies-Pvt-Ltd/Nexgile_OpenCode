@@ -1,8 +1,8 @@
-/* Include dialogs and popovers mounted beside the shell. Leave grid editors,
- * multi-selects and hidden controls alone. */
+/* Include dialogs and popovers mounted beside the shell. Grid cells use a roving tab stop,
+ * so their visible single selects also need the shared picker. */
 @supports (appearance: base-select) and selector(select::picker(select)) {
   @media (forced-colors: none) {
-    :is([data-shell-frame], dialog, [role="dialog"], [role="alertdialog"], [popover]) select:not([multiple], [size], [data-cell-edit], [aria-hidden="true"], [tabindex="-1"]) {
+    :is([data-shell-frame], dialog, [role="dialog"], [role="alertdialog"], [popover]) select:not([multiple], [size], [aria-hidden="true"], [tabindex="-1"]:not([data-cell-edit])) {
       &, &::picker(select) {
         appearance: base-select;
       }
@@ -11,6 +11,15 @@
       gap: 0.625rem;
       cursor: pointer;
       text-overflow: ellipsis;
+
+      &[data-cell-edit] {
+        gap: .25rem;
+        padding-inline: .5rem;
+
+        &:is(:hover, :open, :focus-visible) {
+          background-color: var(--surface-raised);
+        }
+      }
 
       &:disabled {
         cursor: not-allowed;

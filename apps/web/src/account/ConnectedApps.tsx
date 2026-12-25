@@ -18,6 +18,7 @@ import { Plug } from 'lucide-react'
 import { OAUTH_SCOPE_KEYS } from '../oauth/consent'
 import { DangerButton, Notice, SecondaryButton } from '../pages/page-parts'
 import { SettingsCard } from '../settings/components/SettingsCard'
+import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { ListEmpty } from '../settings/components/SettingsList'
 import { isHandledBySession } from '../shell/errors'
@@ -80,7 +81,7 @@ export default function ConnectedApps() {
     <div data-connected-apps="">
       <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={t('web.oauth.connectedApps.intro')} icon={Plug}>
 
-        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}
+        {state.status === 'loading' && <SettingsTableSkeleton />}
         {state.status === 'failed' && (
           <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
             <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>

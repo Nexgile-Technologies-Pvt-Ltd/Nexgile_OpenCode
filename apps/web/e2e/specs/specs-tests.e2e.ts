@@ -272,6 +272,10 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(rows(page)).toHaveCount(3)
   await expect(page.locator('[data-tests-total]')).toHaveAttribute('data-tests-total', '3')
 
+  await expect(page.locator('[data-tests-table] thead [data-tests-tick-all]')).toBeVisible()
+  const filters = page.locator('[data-tests-filters]')
+  const height = await filters.locator('input[type=search]').evaluate(input => input.getBoundingClientRect().height)
+  expect(await filters.locator('select').evaluateAll((controls, expected) => controls.every(control => control.getBoundingClientRect().height === expected), height)).toBe(true)
   // the search waits for the typing, and lives in the address
   await page.locator('[data-tests-search]').fill('voucher')
   await expect(rows(page)).toHaveCount(1)
@@ -364,6 +368,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await page.setViewportSize({ width: 320, height: 800 })
   await page.reload()
   await expect(rows(page)).toHaveCount(1)
+  expect(await rows(page).first().evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
   await openCase(page, team, target.project.key, 2)
@@ -741,6 +746,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await expectNoSeriousViolations(editor)
   await editor.goto(runsUrl(team, key))
   await expect(editor.locator('[data-run-row]')).toHaveCount(1)
+  expect(await editor.locator('[data-run-row]').evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(editor)
 
@@ -981,6 +987,9 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await editor.locator('[data-bugs-filter="status"]').selectOption('resolved')
   await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
   await expect(editor).toHaveURL(/[?&]status=resolved/)
+  await editor.setViewportSize({ width: 320, height: 800 })
+  expect(await editor.locator('[data-bug-row]').evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
+  await editor.setViewportSize({ width: 1280, height: 900 })
   await expectNoSeriousViolations(editor)
 
   // a Viewer reads the bug without a control and may not promote it (403, nothing made); another organisation: not found

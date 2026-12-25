@@ -20,6 +20,7 @@ import { SecondaryButton } from '../pages/page-parts'
 import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
 import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
 import { SettingsCard } from '../settings/components/SettingsCard'
+import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
@@ -131,7 +132,7 @@ export default function NotificationPreferencesTab() {
         )}
       </SettingsCard>
 
-      {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}
+      {snap.status === 'loading' && <SettingsTableSkeleton />}
       {snap.status === 'error' && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
           <span className="flex-1">{t('web.notifications.error.load')}</span>

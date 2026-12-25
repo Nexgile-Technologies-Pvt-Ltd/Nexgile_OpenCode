@@ -3,6 +3,7 @@
  * the address names (`views.ts`). When somebody saves a newer version, the page has it as soon as the person comes back to the window, and
  * a view that is live has it after a few seconds.
  */
+import { LoadingRows } from '../../shell/LoadingState'
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows } from '@nexgile/platform-client'
@@ -57,7 +58,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
           </nav>
         )}
       </header>
-      <Suspense fallback={<p role="status" className="p-4 text-label text-secondary">{t('studio.project.loading')}</p>}>
+      <Suspense fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" />}>
         <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} />
       </Suspense>
     </>
@@ -150,7 +151,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
           </div>
         </div>
       )}
-      {!open && error === null && <p role="status" className="p-4 text-label text-secondary sm:p-6">{t('studio.project.loading')}</p>}
+      {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && <OpenProjectView open={open} view={view} orgSlug={org.slug} mayEdit={roleAllows(org.role, 'studio.package.edit')} onReload={() => store.read()} history={history} />}
     </div>
   )

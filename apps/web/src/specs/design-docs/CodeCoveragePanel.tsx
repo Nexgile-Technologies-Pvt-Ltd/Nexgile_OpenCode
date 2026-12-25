@@ -148,7 +148,7 @@ function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage
           {repo.submodules && <Submodules submodules={repo.submodules} connect={note ? { href: note.repositoriesHref } : 'ask'} />}
           {repo.files > 0 && (
             <>
-              <table className="w-full border-collapse text-left text-label-sm" data-coverage-folders="">
+              <table className="spec-list-table w-full border-collapse text-left text-label-sm" data-coverage-folders="">
                 <caption className="sr-only">{t('specs.designDocs.coverage.caption', { repository: repo.fullName })}</caption>
                 <thead>
                   <tr className="border-b border-border text-foreground/70">

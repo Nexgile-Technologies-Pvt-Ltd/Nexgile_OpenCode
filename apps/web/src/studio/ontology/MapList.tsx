@@ -1,4 +1,5 @@
 /** The list of the review (ONT-6): what waits for a decision, the riskiest first, with its filters and with the choice of several entries. */
+import { LoadingRows } from '../../shell/LoadingState'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
@@ -103,7 +104,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
     <>
       <MapFiltersBar snapshot={snapshot} onFilters={onFilters} />
       {error !== null && <div className="flex flex-col items-start gap-2 p-3 sm:p-4"><Problem error={error} /><SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton></div>}
-      {!about && error === null && <p role="status" className="p-4 text-label text-secondary">{t('studio.map.loading')}</p>}
+      {!about && error === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
       {about && (
         <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
           <p role="status" className="px-3 pt-3 text-label-sm text-secondary sm:px-4" data-map-total={about.total}>{t('studio.map.total', { count: about.total, number: formatNumber(about.total) })}</p>

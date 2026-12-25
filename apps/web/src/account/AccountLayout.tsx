@@ -18,6 +18,7 @@ import { lazy, Suspense, useEffect, useRef, type ComponentType, type KeyboardEve
 import { useTranslation } from 'react-i18next'
 import { ROUTES } from '@nexgile/platform-client'
 import { Bell, ChevronDown, GitBranch, KeyRound, Plug, ShieldCheck, UserRound, UserRoundCheck, type LucideIcon } from 'lucide-react'
+import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import NotFoundPage from '../shell/NotFoundPage'
 import { navigateShell } from '../shell/router'
@@ -119,10 +120,10 @@ export default function AccountLayout({ params }: ShellPageProps) {
   }
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10">
-      <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('web.account.title')}</h1>
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:gap-5 sm:px-8 sm:pt-6 sm:pb-10">
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl">{t('web.account.title')}</h1>
 
-      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden gap-1 rounded-xl border border-border bg-sunken p-1 md:flex" data-account-tabs="">
+      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden flex-wrap gap-1 rounded-xl border border-border bg-sunken p-1 md:flex" data-account-tabs="">
         {tabs.map((tab, index) => {
           const selected = tab.id === active.id
           const Icon = tab.icon
@@ -142,7 +143,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
               onClick={() => open(tab.id)}
               onKeyDown={event => onKeyDown(event, index)}
               data-account-tab={tab.id}
-              className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-label-sm leading-tight font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset lg:px-3 ${selected ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+              className={`flex min-h-10 min-w-0 flex-1 basis-[22%] items-center justify-center gap-2 rounded-lg xl:basis-0 px-2 py-2 text-label-sm leading-tight font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset lg:px-3 ${selected ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
             >
               {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
               <span className="min-w-0 wrap-anywhere">{t(tab.labelKey)}</span>
@@ -168,8 +169,16 @@ export default function AccountLayout({ params }: ShellPageProps) {
         </span>
       </label>
 
-      <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-6" data-account-panel={active.id}>
-        <Suspense fallback={<p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}>
+      <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-5 [&_h2]:text-balance" data-account-panel={active.id}>
+        <Suspense fallback={
+          <div className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6" data-account-loading={active.id}>
+            <div className="flex items-center gap-3">
+              {active.icon && <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><active.icon aria-hidden="true" className="size-5" /></span>}
+              <h2 className="text-label-lg font-semibold">{t(active.labelKey)}</h2>
+            </div>
+            <SettingsTableSkeleton />
+          </div>
+        }>
           <ScrollDialogBodyContext.Provider value={true}>
             <Tab />
           </ScrollDialogBodyContext.Provider>

@@ -9,6 +9,7 @@
  * again first: one deleted since the list was read is said so (`data-draft-spec-gone`) and the list is read again, so no
  * chat starts on a document that is not there.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecDocumentSummary } from '@nexgile/platform-client'
@@ -125,7 +126,7 @@ export function DraftFromRequirementsDialog({ orgId, projectId, client, onClose,
     >
       {gone !== null && <p className="text-label-sm text-destructive" role="alert" data-draft-spec-gone="">{t('specs.tests.draft.gone', { spec: gone })}</p>}
       {openProblem && <TestsProblemNotice problem={openProblem} />}
-      {load.status === 'loading' && <p className="text-label-sm text-foreground/70" role="status" data-draft-specs-loading="">{t('specs.tests.draft.loading')}</p>}
+      {load.status === 'loading' && <LoadingStatus data-draft-specs-loading="">{t('specs.tests.draft.loading')}</LoadingStatus>}
       {load.status === 'error' && <TestsProblemNotice problem={load.problem} onRetry={() => void fetchSpecs()} />}
       {load.status === 'ready' && load.specs.length === 0 && <p className="text-label-sm text-foreground/70" data-draft-specs-none="">{t('specs.tests.draft.none')}</p>}
       {load.status === 'ready' && load.specs.length > 0 && (

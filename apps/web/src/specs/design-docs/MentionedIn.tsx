@@ -3,6 +3,7 @@
  * item (`specs.designDocs.mentionedIn`), each a link to the document. Read when the page opens and again after the
  * project's events (a document's new revision rebuilds its mentions).
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Backlink } from '@nexgile/platform-client'
@@ -70,7 +71,7 @@ export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemR
       <h3 id={id} className="text-label font-semibold">
         {t('specs.mentions.mentionedIn.title')}
       </h3>
-      {state.status === 'loading' && <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.mentions.mentionedIn.loading')}</p>}
+      {state.status === 'loading' && <LoadingStatus aria-busy="true">{t('specs.mentions.mentionedIn.loading')}</LoadingStatus>}
       {state.status === 'error' && <p className="text-label-sm" role="alert">{t(specsProblem(state.error).key)}</p>}
       {state.status === 'ready' && <MentionedInList items={state.items} orgSlug={orgSlug} projectKey={projectKey} kind={kind} />}
     </section>

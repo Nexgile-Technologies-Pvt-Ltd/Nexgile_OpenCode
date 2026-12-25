@@ -9,6 +9,7 @@
  * - The values of a PDF and of a note written in the editor cannot be hidden: the dialog says so, with what to do.
  * - Nothing is chosen for a person where hiding is not possible: keeping is a choice of its own.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PERSONAL_DATA_REASON_MAX_CHARS, type KnowledgeFile, type KnowledgePersonalData, type KnowledgePersonalDataDecision, type PersonalDataFinding, type PersonalDataKind, type PlatformClient } from '@nexgile/platform-client'
@@ -246,7 +247,7 @@ export function PersonalDataDialog({ orgId, file, client, locale, problemOf, onD
   if (!data) {
     return (
       <SettingsDialog name="personal-data" title={t('specs.personalData.dialog.title', { name: file.name })} onClose={onClose} actions={<SecondaryButton onClick={onClose}>{t('specs.knowledge.cancel')}</SecondaryButton>}>
-        <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.loading')}</p>
+        <LoadingStatus>{t('specs.knowledge.loading')}</LoadingStatus>
       </SettingsDialog>
     )
   }

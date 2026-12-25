@@ -27,6 +27,7 @@
  * nothing pending here any more, the panel lists every suggestion again (SPC-04's `keptFilter`) while the filter stays
  * chosen in the store, so the bar says none is left here and its Next document goes on with it.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
@@ -339,7 +340,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           </Notice>
         </div>
       )}
-      {props.status === 'loading' && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.loading')}</p>}
+      {props.status === 'loading' && <LoadingStatus>{t('specs.suggestions.panel.loading')}</LoadingStatus>}
       {props.status === 'ready' && props.pending.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.empty')}</p>}
       {drift !== null && (
         <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border px-2 py-1 text-label-sm" data-suggestions-drift={drift.id}>

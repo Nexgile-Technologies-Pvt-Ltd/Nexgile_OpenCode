@@ -14,7 +14,7 @@ import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
   Globe, KeyRound, LockKeyhole, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
-import { LoadingScreen } from '../shell/LoadingScreen'
+import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import PlaceholderPage from '../shell/PlaceholderPage'
@@ -145,7 +145,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
       <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-y-contain">
         <ScrollDialogBodyContext.Provider value={true}>
-          <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
+          <Suspense fallback={<SettingsColumn><SettingsTableSkeleton /></SettingsColumn>}>{content}</Suspense>
         </ScrollDialogBodyContext.Provider>
       </div>
     </div>

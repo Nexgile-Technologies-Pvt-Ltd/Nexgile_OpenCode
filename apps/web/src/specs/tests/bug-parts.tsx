@@ -9,6 +9,7 @@
  *
  * Titles, names and descriptions are plain text here; the bug page draws the description as Markdown.
  */
+import { ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -129,10 +130,10 @@ export function BugFiltersBar({ filters, writers, members, onFilters }: { filter
   const id = useId()
   const known = (people: People, value: string | null) => !value || value === 'me' || value === 'none' || people.some((p) => p.userId === value)
   return (
-    <div className="flex flex-wrap items-end gap-3" role="search" aria-label={t('specs.tests.bugs.filtersLabel')} data-bugs-filters="">
+    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.bugs.filtersLabel')} data-bugs-filters="">
       <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <input id={`${id}-q`} type="search" value={filters.q} maxLength={TEST_BUG_LIMITS.queryChars} placeholder={t('specs.tests.bugs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} className={FIELD} data-bugs-search="" />
+        <ListSearch id={`${id}-q`} value={filters.q} maxLength={TEST_BUG_LIMITS.queryChars} placeholder={t('specs.tests.bugs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-bugs-search="" />
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-status`} className="text-label-sm font-medium">{t('specs.tests.field.status')}</label>
@@ -172,7 +173,7 @@ export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { 
   const person = (p: TestBugSummary['assignee']) => (p ? <span className="break-words" {...nameProps(p.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.bugs.nobody')}</span>)
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[40rem] border-collapse text-left text-label-sm" data-bugs-table="">
+      <table className="spec-list-table spec-records w-full md:min-w-[40rem] border-collapse text-left text-label-sm" data-bugs-table="">
         <caption className="sr-only">{t('specs.tests.bugs.caption')}</caption>
         <thead>
           <tr className="border-b border-border text-foreground/70">
@@ -187,17 +188,17 @@ export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { 
         <tbody>
           {items.map((bug) => (
             <tr key={bug.id} className="border-b border-border align-top" data-bug-row={bug.key}>
-              <td className="max-w-sm py-2 pr-3">
+              <td className="spec-record-title max-w-sm py-2 pr-3">
                 <ShellLink href={testBugPath(orgSlug, projectKey, bug.number)} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 underline-offset-2 hover:underline" data-bug-link="">
                   <span className="font-mono">{bug.key}</span>
                   <span className="min-w-0 break-words font-medium" {...nameProps(bug.displayTitle || bug.key, 200)} />
                 </ShellLink>
                 {bug.workItemCount > 0 && <p className="text-foreground/70" data-bug-row-items={bug.workItemCount}>{t('specs.tests.bugs.workItemCount', { count: bug.workItemCount })}</p>}
               </td>
-              <td className="py-2 pr-3"><BugStatusBadge status={bug.status} /></td>
-              <td className="py-2 pr-3" data-bug-row-assignee="">{person(bug.assignee)}</td>
-              <td className="py-2 pr-3" data-bug-row-reporter="">{person(bug.reporter)}</td>
-              <td className="max-w-xs py-2 pr-3" data-bug-row-found="">
+              <td data-field={t('specs.tests.field.status')} className="py-2 pr-3"><BugStatusBadge status={bug.status} /></td>
+              <td data-field={t('specs.tests.bugs.assignee')} className="py-2 pr-3" data-bug-row-assignee="">{person(bug.assignee)}</td>
+              <td data-field={t('specs.tests.bugs.reporter')} className="py-2 pr-3" data-bug-row-reporter="">{person(bug.reporter)}</td>
+              <td data-field={t('specs.tests.bugs.foundIn')} className="max-w-xs py-2 pr-3" data-bug-row-found="">
                 {!bug.run && !bug.case ? (
                   <span className="text-foreground/65">{t('specs.tests.bugs.foundNowhere')}</span>
                 ) : (
@@ -214,7 +215,7 @@ export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { 
                   </span>
                 )}
               </td>
-              <td className="whitespace-nowrap py-2" title={bug.createdAt}>{relativeTime(bug.createdAt, now, i18n.language) ?? ''}</td>
+              <td data-field={t('specs.tests.bugs.filed')} className="whitespace-nowrap py-2" title={bug.createdAt}>{relativeTime(bug.createdAt, now, i18n.language) ?? ''}</td>
             </tr>
           ))}
         </tbody>

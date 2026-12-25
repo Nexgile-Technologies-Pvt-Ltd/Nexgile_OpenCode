@@ -23,6 +23,7 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
+import { ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -54,7 +55,7 @@ import { roleThatCounts, seesLess } from '../permissions'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsRights, type TestsRights } from './model'
-import { AgentMark, FIELD, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
+import { AgentMark, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import {
   countedResults,
   executionFiltersOf,
@@ -270,10 +271,10 @@ function ExecutionFiltersBar({ filters, people, onFilters }: Pick<TestRunViewPro
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex flex-wrap items-end gap-3" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
+    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
       <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <input id={`${id}-q`} type="search" value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} className={FIELD} data-run-search="" />
+        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-run-search="" />
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-result`} className="text-label-sm font-medium">{t('specs.tests.execution.result')}</label>
@@ -336,7 +337,7 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
   const { t, i18n } = useTranslation()
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[32rem] border-collapse text-left text-label-sm" data-run-table="">
+      <table className="spec-list-table w-full min-w-[32rem] border-collapse text-left text-label-sm" data-run-table="">
         <caption className="sr-only">{t('specs.tests.run.caption')}</caption>
         <thead>
           <tr className="border-b border-border text-foreground/70">

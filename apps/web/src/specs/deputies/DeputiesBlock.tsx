@@ -164,7 +164,7 @@ function usePeople(client: SpecsClient, orgId: string, wanted: boolean): PeopleL
 
 /** The entries (component tests render it with `react-dom/server`). */
 export function DeputyList({ items, me, empty, onChange, onEnd }: { items: readonly SpecDeputy[]; me: string; empty: string; onChange(entry: SpecDeputy): void; onEnd(entry: SpecDeputy): void }) {
-  if (items.length === 0) return <p className="text-label-sm text-foreground/70" data-deputies-empty="">{empty}</p>
+  if (items.length === 0) return <p className="rounded-lg border border-border bg-sunken p-3 text-label-sm text-muted-foreground" data-deputies-empty="">{empty}</p>
   return (
     <ul role="list" className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border" data-deputies-list={items.length}>
       {items.map((entry) => <DeputyRow key={entry.id} entry={entry} me={me} onChange={onChange} onEnd={onEnd} />)}

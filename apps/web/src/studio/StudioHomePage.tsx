@@ -7,6 +7,7 @@
  * Studio turned off while the page is open: the call answers 403 `feature_disabled`, the page says so, and the tab's flags are
  * read again, which takes Studio out of the product switch.
  */
+import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, Minus } from 'lucide-react'
@@ -104,14 +105,14 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew }:
   const { home, projects, error, reading } = snapshot
   const mayCreate = home?.actions.includes('studio.project.create') === true
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 font-sans text-foreground sm:px-6 sm:py-8" data-studio-home="" data-ready={home ? '' : undefined}>
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-studio-home="" data-ready={home ? '' : undefined}>
       <header className="flex min-w-0 flex-col gap-1.5">
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.home.title')}</h1>
         <p className="max-w-2xl text-label text-muted-foreground">{t('studio.home.intro')}</p>
         <p><ShellLink href={studioRuntimesPath(orgSlug)} className="text-label-sm font-medium text-accent underline-offset-2 hover:underline" data-studio-runtimes-link="">{t('studio.home.runtimes')}</ShellLink></p>
       </header>
       {error !== null && <Problem error={error} reading={reading} onRetry={onRetry} />}
-      {!home && error === null && <p role="status" className="text-label text-muted-foreground">{t('studio.home.loading')}</p>}
+      {!home && error === null && <LoadingRows label={t('studio.home.loading')} />}
       {home && (
         <>
           {projects.length > 0 ? (

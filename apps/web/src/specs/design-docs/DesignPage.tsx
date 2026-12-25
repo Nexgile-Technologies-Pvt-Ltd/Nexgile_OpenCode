@@ -14,6 +14,7 @@
  * (DatabaseComparison.tsx). DBR-4: a link to **Uses**, what uses a table or a routine in the code. Read again on the
  * project's events.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -253,7 +254,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
           {links.status === 'closed' ? t('specs.designDocs.page.showLinks') : t('specs.designDocs.page.hideLinks')}
         </SecondaryButton>
       )}
-      {links.status === 'loading' && <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.designDocs.links.loading')}</p>}
+      {links.status === 'loading' && <LoadingStatus aria-busy="true">{t('specs.designDocs.links.loading')}</LoadingStatus>}
       {links.status === 'error' && <p className="text-label-sm" role="alert">{t(specsProblem(links.error).key)}</p>}
       {links.status === 'ready' && (
         <ul className="flex flex-col gap-1 pl-2" data-design-doc-links="">

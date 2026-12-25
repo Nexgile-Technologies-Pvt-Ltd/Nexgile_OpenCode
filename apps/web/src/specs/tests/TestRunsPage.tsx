@@ -9,6 +9,7 @@
  *
  * Names are plain text. The list is read again when the project's event stream says something changed.
  */
+import { ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,7 +34,7 @@ import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsRights, type TestsRights } from './model'
 import { NewTestRunDialog } from './NewTestRunDialog'
-import { FIELD, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
+import { RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import { SYSTEM_KEYS, SystemTag } from './run-system'
 import { CREATED_PERIODS, hasRunFilters, NO_RUN_FILTERS, RUN_STATUS_KEYS, runFiltersOf, runFiltersSearch, runListQuery, type CreatedPeriod, type RunFilters } from './runs-model'
 import { WRITER_ROLES } from './TestCasesPage'
@@ -95,10 +96,10 @@ function Filters({ filters, people, systems, onFilters }: Pick<TestRunsViewProps
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex flex-wrap items-end gap-3" role="search" aria-label={t('specs.tests.runs.filtersLabel')} data-runs-filters="">
+    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.runs.filtersLabel')} data-runs-filters="">
       <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <input id={`${id}-q`} type="search" value={filters.q} maxLength={200} placeholder={t('specs.tests.runs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} className={FIELD} data-runs-search="" />
+        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.runs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-runs-search="" />
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-status`} className="text-label-sm font-medium">{t('specs.tests.field.status')}</label>
@@ -141,7 +142,7 @@ export function TestRunsView(props: TestRunsViewProps) {
   const { t, i18n } = useTranslation()
   const { orgSlug, projectKey, filters, list, rights } = props
   return (
-    <div className="flex flex-col gap-4" data-runs-list="">
+    <div className="spec-list-panel" data-runs-list="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="runs" />
         {rights.write && <PrimaryButton onClick={props.onNewRun} data-new-run-open="">{t('specs.tests.runs.new.open')}</PrimaryButton>}
@@ -162,7 +163,7 @@ export function TestRunsView(props: TestRunsViewProps) {
         <>
           <p className="text-label-sm text-foreground/70" data-runs-total={list.total}>{t('specs.tests.runs.total', { count: list.total })}</p>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] border-collapse text-left text-label-sm" data-runs-table="">
+            <table className="spec-list-table spec-records w-full md:min-w-[36rem] border-collapse text-left text-label-sm" data-runs-table="">
               <caption className="sr-only">{t('specs.tests.runs.caption')}</caption>
               <thead>
                 <tr className="border-b border-border text-foreground/70">
@@ -176,7 +177,7 @@ export function TestRunsView(props: TestRunsViewProps) {
               <tbody>
                 {list.items.map((run) => (
                   <tr key={run.id} className="border-b border-border align-top" data-run-row={run.id}>
-                    <td className="max-w-xs py-2 pr-3">
+                    <td className="spec-record-title max-w-xs py-2 pr-3">
                       <ShellLink href={testRunPath(orgSlug, projectKey, run.id)} className="break-words font-medium underline-offset-2 hover:underline" data-run-link="">
                         <span {...nameProps(run.name, 200)} />
                       </ShellLink>
@@ -184,10 +185,10 @@ export function TestRunsView(props: TestRunsViewProps) {
                       {run.environment && <p className="break-words text-foreground/70" data-run-row-environment=""><span {...nameProps(run.environment, 200)} /></p>}
                       {run.variant.length > 0 && <p className="break-words text-foreground/70" dir="auto" data-run-row-variant={run.variant.join(',')}>{oneName(run.variant, props.variants ?? [])}</p>}
                     </td>
-                    <td className="py-2 pr-3"><RunStatusBadge status={run.status} /></td>
-                    <td className="py-2 pr-3">{run.owner ? <span className="break-words" {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.run.noOwner')}</span>}</td>
-                    <td className="min-w-44 py-2 pr-3"><RunCounts counts={run.counts} compact /></td>
-                    <td className="whitespace-nowrap py-2" title={run.createdAt}>{relativeTime(run.createdAt, props.now, i18n.language) ?? ''}</td>
+                    <td data-field={t('specs.tests.field.status')} className="py-2 pr-3"><RunStatusBadge status={run.status} /></td>
+                    <td data-field={t('specs.tests.run.owner')} className="py-2 pr-3">{run.owner ? <span className="break-words" {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.run.noOwner')}</span>}</td>
+                    <td data-field={t('specs.tests.run.progress')} className="md:min-w-44 py-2 pr-3"><RunCounts counts={run.counts} compact /></td>
+                    <td data-field={t('specs.tests.runs.created')} className="whitespace-nowrap py-2" title={run.createdAt}>{relativeTime(run.createdAt, props.now, i18n.language) ?? ''}</td>
                   </tr>
                 ))}
               </tbody>

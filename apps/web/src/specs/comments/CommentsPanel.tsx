@@ -7,6 +7,7 @@
  * Opening a thread marks it read (`specs.comments.markRead`), so its dot stays cleared after a reload. A failed post
  * keeps its draft with `specs.comments.errors.*` and Retry.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
@@ -138,7 +139,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
           </button>
         ))}
       </div>
-      {props.status === 'loading' && <p className="text-label-sm text-foreground/70">{t('specs.comments.panel.loading')}</p>}
+      {props.status === 'loading' && <LoadingStatus>{t('specs.comments.panel.loading')}</LoadingStatus>}
       {props.status === 'error' && (
         <div data-comments-error="">
           <Notice>

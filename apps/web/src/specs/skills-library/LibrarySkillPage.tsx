@@ -14,6 +14,7 @@
  * SSK-4: a skill for the Specs agent (`target: specs_agent`, published from a spec project) says so: spec projects add
  * it from their Skills tab, so the page has no installs and no "For everyone" (the server refuses both).
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -217,7 +218,7 @@ function Installs({ p }: { p: LibrarySkillViewProps }) {
       <div className="flex flex-col gap-2">
         <h3 className="text-label-sm font-semibold">{t('specs.skillsLibrary.installs.workspaces.title')}</h3>
         {p.workspaces === null ? (
-          <p className="text-label-sm text-foreground/70">{t('specs.skillsLibrary.installs.workspaces.loading')}</p>
+          <LoadingStatus>{t('specs.skillsLibrary.installs.workspaces.loading')}</LoadingStatus>
         ) : shown.length === 0 ? (
           <p className="text-label-sm text-foreground/70" data-library-no-workspaces="">{t('specs.skillsLibrary.installs.workspaces.none')}</p>
         ) : (
@@ -311,7 +312,7 @@ export function LibrarySkillView(p: LibrarySkillViewProps) {
   const heading = usePageHeadingFocus()
   const { skill, versions } = p.detail
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 font-sans text-foreground" data-library-skill-page={skill.name}>
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-6 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-library-skill-page={skill.name}>
       <header className="flex flex-col gap-2">
         <nav aria-label={t('specs.project.breadcrumb')} className="flex flex-wrap items-center gap-1 text-label-sm text-foreground/70">
           <ShellLink href={specsHomePath(p.orgSlug)} className="hover:text-accent">{t('specs.project.home.title')}</ShellLink>
@@ -430,14 +431,14 @@ export default function LibrarySkillPage({ skillId, client = platform }: { skill
 
   if (state.status === 'loading') {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-8">
+      <div className="w-full min-w-0 max-w-full px-4 py-8">
         <SkeletonRows rows={4} label={t('specs.skillsLibrary.skill.loading')} />
       </div>
     )
   }
   if (state.status === 'error') {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+      <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 py-8">
         <ShellLink href={skillsLibraryPath(org.slug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.skillsLibrary.title')}</ShellLink>
         <SpecsProblemNotice problem={state.problem} onRetry={state.problem.gone ? undefined : () => void load()} />
       </div>

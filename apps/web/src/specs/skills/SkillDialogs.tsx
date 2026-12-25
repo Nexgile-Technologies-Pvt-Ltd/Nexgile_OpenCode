@@ -13,6 +13,7 @@
  * Every create sends one `Idempotency-Key` per submission (`Submitter`): a double click creates one skill, and a
  * retry after a network failure does not create a second. The dialogs keep their values after any failure.
  */
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, type BuiltinSkillSummary, type CreateProjectDocBody, type LibrarySkillOffer, type MergeLibrarySkillResult, type ProjectDocumentSummary, type PublishSkillResult, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
@@ -594,7 +595,7 @@ export function AddBuiltinSkillDialog({ orgId, projectId, client, onClose, onAdd
       actions={<SecondaryButton onClick={onClose} autoFocus>{t('specs.skills.page.addBuiltinClose')}</SecondaryButton>}
     >
       {loadProblem !== null && <SpecsProblemNotice problem={loadProblem} onRetry={() => void load()} />}
-      {items === null && loadProblem === null && <p className="text-label-sm text-foreground/70" role="status">{t('specs.skills.page.loading')}</p>}
+      {items === null && loadProblem === null && <LoadingStatus>{t('specs.skills.page.loading')}</LoadingStatus>}
       {items !== null && items.length === 0 && <p className="text-label-sm text-foreground/70" data-builtin-none="">{t('specs.skills.page.addBuiltinNone')}</p>}
       {items !== null && items.length > 0 && (
         <ul className="flex flex-col gap-2" data-builtin-list="">
@@ -809,7 +810,7 @@ export function AddLibrarySkillDialog({ orgId, projectId, client, libraryHref, o
       actions={<SecondaryButton onClick={onClose} autoFocus>{t('specs.skills.page.addBuiltinClose')}</SecondaryButton>}
     >
       {loadProblem !== null && <SpecsProblemNotice problem={loadProblem} onRetry={() => void load()} />}
-      {items === null && loadProblem === null && <p className="text-label-sm text-foreground/70" role="status">{t('specs.skills.page.loading')}</p>}
+      {items === null && loadProblem === null && <LoadingStatus>{t('specs.skills.page.loading')}</LoadingStatus>}
       {items !== null && items.length === 0 && (
         <p className="text-label-sm text-foreground/70" data-library-offers-none="">
           {t('specs.skills.page.addLibraryNone')}{' '}

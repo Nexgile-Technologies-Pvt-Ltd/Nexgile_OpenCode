@@ -14,8 +14,9 @@
  *
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
+import { ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListFilters, type TestCasePage as TestCasePageAnswer, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
@@ -124,17 +125,15 @@ function Filters({ filters, people, labelNames, variants = [], onFilters }: Pick
   const id = useId()
   const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>div]:max-w-full [&_select]:max-w-full" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
+    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
       <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <input
+        <ListSearch
           id={`${id}-q`}
-          type="search"
           value={filters.q}
           maxLength={200}
           placeholder={t('specs.tests.filters.searchHint')}
           onChange={(event) => onFilters({ ...filters, q: event.target.value })}
-          className={FIELD}
           data-tests-search=""
         />
       </div>
@@ -281,17 +280,17 @@ function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete }: { co
   )
 }
 
-function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle, people, variants = [] }: Pick<TestCasesViewProps, 'orgSlug' | 'projectKey' | 'rights' | 'selected' | 'now' | 'onToggle' | 'people' | 'variants'> & { items: readonly TestCaseSummary[] }) {
+function CaseRows({ selectAll, orgSlug, projectKey, items, rights, selected, now, onToggle, people, variants = [] }: Pick<TestCasesViewProps, 'orgSlug' | 'projectKey' | 'rights' | 'selected' | 'now' | 'onToggle' | 'people' | 'variants'> & { items: readonly TestCaseSummary[]; selectAll?: ReactNode }) {
   const { t, i18n } = useTranslation()
   const tick = rights.write || rights.manage
   const names = new Map(people.map((p) => [p.userId, p.displayName]))
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[36rem] border-collapse text-left text-label-sm" data-tests-table="">
+      <table className="spec-list-table spec-records w-full md:min-w-[36rem] border-collapse text-left text-label-sm" data-tests-table="">
         <caption className="sr-only">{t('specs.tests.list.caption')}</caption>
         <thead>
           <tr className="border-b border-border text-foreground/70">
-            {tick && <th scope="col" className="w-8 py-2 pr-2"><span className="sr-only">{t('specs.tests.bulk.tickColumn')}</span></th>}
+            {tick && <th scope="col" className="w-8 py-2 pr-2">{selectAll ?? <span className="sr-only">{t('specs.tests.bulk.tickColumn')}</span>}</th>}
             <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.key')}</th>
             <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.title')}</th>
             <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.status')}</th>
@@ -315,7 +314,7 @@ function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle,
                 <td className="whitespace-nowrap py-2 pr-3 font-mono">
                   <ShellLink href={href} className="underline-offset-2 hover:underline">{c.key}</ShellLink>
                 </td>
-                <td className="max-w-md py-2 pr-3">
+                <td className="spec-record-title max-w-md py-2 pr-3">
                   <ShellLink href={href} className="break-words underline-offset-2 hover:underline" data-case-title="">
                     <span {...nameProps(c.title, 300)} />
                   </ShellLink>
@@ -327,11 +326,11 @@ function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle,
                   )}
                   {c.variants && <p className="text-foreground/70 wrap-anywhere" dir="auto" data-case-row-variants="">{markWords(c.variants, variants, t)}</p>}
                 </td>
-                <td className="py-2 pr-3"><CaseStatusBadge status={c.status} /></td>
-                <td className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/65">{t('specs.tests.assignee.none')}</span>}</td>
-                <td className="max-w-56 py-2 pr-3"><LabelChips labels={c.labels} /></td>
-                <td className="py-2 pr-3 tabular-nums">{c.stepCount}</td>
-                <td className="whitespace-nowrap py-2" title={c.updatedAt}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>
+                <td data-field={t('specs.tests.field.status')} className="py-2 pr-3"><CaseStatusBadge status={c.status} /></td>
+                <td data-field={t('specs.tests.field.assignee')} className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/65">{t('specs.tests.assignee.none')}</span>}</td>
+                <td data-field={t('specs.tests.field.labels')} className="max-w-56 py-2 pr-3"><LabelChips labels={c.labels} /></td>
+                <td data-field={t('specs.tests.field.steps')} className="py-2 pr-3 tabular-nums">{c.stepCount}</td>
+                <td data-field={t('specs.tests.field.updated')} className="whitespace-nowrap py-2" title={c.updatedAt}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>
               </tr>
             )
           })}
@@ -355,13 +354,19 @@ export function TestCasesView(props: TestCasesViewProps) {
     return value ? labelNames.get(value) ?? t('specs.tests.list.someLabel') : t('specs.tests.list.noLabel')
   }
   const grouped = filters.group !== 'none'
+  const selectAll = tick && (
+    <label className="inline-flex cursor-pointer items-center gap-2 text-label-sm font-normal">
+      <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-tests-tick-all="" />
+      <span className={grouped ? undefined : 'md:sr-only'}>{t('specs.tests.bulk.all')}</span>
+    </label>
+  )
   return (
-    <div className="flex flex-col gap-4" data-tests-list="">
+    <div className={props.part ? 'flex min-w-0 flex-col gap-4' : 'spec-list-panel'} data-tests-list="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />}
         {rights.write && (
-          <div className="flex flex-wrap gap-2">
-            {props.draftShown && <SecondaryButton onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
+            {props.draftShown && <SecondaryButton className="max-sm:basis-full" onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
             {props.importShown && <SecondaryButton onClick={() => props.onImport?.()} data-import-cases-open="">{t('specs.tests.import.open')}</SecondaryButton>}
             <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>
           </div>
@@ -400,12 +405,7 @@ export function TestCasesView(props: TestCasesViewProps) {
         <>
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-label-sm text-foreground/70" data-tests-total={list.total}>{t('specs.tests.list.total', { count: list.total })}</p>
-            {tick && (
-              <label className="inline-flex items-center gap-2 text-label-sm">
-                <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-tests-tick-all="" />
-                {t('specs.tests.bulk.all')}
-              </label>
-            )}
+            {grouped && selectAll}
             {grouped && (
               <span className="ml-auto flex gap-2">
                 <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => props.onFoldAll(false)} data-tests-expand-all="">{t('specs.tests.list.expandAll')}</SecondaryButton>
@@ -445,7 +445,7 @@ export function TestCasesView(props: TestCasesViewProps) {
               )
             })
           ) : (
-            <CaseRows orgSlug={orgSlug} projectKey={projectKey} items={list.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} variants={props.variants} />
+            <CaseRows selectAll={selectAll} orgSlug={orgSlug} projectKey={projectKey} items={list.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} variants={props.variants} />
           )}
         </>
       )}
