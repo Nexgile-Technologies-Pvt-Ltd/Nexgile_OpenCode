@@ -11,7 +11,7 @@
  * The page reads the fix again on each event of the project (an accepted suggestion, a merge) and after its own changes.
  * A fix that is gone, or of another project, is WEB-01's not-found page.
  */
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloseUrgentFixBody, SpecProjectDetail, UrgentFix, UrgentFixRuleChange } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -160,6 +160,10 @@ export function FactsPanel({ fix, orgSlug, projectKey, now, busy, onEdit }: { fi
   )
 }
 
+/** How often, and how many times, the page asks whether the pull request was read. */
+const READING_LOOK_MS = 3_000
+const READING_LOOKS = 20
+
 function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg; project: SpecProjectDetail; fixId: string; client: SpecsClient }) {
   const { t } = useTranslation()
   const { session } = useSession()
@@ -175,6 +179,17 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
   const [editing, setEditing] = useState<UrgentFix | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const running = useRef(false)
+  // the pull request is read within seconds, and nothing of the project changes when it cannot be: look a few times
+  const reading = state.status === 'ready' && state.value.state === 'open' && draftPartOf(state.value) === 'reading'
+  useEffect(() => {
+    if (!reading) return
+    let left = READING_LOOKS
+    const timer = setInterval(() => {
+      if (left-- > 0) void reload(true)
+      else clearInterval(timer)
+    }, READING_LOOK_MS)
+    return () => clearInterval(timer)
+  }, [reading, reload])
 
   /** One change at a time; what somebody else changed meanwhile is read again. */
   async function run(change: () => Promise<unknown>, words: string): Promise<void> {

@@ -132,6 +132,34 @@ test('IMP-5: recorded in seconds, merged, written by hand and done with a test c
   await fits(editor)
 })
 
+test('IMP-5: a pull request that does not exist: the open page says so by itself, and its address can be corrected', async ({ browser, specsTeam, fakeGithub, specsPrs }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const repo = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories[0]!
+  const project = await createProject(team, { name: 'Shop', key: KEY })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const owner = clientOf(team)
+  const at = { orgId: team.orgId, projectId: project.id }
+  await owner.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: repo.id } })
+  const right = await specsPrs.openPullRequest(repo.fullName, { title: 'Take cards again', head: 'cards-again' })
+  const fix = await owner.call('specs.urgentFixes.create', { params: at, body: { text: 'Cards failed', pullRequestUrl: `https://github.com/${repo.fullName}/pull/${right + 900}` } })
+
+  const params = { orgId: team.orgId, fixId: fix.id }
+  await owner.call('specs.urgentFixes.close', { params, body: { as: 'withdrawn', version: fix.version, note: 'Not now' } })
+
+  // opened again, it is read again while the page is open
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(`${specsPaths.project(team.orgSlug, KEY)}/urgent-fixes/${fix.id}`)
+  await editor.locator('[data-urgent-reopen]').click()
+  await expect(editor.locator('[data-urgent-said]')).toHaveText(en('specs.urgentFixes.said.reopened'))
+  await expect(editor.locator('[data-urgent-draft-part="failed"]')).toContainText(en('specs.urgentFixes.reason.pullRequestGone'), { timeout: FOLLOW_MS })
+  await editor.locator('[data-urgent-edit]').click()
+  await editor.locator('[data-urgent-pr]').fill(`https://github.com/${repo.fullName}/pull/${right}`)
+  await editor.locator('[data-urgent-save]').click()
+  await expect(editor.locator('[data-urgent-pr-state="open"]')).toBeVisible({ timeout: FOLLOW_MS })
+  await expect(editor.locator('[data-urgent-draft-part="not_merged"]')).toBeVisible()
+})
+
 test('IMP-5: who may do what, the date, the settings and their limit, a work item that is marked, the export; 320 px; axe', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
