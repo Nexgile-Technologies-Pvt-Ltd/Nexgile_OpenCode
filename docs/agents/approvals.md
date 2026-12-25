@@ -37,9 +37,9 @@ With a deadline of 48 hours:
 | --- | --- |
 | 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline |
 | 24 hours | Who has not answered is reminded. When fewer are left than are needed, because somebody has gone or lost the role, the operators hear it |
-| 48 hours | The stand-in is asked, and has the same time again. When that is the same person, or nobody, or still too few, the operators hear it |
+| 48 hours | The stand-in is asked, and has the time until the end. When that is the same person, or nobody, or still too few, the operators hear it |
 | 72 hours | The stand-in is reminded, and the operators hear it when too few are left |
-| 96 hours | It is over. **No answer is never a yes.** The step ends as the package says in `on_failure` |
+| 96 hours | It is over: after twice the deadline, or after the time that the package names in `give_up`. **No answer is never a yes.** The step ends as the package says in `on_failure` |
 
 **When people come and go while something waits**, the Runtime looks again within 10 seconds, or as soon as a program runs:
 
@@ -49,7 +49,7 @@ With a deadline of 48 hours:
 
 **The whole case needs more time than that.** The `deadline` of the workflow counts from the moment when the case was taken, and it ends every question that is still open. With `deadline: 48h` here and in the workflow, the stand-in is never asked, and with `4d` in the workflow the steps of `on_failure` never begin. The check of the package says it, and counts the waits before the step too ([NO_TIME_LEFT](checks.md#no_time_left)).
 
-Without a stand-in the deadline is the last end. When no program ran at the deadline, the stand-in is asked when one runs again, and has the whole time from then on. A decision after the last end is too late, also when no program has looked at it yet.
+Without a stand-in, those who were asked have all of this time: with a deadline of 48 hours they are reminded once, after 48 hours, and it is over after 96. When no program ran at the deadline, the stand-in is asked when one runs again, and has the whole time from then on. A decision after the last end is too late, also when no program has looked at it yet.
 
 ## What a person can say
 

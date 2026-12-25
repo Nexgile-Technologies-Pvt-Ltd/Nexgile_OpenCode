@@ -1,8 +1,9 @@
 /**
  * When an open request does what: the reminder, the stand-in and the last end.
  *
- * With a deadline of 48 hours: the reminder after 24, the stand-in is asked after 48 and has the same time again (reminded after 72), and
- * after 96 hours it ends without an answer. Without a stand-in the deadline is the last end. No answer is never a yes.
+ * With a deadline of 48 hours: the reminder after 24, the stand-in is asked after 48 and reminded after 72, and after 96 hours it ends
+ * without an answer. The end is `give_up` of the package, or twice the deadline. Without a stand-in whoever was asked has all of this time,
+ * with one reminder in its middle. No answer is never a yes.
  */
 
 /** What comes next for an open request. */
@@ -10,25 +11,11 @@ export type DueStep = 'remind' | 'stand_in' | 'remind_stand_in' | 'end'
 
 export interface Plan {
   remindAt: Date
-  /** When the stand-in is asked. Without one it is the last end. */
+  /** When the stand-in is asked. Without one it is the last end, also when the package names an earlier deadline. */
   deadlineAt: Date
   /** null when the package names no stand-in. */
   remindStandInAt: Date | null
   endsAt: Date
-}
-
-export const SHORTEST_DEADLINE_MS = 60_000
-export const LONGEST_DEADLINE_MS = 366 * 24 * 3_600_000
-
-/**
- * `AskedPeople.deadline` and `.end` from the deadline that the package names. The format has one time only, so the last end is a choice of
- * the Runtime, and this is the one place that makes it: the stand-in gets the same time again.
- */
-export function deadlinesOf(askedAt: Date, deadlineMs: number, hasStandIn: boolean): { deadline: Date; end: Date } {
-  if (!Number.isInteger(deadlineMs) || deadlineMs < SHORTEST_DEADLINE_MS || deadlineMs > LONGEST_DEADLINE_MS) {
-    throw new RangeError(`a deadline is a whole number of milliseconds from 1 minute to 366 days, not ${deadlineMs}`)
-  }
-  return { deadline: new Date(askedAt.getTime() + deadlineMs), end: new Date(askedAt.getTime() + (hasStandIn ? 2 : 1) * deadlineMs) }
 }
 
 const middle = (from: Date, to: Date) => new Date(from.getTime() + Math.floor((to.getTime() - from.getTime()) / 2))

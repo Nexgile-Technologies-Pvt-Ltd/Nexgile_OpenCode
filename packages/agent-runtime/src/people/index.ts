@@ -17,6 +17,6 @@ export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused } from 
 export { EFFECT_WORDS, shownText, type AskedBack } from './shown.ts'
 export { askedIn, tellRun } from './signals.ts'
 export { TESTER_ROLE, TESTERS } from './testers.ts'
-export { deadlinesOf, dueNow, LONGEST_DEADLINE_MS, nextStep, planAskedLate, planHandedOver, planOf, SHORTEST_DEADLINE_MS, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'
+export { dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'
 export type { ApprovalSubject, SubjectPart } from './types.ts'
 export { mayDecide, namesOf, personIn, whoOf, type Asked, type MayDecide, type MayNot, type PersonNow } from './who.ts'

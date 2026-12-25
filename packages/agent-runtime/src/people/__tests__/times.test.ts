@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { deadlinesOf, dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepsOf } from '../index.ts'
+import { dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepsOf } from '../index.ts'
 
 const HOUR = 3_600_000
 const asked = new Date('2027-01-04T09:00:00Z')
 const after = (hours: number) => new Date(asked.getTime() + hours * HOUR)
-const planFor = (hours: number, hasStandIn: boolean) => planOf(asked, { ...deadlinesOf(asked, hours * HOUR, hasStandIn), hasStandIn })
+/** As the gateway and a question ask: twice the deadline, unless the package names another end. */
+const planFor = (hours: number, hasStandIn: boolean, giveUp = 2 * hours) => planOf(asked, { deadline: after(hours), end: after(giveUp), hasStandIn })
 
 describe('a deadline of 48 hours', () => {
   const plan = planFor(48, true)
@@ -18,11 +19,12 @@ describe('a deadline of 48 hours', () => {
     ])
   })
 
-  test('without a stand-in the deadline is the last end', () => {
+  test('without a stand-in whoever was asked has all the time until the end, and is reminded once', () => {
     expect(stepsOf(planFor(48, false))).toEqual([
-      { step: 'remind', at: after(24) },
-      { step: 'end', at: after(48) },
+      { step: 'remind', at: after(48) },
+      { step: 'end', at: after(96) },
     ])
+    expect(stepsOf(planFor(48, false, 60)).map(({ step, at }) => [step, at])).toEqual([['remind', after(30)], ['end', after(60)]])
   })
 
   test('each step is due at its moment and not a millisecond before', () => {
@@ -66,10 +68,6 @@ describe('the program was off', () => {
   test('without a stand-in it ends', () => {
     expect(dueNow(planFor(48, false), null, after(120))).toBe('end')
   })
-})
-
-test.each([0, -1, 59_999, 366 * 24 * HOUR + 1, 60_000.5, Number.NaN])('a deadline of %p milliseconds is refused', ms => {
-  expect(() => deadlinesOf(asked, ms, false)).toThrow(RangeError)
 })
 
 test('another part may name a last end of its own', () => {
