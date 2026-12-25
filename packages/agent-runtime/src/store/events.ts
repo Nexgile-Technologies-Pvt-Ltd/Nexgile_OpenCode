@@ -163,6 +163,29 @@ export async function rulesWithout(tx: AreaTx, runId: string, observationIds: re
   return new Set(rows.map(({ step }) => step))
 }
 
+/**
+ * What in this run rests on these reads alone. `steps`: they are over, and whatever they have read is one of `own`. `before`: the number of the
+ * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`. A
+ * step says on which reads it rests, and does not name those others: the kinds of steps below bring what a system, a person, an event, a function
+ * or another run has answered. Null: there is none.
+ */
+export async function restingOn(tx: AreaTx, runId: string, { own, reads, person }: { own: readonly string[]; reads: readonly string[]; person: string }): Promise<{ steps: Set<string>; before: number | null }> {
+  const row = one(await sqlOf(tx)<{ steps: string; before: number | null }>`
+    select
+      (select coalesce(jsonb_agg(step), '[]') from (
+        select details->>'step' as step from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.finished'
+        group by 1 having bool_and(details->'observationIds' <@ ${JSON.stringify(own)}::text::jsonb)
+      ) theirs)::text as steps,
+      (select min(e.number) from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and (
+        e.type in ('approval.said', 'approval.decided', 'action.looked_for')
+        or (e.type = 'question.answered' and e.details->>'person' is distinct from ${person}::text)
+        or (e.type = 'action.done' and not ${JSON.stringify(reads)}::text::jsonb @> (e.details->'receipt'))
+        or (e.type = 'step.finished' and e.details->>'step' in (select details->>'step' from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.started'
+          and details->>'kind' in ('action', 'ask', 'wait', 'code', 'workflow')))
+      )) as before`)!
+  return { steps: new Set(JSON.parse(row.steps) as string[]), before: row.before }
+}
+
 /** The numbers of the events in which a person looked for this attempt and could not tell. */
 export async function placesOfLooks(tx: AreaTx, runId: string, attemptId: string): Promise<number[]> {
   const rows = await sqlOf(tx)<{ number: number }>`

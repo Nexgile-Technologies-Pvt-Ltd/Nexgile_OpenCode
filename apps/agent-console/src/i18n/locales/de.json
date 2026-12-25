@@ -1384,6 +1384,7 @@
   "runs.head.ended": "Ende",
   "runs.head.hidden": "Ihre Rolle liest, was geschah, aber nicht die Werte des Vorgangs.",
   "runs.head.otherRun": "Ein anderer Lauf",
+  "runs.head.own": "Dieser Lauf arbeitet in Ihrem Namen. Sie lesen, was Sie ihm gegeben haben, was mit Ihrem eigenen Zugang gelesen wurde und was nur darauf beruht, und wie er endete. Die übrigen Werte lesen nur die Rollen „Betrieb“ und „Prüfung“.",
   "runs.head.quiet": "Seit {{at}} ist nichts geschehen ({{ago}})",
   "runs.head.quiet.more": "Ein Schritt kann so lange dauern. Wenn er es nicht sollte, sagen Sie es denen, die dies betreiben.",
   "runs.head.recordDeleted_one": "Die Zeit, für die dieser Bereich seine Protokolle aufbewahrt, ist vorbei. Das Protokoll dieses Laufs ({{count}} Ereignis) wurde gelöscht.",

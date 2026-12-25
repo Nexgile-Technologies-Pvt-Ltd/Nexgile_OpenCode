@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
 import { maySeeValues, readerOf } from './may-see.ts'
-import { othersDataOf } from './others-data.ts'
+import { othersDataOf, ownDataOf } from './others-data.ts'
 
 const EventView = z.object({
   number: z.int(),
@@ -21,7 +21,7 @@ const EventView = z.object({
   /**
    * The fields are empty when they are not `shown`.
    *
-   * - `hidden`: the caller has no right to the values of the case
+   * - `hidden`: the caller has no right to the values of the case, or only to some of them (`own`)
    * - `other_person`: they rest on what was read with the own access of a person, who is not the caller
    * - `deleted`: the personal data of the case was deleted
    */
@@ -56,13 +56,14 @@ function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; 
 export async function toldOf(runtime: Runtime, { area, runId }: { area: string; runId: string }, kept: Awaited<ReturnType<StoredRunRecord['read']>>, caller: Caller): Promise<z.input<typeof Told>> {
   const seesValues = maySeeValues(caller, area)
   const others = seesValues && kept.length > 0 ? await othersDataOf(runtime, area, runId, readerOf(caller, area)) : null
+  const own = !seesValues && kept.length > 0 ? await ownDataOf(runtime, area, runId, readerOf(caller, area).person) : null
   const ids = kept.map(({ event, actor }) => idsIn(event, actor))
   const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
   return {
     events: kept.map(({ number, at, actor, event, personalDataDeleted }) => {
       if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
       const isPersonal = personalFieldsOf(event.type, event.v).length > 0
-      const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? 'hidden' : others?.isIn(event) ? 'other_person' : 'shown'
+      const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event) ? 'other_person' : 'shown'
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' ? withoutPersonal(event) : event) }, values } as const
     }),
     ...names,

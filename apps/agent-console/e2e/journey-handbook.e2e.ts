@@ -192,13 +192,18 @@ models:
     await page.getByRole('link', { name: 'Try again' }).click()
     await connect(page, 'Mia Member')
     await waitsFor(mia, 'R-1', 'done')
+    await page.goto(`${world.address}${FINANCE}/runs/${runs.get('R-1')}`)
+    await expect(main(page)).toContainText('Your phone is ordered.')
     expect(await orders()).toEqual(['R-1'])
   })
 
   await step('Mia, employee', 'asks for a monitor, and gets none, because hers is half a year old', async () => {
     await askFor(mia, 'R-2', 'monitor', '200.00')
     await waitsFor(mia, 'R-2', 'done')
-    await expect(main(mia.page)).toContainText('“Not allowed” is done.')
+    // the page of the handbook and her devices were read with her own access, so she reads them too
+    await expect(main(mia.page)).toContainText('This run works in your name.')
+    await expect(main(mia.page)).toContainText('Rules for devices')
+    await expect(main(mia.page)).toContainText('The rules do not allow it.')
     expect(await orders()).toEqual(['R-1'])
   })
 
@@ -223,7 +228,7 @@ models:
   await step('Mia, employee', 'asks for the same laptop again, and the new rules do not allow it', async () => {
     await askFor(mia, 'R-4', 'laptop', '1400.00')
     await waitsFor(mia, 'R-4', 'done')
-    await expect(main(mia.page)).toContainText('“Not allowed” is done.')
+    await expect(main(mia.page)).toContainText('The rules do not allow it.')
     expect(await orders()).toEqual(['R-1'])
   })
 

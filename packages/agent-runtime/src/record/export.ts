@@ -16,7 +16,7 @@ export interface ExportOptions {
   /** With them, the personal data is in the export. Without them it is left out, and each line says so. */
   keys?: RuntimeKeys
   /** The personal data of these events is left out, also with the keys. They are given without it. That of a newer version's event is left out too: nobody can ask whose it is. */
-  isLeftOut?: (event: RunEvent) => boolean
+  isLeftOut?: (event: RunEvent, number: number) => boolean
 }
 
 export interface ExportCount {
@@ -110,7 +110,7 @@ async function exportRun({ store, keys, isLeftOut }: ExportOptions, run: Omit<Ru
   }
 }
 
-async function isWithout(isLeftOut: (event: RunEvent) => boolean, store: Store, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow): Promise<boolean> {
+async function isWithout(isLeftOut: NonNullable<ExportOptions['isLeftOut']>, store: Store, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow): Promise<boolean> {
   const { event } = await openRow(store, run, row, null)
-  return event.type === 'newer' || isLeftOut(event)
+  return event.type === 'newer' || isLeftOut(event, row.number)
 }

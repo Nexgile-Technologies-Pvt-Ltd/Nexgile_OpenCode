@@ -4,6 +4,7 @@
  * Everybody with a role in the area reads what happened. The values of a case (what came in, what went out, what a person wrote) go only
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  */
+import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, verifyRecord } from '@nexgile/agent-runtime/record'
 import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
@@ -15,7 +16,7 @@ import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf } from '../runs/may-see.ts'
-import { othersDataOf } from '../runs/others-data.ts'
+import { othersDataOf, ownDataOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import { Told, toldOf } from '../runs/told.ts'
@@ -178,7 +179,8 @@ export const runRoutes = [
       /** How many were written, also when the record is deleted. */
       events: z.int(),
       lastEventAt: Time.nullable(),
-      values: z.enum(['shown', 'hidden', 'deleted']),
+      /** `own`: the run works in the name of the caller, who reads what they have started it with, what was read with their own access, and how it ended. */
+      values: z.enum(['shown', 'own', 'hidden', 'deleted']),
       /** The time for which the area keeps its records is over: the events are gone. */
       recordDeleted: z.boolean(),
       /** It decided about a person, is over, and the caller may read its decision record. */
@@ -203,7 +205,7 @@ export const runRoutes = [
         ...(await goingOn(runtime, area, run)),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
-        values: facts.valuesDeleted ? ('deleted' as const) : maySeeValues(caller, area) ? ('shown' as const) : ('hidden' as const),
+        values: facts.valuesDeleted ? ('deleted' as const) : maySeeValues(caller, area) ? ('shown' as const) : (await ownDataOf(runtime, area, run.id, readerOf(caller, area).person)) ? ('own' as const) : ('hidden' as const),
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
@@ -278,7 +280,10 @@ export const runRoutes = [
       if (!run) throw noSuchRun()
       const check = Check.parse(await checked(runtime, area, runId))
       const { store, settings } = runtime
-      const values = maySeeValues(caller, area) ? { keys: settings.encryptionKeys, isLeftOut: (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isIn } : {}
+      const reader = readerOf(caller, area)
+      const own = maySeeValues(caller, area) ? null : await ownDataOf(runtime, area, runId, reader.person)
+      const isLeftOut = own ? (event: RunEvent, number: number) => !own.isIn(event, number) : maySeeValues(caller, area) ? (await othersDataOf(runtime, area, runId, reader)).isIn : null
+      const values = isLeftOut ? { keys: settings.encryptionKeys, isLeftOut } : {}
       const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: Run.parse(run), check })
       return new Response(
         jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, ...values }, { areaId: area, runId }, write)),

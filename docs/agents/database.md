@@ -154,6 +154,7 @@ An [observation](observations.md) is an answer of a business system. It stands e
 
 - What rests on it follows it: the output of a step that names it, the values of a rule, and the output of the run. When a workflow starts another one, the values of all these runs follow it, because no step says which of them came from the other run.
 - What an action was called with stays to be seen by whoever approves it, and by operators, who have to find out what became of it. So the package decides with `with` what of such an answer leaves this circle.
+- **Who starts a run in their own name** needs no role for the values to read what is theirs. In this run they read what they gave it and answered in it, what was read with their own access, whatever rests on nothing else, and the sentence at its end (`message` of the step of the kind `end`), when it holds no value or only values of the input. What rests on the account of the application, on the answer of an action, on an event, or on what another person said, is not there for them, and nor is what came after the first of the last three, because no step names those. In a run that this run has started, they read what was read with their own access, and a sentence at its end without a value.
 - Whoever has the role for the review of a decision about a person sees the values on which it rests. Without them nobody can look at it again.
 - When the package of the run cannot be opened any more, all that was read in the name of a person counts as read with their own access.
 

@@ -1384,6 +1384,7 @@
   "runs.head.ended": "Ended",
   "runs.head.hidden": "Your role reads what happened, but not the values of the case.",
   "runs.head.otherRun": "Another run",
+  "runs.head.own": "This run works in your name. You read what you gave it, what was read with your own access and whatever rests on nothing else, and how it ended. Operators and auditors read the other values.",
   "runs.head.quiet": "Nothing has happened since {{at}} ({{ago}})",
   "runs.head.quiet.more": "A step can take that long. If it should not, tell the people who run this.",
   "runs.head.recordDeleted_one": "The time for which this area keeps its records is over. The record of this run ({{count}} event) was deleted.",

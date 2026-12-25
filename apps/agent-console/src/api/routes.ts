@@ -1916,7 +1916,7 @@ export interface ApiRoutes {
       isSettled: boolean
       events: number
       lastEventAt: string | null
-      values: "shown" | "hidden" | "deleted"
+      values: "shown" | "own" | "hidden" | "deleted"
       recordDeleted: boolean
       hasDecisionRecord: boolean
       names: {

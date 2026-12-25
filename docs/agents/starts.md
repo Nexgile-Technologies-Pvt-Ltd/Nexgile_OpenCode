@@ -58,7 +58,7 @@ It needs the role `operator` or `builder` in the area. For a person who is signe
 | `input` | The input of the workflow |
 | `package` | Only needed when two packages of the area have a workflow of this name |
 | `trigger` | Only needed when the workflow has several starts of this kind |
-| `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. Not for an access key |
+| `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. This person reads [what is theirs](database.md#who-reads-what-was-read) in the run, also without a role for the values. Not for an access key |
 | `trial` | Only in [development](dev.md): a case that has a run begins anew, with new actions, and every kind of start will do. Everywhere else it is refused |
 
 The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.

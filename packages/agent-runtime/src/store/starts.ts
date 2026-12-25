@@ -133,3 +133,29 @@ export async function makerOfStart(tx: AreaTx, runId: string): Promise<string | 
     select k.created_by as by from starts s join access_keys k on k.area_id = s.area_id and k.id = s.access_key where s.area_id = ${tx.area} and s.run_id = ${runId}`)
   return row?.by ?? null
 }
+
+/** A run that works in the name of a person. */
+export interface RunMadeFor {
+  workflow: string
+  releaseDigest: string
+  /** Another run has started this one. */
+  isInner: boolean
+  /** Everything that the run has read. `isForThem` does not say with whose account. */
+  reads: Array<{ receipt: string; read: string; isForThem: boolean }>
+}
+
+/** Null: neither this run nor the one that began it all works in the name of this person. */
+export async function madeFor(tx: AreaTx, runId: string, personId: string): Promise<RunMadeFor | null> {
+  const row = one(await sqlOf(tx)<Omit<RunMadeFor, 'reads'> & { reads: string }>`
+    with recursive up as (
+      select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
+      union all select r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+    )
+    select r.workflow, l.digest as "releaseDigest", r.parent_run_id is not null as "isInner",
+      (select coalesce(jsonb_agg(jsonb_build_object('receipt', id, 'read', tool, 'isForThem', for_person is not distinct from ${personId}::text)), '[]')
+        from observations where area_id = ${tx.area} and run_id = ${runId} and tool_kind = 'read')::text as reads
+    from up join starts s on s.area_id = ${tx.area} and s.run_id = up.id
+      join runs r on r.area_id = ${tx.area} and r.id = ${runId} join releases l on l.area_id = r.area_id and l.id = r.release_id
+    where up.parent_run_id is null and s.for_person = ${personId}`)
+  return row && { ...row, reads: JSON.parse(row.reads) as RunMadeFor['reads'] }
+}

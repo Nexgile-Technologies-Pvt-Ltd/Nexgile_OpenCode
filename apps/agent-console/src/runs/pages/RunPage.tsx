@@ -205,7 +205,7 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}
-        {run.values !== 'shown' && !run.recordDeleted && <Notice>{t(run.values === 'hidden' ? 'runs.head.hidden' : 'runs.head.deleted')}</Notice>}
+        {run.values !== 'shown' && !run.recordDeleted && <Notice>{t(`runs.head.${run.values}`)}</Notice>}
         <WhyNotAgain area={area} run={run} now={now} times={times} />
         {release.state === 'revoked' && <Notice>{t('runs.head.revoked')}</Notice>}
         {run.recordDeleted && <Notice>{t('runs.head.recordDeleted', { count: run.events })}</Notice>}
