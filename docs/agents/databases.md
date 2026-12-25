@@ -124,3 +124,9 @@ The first one says what the account may do. The others read the way an agent rea
 - A database that is a copy says how far it is behind, when it knows it. For other copies the package says it with `behind: 10m`.
 
 A mistake never holds a value from the database or a password. A table that has a new name is `no_table` with the name that was asked for.
+
+## The look at the tables themselves
+
+Entries of the business map rest on tables, columns and queries. Once a day the Runtime asks the database whether they are still as they were. It does so with the account of the connection, over one of its connections, and reads only the catalogue: which tables there are, and the columns of those that an entry needs. For a query that a person wrote, the database says which columns would come out, and does not run it.
+
+An account sees only what it may read. When a grant is taken away, the Runtime cannot tell this from a column that is gone, and the entries that need it are stopped.

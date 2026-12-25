@@ -9,9 +9,11 @@ import { checkExpression, evaluateCondition, typeOfData } from '@nexgile/agent-s
 import { fitData, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
+import { withoutSecrets } from '../../secrets/local.ts'
 import { cleaned, readable, usableSecret } from '../access.ts'
-import { Deadline } from '../deadline.ts'
+import { Deadline, within } from '../deadline.ts'
 import { CallFailure, networkFailure, outcomeOf } from '../failure.ts'
+import { textOf } from '../json.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { failureIn, valueIn, type Answer } from './answer.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
@@ -41,6 +43,9 @@ export interface HttpConnectorOptions {
 const TRIES = 3
 const WAIT_MS = 150
 const MOST_REDIRECTS = 5
+/** The description of a large service has 10 MB and more. */
+const MOST_DESCRIPTION_BYTES = 50_000_000
+const DESCRIPTION_MS = 60_000
 
 /** The header that a call signs in with. */
 interface Access {
@@ -54,7 +59,25 @@ interface Access {
 /** `refused`: the secret that the system did not accept. Null: nothing is needed. */
 type SignIn = (refused: string | null) => Promise<Access | null>
 
-export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, now = () => new Date() }: HttpConnectorOptions): ToolConnector {
+export type ServiceDescription = { ok: true; /** OpenAPI as JSON or YAML, as the system gave it. */ text: string; /** The path of the address in front of each call. */ path: string } | { ok: false; code: string; message: string }
+
+export interface HttpConnector extends ToolConnector {
+  /** For the watch: what the system says about itself, from the place that the settings of the connection name. */
+  description(areaId: string, connection: string, signal?: AbortSignal): Promise<ServiceDescription>
+}
+
+/** What one call tells while it runs. */
+interface Under {
+  way: 'read' | 'write'
+  signal: AbortSignal
+  system: string
+  /** Those that were sent, so that no answer repeats them. */
+  secrets: string[]
+  /** `sent`: it is on its way. `refused`: the status says how it ended, so nothing is on its way any more. */
+  tell(what: 'sent' | 'refused'): void
+}
+
+export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, now = () => new Date() }: HttpConnectorOptions): HttpConnector {
   const gates = new Map<string, Gate>()
   const tokens = new Tokens(fetch, now)
 
@@ -65,7 +88,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     return gate
   }
 
-  async function settingsOf({ areaId, connection: name, forPerson }: ToolCall): Promise<{ settings: HttpSettings; secret: string | null }> {
+  async function settingsOf({ areaId, connection: name, forPerson }: Pick<ToolCall, 'areaId' | 'connection' | 'forPerson'>): Promise<{ settings: HttpSettings; secret: string | null }> {
     const connection = await readable(name, connectionOf(areaId, name, forPerson))
     if (!connection) throw new CallFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = httpSettingsProblem(connection.settings)
@@ -92,6 +115,65 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     }
   }
 
+  /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
+  async function sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: HttpSettings, { way, signal, system, secrets, tell }: Under, take: (response: Response, at: Date) => Promise<T>): Promise<T> {
+    let refused: string | null = null
+    for (;;) {
+      const access: Access | null = await within(signIn(refused), signal)
+      const headers = new Headers(request.headers)
+      if (access) {
+        headers.set(access.name, access.value)
+        secrets.push(access.secret)
+      }
+      const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal)
+      try {
+        const at = now()
+        tell('sent')
+        const response = await follow(fetch, { ...request, headers }, { way, signal, system })
+        const failure = await failureIn(response, system, at)
+        if (failure === null) return await take(response, at)
+        if (failure.kind === 'refused') tell('refused')
+        if (failure.waitMs !== null) gate.pause(failure.waitMs)
+        if (response.status !== 401 || !access?.isRenewable || refused !== null) throw failure
+        refused = access.secret
+      } catch (error) {
+        if (error instanceof CallFailure) throw error
+        signal.throwIfAborted()
+        throw networkFailure(error, system)
+      } finally {
+        leave()
+      }
+    }
+  }
+
+  async function description(areaId: string, connection: string, outer?: AbortSignal): Promise<ServiceDescription> {
+    const deadline = new Deadline(DESCRIPTION_MS, outer)
+    const { signal } = deadline
+    const system = `the system "${connection}"`
+    const secrets: string[] = []
+    try {
+      signal.throwIfAborted()
+      const { settings, secret } = await deadline.within(settingsOf({ areaId, connection, forPerson: null }))
+      if (settings.openapi === undefined) return { ok: false, code: 'no_description', message: `The settings of the connection "${connection}" do not say where the system describes itself ("openapi").` }
+      if (secret !== null) secrets.push(secret)
+      const isOwn = settings.openapi.startsWith('/')
+      const request: HttpRequest = { method: 'GET', url: isOwn ? settings.url.replace(/\/+$/, '') + settings.openapi : settings.openapi, headers: new Headers({ accept: 'application/json, application/yaml, */*;q=0.5' }), body: null }
+      const text = await sent(request, isOwn ? signInOf(settings, secret, null, system) : async () => null, gateOf(areaId, connection, system), settings, { way: 'read', signal, system, secrets, tell: () => {} }, async ({ body }) => {
+        let all = ''
+        for await (const part of textOf(body, { maxBytes: MOST_DESCRIPTION_BYTES, system })) all += part
+        return all
+      })
+      return { ok: true, text, path: new URL(settings.url).pathname }
+    } catch (error) {
+      if (error instanceof CallFailure) return { ok: false, code: error.code, message: withoutSecrets(error.message, secrets) }
+      const over = deadline.outcomeOf(error, `The system "${connection}"`, { hasLeft: true, call: 'read' })
+      if (over && over.kind !== 'done') return { ok: false, code: over.code, message: over.message }
+      throw error
+    } finally {
+      deadline.done()
+    }
+  }
+
   async function run(way: 'read' | 'write', call: ToolCall, outer?: AbortSignal): Promise<ToolOutcome> {
     const operation = operationOf(way, call.operation)
     const schema = outputSchemaOf(call.outputSchema)
@@ -104,36 +186,12 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     let isCalled = false
     /** Whether something is on its way whose end nobody has seen. */
     let hasLeft = false
-
-    async function sent(request: HttpRequest, signIn: SignIn, gate: Gate, settings: HttpSettings): Promise<ToolOutcome> {
-      let refused: string | null = null
-      for (;;) {
-        const access: Access | null = await deadline.within(signIn(refused))
-        const headers = new Headers(request.headers)
-        if (access) {
-          headers.set(access.name, access.value)
-          secrets.push(access.secret)
-        }
-        const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal)
-        try {
-          const at = now()
-          isCalled = hasLeft = true
-          const response = await follow(fetch, { ...request, headers }, { way, signal, system })
-          const failure = await failureIn(response, system, at)
-          if (failure === null) return done(way, call, schema, isError, await valueIn(response, system), response, at, system)
-          // the status says how it ended, so nothing is on its way any more
-          if (failure.kind === 'refused') hasLeft = false
-          if (failure.waitMs !== null) gate.pause(failure.waitMs)
-          if (response.status !== 401 || !access?.isRenewable || refused !== null) throw failure
-          refused = access.secret
-        } catch (error) {
-          if (error instanceof CallFailure) throw error
-          signal.throwIfAborted()
-          throw networkFailure(error, system)
-        } finally {
-          leave()
-        }
-      }
+    const under: Under = {
+      way, signal, system, secrets,
+      tell(what) {
+        hasLeft = what === 'sent'
+        isCalled = true
+      },
     }
 
     const outcome = async (): Promise<ToolOutcome> => {
@@ -146,7 +204,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
         const gate = gateOf(call.areaId, call.connection, system)
         for (let attempt = 1; ; attempt++) {
           try {
-            return await sent(request, signIn, gate, settings)
+            return await sent(request, signIn, gate, settings, under, async (response, at) => done(way, call, schema, isError, await valueIn(response, system), response, at, system))
           } catch (error) {
             const mayTryAgain = error instanceof CallFailure && error.mayPass && attempt < TRIES && (way === 'read' || !isCalled)
             if (!mayTryAgain) throw error
@@ -171,6 +229,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     kind: 'http',
     read: (call, signal) => run('read', call, signal),
     write: (call, signal) => run('write', call, signal),
+    description,
   }
 }
 

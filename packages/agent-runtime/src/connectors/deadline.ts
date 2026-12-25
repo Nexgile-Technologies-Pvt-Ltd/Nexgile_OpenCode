@@ -46,15 +46,20 @@ export class Deadline {
   }
 
   /** The result of work that knows no signal of its own. */
-  async within<T>(work: Promise<T>): Promise<T> {
-    const over = Promise.withResolvers<never>()
-    const stop = () => over.reject(this.signal.reason as Error)
-    if (this.signal.aborted) stop()
-    this.signal.addEventListener('abort', stop, { once: true })
-    try {
-      return await Promise.race([over.promise, work])
-    } finally {
-      this.signal.removeEventListener('abort', stop)
-    }
+  within<T>(work: Promise<T>): Promise<T> {
+    return within(work, this.signal)
+  }
+}
+
+/** The result of work that knows no signal of its own, or the reason of the signal when that comes first. */
+export async function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  const over = Promise.withResolvers<never>()
+  const stop = () => over.reject(signal.reason as Error)
+  if (signal.aborted) stop()
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    return await Promise.race([over.promise, work])
+  } finally {
+    signal.removeEventListener('abort', stop)
   }
 }

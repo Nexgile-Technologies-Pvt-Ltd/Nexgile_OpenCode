@@ -1,5 +1,6 @@
 export { createSqlConnector } from './connector.ts'
 export type { SqlConnection, SqlConnector, SqlConnectorOptions } from './connector.ts'
 export type { AccountReport } from './driver.ts'
+export type { DatabaseLook, DatabaseQuestions } from './look.ts'
 export { DEFAULT_PERSON_SETTING, SqlSettingsSchema, settingsProblem } from './settings.ts'
 export type { SqlSettings } from './settings.ts'

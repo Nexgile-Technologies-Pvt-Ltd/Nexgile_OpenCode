@@ -4,8 +4,9 @@
  *
  * The rows come as JSON that the server writes, because the driver would turn amounts into numbers that lose digits.
  */
+import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
 import type { Connection } from 'tedious'
-import { MAX_ANSWER_BYTES, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { personSettingOf, type SqlSettings } from './settings.ts'
 import { numberText, timeForColumn, type SimpleKind } from './values.ts'
@@ -307,10 +308,24 @@ class SqlServerSession implements Session {
     })
   }
 
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>> {
+    return this.guarded(signal, MAX_READ_MS, async () => {
+      await this.run('set lock_timeout 2000; begin transaction', [], true)
+      return await this.run(text, values.map(String))
+    }, (error) => (error instanceof SqlFailure ? new SqlFailed(SQLSERVER_TIMEOUT, error.message) : sqlServerFailure(error as Error, true)))
+  }
+
+  describe(question: Question, signal: AbortSignal): Promise<Column[]> {
+    return this.guarded(signal, MAX_READ_MS, async () => {
+      const [text, declared] = question.kind === 'table' ? [describeText(question), ''] : [queryText(question).text, queryText(question).declared]
+      return (await this.describeText(text, declared)).map(({ name, type }) => ({ name, kind: kindOf(type) }))
+    })
+  }
+
   /** The columns of the table as the server describes them, and then the read with values of their types. */
   private async tableRead(question: Extract<Question, { kind: 'table' }>, limit: number): Promise<{ made: SqlServerText; columns: ReadColumn[]; keys: string[] }> {
     const names = columnsOf(question)
-    const found = await this.describe(describeText(question), '')
+    const found = await this.describeText(describeText(question), '')
     const described = new Map(names.map((name, index) => [name, found[index]!]))
     return {
       made: tableText(question, limit, described, this.settings.time_zone ?? 'UTC'),
@@ -321,7 +336,7 @@ class SqlServerSession implements Session {
 
   private async queryRead(question: Extract<Question, { kind: 'query' }>): Promise<{ made: SqlServerText; columns: ReadColumn[]; keys: string[] }> {
     const made = queryText(question)
-    const found = await this.describe(made.text, made.declared)
+    const found = await this.describeText(made.text, made.declared)
     const names = found.map(({ name }) => name)
     if (names.includes('')) throw refused('bad_query', 'A column of the query has no name. Give it the name of a field of the output with "as".')
     const twice = names.find((name, index) => names.indexOf(name) !== index)
@@ -333,7 +348,7 @@ class SqlServerSession implements Session {
   }
 
   /** What the server says about the columns of a text, without running it. */
-  private async describe(text: string, declared: string): Promise<Described[]> {
+  private async describeText(text: string, declared: string): Promise<Described[]> {
     const rows = await this.run('select name, system_type_name as type, user_type_name as own_type, is_nullable, collation_name, error_number, error_message from sys.dm_exec_describe_first_result_set(@p1, @p2, 0) order by column_ordinal', [text, declared])
     // the first one is the reason, and the others only say that there was one
     const wrong = rows.find(({ error_number: number }) => number !== null)
@@ -360,7 +375,7 @@ class SqlServerSession implements Session {
   }
 
   /** Runs `work` in a transaction that is always taken back, and ends it in the database too when `signal` or the clock says so. */
-  private async guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>): Promise<T> {
+  private async guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     signal.throwIfAborted()
     const stopped = Promise.withResolvers<never>()
     stopped.promise.catch(() => {})
@@ -377,7 +392,7 @@ class SqlServerSession implements Session {
       return await Promise.race([done, stopped.promise])
     } catch (error) {
       if (signal.aborted) throw signal.reason
-      throw failureOf(error)
+      throw failure(error)
     } finally {
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)

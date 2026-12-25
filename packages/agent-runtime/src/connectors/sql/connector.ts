@@ -5,11 +5,13 @@
  * and they reach the database beside the text. (docs/agents/databases.md)
  */
 import { createHash } from 'node:crypto'
+import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { withoutSecrets } from '../../secrets/local.ts'
 import { outputSchemaOf } from '../output.ts'
 import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
+import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
 import { openPostgres } from './postgres.ts'
 import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, questionOf, secondsInWords, type Operation } from './question.ts'
@@ -35,6 +37,8 @@ export interface SqlConnectorOptions {
 export interface SqlConnector extends ToolConnector {
   /** What the account of a connection may do. For the page of an administrator. */
   inspect(areaId: string, connection: string): Promise<{ ok: true; report: AccountReport } | { ok: false; code: string; message: string }>
+  /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
+  look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
   /** Ends all connections. Reads that run end first. */
   close(): void
 }
@@ -43,6 +47,8 @@ export interface SqlConnector extends ToolConnector {
 const TRIES = 3
 const WAIT_MS = 150
 const DEFAULT_AT_ONCE = 5
+/** A look at a database with thousands of tables. Each question of it has the time of a read. */
+const LOOK_MS = 120_000
 
 class OverError extends Error {
   constructor(readonly code: 'timeout' | 'canceled') {
@@ -140,6 +146,24 @@ export function createSqlConnector({ connectionOf, now = () => new Date() }: Sql
       } catch (error) {
         if (error instanceof SqlFailure) return { ok: false, code: error.code, message: error.message }
         if (signal.aborted) return { ok: false, code: 'timeout', message: 'The database did not answer within 10 seconds.' }
+        throw error
+      }
+    },
+    async look(areaId, name, questions, outer) {
+      const time = AbortSignal.timeout(LOOK_MS)
+      const signal = outer ? AbortSignal.any([outer, time]) : time
+      let password = ''
+      try {
+        const found = await untilOver(poolOf(areaId, name), signal)
+        password = found.password
+        return { ok: true, ...(await found.pool.use(signal, (session) => lookWith(session, found.settings.system, name, questions, signal))) }
+      } catch (error) {
+        if (outer?.aborted) return { ok: false, code: 'canceled', message: 'The look was canceled.' }
+        if (time.aborted) return { ok: false, code: 'timeout', message: `The database did not say what is in it within ${LOOK_MS / 60_000} minutes.` }
+        if (error instanceof SqlFailure) return { ok: false, code: error.code, message: withoutSecrets(error.message, [password]) }
+        // of the readers of the catalogue
+        if (error instanceof SqlFailed) return { ok: false, code: 'failed', message: `The database could not say what is in it (code ${error.code}).` }
+        if (error instanceof ConnectionLost) return { ok: false, code: 'connection_lost', message: error.message }
         throw error
       }
     },

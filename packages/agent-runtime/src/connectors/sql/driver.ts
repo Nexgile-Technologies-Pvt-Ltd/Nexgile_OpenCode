@@ -44,6 +44,13 @@ export interface Session {
   read(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer>
   /** What the account may do, and what the database is. */
   inspect(signal: AbortSignal): Promise<AccountReport>
+  /**
+   * One query of the catalogue, for the readers of `@nexgile/agent-ontology/from-sql`, whose errors it throws: the watch asks with it what
+   * the tables are like now. It reads no row of a table.
+   */
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>>
+  /** The columns that a question gives, as the database says it, without reading a row. Rejects with a `SqlFailure`. */
+  describe(question: Question, signal: AbortSignal): Promise<Column[]>
   /** Ends the connection at once, also in the middle of a read. */
   destroy(): void
   /** False when the connection cannot be used for another read. */

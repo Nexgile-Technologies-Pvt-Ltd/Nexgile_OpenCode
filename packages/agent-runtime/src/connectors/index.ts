@@ -4,7 +4,7 @@
  */
 import type { ToolConnector } from '../contracts/index.ts'
 import { confirmedToolDigests, getConnection, type ConnectionRow, type Store } from '../store/index.ts'
-import { createHttpConnector } from './http/index.ts'
+import { createHttpConnector, type HttpConnector } from './http/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
@@ -27,6 +27,10 @@ export interface Connectors {
   inspectDatabase: SqlConnector['inspect']
   /** For the watch: all tools that a server offers now. */
   lookAtTools: McpConnector['look']
+  /** For the watch: what a database says about the tables, columns and queries that entries rest on. */
+  lookAtDatabase: SqlConnector['look']
+  /** For the watch: what a service says about itself. */
+  descriptionOf: HttpConnector['description']
   /** Reads that run end first. */
   close(): Promise<void>
 }
@@ -63,6 +67,8 @@ export function connectorsOf({ store, secretOf, toolChanged, fetch, others = {} 
     },
     inspectDatabase: sql.inspect,
     lookAtTools: mcp.look,
+    lookAtDatabase: sql.look,
+    descriptionOf: http.description,
     async close() {
       sql.close()
       await mcp.close()

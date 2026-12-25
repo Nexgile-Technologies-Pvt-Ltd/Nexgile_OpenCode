@@ -1,8 +1,8 @@
 /** Ledgerly as the business system of a connection, and a server that sends every byte that a test writes down. */
 import net, { type AddressInfo } from 'node:net'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness, type World } from '../../../../../../infra/dev/fake-business.ts'
-import type { JsonObject, ToolCall, ToolConnector } from '../../../contracts/index.ts'
-import { createHttpConnector, type HttpConnection, type HttpConnectorOptions, type HttpSettings } from '../index.ts'
+import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
+import { createHttpConnector, type HttpConnection, type HttpConnector, type HttpConnectorOptions, type HttpSettings } from '../index.ts'
 
 export const text = (more: JsonObject = {}): JsonObject => ({ type: 'string', ...more })
 export const object = (properties: JsonObject, required: string[] = []): JsonObject => ({ type: 'object', properties, required })
@@ -13,7 +13,7 @@ export const callOf = (operation: JsonObject, input: JsonObject = {}, more: Part
 })
 
 /** A connector to one connection whose settings and secret a test can change. */
-export function connected(settings: Partial<HttpSettings> & { url: string }, secret: string | null = null, more: Partial<HttpConnectorOptions> = {}): { connection: HttpConnection; connector: ToolConnector } {
+export function connected(settings: Partial<HttpSettings> & { url: string }, secret: string | null = null, more: Partial<HttpConnectorOptions> = {}): { connection: HttpConnection; connector: HttpConnector } {
   const connection: HttpConnection = { settings: { sign_in: 'none', ...settings } as JsonObject, secret }
   const connector = createHttpConnector({ connectionOf: async (areaId, name) => (areaId === 'finance' && name === 'ledger' ? connection : null), ...more })
   return { connection, connector }

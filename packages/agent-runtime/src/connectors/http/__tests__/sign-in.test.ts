@@ -129,6 +129,15 @@ describe('an access token', () => {
     }
   })
 
+  test('that does not come after a 401 ends the call as one that did nothing', async () => {
+    let given = 0
+    const tokens = await wire(() => (++given === 1 ? answer(200, '{"access_token":"token-1","token_type":"bearer"}') : undefined))
+    const { url } = await wire(() => answer(401, '{"message":"token ended"}'))
+    const { connector } = connected({ url, sign_in: { oauth: { token_url: tokens.url, client_id: 'made-up' } } }, 'x')
+    expect(await connector.write(callOf(POST, {}, { timeoutMs: 200 }))).toMatchObject({ kind: 'not_sent', code: 'timeout' })
+    expect(given).toBe(2)
+  })
+
   test('that is refused twice is refused', async () => {
     const { tokens, connector, used } = await service({ system: () => false })
     for (const way of ['read', 'write'] as const) expect(await connector[way](callOf(way === 'read' ? GET : POST))).toEqual({ kind: 'refused', code: 'sign_in_needed', message: 'The system "ledger" does not accept the sign-in of the connection (HTTP 401). It says: "token ended"' })

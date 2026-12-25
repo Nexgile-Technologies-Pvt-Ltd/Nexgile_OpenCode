@@ -8,6 +8,8 @@ class Double implements Session {
   destroyed = 0
   read = () => Promise.reject(new Error('not used'))
   inspect = () => Promise.reject(new Error('not used'))
+  catalog = () => Promise.reject(new Error('not used'))
+  describe = () => Promise.reject(new Error('not used'))
   destroy(): void {
     this.destroyed++
     this.usable = false

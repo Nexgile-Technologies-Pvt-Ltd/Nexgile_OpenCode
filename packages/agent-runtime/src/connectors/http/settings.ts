@@ -34,14 +34,20 @@ export const HttpSettingsSchema = z
       { error: 'Say how the Runtime signs in: none, bearer, { header: X-Api-Key }, { basic: { user: ... } }, or { oauth: { token_url: ..., client_id: ... } }.' },
     ),
     tls: TlsSchema.optional(),
+    /**
+     * Where the system describes itself with OpenAPI, for the watch over the business map: a path behind `url`, which is asked for with the
+     * sign-in of the connection, or a full address, which never gets the secret.
+     */
+    openapi: z.union([z.string().max(2000).regex(/^\/[^\s#]*$/), addressSchema('https://ledger.example.com/openapi.json')], { error: 'Write a path behind the address, such as "/openapi.json", or a full address that begins with "https:".' }).optional(),
     /** Calls at the same time. The others wait. */
     at_once: z.int().min(1).max(200).optional(),
     /** Calls that begin within one second. Without it, as many as there are. */
     per_second: z.int().min(1).max(1000).optional(),
   })
-  .superRefine(({ url, sign_in, tls }, ctx) => {
+  .superRefine(({ url, sign_in, tls, openapi }, ctx) => {
     const addresses: [string[], string][] = [[['url'], url]]
     if (typeof sign_in === 'object' && 'oauth' in sign_in) addresses.push([['sign_in', 'oauth', 'token_url'], sign_in.oauth.token_url])
+    if (openapi !== undefined && !openapi.startsWith('/')) addresses.push([['openapi'], openapi])
     for (const [path, address] of addresses) {
       const problem = encryptionProblem(address, tls)
       if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path })

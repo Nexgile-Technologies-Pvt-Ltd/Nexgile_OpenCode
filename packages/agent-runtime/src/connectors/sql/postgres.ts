@@ -2,8 +2,9 @@
  * Reads from PostgreSQL. The database protects itself first: the transaction is read-only and is always taken back, the statement has a
  * time limit, and the text of a read is opened as a cursor, which PostgreSQL allows for a query alone.
  */
+import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import pg from 'pg'
-import { MAX_ANSWER_BYTES, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { personSettingOf, type SqlSettings } from './settings.ts'
 import { timeForColumn, type ColumnKind, type SimpleKind } from './values.ts'
@@ -215,6 +216,27 @@ class PostgresSession implements Session {
     })
   }
 
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>> {
+    return this.guarded(signal, async () => {
+      await this.run('begin isolation level repeatable read read only')
+      await this.client.query(postgresLimits(MAX_READ_MS))
+      const { rows } = await this.client.query<Record<string, unknown>>({ text, values: [...values], types: pg.types, queryMode: 'extended' } as pg.QueryConfig)
+      return rows
+    }, catalogFailure)
+  }
+
+  describe(question: Question, signal: AbortSignal): Promise<Column[]> {
+    return this.guarded(signal, async () => {
+      await this.run('begin isolation level repeatable read read only')
+      await this.run("select set_config('statement_timeout', $1, true)", [String(MAX_READ_MS)])
+      const { text, values } = postgresText(question, 0)
+      await this.run(`declare nexgile_look no scroll cursor for ${text}\n`, values)
+      // no row is asked for, so none is read
+      const { fields } = await this.query('fetch 0 from nexgile_look')
+      return fields.map(({ name, dataTypeID }) => ({ name, kind: kindOf(dataTypeID) }))
+    })
+  }
+
   /**
    * Days and times in the form of their column. PostgreSQL itself drops the zone of a value without a word when the column has none, and the
    * comparison would be some hours wrong.
@@ -250,7 +272,7 @@ class PostgresSession implements Session {
   }
 
   /** Runs `work` in a transaction that is always taken back, and ends it in the database too when `signal` says so. */
-  private async guarded<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  private async guarded<T>(signal: AbortSignal, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     signal.throwIfAborted()
     const stopped = Promise.withResolvers<never>()
     const stop = () => {
@@ -266,7 +288,7 @@ class PostgresSession implements Session {
       return await Promise.race([done, stopped.promise])
     } catch (error) {
       if (signal.aborted) throw signal.reason
-      throw failureOf(error)
+      throw failure(error)
     } finally {
       signal.removeEventListener('abort', stop)
       // everything that a query could set for the session is undone, also what it did not set for the transaction alone
@@ -309,6 +331,13 @@ function connectFailure(error: unknown): Error {
   if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO/i.test(code)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${code}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (message.includes('does not support SSL')) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')
   return new SqlFailure('not_sent', 'not_reachable', `The database could not be reached (${/^[A-Z0-9_]{1,40}$/.test(code) ? code : `no answer in ${CONNECT_MS / 1000} seconds, or the connection ended`}).`, true)
+}
+
+/** What the readers of the catalogue know an error by. */
+function catalogFailure(error: unknown): unknown {
+  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  if (/^[0-9A-Z]{5}$/.test(code) && !/^(57P|08|53)/.test(code)) return new SqlFailed(code, message)
+  return new ConnectionLost('The database does not answer any more.', { cause: error })
 }
 
 /** Codes of PostgreSQL whose own words name parts of the query and never a value. */
