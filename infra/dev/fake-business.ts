@@ -14,7 +14,8 @@
  *   DELETE /_dev/faults         takes every order back
  *   GET    /_dev/state          the true state: everything that is in the systems now, and what still waits
  *   GET    /_dev/calls          the last 500 calls: what was asked, the fault, how often the work was done, the status (0: no answer)
- *   POST   /_dev/settle         does the work of every `late` call now, so that a test need not wait
+ *   POST   /_dev/settle         does the work of every `late` call now, so that a test need not wait. With { "within_ms": 60000 } only
+ *                               what would come within a minute, and the rest comes a minute earlier
  *   POST   /_dev/expire_tokens  every access token of Ledgerly and of Servicely ends now
  *   POST   /_dev/reset          back to what it starts with
  *   POST   /_dev/worlds         { "start"?: { "ledgerly": { "customers": […], "invoices": […] } } } makes a world: a set of all systems
@@ -29,7 +30,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultForCall, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
+import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, LATE_AFTER_MS, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultForCall, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
 import { createLedgerly, DEV_LEDGERLY, type Ledgerly } from './fake-business/ledgerly.ts'
 import { createServicely, DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES, type Servicely } from './fake-business/servicely.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -82,11 +83,11 @@ export interface FakeBusiness {
   /** The last 20,000 calls to the systems, in order. */
   readonly calls: SeenCall[]
   /** Orders a fault, as `POST /_dev/faults` does. Throws `BadOrder` for a body that is not one. */
-  fault(order: { fault: FaultKind; times?: number; system?: SystemName; method?: string; path?: string; ms?: number; after_ms?: number; retry_after?: number; as?: 'json' | 'text' | 'broken_json' }): FaultOrder
+  fault(order: { fault: FaultKind; times?: number; system?: SystemName; method?: string; path?: string; pattern?: string; ms?: number; after_ms?: number; retry_after?: number; as?: 'json' | 'text' | 'broken_json' }): FaultOrder
   clearFaults(): number
   state(): BusinessState
-  /** Does the work of every `late` call now; the answer is how many there were. */
-  settle(): number
+  /** Does the work of every `late` call now; the answer is how many there were. `withinMs`: as if so much time had gone by. */
+  settle(withinMs?: number): number
   expireTokens(): number
   /** Back to what it starts with. A world stays as it is: a test may be at work in it. */
   reset(): void
@@ -146,6 +147,13 @@ function send(response: ServerResponse, answer: Answer, head = false): void {
   response.end(head ? undefined : bytes)
 }
 
+/** The work of a `late` call. `at`: by `performance.now()`. */
+interface LateWork {
+  run(): void
+  at: number
+  timer: ReturnType<typeof setTimeout>
+}
+
 /** One set of the systems with its faults, its calls and its commands. `base` is where it is reached. */
 function createSystems(options: FakeBusinessOptions, base: () => string, start: WorldStart = {}, more: Record<string, string> = {}) {
   const now = options.now ?? (() => new Date())
@@ -156,16 +164,30 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
   const calls: SeenCall[] = []
   let total = 0
   let worked = 0
-  const late = new Set<{ timer: ReturnType<typeof setTimeout>; run(): void }>()
+  const late = new Set<LateWork>()
 
-  function settle(): number {
-    const waiting = [...late]
+  function doLater(run: () => void, ms: number): void {
+    const pending: LateWork = { run, at: performance.now() + ms, timer: setTimeout(() => {
+      late.delete(pending)
+      run()
+    }, ms) }
+    late.add(pending)
+  }
+
+  function settle(withinMs = Infinity): number {
+    const waiting = [...late].sort((a, b) => a.at - b.at)
     late.clear()
-    for (const entry of waiting) {
-      clearTimeout(entry.timer)
-      entry.run()
+    const now = performance.now()
+    let done = 0
+    for (const { timer, run, at } of waiting) {
+      clearTimeout(timer)
+      if (at - now > withinMs) doLater(run, at - now - withinMs)
+      else {
+        run()
+        done++
+      }
     }
-    return waiting.length
+    return done
   }
 
   function reset(): void {
@@ -194,12 +216,12 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
     },
     faults: FAULTS,
     commands: {
-      'POST /_dev/faults': '{ fault, times?, system?, method?, path?, ms?, after_ms?, retry_after?, as? } orders a fault for the next `times` calls (1 when it is not given) to a system that match',
+      'POST /_dev/faults': '{ fault, times?, system?, method?, path?, pattern?, ms?, after_ms?, retry_after?, as? } orders a fault for the next `times` calls (1 when it is not given) to a system that match',
       'GET /_dev/faults': 'the orders that still wait',
       'DELETE /_dev/faults': 'takes every order back',
       'GET /_dev/state': 'the true state: everything that is in the systems now, and what still waits',
       'GET /_dev/calls': `the last ${CALLS_SHOWN} calls to the systems`,
-      'POST /_dev/settle': 'does the work of every late call now',
+      'POST /_dev/settle': '{ within_ms? } does the work of every late call now, or of those that would come within so many milliseconds',
       'POST /_dev/expire_tokens': 'every access token of Ledgerly and of Servicely ends now',
       'POST /_dev/reset': 'back to what it starts with',
       ...more,
@@ -232,7 +254,11 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
           }
         })
       case '/_dev/settle':
-        return takes(['POST'], () => ({ status: 200, body: { done: settle() } }))
+        return takes(['POST'], () => {
+          const within = body.byteLength === 0 ? {} : jsonOf(body)
+          if (!isRecord(within) || Object.keys(within).some(field => field !== 'within_ms') || !(within.within_ms === undefined || (typeof within.within_ms === 'number' && within.within_ms >= 0))) return { status: 400, body: { error: 'the body is nothing, or { "within_ms": <a number of milliseconds> }' } }
+          return { status: 200, body: { done: settle(within.within_ms as number | undefined) } }
+        })
       case '/_dev/expire_tokens':
         return takes(['POST'], () => ({ status: 200, body: { ended: ledgerly.expireTokens() + servicely.expireTokens() } }))
       case '/_dev/reset':
@@ -280,14 +306,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
       case 'limit_429':
         return reply({ ...system.failure(429, 'Too many calls (the ordered fault limit_429). The work was not done.'), headers: { 'retry-after': String(fault.retry_after) } })
       case 'late': {
-        const pending = {
-          timer: setTimeout(() => {
-            late.delete(pending)
-            pending.run()
-          }, fault.after_ms),
-          run: () => void work(now()),
-        }
-        late.add(pending)
+        doLater(() => void work(now()), fault.after_ms ?? LATE_AFTER_MS)
         return reply(system.failure(504, 'No answer in time (the ordered fault late). The work is done later.'))
       }
       case 'lost_answer':

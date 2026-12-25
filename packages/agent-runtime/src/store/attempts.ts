@@ -334,12 +334,18 @@ export async function noteAttempt(tx: AreaTx, id: string, by: string, at: Date):
   )
 }
 
-/** `open`: not over. `due`: a look is due at `at`. `never_sent`: claimed before `at`. `loud`: nobody took note of it. The oldest first. */
-export type AttemptList = { list: 'open' } | { list: 'unknown' } | { list: 'loud' } | { list: 'due'; at: Date } | { list: 'never_sent'; at: Date }
+/** `run`: all of one run, however they ended. `open`: not over. `due`: a look is due at `at`. `never_sent`: claimed before `at`. `loud`: nobody took note of it. The oldest first. */
+export type AttemptList = { list: 'run'; runId: string } | { list: 'open' } | { list: 'unknown' } | { list: 'loud' } | { list: 'due'; at: Date } | { list: 'never_sent'; at: Date }
 
 export async function listAttempts(tx: AreaTx, which: AttemptList, limit?: number): Promise<AttemptRow[]> {
   const sql = sqlOf(tx)
-  const most = limit === undefined && which.list === 'open' ? null : pageSize(limit, 1000, 100)
+  const most = limit === undefined && (which.list === 'open' || which.list === 'run') ? null : pageSize(limit, 1000, 100)
+  if (which.list === 'run') {
+    const ofRun = await sql<Raw>`
+      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      from action_attempts where area_id = ${tx.area} and run_id = ${which.runId} order by claimed_at, id limit ${most}`
+    return ofRun.map(toAttempt)
+  }
   const rows =
     which.list === 'open'
       ? await sql<Raw>`

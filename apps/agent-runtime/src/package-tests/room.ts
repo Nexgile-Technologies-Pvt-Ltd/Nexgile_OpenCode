@@ -1,0 +1,196 @@
+/** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
+import type { ActionResult, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { Look, OpenAsk, Room, RunFacts, TestSystem } from '@nexgile/agent-runtime/evals'
+import { sum } from '@nexgile/agent-runtime/models'
+import type { InboxClockwork } from '@nexgile/agent-runtime/people'
+import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenQuestions, listRuns, listSteps, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Runtime } from '../runtime.ts'
+import type { SharedTime } from './clock.ts'
+import type { OpenSystems } from './systems.ts'
+import type { Writes } from './writes.ts'
+
+/** How long a read for the test itself may take. */
+const READ_MS = 30_000
+const FINAL = new Set<RunSummary['state']>(FINAL_RUN_STATES)
+/** The most that one question to the store gives. */
+const PAGE = 200
+
+async function runsOf(tx: AreaTx, states?: readonly RunSummary['state'][]): Promise<RunSummary[]> {
+  const found: RunSummary[] = []
+  for (let before: RunSummary | undefined; ; before = found.at(-1)) {
+    const page = await listRuns(tx, { limit: PAGE, ...(states && { states }), ...(before && { before }) })
+    found.push(...page)
+    if (page.length < PAGE) return found
+  }
+}
+
+/** The runs of the area that are not over: that of the test, and those that it started. */
+export const openRunsOf = (tx: AreaTx): Promise<RunSummary[]> => runsOf(tx, ['queued', 'running', 'waiting', 'paused'])
+
+export interface RoomParts {
+  areaId: string
+  runtime: Runtime
+  time: SharedTime
+  pkg: AgentPackage
+  /** What the test starts, and what of its output it means. */
+  workflow: string
+  outputOf(output: Json): Json
+  systems: OpenSystems
+  writes: Writes
+  /** Who starts the run, and nobody else. */
+  starter: string
+  /** Does what is due now in the inbox of the area: reminders, stand-ins, last ends. */
+  inbox: Pick<InboxClockwork, 'lookAt'>
+  /** The people with a role, by its name without `role:`. */
+  peopleOf(role: string): readonly string[]
+  close(): Promise<void>
+}
+
+type Asked = { kind: 'approval'; row: ApprovalRow } | { kind: 'question'; row: QuestionRow }
+
+export class ProgramRoom implements Room {
+  readonly areaId: string
+  readonly systems: ReadonlyMap<string, TestSystem>
+  readonly clock: Room['clock']
+  private readonly asked = new Map<string, Asked>()
+
+  constructor(private readonly parts: RoomParts) {
+    this.areaId = parts.areaId
+    this.systems = parts.systems.systems
+    this.clock = parts.time.clock
+  }
+
+  async start({ input }: Parameters<Room['start']>[0]): Promise<string> {
+    const { runtime, areaId, workflow, starter } = this.parts
+    await this.parts.writes.begin()
+    const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter } })
+    if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
+    return started.runId
+  }
+
+  async look(runId: string): Promise<Look> {
+    const { runtime: { store, engine }, areaId, time: { clock } } = this.parts
+    const { runs, inbox } = await store.inArea(areaId, async (tx) => ({ runs: await openRunsOf(tx), inbox: await nextOfInbox(tx) }), 'tests.look')
+    if (!runs.some(({ id }) => id === runId)) return { kind: 'over' }
+    const waits: Date[] = []
+    const seen = async (): Promise<string | null> => {
+      const states: string[] = []
+      for (const { id } of runs) {
+        const activity = await engine.activity(id)
+        if (!activity) return null
+        const pauses = clock.pausesOf(id)
+        for (const step of activity.steps) {
+          const pause = pauses.get(step)
+          if (!pause) return null
+          waits.push(pause.until)
+          states.push(String(pause.number))
+        }
+        for (const { until } of activity.waits) if (until) waits.push(until)
+        states.push(activity.state)
+      }
+      return states.join(' ')
+    }
+    const before = await seen()
+    if (before === null) return BUSY
+    if (inbox.signalDue || (inbox.at && inbox.at <= clock.now())) {
+      await this.parts.inbox.lookAt(areaId)
+      return BUSY
+    }
+    const asks = await this.asks(runs)
+    waits.length = 0
+    // all of it was so at one moment, if nothing moved between the two looks
+    if ((await seen()) !== before) return BUSY
+    if (inbox.at) waits.push(inbox.at)
+    const now = clock.now()
+    if (waits.some((until) => until <= now)) return BUSY
+    const next = waits.length === 0 ? null : new Date(Math.min(...waits.map((until) => until.getTime())))
+    return { kind: 'waiting', asks, next, waitsFor: asks.length > 0 ? `an answer of ${asks.map(({ role }) => role).join(', ')}` : next ? `a time: ${next.toISOString()}` : 'a signal that nobody of this test sends' }
+  }
+
+  /** What people were asked and have not answered. */
+  private async asks(runs: readonly RunSummary[]): Promise<OpenAsk[]> {
+    const { runtime: { store }, areaId } = this.parts
+    const found = await store.inArea(areaId, async (tx) => {
+      const all: Asked[] = []
+      for (const { id } of runs) {
+        for (const approval of await listLiveApprovals(tx, id)) all.push({ kind: 'approval', row: (await getApproval(tx, approval))! })
+        for (const question of await listOpenQuestions(tx, id)) all.push({ kind: 'question', row: (await getQuestion(tx, { id: question }))! })
+      }
+      return all
+    }, 'tests.asks')
+    const open = found.filter(({ row }) => row.state === 'open')
+    for (const one of open) this.asked.set(one.row.id, one)
+    return open.map(({ kind, row }) => ({
+      id: row.id, kind, step: row.requestKey, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
+      role: row.role === null ? 'the person who was asked' : `role:${row.role}`, standInRole: row.standIn && `role:${row.standIn}`,
+    }))
+  }
+
+  async answer({ id }: OpenAsk, { role, answer, value, reason }: Parameters<Room['answer']>[1]): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
+    const { runtime: { approvals, questions }, areaId, peopleOf } = this.parts
+    const asked = this.asked.get(id)!
+    const people = (asked.kind === 'question' && asked.row.toPeople) || peopleOf(role.replace(/^role:/, ''))
+    let last = `Nobody has the role "${role}".`
+    // an approval can need two, and each of them says it once
+    for (const person of people) {
+      if (asked.kind === 'approval') {
+        const seen = await approvals.get(areaId, id)
+        if (seen?.decisions.some((one) => one.person === person)) continue
+        const result = await approvals.decide({ areaId, approvalId: id, person, answer: answer === 'yes' ? 'yes' : 'no', reason: reason ?? (answer === 'yes' ? null : 'The test says no.') })
+        if (result.kind === 'taken') return { kind: 'taken' }
+        last = result.kind === 'late' ? 'It was decided already.' : result.problem.message
+      } else {
+        const result = await questions.answer({ areaId, questionId: id, person, answer: value })
+        if (result.kind === 'taken') return { kind: 'taken' }
+        last = result.kind === 'late' ? 'It was answered already.' : result.problem.message
+      }
+    }
+    return { kind: 'refused', message: last }
+  }
+
+  async forwardTo(time: Date): Promise<void> {
+    const { systems } = this.parts.systems
+    await this.parts.time.forwardTo(time, async (ms) => {
+      for (const system of systems.values()) await system.settle(ms)
+    })
+  }
+
+  async read(read: string, input: JsonObject): Promise<ActionResult> {
+    const { runtime: { connectors }, areaId, pkg } = this.parts
+    const { connection, call, output } = pkg.reads[read]!
+    // not through the gateway: what an agent may see is no question of what is true
+    const connector = await connectors.of(areaId, connection)
+    if (!connector) return { kind: 'failed', code: 'unavailable', message: `There is no connection "${connection}".` }
+    const answer = await connector.read({ areaId, connection, operation: call as JsonObject, input, outputSchema: (output ?? null) as unknown as JsonObject | null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_MS })
+    if (answer.kind === 'done') return { kind: 'done', output: answer.output, receipt: '' }
+    if (answer.kind === 'refused') return answer
+    return { kind: 'failed', code: answer.code, message: answer.message }
+  }
+
+  async facts(runId: string): Promise<RunFacts> {
+    const { runtime: { store }, areaId, writes, outputOf } = this.parts
+    await writes.end()
+    const { runs, run, steps, attempts } = await store.inArea(areaId, async (tx) => {
+      const runs = await runsOf(tx)
+      return { runs, run: (await getRun(tx, runId))!, steps: await listSteps(tx, runId), attempts: (await Promise.all(runs.map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat() }
+    }, 'tests.facts')
+    const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
+    const end = steps.findLast(({ kind, state }) => kind === 'end' && state === 'done')
+    return {
+      state: FINAL.has(run.state) ? (run.state as RunFacts['state']) : 'waiting',
+      end: end ? { step: end.key, result: String(((await load(end.output)) as JsonObject | null)?.result ?? '') } : null,
+      output: outputOf(await load(run.output)),
+      problem: run.error && { code: run.error.code, message: run.error.message },
+      failedSteps: steps.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } })),
+      attempts: await Promise.all(attempts.map(async ({ id, requestKey, action, input, state }) => ({ attemptId: id, step: requestKey, action, input: (await load(input)) as JsonObject, state, changes: writes.changesOf(id) }))),
+      costUsd: sum(runs.map(({ costUsd }) => costUsd)),
+    }
+  }
+
+  close(): Promise<void> {
+    return this.parts.close()
+  }
+}
+
+const BUSY: Look = { kind: 'busy' }

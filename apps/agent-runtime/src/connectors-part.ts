@@ -25,6 +25,18 @@ const NAME = /^[a-z][a-z0-9-]{0,62}$/
 const LONGEST_NAME = 63
 const secret = secretPlace.optional()
 
+const forTests = z.literal(true, { error: 'has to be true, and only for a system that is there for tests' })
+/** Where the systems for one test are made, and which of them this connection leads to (docs/agents/tests.md). */
+const worlds = z.strictObject({
+  worlds: z.url({ protocol: /^https?$/, error: 'is not the address at which such systems are made: http://127.0.0.1:4151/_dev/worlds' }).refine((value) => !/[?#]/.test(value) && new URL(value).username === '', 'has no "?", no "#" and no login in it'),
+  system: z.string().regex(/^[\w.-]{1,100}$/, 'is not the name of a system there'),
+  /** What a read changes there too, such as a counter: `tokens`, `invoices.lastSeen`. */
+  leaveOut: z.array(z.string().min(1).max(200)).max(50).default([]),
+})
+/** Only with this field a test of a package reaches the system. */
+const test = forTests.optional()
+const testOrWorlds = z.union([forTests, worlds], { error: 'is true for a system that is there for tests, or { worlds, system } for one that is made for each test' }).optional()
+
 export const connectionsSchema = z
   .record(
     z.string().regex(NAME),
@@ -32,11 +44,11 @@ export const connectionsSchema = z
       .discriminatedUnion(
         'kind',
         [
-          z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret }),
-          z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret }),
-          z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret }),
-          z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret }),
-          z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret }),
+          z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
+          z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret, test: testOrWorlds }),
+          z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret, test: testOrWorlds }),
+          z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret, test }),
+          z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret, test }),
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
           z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}) }),
         ],
@@ -68,7 +80,7 @@ export const connectionsSchema = z
     Object.entries(all ?? {}).map(([name, connection]): ConnectionSettings => {
       const { kind, settings } = connection
       if (kind === 'worker') return { name, kind, settings, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
-      return { name, kind, settings: settings as JsonObject, secret: connection.secret ?? null }
+      return { name, kind, settings: settings as JsonObject, secret: connection.secret ?? null, ...(connection.test && { test: connection.test }) }
     }),
   )
 
@@ -83,11 +95,19 @@ function checkWorker({ settings: { functions }, secrets }: { settings: { functio
   for (const secret of Object.keys(secrets)) if (!used.has(secret)) ctx.addIssue({ code: 'custom', path: ['secrets', secret], message: 'goes to nobody: name it in "settings.functions" for the functions that need it' })
 }
 
+export interface TestWorlds {
+  worlds: string
+  system: string
+  leaveOut: string[]
+}
+
 export interface ConnectionSettings {
   name: string
   kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
   settings: JsonObject
   secret: SecretPlace | null
+  /** True: the system is there for tests. Else where one is made for each test. Without it, no test of a package calls it. */
+  test?: true | TestWorlds
   /** Of a worker: its secrets by the names that they have in the database, and `field` as its functions get them. */
   functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>
 }

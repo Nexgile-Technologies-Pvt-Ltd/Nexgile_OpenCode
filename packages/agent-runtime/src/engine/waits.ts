@@ -11,6 +11,10 @@ interface Waiter {
   runId: string
   signalName: string | null
   until: number | null
+  /** How often the database was asked whether it is over. */
+  looks: number
+  /** It is asked now. */
+  isLooking: boolean
   wake(): void
 }
 
@@ -34,13 +38,13 @@ export class Waits {
 
   /** Waits for the signal or the deadline. A canceled run ends it with the reason of `canceled`. */
   async wait(input: { runId: string; waitKey: string; signalName: string | null; until: Date | null }, canceled: AbortSignal): Promise<WaitDecision> {
-    await this.tables.openWait(input.runId, input.waitKey, input.signalName, input.until)
     let wake = () => {}
-    const waiter: Waiter = { runId: input.runId, signalName: input.signalName, until: input.until?.getTime() ?? null, wake: () => wake() }
+    const waiter: Waiter = { runId: input.runId, signalName: input.signalName, until: input.until?.getTime() ?? null, looks: 0, isLooking: true, wake: () => wake() }
     const stop = () => wake()
     canceled.addEventListener('abort', stop, { once: true })
     this.waiters.add(waiter)
     try {
+      await this.tables.openWait(input.runId, input.waitKey, input.signalName, input.until)
       for (;;) {
         // Before the look at the database, so that a signal that comes meanwhile is not lost
         const woken = new Promise<void>((resolve) => {
@@ -51,12 +55,28 @@ export class Waits {
         if (decision) return decision
         if (canceled.aborted) throw canceled.reason
         this.plan()
+        waiter.isLooking = false
         await woken
+        waiter.isLooking = true
+        waiter.looks++
       }
     } finally {
       this.waiters.delete(waiter)
       canceled.removeEventListener('abort', stop)
     }
+  }
+
+  /** What a run waits for, or null while the database is asked about one of its waits. */
+  of(runId: string): Array<{ signal: string | null; until: Date | null; looks: number }> | null {
+    const mine = [...this.waiters].filter((waiter) => waiter.runId === runId)
+    return mine.some((waiter) => waiter.isLooking || this.overdue(waiter)) ? null : mine.map(({ signalName, until, looks }) => ({ signal: signalName, until: until === null ? null : new Date(until), looks }))
+  }
+
+  /** Looks at once: somebody has set the clock, and a deadline can be over by now. */
+  lookNow(): void {
+    if (this.looking || this.stopped) return
+    clearTimeout(this.timer)
+    void this.look()
   }
 
   get size(): number {

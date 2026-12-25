@@ -1,0 +1,260 @@
+/**
+ * Where the tests of a package run: the program itself, as in production, with an area for each run of a test. The area has the connections
+ * and the models of the one area of the settings, its people are made up, and nothing else reaches it.
+ *
+ * What a customer has and a test has not: schedules and events of the package, emails, and the watch over the business systems.
+ */
+import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
+import { type Bench, CannotTest, type Room } from '@nexgile/agent-runtime/evals'
+import { InboxClockwork } from '@nexgile/agent-runtime/people'
+import { giveRole, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import type { ConnectionSettings } from '../connectors-part.ts'
+import { enginePart } from '../engine-part.ts'
+import { startProgram, type PartsBase, type Program, type ProgramOptions } from '../program.ts'
+import type { Part } from '../parts.ts'
+import { releasesPart } from '../releases-part.ts'
+import type { Runtime } from '../runtime.ts'
+import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
+import { SharedTime, TestClock } from './clock.ts'
+import { TestReleases, throwawayKey, type TestKey } from './release.ts'
+import { openRunsOf, ProgramRoom } from './room.ts'
+import { openSystems } from './systems.ts'
+import { Writes } from './writes.ts'
+
+export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' | 'fetch' | 'signal' | 'waitForDatabaseMs'> {
+  /** How many rooms the program has when it starts. When they are used up, it starts again with new ones. */
+  rooms?: number
+}
+
+const ROOMS = 100
+/** A test that says what time it is begins at most so much later. */
+const LATE_MS = 30_000
+/** Three for each role: who starts a run may not approve what it does, an action can need two, and one more says no. */
+const EACH_ROLE = 3
+/** With this, the name of each area begins. */
+const AREAS = 'test-'
+const STARTER = 'person-who-starts'
+/** The issuer of these people is no address, so it is that of no sign-in service. */
+const ISSUER = 'test'
+
+interface Running {
+  program: Program
+  time: SharedTime
+  inbox: InboxClockwork
+  /** The areas that no test has had. */
+  free: string[]
+  /** The people that the program knows, or is told about right now: rooms that need the same ones wait for one another. */
+  people: Map<string, Promise<void>>
+}
+
+const peopleWith = (role: string): string[] => Array.from({ length: EACH_ROLE }, (_, index) => `${role}-${index + 1}`)
+
+/** Every role that the package names somewhere, without `role:`. */
+function rolesIn(value: unknown, found = new Set<string>()): string[] {
+  if (typeof value === 'string') {
+    if (/^role:[a-z0-9-]+$/.test(value)) found.add(value.slice('role:'.length))
+  } else if (typeof value === 'object' && value !== null) for (const inside of Object.values(value)) rolesIn(inside, found)
+  return [...found].sort()
+}
+
+/** Whether a package uses a connection. */
+const isNamed = (pkg: AgentPackage, name: string): boolean => Object.hasOwn(pkg.connections?.connections ?? {}, name) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(({ connection }) => connection === name)
+
+/** What a test leaves open: the program would go on with it. */
+async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<void> {
+  const open = await store.inArea(areaId, (tx) => openRunsOf(tx), 'tests.open')
+  for (const { id, parentRunId } of open) await workflows.cancel({ areaId, runId: id, parentRunId, reason: 'The test is over.' })
+}
+
+/** The parts without which nothing is missing in a test. What is due in the inbox is done by each room itself, at the moment when it is. */
+const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.startKeeper]
+
+/** Tests need an own database and a mode in which nobody works. The answer is the area whose connections and models they get. */
+function areaIn({ development, areas }: Settings): AreaSettings {
+  if (!development) throw new SettingsError([{ field: 'development', message: 'is missing: tests of a package run in a Runtime of their own, in which every run is a test' }])
+  if (areas.length !== 1) throw new SettingsError([{ field: 'areas', message: `has ${areas.length} areas. For tests it has one: each test gets an area like it` }])
+  const [area] = areas as [AreaSettings]
+  const stored = area.connections.filter(({ test, secret }) => test !== undefined && secret === 'stored')
+  // an administrator gives it to one area, and each test has its own
+  if (stored.length > 0) throw new SettingsError(stored.map(({ name }) => ({ field: `areas.${area.id}.connections.${name}.secret`, message: 'is "stored", and no administrator is there in a test: name a file or a variable' })))
+  return area
+}
+
+/** The program closes every area that its settings do not name, and its engine goes on with every run that it finds. */
+async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Promise<void> {
+  if (!ownerUrl) return
+  const others = (await usedBy(ownerUrl)).areas.filter(({ id }) => !id.startsWith(AREAS))
+  if (others.length > 0) throw new SettingsError([{ field: 'database', message: `belongs to a Runtime with the area ${JSON.stringify(others[0]!.id)}. Tests take a database of their own` }])
+}
+
+export class ProgramBench implements Bench {
+  readonly hasOwnSystems: boolean
+  private readonly area: AreaSettings
+  /** What a test may reach. The others are not even known in its area. */
+  private readonly connections: ConnectionSettings[]
+  private running: Running | null = null
+  private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
+  /** Of the rooms that are open, by their areas. */
+  private readonly writes = new Map<string, Writes>()
+  private last: Promise<unknown> = Promise.resolve()
+  /** The areas of an earlier bench stay in the database, with everything that happened in them. */
+  private readonly prefix = `${AREAS}${crypto.randomUUID().slice(0, 8)}-`
+  private areas = 0
+  private inside = 0
+  /** Settles when the last room is closed. */
+  private empty = Promise.withResolvers<void>()
+
+  constructor(
+    private readonly settings: Settings,
+    private readonly options: ProgramBenchOptions = {},
+  ) {
+    this.area = areaIn(settings)
+    this.connections = this.area.connections.filter(({ test }) => test !== undefined)
+    this.hasOwnSystems = !this.connections.some(({ test }) => test === true)
+  }
+
+  isForTests(connection: string): boolean | null {
+    const found = this.area.connections.find(({ name }) => name === connection)
+    return found ? found.test !== undefined : null
+  }
+
+  async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {
+    this.key ??= throwawayKey().then((key) => ({ key, releases: new TestReleases(key) }))
+    const { archive, workflow, outputOf } = await (await this.key).releases.of(pkg, test)
+    const { areaId, program: { runtime }, time, inbox, people, leave } = await this.place(test.at === undefined ? null : new Date(test.at))
+    try {
+      const named = this.connections.filter(({ name }) => isNamed(pkg, name))
+      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch)
+      try {
+        const writes = new Writes(systems.systems, systems.nameOf)
+        this.writes.set(areaId, writes)
+        await this.furnish(runtime, areaId, { roles: rolesIn(pkg), people, urls: systems.urls })
+        const actor = { kind: 'person' as const, id: STARTER }
+        const installed = await runtime.releases.install({ areaId, archive, actor, from: 'upload' })
+        if (installed.kind === 'refused') throw new CannotTest('not_installed', `The package cannot be installed: ${installed.message}${(installed.problems ?? []).map(({ file, message }) => ` ${file}: ${message}`).join('')}`)
+        const active = await runtime.releases.activate({ areaId, releaseId: installed.release.id, actor, reason: 'A test' })
+        if (active.kind === 'refused') throw new CannotTest('not_active', `The package cannot be active: ${active.message}`)
+        return new ProgramRoom({
+          areaId, runtime, time, pkg, workflow, outputOf, systems, writes,
+          inbox, starter: STARTER,
+          peopleOf: (role) => peopleWith(role),
+          close: async () => {
+            try {
+              await endRuns(runtime, areaId)
+              await systems.close()
+            } finally {
+              this.writes.delete(areaId)
+              leave()
+            }
+          },
+        })
+      } catch (error) {
+        this.writes.delete(areaId)
+        await systems.close().catch(() => {})
+        throw error
+      }
+    } catch (error) {
+      leave()
+      throw error
+    }
+  }
+
+  /** The people of the package, and the connections, which lead to the systems of this test. */
+  private async furnish({ store, clock }: Runtime, areaId: string, { roles, people, urls }: { roles: readonly string[]; people: Running['people']; urls: ReadonlyMap<string, string> }): Promise<void> {
+    const at = clock.now()
+    const needed = [STARTER, ...roles.flatMap(peopleWith)]
+    const unknown = needed.filter((id) => !people.has(id))
+    const known = store.asAdministrator(async (tx) => {
+      for (const id of unknown) await putPerson(tx, { id, issuer: ISSUER, subject: id, email: `${id}@tests.test`, name: id, at })
+    }, 'tests.people')
+    for (const id of unknown) people.set(id, known)
+    await Promise.all([known, ...needed.map((id) => people.get(id))])
+    await store.inArea(areaId, async (tx) => {
+      for (const role of roles) for (const personId of peopleWith(role)) await giveRole(tx, { personId, role, by: ISSUER, at })
+      for (const { name, kind, settings, secret } of this.connections) {
+        const url = urls.get(name)
+        if (url !== undefined) await putConnection(tx, { name, kind, settings: { ...settings, url }, secret: secret && name, by: ISSUER, at })
+      }
+    }, 'tests.furnish')
+  }
+
+  /** Stops the program. A room that is still open ends with it. */
+  async close(): Promise<void> {
+    await this.inTurn(() => this.stop())
+  }
+
+  // --- The program ----------------------------------------------------------------------------------------------------------------------------
+
+  /** An area at the right time. One after the other, so that nobody comes in while the program starts anew. */
+  private place(at: Date | null): Promise<Running & { areaId: string; leave(): void }> {
+    return this.inTurn(async () => {
+      for (;;) {
+        const now = this.running?.time.clock.now().getTime() ?? 0
+        const isLate = at !== null && now > at.getTime() + LATE_MS
+        const isEarly = at !== null && now < at.getTime()
+        if (this.running && this.running.free.length > 0 && !isLate && !isEarly) break
+        // nobody's time is set while they are at work
+        if (this.inside > 0) await this.empty.promise
+        else if (this.running && this.running.free.length > 0 && isEarly) this.running.time.set(at)
+        else await this.begin(at)
+      }
+      const running = this.running!
+      const leaveTime = running.time.enter()
+      this.inside++
+      let isIn = true
+      return {
+        ...running,
+        areaId: running.free.shift()!,
+        leave: () => {
+          if (!isIn) return
+          isIn = false
+          leaveTime()
+          if (--this.inside > 0) return
+          this.empty.resolve()
+          this.empty = Promise.withResolvers()
+        },
+      }
+    })
+  }
+  private async begin(at: Date | null): Promise<void> {
+    await this.stop()
+    const { rooms = ROOMS, ...options } = this.options
+    const { settings, area } = this
+    const free = Array.from({ length: rooms }, () => `${this.prefix}${++this.areas}`)
+    const clock = new TestClock(at ?? undefined)
+    await assertDatabaseForTests(settings)
+    const own: Settings = {
+      ...settings,
+      listen: { host: '127.0.0.1', port: 0 },
+      development: { ...settings.development!, recording: null },
+      mail: null,
+      studio: null,
+      telemetry: { record: null, openTelemetry: null },
+      releases: { keys: [(await this.key!).key.trust] },
+      models: { ...settings.models, areas: Object.fromEntries(free.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
+      areas: free.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
+    }
+    const program = await startProgram(own, { ...options, clock, aroundCalls: this.aroundCalls, parts: partsOf })
+    const { store, record, engine, log } = program.runtime
+    this.running = { program, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, clock, log }, { mail: null }), time: new SharedTime(clock, () => engine.clockWasSet()) }
+  }
+
+  /** Around each call of the program: what a write changes belongs to its attempt. */
+  private readonly aroundCalls: AroundCalls = (way, { areaId, connection, attemptId }, send) => {
+    const writes = way === 'write' && attemptId !== null ? this.writes.get(areaId) : undefined
+    return writes ? writes.around(connection, attemptId!, send) : send()
+  }
+
+  private async stop(): Promise<void> {
+    const { running } = this
+    this.running = null
+    await running?.program.stop()
+  }
+
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const mine = this.last.then(work)
+    this.last = mine.catch(() => {})
+    return mine
+  }
+}

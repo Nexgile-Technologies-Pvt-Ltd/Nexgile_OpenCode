@@ -15,6 +15,7 @@ import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import {
   type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, type Problem, StepFailed, type StopQuestion,
 } from '../contracts/index.ts'
+import { besideTheStep } from '../engine/step-at-work.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { CheckedWorkflow, Part } from './checked.ts'
 import { doStep } from './kinds.ts'
@@ -415,7 +416,7 @@ export class WorkflowRun {
   async within<T>(timeoutMs: number, signal: AbortSignal, says: { message: string; again: boolean }, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const { clock } = this.services
     const [over, done] = [new AbortController(), new AbortController()]
-    void clock.waitUntil(new Date(clock.now().getTime() + timeoutMs), done.signal).then(() => over.abort(new Error('It took too long')), () => {})
+    void besideTheStep(() => clock.waitUntil(new Date(clock.now().getTime() + timeoutMs), done.signal)).then(() => over.abort(new Error('It took too long')), () => {})
     try {
       return await work(AbortSignal.any([signal, over.signal]))
     } catch (error) {

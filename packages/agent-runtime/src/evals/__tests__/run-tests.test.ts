@@ -242,6 +242,22 @@ describe('could not run', () => {
     expect(await runTest(bench, EXAMPLE, refund(), { longestMs: 100 })).toMatchObject({ result: 'could_not_run', problem: { code: 'too_slow' } })
   })
 
+  test('a model that did not answer says nothing about the package, unless something was done that nobody expected', async () => {
+    const away = { step: 'read-letter', problem: { code: 'model_unavailable', message: 'The model did not answer in several tries.' } }
+    const change = (touch: boolean): MemoryBenchOptions['change'] => (room) => {
+      const { facts } = room
+      room.facts = async (runId) => {
+        if (touch) room.system.touch('INV-1', 'status', 'open')
+        return { ...(await facts.call(room, runId)), failedSteps: [away] }
+      }
+    }
+    const refused = refund({ start: start('120.00', 'open') })
+    expect(await run(refused, { change: change(false) })).toMatchObject({ result: 'could_not_run', failures: [], problem: { code: 'model_away', message: 'The model of the step "read-letter" did not answer. The model did not answer in several tries.' } })
+    expect(await run(refund(), { change: change(true) })).toMatchObject({ result: 'failed', problem: null, failures: [{ check: 'other_change' }] })
+    // the reserve did the work, or the workflow goes on without it, and the end is right
+    expect((await run(refund(), { change: change(false) })).result).toBe('passed')
+  })
+
   test('whoever stops the tests gets no result', async () => {
     const bench = new MemoryBench({ model: () => reader, change: (room) => (room.look = async () => ({ kind: 'busy' })) })
     const stop = AbortSignal.abort(new Error('Ctrl+C'))
@@ -311,6 +327,15 @@ describe('many cases', () => {
     expect(caseRunsOf(report)).toEqual([{ caseId: 'case-1', runs: report.results.map(({ result, costUsd, ms }) => ({ result, costUsd, ms })) }])
     expect(compareVersions(caseRunsOf(report), caseRunsOf(report)).verdict).toBe('too_few_cases')
     expect(runTests(bench, cases(1), { only: ['case-9'] })).rejects.toThrow('The package has no test "case-9"')
+  })
+
+  test('cases that say what time it is come last and in the order of their times, and the report keeps the order of the package', async () => {
+    const at = (id: string, time?: string) => [id, refund({ id, ...(time && { at: time }) })] as const
+    const pkg = { ...EXAMPLE, tests: Object.fromEntries([at('march', '2027-03-28T00:30:00.000Z'), at('any'), at('january', '2027-01-04T09:00:00+01:00'), at('other')]) }
+    const heard: string[] = []
+    const report = await runTests(new MemoryBench({ model: () => reader }), pkg, { runs: 2, atOnce: 1, onResult: ({ test }) => heard.push(test) })
+    expect(heard).toEqual(['any', 'any', 'other', 'other', 'january', 'january', 'march', 'march'])
+    expect(report.results.map(({ test }) => test)).toEqual(['march', 'march', 'any', 'any', 'january', 'january', 'other', 'other'])
   })
 
   test('good is only what passed: not what could not run, and not nothing', async () => {

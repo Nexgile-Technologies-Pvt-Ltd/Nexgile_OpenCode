@@ -1,0 +1,137 @@
+/** Rooms for the tests of a package: how many, at which time, and what happens when a part of the world is away. */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { isGood, runTests, type RunTestsOptions, type TestReport } from '@nexgile/agent-runtime/evals'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import type { ProgramBench } from '../bench.ts'
+import { type BenchWorld, exampleWith, startBenchWorld } from './bench-world.ts'
+
+const REFUND = exampleWith('refund')
+let world: BenchWorld
+let bench: ProgramBench | null = null
+
+beforeAll(async () => {
+  world = await startBenchWorld()
+}, 60_000)
+beforeEach(() => {
+  world.model.refuses = null
+  world.model.calls = 0
+})
+afterEach(async () => {
+  await bench?.close()
+  bench = null
+}, 60_000)
+afterAll(() => world?.stop(), 60_000)
+
+const small = REFUND.tests['small-refund']!
+const withTests = (...tests: PackageTest[]): AgentPackage => ({ ...REFUND, tests: Object.fromEntries(tests.map((test) => [test.id, test])) })
+const saysOf = ({ results }: TestReport) => results.map(({ test, result, problem, failures }) => [test, result, problem?.code ?? null, failures.map(({ message }) => message)])
+const run = (own: ProgramBench, pkg: AgentPackage, options?: RunTestsOptions) => runTests((bench = own), pkg, options)
+
+test('50 cases are over in less than two minutes', async () => {
+  const report = await run(world.bench({ rooms: 60 }), REFUND, { runs: 4 })
+  expect(report.results.length).toBeGreaterThanOrEqual(50)
+  expect(saysOf(report).filter(([, result]) => result !== 'passed')).toEqual([])
+}, 120_000)
+
+describe('rooms and time', () => {
+  test('when the rooms are used up, the program starts again with new ones', async () => {
+    const report = await run(world.bench({ rooms: 2 }), REFUND, { only: ['small-refund', 'at-the-limit', 'not-paid-yet'], runs: 2 })
+    expect(saysOf(report).filter(([, result]) => result !== 'passed')).toEqual([])
+    expect(new Set(report.results.map(({ areaId }) => areaId)).size).toBe(6)
+    expect(await world.worldsOpen()).toBe(0)
+  }, 60_000)
+
+  test('a test begins at its own time, whatever the others do with the time', async () => {
+    const at = (id: string, time?: string): PackageTest => ({ ...REFUND.tests['large-refund']!, id, ...(time && { at: time }) })
+    // the latest one stands first, and one says no time
+    const pkg = withTests(at('summer', '2027-03-28T00:30:00.000Z'), at('today'), at('winter', '2026-12-31T22:59:00.000Z'), at('winter-too', '2026-12-31T22:59:00.000Z'))
+    const startOf = async (areaId: string | null) => ((await world.installation.owner`select started_at as at from runs where area_id = ${areaId} and parent_run_id is null`) as Array<{ at: Date }>)[0]!.at.getTime()
+    const report = await run(world.bench(), pkg)
+    expect(saysOf(report)).toEqual(['summer', 'today', 'winter', 'winter-too'].map((id) => [id, 'passed', null, []]))
+    for (const [index, { at }] of Object.values(pkg.tests).entries()) {
+      const late = (await startOf(report.results[index]!.areaId)) - (at === undefined ? Date.now() - 60_000 : Date.parse(at))
+      expect([at, late >= 0 && late < 60_000]).toEqual([at, true])
+    }
+  }, 60_000)
+
+  test('what a test leaves open ends with it', async () => {
+    const { answers: _, ...large } = REFUND.tests['large-refund']!
+    const report = await run(world.bench(), withTests({ ...large, expect: { state: 'waiting', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(saysOf(report)).toEqual([['large-refund', 'passed', null, []]])
+    const { areaId } = report.results[0]!
+    const statesOf = async (table: string) => ((await world.installation.owner.unsafe('select state from ' + table + ' where area_id = $1', [areaId])) as Array<{ state: string }>).map(({ state }) => state)
+    expect(await statesOf('runs')).toEqual(['canceled'])
+    expect(await statesOf('approvals')).toEqual(['withdrawn'])
+  }, 60_000)
+})
+
+describe('could not run is no result', () => {
+  test('a model that does not answer says nothing about the package', async () => {
+    world.model.refuses = 503
+    const report = await run(world.bench(), REFUND, { only: ['small-refund', 'not-paid-yet'] })
+    expect(saysOf(report)).toEqual(['small-refund', 'not-paid-yet'].map((id) => [id, 'could_not_run', 'model_away', []]).sort())
+    expect(isGood(report)).toBe(false)
+  }, 60_000)
+
+  test('systems that are away', async () => {
+    await world.systems.pause()
+    try {
+      const report = await run(world.bench(), withTests(small))
+      expect(saysOf(report)).toEqual([['small-refund', 'could_not_run', 'systems_away', []]])
+    } finally {
+      await world.systems.resume()
+    }
+    // the program goes on, and so does the next test
+    expect(saysOf(await runTests(bench!, withTests(small)))).toEqual([['small-refund', 'passed', null, []]])
+  }, 60_000)
+
+  test('a start that the system cannot have, and a mistake in the package', async () => {
+    const wrong: PackageTest = { ...small, start: { ledgerly: { invoices: [{ id: 'inv-1', customerId: 'nobody', total: '1.00', description: 'Lamp' }] } } }
+    expect(saysOf(await run(world.bench(), withTests(wrong)))).toEqual([['small-refund', 'could_not_run', 'refused_by_systems', []]])
+    const broken: AgentPackage = { ...withTests(small), policies: {} }
+    expect(saysOf(await runTests(bench!, broken))).toEqual([['small-refund', 'could_not_run', 'not_installed', []]])
+    expect(await world.worldsOpen()).toBe(0)
+  }, 60_000)
+
+  test('a connection that is not for tests is never touched', async () => {
+    const report = await run(world.bench({}, world.settings((text) => text.replace(/\n +test: .*/, ''))), REFUND)
+    expect(new Set(report.results.map(({ result, problem }) => `${result} ${problem?.code}`))).toEqual(new Set(['could_not_run not_for_tests']))
+    expect([world.systems.calls.length, world.model.calls, await world.worldsOpen()]).toEqual([0, 0, 0])
+  }, 60_000)
+})
+
+describe('a system that is there for tests, and that all of them share', () => {
+  const shared = () => world.settings((text) => text.replace(/test: \{.*\}/, 'test: true'))
+  const { start: _, ...withoutStart } = small
+
+  test('one test after the other, and the result says what was not compared', async () => {
+    world.systems.reset()
+    const input = { letterId: 'letter-1', customerId: 'cus-1003', letter: 'The desk (inv-1011) arrived broken. I want my money back.' }
+    const own = world.bench({}, shared())
+    expect(own.hasOwnSystems).toBe(false)
+    const one: PackageTest = { ...withoutStart, input, expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }] } }
+    const report = await run(own, withTests({ ...one, id: 'first' }, { ...one, id: 'second', expect: { result: 'refused', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(saysOf(report)).toEqual([['first', 'passed', null, []], ['second', 'passed', null, []]])
+    expect(report.results[0]!.notes).toEqual(['"ledgerly" cannot show everything that it holds. What else changed there was not compared.'])
+  }, 60_000)
+
+  test('nobody can set its start', async () => {
+    expect(saysOf(await run(world.bench({}, shared()), withTests(small)))).toEqual([['small-refund', 'could_not_run', 'no_own_system', []]])
+  }, 60_000)
+})
+
+describe('settings', () => {
+  const problems = (change: (text: string) => string) => {
+    try {
+      world.bench({}, world.settings(change))
+      return []
+    } catch (error) {
+      return (error as { problems: Array<{ field: string }> }).problems.map(({ field }) => field)
+    }
+  }
+  test('one area in development, and secrets that need no administrator', () => {
+    expect(problems((text) => text)).toEqual([])
+    expect(problems((text) => text.replace('secret: { env: LEDGERLY_KEY }', 'secret: stored'))).toEqual(['areas.development.connections.ledgerly.secret'])
+    expect(problems((text) => text.replace('models:\n', '  second: { name: Second, timeZone: UTC, roles: { administrator: { people: [developer@localhost] } } }\nmodels:\n'))).toEqual(['areas'])
+  })
+})

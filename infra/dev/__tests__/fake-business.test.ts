@@ -99,6 +99,22 @@ describe('each fault does what the table says', () => {
     expect(business.settle()).toBe(0)
   })
 
+  it('late: a command can let only some time go by, and the rest of the wait is shorter by it', async () => {
+    const { ordered } = (await dev('POST', '/_dev/faults', { fault: 'late', after_ms: 600_000 })).body
+    expect(ordered.after_ms).toBe(600_000)
+    business.fault({ fault: 'late', after_ms: 60_000 })
+    await refund('10.00', 'inv-1001')
+    await refund('20.00', 'inv-1001')
+    const amounts = () => booked().map((r: any) => r.amount)
+    expect((await dev('POST', '/_dev/settle', { within_ms: 30_000 })).body).toEqual({ done: 0 })
+    // the second one waits 30 seconds from here on
+    expect((await dev('POST', '/_dev/settle', { within_ms: 30_000 })).body).toEqual({ done: 1 })
+    expect([amounts(), business.state().waiting.late]).toEqual([['20.00'], 1])
+    expect(business.settle(540_000)).toBe(1)
+    expect(amounts()).toEqual(['20.00', '10.00'])
+    for (const wrong of [{ within_ms: -1 }, { within_ms: '5' }, { within: 5 }, [], '{']) expect((await dev('POST', '/_dev/settle', wrong)).status).toBe(400)
+  })
+
   it('late: without a command the work is done by itself after after_ms, and the default is 5 seconds', async () => {
     expect(business.fault({ fault: 'late' }).after_ms).toBe(5000)
     business.clearFaults()
@@ -232,7 +248,7 @@ describe('ordering faults', () => {
     const refused: Array<[unknown, string]> = [
       [{ fault: 'explode' }, 'fault is one of slow, lost_answer, late, twice, error_500, limit_429, wrong_shape'],
       [{}, 'fault is one of slow, lost_answer, late, twice, error_500, limit_429, wrong_shape'],
-      [{ fault: 'late', time: 3 }, 'unknown field "time": the fields are fault, times, system, method, path, ms, after_ms, retry_after, as'],
+      [{ fault: 'late', time: 3 }, 'unknown field "time": the fields are fault, times, system, method, path, pattern, ms, after_ms, retry_after, as'],
       [{ fault: 'late', times: 0 }, 'times is a whole number from 1 to 100000'],
       [{ fault: 'late', times: 100_001 }, 'times is a whole number from 1 to 100000'],
       [{ fault: 'late', times: 1.5 }, 'times is a whole number from 1 to 100000'],
@@ -247,6 +263,8 @@ describe('ordering faults', () => {
       [{ fault: 'late', system: 'sap' }, 'system is one of ledgerly, servicely'],
       [{ fault: 'late', method: 'POST /refunds' }, 'method is a method of HTTP such as POST'],
       [{ fault: 'late', path: '' }, 'path is a part of a path such as /refunds, at most 200 characters'],
+      [{ fault: 'late', pattern: 'refunds' }, 'pattern is a whole path such as /invoices/{id}, at most 500 characters'],
+      [{ fault: 'late', pattern: '/refunds?limit=1' }, 'pattern is a whole path such as /invoices/{id}, at most 500 characters'],
       [[{ fault: 'late' }], 'the body is a JSON object such as { "fault": "lost_answer", "times": 1 }'],
       ['{"fault":', 'the body is a JSON object such as { "fault": "lost_answer", "times": 1 }'],
     ]
@@ -258,6 +276,17 @@ describe('ordering faults', () => {
     // The largest values are taken
     expect(readFaultOrder({ fault: 'slow', ms: 600_000, times: 100_000 }, 7)).toEqual({ id: 7, fault: 'slow', times: 100_000, left: 100_000, ms: 600_000 })
     expect(readFaultOrder({ fault: 'limit_429', retry_after: 0 }, 8).retry_after).toBe(0)
+  })
+
+  it('an order for one whole path, in which {name} stands for any one part', () => {
+    const queue = new FaultQueue()
+    queue.order({ fault: 'late', pattern: '/invoices/{id}', times: 9 })
+    const at = (path: string) => queue.take({ system: 'ledgerly', method: 'GET', path })?.fault ?? null
+    expect(['/invoices/inv-1', '/invoices/inv%201', '/invoices', '/invoices/', '/invoices/inv-1/refund', '/old/invoices/inv-1'].map(at)).toEqual(['late', 'late', null, null, null, null])
+    // what stands around the name is text and no expression
+    queue.clear()
+    queue.order({ fault: 'late', pattern: '/a.c', times: 9 })
+    expect(['/abc', '/a.c'].map(at)).toEqual([null, 'late'])
   })
 
   it('a queue gives each order to as many calls as it was ordered for', () => {

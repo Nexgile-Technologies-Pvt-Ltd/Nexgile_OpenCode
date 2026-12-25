@@ -354,6 +354,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
   listDecisions: { call: (tx) => store.listDecisions(tx, 'given'), answer: [] },
   listDue: { call: (tx) => store.listDue(tx, new Date('2030-01-01')), answer: [] },
+  nextOfInbox: { call: (tx) => store.nextOfInbox(tx), answer: { at: null, signalDue: false } },
   listSignalsDue: { call: (tx) => store.listSignalsDue(tx), answer: [] },
   endSignal: { call: (tx) => store.endSignal(tx, 'approval', 'given'), answer: undefined },
   listInbox: { call: (tx) => store.listInbox(tx, { personId: PERSON, who: ['operator'] }), answer: [] },
@@ -440,10 +441,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   contradictAttempt: { call: (tx, ids) => store.contradictAttempt(tx, ids.attemptId, { kind: 'x' }), answer: null },
   noteAttempt: { call: (tx, ids) => store.noteAttempt(tx, ids.attemptId, 'p', at), answer: false },
   listAttempts: {
-    call: async (tx) => {
+    call: async (tx, ids) => {
       const later = new Date(at.getTime() + 86_400_000)
       const all = []
-      for (const which of [{ list: 'open' }, { list: 'unknown' }, { list: 'loud' }, { list: 'due', at: later }, { list: 'never_sent', at: later }] as const) all.push(...(await store.listAttempts(tx, which)))
+      for (const which of [{ list: 'run', runId: ids.runId }, { list: 'open' }, { list: 'unknown' }, { list: 'loud' }, { list: 'due', at: later }, { list: 'never_sent', at: later }] as const) all.push(...(await store.listAttempts(tx, which)))
       return all
     },
     answer: [],
@@ -639,6 +640,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.makerOfStart(tx, ids.runId)).toBe('p')
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
+      expect(await store.listAttempts(tx, { list: 'run', runId: ids.runId })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
       const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
@@ -662,6 +664,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.countInbox(tx, operator)).toBe(2)
       expect((await store.listDue(tx, at)).map((x) => x.id)).toEqual(['approval', 'question'])
       expect(await store.listSignalsDue(tx)).toEqual([{ kind: 'approval', id: 'given' }])
+      expect(await store.nextOfInbox(tx)).toEqual({ at, signalDue: true })
       expect((await store.listDecisions(tx, 'given')).map((x) => x.person)).toEqual([PERSON])
       expect(await store.listQuestionFiles(tx, 'question')).toHaveLength(1)
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)

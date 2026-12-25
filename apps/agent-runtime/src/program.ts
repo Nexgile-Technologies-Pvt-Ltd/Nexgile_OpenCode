@@ -11,6 +11,7 @@ import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
+import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/workers'
@@ -71,6 +72,8 @@ export interface ProgramOptions {
   /** Other parts and routes, for tests. Without the part `engine`, several programs can run in one process: its library allows one engine. */
   parts?: (base: PartsBase) => Part[]
   routes?: readonly Route[]
+  /** Stands around each call to a business system, unless a recording does. */
+  aroundCalls?: GatewayParts['aroundCalls']
   /** Shorter times for the lost workers of a test. */
   workerTimes?: Partial<WorkerTimes>
   /** Where the built Console lies. */
@@ -224,7 +227,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
     const { part: recovery, installation, recoveries } = createRecovery({ isDevelopment: settings.development !== null, store, questions, signer: signersOf(settings.encryptionKeys)[0], copies, clock, log })
-    const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, time })
+    const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, time })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: (functions) => tape.functions(functions) } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)

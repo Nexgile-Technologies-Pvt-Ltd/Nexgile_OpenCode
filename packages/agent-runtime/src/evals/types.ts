@@ -21,8 +21,8 @@ export interface TestSystem {
   state(): Promise<Json>
   /** Rejects when it cannot do this wrong. */
   fault(order: FaultOrder): Promise<void>
-  /** Does at once what it would do later. */
-  settle(): Promise<void>
+  /** Does at once what it would do later. `withinMs`: only what it would do in this time, as if it had gone by. */
+  settle(withinMs?: number): Promise<void>
 }
 
 /** An action that the ledger holds, and what the business systems changed while it was under way. */

@@ -41,6 +41,12 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
     result.costUsd = facts.costUsd
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
+    const away = facts.failedSteps.find(({ problem }) => problem?.code === 'model_unavailable')
+    // says nothing about the package, unless something was done that nobody expected
+    if (away && result.failures.length > 0 && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {
+      result.failures = []
+      throw new CannotTest('model_away', `The model of the step "${away.step}" did not answer. ${away.problem!.message}`)
+    }
     await askJudge(result, test, facts, judge, over)
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)

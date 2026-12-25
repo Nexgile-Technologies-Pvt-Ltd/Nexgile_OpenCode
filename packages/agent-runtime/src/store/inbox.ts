@@ -424,6 +424,14 @@ export async function listDue(tx: AreaTx, now: Date, limit?: number): Promise<Ar
     order by next_at, id limit ${pageSize(limit)}`).map(({ kind, id }) => ({ kind, id }))
 }
 
+/** When the clockwork has something to do here next, and whether a run has not yet heard what was decided. */
+export async function nextOfInbox(tx: AreaTx): Promise<{ at: Date | null; signalDue: boolean }> {
+  const [row] = await sqlOf(tx)<{ at: Date | null; signalDue: boolean }>`
+    select least((select min(next_at) from approvals where area_id = ${tx.area}), (select min(next_at) from questions where area_id = ${tx.area})) as at,
+      exists (select 1 from approvals where area_id = ${tx.area} and signal_due) or exists (select 1 from questions where area_id = ${tx.area} and signal_due) as "signalDue"`
+  return row!
+}
+
 /** What is decided, and the run does not know it yet. */
 export async function listSignalsDue(tx: AreaTx, limit?: number): Promise<Array<{ kind: InboxKind; id: string }>> {
   return all(await sqlOf(tx)<{ kind: InboxKind; id: string }>`

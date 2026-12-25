@@ -177,7 +177,7 @@ curl -X POST http://127.0.0.1:4151/_dev/faults -H 'Content-Type: application/jso
 | `limit_429` | No | 429 with `Retry-After` (`retry_after` seconds, 2 when it is not given) |
 | `wrong_shape` | Once | 200 with a body of another shape (`as`: `json`, `text` or `broken_json`) |
 
-An order holds for the next `times` calls that match its `system`, `method` and `path` (each may be left out), and orders are used in the order in which they were given. `GET /_dev/faults` shows the orders that wait, `DELETE /_dev/faults` takes them back, and `POST /_dev/settle` does the work of every late call now, so that no test has to wait five seconds.
+An order holds for the next `times` calls that match its `system`, `method` and `path`, a part of the path, or `pattern`, the whole path with `{name}` for any one part of it, such as `/invoices/{id}` (each may be left out). Orders are used in the order in which they were given. `GET /_dev/faults` shows the orders that wait, `DELETE /_dev/faults` takes them back, and `POST /_dev/settle` does the work of every late call now, so that no test has to wait five seconds. With `{ "within_ms": 60000 }` it does only what would come within a minute, and the rest comes a minute earlier.
 
 ### The true state
 

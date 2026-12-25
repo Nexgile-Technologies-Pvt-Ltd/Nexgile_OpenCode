@@ -18,7 +18,7 @@ export function runnableOf(pkg: AgentPackage, test: PackageTest): { pkg: AgentPa
   const { title, input, hasOutput } = partOf(pkg, kind, tested)
   // the step has the name of its kind, so that a test can answer for it
   const base = { id: kind, title, with: Object.fromEntries(Object.keys(test.input).map((field) => [field, `\${input.${field}}`])) }
-  const step: Step = kind === 'agent' ? { ...base, kind, agent: tested } : kind === 'rule' ? { ...base, kind, rule: tested } : { ...base, kind, action: tested }
+  const step: Step = kind === 'agent' ? { ...base, kind, agent: tested } : kind === 'rule' ? { ...base, kind, rule: tested } : { ...base, kind, action: tested, on_failure: 'stop' }
   let id = `test-${tested}`.slice(0, LONGEST_ID)
   while (Object.hasOwn(pkg.workflows, id)) id = `${id.slice(0, LONGEST_ID - 6)}-alone`
   const workflow: Workflow = {
@@ -32,7 +32,9 @@ export function runnableOf(pkg: AgentPackage, test: PackageTest): { pkg: AgentPa
     ...(hasOutput && { output: { answer: `\${steps.${kind}.output}` } }),
     deadline: LONGEST_RUN,
   }
-  return { pkg: { ...pkg, workflows: { ...pkg.workflows, [id]: workflow } }, workflow: id, outputOf: (output) => (output as JsonObject | null)?.answer ?? null }
+  // the policies of the package say which of its workflows may do the action, and none of them can know this one. What they forbid stays forbidden
+  const policies = kind === 'action' ? { ...pkg.policies, [id]: `${pkg.policies[id] ?? ''}\npermit (principal == Workflow::"${id}", action == Action::"${tested}", resource);\n` } : pkg.policies
+  return { pkg: { ...pkg, policies, workflows: { ...pkg.workflows, [id]: workflow } }, workflow: id, outputOf: (output) => (output as JsonObject | null)?.answer ?? null }
 }
 
 const LONGEST_ID = 64

@@ -414,8 +414,28 @@ describe('the business systems of an area', () => {
     expect(read(withThem(() => '    connections:\n')).areas[0]!.connections).toEqual([])
   })
 
+  test('say whether tests of a package may call them, and where a system is made for each test', () => {
+    const worlds = 'http://127.0.0.1:4151/_dev/worlds'
+    const [finance] = read(
+      withThem((text) =>
+        text
+          .replace('secret: { env: LEDGER_KEY }', `secret: { env: LEDGER_KEY }\n        test: { worlds: "${worlds}", system: ledgerly, leaveOut: [tokensIssued] }`)
+          .replace('secret: { env: DESK_PASSWORD }', `secret: { env: DESK_PASSWORD }\n        test: { worlds: "${worlds}", system: servicely }`)
+          .replace('secret: { file: ./stock-password }', 'secret: { file: ./stock-password }\n        test: true'),
+      ),
+    ).areas
+    expect(Object.fromEntries(finance!.connections.map(({ name, test }) => [name, test]))).toEqual({
+      ledger: { worlds, system: 'ledgerly', leaveOut: ['tokensIssued'] }, desk: { worlds, system: 'servicely', leaveOut: [] }, stock: true, search: undefined, handbook: undefined,
+    })
+  })
+
   const field = 'areas.finance.connections'
+  const testIs = (value: string): [string, string] => ['        secret: { env: LEDGER_KEY }\n', `        secret: { env: LEDGER_KEY }\n        test: ${value}\n`]
   test.each<[string, string, string, string, string]>([
+    ['tests with a word that is no answer', ...testIs('false'), `${field}.ledger.test`, 'is true for a system that is there for tests, or { worlds, system } for one that is made for each test'],
+    ['a place for tests without the name of the system', ...testIs('{ worlds: "http://127.0.0.1:4151/_dev/worlds" }'), `${field}.ledger.test`, 'is true for a system'],
+    ['a place for tests with a login in it', ...testIs('{ worlds: "http://clerk:hidden-word@127.0.0.1:4151/_dev/worlds", system: ledgerly }'), `${field}.ledger.test.worlds`, 'no login in it'],
+    ['a database that is made for each test', '        secret: { file: ./stock-password }\n', '        secret: { file: ./stock-password }\n        test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: stockly }\n', `${field}.stock.test`, 'has to be true'],
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
     ['a library without its site', 'sites: [https://example.sharepoint.com/sites/handbook]', 'sites: []', `${field}.handbook.settings.sites`, 'has to be 1 or more'],
     ['documents that nobody may read', 'https://login.example.com/token, client_id: studio, scope: offline_access Sites.Read.All }', 'https://login.example.com/token, client_id: studio }', `${field}.handbook.settings.sign_in.person.scope`, 'Without a permission to read'],

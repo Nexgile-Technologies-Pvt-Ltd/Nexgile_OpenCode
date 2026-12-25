@@ -1,0 +1,74 @@
+/**
+ * A model that follows a script: the same answer to the same question, without a vendor and without a cost. It speaks the protocol of OpenAI
+ * over HTTP, so that the real client of the Runtime talks to it. Without another script it reads the letters of the package `refund`.
+ */
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+
+/** What stands in a request. */
+export interface Asked {
+  /** The input of the agent. */
+  input: JsonObject
+  /** What its tools have answered so far, in their order. */
+  answers: string[]
+}
+export type Script = (asked: Asked) => { tool: string; input: JsonObject } | { says: JsonObject }
+
+export interface ScriptedModelServer {
+  /** What stands behind `address:` in the settings. */
+  url: string
+  script: Script
+  /** Null: it answers. Else the status with which it refuses everybody. */
+  refuses: number | null
+  calls: number
+  stop(): Promise<void>
+}
+
+interface Said {
+  role: string
+  content: string | null | Array<{ text?: string }>
+}
+const textOf = ({ content }: Said): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
+/** The JSON between the marks that the Runtime puts around data. */
+const dataIn = (text: string): JsonObject => JSON.parse(/<data-\w+[^>]*>\n([\s\S]*)\n<\/data-/.exec(text)![1]!) as JsonObject
+
+const REASONS: ReadonlyArray<[RegExp, string]> = [
+  [/broken/, 'broken'],
+  [/late|spät/, 'late'],
+  [/wrong/, 'wrong-item'],
+]
+/** Looks at the invoices of the customer, and takes the one that the letter names. */
+export const readsLetters: Script = ({ input, answers: [invoices] }) => {
+  const { customerId, letter } = input as { customerId: string; letter: string }
+  if (invoices === undefined) return { tool: 'list-invoices', input: { customerId } }
+  const named = /inv-\d+/.exec(letter)?.[0]
+  const invoice = (dataIn(invoices).items as Array<{ id: string; total: string }>).find(({ id }) => id === named)
+  if (!invoice) return { says: { invoiceId: 'none', amount: '0.00', reason: 'other' } }
+  const amount = /(\d+)[.,](\d\d) euro/i.exec(letter)
+  return { says: { invoiceId: invoice.id, amount: amount ? `${amount[1]}.${amount[2]}` : invoice.total, reason: REASONS.find(([word]) => word.test(letter))?.[1] ?? 'other' } }
+}
+
+export function startScriptedModel(): ScriptedModelServer {
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      const text = await request.text()
+      const number = ++model.calls
+      if (model.refuses !== null) return Response.json({ error: { message: 'Not now' } }, { status: model.refuses })
+      const { model: name, messages } = JSON.parse(text) as { model: string; messages: Said[] }
+      const answer = model.script({ input: dataIn(textOf(messages.find(({ role }) => role === 'user')!)), answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
+      const delta = 'says' in answer ? { content: JSON.stringify(answer.says) } : { tool_calls: [{ index: 0, id: `call_${number}`, type: 'function', function: { name: answer.tool, arguments: JSON.stringify(answer.input) } }] }
+      const heard = Math.ceil(text.length / 4)
+      const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: name, ...value })}\n\n`
+      return new Response(
+        piece({ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] }) +
+          piece({ choices: [{ index: 0, delta: {}, finish_reason: 'says' in answer ? 'stop' : 'tool_calls' }] }) +
+          piece({ choices: [], usage: { prompt_tokens: heard, completion_tokens: 50, total_tokens: heard + 50 } }) +
+          'data: [DONE]\n\n',
+        { headers: { 'content-type': 'text/event-stream' } },
+      )
+    },
+  })
+  const model: ScriptedModelServer = { url: `http://127.0.0.1:${server.port}/v1`, script: readsLetters, refuses: null, calls: 0, stop: () => server.stop(true) }
+  return model
+}

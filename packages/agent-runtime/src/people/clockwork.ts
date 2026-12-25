@@ -63,8 +63,9 @@ export class InboxClockwork {
     for (const { id } of areas) {
       // What goes wrong in one area does not stop the others
       try {
-        done.steps += await this.steps(id, signal)
-        done.signals += await this.signals(id, signal)
+        const { steps, signals } = await this.lookAt(id, signal)
+        done.steps += steps
+        done.signals += signals
         if (isCleaning) await this.deps.store.inArea(id, tx => deleteOldNotices(tx, new Date(this.deps.clock.now().getTime() - KEEP_NOTICES_MS)), 'notices.clean')
       } catch (error) {
         this.failed('people.area_failed', error, { area: id })
@@ -76,6 +77,11 @@ export class InboxClockwork {
     }
     if (isCleaning) this.cleanedAt = this.deps.clock.now().getTime()
     return done
+  }
+
+  /** What is due now in one area, without the emails. Alone, it is for a program that sets the clock and waits for no round. */
+  async lookAt(areaId: string, signal?: AbortSignal): Promise<Pick<Round, 'steps' | 'signals'>> {
+    return { steps: await this.steps(areaId, signal), signals: await this.signals(areaId, signal) }
   }
 
   private async steps(areaId: string, signal?: AbortSignal): Promise<number> {

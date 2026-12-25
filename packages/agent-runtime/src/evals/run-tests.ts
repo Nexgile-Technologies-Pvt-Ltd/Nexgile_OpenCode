@@ -28,13 +28,17 @@ export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1
   const unknown = (only ?? []).filter((id) => !Object.hasOwn(pkg.tests, id))
   if (unknown.length > 0) throw new RangeError(`The package has no test ${unknown.map((id) => JSON.stringify(id)).join(', ')}`)
   const tests = Object.values(pkg.tests).filter(({ id }) => only === undefined || only.includes(id))
-  const work = tests.flatMap((test) => Array.from({ length: runs }, () => test))
+  // those that say what time it is come last and in the order of their times, since a clock never goes back
+  const work = tests
+    .flatMap((test) => Array.from({ length: runs }, () => test))
+    .map((test, index) => ({ test, index, at: test.at === undefined ? -Infinity : Date.parse(test.at) }))
+    .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at - b.at))
   const results: TestResult[] = Array.from({ length: work.length })
   const turns = new Turns()
   let next = 0
   const worker = async (): Promise<void> => {
-    for (let index = next++; index < work.length; index = next++) {
-      const test = work[index]!
+    for (let turn = next++; turn < work.length; turn = next++) {
+      const { test, index } = work[turn]!
       const done = () => runTest(bench, pkg, test, options)
       // a system that all cases share would show one case what another one did
       results[index] = await (bench.hasOwnSystems ? done() : turns.take(done))

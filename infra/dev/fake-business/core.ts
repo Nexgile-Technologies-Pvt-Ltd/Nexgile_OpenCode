@@ -91,6 +91,8 @@ export interface FaultOrder {
   method?: string
   /** Only calls whose path below the system's own contains this text. */
   path?: string
+  /** Only calls with this whole path, where `{name}` stands for any one part of it: `/invoices/{id}`. */
+  pattern?: string
   ms?: number
   after_ms?: number
   retry_after?: number
@@ -102,7 +104,7 @@ export type FaultForCall = Pick<FaultOrder, 'fault' | 'ms' | 'after_ms' | 'retry
 
 export class BadOrder extends Error {}
 
-const ORDER_FIELDS = ['fault', 'times', 'system', 'method', 'path', 'ms', 'after_ms', 'retry_after', 'as'] as const
+const ORDER_FIELDS = ['fault', 'times', 'system', 'method', 'path', 'pattern', 'ms', 'after_ms', 'retry_after', 'as'] as const
 
 function wholeNumber(value: unknown, name: string, least: number, most: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < least || value > most) throw new BadOrder(`${name} is a whole number from ${least} to ${most}`)
@@ -132,6 +134,10 @@ export function readFaultOrder(input: unknown, id: number): FaultOrder {
     if (typeof given.path !== 'string' || given.path === '' || given.path.length > 200) throw new BadOrder('path is a part of a path such as /refunds, at most 200 characters')
     order.path = given.path
   }
+  if (given.pattern !== undefined) {
+    if (typeof given.pattern !== 'string' || !/^\/[^?#]{0,499}$/.test(given.pattern)) throw new BadOrder('pattern is a whole path such as /invoices/{id}, at most 500 characters')
+    order.pattern = given.pattern
+  }
   const only = (field: 'ms' | 'after_ms' | 'retry_after' | 'as', forKind: FaultKind) => {
     if (given[field] !== undefined && kind !== forKind) throw new BadOrder(`${field} goes with the fault ${forKind} only`)
   }
@@ -148,6 +154,9 @@ export function readFaultOrder(input: unknown, id: number): FaultOrder {
   }
   return order
 }
+
+/** `{name}` takes everything up to the next slash. */
+const isLike = (path: string, pattern: string): boolean => new RegExp(`^${pattern.split(/\{[^{}/]*\}/).map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+')}$`).test(path)
 
 /** The orders that wait, oldest first. A call uses up one count of the first order that matches it. */
 export class FaultQueue {
@@ -168,6 +177,7 @@ export class FaultQueue {
       if (order.system !== undefined && order.system !== call.system) continue
       if (order.method !== undefined && order.method !== call.method) continue
       if (order.path !== undefined && !call.path.includes(order.path)) continue
+      if (order.pattern !== undefined && !isLike(call.path, order.pattern)) continue
       order.left--
       const taken = { ...order }
       this.orders = this.orders.filter(o => o.left > 0)

@@ -1,4 +1,5 @@
 /** Tests of agents: they run a case and look at the true end state (EVL-1). docs/agents/tests.md is the guide. */
+export { runnableOf } from './agent-alone.ts'
 export { changesBetween, isTwin, sayChange, type Change } from './changes.ts'
 export { CannotTest } from './check.ts'
 export { runTest, type RunTestOptions } from './run-test.ts'

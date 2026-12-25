@@ -6,6 +6,7 @@ import type { AtWork } from './at-work.ts'
 import type { History, Kept } from './history.ts'
 import type { Patiently } from './outage.ts'
 import { LONGEST_TIMER_MS, type CompleteSettings } from './settings.ts'
+import { asStep } from './step-at-work.ts'
 import type { EngineTables } from './tables.ts'
 import type { KeptValue, Values } from './values.ts'
 import type { Waits } from './waits.ts'
@@ -37,13 +38,19 @@ export interface ExecutionTools {
 }
 
 const branches = new AsyncLocalStorage<Branch>()
-const atWork = new AsyncLocalStorage<{ runId: string; key: string }>()
-/** The step for which this code works right now, or null outside of one. For what stands around the calls to the outside, such as a recording. */
-export const stepAtWork = (): { runId: string; key: string } | null => atWork.getStore() ?? null
 const LONGEST_BACKOFF_MS = 3_600_000
 const never = <T>(): Promise<T> => new Promise<T>(() => {})
 
 type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean }
+
+/** What an execution does now. */
+export interface Activity {
+  /** Another text as soon as something began or ended. */
+  state: string
+  /** The steps that are at work, by their keys. */
+  steps: string[]
+  waits: Array<{ signal: string | null; until: Date | null }>
+}
 
 /** The name under which the library keeps a step. Waits have other first words. */
 export const stepName = (key: string): string => `step ${key}`
@@ -63,6 +70,9 @@ export class Execution implements DurableContext {
   private readonly steps = new Map<string, Promise<Kept>>()
   private readonly waiting = new Set<string>()
   private readonly root: Branch
+  /** What the program is waiting for from this execution: a step by its key, and null for a wait until it waits, and once it is over. */
+  private readonly doing = new Set<{ step: string | null }>()
+  private moves = 0
 
   constructor(
     readonly runId: string,
@@ -97,7 +107,35 @@ export class Execution implements DurableContext {
     return new Date(this.branch.time)
   }
 
+  /** Null as long as it is not known what comes next: it computes, or a signal or a deadline has just come. */
+  activity(): Activity | null {
+    const waits = this.tools.waits.of(this.runId)
+    const steps = [...this.doing].map(({ step }) => step)
+    if (waits === null || steps.includes(null) || steps.length + waits.length === 0) return null
+    return { state: [this.moves, ...waits.map(({ looks }) => looks)].join(), steps: steps as string[], waits: waits.map(({ signal, until }) => ({ signal, until })) }
+  }
+
+  /** Notes that something is at work, until the answer is called. */
+  private begins(step: string | null): () => void {
+    const one = { step }
+    this.moves++
+    this.doing.add(one)
+    return () => {
+      this.moves++
+      this.doing.delete(one)
+    }
+  }
+
   async step<T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> {
+    const over = this.begins(key)
+    try {
+      return await this.stepOnce(key, work, options)
+    } finally {
+      over()
+    }
+  }
+
+  private async stepOnce<T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> {
     const { branch } = this
     let step = this.steps.get(key)
     if (!step) {
@@ -190,6 +228,19 @@ export class Execution implements DurableContext {
 
   /** The signal that ended a wait, or null for its deadline. */
   private async decided(signalName: string | null, until: Date | null): Promise<KeptValue | null> {
+    let over = this.begins(null)
+    try {
+      return await this.decide(signalName, until, (waits) => {
+        if (waits) over()
+        else over = this.begins(null)
+      })
+    } finally {
+      over()
+    }
+  }
+
+  /** `now`: told when it begins to wait, and when that is over. */
+  private async decide(signalName: string | null, until: Date | null, now: (waits: boolean) => void): Promise<KeptValue | null> {
     if (until !== null && Number.isNaN(until.getTime())) throw new Error('A wait needs a time that exists')
     const { branch } = this
     const what = signalName === null ? 'sleep' : `wait ${signalName}`
@@ -203,7 +254,8 @@ export class Execution implements DurableContext {
       const kept = await this.record(waitKey, async () => {
         // Kept too: after a restart the first wait may be over when the second begins
         if (second) return this.failure('error', `Two branches of the program wait for ${JSON.stringify(signalName)} at the same time`, 1)
-        const decision = await this.tools.waits.wait({ runId: this.runId, waitKey, signalName, until }, this.cancelSignal())
+        now(true)
+        const decision = await this.tools.waits.wait({ runId: this.runId, waitKey, signalName, until }, this.cancelSignal()).finally(() => now(false))
         // The text of a signal is a kept value already
         return { ...this.keptAt(), v: decision.kind === 'deadline' ? null : (JSON.parse(decision.value) as Json) }
       })
@@ -254,7 +306,7 @@ export class Execution implements DurableContext {
       // A close does not wait for the pause: whoever goes on with the run makes the next attempt
       end()
       const pause = Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
-      await settings.clock.waitUntil(new Date(settings.clock.now().getTime() + pause), canceled)
+      await asStep({ runId: this.runId, key }, () => settings.clock.waitUntil(new Date(settings.clock.now().getTime() + pause), canceled))
     }
   }
 
@@ -275,7 +327,7 @@ export class Execution implements DurableContext {
       )
     })
     const working = Promise.resolve()
-      .then(() => atWork.run({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]))))
+      .then(() => asStep({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]))))
       .then(
         (value): Tried => {
           const problem = notJson(value)

@@ -11,7 +11,7 @@ import { DBOS, type DBOSConfig } from '@dbos-inc/dbos-sdk'
 import { Client, Pool } from 'pg'
 import { notJson, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type Json, type RunState } from '../contracts/index.ts'
 import { AtWork } from './at-work.ts'
-import { Execution, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
+import { type Activity, Execution, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
 import { History, undoneBy, type HistoryRecord, type Kept } from './history.ts'
 import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
 import { awayCode, patience, type Patiently } from './outage.ts'
@@ -306,6 +306,28 @@ export class PostgresEngine implements DurableEngine {
       default:
         return null
     }
+  }
+
+  // ---- for a program that sets the clock, such as one that runs the tests of a package
+
+  /**
+   * What a run of this process does, as soon as it is known what comes next. Null while it computes, when a signal is on its way to it, or when
+   * nobody works on it here. Without a step at work, it does nothing before one of its waits is over: only then the clock may go on by days.
+   */
+  async activity(runId: string): Promise<Activity | null> {
+    this.mustBeOpen()
+    const execution = this.executions.get(runId)
+    const before = execution?.activity() ?? null
+    if (before === null) return null
+    const signals = await this.tables.runsWithSignals([runId])
+    if (signals.some(({ name }) => before.waits.some(({ signal }) => signal === name))) return null
+    const now = execution!.activity()
+    return now?.state === before.state ? now : null
+  }
+
+  /** The clock was set: waits whose time came end now, and not at the next look. */
+  clockWasSet(): void {
+    this.waits.lookNow()
   }
 
   // ---- for the operator
