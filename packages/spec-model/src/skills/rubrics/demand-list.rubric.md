@@ -1,6 +1,6 @@
 ---
 skill: builtin/demand-list
-version: 3
+version: 4
 points: 20
 pass: 15
 ---
