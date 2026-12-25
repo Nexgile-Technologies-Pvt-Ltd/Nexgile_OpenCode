@@ -137,6 +137,9 @@ test.describe('growing text boxes', () => {
       const style = getComputedStyle(el)
       return { height: el.getBoundingClientRect().height, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, lineHeight: Number.parseFloat(style.lineHeight), fieldSizing: style.getPropertyValue('field-sizing') }
     })
+    // What was typed and not sent is still there; without it the box is one line high
+    if (native) await expect(box).toHaveValue('one\ntwo\nthree')
+    await box.fill('')
     const one = await size()
     if (native) expect(one.fieldSizing).toBe('fixed')
 
