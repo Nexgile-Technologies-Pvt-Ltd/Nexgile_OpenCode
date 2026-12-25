@@ -4,7 +4,7 @@
  *
  * Its token is one of the first-party client `nexgile-specs-agent` for the person of the chat, bound to the chat and the answer as a
  * test agent turn's is to its execution (test-turn.ts). With it `tools/list` holds the assistant's own tools and `ask_questions`
- * (`SPECS_STUDIO_TOOLS`) and nothing else, and no other token lists or calls the four. Every call is for the one project of the
+ * (`SPECS_STUDIO_TOOLS`) and nothing else, and no other token lists or calls the five. Every call is for the one project of the
  * chat, and is refused once the answer has ended or while Studio is turned off.
  */
 import type { StudioTurnRef } from '../studio/assistant/tools.ts'

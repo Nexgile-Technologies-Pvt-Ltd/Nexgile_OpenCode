@@ -26,7 +26,7 @@ const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_we
 /**
  * AGT-4.2's file tool, AGT-3.1's skill tools, RPO-5's `open_repository` and `search_code_all`, RPO-10's two, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
  * `record_test_result`, DBR-10's four, SGN-4.2's two of a programme and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a
- * test agent turn's token only, DBR-10's four for that of a session through a program without source, and STU-3's four for that of an answer of Studio's assistant).
+ * test agent turn's token only, DBR-10's four for that of a session through a program without source, and STU-3's five for that of an answer of Studio's assistant).
  */
 const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS, 'write_programme_week', ...FEEDBACK_WRITES]
 /** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10) and those of Studio's assistant (STU-3). */

@@ -4,6 +4,7 @@
  *
  * - The session has the assistant's tools (mcp/studio-turn.ts) with a token that is only good for this answer, and nothing else: no file, no
  *   web page and no terminal (`reads` without a place).
+ * - Documents that the person gave are read first (reading.ts), in the time and for the cost of the answer.
  * - What ends an answer: the model, its limits of time and cost, the person, Studio being turned off, or a runner that is gone. A stop on
  *   another instance is seen in the database within two seconds. When this instance goes away, the job of service.ts ends the answer.
  */
@@ -17,6 +18,8 @@ import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode } from '../..
 import { openProject } from '../projects/service.ts'
 import { filesOf } from '../projects/store.ts'
 import { assistantPrompt, nextMessage, WITHOUT_TOOLS, type PromptMessage, type PromptProject } from './prompt.ts'
+import { listDocuments } from './documents.ts'
+import { readFound, readTheDocuments } from './reading.ts'
 import { costOfEnded, finish, type AnswerRef, type AssistantEnv, type AssistantTurn, type TurnEnd, type TurnUsage } from './service.ts'
 import { appendText, findChat, findMessage, isStreaming, keepCost, listMessages, readDraft, setWorkspace } from './store.ts'
 
@@ -27,6 +30,9 @@ const SEND_TIMEOUT_MS = 60_000
 /** A chat whose answer was stopped a moment ago is still busy on the runner. */
 const BUSY = /turn of this chat is still running/i
 const BUSY_TRIES = 8
+/** With less than this after the documents, the assistant does not begin. The next message goes on from there, with a whole answer's time and cost. */
+const LEAST_COST_USD = 0.05
+const LEAST_TIME_MS = 30_000
 
 export interface AssistantTurnsDeps {
   runnerCalls: RunnerCallDeps
@@ -137,10 +143,13 @@ async function promptsOf(env: AssistantEnv, turn: AssistantTurn): Promise<Pick<S
       if (!chat || !(await isStreaming(tx, turn.messageId))) return null
       const project = await openProject(tx, turn.projectId)
       const draft = await readDraft(tx, turn.chatId)
+      const documents = await listDocuments(tx, turn.chatId)
+      const found = documents.length > 0 ? await readFound(tx, turn.chatId, documents) : null
       const about: PromptProject = {
         title: project.title, description: project.description, version: project.version,
         files: (await filesOf(tx, project.id, project.version)).map(({ path }) => path),
         draft: draft && { summary: draft.summary, files: draft.files.map(([path]) => path) },
+        documents, found: found && { rules: found.rules.length, objects: found.finds.length - found.rules.length },
       }
       // an answer that failed before it said something is not a part of the conversation
       const messages = (await listMessages(tx, turn.chatId)).filter(({ id, role, text, questions }) => id !== turn.messageId && (role !== 'assistant' || text !== '' || questions !== null)) satisfies PromptMessage[]
@@ -172,9 +181,6 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
     })
   const cancelNow = () => (runner ? cancel(env, deps, runner.target, runner.workspace, turn) : Promise.resolve(null))
   try {
-    const prompts = await promptsOf(env, turn)
-    if (!prompts) return void (await end({ status: 'failed' }))
-
     try {
       const workspaceId = (await deps.runners.createStudioWorkspace(turn.orgId)).id
       await env.db.withOrg(turn.orgId, (tx) => setWorkspace(tx, turn.messageId, workspaceId), { name: 'studio.assistant.workspace' })
@@ -188,12 +194,22 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
     if (isStopped) return
     const { target, workspace } = runner
 
+    const read = await readTheDocuments(env, deps, turn, runner, { signal: abort.signal, deadline: Date.now() + turn.timeoutMs })
+    if (isStopped) return
+    if (read.end) return void (await end(read.end))
+    // what the documents took of the time and the cost of this answer is gone
+    const left: AssistantTurn = { ...turn, maxCostUsd: turn.maxCostUsd - read.costUsd, timeoutMs: turn.timeoutMs - read.tookMs }
+    if (left.maxCostUsd < LEAST_COST_USD) return void (await end({ status: 'failed', errorCode: 'cost_limit' }))
+    if (left.timeoutMs < LEAST_TIME_MS) return void (await end({ status: 'failed', errorCode: 'timeout' }))
+    const prompts = await promptsOf(env, turn)
+    if (!prompts) return void (await end({ status: 'failed' }))
+
     const now = new Date(env.now())
-    const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(turn.timeoutMs / 1000) + 60)
+    const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(left.timeoutMs / 1000) + 60)
     // bound to the chat and the answer in the same way as the token of a test agent is to its run (mcp/studio-turn.ts)
     token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes: ['specs:read'], ttlSeconds, now, testTurn: { agentRunId: turn.chatId, executionId: turn.messageId } })).accessToken
     const request: SpecAgentChatRequest = {
-      chatId: turn.chatId, messageId: turn.messageId, ...prompts, mcp: { url: deps.mcpUrl, token }, maxCostUsd: turn.maxCostUsd, timeoutMs: turn.timeoutMs, reads: { places: [] },
+      chatId: turn.chatId, messageId: turn.messageId, ...prompts, mcp: { url: deps.mcpUrl, token }, maxCostUsd: left.maxCostUsd, timeoutMs: left.timeoutMs, reads: { places: [] },
     }
     // before the call, so that no event is missed
     const events = deps.runnerCalls.subscribeRunner(target, EVENT, { service: SERVICE, actingFor: actingForOf(turn), signal: abort.signal })[Symbol.asyncIterator]()
@@ -212,7 +228,7 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
       // it may have taken it all the same
       return void (await end({ status: 'failed', errorCode: unreachableCode(error), usage: await cancelNow() }))
     }
-    const how = await follow(env, deps, turn, { events, first, isStopped: () => isStopped })
+    const how = await follow(env, deps, left, { events, first, isStopped: () => isStopped })
     if (how === 'ended') return void (await cancelNow())
     abort.abort()
     const usage = how.toldToStop ? await cancelNow() : how.usage

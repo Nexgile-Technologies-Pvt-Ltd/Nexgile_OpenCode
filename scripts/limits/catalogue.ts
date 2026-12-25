@@ -1781,6 +1781,8 @@ function studioArea(): LimitArea {
       { what: 'Characters of a message to the assistant, and of an answer', key: 'message', limit: `${num(a.messageChars)} and ${num(a.answerChars)}`, window: '—', over: '400 `validation_failed`; an answer is cut', owner: 'STU-3' },
       { what: 'Messages of a chat with the assistant', key: 'chat', limit: num(a.messages), window: '—', over: '409 `chat_full`', owner: 'STU-3' },
       { what: "A person's chats with the assistant", key: 'person and project', limit: num(a.chats), window: '—', over: reached('studio_chats'), owner: 'STU-3' },
+      { what: 'A document for the assistant', key: 'file', limit: bytes(a.documentBytes), window: '—', over: '413 `payload_too_large`', owner: 'STU-3' },
+      { what: 'Documents of a chat with the assistant, and their characters together', key: 'chat', limit: `${num(a.documents)} and ${num(a.documentChars)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_documents_per_chat` or `studio_document_chars`)', owner: 'STU-3' },
       { what: 'Findings of the check in an answer about a draft', key: 'answer', limit: num(a.findings), window: '—', over: 'the answer counts all of them', owner: 'STU-3' },
       { what: 'Entries on one page of the list of a business map', key: 'page', limit: num(m.page), window: '—', over: '400 `validation_failed`; the page says where the next one begins', owner: 'ONT-6' },
       { what: 'Entries of a business map, with those that a person took out', key: 'project', limit: num(m.entries), window: '—', over: reached('studio_map_entries_per_project'), owner: 'ONT-6' },

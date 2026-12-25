@@ -422,6 +422,8 @@ describe('what the report reads', () => {
     studio_chats: '',
     studio_chat_messages: 'role status error_code note model',
     studio_drafts: '',
+    studio_chat_documents: '',
+    studio_chat_readings: 'question model',
     studio_versions: 'made_by',
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit',

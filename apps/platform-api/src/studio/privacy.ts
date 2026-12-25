@@ -9,6 +9,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { registerDeletionStep, registerExportPart, type ExportPartContext } from '../privacy/index.ts'
+import { listDocuments, readDocumentTexts } from './assistant/documents.ts'
 import { listMessages, readDraft } from './assistant/store.ts'
 
 export const STUDIO_EXPORT_PART = 'studio'
@@ -129,19 +130,29 @@ async function chatsOf(tx: OrgTx, userId: string): Promise<Array<Record<string, 
   const all: Array<Record<string, unknown>> = []
   for (const chat of chats) {
     const draft = await readDraft(tx, chat.id)
+    const documents = await listDocuments(tx, chat.id)
+    const texts = await readDocumentTexts(tx, documents)
     all.push({
       id: chat.id, orgId: chat.org_id, projectId: chat.project_id, project: chat.project, title: chat.title, createdAt: chat.created_at.toISOString(), updatedAt: chat.updated_at.toISOString(),
       messages: (await listMessages(tx, chat.id)).map(({ id, role, status, text, questions, answers, note, model, costUsd, createdAt }) => ({ id, role, status, text, questions, answers, note, model, costUsd, createdAt: createdAt.toISOString() })),
+      documents: documents.map(({ name, messageId }, index) => ({ name, messageId, text: texts[index] })),
       draft: draft && draft.files.length > 0 ? { baseVersion: draft.baseVersion, summary: draft.summary, files: draft.files.map(([path, content]) => ({ path, content })) } : null,
     })
   }
   return all
 }
 
-/** Deletes the person's chats with the assistant in every organisation, with their messages and drafts. */
+/** Deletes the person's chats with the assistant in every organisation, with their messages, documents and drafts, and the documents that waited for a message. */
 export async function deleteStudioChatsOf(db: Db, userId: string): Promise<number> {
-  const rows = await db.system('privacy.deletion', (tx) => tx.named('studio.person_chats')`delete from studio_chats where user_id = ${userId} returning 1`, { name: 'studio.person_chats' })
-  return rows.length
+  return db.system(
+    'privacy.deletion',
+    async (tx) => {
+      const rows = await tx.named('studio.person_chats')`delete from studio_chats where user_id = ${userId} returning 1`
+      await tx.named('studio.person_documents')`delete from studio_chat_documents where user_id = ${userId}`
+      return rows.length
+    },
+    { name: 'studio.person_chats' },
+  )
 }
 
 let registered = false

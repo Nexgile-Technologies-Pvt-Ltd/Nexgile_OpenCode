@@ -237,7 +237,7 @@ export const SPECS_TEST_AGENT_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 /** DBR-10: what the token of a session that goes through a program whose source is lost lists: its own four tools. */
 export const SPECS_PROGRAM_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_PROGRAM_ONLY_TOOLS
 
-/** STU-3: what the token of an answer of Studio's assistant lists: its own four tools, and the card of questions. */
+/** STU-3: what the token of an answer of Studio's assistant lists: its own five tools, and the card of questions. */
 export const SPECS_STUDIO_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([...SPECS_MCP_STUDIO_ONLY_TOOLS, 'ask_questions'] as const)
 
 const ONE_TURN_ONLY: ReadonlySet<string> = new Set([...SPECS_MCP_TEST_ONLY_TOOLS, ...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS])

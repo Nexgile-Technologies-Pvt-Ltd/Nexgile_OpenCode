@@ -1355,12 +1355,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `studio.assistant.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.addDocument` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/documents) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.draft` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.events` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.refuse` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.removeDocument` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/documents/:documentId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
@@ -1622,6 +1624,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `studio.assistant.accept` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
+| A request body of `studio.assistant.addDocument` | request | 20 MiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.refuse` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.send` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
@@ -2444,6 +2447,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Characters of a message to the assistant, and of an answer | message | 20,000 and 100,000 | — | 400 `validation_failed`; an answer is cut | STU-3 |
 | Messages of a chat with the assistant | chat | 200 | — | 409 `chat_full` | STU-3 |
 | A person's chats with the assistant | person and project | 100 | — | 422 `limit_reached` (`details.limit`: `studio_chats`) | STU-3 |
+| A document for the assistant | file | 20 MiB | — | 413 `payload_too_large` | STU-3 |
+| Documents of a chat with the assistant, and their characters together | chat | 10 and 800,000 | — | 422 `limit_reached` (`details.limit`: `studio_documents_per_chat` or `studio_document_chars`) | STU-3 |
 | Findings of the check in an answer about a draft | answer | 50 | — | the answer counts all of them | STU-3 |
 | Entries on one page of the list of a business map | page | 100 | — | 400 `validation_failed`; the page says where the next one begins | ONT-6 |
 | Entries of a business map, with those that a person took out | project | 20,000 | — | 422 `limit_reached` (`details.limit`: `studio_map_entries_per_project`) | ONT-6 |

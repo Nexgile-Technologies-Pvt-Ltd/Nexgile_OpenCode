@@ -7,11 +7,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { OrgTx } from '@nexgile/db'
 import {
-  StudioAnswerDelta, StudioAnswerDone, StudioChat, StudioChatSent, StudioDraftAnswer, StudioPackage, StudioProject, StudioSaved, StudioVersionList, type StudioChatMessage, type StudioDraft, type StudioFileInput,
+  STUDIO_DOCUMENT_TYPES, StudioAnswerDelta, StudioAnswerDone, StudioChat, StudioChatDocument, StudioChatSent, StudioDraftAnswer, StudioPackage, StudioProject, StudioSaved, StudioVersionList, type StudioChatMessage, type StudioDraft, type StudioFileInput,
 } from '@nexgile/platform-client'
+import { checkSpecAgentJobRequest, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/shared/specs'
 import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
@@ -52,6 +54,22 @@ export interface ModelTurn {
 }
 export type Model = (turn: ModelTurn) => Promise<void> | void
 
+/** A question about the documents of a chat, as the runner gets it. */
+export interface Question {
+  jobId: string
+  /** The instructions, and what is read. */
+  instructions: string
+  text: string
+  maxCostUsd: number
+}
+/** What the model of a test answers to it: JSON, a text, or how the job ends without an answer. */
+export type Reader = (question: Question, number: number) => unknown
+export class JobEnds extends Error {
+  constructor(readonly error: NonNullable<SpecAgentJobResult['error']>, readonly detail?: string) {
+    super(error)
+  }
+}
+
 export interface AssistantWorld {
   w: OrgsWorld
   c: TwoOrgContext
@@ -66,6 +84,11 @@ export interface AssistantWorld {
   stopped: string[]
   /** What the model does with the next answers. */
   model: Model
+  /** What the model answers to questions about documents, which cost 0.03 USD each. */
+  reader: Reader
+  questions: Question[]
+  /** The questions that the runner was told to stop. */
+  stoppedQuestions: string[]
   /** What went wrong in a model of a test. */
   broken: unknown[]
   url(project: string, rest?: string, orgId?: string): string
@@ -75,9 +98,13 @@ export interface AssistantWorld {
   files(project: string): Promise<Map<string, string>>
   versions(project: string): Promise<StudioVersionList['versions']>
   /** Sends a message (a new chat without `chatId`), which has to be taken. */
-  send(who: Person, project: string, text: string, chatId?: string): Promise<{ chatId: string; answerId: string }>
-  /** The same, and waits until the answer has ended. */
-  ask(who: Person, project: string, text: string, model: Model, chatId?: string): Promise<{ chatId: string; answer: StudioChatMessage }>
+  send(who: Person, project: string, text: string, chatId?: string, documents?: string[]): Promise<{ chatId: string; answerId: string }>
+  /** Gives a file to the assistant. */
+  upload(who: Person, project: string, name: string, bytes: string | Uint8Array, contentType?: string): Promise<Answer>
+  /** The same, which has to be taken. */
+  give(who: Person, project: string, name: string, bytes: string | Uint8Array): Promise<StudioChatDocument>
+  /** The same as `send`, and waits until the answer has ended. */
+  ask(who: Person, project: string, text: string, model: Model, chatId?: string, documents?: string[]): Promise<{ chatId: string; answer: StudioChatMessage }>
   messages(who: Person, project: string, chatId: string): Promise<StudioChatMessage[]>
   ended(who: Person, project: string, chatId: string, answerId: string): Promise<StudioChatMessage>
   draft(who: Person, project: string, chatId: string): Promise<StudioDraft | null>
@@ -131,7 +158,8 @@ export async function assistantWorld(tag: string): Promise<AssistantWorld> {
 
   const world: AssistantWorld = {
     w, c, A, app, runner, cfg,
-    requests: [], stopped: [], broken: [], busy: 0,
+    requests: [], stopped: [], broken: [], busy: 0, questions: [], stoppedQuestions: [],
+    reader: () => ({ rules: [], objects: [], roles: [], dates: [], same: [], against: [], exceptions: [] }),
     model: (turn) => turn.done('Understood.'),
     url: (project, rest = '', orgId = A) => `/api/v1/orgs/${orgId}/studio/projects/${project}/assistant${rest}`,
     call: (who, method, project, rest = '', body) => app.call(who, method, world.url(project, rest), body),
@@ -152,15 +180,25 @@ export async function assistantWorld(tag: string): Promise<AssistantWorld> {
       return new Map(StudioPackage.parse(answer.body).files.map(({ path, content }) => [path, content]))
     },
     versions: async (project) => StudioVersionList.parse((await app.call(c.members.A.viewer, 'GET', `/api/v1/orgs/${A}/studio/projects/${project}/versions`)).body).versions,
-    async send(who, project, text, chatId) {
-      const sent = await world.call(who, 'POST', project, chatId ? `/chats/${chatId}/messages` : '/chats', { text })
+    async upload(who, project, name, bytes, contentType = STUDIO_DOCUMENT_TYPES[name.split('.').at(-1) as keyof typeof STUDIO_DOCUMENT_TYPES]) {
+      const res = await app.fetch(`${BASE}${world.url(project, `/documents?name=${encodeURIComponent(name)}`)}`, { method: 'POST', headers: { ...authHeaders(who, new URL(BASE).origin), 'content-type': contentType }, body: Buffer.from(bytes as Uint8Array) })
+      const text = await res.text()
+      return { status: res.status, headers: res.headers, text, body: JSON.parse(text) }
+    },
+    async give(who, project, name, bytes) {
+      const given = await world.upload(who, project, name, bytes)
+      expect([given.status, given.text.slice(0, 500)]).toEqual([201, expect.any(String)])
+      return StudioChatDocument.parse(given.body)
+    },
+    async send(who, project, text, chatId, documents) {
+      const sent = await world.call(who, 'POST', project, chatId ? `/chats/${chatId}/messages` : '/chats', { text, ...(documents && { documents }) })
       expect([sent.status, sent.text.slice(0, 500)]).toEqual([201, expect.any(String)])
       const { chat, answer } = StudioChatSent.parse(sent.body)
       return { chatId: chat.id, answerId: answer.id }
     },
-    async ask(who, project, text, model, chatId) {
+    async ask(who, project, text, model, chatId, documents) {
       world.model = model
-      const sent = await world.send(who, project, text, chatId)
+      const sent = await world.send(who, project, text, chatId, documents)
       const answer = await world.ended(who, project, sent.chatId, sent.answerId)
       expect(world.broken).toEqual([])
       return { chatId: sent.chatId, answer }
@@ -251,6 +289,36 @@ export async function assistantWorld(tag: string): Promise<AssistantWorld> {
     world.stopped.push(args[2] as string)
     turns.get(args[2] as string)?.push({ kind: 'error', error: 'canceled', usage: { ...USAGE, costUsd: 0.007 } })
     return { stopped: true, usage: { ...USAGE, costUsd: 0.007 } }
+  })
+  const running = new Set<string>()
+  const finishQuestion = (req: SpecAgentJobRequest, result: Partial<SpecAgentJobResult>) => {
+    if (!running.delete(req.jobId)) return
+    runner.push('specs:agentJobFinished', [ENGINE, { jobId: req.jobId, sessionId: `job-${req.jobId}`, ok: result.reply !== undefined, usage: { inputTokens: 3_000, outputTokens: 700, costUsd: 0.03, model: 'made-up-reader' }, ...result }])
+  }
+  runner.onCall('specs:runAgentJob', (args) => {
+    const req = checkSpecAgentJobRequest(args[1])
+    // a question has nothing but its words: no folder, no tool
+    expect(Object.keys(req).sort()).toEqual(['jobId', 'maxCostUsd', 'prompt', 'timeoutMs'])
+    const [instructions, text] = req.prompt.split('\n\n# What you read\n\n') as [string, string]
+    const question: Question = { jobId: req.jobId, instructions, text, maxCostUsd: req.maxCostUsd }
+    running.add(req.jobId)
+    world.questions.push(question)
+    const number = world.questions.length
+    setTimeout(async () => {
+      try {
+        const said = await world.reader(question, number)
+        finishQuestion(req, { reply: typeof said === 'string' ? said : JSON.stringify(said) })
+      } catch (error) {
+        if (!(error instanceof JobEnds)) world.broken.push(error)
+        finishQuestion(req, error instanceof JobEnds ? { error: error.error, ...(error.detail && { detail: error.detail }) } : { error: 'turn_failed' })
+      }
+    }, 5)
+    return { sessionId: `job-${req.jobId}` }
+  })
+  runner.onCall('specs:cancelAgentJob', (args) => {
+    world.stoppedQuestions.push(args[1] as string)
+    finishQuestion({ jobId: args[1] as string } as SpecAgentJobRequest, { error: 'canceled', usage: { inputTokens: 10, outputTokens: 0, costUsd: 0.001, model: 'made-up-reader' } })
+    return { stopped: true }
   })
   await shareAiConnection(app, c.members.A.owner, A)
   return world

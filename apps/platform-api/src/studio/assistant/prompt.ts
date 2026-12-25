@@ -2,7 +2,7 @@
  * What the model of Studio's assistant is told (STU-3). Pure. A session of the runner gets `assistantPrompt` once, and after that only what
  * is new (`nextMessage`). The rules of the format are not in it: the model reads them with `read_package_format` when it needs them.
  */
-import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatQuestion, type StudioAssistantNote } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatQuestion, type StudioAssistantNote, type StudioChatDocument } from '@nexgile/platform-client'
 import { renderAgentChatQuestions } from '@nexgile/shared/specs/agent-chat-prompt'
 import { FORMAT_PARTS_ABOUT } from './format-help.ts'
 
@@ -16,6 +16,8 @@ export interface PromptMessage {
   text: string
   questions: readonly AgentChatQuestion[] | null
   note: StudioAssistantNote | null
+  /** What the person gave with it. */
+  documents?: ReadonlyArray<Pick<StudioChatDocument, 'name'>>
 }
 
 export interface PromptProject {
@@ -26,6 +28,9 @@ export interface PromptProject {
   files: readonly string[]
   /** What the assistant proposed and nobody took yet. */
   draft: { summary: string; files: readonly string[] } | null
+  /** What the person gave to the assistant in this chat, and what was found in it. */
+  documents: ReadonlyArray<Pick<StudioChatDocument, 'name' | 'pages' | 'scanned'>>
+  found: { rules: number; objects: number } | null
 }
 
 const RULES = `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
@@ -36,7 +41,8 @@ const RULES = `You are the assistant of a project in Nexgile Studio. A person sa
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
 ${FORMAT_PARTS_ABOUT.split('\n').map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules and actions that the project knows, also those that are only a draft yet.
-- propose_package_change: hands in files. The check runs at once and tells you what is wrong. The person sees the draft, and only they take it into the project.
+- read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
+- propose_package_change: hands in files, and found entries. The check runs at once and tells you what is wrong. The person sees the draft, and only they take it into the project.
 - ask_questions: a card with up to 8 questions. It ends your answer.
 
 Nothing that you do saves, releases or runs anything. Never say that you did.
@@ -54,6 +60,15 @@ Nothing that you do saves, releases or runs anything. Never say that you did.
 3. Propose everything that belongs together in one call, each file as a whole. Write only the files that change.
 4. Repair what the check finds, and propose again. You may propose ${L.rounds} times in one answer. A warning that you leave has a reason, which you name. What only waits for the approval of its owner is no mistake: say that a person has to approve it.
 5. End with a few sentences: what the draft does now, step by step in the words of the work; who approves what, and which limits hold; what you assumed; what is still open. If the check still finds something after your last try, say so plainly. No list of files.
+
+# When the person gives you documents
+
+Their rules were drafted already, each with the sentence that it comes from. Begin with read_documents.
+
+- Take the found rules that the work needs with "found" of propose_package_change. Do not write them anew: their sentences and places would be lost. The person sees each rule beside its sentence, and its owner approves it later.
+- What the list says about a rule is open: a contradiction, a word that leaves things open, a missing currency or day. Ask the person when it changes what the workflow does, and otherwise name it in your answer.
+- Each step of the workflow that a rule decides uses that rule. Read the text of a document for the order of the steps and for who does what.
+- Say what you left out, and which pages could not be read.
 
 # What to build
 
@@ -77,7 +92,7 @@ Nothing that you do saves, releases or runs anything. Never say that you did.
 
 const list = (files: readonly string[]): string => [...files.slice(0, FILES).map((file) => `- ${file}`), ...(files.length > FILES ? [`- and ${files.length - FILES} more: read_package names all of them`] : [])].join('\n')
 
-function projectLines({ title, description, version, files, draft }: PromptProject): string {
+function projectLines({ title, description, version, files, draft, documents, found }: PromptProject): string {
   return [
     '# The project',
     '',
@@ -86,8 +101,18 @@ function projectLines({ title, description, version, files, draft }: PromptProje
     '',
     files.length === 0 ? `It is empty (version ${version}). It needs a head, agent-package.yaml.` : `Version ${version} has these files:\n${list(files)}`,
     '',
+    ...(documents.length > 0 ? [documentLines({ documents, found }), ''] : []),
     draft && draft.files.length > 0 ? `Your draft waits for the person. ${draft.summary ? `You said about it: ${draft.summary} ` : ''}It changes:\n${list(draft.files)}` : 'You have no draft at the moment.',
   ].join('\n')
+}
+
+const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`
+const documentName = ({ name, pages, scanned }: PromptProject['documents'][number]): string =>
+  `${JSON.stringify(name)}${pages === null ? '' : ` (${plural(pages, 'page')}${scanned > 0 ? `, ${scanned} of them only pictures that nobody read` : ''})`}`
+
+function documentLines({ documents, found }: Pick<PromptProject, 'documents' | 'found'>): string {
+  const what = !found ? '' : found.rules + found.objects === 0 ? ' No rule was found in them.' : ` In them ${plural(found.rules, 'rule')} and ${plural(found.objects, 'object')} were found. Look at them with read_documents.`
+  return `The person gave you these documents:\n${documents.map((document) => `- ${documentName(document)}`).join('\n')}${what && `\n${what.trim()}`}`
 }
 
 const quoted = (text: string): string => text.split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n')
@@ -99,9 +124,12 @@ const NOTES = {
 }
 export const noteText = (note: StudioAssistantNote): string => `${NOTES[note.kind](note.files.slice(0, 20).join(', ') + (note.files.length > 20 ? ` and ${note.files.length - 20} more files` : ''))}${note.kind === 'accepted' ? ` (version ${note.version})` : ''}.`
 
-function messageText({ role, text, questions, note }: PromptMessage): string {
+const withDocuments = ({ documents = [] }: PromptMessage): string => (documents.length > 0 ? `, and gave you ${documents.map(({ name }) => JSON.stringify(name)).join(', ')}` : '')
+
+function messageText(message: PromptMessage): string {
+  const { role, text, questions, note } = message
   if (role === 'note') return `[${note ? noteText(note) : text}]`
-  if (role === 'person') return `The person wrote:\n${quoted(text)}`
+  if (role === 'person') return `The person wrote${withDocuments(message)}:\n${quoted(text)}`
   return `You answered:\n${quoted([text, ...(questions ? [renderAgentChatQuestions(questions)] : [])].filter(Boolean).join('\n\n'))}`
 }
 
@@ -133,8 +161,11 @@ export function assistantPrompt(project: PromptProject, messages: readonly Promp
 /** For a session that still knows the conversation: what the person did since the last answer, and what they write now. */
 export function nextMessage(project: PromptProject, messages: readonly PromptMessage[]): string {
   const answered = messages.findLastIndex(({ role }) => role === 'assistant')
-  const notes = messages.slice(answered + 1).flatMap(({ note }) => (note ? [`[${noteText(note)}]`] : []))
-  return [...notes, `[The project is at version ${project.version}${project.draft && project.draft.files.length > 0 ? `, and your draft of ${project.draft.files.length} files waits` : ', and you have no draft'}.]`, messages.at(-1)!.text].join('\n\n')
+  const since = messages.slice(answered + 1)
+  // what got no answer may never have reached the session: the documents were not read yet, or the runner was gone
+  const before = since.slice(0, -1).flatMap((message) => (message.note ? [`[${noteText(message.note)}]`] : message.role === 'person' ? [messageText(message)] : []))
+  const isNew = since.some(({ documents = [] }) => documents.length > 0)
+  return [...before, ...(isNew ? [`[${documentLines(project)}]`] : []), `[The project is at version ${project.version}${project.draft && project.draft.files.length > 0 ? `, and your draft of ${project.draft.files.length} files waits` : ', and you have no draft'}.]`, messages.at(-1)!.text].join('\n\n')
 }
 
 /** Without its tools the assistant can do nothing, and must not write as if it had. */

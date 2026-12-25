@@ -8,6 +8,7 @@ import type { Conflict } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS, type StudioDraft, type StudioDraftAccepted, type StudioDraftFile } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { withoutClosedQuotes } from '../comparison/service.ts'
+import { currentMap, entryOfFile } from '../ontology/catch-up.ts'
 import { refuseFiles } from '../projects/files.ts'
 import { conflictJson, holdProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { filesOf, readFiles, type ProjectRow } from '../projects/store.ts'
@@ -172,6 +173,8 @@ export async function acceptDraft(
   }, 'assistant')
 
   const at = new Date(env.now())
+  // the map knows a rule from the moment it is taken: when a person takes it out later, it stays out
+  if (taken.some(([path]) => entryOfFile(path))) await currentMap(tx, { id: projectId, version: saved.version.version, updatedBy: actor.userId, updatedAt: at })
   await writeDraft(tx, chatId, draft.revision, { baseVersion: saved.version.version, summary: left.length > 0 ? draft.summary : '', files: left }, at)
   await insertMessage(tx, { id: Bun.randomUUIDv7(), chatId, role: 'note', note: { kind: 'accepted', version: saved.version.version, files: taken.map(([path]) => path) }, at })
   await noteOutdated(tx, chatId, outdated, at)

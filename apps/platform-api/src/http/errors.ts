@@ -180,6 +180,7 @@ rehearsal_missing: 'The approval policy asks for a rehearsal in which every chec
   unresolved_conflicts: 'Resolve every conflict before applying the import.',
   import_too_large: 'The import would read too many files at once.',
   type_not_allowed: 'This file is not of a type that can be attached, or not of the type it says it is. It was deleted.',
+  document_unreadable: 'No text could be read from this file.',
   secret_in_attachment: 'The file looks like it holds a credential, so it was deleted. Remove the credential and attach it again.',
   image_too_large: 'This image is too large to show: at most 20,000 pixels a side and 100 million pixels. It was deleted.',
   internal: 'Something went wrong on our side.',

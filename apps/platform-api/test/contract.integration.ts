@@ -145,6 +145,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.versions.compare': 'src/studio/comparison/__tests__/studio-compare.integration.ts',
   'studio.assistant.get': 'src/studio/assistant/__tests__/assistant.integration.ts',
   'studio.assistant.start': 'src/studio/assistant/__tests__/assistant.integration.ts',
+  'studio.assistant.addDocument': 'src/studio/assistant/__tests__/documents.integration.ts',
+  'studio.assistant.removeDocument': 'src/studio/assistant/__tests__/documents.integration.ts',
   'studio.assistant.chat': 'src/studio/assistant/__tests__/assistant.integration.ts',
   'studio.assistant.send': 'src/studio/assistant/__tests__/assistant.integration.ts',
   'studio.assistant.events': 'src/studio/assistant/__tests__/assistant.integration.ts',

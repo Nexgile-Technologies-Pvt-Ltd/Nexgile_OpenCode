@@ -7,10 +7,13 @@ import type { STUDIO_ASSISTANT_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { mediaType } from '../../http/middleware/content-type.ts'
+import { extractorFor, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { mayManageOrgAi } from '../../specs/authz.ts'
 import { CHAT_EVENT_ID } from '../../specs/agent-chat/streams.ts'
 import { openProject } from '../projects/service.ts'
 import { actorOf } from '../projects/routes.ts'
+import { addDocument, removeDocument, type DocumentsEnv } from './documents.ts'
 import { acceptDraft, refuseDraft, viewDraft } from './draft.ts'
 import { StudioChatStreams } from './events.ts'
 import { deleteChat, overview, ownChat, send, stop, type AssistantEnv } from './service.ts'
@@ -19,6 +22,8 @@ import { assistantTurns } from './turns.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const STARTS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3_600 }
+/** Each file is converted while the person waits. */
+const FILES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3_600 }
 const SENDS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 const STREAMS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -54,6 +59,8 @@ export function studioAssistantHandlers(deps: AppDeps): Handlers<typeof STUDIO_A
   const env = assistantEnvOf(deps)
   const streams = new StudioChatStreams({ db: deps.db, logger: deps.logger, connections: deps.metrics.studioAssistantSseConnections })
   deps.lifecycle.onShutdown('studio.assistant.streams', () => streams.close())
+  let extractor: KnowledgeExtractor | null = null
+  const documents: DocumentsEnv = { db: deps.db, now: deps.now, extractor: () => (extractor ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge)) }
 
   return {
     'studio.assistant.get': {
@@ -70,6 +77,26 @@ export function studioAssistantHandlers(deps: AppDeps): Handlers<typeof STUDIO_A
       rateLimit: STARTS,
       audit: AT_THE_END,
       handle: (ctx, { params, body }) => send(env, params.orgId, actorOf(ctx), params.projectId, null, body),
+    },
+    'studio.assistant.addDocument': {
+      authz: EDIT_APART,
+      rateLimit: FILES,
+      audit: { none: "nothing of the project changes: the text waits for the person's own next message, and the answer to it is audited" },
+      async handle(ctx, { params, query, bodyStream }) {
+        const bytes = new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer())
+        return addDocument(documents, params.orgId, actorOf(ctx).userId, params.projectId, { name: query.name, contentType: mediaType(ctx.headers.get('content-type') ?? undefined) ?? '', bytes })
+      },
+    },
+    'studio.assistant.removeDocument': {
+      authz: EDIT,
+      rateLimit: CHANGES,
+      audit: { none: 'the person takes back a document of their own that nobody else saw' },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        await openProject(tx, params.projectId)
+        await removeDocument(tx, actorOf(ctx).userId, params.projectId, params.documentId)
+        return undefined
+      },
     },
     'studio.assistant.chat': {
       authz: EDIT,

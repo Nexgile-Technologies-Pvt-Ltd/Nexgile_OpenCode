@@ -9,7 +9,7 @@ its tools are described in [the tools of the MCP server](../specs/mcp.md).
 ## What happens when somebody writes
 
 1. The message and an empty answer are stored, and a session of the agent starts in the cloud workspace of the organisation. It is a
-   session without files, web or terminal: it has five tools and nothing else.
+   session without files, web or terminal: it has six tools and nothing else.
 2. The model reads the project, the guide to the files and the [business map](business-map.md) with `read_package`, `read_package_format`
    and `read_business_map`. When something is missing that only the person knows, it asks with a card (`ask_questions`).
 3. It proposes files with `propose_package_change`. The service lays them over the project, runs [the check](checks.md) on the whole
@@ -17,6 +17,29 @@ its tools are described in [the tools of the MCP server](../specs/mcp.md).
    after that is shown to the person with the draft.
 4. The person sees the draft [as sentences](changes.md) and in the picture of the workflow, and takes it, takes some of its files, or throws
    it away. Only that makes a new version of the project.
+
+## A written procedure
+
+A person can give the assistant up to ten documents in a chat: a PDF, a Word file, Markdown, HTML or plain text. A picture, a scan, a file
+with a password and a file without words are refused with the reason, and so is a text with what looks like a password. What the organisation
+says about personal data in [Knowledge](../specs/knowledge.md) holds here too.
+
+1. The file goes to `POST …/assistant/documents`. The converter of Knowledge reads it at once, and only the text is kept, with its pages. It
+   waits for a message of the same person about the same project (`documents` of the message), and is deleted after a day when none comes.
+2. Before the assistant answers, [the draft of rules from documents](drafts-from-documents.md) reads the new documents. Each question is a
+   session of the agent on the same workspace without any tool, four at a time. The page sees how far it is (`reading` of the answer), and
+   what it costs counts in the limits of the answer.
+3. The assistant sees what was found with `read_documents`: each rule and object with its sentence, the page, what it was understood as, and
+   what is open. It takes them into its draft by their names (`found` in `propose_package_change`), so that no sentence is written down
+   wrong. It says who is responsible, and from which day a rule holds when the document does not say it.
+4. Nothing is in the project or in the business map before the person takes the draft. A rule is a draft then, and its owner decides.
+
+Every answer of the model is kept with the chat (`studio_chat_readings`). When the reading ends early, because the person stopped it, or for
+its cost or its time, the next message goes on where it was, and nothing is asked twice. A second document asks only about itself and about
+how its rules fit to the others.
+
+A rule that the project has already, with the same words from the same place, is shown as such. One that a person took out of the business map
+stays out.
 
 ## What the assistant cannot do
 
@@ -47,6 +70,7 @@ one of the organisation.
 | Answers of a person in a day | as many as in the chat of Specs, counted for themselves |
 | Cost of an answer, and how long it may take | those of a step of a workflow in the chat of Specs |
 | Cost of all answers of a day | shared with the agents of Specs |
+| Documents of a chat | 10 files of up to 20 MB, 800,000 characters together, which is about 440 pages |
 | Rounds in one answer, files in a draft, chats and messages | `STUDIO_ASSISTANT_LIMITS` in the schemas, and [the list of all limits](../cloud/limits.md) |
 
 The usage page counts the answers for themselves (`studio.assistant_answers`). The assistant uses the model that the organisation connected

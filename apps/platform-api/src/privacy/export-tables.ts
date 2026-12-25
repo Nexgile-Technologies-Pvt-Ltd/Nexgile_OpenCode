@@ -448,6 +448,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'created_at', 'updated_at'],
     studio_chat_messages: ['id', 'role', 'status', 'text', 'questions', 'answers', 'note', 'model', 'cost_usd', 'created_at'],
     studio_drafts: ['base_version', 'summary', 'files'],
+    studio_chat_documents: ['id', 'name', 'message_id', 'content'],
     // studio-versions.json (STU-2's part, studio/privacy.ts): the versions the person made of Studio's projects
     studio_projects: ['title'],
     studio_versions: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message'],

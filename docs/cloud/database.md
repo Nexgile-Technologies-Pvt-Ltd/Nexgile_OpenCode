@@ -1532,6 +1532,9 @@ The base tables:
 - `0363_studio_assistant.sql` (STU-3) adds `studio_chats`, `studio_chat_messages` and `studio_drafts` on the tenant convention: what a
   person and the assistant wrote to each other about a project of Studio, and the files that the assistant proposes and nobody took yet.
   Expand only.
+- `0364_studio_assistant_documents.sql` (STU-3) adds `studio_chat_documents` and `studio_chat_readings`: the text of the written procedures
+  that a person gave to the assistant, and what the model answered about them, so that nothing is asked twice; and columns for what was
+  found (`studio_chats.found`) and how far an answer is with it (`studio_chat_messages.reading`). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

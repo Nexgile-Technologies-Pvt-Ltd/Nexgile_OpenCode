@@ -110,12 +110,14 @@ export const SCANS: readonly Scan[] = [
       from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
-    // STU-3: the chats with Studio's assistant, and what it proposes in them
+    // STU-3: the chats with Studio's assistant, the documents in them with what was found there, and what it proposes
     kind: 'chat',
-    tables: ['studio_chats', 'studio_chat_messages', 'studio_drafts'],
+    tables: ['studio_chats', 'studio_chat_messages', 'studio_drafts', 'studio_chat_documents', 'studio_chat_readings'],
     rows: 5,
     read: (tx, after, limit) => tx.named('knowledge.places.studio_chats')<ScanRow>`
-      select c.id::text as id, c.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(c.title,
+      select c.id::text as id, c.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(c.title, c.found::text,
+        (select jsonb_agg(jsonb_build_array(d.name, d.content)) from studio_chat_documents d where d.org_id = c.org_id and d.chat_id = c.id),
+        (select jsonb_agg(r.answer) from studio_chat_readings r where r.org_id = c.org_id and r.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(m.text, m.questions, m.answers)) from studio_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
         (select jsonb_build_array(d.summary, d.files) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id)) as text
       from studio_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,

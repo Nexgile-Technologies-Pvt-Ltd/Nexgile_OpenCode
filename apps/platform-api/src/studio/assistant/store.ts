@@ -1,9 +1,10 @@
 /**
- * The chats of Studio's assistant in the database (STU-3; migration 0363_studio_assistant.sql says what the tables hold). Rules are in
+ * The chats of Studio's assistant in the database (STU-3; migrations 0363_studio_assistant.sql and 0364_studio_assistant_documents.sql say what the
+ * tables hold). Rules are in
  * service.ts and draft.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion, type OrgRole, type StudioAnswerError, type StudioAssistantNote, type StudioChatMessage, type StudioChatSummary } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion, type OrgRole, type StudioAnswerError, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading } from '@nexgile/platform-client'
 import type { Changes } from './propose.ts'
 
 /** `pg_notify` of each change of an answer: `<chatId>:<messageId>:<seq>`. */
@@ -93,6 +94,8 @@ export interface MessageRow {
   questions: AgentChatQuestion[] | null
   answers: AgentChatAnswers | null
   note: StudioAssistantNote | null
+  documents: StudioChatDocument[]
+  reading: StudioDocumentReading | null
   rounds: number
   workspaceId: string | null
   model: string | null
@@ -103,14 +106,17 @@ export interface MessageRow {
 }
 
 export const messageJson = (m: MessageRow): StudioChatMessage => ({
-  id: m.id, role: m.role, status: m.status, text: m.text, seq: m.seq, error: m.errorCode, questions: m.questions, answers: m.answers, note: m.note, rounds: m.rounds, model: m.model, costUsd: m.costUsd,
+  id: m.id, role: m.role, status: m.status, text: m.text, seq: m.seq, error: m.errorCode, questions: m.questions, answers: m.answers, note: m.note, documents: m.documents, reading: m.reading, rounds: m.rounds, model: m.model, costUsd: m.costUsd,
   createdAt: m.createdAt.toISOString(), finishedAt: m.finishedAt?.toISOString() ?? null,
 })
 
 const messagesWith = (tx: OrgTx) => tx.fragment`
-  id, chat_id as "chatId", role, status, text, seq, error_code as "errorCode", questions, answers, note, rounds, workspace_id as "workspaceId", model,
-  cost_usd::float8 as "costUsd", max_cost_usd::float8 as "maxCostUsd", created_at as "createdAt", finished_at as "finishedAt"
-  from studio_chat_messages`
+  m.id, m.chat_id as "chatId", m.role, m.status, m.text, m.seq, m.error_code as "errorCode", m.questions, m.answers, m.note, m.reading, m.rounds, m.workspace_id as "workspaceId", m.model,
+  m.cost_usd::float8 as "costUsd", m.max_cost_usd::float8 as "maxCostUsd", m.created_at as "createdAt", m.finished_at as "finishedAt",
+  coalesce((
+    select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'pages', d.pages, 'scanned', d.scanned, 'chars', d.chars) order by d.place)
+    from studio_chat_documents d where d.org_id = m.org_id and d.message_id = m.id), '[]'::jsonb) as documents
+  from studio_chat_messages m`
 
 export function listMessages(tx: OrgTx, chatId: string): Promise<MessageRow[]> {
   return tx.named('studio.assistant.messages')<MessageRow>`
@@ -164,14 +170,14 @@ export async function isStreaming(tx: OrgTx, id: string): Promise<boolean> {
   return row !== undefined
 }
 
-/** What the answer cost so far, for the case that nobody can say it at the end. */
+/** What the session cost so far, for the case that nobody can say it at the end. What the documents cost stands beside it. */
 export async function keepCost(tx: OrgTx, id: string, costUsd: number): Promise<void> {
-  await tx.named('studio.assistant.cost')`update studio_chat_messages set cost_usd = ${costUsd}::numeric where org_id = ${tx.orgId} and id = ${id} and status = 'streaming'`
+  await tx.named('studio.assistant.cost')`update studio_chat_messages set cost_usd = reading_cost_usd + ${costUsd}::numeric where org_id = ${tx.orgId} and id = ${id} and status = 'streaming'`
 }
 
 /** The same for an answer that ended before the runner said it. */
 export async function keepFinalCost(tx: OrgTx, id: string, costUsd: number): Promise<void> {
-  await tx.named('studio.assistant.final_cost')`update studio_chat_messages set cost_usd = greatest(cost_usd, ${costUsd}::numeric) where org_id = ${tx.orgId} and id = ${id} and status <> 'streaming'`
+  await tx.named('studio.assistant.final_cost')`update studio_chat_messages set cost_usd = greatest(cost_usd, reading_cost_usd + ${costUsd}::numeric) where org_id = ${tx.orgId} and id = ${id} and status <> 'streaming'`
 }
 
 export async function setWorkspace(tx: OrgTx, id: string, workspaceId: string): Promise<void> {
@@ -180,6 +186,21 @@ export async function setWorkspace(tx: OrgTx, id: string, workspaceId: string): 
 
 export async function storeQuestions(tx: OrgTx, id: string, questions: readonly AgentChatQuestion[]): Promise<void> {
   await tx.named('studio.assistant.questions')`update studio_chat_messages set questions = ${JSON.stringify(questions)}::text::jsonb where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** How far the answer is with the documents. False when the answer is over. */
+export async function setReading(tx: OrgTx, chatId: string, id: string, reading: StudioDocumentReading): Promise<boolean> {
+  const [row] = await tx.named('studio.assistant.reading')<{ seq: number }>`
+    update studio_chat_messages set reading = ${JSON.stringify(reading)}::text::jsonb, seq = seq + 1 where org_id = ${tx.orgId} and id = ${id} and status = 'streaming' returning seq`
+  if (row) await notify(tx, chatId, id, row.seq)
+  return row !== undefined
+}
+
+/** What the documents cost this answer until now, also when it has ended meanwhile. */
+export async function keepReadingCost(tx: OrgTx, id: string, costUsd: number): Promise<void> {
+  await tx.named('studio.assistant.reading_cost')`
+    update studio_chat_messages set reading_cost_usd = greatest(reading_cost_usd, ${costUsd}::numeric), cost_usd = greatest(coalesce(cost_usd, 0), ${costUsd}::numeric)
+    where org_id = ${tx.orgId} and id = ${id}`
 }
 
 /** Counts one more proposal of an answer. Null: the answer is over, or it proposed as often as it may. */
@@ -197,6 +218,7 @@ export interface AnswerEnd {
   errorCode: StudioAnswerError | null
   text: string
   model: string | null
+  /** What the session cost, without the documents. Null: nobody knows, and what was kept stays. */
   costUsd: number | null
   at: Date
 }
@@ -205,7 +227,7 @@ export interface AnswerEnd {
 export async function endAnswer(tx: OrgTx, chatId: string, id: string, end: AnswerEnd): Promise<MessageRow | null> {
   const [row] = await tx.named('studio.assistant.end')<{ seq: number }>`
     update studio_chat_messages set status = ${end.status}, error_code = ${end.errorCode}, text = left(${end.text}, ${L.answerChars}), model = coalesce(${end.model}, model),
-      cost_usd = coalesce(${end.costUsd}::numeric, cost_usd), questions = case when ${end.status}::text = 'done' then questions end, finished_at = ${end.at}, seq = seq + 1
+      cost_usd = coalesce(reading_cost_usd + ${end.costUsd}::numeric, cost_usd), questions = case when ${end.status}::text = 'done' then questions end, finished_at = ${end.at}, seq = seq + 1
     where org_id = ${tx.orgId} and id = ${id} and status = 'streaming' returning seq`
   if (!row) return null
   await notify(tx, chatId, id, row.seq)

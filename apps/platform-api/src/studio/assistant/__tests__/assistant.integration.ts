@@ -66,7 +66,7 @@ describe('an answer', () => {
     await Bun.sleep(300)
     expect([last.done, last.deltas]).toEqual([[], []])
 
-    expect(listed).toEqual(['ask_questions', 'propose_package_change', 'read_business_map', 'read_package', 'read_package_format'])
+    expect(listed).toEqual(['ask_questions', 'propose_package_change', 'read_business_map', 'read_documents', 'read_package', 'read_package_format'])
     const req = world.requests.at(-1)!
     // no file, no web page and no terminal; and the time and the cost of a longer answer
     expect(req).toMatchObject({ chatId, messageId: answerId, reads: { places: [] }, maxCostUsd: 5, timeoutMs: 600_000 })

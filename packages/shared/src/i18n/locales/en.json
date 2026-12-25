@@ -29545,6 +29545,7 @@
   "studio.assistant.delete.text": "It cannot be brought back. What you took from it stays in the project.",
   "studio.assistant.delete.textDraft": "Its draft, which you did not take, goes with it. It cannot be brought back. What you took from it stays in the project.",
   "studio.assistant.delete.title": "Delete this chat?",
+  "studio.assistant.documents.errors.convert_error": "This file could not be read. Save it as a PDF, a Word file or a text and attach it again.",
   "studio.assistant.draft.about": "Compared with version {{version}}, the newest one. Nothing of it is in the project yet.",
   "studio.assistant.draft.chooseAbout": "What you leave out stays in the draft.",
   "studio.assistant.draft.choose_one": "Take only a part ({{count}} file)",

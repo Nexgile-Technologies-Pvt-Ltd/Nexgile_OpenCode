@@ -4,7 +4,7 @@
  * overwritten: another find waits beside it (`mergeDrafts` of `@nexgile/agent-ontology/entry`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { mergeDrafts, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
+import { mergeDrafts, originOf, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_LIMITS as L, type StudioMapDrafted } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
@@ -21,10 +21,18 @@ export interface Drafts {
   documents?: Readonly<Record<string, string>>
 }
 
-const removedOf = ({ entry, removed }: MapRow): RemovedEntry => ({
-  kind: entry.kind, id: entry.content.id, title: entry.content.title, at: removed!.at, by: removed!.by,
-  ...(entry.origin !== undefined && { origin: entry.origin }), ...(entry.lastFound !== undefined && { lastFound: entry.lastFound }), ...(removed!.foundAgain && { foundAgain: removed!.foundAgain }),
+/** What came in with a file of the package has no `origin`, but it may name the same place as its source. */
+const placeOf = ({ entry }: MapRow): Pick<RemovedEntry, 'origin'> => {
+  const origin = entry.origin ?? originOf(entry.kind, entry.content as { source?: Source | Source[] })
+  return origin === null ? {} : { origin }
+}
+const removedOf = (row: MapRow): RemovedEntry => ({
+  kind: row.entry.kind, id: row.entry.content.id, title: row.entry.content.title, at: row.removed!.at, by: row.removed!.by,
+  ...placeOf(row), ...(row.entry.lastFound !== undefined && { lastFound: row.entry.lastFound }), ...(row.removed!.foundAgain && { foundAgain: row.removed!.foundAgain }),
 })
+
+/** The map as `@nexgile/agent-ontology` has it. */
+export const mapOf = (rows: readonly MapRow[]): BusinessMap => ({ entries: rows.filter((row) => !row.removed).map(({ entry }) => entry), removed: rows.filter((row) => row.removed).map(removedOf) })
 
 const sourcesOf = ({ source }: EntryContent): Source[] => (Array.isArray(source) ? source : source ? [source] : []).filter((one) => typeof one === 'object' && one !== null)
 const refsOf = (entry: MapEntry): string[] => [entry.content, ...(entry.proposals ?? []).map((one) => one.content)].flatMap(sourcesOf).flatMap((source) => (source.kind === 'document' ? [source.ref] : []))
@@ -51,10 +59,9 @@ export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, proj
   const project = await holdProject(tx, projectId)
   await holdMap(tx, project)
   const rows = await readEntries(tx, projectId)
-  const before: BusinessMap = { entries: rows.filter((row) => !row.removed).map(({ entry }) => entry), removed: rows.filter((row) => row.removed).map(removedOf) }
   const at = new Date(env.now())
   const taken = await readable(finds)
-  const { map, report } = await mergeDrafts(before, taken, { kind: 'program', name: from }, at.toISOString())
+  const { map, report } = await mergeDrafts(mapOf(rows), taken, { kind: 'program', name: from }, at.toISOString())
   if (map.entries.length + map.removed.length > L.entries) {
     throw new ApiError('limit_reached', `The map of a project can have at most ${L.entries} entries.`, { details: { limit: 'studio_map_entries_per_project', max: L.entries } })
   }

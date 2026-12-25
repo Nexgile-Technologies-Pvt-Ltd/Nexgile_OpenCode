@@ -379,6 +379,8 @@ export const ERROR_CODES = {
   type_not_allowed: { status: 422, i18nKey: 'specs.editor.attachments.typeNotAllowed' },
   /** A text file holds what looks like a credential (`details.rule`, never the value). */
   secret_in_attachment: { status: 422, i18nKey: 'specs.editor.attachments.secretFound' },
+  /** A file from which no text could be read. `details.reason`: `STUDIO_DOCUMENT_PROBLEMS`. */
+  document_unreadable: { status: 422, i18nKey: 'studio.assistant.documents.errors.convert_error' },
   /** An image wider or taller than 20,000 pixels, or with more than 100 million (`details.width`, `details.height`). */
   image_too_large: { status: 422, i18nKey: 'specs.editor.attachments.imageTooLarge' },
   // SPC-09: system design documents.

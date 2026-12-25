@@ -13,6 +13,8 @@
  * GET    /chats/:chatId/events             studio.assistant.events       the answer while it is written (Server-Sent Events)
  * POST   /chats/:chatId/stop               studio.assistant.stop         ends the answer; what is there stays
  * DELETE /chats/:chatId                    studio.assistant.delete       the chat with its draft
+ * POST   /documents?name=                  studio.assistant.addDocument  a written procedure, as its bytes: read at once, waits for a message
+ * DELETE /documents/:documentId            studio.assistant.removeDocument  takes one back that no message took
  * GET    /chats/:chatId/draft              studio.assistant.draft        what would change, with what the check says
  * POST   /chats/:chatId/draft/accept       studio.assistant.accept       takes all of it, or some files: one version
  * POST   /chats/:chatId/draft/refuse       studio.assistant.refuse       throws all of it away, or some files
@@ -45,8 +47,12 @@ export const STUDIO_ASSISTANT_LIMITS = {
   /** Messages of one chat, and the person's chats of one project that are listed. */
   messages: 200,
   chats: 100,
-  /** Hours after which a deleted chat is gone. */
+  /** Hours after which a deleted chat is gone, and a document that no message took. */
   deletedHours: 24,
+  /** Documents of one chat, the bytes of a file, and the characters of all of them together: about 440 pages. */
+  documents: 10,
+  documentBytes: 20 * 1024 * 1024,
+  documentChars: 800_000,
 } as const
 const L = STUDIO_ASSISTANT_LIMITS
 
@@ -56,6 +62,39 @@ export type StudioFormatPart = (typeof STUDIO_FORMAT_PARTS)[number]
 
 const Count = z.number().int().min(0)
 const VersionNumber = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+
+/** The files that can start a chat: a written procedure (docs/agents/assistant.md, "A written procedure"). */
+export const STUDIO_DOCUMENT_TYPES = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  md: 'text/markdown',
+  txt: 'text/plain',
+  html: 'text/html',
+} as const
+
+/**
+ * Why nothing could be read of a document (422 `document_unreadable`, `details.reason`). `no_text`: it is empty, or its pages are pictures.
+ */
+export const STUDIO_DOCUMENT_PROBLEMS = ['no_text', 'needs_password', 'rights_protected', 'timeout', 'too_large', 'convert_error'] as const
+export type StudioDocumentProblem = (typeof STUDIO_DOCUMENT_PROBLEMS)[number]
+
+/** A document that a person gave to the assistant. Only its text is kept. */
+export const StudioChatDocument = z.strictObject({
+  id: Id,
+  name: z.string(),
+  /** Null: this kind of file has no pages. */
+  pages: Count.nullable(),
+  /** Pages that are pictures: nothing of them was read. */
+  scanned: Count,
+  chars: Count,
+})
+export type StudioChatDocument = z.infer<typeof StudioChatDocument>
+const DocumentName = z.string().trim().min(1).max(200)
+export const StudioDocumentQuery = z.strictObject({ name: DocumentName })
+
+/** How far the documents of a chat are read before the assistant answers. `rules`: how many it found, once it is through. */
+export const StudioDocumentReading = z.strictObject({ done: Count, of: Count, rules: Count.nullable() })
+export type StudioDocumentReading = z.infer<typeof StudioDocumentReading>
 
 /** One thing that is wrong with a draft: where, what, and how it is repaired (docs/agents/checks.md). */
 export const StudioFinding = z.strictObject({
@@ -115,6 +154,10 @@ export const StudioChatMessage = z.strictObject({
   /** What the person chose on the card of the answer before. */
   answers: AgentChatAnswers.nullable(),
   note: StudioAssistantNote.nullable(),
+  /** What the person sent with the message. */
+  documents: z.array(StudioChatDocument).max(L.documents),
+  /** Null when this answer read no document. */
+  reading: StudioDocumentReading.nullable(),
   /** How often the answer proposed files. */
   rounds: Count,
   model: z.string().nullable(),
@@ -150,12 +193,14 @@ export const StudioChat = z.strictObject({
 export type StudioChat = z.infer<typeof StudioChat>
 
 const Text = z.string().max(2 * L.messageChars)
-export const StudioChatStart = z.strictObject({ text: Text })
+const Documents = z.array(Id).min(1).max(L.documents)
+export const StudioChatStart = z.strictObject({ text: Text, documents: Documents.optional() })
 export type StudioChatStart = z.input<typeof StudioChatStart>
 /** A message, or the answers to the card of the last answer. */
 export const StudioChatSend = z
-  .strictObject({ text: Text.optional(), answers: AgentChatAnswers.optional() })
+  .strictObject({ text: Text.optional(), answers: AgentChatAnswers.optional(), documents: Documents.optional() })
   .refine((body) => (body.text === undefined) !== (body.answers === undefined), 'send a text or answers')
+  .refine((body) => body.documents === undefined || body.text !== undefined, 'documents go with a text')
 export type StudioChatSend = z.input<typeof StudioChatSend>
 /** The person's message and the answer that begins. */
 export const StudioChatSent = z.strictObject({ chat: StudioChatSummary, message: StudioChatMessage, answer: StudioChatMessage })
@@ -164,8 +209,8 @@ export type StudioChatSent = z.infer<typeof StudioChatSent>
 export const StudioChatStopped = z.strictObject({ answer: StudioChatMessage.nullable() })
 export type StudioChatStopped = z.infer<typeof StudioChatStopped>
 
-/** Text of the answer from `offset` on. `rounds`: when it counts up, the draft is another one. */
-export const StudioAnswerDelta = z.strictObject({ messageId: Id, seq: Count, offset: Count, text: z.string(), rounds: Count.optional() })
+/** Text of the answer from `offset` on. `rounds`: when it counts up, the draft is another one. `reading`: how far the documents are read. */
+export const StudioAnswerDelta = z.strictObject({ messageId: Id, seq: Count, offset: Count, text: z.string(), rounds: Count.optional(), reading: StudioDocumentReading.optional() })
 export type StudioAnswerDelta = z.infer<typeof StudioAnswerDelta>
 export const StudioAnswerDone = z.strictObject({ message: StudioChatMessage })
 export type StudioAnswerDone = z.infer<typeof StudioAnswerDone>
@@ -219,6 +264,7 @@ const ASSISTANT = '/api/v1/orgs/:orgId/studio/projects/:projectId/assistant'
 const CHAT = `${ASSISTANT}/chats/:chatId` as const
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofChat = z.strictObject({ orgId: Id, projectId: Id, chatId: Id })
+const ofDocument = z.strictObject({ orgId: Id, projectId: Id, documentId: Id })
 const own = { auth: 'session', scope: 'org' } as const
 /** The largest message, when JSON writes each of its characters as six (`\u0001`). */
 const maxBodyBytes = 512 * 1024
@@ -228,6 +274,14 @@ export const STUDIO_ASSISTANT_ROUTES = {
   'studio.assistant.start': defineRoute({
     ...own, id: 'studio.assistant.start', method: 'POST', path: `${ASSISTANT}/chats`, params: ofProject, body: StudioChatStart, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,
   }),
+  /** The bytes of the file. It is read at once and not kept: its text waits for the message that takes it. */
+  'studio.assistant.addDocument': defineRoute({
+    ...own, id: 'studio.assistant.addDocument', method: 'POST', path: `${ASSISTANT}/documents`, params: ofProject, query: StudioDocumentQuery, response: StudioChatDocument, status: 201,
+    idempotency: { refuse: 'a file that comes twice is two documents, of which a message takes one; the other goes after a day' }, maxBodyBytes: L.documentBytes,
+    rawBody: { contentTypes: Object.values(STUDIO_DOCUMENT_TYPES), timeoutSeconds: 100 },
+  }),
+  /** Only one that no message took yet. The others go with their chat. */
+  'studio.assistant.removeDocument': defineRoute({ ...own, id: 'studio.assistant.removeDocument', method: 'DELETE', path: `${ASSISTANT}/documents/:documentId`, params: ofDocument, response: z.undefined(), status: 204 }),
   'studio.assistant.chat': defineRoute({ ...own, id: 'studio.assistant.chat', method: 'GET', path: CHAT, params: ofChat, response: StudioChat }),
   'studio.assistant.send': defineRoute({
     ...own, id: 'studio.assistant.send', method: 'POST', path: `${CHAT}/messages`, params: ofChat, body: StudioChatSend, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,

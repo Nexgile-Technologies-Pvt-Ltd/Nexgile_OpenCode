@@ -1,10 +1,10 @@
 /**
- * STU-3 (#1404): `read_package`, `read_package_format`, `read_business_map` and `propose_package_change`, the tools of an answer of
- * Studio's assistant (studio-turn.ts; the work is in studio/assistant/tools.ts). `ask_questions` is shared with the chat of Specs
+ * STU-3 (#1404): `read_package`, `read_package_format`, `read_business_map`, `read_documents` and `propose_package_change`, the tools of an
+ * answer of Studio's assistant (studio-turn.ts; the work is in studio/assistant/tools.ts). `ask_questions` is shared with the chat of Specs
  * (ask-questions.ts).
  */
 import type { SpecsMcpToolInput, SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
-import { askPerson, proposeChange, readFormat, readMap, readPackage, refusalOf } from '../../studio/assistant/tools.ts'
+import { askPerson, proposeChange, readDocuments, readFormat, readMap, readPackage, refusalOf } from '../../studio/assistant/tools.ts'
 import { McpToolFailure } from '../errors.ts'
 import { requireStudioTurn } from '../studio-turn.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps, type ToolAnswer } from './define.ts'
@@ -30,6 +30,7 @@ const inAnswer =
 export const readPackageTool = defineSpecsTool('read_package', inAnswer(readPackage), { timeoutMs: CHECK_TIMEOUT_MS })
 export const readPackageFormatTool = defineSpecsTool('read_package_format', inAnswer(async (_env, _turn, input) => readFormat(input)))
 export const readBusinessMapTool = defineSpecsTool('read_business_map', inAnswer(readMap), { timeoutMs: CHECK_TIMEOUT_MS })
+export const readDocumentsTool = defineSpecsTool('read_documents', inAnswer(readDocuments), { timeoutMs: CHECK_TIMEOUT_MS })
 export const proposePackageChangeTool = defineSpecsTool('propose_package_change', inAnswer(proposeChange), { timeoutMs: CHECK_TIMEOUT_MS })
 
 /** The card of questions under an answer of the assistant. */

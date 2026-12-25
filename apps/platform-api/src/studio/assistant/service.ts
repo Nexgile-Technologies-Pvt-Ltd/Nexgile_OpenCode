@@ -24,6 +24,7 @@ import { checkedAnswers } from '../../specs/agent-chat/questions.ts'
 import { agentSpendToday, DAILY_COST_LIMIT_KEY, dailyCostDecision, lockOrgAgentJobs, utcDay } from '../../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../../specs/agent-jobs/readiness.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
+import { takeDocuments } from './documents.ts'
 import { bringUpToDate, noteOutdated } from './draft.ts'
 import {
   answersSince, chatJson, countMessages, endAnswer, findChat, findMessage, insertAnswer, insertChat, insertMessage, keepFinalCost, lastAnswer, listChats, lockChat, markChatDeleted, messageJson, touchChat,
@@ -160,6 +161,7 @@ export async function send(env: AssistantEnv, orgId: string, actor: AssistantAct
       await noteOutdated(tx, id, (await bringUpToDate(tx, project, id, at)).outdated, at)
       const messageId = Bun.randomUUIDv7()
       await insertMessage(tx, { id: messageId, chatId: id, role: 'person', text, answers: words.answers, at })
+      if (body.documents) await takeDocuments(tx, { projectId, userId: actor.userId, chatId: id, messageId, ids: body.documents })
       const answerId = Bun.randomUUIDv7()
       try {
         await insertAnswer(tx, { id: answerId, chatId: id, maxCostUsd, at })
@@ -206,12 +208,13 @@ async function finishIn(env: AssistantEnv, tx: OrgTx, messageId: string, end: Tu
   const chat = await findChat(tx, found.chatId)
   if (message?.status !== 'streaming') return null
   const at = new Date(env.now())
-  const costUsd = end.usage ? usd(Math.max(0, end.usage.costUsd)) : message.costUsd
   const errorCode = end.status === 'done' ? null : (end.errorCode ?? (end.status === 'failed' ? 'turn_failed' : null))
   const ended = await endAnswer(tx, message.chatId, message.id, {
-    status: end.status, errorCode, text: (end.text ?? message.text).replace(/\r\n?/g, '\n').toWellFormed().replaceAll('\0', ''), model: end.usage?.model ? oneLine(end.usage.model).slice(0, 200) : null, costUsd, at,
+    status: end.status, errorCode, text: (end.text ?? message.text).replace(/\r\n?/g, '\n').toWellFormed().replaceAll('\0', ''), model: end.usage?.model ? oneLine(end.usage.model).slice(0, 200) : null,
+    costUsd: end.usage ? usd(Math.max(0, end.usage.costUsd)) : null, at,
   })
   if (!ended || !chat) return ended
+  const { costUsd } = ended
   await env.audit.record(
     {
       action: 'studio.assistant.answered',

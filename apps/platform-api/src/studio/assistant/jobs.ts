@@ -1,11 +1,12 @@
 /**
  * The jobs of Studio's assistant (STU-3): an answer whose server went away is ended (`studio.assistant.watchdog`, one for each answer), and
  * chats go for good (`studio.assistant.purge`, daily): a deleted one a day later, and one that nobody used for as long as a chat of Specs
- * may lie (`SPECS_AGENT_CHAT_RETENTION_DAYS`). What a person accepted is in the versions of the project and stays.
+ * may lie (`SPECS_AGENT_CHAT_RETENTION_DAYS`). A document that no message took goes after a day too. What a person accepted is in the versions of the project and stays.
  */
 import type { Db } from '@nexgile/db'
 import { STUDIO_ASSISTANT_LIMITS as L } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { purgeDocuments } from './documents.ts'
 import { finish, STUDIO_WATCHDOG_JOB, type AssistantEnv } from './service.ts'
 import { purgeChats } from './store.ts'
 
@@ -20,12 +21,14 @@ export async function purgeAssistantChats(db: Db, nowMs: number, retentionDays: 
     const orgs = await db.system(
       'retention.sweep',
       (tx) => tx.named('studio.assistant.purge_due')<{ orgId: string }>`
-        select distinct org_id as "orgId" from studio_chats where deleted_at < ${due.deletedBefore} or updated_at < ${due.unusedBefore} limit ${BATCH}`,
+        select distinct org_id as "orgId" from studio_chats where deleted_at < ${due.deletedBefore} or updated_at < ${due.unusedBefore}
+        union select org_id from studio_chat_documents where chat_id is null and created_at < ${due.deletedBefore} limit ${BATCH}`,
       { name: 'studio.assistant.purge_due' },
     )
     let round = 0
     for (const { orgId } of orgs) {
       for (let some = BATCH; some === BATCH; round += some) some = await db.withOrg(orgId, (tx) => purgeChats(tx, due, BATCH), { name: 'studio.assistant.purge' })
+      for (let some = BATCH; some === BATCH; round += some) some = await db.withOrg(orgId, (tx) => purgeDocuments(tx, due.deletedBefore, BATCH), { name: 'studio.assistant.purge' })
     }
     gone += round
     if (orgs.length < BATCH || round === 0) return gone

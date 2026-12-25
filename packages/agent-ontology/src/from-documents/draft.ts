@@ -228,7 +228,7 @@ function withoutRule(document: ReadDocument, rules: readonly FoundRule[]): Docum
 }
 
 /** Puts the drafts into a map. What a person wrote stays (`mergeDrafts`). */
-export async function placeDocumentDrafts(map: BusinessMap, drafts: DocumentDrafts, by: Extract<Actor, { kind: 'program' }>, at: string): Promise<{ map: BusinessMap; rules: MergeReport; objects: MergeReport }> {
+export async function placeDocumentDrafts(map: BusinessMap, drafts: Pick<DocumentDrafts, 'finds'>, by: Extract<Actor, { kind: 'program' }>, at: string): Promise<{ map: BusinessMap; rules: MergeReport; objects: MergeReport }> {
   const objects = await mergeDrafts(map, drafts.finds.filter(({ kind }) => kind === 'object'), by, at)
   const rules = await mergeDrafts(objects.map, drafts.finds.filter(({ kind }) => kind === 'rule'), by, at)
   return { map: rules.map, rules: rules.report, objects: objects.report }

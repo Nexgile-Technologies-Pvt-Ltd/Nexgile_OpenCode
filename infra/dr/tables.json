@@ -1085,7 +1085,13 @@
   "studio_files": {
     "optional": true
   },
+  "studio_chat_documents": {
+    "optional": true
+  },
   "studio_chat_messages": {
+    "optional": true
+  },
+  "studio_chat_readings": {
     "optional": true
   },
   "studio_chats": {

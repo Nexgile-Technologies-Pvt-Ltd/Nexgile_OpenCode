@@ -3500,6 +3500,26 @@ function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Reco
   }
 }
 
+/** STU-3: a document that A's owner gave to the assistant and that waits for a message. */
+function studioDocumentFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const documentId = crypto.randomUUID()
+      const [name, content] = ['a-secret-procedure-of-a.txt', 'A secret sentence of a procedure']
+      const owner = ctx.members.A.owner.userId
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('test.studio_document')`
+          insert into studio_chat_documents (id, org_id, project_id, user_id, name, content, chars) values (${documentId}, ${tx.orgId}, ${p.projectId}, ${owner}, ${name}, ${content}, ${content.length})`,
+        { userId: owner },
+      )
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, documentId } })
+      return { input: make(A(ctx)), ids: [...p.ids, documentId, name, content], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-3: a fixture of a route of a chat with Studio's assistant, which A's owner had about a project of A and which proposes a file. */
 function studioChatFixture(request: { body?: unknown } = {}): IsolationFixture {
   return {
@@ -5736,6 +5756,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // STU-3: a chat about a project of A, which is private to A's owner
   'studio.assistant.get': studioProjectFixture(),
   'studio.assistant.start': studioProjectFixture({ body: { text: 'What does it do?' } }),
+  'studio.assistant.addDocument': studioProjectFixture({ query: { name: 'procedure.txt' } }),
+  'studio.assistant.removeDocument': studioDocumentFixture(),
   'studio.assistant.chat': studioChatFixture(),
   'studio.assistant.send': studioChatFixture({ body: { text: 'And then?' } }),
   'studio.assistant.events': studioChatFixture(),

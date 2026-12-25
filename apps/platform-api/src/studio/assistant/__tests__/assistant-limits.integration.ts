@@ -51,9 +51,13 @@ describe('who may use it', () => {
       await turn.call('propose_package_change', { summary: 'A better name.', files: [TITLE] })
       turn.done()
     })
+    // one that waits for a message of this editor
+    const { id: documentId } = await world.give(editor, id, 'mine.txt', 'Returns are refused.')
     const CALLS: Record<keyof typeof STUDIO_ASSISTANT_ROUTES, [method: string, rest: string, body?: unknown]> = {
       'studio.assistant.get': ['GET', ''],
       'studio.assistant.start': ['POST', '/chats', { text: 'Hello' }],
+      'studio.assistant.addDocument': ['POST', '/documents?name=rules.txt', 'Returns are refused.'],
+      'studio.assistant.removeDocument': ['DELETE', `/documents/${documentId}`],
       'studio.assistant.chat': ['GET', `/chats/${chatId}`],
       'studio.assistant.send': ['POST', `/chats/${chatId}/messages`, { text: 'Hello' }],
       'studio.assistant.events': ['GET', `/chats/${chatId}/events`],
@@ -63,19 +67,20 @@ describe('who may use it', () => {
       'studio.assistant.refuse': ['POST', `/chats/${chatId}/draft/refuse`, { revision: 1 }],
       'studio.assistant.delete': ['DELETE', `/chats/${chatId}`],
     }
-    const OF_A_CHAT = Object.keys(CALLS).filter((route) => !['studio.assistant.get', 'studio.assistant.start'].includes(route))
+    const OF_A_CHAT = Object.keys(CALLS).filter((route) => !['studio.assistant.get', 'studio.assistant.start', 'studio.assistant.addDocument'].includes(route))
+    const ask = (who: Person, method: string, rest: string, body?: unknown) => (rest.startsWith('/documents?') ? world.upload(who, id, 'rules.txt', body as string) : world.call(who, method, id, rest, body))
     for (const role of ORG_ROLES) {
       const who = await world.w.signIn(uniqueEmail(`stu3-${role}`))
       await addMember(world.w, world.A, who, role)
       for (const [route, [method, rest, body]] of Object.entries(CALLS)) {
-        const { status } = await world.call(who, method, id, rest, body)
+        const { status } = await ask(who, method, rest, body)
         const mayWrite = role === 'owner' || role === 'admin' || role === 'editor'
         // the chat of somebody else is not there, for an Owner either
-        const expected = !mayWrite ? 403 : OF_A_CHAT.includes(route) ? 404 : route === 'studio.assistant.start' ? 201 : 200
+        const expected = !mayWrite ? 403 : OF_A_CHAT.includes(route) ? 404 : route === 'studio.assistant.start' || route === 'studio.assistant.addDocument' ? 201 : 200
         expect([role, route, status]).toEqual([role, route, expected])
       }
     }
-    for (const [method, rest, body] of Object.values(CALLS)) expect((await world.call(world.c.members.B.owner, method, id, rest, body)).status).toBe(404)
+    for (const [method, rest, body] of Object.values(CALLS)) expect((await ask(world.c.members.B.owner, method, rest, body)).status).toBe(404)
     // nor is it there under another project
     const other = await world.project()
     expect((await world.call(editor, 'GET', other, `/chats/${chatId}`)).status).toBe(404)

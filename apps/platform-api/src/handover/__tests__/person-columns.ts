@@ -372,7 +372,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'user_identities.user_id',
     'user_sessions.user_id',
   ],
-  [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'studio_chats.user_id', 'objects.owner_user_id'],
+  [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'studio_chats.user_id', 'studio_chat_documents.user_id', 'objects.owner_user_id'],
   [ACCESS]: [
     'demand_list_members.user_id',
     'knowledge_principals.user_id',

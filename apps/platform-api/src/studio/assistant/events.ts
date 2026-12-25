@@ -22,7 +22,7 @@ const STUDIO_CHATS: AnswerSource<MessageRow> = {
     const answers = [followed?.chatId === id && followed.role === 'assistant' ? followed : null, latest?.id === followed?.id ? null : latest]
     return { answers: answers.filter((answer) => answer !== null), done: (answer) => ({ message: messageJson(answer) }) }
   },
-  extra: ({ rounds }) => (rounds > 0 ? { rounds } : null),
+  extra: ({ rounds, reading }) => (rounds > 0 || reading ? { ...(rounds > 0 && { rounds }), ...(reading && { reading }) } : null),
 }
 
 export class StudioChatStreams extends AnswerStreams<MessageRow> {
