@@ -30,6 +30,8 @@ const JUDGE = 'judge'
 const RUNS = { alone: 1, forRelease: 3, against: 3 }
 /** The Runtime looks for a port of its own, and nobody calls it. */
 const ANY_PORT = 4170
+/** As many times the tests look for another port, when somebody else was faster with the one that they had found. */
+const MOST_PORTS = 10
 const NO_MODEL: OwnModel = { connection: { kind: 'openai-compatible', address: 'http://127.0.0.1:9/v1', key: 'none' }, model: 'none', prices: { input: '0', output: '0' }, says: 'none' }
 
 export const test: Command = {
@@ -200,8 +202,12 @@ class Tests {
     const model = this.model()
     const workers = functions.length === 0 ? null : new TestWorkers(functions, file, place, around, tell)
     // nobody but them comes from outside, and one that the person has started looks for the port of the last time
-    const port = workers ? await portFor(undefined, place.state.port) : ANY_PORT
-    if (workers) place.keep({ ...place.state, port })
+    let port = ANY_PORT
+    const takePort = async (before?: number) => {
+      port = await portFor(undefined, before)
+      place.keep({ ...place.state, port })
+    }
+    if (workers) await takePort(place.state.port)
     const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port, database, model, roles: this.roles(), around, workerKey: workers?.key ?? null, seen: program.seen })
     const { withoutModel } = settingsWith(NOWHERE)
     if (withoutModel.length > 0) throw problem('no_model', `There is no model for ${withoutModel.map((role) => `"${role}"`).join(', ')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, name a service with --model-service and --model, or write the models into ${DEV_FILE}.`)
@@ -224,10 +230,18 @@ class Tests {
       stop.throwIfAborted()
       if (model && model !== NO_MODEL) tell(`Model: ${model.says}`)
       tell(`Running ${count(this.work.chosen.length, 'test')} of ${pkg.manifest.name} ${pkg.manifest.version}${this.work.runs === 1 ? '' : `, each ${this.work.runs} times`}. The log of the Runtime is ${place.show('runtime.log')}`)
-      const { text, env } = settingsWith(started.value)
       const failure = new AbortController()
       void workers?.failed.then((error) => failure.abort(error))
-      const ended = await program.test(text, env, args, (line) => this.read(line, tell, workers && { workers, port }), AbortSignal.any([stop, failure.signal]))
+      const begun = () => {
+        const { text, env } = settingsWith(started.value)
+        return program.test(text, env, args, (line) => this.read(line, tell, workers && { workers, port }), AbortSignal.any([stop, failure.signal]))
+      }
+      let ended = await begun()
+      // the tests of another folder began at the same moment, and were faster with this port
+      for (let tries = 0; workers && tries < MOST_PORTS && ended.wrong.some(({ field }) => field === 'listen'); tries++) {
+        await takePort()
+        ended = await begun()
+      }
       stop.throwIfAborted()
       failure.signal.throwIfAborted()
       if (ended.wrong.length > 0) return { exit: EXIT.problem, json: {}, findings: inTheirFile(ended.wrong, file) }

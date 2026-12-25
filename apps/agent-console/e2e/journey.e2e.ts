@@ -151,6 +151,7 @@ models:
       await form.getByLabel('Who answers for it?').selectOption({ label: 'Adam Admin (admin@acme.test)' })
       await settled(page)
       await form.getByRole('button', { name: 'Save' }).click()
+      await expect(form).toHaveCount(0)
       await expect(give).toHaveCount(left - 1)
     }
   })

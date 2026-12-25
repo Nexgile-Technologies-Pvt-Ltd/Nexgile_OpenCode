@@ -85,6 +85,12 @@ test('it starts the worker of the package, every test passes side by side, and n
   await nothingIsLeft()
 }, 120_000)
 
+test('three folders at the same moment: each finds a port of its own', async () => {
+  const all = await Promise.all([project(), project(), project()].map(({ run }) => run()))
+  expect(all.map((ended) => [ended.exit, lastOf(ended)])).toEqual(all.map(() => [0, '3 tests: 3 passed, 0 failed, 0 could not run.']))
+  await nothingIsLeft()
+}, 120_000)
+
 test('a function that does one thing more makes the test fail', async () => {
   const { run } = project({ env: { RETURNS_TWICE: 'yes' } })
   const { exit, error } = await run('--only', 'half')
