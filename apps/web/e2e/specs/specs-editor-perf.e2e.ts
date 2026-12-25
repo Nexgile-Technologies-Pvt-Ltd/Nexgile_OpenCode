@@ -173,10 +173,11 @@ test('@perf AC16: a 512 KB document is synced and drawn in under 3 s, p95 of 10 
 /**
  * How much of `locator`'s box shows its own background colour on the screen (0 to 1): a block that clips what is
  * drawn outside it shows the page behind instead. Read from a screenshot of the box, decoded in the page.
+ * With `mark`, the same of its `::before`: a mark is drawn smaller than the place a finger hits.
  */
-async function drawnShare(locator: Locator): Promise<number> {
+async function drawnShare(locator: Locator, mark = false): Promise<number> {
   const png = (await locator.screenshot({ animations: 'disabled' })).toString('base64')
-  return locator.evaluate(async (element, png) => {
+  return locator.evaluate(async (element, { png, mark }) => {
     const paint = (colour: string) => {
       const canvas = new OffscreenCanvas(1, 1)
       const context = canvas.getContext('2d')!
@@ -184,7 +185,8 @@ async function drawnShare(locator: Locator): Promise<number> {
       context.fillRect(0, 0, 1, 1)
       return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
     }
-    const [r, g, b] = paint(getComputedStyle(element).backgroundColor)
+    const drawn = getComputedStyle(element, mark ? '::before' : null)
+    const [r, g, b] = paint(drawn.backgroundColor)
     const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' }))
     const canvas = new OffscreenCanvas(image.width, image.height)
     const context = canvas.getContext('2d')!
@@ -192,8 +194,10 @@ async function drawnShare(locator: Locator): Promise<number> {
     const data = context.getImageData(0, 0, image.width, image.height).data
     let same = 0
     for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - r!) + Math.abs(data[i + 1]! - g!) + Math.abs(data[i + 2]! - b!) < 40) same++
-    return same / (data.length / 4)
-  }, png)
+    const box = element.getBoundingClientRect()
+    const share = mark ? (parseFloat(drawn.width) * parseFloat(drawn.height)) / (box.width * box.height) : 1
+    return same / (data.length / 4) / share
+  }, { png, mark })
 }
 
 test('a large document draws only the blocks near the screen; a remote caret\'s name above its line and a comment\'s marker in the margin still show', async ({ page, browser, specsTeam }) => {
@@ -238,5 +242,5 @@ test('a large document draws only the blocks near the screen; a remote caret\'s 
   expect(room.afterIt, 'px between the mark and the text').toBeGreaterThan(0)
   // posting the comment scrolls the editor's container to the document's end (it does without content-visibility too)
   await marker.evaluate(e => e.scrollIntoView({ block: 'center' }))
-  expect(await drawnShare(marker), 'the comment\'s marker is drawn').toBeGreaterThan(0.4)
+  expect(await drawnShare(marker, true), 'the comment\'s marker is drawn').toBeGreaterThan(0.4)
 })

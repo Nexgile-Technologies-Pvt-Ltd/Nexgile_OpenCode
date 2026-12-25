@@ -110,7 +110,7 @@ test('three targets and one “not relevant” in the requirements: said again, 
     await card.locator('[data-quality-blank="people"]').fill('many')
     await dialog(eddie).locator('[data-quality-submit]').click()
     await expect(card.locator('[data-quality-blank="people"]')).toBeFocused()
-    await expect(card.locator('[data-quality-problem]')).toHaveText([en('specs.quality.problem.notANumber')])
+    await expect(card.locator('[data-quality-problem]')).toHaveText([en('specs.quality.problem.notANumber', { example: '99.5' })])
     // a vague word in a blank makes the sentence one nobody can test
     await card.locator('[data-quality-blank="people"]').fill('500')
     await card.locator('[data-quality-blank="requests"]').fill('fast searches')
