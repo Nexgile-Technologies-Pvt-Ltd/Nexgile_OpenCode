@@ -16,22 +16,31 @@ export interface Fact {
 const MAX_VALUES = 8
 const MAX_LENGTH = 300
 
-/** `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`. */
+/**
+ * `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`.
+ * `book/2/back-1`: the same as `book/2`, done once more because the run went back to read again.
+ */
 export interface StepPlace {
   /** The id of the step, or of the helper. */
   id: string
   places: number[]
   /** The key of the step whose helper this is. */
   callerKey: string | null
+  /** How often it had been done before. */
+  again: number
 }
 
 const NUMBER = /^\d+$/
+const AGAIN = /(?<=.)\/back-(\d+)$/
+
+/** The name that a step has each time that it is done. */
+export const everyTime = (stepKey: string): string => stepKey.replace(AGAIN, '')
 
 export function placeOf(stepKey: string): StepPlace {
-  const parts = stepKey.split('/')
+  const parts = everyTime(stepKey).split('/')
   let at = parts.length
   while (at > 1 && NUMBER.test(parts[at - 1]!)) at--
-  return { id: parts[at - 1]!, places: parts.slice(at).map(Number), callerKey: at > 1 ? parts.slice(0, at - 1).join('/') : null }
+  return { id: parts[at - 1]!, places: parts.slice(at).map(Number), callerKey: at > 1 ? parts.slice(0, at - 1).join('/') : null, again: Number(AGAIN.exec(stepKey)?.[1] ?? 0) }
 }
 
 export class Words {
@@ -72,7 +81,11 @@ export class Words {
     return nameIn(this.names.steps, id)?.title ?? nameIn(this.names.agents, id) ?? id
   }
 
-  step = (stepKey: string): string => this.quoted(this.stepTitle(stepKey))
+  step = (stepKey: string): string => {
+    const { again } = placeOf(stepKey)
+    const step = this.quoted(this.stepTitle(stepKey))
+    return again === 0 ? step : this.t('runs.story.again', { step, time: again + 1 })
+  }
 
   list(items: readonly string[]): string {
     return this.people.format(items)

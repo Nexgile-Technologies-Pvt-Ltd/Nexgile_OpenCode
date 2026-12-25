@@ -51,12 +51,13 @@ Between the second read and the write lie a few milliseconds. Whether somebody c
 
 A version speaks of the whole record. So in the last moment a change of a field that does not count is refused too. Reading again and deciding again solves it.
 
-`apps/agent-runtime/src/__tests__/overlaps.integration.ts` plans 100 such overlaps with the real program and Ledgerly: before the second read, during an approval and in the last moment, with fields that count, with others, and with values that are changed back. None is written wrong.
+`apps/agent-runtime/src/__tests__/overlaps.integration.ts` plans 100 such overlaps with the real program and Ledgerly: before the second read, during an approval and in the last moment, with fields that count, with others, and with values that are changed back. None is written wrong. Whole runs meet the same overlaps there and go back.
 
 ## When it is different
 
 The agent or the step gets the code `data_changed` and a sentence that names what is different, without the values: "This has changed since it was read: INV-7 refunded." When the key of the object is marked as `personal`, the message says "number 2 of 5" and not whose record it is.
 
+- A workflow goes back to the step that read, and decides again with what is there now: [When the data has changed](interpreter.md#when-the-data-has-changed). After two times a person decides. An agent gets the sentence as the answer of its tool and reads again itself.
 - What was deleted, or may not be read any more, counts as changed.
 - A value that changed and changed back is the same.
 - When the system does not answer, the action is refused as `unavailable` and nothing happens.

@@ -10,7 +10,7 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 - A step begins when all steps that it waits for are over: done, skipped, or failed with an `on_failure` that goes on.
 - `when` is asked at that moment. When it is false, the step is skipped, which counts as over. The steps after it begin, and can ask with `is_missing(steps.<id>.output)`.
 - **What runs side by side never cuts off its neighbour.** When a step fails or an `end` is reached, the steps beside it come to their own end, and what comes after them does not begin. So the result does not depend on which of two was faster.
-- When several of them stop the list, the one that counts is: the time of the run is over, before a failure, before an `end`; among the same kind, the one that stands first in the file.
+- When several of them stop the list, the one that counts is: the time of the run is over, before a failure, before going back to read again, before an `end`; among the same kind, the one that stands first in the file.
 
 ## What each kind does
 
@@ -41,6 +41,22 @@ An event that comes before the step waits for it is heard by nobody. Let the eve
 
 A person with the role operator can let the failed step of a run go again ([engine.md](engine.md#for-the-operator)). The run goes on from there, what was done stays done, and a question, a refused approval or an event is asked and waited for anew.
 
+## When the data has changed
+
+Right before an action, the gateway [reads again](observations.md) what the action rests on. When something is different, nothing is written, and the run goes back:
+
+1. The step that read it is done once more. So is each step that took something else from it than it would get now, and the action. A condition that turns out otherwise takes the other branch.
+2. **Every other step keeps its result.** Nobody gets the same question twice, and an event is not waited for a second time. A question whose text has changed is asked again, and an approval is asked for again, because the first one was for the old data.
+3. What stands beside the action comes to its end before.
+
+A person decides, and the step fails with `data_changed`, so that its `on_failure` is asked, in these cases:
+
+- The same action has sent the run back twice already, and the data has changed once more.
+- The run has changed something outside with the old data since it was read, or because of it: an action, an agent that did one, or a run of a workflow that can do one. Going back could mean that the case says one thing and the business system another. This also happens when the first action changes the very record that the second one rests on. Read the record again between the two.
+- The data was read outside of the loop in which the action stands. An item or a round goes back to its own steps only, as do the steps of an `on_failure`.
+
+When an operator lets the failed step go again, the run goes back in the first two cases, and may do so twice more.
+
 ## The time of a run
 
 `deadline` of the workflow counts from the moment the case was taken. When it is over, no further step begins, whoever was asked is asked no longer, and the run ends as `overdue` after the steps of its `on_failure`, which have no time limit. An action that is at the business system at that moment is not cut off: its result is read and recorded.
@@ -52,6 +68,7 @@ A cancel ends the run at once: no step begins, open questions and approvals disa
 ## What a page and the record show
 
 - Each step has a key: its id, and in a loop the number of the item or the round. `book/3/2` is the step `book` in the second round of the third item.
+- A step that is done again because the data had changed has a key of its own each time: `book/back-1`, or `book/3/back-1` in the third item. The step from which the run went back is `canceled` with the code `data_changed`, and so are the steps around it. The problem names the steps that are read again in `readAgain`.
 - The rows of the steps and the events of the [record](record.md) are written in the same transaction: `step.started`, `step.finished` with `done`, `failed`, `skipped` or `canceled`, and `rule.decided` with the row that decided.
 - A run is `paused` while it waits at a [stop](stops.md) of a person.
 - A run is `waiting` when every open step waits for a person, an event, a time or another run. An agent that waits for an approval of its own action does not count as waiting.
@@ -82,7 +99,7 @@ import { MemoryWorkflows } from '@nexgile/agent-runtime/testing'
 
 | Tests | What they show |
 | --- | --- |
-| `src/interpreter/__tests__` | Every kind with success, failure, skip, cancel and a stop at each place; 1,000 made-up workflows against a second, plain reading of their steps; 100 of them with a stop after every step |
+| `src/interpreter/__tests__` | Every kind with success, failure, skip, cancel and a stop at each place; 1,000 made-up workflows against a second, plain reading of their steps; 100 of them with a stop after every step; 750 whose data changes before the actions, against a run that read at once what the first one read at last |
 | `src/runs/__tests__` | The same on the real engine and PostgreSQL, with the process ending again and again, retries by a person, cancels, approvals and events |
 | `bun test ./packages/agent-runtime/src/interpreter` | No database is needed |
 | `TEST_DATABASE_URL=… bun run test:platform agent-runtime/src/runs` | Needs a PostgreSQL of the machine |

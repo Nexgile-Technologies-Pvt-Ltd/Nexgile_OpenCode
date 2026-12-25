@@ -7,7 +7,7 @@
  * items are one line that can be opened.
  */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { indexRun, type RunIndex, type StepState } from './run-index.ts'
+import { goesBack, indexRun, type RunIndex, type StepState } from './run-index.ts'
 import { sentenceOf, type Tone } from './sentence.ts'
 import { nameIn, type RunEventView, type ValueState } from './types.ts'
 import { type Fact, placeOf, type Words } from './words.ts'
@@ -49,6 +49,8 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     case 'model.called':
       return false
     case 'step.finished':
+      // that the run goes back is told once, by the action that found out
+      if (goesBack(event)) return index.steps.get(event.step)?.kind === 'action'
       return event.result === 'failed' || event.result === 'canceled' || (event.result === 'done' && !TOLD_BY_OTHERS.has(index.steps.get(event.step)?.kind ?? ''))
     case 'action.asked':
       return !index.isAnswered(event.requestKey)
@@ -165,20 +167,24 @@ function together(steps: readonly StepState[], index: RunIndex): ItemState {
 
 /** The texts and the tones of the groups, when everything in them is known. */
 function headlines(index: RunIndex, groups: ReadonlyMap<string, StoryGroup>, words: Words): void {
-  /** For each loop the steps of each of its items, however deep they stand. */
-  const loops = new Map<string, Map<number, StepState[]>>()
+  /** For each loop the steps of each of its items that count, however deep they stand, and the one that ended or began last. */
+  const loops = new Map<string, Map<number, { steps: StepState[]; latest: StepState }>>()
+  const lastOf = (step: StepState): number => step.last ?? step.first
   for (const step of index.steps.values()) {
+    let { isPast } = step
     for (let holder = step.holder; holder !== null; ) {
       const around = index.steps.get(holder)
       if (!around) break
       if (isLoop(around)) {
-        const items = loops.get(holder) ?? new Map<number, StepState[]>()
+        const items = loops.get(holder) ?? new Map<number, { steps: StepState[]; latest: StepState }>()
         loops.set(holder, items)
         const place = placeIn(step, around)
-        const steps = items.get(place)
-        if (steps) steps.push(step)
-        else items.set(place, [step])
+        const item = items.get(place) ?? { steps: [], latest: step }
+        items.set(place, item)
+        if (!isPast) item.steps.push(step)
+        if (lastOf(step) > lastOf(item.latest)) item.latest = step
       }
+      isPast ||= around.isPast
       holder = around.holder
     }
   }
@@ -195,8 +201,10 @@ function headlines(index: RunIndex, groups: ReadonlyMap<string, StoryGroup>, wor
       continue
     }
     const counts: Record<ItemState, number> = { done: 0, failed: 0, open: 0, broken: 0 }
-    for (const [place, steps] of loops.get(step.key) ?? []) {
-      const state = together(steps, index)
+    for (const [place, { steps, latest }] of loops.get(step.key) ?? []) {
+      // the run went back and has not begun anew yet
+      const isBetween = latest.isPast && latest.result === 'canceled'
+      const state = isBetween ? (index.finished ? 'broken' : 'open') : together(steps, index)
       counts[state]++
       const item = groups.get(itemKey(step, place))
       if (item) item.tone = TONES[state]

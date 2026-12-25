@@ -71,7 +71,7 @@ describe('a run from its start to its end', () => {
     expect(steps.map(({ title, depth, state }) => `${'  '.repeat(depth)}${title}: ${state}`)).toEqual([
       'Read the letter: done', 'Look at the invoice: done', 'Is the refund allowed?: done', 'Allowed or not: done', '  Book the refund: done', '  The refund is booked: done',
     ])
-    expect(steps[0]).toEqual({ key: 'read-letter', title: 'Read the letter', kind: 'agent', depth: 0, place: '', state: 'done', startedAt: minutes(1), endedAt: minutes(4), retries: 0, modelCalls: 2, costUsd: '0.0082', number: 5 })
+    expect(steps[0]).toEqual({ key: 'read-letter', title: 'Read the letter', kind: 'agent', depth: 0, place: '', again: 0, state: 'done', startedAt: minutes(1), endedAt: minutes(4), retries: 0, modelCalls: 2, costUsd: '0.0082', number: 5 })
   })
 })
 
@@ -159,6 +159,58 @@ describe('steps that hold others', () => {
       '+ “Assess the customer” is done.',
     ])
     expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, costUsd }) => `${depth} ${title} ${costUsd}`)).toEqual(['0 Assess the customer 0.0041', '1 Credit check 0.50', '1 Ask the lawyers 0.00'])
+  })
+})
+
+describe('a run that goes back, because the data had changed', () => {
+  const back = (step: string): RunEvent => ({ type: 'step.finished', v: 1, step, result: 'canceled', output: null, problem: { code: 'data_changed', message: 'INV-1 status.', details: { readAgain: ['invoice'] } }, observationIds: [] })
+  const refused = (requestKey: string): RunEvent => ({ type: 'action.refused', v: 1, requestKey, problem: { code: 'data_changed', message: 'INV-1 status.' } })
+  const reads = (key: string): RunEvent[] => [begin(key, 'read'), asked(key, key, 'read:get-invoice'), done(key, 'O-1'), end(key)]
+  const BOOKS: RunEvent[] = [begin('book', 'action'), asked('book', 'book'), refused('book'), back('book'), back('allowed')]
+  const ONCE: RunEvent[] = [started, ...reads('invoice'), begin('allowed', 'choose'), ...BOOKS]
+
+  test('is told as one: what was found, that it goes back, and each step that is done again', () => {
+    const events = views([...ONCE, ...reads('invoice/back-1'), begin('allowed/back-1', 'choose'), begin('book/back-1', 'action'), asked('book/back-1', 'book/back-1'), done('book/back-1'), end('book/back-1'), begin('booked', 'end'), end('booked'), end('allowed/back-1'), finished])
+    expect(tell(events).slice(1)).toEqual([
+      '  “Invoice” was read.',
+      '  Allowed or not: The refund is allowed.',
+      expect.stringMatching(/^. “Refund to the customer” was refused, and nothing happened\. /),
+      '  The run goes back, reads again what “Book the refund” rests on, and decides anew.',
+      '  “Invoice” was read.',
+      '  Allowed or not: The refund is allowed.',
+      '+ “Refund to the customer” was done. Receipt: R-1.',
+      '+ “The refund is booked” is done.',
+      '+ The run is done.',
+    ])
+    expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, again, state }) => `${depth} ${title} ${again} ${state}`)).toEqual([
+      '0 Look at the invoice 0 done', '0 Allowed or not 0 back', '1 Book the refund 0 back',
+      '0 Look at the invoice 1 done', '0 Allowed or not 1 done', '1 Book the refund 1 done', '1 The refund is booked 0 done',
+    ])
+  })
+
+  test('says which time it is while a step is under way, and when it failed', () => {
+    expect(tell(views([...ONCE, begin('invoice/back-1', 'read')])).at(-1)).toBe('… “Look at the invoice” (time 2) is under way.')
+    expect(tell(views([...ONCE, begin('invoice/back-2', 'read'), end('invoice/back-2', 'failed')])).at(-1)).toBe('! “Look at the invoice” (time 3) failed. The system did not answer.')
+  })
+
+  test('an item that went back is as good as its last time, and stands once in its loop', () => {
+    const items = [begin('orders', 'each'), ...reads('check/1'), begin('book/1', 'action'), asked('book/1', 'book/1'), refused('book/1'), back('book/1')]
+    const names = { ...NAMES, steps: { ...NAMES.steps, book: { title: 'Book the refund', kind: 'action', parent: 'orders' } } }
+    expect(tell(views([started, ...items]), names)[1]).toBe('… “Go through the orders”: 1 item under way.')
+    const again = [...items, ...reads('check/1/back-1'), begin('book/1/back-1', 'action'), asked('book/1/back-1', 'book/1/back-1'), done('book/1/back-1'), end('book/1/back-1')]
+    for (const known of [names, NO_NAMES]) {
+      const events = views([started, ...again, end('orders'), finished])
+      const [, group] = storyOf(events, wordsFor('en', events, known))
+      expect(group).toMatchObject({ text: expect.stringMatching(/: 1 item done\.$/), tone: 'plain' })
+      expect(stepLines(events, wordsFor('en', events, known)).map(({ depth, place, again: time }) => `${depth} ${place} ${time}`)).toEqual(['0  0', '1 1 0', '1 1 0', '1 1 1', '1 1 1'])
+    }
+  })
+
+  test('a whole loop that is done again is a second group with its own items', () => {
+    const loop = (key: string, item: string) => [begin(key, 'each'), begin(item, 'read'), end(item), end(key)]
+    const events = views([started, ...loop('orders', 'check/1'), ...BOOKS.slice(0, 4), ...loop('orders/back-1', 'check/1/back-1'), finished])
+    expect(tell(events).filter(line => /^\S? {1,2}“Go|Item/.test(line))).toEqual(['  “Go through the orders”: 1 item done.', '  + Item 1', '  “Go through the orders” (time 2): 1 item done.', '  + Item 1'])
+    expect(stepLines(events, wordsFor('en', events)).map(({ key, depth }) => `${depth} ${key}`)).toEqual(['0 orders', '1 check/1', '0 book', '0 orders/back-1', '1 check/1/back-1'])
   })
 })
 

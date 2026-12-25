@@ -133,6 +133,55 @@ describe('other ways to an end', () => {
     expect(words).not.toContain('The AI did not decide')
   })
 
+  describe('the run goes back, because the data had changed before the booking', () => {
+    const back = (step: string, readAgain = ['invoice']): RunEvent => ({ type: 'step.finished', v: 1, step, result: 'canceled', output: null, problem: { code: 'data_changed', message: 'INV-7 status', details: { readAgain } }, observationIds: [] })
+    const refused: RunEvent = { type: 'action.refused', v: 1, requestKey: 'book', problem: { code: 'data_changed', message: 'INV-7 status' } }
+    const again = (events: readonly RunEvent[]): RunEvent[] => events.map(event => ('step' in event && event.step !== null ? { ...event, step: `${event.step}/back-1` } : 'requestKey' in event ? { ...event, requestKey: `${event.requestKey}/back-1` } : event) as RunEvent)
+    const begins = (...steps: string[]): RunEvent[] => steps.map(step => ({ type: 'step.started', v: 1, step, kind: 'x' }))
+    const YES = ruled(true, 'paid', 'The invoice is paid.')
+    const until = [started, ...readBy({}), done('found', { branch: 'otherwise' }), ...YES, booking, refused, back('book'), back('allowed')]
+    const without = ({ record: _, reasons, decision, ...rest }: DecisionRecord) => ({ ...rest, reasons: reasons.map(({ at: __, ...reason }) => reason), decision: decision && { ...decision, at: '' } })
+
+    test('what was decided with the old data is no reason, and the old data does not stand there', () => {
+      const [rule, ...others] = ruled(false, 'not-paid', 'The invoice is not paid.', { status: 'open' })
+      const record = recordOf([...until, ...begins('invoice/back-1', 'decide/back-1'), ...again([rule!, ...others]), REFUSED.at(-1)!])
+      expect(without(record)).toEqual(without(recordOf(REFUSED)))
+      expect(record.data.filter(({ name }) => name === 'Status').map(({ value }) => value)).toEqual(['open'])
+      expect(record).toMatchObject({ decidedBy: 'rule', moreReasons: 0, moreData: 0 })
+    })
+
+    test('a yes for the old data is no reason either, but a person has looked at the case', () => {
+      const asks = [booking, asked, answered('given', null)]
+      const record = recordOf([started, ...readBy({}), ...YES, ...asks, refused, back('book'), back('allowed'), ...begins('invoice/back-1', 'decide/back-1'), ...again(YES), ...begins('book/back-1'), ...again([booking, asked, answered('refused', 'Too old.')]), end('not-booked', 'not-booked', null)])
+      expect(record.reasons).toMatchObject([{ kind: 'rule' }, { kind: 'approval', result: 'refused', words: 'Too old.' }])
+      expect(record).toMatchObject({ aPersonTookPart: true, people: ['lea'], decidedBy: 'person' })
+    })
+
+    test('the way that was taken before, and a step that is not needed any more, are gone with all that stands in them', () => {
+      const asks = [booking, asked, answered('refused', 'No.')]
+      const inside = [started, ...YES, ...asks, back('ask-finance', ['invoice'])]
+      const reasons = (more: RunEvent[]) => recordOf([...inside, ...more]).reasons.map(({ kind }) => kind)
+      expect(reasons([])).toEqual(['rule', 'approval'])
+      expect(reasons([done('allowed/back-1', { branch: 'yes-book' })])).toEqual(['rule', 'approval'])
+      expect(reasons([done('allowed/back-1', { branch: 'otherwise' })])).toEqual(['rule'])
+      expect(reasons([{ ...done('allowed/back-1', null), result: 'skipped' } as RunEvent])).toEqual(['rule'])
+      expect(reasons([done('allowed', { branch: 'otherwise' })])).toEqual(['rule', 'approval'])
+    })
+
+    test('an end beside the action does not count, but that of another item does', () => {
+      const ended = (step: string, from: string) => recordOf([started, end(step, 'booked', 'Yes.'), back(from)]).decision?.words ?? null
+      expect([ended('booked', 'book'), ended('booked/1', 'book/1'), ended('booked/1', 'book'), ended('booked/1/2', 'book/1')]).toEqual([null, null, null, null])
+      expect([ended('booked/1', 'book/2'), ended('booked/1', 'book/11'), ended('booked/11', 'book/1'), ended('booked', 'book/1')]).toEqual(['Yes.', 'Yes.', 'Yes.', 'Yes.'])
+    })
+
+    test('it goes back in one item only', () => {
+      const items = (place: number): RunEvent[] => [{ ...YES[0]!, step: `decide/${place}` } as RunEvent]
+      const record = recordOf([started, ...items(1), ...items(2), ...items(12), back('book/1'), ...begins('decide/1/back-1')])
+      expect(record.reasons).toHaveLength(2)
+      expect(record.data.length).toBe(recordOf([started, ...items(1)]).data.length)
+    })
+  })
+
   test('the run ends before anything is decided', () => {
     const record = recordOf([started])
     expect(record).toMatchObject({ decision: null, reasons: [], ai: [], decidedBy: 'steps' })

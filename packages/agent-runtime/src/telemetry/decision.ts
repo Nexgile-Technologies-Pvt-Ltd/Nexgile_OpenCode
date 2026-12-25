@@ -4,7 +4,7 @@
  * was written by a model for this purpose.
  */
 import { checkExpression, checkValue, type ExprReference } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, type DataSchema, type ObjectData, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type DataSchema, listsInside, type ObjectData, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, KeptEvent } from '../contracts/index.ts'
 
 export interface Said {
@@ -78,6 +78,9 @@ const MOST_LETTERS = 2000
 
 /** The step in the file: a round of a loop has its number behind it. */
 const idOf = (step: string): string => step.split('/')[0]!
+/** The step with its places in the loops: the same each time that it is done, and for everything inside an agent. */
+const placeOf = (step: string): string => /^[^/]+(?:\/\d+)*/.exec(step)?.[0] ?? step
+const isAgain = (step: string): boolean => /\/back-\d+$/.test(step)
 
 /** `invoiceId` and `invoice_id` are "Invoice id". */
 export function inWords(name: string): string {
@@ -103,17 +106,21 @@ const allSaid = (values: Json, schema: ObjectData | undefined): Said[] =>
 /** Reads the events of one run, in their order, and holds only what the document needs. */
 export class DecisionReader {
   private readonly steps = new Map<string, Step>()
-  private readonly reasons: Reason[] = []
+  /** With the place of the step that each comes from. */
+  private readonly reasons: Array<{ place: string; reason: Reason }> = []
   private reasonCount = 0
-  private readonly data = new Map<string, Said & { from: Source[] }>()
+  /** With the places of the steps that used it. */
+  private readonly data = new Map<string, { said: Said & { from: Source[] }; places: Set<string> }>()
   private dataCount = 0
   private readonly ai = new Map<string, DecisionRecord['ai'][number]>()
   private readonly models = new Map<string, Set<string>>()
   private readonly asked = new Map<string, { title: string; role: string }>()
-  private readonly tools = new Map<string, string>()
+  /** By the key of the request. */
+  private readonly tools = new Map<string, { title: string; place: string }>()
   private readonly people = new Set<string>()
   private aPersonTookPart = false
   private decision: DecisionRecord['decision'] = null
+  private decidedAt = ''
   private last = { events: 0, lastDigest: '' }
 
   constructor(
@@ -127,9 +134,15 @@ export class DecisionReader {
     this.last = { events: number, lastDigest: digest }
     switch (event.type) {
       case 'run.started':
-        for (const one of allSaid(event.input, this.workflow.input)) this.used(one, [{ kind: 'start', title: null }])
+        for (const one of allSaid(event.input, this.workflow.input)) this.used(one, [{ kind: 'start', title: null }], '')
         return
-      case 'step.finished': return this.finished(event.step, event.result, event.output, at)
+      case 'step.started':
+        if (isAgain(event.step)) this.forget(place => place === placeOf(event.step))
+        return
+      case 'step.finished':
+        if (event.result === 'canceled' && event.problem?.code === 'data_changed') this.wentBack(event.step, event.problem.details)
+        else this.finished(event.step, event.result, event.output, at)
+        return
       case 'model.called':
         if (event.model) this.models.set(idOf(event.step), (this.models.get(idOf(event.step)) ?? new Set()).add(event.model.model))
         return
@@ -137,7 +150,7 @@ export class DecisionReader {
         const rule = own(this.pkg.rules, event.rule)
         const step = this.steps.get(idOf(event.step))
         if (event.person !== null) this.took(event.person)
-        this.because({
+        this.because(placeOf(event.step), {
           kind: 'rule', at, title: rule?.title ?? inWords(event.rule), description: rule?.description ?? null, role: event.by === 'person' ? (rule?.decided_by ?? null) : null,
           note: rule?.table?.rows.find(({ id }) => id === event.row)?.note ?? null, said: allSaid(event.output, rule?.output),
         })
@@ -145,20 +158,20 @@ export class DecisionReader {
           const from = this.sourcesOf(step?.kind === 'rule' ? own(step.with, name) : undefined)
           // It is there already, as it was at the start
           if (from.length === 1 && from[0]!.kind === 'start') continue
-          this.used({ name: nameOf(name, rule?.input), value: said(value, own(rule?.input.properties, name), event.input) }, from)
+          this.used({ name: nameOf(name, rule?.input), value: said(value, own(rule?.input.properties, name), event.input) }, from, placeOf(event.step))
         }
         return
       }
       case 'action.asked':
-        if (event.tool.kind === 'action') this.tools.set(event.requestKey, own(this.pkg.actions, event.tool.id)?.title ?? inWords(event.tool.id))
+        if (event.tool.kind === 'action') this.tools.set(event.requestKey, { title: own(this.pkg.actions, event.tool.id)?.title ?? inWords(event.tool.id), place: placeOf(event.step) })
         return
       case 'action.refused':
       case 'action.failed':
       case 'action.unknown': {
-        const title = this.tools.get(event.requestKey)
-        const last = this.reasons.at(-1)
+        const tool = this.tools.get(event.requestKey)
+        const last = this.reasons.at(-1)?.reason
         // Why stands in the record. For the person it only matters that it did not happen, and after a no they know it
-        if (title !== undefined && !(last?.kind === 'approval' && last.result !== 'given')) this.because({ kind: 'action', at, title, result: event.type === 'action.refused' ? 'refused' : event.type === 'action.failed' ? 'failed' : 'unknown' })
+        if (tool && !(last?.kind === 'approval' && last.result !== 'given')) this.because(tool.place, { kind: 'action', at, title: tool.title, result: event.type === 'action.refused' ? 'refused' : event.type === 'action.failed' ? 'failed' : 'unknown' })
         return
       }
       case 'approval.asked':
@@ -167,7 +180,7 @@ export class DecisionReader {
       case 'approval.decided': {
         const asked = this.asked.get(event.approvalId)
         for (const { person } of event.decisions) this.took(person)
-        this.because({ kind: 'approval', at, title: asked?.title ?? '', result: event.result, role: asked?.role ?? null, words: event.reason })
+        this.because(placeOf(event.requestKey), { kind: 'approval', at, title: asked?.title ?? '', result: event.result, role: asked?.role ?? null, words: event.reason })
         return
       }
       case 'question.answered':
@@ -181,15 +194,15 @@ export class DecisionReader {
     const { workflow } = this
     const { person, review } = workflow.decides_about!
     const { startedAt, endedAt, ...rest } = input
-    const last = this.reasons.at(-1)
+    const last = this.reasons.at(-1)?.reason
     const decidedBy = last === undefined || last.kind === 'way' ? 'steps' : last.kind === 'rule' && last.role === null ? 'rule' : last.kind === 'action' ? this.beforeActions() : 'person'
     return {
       format: 'nexgile.decision-record/v1', ...rest,
       workflow: { id: workflow.id, title: workflow.title, timeZone: workflow.time_zone },
       person, startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString(),
       decision: this.decision, decidedBy, aPersonTookPart: this.aPersonTookPart,
-      reasons: this.reasons, moreReasons: this.reasonCount - this.reasons.length,
-      data: [...this.data.values()], moreData: this.dataCount - this.data.size,
+      reasons: this.reasons.map(({ reason }) => reason), moreReasons: this.reasonCount - this.reasons.length,
+      data: [...this.data.values()].map(({ said: one }) => one), moreData: this.dataCount - this.data.size,
       ai: [...this.ai].map(([step, one]) => ({ ...one, models: [...(this.models.get(step) ?? [])].sort() })),
       review: { role: review.by, how: review.how },
       people: [...this.people].sort(),
@@ -199,43 +212,85 @@ export class DecisionReader {
 
   /** An action that did not happen decides nothing: what counts is why it was tried. */
   private beforeActions(): DecisionRecord['decidedBy'] {
-    const last = this.reasons.findLast(({ kind }) => kind !== 'action')
+    const last = this.reasons.findLast(({ reason: { kind } }) => kind !== 'action')?.reason
     return last === undefined || last.kind === 'way' ? 'steps' : last.kind === 'rule' && last.role === null ? 'rule' : 'person'
   }
 
   private finished(name: string, result: string, output: Json, at: string): void {
     const step = this.steps.get(idOf(name))
+    // It was needed the last time and is not any more
+    if (step && result === 'skipped' && isAgain(name)) this.forget(this.isIn([[step]], name))
     if (!step || result !== 'done') return
     const fields = output !== null && typeof output === 'object' && !Array.isArray(output) ? output : {}
     if (step.kind === 'end') {
       this.decision = { result: step.result, words: typeof fields.message === 'string' ? fields.message : null, at }
+      this.decidedAt = placeOf(name)
     } else if (step.kind === 'agent') {
       const known = this.ai.get(step.id)
       const agent = own(this.pkg.agents, step.agent)
       if (known) known.times++
       else this.ai.set(step.id, { title: step.title, wrote: Object.keys(fields).map((field) => nameOf(field, agent?.output)), models: [], times: 1 })
     } else if (step.kind === 'choose') {
+      if (isAgain(name)) this.forget(this.isIn([...step.branches.filter(({ id }) => id !== fields.branch), ...(step.otherwise && fields.branch !== 'otherwise' ? [step.otherwise] : [])].map(({ steps }) => steps), name))
       const references = step.branches.flatMap(({ when }) => checkExpression(when, { steps: {} }, { result: ['boolean'] }).references)
       // The rule before it is a reason already, and this only follows from it
       if (this.kindsOf(references).includes('rule')) return
       const way = step.branches.find(({ id }) => id === fields.branch)?.title ?? step.otherwise?.title ?? null
       // Nothing was the case, and nothing came of it
       if (way === null && (step.otherwise?.steps.length ?? 0) === 0) return
-      this.because({ kind: 'way', at, title: step.title, way, ways: step.branches.map(({ title }) => title), fromAi: this.kindsOf(references).includes('agent') })
+      this.because(placeOf(name), { kind: 'way', at, title: step.title, way, ways: step.branches.map(({ title }) => title), fromAi: this.kindsOf(references).includes('agent') })
     }
   }
 
-  private because(reason: Reason): void {
+  /**
+   * The run went back from this action, because the data had changed since it was read. What was decided with the old data decides nothing any
+   * more: a step that is done again tells that itself, and what comes after it may never be reached.
+   */
+  private wentBack(name: string, details: Json | undefined): void {
+    const again = details !== null && typeof details === 'object' && !Array.isArray(details) && Array.isArray(details.readAgain) ? details.readAgain : []
+    const loops = placeOf(name).slice(idOf(name).length)
+    this.forget(place => place === placeOf(name) || again.some(id => place === `${String(id)}${loops}`))
+    if (`${this.decidedAt.slice(idOf(this.decidedAt).length)}/`.startsWith(`${loops}/`)) this.decision = null
+  }
+
+  /** Whether a place is one of the steps in these lists, in the same item or round as the step `name`. */
+  private isIn(lists: ReadonlyArray<readonly Step[]>, name: string): (place: string) => boolean {
+    const ids = new Set<string>()
+    const walk = (steps: readonly Step[]): void => {
+      for (const step of steps) {
+        ids.add(step.id)
+        for (const inside of listsInside(step)) walk(inside.steps)
+      }
+    }
+    for (const list of lists) walk(list)
+    const loops = placeOf(name).slice(idOf(name).length)
+    return place => ids.has(idOf(place)) && `${place.slice(idOf(place).length)}/`.startsWith(`${loops}/`)
+  }
+
+  private forget(isIt: (place: string) => boolean): void {
+    const left = this.reasons.filter(({ place }) => !isIt(place))
+    this.reasonCount -= this.reasons.length - left.length
+    this.reasons.splice(0, this.reasons.length, ...left)
+    for (const [key, { places }] of this.data) {
+      for (const place of places) if (isIt(place)) places.delete(place)
+      if (places.size > 0) continue
+      this.data.delete(key)
+      this.dataCount--
+    }
+  }
+
+  private because(place: string, reason: Reason): void {
     this.reasonCount++
-    this.reasons.push(reason)
+    this.reasons.push({ place, reason })
     if (this.reasons.length > MOST_REASONS) this.reasons.shift()
   }
 
-  private used(one: Said, from: Source[]): void {
+  private used(one: Said, from: Source[], place: string): void {
     const key = JSON.stringify([one, from])
-    if (this.data.has(key)) return
+    const known = this.data.get(key)
+    if (known) return void known.places.add(place)
     this.dataCount++
-    if (this.data.size < MOST_DATA) this.data.set(key, { ...one, from })
+    if (this.data.size < MOST_DATA) this.data.set(key, { said: { ...one, from }, places: new Set([place]) })
   }
 
   private took(person: string): void {

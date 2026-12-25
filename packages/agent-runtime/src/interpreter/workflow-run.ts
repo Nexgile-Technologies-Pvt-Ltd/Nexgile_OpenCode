@@ -6,7 +6,8 @@
  * touches the world outside, and every word in the record, is in a durable step.
  *
  * The names of the durable steps: `book` is the step itself, `book/3` its third item or round, and what comes after `@` is a part of it:
- * `book@end`, `book@failed`. No id of a package holds an `@`, and the parts of an agent step have names of their own after a `/`.
+ * `book@end`, `book@failed`. No id of a package holds an `@`, and the parts of an agent step have names of their own after a `/`. When a run
+ * goes back and does a step once more, that is a step of its own: `book/back-1`.
  */
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, writeInto } from '@nexgile/agent-spec/expr'
 import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
@@ -21,9 +22,12 @@ import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
 import { type InterpreterServices, runSignal, type RunResult, type RunStart, type StepName } from './services.ts'
 import {
-  asFailed, type Done, type Failed, type Frame, InsideFailed, ITEM, leftOut, type ListEnd, OVERDUE, type Overdue, type Read, type StepEnd, together, type Tries, type Work,
+  asFailed, type Back, broughtBy, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readersOf, type StepEnd,
+  putBack, takeUp, together, type Tries, type Work,
 } from './work.ts'
 
+/** How often an action sends the run back to read again. Then a person decides (KDL-4). */
+const MOST_BACK = 2
 /** Attempts beside those of the package, for errors that are none of the step: the database was away in the middle of it. */
 const SPARE_ATTEMPTS = 5
 
@@ -33,6 +37,10 @@ export type RunOutcome = { result: RunResult['result']; end: { step: string; res
 export class WorkflowRun {
   readonly actor: Actor
   private readonly run: { id: string; caseId: string; startedAt: string; timeZone: string }
+  /** How often each step was begun, by its name in the loops around it. */
+  private readonly begun = new Map<string, number>()
+  /** How often each action has sent the run back since a person decided about that. */
+  private readonly sentBack = new Map<string, number>()
 
   constructor(
     readonly ctx: DurableContext,
@@ -51,8 +59,8 @@ export class WorkflowRun {
   async all(): Promise<RunOutcome> {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
-    const frame: Frame = { loops: [], steps: {}, rests: new Map(), because: [], deadline }
-    let end = await this.list(workflow.steps, frame)
+    const frame: Frame = { loops: [], steps: {}, rests: new Map(), because: [], deadline, stretch: newStretch(workflow.steps) }
+    let end = await this.stretch(frame)
     let output: Json = null
     if (end.kind === 'finished' || (end.kind === 'ended' && end.state === 'done')) {
       const given = this.value(this.checked.output(), frame)
@@ -68,7 +76,7 @@ export class WorkflowRun {
     let last = end.kind === 'ended' ? end : null
     if ((end.kind === 'overdue' || end.kind === 'failed') && workflow.on_failure) {
       // How these steps go stands in the record. The run stays what it was: failed, or overdue
-      const after = await this.list(workflow.on_failure.steps, { ...frame, deadline: null })
+      const after = await this.stretch({ ...frame, deadline: null, stretch: newStretch(workflow.on_failure.steps) })
       if (after.kind === 'ended') last = after
     }
     const result = end.kind === 'overdue' ? 'overdue' : end.kind === 'failed' || (end.kind === 'ended' && end.state === 'failed') ? 'failed' : 'done'
@@ -78,8 +86,88 @@ export class WorkflowRun {
     return { result, end: last && { step: last.step, result: last.result, message: last.message } }
   }
 
+  /**
+   * Does the steps of a stretch, and goes back when an action met data that has changed since it was read (KDL-4): the step that read it is
+   * done once more, with everything that took something else from it than now. The others keep their results, so no person is asked the same
+   * thing again.
+   */
+  async stretch(frame: Frame): Promise<ListEnd> {
+    const { steps, back, allowed } = frame.stretch
+    for (;;) {
+      const end = await this.list(steps, frame)
+      if (end.kind !== 'back') return end
+      putBack(frame)
+      // something that stood beside the action was done since it looked
+      const over = this.changedAfter(back, frame)
+      if (over.length > 0) {
+        try {
+          await this.untilAllowed(`${end.step}@back-over`, end, over)
+        } catch (error) {
+          if (StepFailed.is(error)) return asFailed(end.step, error).failed
+          throw error
+        }
+      }
+      layAside(this.again(back, frame).again, step => (back.has(step.id) ? null : this.tookOf(step, frame)), frame)
+      back.clear()
+      allowed.clear()
+    }
+  }
+
+  /** All that takes something from these steps, and these steps. */
+  private again(first: ReadonlySet<string>, { stretch, steps }: Frame): ReturnType<CheckedWorkflow['again']> {
+    return this.checked.again(stretch.steps, first, id => 'failed' in (steps[id] ?? {}))
+  }
+
+  /** Which steps have changed something outside with what they took from these ones, or because of it. A run does not go back over that by itself. */
+  private changedAfter(first: ReadonlySet<string>, frame: Frame): string[] {
+    const { acted, allowed } = frame.stretch
+    const { again, unsure } = this.again(first, frame)
+    return [...new Set([...again, ...unsure])].filter(id => acted.has(id) && !allowed.has(id))
+  }
+
+  /** Every value that a step took from the file. Null: it is done once more in any case, because it holds others or has failed, or because it reads. */
+  private tookOf(step: Step, frame: Frame): string | null {
+    if (isLoop(step) || ['choose', 'parallel', 'read'].includes(step.kind) || 'failed' in (frame.steps[step.id] ?? {})) return null
+    const values = this.values(frame)
+    return JSON.stringify(this.checked.ownParts(step).map(({ form, checked }) => {
+      const result = form === 'expression' ? evaluate(checked as Part<'expression'>['checked'], values) : form === 'template' ? evaluateTemplate(checked as Part<'template'>['checked'], values) : evaluateValue(checked as Part<'value'>['checked'], values)
+      return result.ok ? [result.value] : null
+    }))
+  }
+
+  /**
+   * An action met data that has changed. Where the run goes back to, and what was changed outside since. Null: the data was read outside of
+   * this stretch. It is asked in a durable step, because what stands beside the action goes on meanwhile.
+   */
+  wayBack({ step, frame }: Work, changed: readonly string[]): { readAgain: string[]; over: string[]; retries: number } | null {
+    const readAgain = readersOf(changed, frame.stretch)
+    return readAgain && { readAgain, over: this.changedAfter(new Set([...readAgain, step.id]), frame), retries: this.ctx.retries }
+  }
+
+  /** Sends the run back. After two times, or when something was changed outside since the data was read, a person decides about that. */
+  async sendBack({ step, name, frame }: Work, { readAgain, over, message, retries }: { readAgain: string[]; over: string[]; message: string; retries: number }): Promise<Back> {
+    const place = placeOf(step, frame)
+    const times = this.sentBack.get(place) ?? 0
+    const back: Back = { kind: 'back', problem: { code: 'data_changed', message, details: { readAgain } }, step: name.key, retries }
+    const isOften = times >= MOST_BACK
+    if (isOften || over.length > 0) await this.untilAllowed(`${name.key}@back`, back, over)
+    this.sentBack.set(place, isOften ? 1 : times + 1)
+    for (const id of over) frame.stretch.allowed.add(id)
+    for (const id of [...readAgain, step.id]) frame.stretch.back.add(id)
+    return back
+  }
+
+  /** Fails, until a person lets the run go on from here. */
+  private untilAllowed(key: string, { problem, retries }: Back, over: readonly string[]): Promise<null> {
+    return this.durable(key, async () => {
+      if (this.ctx.retries > retries) return null
+      const why = over.length > 0 ? `Since then the run has changed something with it (${over.slice(0, 5).join(', ')}${over.length > 5 ? ', …' : ''}), so it does not read again by itself.` : `The run has read it again ${MOST_BACK} times already.`
+      throw new StepProblem('data_changed', `${problem.message} ${why}`)
+    })
+  }
+
   /** Does the steps of a list in their order, side by side where nothing stands between them. */
-  async list(steps: readonly Step[], frame: Frame): Promise<ListEnd> {
+  async list(steps: readonly Step[], frame: Frame): Promise<ListEnd | Back> {
     if (steps.length === 0) return { kind: 'finished' }
     const order = this.checked.orderIn(steps)
     const standing = new Map<string, Standing>()
@@ -112,25 +200,40 @@ export class WorkflowRun {
       }),
       { atOnce: steps.length },
     )
-    return stopThatCounts(steps.flatMap(({ id }) => ends.get(id) ?? [])) ?? { kind: 'finished' }
+    return stopThatCounts<StepEnd>(steps.flatMap(({ id }) => ends.get(id) ?? [])) ?? { kind: 'finished' }
   }
 
   private async step(step: Step, around: Frame): Promise<StepEnd> {
-    const key = [step.id, ...around.loops].join('/')
+    const { stretch } = around
+    const kept = stretch.kept.get(step.id)
+    if (kept) {
+      stretch.kept.delete(step.id)
+      if (kept.took === null || kept.took === this.tookOf(step, around)) return takeUp(kept, together(around.because, ...this.checked.ownParts(step).map(part => this.restsOf(part, around))), around)
+      forget(step.id, stretch)
+    }
+    const place = placeOf(step, around)
+    const times = this.begun.get(place) ?? 0
+    this.begun.set(place, times + 1)
+    const key = times === 0 ? place : `${place}/back-${times}`
     const name: StepName = { key, id: step.id, kind: step.kind, retries: this.ctx.retries }
     const when = step.when === undefined ? ({ value: true, rests: [] } as const) : this.condition(step, around, 'when')
     const work: Work = { step, name, costUsd: '0', frame: 'value' in when && when.rests.length > 0 ? { ...around, because: together(around.because, when.rests) } : around }
     try {
       const done = 'problem' in when ? await this.refuse(work, when.problem) : when.value ? await doStep(this, work) : await this.skip(work)
-      if (done.kind === 'skipped') return done
-      if (done.kind === 'overdue') {
-        const problem = { code: 'overdue', message: 'The time of the run was over.' }
+      if (done.kind === 'skipped') {
+        stretch.ended.set(step.id, 'skipped')
+        return done
+      }
+      if (done.kind === 'overdue' || done.kind === 'back') {
+        const problem = done.kind === 'back' ? done.problem : { code: 'overdue', message: 'The time of the run was over.' }
         await this.durable(`${key}@canceled`, () => this.services.journal.stepEnds(this.scope, { ...name, result: 'canceled', output: null, problem, observationIds: [], costUsd: work.costUsd }))
         return done
       }
       if (done.kind === 'done') {
         around.steps[step.id] = { output: done.output }
         around.rests.set(step.id, done.rests)
+        broughtBy(step.id, done.rests, stretch)
+        stretch.ended.set(step.id, 'finished')
         return { kind: 'finished' }
       }
       return done
@@ -138,6 +241,7 @@ export class WorkflowRun {
       const inside = error instanceof InsideFailed ? error : StepFailed.is(error) ? asFailed(key, error) : null
       if (inside === null) throw error
       const { failed, own: problem, report: output } = inside
+      if (step.kind === 'action' && problem.code === 'action_unknown') hasActed(step.id, stretch)
       await this.durable(`${key}@failed`, () => this.services.journal.stepEnds(this.scope, { ...name, result: 'failed', output, problem, observationIds: [], costUsd: work.costUsd }))
       return await this.afterFailure(step, around, failed)
     }
@@ -159,11 +263,20 @@ export class WorkflowRun {
     if (how === 'stop') return failed
     frame.steps[step.id] = { failed: true }
     leftOut([step], frame)
-    if (how === 'continue') return { kind: 'finished' }
-    const end = await this.list(how.steps, frame)
+    const { stretch } = frame
+    const goesOn = (): StepEnd => {
+      stretch.ended.set(step.id, 'finished')
+      return { kind: 'finished' }
+    }
+    if (how === 'continue') return goesOn()
+    const own = newStretch(how.steps, { stretch, holder: step.id })
+    const end = await this.stretch({ ...frame, stretch: own })
+    // for the steps that come after, what these ones read came from here
+    broughtBy(step.id, [...own.readBy.keys()], stretch)
     // When these steps fail too, the first failure is the one that a person has to know
     if (end.kind === 'failed') return failed
-    return end.kind === 'finished' && how.then === 'stop' ? failed : end
+    if (end.kind !== 'finished') return end
+    return how.then === 'stop' ? failed : goesOn()
   }
 
   // --- Durable steps ----------------------------------------------------------------------------------------------------------------------
@@ -375,6 +488,9 @@ export class WorkflowRun {
     return this.value(this.checked.partOf('value', work.step, 'with'), work.frame, into)
   }
 }
+
+/** `book/3`: a step by its id and its places in the loops around it. */
+const placeOf = ({ id }: Step, { loops }: Frame): string => [id, ...loops].join('/')
 
 const notReadable = (path: ReadonlyArray<string | number>, message: string) => new StepProblem('expression', `${path.join('.')}: ${message}`)
 

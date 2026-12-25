@@ -15,7 +15,7 @@ export type Standing =
   | 'finished'
   /** Its `when` was false. It counts as finished. */
   | 'skipped'
-  /** Nothing comes after it: it failed, the run ended in it, or the time of the run was over. */
+  /** Nothing comes after it: it failed, the run ended in it or goes back from it, or the time of the run was over. */
   | 'stopped'
 
 /** For each step the steps that have to be finished before it, in the order of the file. */
@@ -65,8 +65,8 @@ export function nextSteps(order: Order, standing: ReadonlyMap<string, Standing>)
   return { begin, never: [...order.keys()].filter(id => never.has(id)), isOver: begin.length === 0 && ![...standing.values()].includes('at_work') }
 }
 
-/** What can stop a run, the one that counts first: the time was over, a step failed, a step `end` was reached. */
-export const STOPS = ['overdue', 'failed', 'ended'] as const
+/** What can stop a run, the one that counts first: the time was over, a step failed, it goes back to read again, a step `end` was reached. */
+export const STOPS = ['overdue', 'failed', 'back', 'ended'] as const
 export type StopKind = (typeof STOPS)[number]
 
 /**

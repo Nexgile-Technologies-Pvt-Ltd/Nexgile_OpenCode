@@ -3,6 +3,7 @@
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
 import type { ContentFinding, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
 import { nameIn } from './types.ts'
 import type { Fact, Words } from './words.ts'
@@ -60,7 +61,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
         case 'done': return say('good', sentence('runs.story.stepDone', { step }), fact('runs.fact.output', event.output))
         case 'failed': return say('bad', sentence('runs.story.stepFailed', { step, problem: words.problem(event.problem) }), words.problemFacts(event.problem), fact('runs.fact.output', event.output))
         case 'skipped': return say('plain', sentence('runs.story.stepSkipped', { step }))
-        case 'canceled': return say('plain', sentence('runs.story.stepCanceled', { step }), words.problemFacts(event.problem))
+        case 'canceled': return say('plain', sentence(goesBack(event) ? 'runs.story.stepBack' : 'runs.story.stepCanceled', { step }), words.problemFacts(event.problem))
       }
       return missing(event)
     }

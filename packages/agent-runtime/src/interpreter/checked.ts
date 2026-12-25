@@ -9,6 +9,7 @@ import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
 import { agentProblem } from '../agent-step/index.ts'
 import { type Order, orderOf, orderProblem } from './next.ts'
 import { CannotRun } from './problems.ts'
+import { listsSeenFrom } from './work.ts'
 
 type Path = ReadonlyArray<string | number>
 const keyOf = (path: Path): string => path.join('.')
@@ -67,6 +68,51 @@ export class CheckedWorkflow {
     return this.orders.get(list)!
   }
 
+  /**
+   * When these steps of a list are done `first`, all that may have to be done with them (`again`): each one that takes something from one of
+   * them, and each one around them. Whoever takes something from inside another step takes it from that step too, because it may go another way
+   * then. `unsure` are the steps under a condition that is decided anew: this time they may not be done at all.
+   *
+   * The list counts with those inside it that others can see. The steps of an `on_failure` count when their step has failed.
+   */
+  again(list: readonly Step[], first: ReadonlySet<string>, hasFailed: (id: string) => boolean): { again: Set<string>; unsure: Set<string> } {
+    const all: Array<{ id: string; takes: readonly string[]; inside: readonly string[] }> = []
+    const holders = new Map<string, readonly string[]>()
+    const walk = (steps: readonly Step[], around: readonly string[]): string[] =>
+      steps.flatMap(step => {
+        holders.set(step.id, around)
+        const lists = listsSeenFrom(step).filter(inside => hasFailed(step.id) || !isOnFailure(step, inside))
+        const inside = lists.flatMap(one => walk(one, [...around, step.id]))
+        all.push({ id: step.id, takes: this.ownParts(step).flatMap(({ steps: others }) => others), inside })
+        return [step.id, ...inside]
+      })
+    walk(list, [])
+    const again = new Set(first)
+    const isAnother = (id: string, other: string): boolean => again.has(other) || holders.get(other)?.some(holder => holder !== id && !holders.get(id)!.includes(holder) && again.has(holder)) === true
+    for (let size = -1; size < again.size; ) {
+      size = again.size
+      for (const { id, takes, inside } of all) if (inside.some(one => again.has(one)) || takes.some(other => isAnother(id, other))) again.add(id)
+    }
+    return { again, unsure: new Set(all.flatMap(({ id, takes, inside }) => (takes.some(other => isAnother(id, other)) ? inside : []))) }
+  }
+
+  /** The parts of a step without those of the steps inside it that others can see. A loop has the parts of its steps too. */
+  ownParts(step: Step): Array<Part & { form: CheckedPlace['form'] }> {
+    const path = `${this.paths.get(step)!}.`
+    const others = listsSeenFrom(step).flatMap(inside => inside.map(one => `${this.paths.get(one)!}.`))
+    return [...this.parts].flatMap(([place, part]) => (place.startsWith(path) && !others.some(other => place.startsWith(other)) ? [part] : []))
+  }
+
+  /** Whether a run of this workflow can change something outside. */
+  canAct(id: string, seen: ReadonlySet<string> = new Set()): boolean {
+    if (seen.has(id)) return false
+    let can = false
+    walkSteps(this.pkg.workflows[id]!, step => {
+      can ||= step.kind === 'action' || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act') || (step.kind === 'workflow' && this.canAct(step.workflow, new Set([...seen, id])))
+    })
+    return can
+  }
+
   rule(id: string): CheckedRule {
     let rule = this.rules.get(id)
     if (!rule) {
@@ -121,6 +167,8 @@ export function checkedWorkflow(pkg: AgentPackage, id: string): CheckedWorkflow 
   }
   return found
 }
+
+const isOnFailure = (step: Step, list: readonly Step[]): boolean => step.kind !== 'end' && typeof step.on_failure === 'object' && step.on_failure.steps === list
 
 /** A duration of a package in milliseconds. */
 export function lengthOf(duration: string): number {

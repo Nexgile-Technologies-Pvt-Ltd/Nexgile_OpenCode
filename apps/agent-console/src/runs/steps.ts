@@ -1,7 +1,7 @@
 /** The second depth of a run: every step with its state, its time and what its models cost, those inside of others below them. */
 import { decimalOf, indexRun, type StepState } from './run-index.ts'
 import type { RunEventView } from './types.ts'
-import type { Words } from './words.ts'
+import { placeOf, type Words } from './words.ts'
 
 export interface StepLine {
   key: string
@@ -11,7 +11,10 @@ export interface StepLine {
   depth: number
   /** Where it stands in its loops: `2` or `3.2`. Empty outside of loops. */
   place: string
-  state: 'open' | 'done' | 'failed' | 'skipped' | 'canceled'
+  /** How often it had been done before. */
+  again: number
+  /** `back`: the run went back from here, to read again. */
+  state: 'open' | 'done' | 'failed' | 'skipped' | 'canceled' | 'back'
   startedAt: string
   endedAt: string | null
   retries: number
@@ -38,9 +41,10 @@ export function stepLines(events: readonly RunEventView[], words: Words): StepLi
         title: words.stepTitle(step.key),
         kind: step.kind,
         depth,
-        place: placesText(step.key),
+        place: placeOf(step.key).places.join('.'),
+        again: placeOf(step.key).again,
         // what was going on when the run ended did not end by itself
-        state: step.result ?? (index.finished ? 'canceled' : 'open'),
+        state: step.result === 'canceled' && step.isPast ? 'back' : (step.result ?? (index.finished ? 'canceled' : 'open')),
         startedAt: step.startedAt,
         endedAt: step.endedAt,
         retries: step.retries,
@@ -54,5 +58,3 @@ export function stepLines(events: readonly RunEventView[], words: Words): StepLi
   add(null, 0)
   return lines
 }
-
-const placesText = (key: string): string => /(?:\/\d+)+$/.exec(key)?.[0].slice(1).replaceAll('/', '.') ?? ''

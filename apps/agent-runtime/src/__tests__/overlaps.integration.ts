@@ -1,18 +1,20 @@
 /**
  * 100 planned overlaps: somebody else changes a record in Ledgerly between the moment when the Runtime read it and the moment when it writes.
  * The program, its gateway, the observations and the connector are the real ones, and Ledgerly answers over HTTP. A door in front of it counts
- * the calls and lets the other person in at the planned moment.
+ * the calls and lets the other person in at the planned moment. At the end whole runs meet such overlaps, and go back to the step that read.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ActionResult, JsonObject, RunScope, ToolRef } from '@nexgile/agent-runtime/contracts'
 import { addTestRun, openConnections } from '@nexgile/agent-runtime/store/testing'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import type { Program } from '../program.ts'
 import type { Runtime } from '../runtime.ts'
-import { addPerson } from './callers.ts'
+import { addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
 
 const EXAMPLE = join(import.meta.dir, '../../../../packages/agent-runtime/examples/refund')
 const ENTRY = `state: approved
@@ -63,8 +65,30 @@ limit: { max: none, reason: It moves no money. }
 approval: { when: never, reason: Purchasing changes it back in Ledgerly. }
 depends_on: [paymentTermsDays, status]
 ${ENTRY}`,
-  'policies/suppliers.cedar': `permit (principal == Workflow::"terms", action == Action::"change-terms", resource);
-permit (principal == Workflow::"terms", action == Action::"get-supplier", resource);
+  'policies/suppliers.cedar': ['terms', 'terms-if-active', 'terms-twice'].flatMap((workflow) => ['change-terms', 'get-supplier'].map((action) => `permit (principal == Workflow::"${workflow}", action == Action::"${action}", resource);\n`)).join(''),
+  'workflows/terms-twice.yaml': `id: terms-twice
+title: Change twice when a supplier is paid
+time_zone: Europe/Berlin
+case: { key: "\${input.supplierId}", keep: 30d }
+triggers: [{ id: twice, kind: manual }]
+input: { type: object, properties: { supplierId: { type: string }, days: { type: integer } }, required: [supplierId, days] }
+steps:
+  - { id: supplier, title: Look at the supplier, kind: read, read: get-supplier, with: { supplierId: "\${input.supplierId}" } }
+  - { id: first, title: Change the days, kind: action, action: change-terms, when: "\${steps.supplier.output.status} == 'active'", with: { supplierId: "\${input.supplierId}", days: 45 }, on_failure: { steps: [{ id: tell-first, title: Tell purchasing, kind: ask, to: role:finance-head, question: The days were not changed. What happens now?, form: [{ id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }], then: stop } }
+  - { id: sure, title: Ask whether to go on, kind: ask, to: role:finance-head, question: Again?, form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }
+  - { id: second, title: Change the days again, kind: action, action: change-terms, when: "\${steps.supplier.output.status} == 'active'", with: { supplierId: "\${input.supplierId}", days: "\${input.days}" }, on_failure: { steps: [{ id: tell-second, title: Tell purchasing, kind: ask, to: role:finance-head, question: The days were not changed. What happens now?, form: [{ id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }], then: stop } }
+deadline: 1d
+`,
+  'workflows/terms-if-active.yaml': `id: terms-if-active
+title: Change when an active supplier is paid
+time_zone: Europe/Berlin
+case: { key: "\${input.supplierId}", keep: 30d }
+triggers: [{ id: if-active, kind: manual }]
+input: { type: object, properties: { supplierId: { type: string }, days: { type: integer } }, required: [supplierId, days] }
+steps:
+  - { id: supplier, title: Look at the supplier, kind: read, read: get-supplier, with: { supplierId: "\${input.supplierId}" } }
+  - { id: change, title: Change the days, kind: action, action: change-terms, when: "\${steps.supplier.output.status} == 'active'", with: { supplierId: "\${input.supplierId}", days: "\${input.days}" }, on_failure: { steps: [{ id: tell, title: Tell purchasing, kind: ask, to: role:finance-head, question: The days were not changed. What happens now?, form: [{ id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }], then: stop } }
+deadline: 1d
 `,
   'workflows/terms.yaml': `id: terms
 title: Change when a supplier is paid
@@ -79,6 +103,15 @@ deadline: 1d
 `,
 }
 
+/** The example has an agent, so its release needs a model. Nothing here asks it. */
+const MODELS = `models:
+  connections:
+    unused: { kind: anthropic, address: "https://models.example.com", key: { env: MODEL_KEY } }
+  areas:
+    finance:
+      main: { connection: unused, model: made-up, prices: { input: "3.00", output: "15.00" } }
+`
+
 interface Supplier { id: string; name: string; paymentTermsDays: number; status: string }
 interface Refund { id: string; invoiceId: string; amount: string; status: string }
 
@@ -86,12 +119,17 @@ let business: FakeBusiness
 let door: ReturnType<typeof Bun.serve>
 let t: TestInstallation
 let runtime: Runtime
+let program: Program
 let lead: string
+let head: TestCaller
+let operator: TestCaller
 const scopes = {} as Record<'refund' | 'terms', RunScope>
 /** The calls of the program, in their order. */
 const calls: { method: string; path: string }[] = []
 /** What happens when the write of the program is at the door: the last moment before Ledgerly gets it. */
 let beforeWrite: (() => Promise<unknown>) | null = null
+/** What happens when a read is at the door, by how many there have been. */
+let beforeRead: ((time: number) => Promise<unknown>) | null = null
 /** The status that a read gets in place of the answer of Ledgerly. */
 let readsGet: number | null = null
 
@@ -104,6 +142,7 @@ beforeAll(async () => {
       const { pathname, search } = new URL(request.url)
       calls.push({ method: request.method, path: pathname })
       if (request.method === 'GET' && readsGet) return Response.json({ error: { message: 'No.' } }, { status: readsGet })
+      if (request.method === 'GET') await beforeRead?.(calls.filter(({ method }) => method === 'GET').length)
       const body = request.method === 'GET' ? null : await request.arrayBuffer()
       if (request.method !== 'GET') {
         await beforeWrite?.()
@@ -115,10 +154,12 @@ beforeAll(async () => {
       return new Response(await answer.arrayBuffer(), { status: answer.status, headers: [...answer.headers] })
     },
   })
-  const settings = t.settings((text) => text.replace('  sales:\n', `    connections:\n      ledgerly: { kind: http, settings: { url: "http://127.0.0.1:${door.port}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n  sales:\n`))
-  const program = await t.start({ parts: ({ actions }) => [actions], env: { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk } }, settings)
+  const settings = t.settings((text) => text.replace('  sales:\n', `    connections:\n      ledgerly: { kind: http, settings: { url: "http://127.0.0.1:${door.port}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n  sales:\n`) + MODELS)
+  program = await t.start({ env: { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, MODEL_KEY: 'none' } }, settings)
   runtime = program.runtime
   lead = (await addPerson(program, 'lead', { finance: ['finance-lead'] })).id
+  head = await addPerson(program, 'head', { finance: ['finance-head'] })
+  operator = await addPerson(program, 'otto', { finance: ['operator'] })
   const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
   const releaseId = await installedRelease(program, { files, add: SUPPLIERS, change: { 'ontology/actions/book-refund.yaml': ['max: "5000.00"', 'max: "900000.00"'] } })
   for (const workflow of ['refund', 'terms'] as const) {
@@ -127,6 +168,8 @@ beforeAll(async () => {
     scopes[workflow] = { areaId: 'finance', runId, ...run }
   }
   await openConnections(runtime.store, 'finance', (await runtime.releases.load('finance', scopes.refund.releaseDigest))!)
+  const active = await runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: operator.id }, reason: 'For a test' })
+  if (active.kind === 'refused') throw new Error(active.message)
 })
 afterAll(async () => {
   await t.drop()
@@ -270,4 +313,94 @@ test('it was deleted, or the right to read it was taken away: nothing is written
     expect(calls.map(({ method }) => method)).toEqual(['GET'])
   }
   expect(state().suppliers.find(({ id }) => id === supplierId)).toMatchObject({ paymentTermsDays: 30 })
+})
+
+describe('a whole run that meets an overlap goes back to the step that read', () => {
+  const api = (caller: TestCaller, method: 'GET' | 'POST', path: string, body?: object) => call(program, caller, method, `/api/v1/areas/finance${path}`, body)
+  const newSupplier = () => byHand<Supplier>('POST', '/suppliers', { name: 'Beispiel GmbH', iban: 'DE89370400440532013000', email: 'supplier@example.test' })
+  async function start(supplierId: string, workflow = 'terms-if-active'): Promise<string> {
+    calls.length = 0
+    const { status, body } = await api(operator, 'POST', `/workflows/${workflow}/runs`, { input: { supplierId, days: 60 } })
+    if (status !== 201) throw new Error(JSON.stringify(body))
+    return body.runId
+  }
+  const stateOf = async (runId: string): Promise<string> => (await api(operator, 'GET', `/runs/${runId}`)).body.state
+  const comesTo = (runId: string, wanted: string) => until(`${runId} is ${wanted}`, async () => (await stateOf(runId)) === wanted)
+  type Shown = { event: { type: string; step?: string; result?: string; problem?: { code: string; message: string } | null } }
+  const eventsOf = async (runId: string): Promise<Array<Shown['event']>> => ((await api(operator, 'GET', `/runs/${runId}/events?limit=500`)).body.events as Shown[]).map(({ event }) => event)
+  const endsOf = async (runId: string) => (await eventsOf(runId)).filter(({ type }) => type === 'step.finished').map(({ step, result, problem }) => `${step} ${result}${problem ? ` ${problem.code}` : ''}`)
+  const recordIsWhole = async (runId: string) => expect((await api(operator, 'GET', `/runs/${runId}/check`)).body).toMatchObject({ problem: null })
+  async function headAnswers(title: string): Promise<void> {
+    const open = async () => ((await api(head, 'GET', '/inbox')).body.entries as Array<{ id: string; kind: string; title: string }>).filter((entry) => entry.kind === 'question' && entry.title === title)
+    await until(`the question "${title}"`, async () => (await open()).length > 0)
+    expect((await api(head, 'POST', `/questions/${(await open())[0]!.id}/answer`, { answer: { note: 'So.' } })).body).toMatchObject({ outcome: 'taken' })
+  }
+  afterEach(() => {
+    beforeRead = beforeWrite = null
+  })
+
+  test('somebody changes the days before the second read, or in the last moment: it reads again and writes', async () => {
+    for (const moment of ['second read', 'last moment'] as const) {
+      const { id } = await newSupplier()
+      const change = () => supplier(id, { paymentTermsDays: 14 })
+      if (moment === 'last moment') beforeWrite = change
+      else beforeRead = async (time) => time === 2 && change()
+      const runId = await start(id)
+      await comesTo(runId, 'done')
+      expect({ moment, ends: await endsOf(runId) }).toEqual({ moment, ends: ['supplier done', 'change canceled data_changed', 'supplier/back-1 done', 'change/back-1 done'] })
+      expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 60 })
+      await recordIsWhole(runId)
+      beforeRead = null
+    }
+  })
+
+  test('somebody blocks the supplier: with what is there now the run decides otherwise, and writes nothing', async () => {
+    const { id } = await newSupplier()
+    beforeRead = async (time) => time === 2 && supplier(id, { status: 'blocked' })
+    const runId = await start(id)
+    await comesTo(runId, 'done')
+    expect(await endsOf(runId)).toEqual(['supplier done', 'change canceled data_changed', 'supplier/back-1 done', 'change/back-1 skipped'])
+    expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET'])
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 30, status: 'blocked' })
+  })
+
+  test('it changes each time: after two times a person is asked, nothing is written, and an operator lets the run read again', async () => {
+    const { id } = await newSupplier()
+    // the second read of each time
+    beforeRead = async (time) => time % 2 === 0 && supplier(id, { paymentTermsDays: 100 + time })
+    const runId = await start(id)
+    await comesTo(runId, 'waiting')
+    const went = ['supplier done', 'change canceled data_changed', 'supplier/back-1 done', 'change/back-1 canceled data_changed', 'supplier/back-2 done', 'change/back-2 failed data_changed']
+    expect(await endsOf(runId)).toEqual(went)
+    expect(calls.map(({ method }) => method)).toEqual(Array(6).fill('GET'))
+    await headAnswers('Tell purchasing')
+    await comesTo(runId, 'failed')
+    expect((await api(operator, 'GET', `/runs/${runId}`)).body.error).toEqual({ code: 'data_changed', step: 'change/back-2' })
+    expect((await eventsOf(runId)).find(({ type, step }) => type === 'step.finished' && step === 'change/back-2')!.problem!.message).toBe(`This has changed since it was read: ${id} paymentTermsDays. Read it again and decide again. The run has read it again 2 times already.`)
+
+    beforeRead = null
+    expect((await api(operator, 'POST', `/runs/${runId}/retry-step`, { step: 'change/back-2', reason: 'Nobody touches it now' })).status).toBe(204)
+    await comesTo(runId, 'done')
+    expect((await endsOf(runId)).slice(went.length)).toEqual(['tell done', 'change/back-2 canceled data_changed', 'supplier/back-3 done', 'change/back-3 done'])
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 60 })
+    await recordIsWhole(runId)
+  })
+
+  test('the run has changed the record itself: it does not go back over that alone, and with the yes of an operator it does the first change once', async () => {
+    const { id } = await newSupplier()
+    const runId = await start(id, 'terms-twice')
+    await headAnswers('Ask whether to go on')
+    await headAnswers('Tell purchasing')
+    await comesTo(runId, 'failed')
+    const went = ['supplier done', 'first done', 'sure done', 'second failed data_changed', 'tell-second done']
+    expect(await endsOf(runId)).toEqual(went)
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 45 })
+    expect((await api(operator, 'POST', `/runs/${runId}/retry-step`, { step: 'second', reason: 'That was us' })).status).toBe(204)
+    await comesTo(runId, 'done')
+    // "first" and the answer of the person stay what they were
+    expect((await endsOf(runId)).slice(went.length)).toEqual(['second canceled data_changed', 'supplier/back-1 done', 'second/back-1 done'])
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 60 })
+    expect(calls.filter(({ method }) => method === 'PATCH')).toHaveLength(2)
+    await recordIsWhole(runId)
+  })
 })

@@ -13,7 +13,8 @@ import { stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
 import { eventSignal, runSignal } from './services.ts'
 import {
-  addCost, type Done, type Failed, type Frame, InsideFailed, ITEM, leftOut, type ListEnd, OVERDUE, type Read, together, type Tries, type Work,
+  addCost, type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, type Read, together, type Tries,
+  type Work,
 } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
 
@@ -54,7 +55,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   let approval: { waiting: string; retries: number } | null = null
   let question: string | null = null
   for (let round = 0, times = 0; times <= MOST_APPROVALS; round++) {
-    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { anew: true }> => {
+    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...(approval && { approvalId: approval.waiting }),
@@ -74,6 +75,10 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
           if (result.code === 'approval_refused' && approval && run.ctx.retries > approval.retries) return { anew: true }
           // A check could not be made, such as a database that is away: that is no answer about this action. And a stop that came between our
           // question and the gateway's is found when we ask again
+          if (result.changed) {
+            const way = run.wayBack(work, result.changed)
+            if (way) return { ...way, message: result.message }
+          }
           if (result.code === 'unavailable' || result.code === 'stopped') throw new Error(`[${result.code}] ${result.message}`)
           throw new StepProblem(result.code, result.message)
         case 'failed':
@@ -84,7 +89,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     }
     const begun = round === 0 ? await run.first(work, input, act, tries) : await run.begin(work, `${name.key}@approval-${round}`, act, tries)
     if (begun === null) return OVERDUE
-    if ('output' in begun.value) return { kind: 'done', ...begun.value }
+    if ('output' in begun.value) {
+      if (isAction) hasActed(step.id, frame.stretch)
+      return { kind: 'done', ...begun.value }
+    }
+    if ('readAgain' in begun.value) return run.sendBack(work, begun.value)
     if ('connects' in begun.value) {
       // The person connects their account. The request stays what it was, with an approval that was given already
       if (begun.value.connects !== question) times++
@@ -149,6 +158,7 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const result = await runAgentStep({ ...request, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     addCost(work, result.costUsd)
+    if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
     const seen = retries
@@ -185,6 +195,7 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
     return runId
   })
   if (begun === null) return OVERDUE
+  if (run.checked.canAct(step.workflow)) hasActed(step.id, frame.stretch)
   const runId = begun.value
   if ((await ctx.waitFor(runSignal(runId), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE
   return run.last(work, async () => {
@@ -374,8 +385,9 @@ async function parallel(run: WorkflowRun, work: Work<ParallelStep>): Promise<Don
 }
 
 /** The end of a step whose steps inside are over. */
-async function withInside(run: WorkflowRun, work: Work, end: ListEnd, output: Json, rests: readonly string[] = []): Promise<Done> {
+async function withInside(run: WorkflowRun, work: Work, end: ListEnd | Back, output: Json, rests: readonly string[] = []): Promise<Done> {
   if (end.kind === 'overdue') return OVERDUE
+  if (end.kind === 'back') return end
   if (end.kind === 'failed') throw new InsideFailed(end, { code: 'inside_failed', message: `The step "${end.step}" inside it failed.`, details: { step: end.step, code: end.problem.code } })
   const done = await run.last(work, async () => ({ output, rests }))
   return end.kind === 'ended' ? end : done
@@ -394,8 +406,8 @@ async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
   const ends = await run.ctx.all(
     items.map((item, index) => async (): Promise<ItemEnd> => {
       const place = index + 1
-      const inside = insideLoop(frame, place, { item, index, rests })
-      const end = await run.list(step.steps, inside)
+      const inside = insideLoop(step, frame, place, { item, index, rests })
+      const end = await run.stretch(inside)
       if (end.kind !== 'finished') return end
       const output = run.value(run.checked.partOf('value', step, 'output'), inside)
       return 'problem' in output ? run.failing(`${name.key}/${place}@output`, output.problem) : { kind: 'done', output: output.value, rests: output.rests }
@@ -425,8 +437,8 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
   const { step, frame, name } = work
   if ((await run.first(work, { value: null, rests: [] }, async () => null)) === null) return OVERDUE
   for (let round = 1; round <= step.max; round++) {
-    const inside = insideLoop(frame, round)
-    const end = await run.list(step.steps, inside)
+    const inside = insideLoop(step, frame, round)
+    const end = await run.stretch(inside)
     if (end.kind !== 'finished') return withInside(run, work, end, null)
     const until = run.condition(step, inside, 'until')
     if ('problem' in until) return run.fails(`${name.key}/${round}@until`, until.problem)
@@ -439,10 +451,10 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
 }
 
 /** Each item and each round sees the steps outside, and its own steps for itself. */
-function insideLoop(frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
+function insideLoop({ id, steps }: EachStep | RepeatStep, frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
   const rests = new Map(frame.rests)
   if (item) rests.set(ITEM, item.rests)
-  return { ...frame, loops: [...frame.loops, place], steps: { ...frame.steps }, rests, ...(item && { item: item.item, index: item.index }) }
+  return { ...frame, loops: [...frame.loops, place], steps: { ...frame.steps }, rests, stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
 }
 
 async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {

@@ -60,6 +60,8 @@ export interface MemoryGatewayOptions {
   stops?: Stops
   clock?: Clock
   ledger?: MemoryLedger
+  /** Reads once more what an action rests on, right before it, and refuses the action when an answer is another one. As the real gateway does. */
+  looksAgain?: boolean
 }
 
 /**
@@ -76,7 +78,8 @@ export class MemoryGateway implements ActionGateway {
   readonly calls: Array<{ kind: 'read' | 'action'; id: string; input: JsonObject }> = []
   readonly approvals: MadeUpApproval[] = []
   private readonly atWork = new Map<string, Promise<ActionResult>>()
-  private seen = 0
+  /** What was read, by the number of the observation. */
+  readonly observations = new Map<string, { request: ActionRequest; output: Json }>()
 
   constructor(private readonly options: MemoryGatewayOptions) {
     this.ledger = options.ledger ?? new MemoryLedger(options.clock ?? new ManualClock())
@@ -114,7 +117,11 @@ export class MemoryGateway implements ActionGateway {
 
   private async read(request: ActionRequest, made: MadeUpRead): Promise<ActionResult> {
     const said = await this.ask(request, made)
-    if (said.kind === 'done') return { kind: 'done', output: said.output, receipt: `observation-${++this.seen}` }
+    if (said.kind === 'done') {
+      const receipt = `observation-${this.observations.size + 1}`
+      this.observations.set(receipt, { request: structuredClone(request), output: said.output })
+      return { kind: 'done', output: said.output, receipt }
+    }
     // Nothing was changed, whatever became of the call
     return { kind: said.what === 'refused' ? 'refused' : 'failed', code: said.code, message: said.message }
   }
@@ -143,6 +150,9 @@ export class MemoryGateway implements ActionGateway {
       if (approval.state !== 'given') return refused('approval_refused')
     }
 
+    const changed = this.options.looksAgain ? await this.changedOf(request.observationIds) : []
+    if (changed.length > 0) return { ...refused('data_changed'), changed }
+
     const result = await this.ledger.claim(claim)
     if (result.kind === 'exists') return this.stands(result.attempt)
     if (result.kind === 'key_reused') return refused('key_reused')
@@ -156,6 +166,21 @@ export class MemoryGateway implements ActionGateway {
     const end = await done
     signal?.throwIfAborted()
     return end
+  }
+
+  /** Of what was read several times, only the last answer counts. */
+  private async changedOf(observationIds: readonly string[]): Promise<string[]> {
+    const newest = new Map(observationIds.map(id => {
+      const { request: { tool, input } } = this.observations.get(id)!
+      return [canonicalJson([tool.id, input]), id]
+    }))
+    const changed: string[] = []
+    for (const id of newest.values()) {
+      const { request, output } = this.observations.get(id)!
+      const now = await this.ask(request, this.options.reads![request.tool.id]!)
+      if (now.kind !== 'done' || canonicalJson(now.output) !== canonicalJson(output)) changed.push(id)
+    }
+    return changed
   }
 
   private async send(request: ActionRequest, made: MadeUpAction, attemptId: string, signal?: AbortSignal): Promise<ActionResult> {

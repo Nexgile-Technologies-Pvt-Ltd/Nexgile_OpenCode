@@ -339,6 +339,16 @@ exports[`every event has a sentence in every language en 1`] = `
     Reason: Ada Example has called."
 ,
   
+"step.finished: The run goes back, reads again what “Book the refund” rests on, and decides anew.
+    (plain)
+    Details: This has changed since it was read: INV-1 status.
+    Details: readAgain invoice"
+,
+  
+"step.finished: “Read the letter” (time 2) was not needed.
+    (plain)"
+,
+  
 "run.finished: The run is done.
     (good)
     Result: to Ada Example"
@@ -698,6 +708,16 @@ exports[`every event has a sentence in every language de 1`] = `
 "run.continued: Olivia Owner hat den Lauf weiterlaufen lassen.
     (plain)
     Begründung: Ada Example has called."
+,
+  
+"step.finished: Der Lauf geht zurück, liest noch einmal, worauf „Book the refund“ beruht, und entscheidet neu.
+    (plain)
+    Einzelheiten: This has changed since it was read: INV-1 status.
+    Einzelheiten: readAgain invoice"
+,
+  
+"step.finished: „Read the letter“ (2. Mal) wurde nicht gebraucht.
+    (plain)"
 ,
   
 "run.finished: Der Lauf ist fertig.

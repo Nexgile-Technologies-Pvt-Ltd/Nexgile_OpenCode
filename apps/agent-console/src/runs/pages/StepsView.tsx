@@ -7,7 +7,7 @@ import type { Times } from '../times.ts'
 import { Dot } from './StateMark.tsx'
 import { LongRows } from './LongRows.tsx'
 
-const TONES: Record<StepLine['state'], Tone> = { open: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain' }
+const TONES: Record<StepLine['state'], Tone> = { open: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain', back: 'plain' }
 /** Tailwind sees whole names only. Deeper ones stand below each other. */
 const DEPTHS = ['', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20'] as const
 const CELL = 'px-3 py-2 align-top'
@@ -36,6 +36,7 @@ export function StepsView({ steps, times, now }: { steps: readonly StepLine[]; t
                   {step.depth > 0 && <span className="sr-only">{t('runs.steps.inside', { depth: step.depth })} </span>}
                   <span className="font-medium break-words">{step.title}</span>
                   {step.place && <span className="text-secondary"> · {t('runs.steps.place', { place: step.place })}</span>}
+                  {step.again > 0 && <span className="text-secondary"> · {t('runs.steps.again', { time: step.again + 1 })}</span>}
                   {step.retries > 0 && <span className="text-secondary"> · {t('runs.steps.retries', { count: step.retries })}</span>}
                 </div>
               </th>

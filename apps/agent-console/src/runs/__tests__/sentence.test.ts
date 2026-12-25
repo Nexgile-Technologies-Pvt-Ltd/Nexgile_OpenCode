@@ -84,6 +84,9 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'end', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-2', reason: 'Ada Example has called.' },
+  // the run went back to read again: the action that found out, and one that is done for the second time
+  { type: 'step.finished', v: 1, step: 'book', result: 'canceled', output: null, problem: { code: 'data_changed', message: 'This has changed since it was read: INV-1 status.', details: { readAgain: ['invoice'] } }, observationIds: [] },
+  { type: 'step.finished', v: 1, step: 'read-letter/back-1', result: 'skipped', output: null, problem: null, observationIds: [] },
   ...(['done', 'failed', 'canceled', 'overdue'] as const).map((result): RunEvent => ({ type: 'run.finished', v: 1, result, output: { to: 'Ada Example' }, problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, costUsd: '0.01' })),
 ]
 const events = views(WAYS)

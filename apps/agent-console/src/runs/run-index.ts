@@ -1,7 +1,7 @@
 /** Goes once through the events of a run and keeps what belongs together: the steps with their starts and ends, and the requests with their answers. */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { nameIn, type RunEventView, type RunNames } from './types.ts'
-import { placeOf } from './words.ts'
+import { everyTime, placeOf } from './words.ts'
 
 type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
 type Result = EventOf<'step.finished'>['result']
@@ -15,6 +15,8 @@ export interface StepState {
   endedAt: string | null
   /** Null while it is under way. */
   result: Result | null
+  /** The run went back from here to read again, or it did this step once more at the same place. So its end says nothing any more. */
+  isPast: boolean
   /** How often a person let it go again. */
   retries: number
   /** The number of its own end, for the link to it. */
@@ -55,8 +57,13 @@ export function decimalOf(value: bigint): string {
   return `${text.slice(0, -6)}.${text.slice(-6)}`.replace(/(\.\d\d\d*?)0+$/, '$1')
 }
 
+/** Whether the run left this step because it had to read something again. */
+export const goesBack = ({ result, problem }: EventOf<'step.finished'>): boolean => result === 'canceled' && problem?.code === 'data_changed'
+
 export function indexRun(events: readonly RunEventView[], names: RunNames): RunIndex {
   const steps = new Map<string, StepState>()
+  /** Of a step that is done several times, the last one. */
+  const newest = new Map<string, StepState>()
   const actions = new Map<string, EventOf<'action.asked'>>()
   const questions = new Map<string, string>()
   const answered = new Set<string>()
@@ -70,8 +77,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     // the keys of the package: a step inside has the places of the one around it, and one more in a loop
     for (let parent = nameIn(names.steps, id)?.parent ?? null; parent !== null; parent = nameIn(names.steps, parent)?.parent ?? null) {
       const isLoop = LOOPS.has(nameIn(names.steps, parent)!.kind)
-      const holder = [parent, ...(isLoop ? places.slice(0, -1) : places)].join('/')
-      if (steps.has(holder)) return holder
+      const holder = newest.get([parent, ...(isLoop ? places.slice(0, -1) : places)].join('/'))
+      if (holder) return holder.key
     }
     if (nameIn(names.steps, id) !== undefined || places.length === 0) return null
     // the release is gone: the newest loop that is going on, one level further out
@@ -82,8 +89,11 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   function begin(key: string, kind: string, at: RunEventView): StepState {
     const there = steps.get(key)
     if (there) return there
-    const step: StepState = { key, kind, first: at.number, startedAt: at.at, endedAt: null, result: null, retries: 0, last: null, holder: holderOf(key), modelCalls: 0, costMicros: 0n }
+    const step: StepState = { key, kind, first: at.number, startedAt: at.at, endedAt: null, result: null, isPast: false, retries: 0, last: null, holder: holderOf(key), modelCalls: 0, costMicros: 0n }
     steps.set(key, step)
+    const before = newest.get(everyTime(key))
+    if (before?.holder === step.holder) before!.isPast = true
+    newest.set(everyTime(key), step)
     if (LOOPS.has(kind)) openLoops.push(step)
     return step
   }
@@ -100,12 +110,13 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'step.finished': {
         const step = begin(event.step, nameIn(names.steps, placeOf(event.step).id)?.kind ?? '', view)
         Object.assign(step, { result: event.result, endedAt: view.at, last: view.number })
+        if (goesBack(event)) step.isPast = true
         if (LOOPS.has(step.kind)) openLoops.splice(openLoops.indexOf(step), 1)
         break
       }
       case 'step.retried': {
         const step = steps.get(event.step)
-        if (step) Object.assign(step, { result: null, endedAt: null, last: null, retries: step.retries + 1 })
+        if (step) Object.assign(step, { result: null, isPast: false, endedAt: null, last: null, retries: step.retries + 1 })
         finished = null
         break
       }
