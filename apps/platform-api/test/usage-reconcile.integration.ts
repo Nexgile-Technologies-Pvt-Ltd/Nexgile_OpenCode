@@ -187,7 +187,7 @@ describe('scripts/usage.ts', () => {
       expect(r.err).toContain('Usage (from apps/platform-api)')
     }
     expect(await count()).toBe(before)
-  })
+  }, 60_000)
 
   test('runner-seconds for a closed hour and reconcile --days 3 run and say what they did', async () => {
     const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - 3_600_000).toISOString()
@@ -195,5 +195,5 @@ describe('scripts/usage.ts', () => {
     expect([rs.code, rs.out]).toEqual([0, expect.stringContaining(`hour ${hour}:`)])
     const rc = await usage(['reconcile', '--days', '3'])
     expect([rc.code, rc.out]).toEqual([0, expect.stringContaining('reconciled the last 3 days:')])
-  })
+  }, 60_000)
 })

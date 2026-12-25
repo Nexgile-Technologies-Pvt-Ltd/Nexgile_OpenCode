@@ -223,7 +223,8 @@ describe('a SAML provider: from metadata, this service metadata, Test, Activate 
     const res = await post(samlResponse, s.relayState, s.binding)
     expect(res.status).toBe(303)
     const signedIn = await sessionOf(res)
-    expect(signedIn.location).toBe(`/o/${o.org.slug}/agents`)
+    // signed in, and not a member yet: this organisation adds its people by hand
+    expect(signedIn.location).toBe('/welcome?sso=not_added')
     expect(signedIn.userId).not.toBeNull()
     const [session] = (await w.t.admin`select identity_provider_id from user_sessions where id = ${signedIn.sessionId}`) as Array<{ identity_provider_id: string }>
     expect(session!.identity_provider_id).toBe(p.id)

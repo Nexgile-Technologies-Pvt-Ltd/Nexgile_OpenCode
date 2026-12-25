@@ -190,7 +190,7 @@ describe('notifications.unsubscribe', () => {
     expect((await oneClick(tokenFor(admin, 'digest'))).status).toBe(200)
     expect((await emailSwitches(admin)).map((r) => r.type)).toEqual(['member.joined', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'thread.finished', 'thread.turn_finished'])
     expect((await oneClick(tokenFor(admin, 'all'))).status).toBe(200)
-    const off = await w.t.admin`select org_id, type from notification_preferences where user_id = ${admin.userId} and channel = 'email' and not enabled order by type`
+    const off = await w.t.admin`select org_id, type from notification_preferences where user_id = ${admin.userId} and channel = 'email' and not enabled order by type collate "C"`
     expect(off.map((r: { type: string }) => r.type)).toEqual([...OPTIONAL_TYPES].sort())
     expect(new Set(off.map((r: { org_id: string }) => r.org_id))).toEqual(new Set([A()]))
     // the address itself is not held back: another organisation, and the emails the account needs, still reach it
