@@ -3,11 +3,11 @@
  *
  * A test of a rule is run here, so its row is known. A workflow is not run: what its test surely reaches follows from what the test expects.
  * A test that ends with the result `booked` has gone through every step that stands before that end; whether it went through a branch beside
- * it, nobody knows, and then the step is called untouched.
+ * it, nobody knows, and then the step is called untouched. What a person answers in a workflow that this one starts shows that both were there.
  */
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
-import { type Step, stepsBefore, walkSteps, type Workflow } from '../schema/workflows.ts'
+import { type Step, stepsBefore, walkSteps, type Workflow, workflowsOf } from '../schema/workflows.ts'
 import { ruleRunner } from './run-rule.ts'
 
 interface Named {
@@ -48,15 +48,22 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
     if (looked.has(says)) continue
     looked.add(says)
     touched.workflow.add(workflow.id)
-    const reached = surelyReached(workflow, test)
-    walkSteps(workflow, (step) => {
-      if (!reached.has(step.id)) return
-      steps.add(`${workflow.id}\n${step.id}`)
-      if (step.kind === 'rule') touched.rule.add(step.rule)
-      if (step.kind === 'action') touched.action.add(step.action)
-      if (step.kind === 'agent') touched.agent.add(step.agent)
-      if (step.kind === 'workflow') touched.workflow.add(step.workflow)
-    })
+    const inRun = [...workflowsOf(pkg.workflows, workflow.id).values()].map((one) => ({ one, has: stepIds(one) }))
+    /** The answers for this workflow. When two of the run have a step of that name, nobody knows which of them has asked. */
+    const answersIn = (one: Workflow) => answers?.filter(({ step }) => inRun.every(({ one: other, has }) => has.has(step) === (other === one))) ?? []
+    const asked = new Set(inRun.flatMap(({ one }) => (one !== workflow && answersIn(one).length > 0 ? [one.id] : [])))
+    for (const { one } of inRun) {
+      if (one !== workflow && !asked.has(one.id)) continue
+      const reached = one === workflow ? surelyReached(workflow, { expect: test.expect, answers: answersIn(workflow) }, [...asked].map((id) => (step) => step.kind === 'workflow' && workflowsOf(pkg.workflows, step.workflow).has(id))) : surelyReached(one, { expect: {}, answers: answersIn(one) })
+      walkSteps(one, (step) => {
+        if (!reached.has(step.id)) return
+        steps.add(`${one.id}\n${step.id}`)
+        if (step.kind === 'rule') touched.rule.add(step.rule)
+        if (step.kind === 'action') touched.action.add(step.action)
+        if (step.kind === 'agent') touched.agent.add(step.agent)
+        if (step.kind === 'workflow') touched.workflow.add(step.workflow)
+      })
+    }
   }
 
   const named = ({ id, title }: Named): Named => ({ id, title })
@@ -88,20 +95,27 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
   }
 }
 
-/** The steps that a run of this workflow has begun when it ends as the test expects. */
-export function surelyReached(workflow: Pick<Workflow, 'steps' | 'on_failure'>, { expect, answers = [] }: Pick<PackageTest, 'expect' | 'answers'>): Set<string> {
+function stepIds(workflow: Workflow): ReadonlySet<string> {
+  const ids = new Set<string>()
+  walkSteps(workflow, ({ id }) => void ids.add(id))
+  return ids
+}
+
+/** The steps that a run of this workflow has begun when it ends as the test expects. `others`: of the steps that each of these takes, one was begun too. */
+export function surelyReached(workflow: Pick<Workflow, 'steps' | 'on_failure'>, { expect, answers = [] }: Pick<PackageTest, 'expect' | 'answers'>, others: ReadonlyArray<(step: Step) => boolean> = []): Set<string> {
   const places = placesOf(workflow)
   const reached = new Set<string>()
   for (const [id, before] of stepsBefore(workflow.steps)) if (before.length === 0) reached.add(id)
   /** One of these steps was begun, and nobody knows which: what all of them need. */
   const oneOf = (steps: readonly Step[]) => {
-    const [first, ...others] = steps.map(({ id }) => begun(places, id))
-    for (const id of first ?? []) if (others.every((one) => one.has(id))) reached.add(id)
+    const [first, ...more] = steps.map(({ id }) => begun(places, id))
+    for (const id of first ?? []) if (more.every((one) => one.has(id))) reached.add(id)
   }
   const all = [...places.values()].map(({ step }) => step)
   if (expect.result !== undefined) oneOf(all.filter((step) => step.kind === 'end' && step.result === expect.result))
   for (const { action, times } of expect.actions ?? []) if (times > 0) oneOf(all.filter((step) => step.kind === 'action' && step.action === action))
   for (const answer of answers) oneOf(all.filter(({ id }) => id === answer.step))
+  for (const isMeant of others) oneOf(all.filter(isMeant))
   if (expect.state === 'done' && !all.some(({ kind }) => kind === 'end')) for (const id of finished(workflow.steps)) reached.add(id)
   return reached
 }

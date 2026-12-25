@@ -39,6 +39,27 @@ describe('the refund example', () => {
     expect(nothing.workflows[0]!.steps).toHaveLength(nothing.all.steps)
   })
 
+  test('what a person answers in a workflow that this one starts shows that both were there', () => {
+    const flow = (id: string, steps: Step[]) => ({ ...refund, id, title: id, steps, on_failure: undefined }) as unknown as Workflow
+    const start = (id: string, workflow: string, more: object = {}) => step(id, { kind: 'workflow', workflow, ...more })
+    const day = flow('day', [step('look'), step('letters', { kind: 'each', steps: [start('one-letter', 'refund')] }), start('other', 'more', { when: 'input.x' }), step('sum-up', { kind: 'ask' })])
+    const more = flow('more', [step('think'), step('sum-up', { kind: 'ask' })])
+    const all: AgentPackage = { ...pkg, workflows: { refund, day, more } }
+    const left = (answered: string[], expected: PackageTest['expect'] = { state: 'failed' }) => {
+      const { workflows, rules, actions } = untouched(all, [{ workflow: 'day', input: {}, expect: expected, answers: answered.map((one) => ({ step: one, answer: 'yes' as const })) }])
+      const steps: Record<string, string[]> = Object.fromEntries(workflows.map((one) => [one.id, one.steps.map(({ id }) => id)]))
+      return { steps, rules: rules.filter(({ isTouched }) => !isTouched).length, actions: actions.length }
+    }
+    const [ofRefund, ofMore] = [untouched(all, []).workflows.find(({ id }) => id === 'refund')!.steps.map(({ id }) => id), ['think', 'sum-up']]
+    expect(left([])).toEqual({ steps: { refund: ofRefund, day: ['letters', 'one-letter', 'other', 'sum-up'], more: ofMore }, rules: 1, actions: 1 })
+    // the refund asks, so its letter was begun, and all that stands before the question
+    expect(left(['ask-finance'])).toEqual({ steps: { refund: ['booked', 'refused'], day: ['other', 'sum-up'], more: ofMore }, rules: 0, actions: 0 })
+    // two of them have a question of this name
+    expect(left(['sum-up'])).toEqual(left([]))
+    // the steps that a test reaches by itself stay as they were
+    expect(left(['ask-finance'], { state: 'done' })).toEqual({ steps: { refund: ['booked', 'refused'], day: ['other'], more: ofMore }, rules: 0, actions: 0 })
+  })
+
   test('tests of things that are gone touch nothing', () => {
     const gone = { input: {}, expect: { state: 'done' } } as const
     expect(untouched(pkg, [{ ...gone, workflow: 'constructor' }, { ...gone, rule: 'constructor' }, { ...gone, action: 'gone' }])).toEqual(untouched(pkg, []))
