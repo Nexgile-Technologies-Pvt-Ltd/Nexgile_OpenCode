@@ -360,6 +360,16 @@ export async function onProcessingStopped(
     // when WS2 keep-alive keeps the query alive across turns.
     this.markOrphanedBackgroundTasks(sessionId)
 
+    // 1c. A turn that failed (its process was killed, for example) leaves nothing that takes an answer.
+    // Its requests go, or a reload offers a dead tool call for approval and a cloud run "needs you".
+    // A background agent that lives on may still wait for one.
+    const livesOn = this.keepBackgroundTasksAlive && [...managed.backgroundTaskRegistry.values()].some(task => task.status === 'running')
+    if ((reason === 'error' || reason === 'timeout') && !livesOn) {
+      this.clearPendingPermissionRequestsForSession(sessionId)
+      this.cancelPendingMcpElicitations(sessionId)
+      this.cancelPendingUserQuestions(sessionId)
+    }
+
     const turnStartFinalMessageId = managed.turnStartFinalMessageId
     managed.turnStartFinalMessageId = undefined
 

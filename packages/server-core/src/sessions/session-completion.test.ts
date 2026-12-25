@@ -141,10 +141,17 @@ describe('session completion seam', () => {
       })
     }
     const killed = session('killed')
-    agentThat(async function* () { yield { type: 'text_complete', text: 'I run the tests now.', isIntermediate: true, turnId: 't1' }; yield ended })
+    agentThat(async function* () {
+      yield { type: 'text_complete', text: 'I run the tests now.', isIntermediate: true, turnId: 't1' }
+      // It asked for a command, and was killed before anybody answered
+      for (const [id, sessionId] of [['asked', killed.id], ['of-another-chat', 'other']] as const) (sm as any).pendingPermissionRequests.set(id, { sessionId, type: 'bash', toolName: 'Bash', at: '' })
+      yield ended
+    })
     await sm.sendMessage(killed.id, 'Build it')
     await waitFor(() => completions.length === 1, 'the completion')
     expect(completions[0]).toMatchObject({ sessionId: 'killed', reason: 'error', errorText: 'The agent stopped: The system ended its process.' })
+    // Nothing takes the answer any more, so nobody is asked for it (a reload, the cloud run's "Needs you")
+    expect([...(sm as any).pendingPermissionRequests.keys()]).toEqual(['of-another-chat'])
 
     const stopped = session('stopped-then-ended')
     agentThat(async function* () { started.resolve(); await gate.promise; yield ended })
