@@ -146,18 +146,36 @@ export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsF
 
 const PART = 200
 
+function aboutText({ entry, removed, documents, saysApproved, writers, putBy }: NewRow): string {
+  const { kind: _kind, content: _content, state: _state, ...rest } = entry
+  const waiting = Object.entries(putBy ?? {}).filter(([digest]) => entry.proposals?.some((one) => one.digest === digest))
+  return JSON.stringify({
+    ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(saysApproved && { saysApproved }), ...(writers && { writers: [...new Set(writers)] }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }),
+  } satisfies About)
+}
+
+/**
+ * Writes what is known about entries that say the same as before, such as the time of the last checks. Their revision stays, so somebody who
+ * has one of them open can still decide about it.
+ */
+export async function writeAbout(tx: OrgTx, projectId: string, rows: readonly NewRow[]): Promise<void> {
+  for (let start = 0; start < rows.length; start += PART) {
+    const part = rows.slice(start, start + PART).map((row) => ({ kind: row.entry.kind, id: row.entry.content.id, about: aboutText(row) }))
+    await tx.named('studio.map.write_about')`
+      update studio_map_entries e set about = r.about::json from jsonb_to_recordset((${{ rows: part }}::jsonb)->'rows') as r(kind text, id text, about text)
+      where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = r.kind and e.entry_id = r.id`
+  }
+}
+
 /** Writes entries, new ones and those that are there. */
 export async function writeEntries(tx: OrgTx, projectId: string, rows: readonly NewRow[], at: Date): Promise<void> {
   for (let start = 0; start < rows.length; start += PART) {
     const part = await Promise.all(
-      rows.slice(start, start + PART).map(async ({ entry, inPackage, restart, removed, documents, saysApproved, writers, putBy }) => {
-        const { kind, content, state, ...rest } = entry
-        const waiting = Object.entries(putBy ?? {}).filter(([digest]) => entry.proposals?.some((one) => one.digest === digest))
-        const about: About = {
-          ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(saysApproved && { saysApproved }), ...(writers && { writers: [...new Set(writers)] }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }),
-        }
+      rows.slice(start, start + PART).map(async (row) => {
+        const { entry, inPackage, restart, removed } = row
+        const { kind, content, state } = entry
         return {
-          kind, entry_id: content.id, in_package: inPackage, state: removed ? 'removed' : state, content: JSON.stringify(content), digest: await digestOf(entry), about: JSON.stringify(about),
+          kind, entry_id: content.id, in_package: inPackage, state: removed ? 'removed' : state, content: JSON.stringify(content), digest: await digestOf(entry), about: aboutText(row),
           restart: restart === true, title: clip(String(content.title ?? ''), 400).trim() || content.id, owner: typeof content.owner === 'string' ? clip(content.owner, 400) : null,
           risk: riskOf(entry), rank: reviewRank(entry), alone: aloneBecause(entry), sources: sourceNames(entry),
         }

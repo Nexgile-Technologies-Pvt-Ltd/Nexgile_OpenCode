@@ -10,6 +10,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { actorOf } from '../projects/routes.ts'
 import type { StudioEnv } from '../projects/service.ts'
+import { putChecks } from './checks.ts'
 import { putDrafts } from './drafts.ts'
 import { approveTogether, decide, mapEntry, mapList, mapReviewers, setMap } from './service.ts'
 import { callerOf } from './view.ts'
@@ -18,7 +19,7 @@ const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Somebody who only confirms what they know decides about one entry in a second. */
 const DECISIONS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
-/** A file of drafts can have thousands of entries. */
+/** A file of drafts, or of results, can have thousands of entries. */
 const IMPORTS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
 
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
@@ -71,6 +72,12 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       rateLimit: IMPORTS,
       audit: OWN_ROWS,
       handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries, standing: { owner: body.owner, valid: body.valid } }),
+    },
+    'studio.map.checks': {
+      authz: { action: 'studio.package.edit', orgFrom: 'params.orgId' },
+      rateLimit: IMPORTS,
+      audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => putChecks(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),
     },
   }
 }

@@ -167,6 +167,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.map.decide': 'src/studio/ontology/__tests__/studio-map.integration.ts',
   'studio.map.approve': 'src/studio/ontology/__tests__/studio-map-drafts.integration.ts',
   'studio.map.drafts': 'src/studio/ontology/__tests__/studio-map-drafts.integration.ts',
+  'studio.map.checks': 'src/studio/ontology/__tests__/studio-map-checks.integration.ts',
   'studio.tests.get': 'src/studio/tests/__tests__/studio-tests.integration.ts (every answer parsed with its schema)',
   'studio.tests.make': 'src/studio/tests/__tests__/studio-tests.integration.ts (every answer parsed with its schema)',
   'studio.tests.files': 'src/studio/tests/__tests__/studio-tests.integration.ts (every answer parsed with its schema)',

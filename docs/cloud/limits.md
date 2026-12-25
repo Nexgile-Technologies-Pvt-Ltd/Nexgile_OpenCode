@@ -1373,6 +1373,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.git.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.map.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/approvals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.checks` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/checks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.drafts` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/drafts) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
@@ -1653,6 +1654,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.refuse` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.send` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
+| A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |

@@ -1042,6 +1042,7 @@ audit rows until retention or OPS-07 removes them.
 | `studio.entry.stopped` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person took an approval back because the entry is not right any more. |
 | `studio.map.approved_fast` | `studio_project` | `count`, `seconds` |  | A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve. |
 | `studio.map.drafts_put` | `studio_project` | `from`, `added`, `updated`, `proposed`, `unchanged`, `stayRemoved` |  | A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. |
+| `studio.map.checks_put` | `studio_project` | `from`, `passed`, `failed`, `notKnown`, `leftOut` |  | A person put the results of automatic checks beside the entries of the business map: how many entries passed, failed or could not be checked, and for how many the result was not taken. |
 | `studio.map.settings_changed` | `studio_project` | `peopleForFinal` |  | A person changed how many people have to approve an action that cannot be taken back. |
 | `studio.tests.set_created` | `studio_project` | `setId`, `tests`, `ownerId` |  | A person made a set of settled cases for a rule, an agent or a workflow of the project. |
 | `studio.tests.set_changed` | `studio_project` | `setId`, `changed`, `ownerId` |  | A person gave a set of settled cases another title or another owner. `ownerId`: who owns it now. |

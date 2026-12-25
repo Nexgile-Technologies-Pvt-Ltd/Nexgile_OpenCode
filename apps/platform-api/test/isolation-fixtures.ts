@@ -5869,6 +5869,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.map.decide': studioMapFixture({ entry: true, body: ({ digest, revision }) => ({ decision: 'approve', seen: digest, revision }) }),
   'studio.map.approve': studioMapFixture({ body: ({ id, digest, revision }) => ({ entries: [{ kind: 'object', id, seen: digest, revision }] }) }),
   'studio.map.drafts': studioMapFixture({ body: () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: 'b' } } }] }) }),
+  'studio.map.checks': studioMapFixture({ body: ({ id, digest }) => ({ from: 'map-check', at: new Date(0).toISOString(), entries: [{ kind: 'object', id, digest, results: [{ name: 'key', outcome: 'failed', note: 'Said by B' }] }] }) }),
   // EVL-4: the tests of a project of A
   'studio.tests.get': studioTestsFixture(),
   'studio.tests.make': studioTestsFixture({ body: { base: 2 } }),
