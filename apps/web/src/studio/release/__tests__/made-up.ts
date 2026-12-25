@@ -29,7 +29,7 @@ export const report = (more: Partial<StudioTestReport> = {}): StudioTestReport =
     { rule: 'has_must', outcome: 'held', message: '12 cases have to pass.', cases: [] }, { rule: 'must_pass', outcome: 'held', message: 'All passed.', cases: [] }, { rule: 'nothing_forbidden', outcome: 'held', message: 'Nothing happened.', cases: [] },
     { rule: 'enough_runs', outcome: 'held', message: 'Each case ran 5 times.', cases: [] }, { rule: 'not_worse', outcome: 'held', message: 'Nothing is worse.', cases: [] }, { rule: 'cost', outcome: 'held', message: 'It costs the same.', cases: [] },
   ],
-  exceptions: [], counts: { cases: 1_200, must: 12, locked: 0, runs: 6_000 }, notPassed: [], more: false, comparedWith: { version: '1.3.0', digest: DIGEST }, ranIn: 'agent-runtime 0.2.0', ...more,
+  exceptions: [], counts: { cases: 1_200, must: 12, locked: 0, runs: 6_000 }, notPassed: [], more: false, comparedWith: { version: '1.3.0', digest: DIGEST }, oneAgent: null, ranIn: 'agent-runtime 0.2.0', ...more,
 })
 export const BROKEN = report({
   result: 'failed', reasons: [{ code: 'failed', message: 'A rule of the tests is broken: must_pass.' }], comparedWith: null, reserves: [],

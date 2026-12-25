@@ -27,10 +27,12 @@ export interface ReportOptions extends Partial<Omit<ReportInput, 'package' | 'di
   before?: { version: string; digest: string }
   costUsd?: string
   models?: Record<string, string>
+  /** In a package with a team: the tests that one agent alone does not pass. */
+  aloneFails?: string[]
 }
 
 export async function reportOf(files: PackageFiles, options: ReportOptions): Promise<Uint8Array> {
-  const { at = new Date(), failed = [], locked = [], before, costUsd = '0.01', models = { main: 'made-up' }, ...more } = options
+  const { at = new Date(), failed = [], locked = [], before, costUsd = '0.01', models = { main: 'made-up' }, aloneFails, ...more } = options
   const [read, digest] = [readPackage(files), await digestPackage(files)]
   if (!read.ok || !digest.ok) throw new Error('nobody can test this package')
   const pkg = read.package.model
@@ -40,7 +42,20 @@ export async function reportOf(files: PackageFiles, options: ReportOptions): Pro
       return { test, result: isBad ? 'failed' as const : 'passed' as const, failures: isBad ? [{ check: 'result', forbidden: false, step: null, message: `${test} ended as "refused", and "booked" was expected.` }] : [], problem: null, costUsd: cost, ms: 900 }
     }))
   const part = { ...madeUpPart(pkg, models, at), results: runs(costUsd, failed), before: before ? { ...before, results: runs('0.01', []) } : null }
-  return writeReport(await makeReport({ package: pkg, digest: digest.digest, locked, parts: [part], madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' }, ...more }))
+  return writeReport(await makeReport({ package: pkg, digest: digest.digest, locked, parts: [part], ...(aloneFails && { oneAgent: { outcome: 'compared' as const, message: null, results: runs('0.004', aloneFails).map((run) => ({ ...run, ms: 400 })) } }), madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' }, ...more }))
+}
+
+/** The example with a second agent that reads the letter too. */
+export function teamOf(files: readonly StudioFileInput[]): StudioFileInput[] {
+  const second = (text: string) => text.replaceAll('letter-reader', 'second-look').replace('id: read-letter', 'id: look-again')
+  return files.flatMap((file) => {
+    switch (file.path) {
+      case 'agents/letter-reader.yaml': return [file, { ...file, path: 'agents/second-look.yaml', content: second(file.content) }]
+      case 'policies/refund.cedar': return { ...file, content: `${file.content}\n${second(file.content)}` }
+      case 'workflows/refund.yaml': return { ...file, content: file.content.replace(/ {2}- id: read-letter\n[\s\S]*?(?= {2}- id: invoice\n)/, (step) => step + second(step)) }
+      default: return file
+    }
+  })
 }
 
 export interface ReleasesWorld {

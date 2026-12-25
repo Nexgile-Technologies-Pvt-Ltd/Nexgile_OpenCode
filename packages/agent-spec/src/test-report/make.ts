@@ -1,9 +1,10 @@
 /** Makes a report from what the runs gave (EVL-1), and adds an exception to one. */
+import { teamsOf } from '../one-agent/index.ts'
 import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, testSetDigest, toolDigests } from './digests.ts'
-import { type GateException, type GateRules, LONGEST_MESSAGE, mainPart, REPORT_FORMAT, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
+import { type GateException, type GateRules, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
 
 /** One run of one case, as `runTests` gives it. */
 export interface TestedRun {
@@ -35,6 +36,8 @@ export interface ReportInput {
   /** Cases that are not in the package. */
   locked?: readonly PackageTest[]
   parts: readonly PartInput[]
+  /** One agent alone with the same models, or why it did not run. Only for a package in which several agents work on a case. */
+  oneAgent?: { outcome: OneAgentPart['outcome']; message: string | null; results?: readonly TestedRun[] }
   rules?: GateRules
   madeAt: Date
   /** The person or the program that let the cases run. */
@@ -43,7 +46,7 @@ export interface ReportInput {
   seed?: number
 }
 
-export async function makeReport({ package: pkg, digest, locked = [], parts, rules = START_RULES, madeAt, madeBy, program, seed = COMPARE_DEFAULTS.seed }: ReportInput): Promise<TestReportFile> {
+export async function makeReport({ package: pkg, digest, locked = [], parts, oneAgent, rules = START_RULES, madeAt, madeBy, program, seed = COMPARE_DEFAULTS.seed }: ReportInput): Promise<TestReportFile> {
   const set = casesOf(pkg, locked)
   const twice = locked.find(({ id }) => Object.hasOwn(pkg.tests, id))
   if (twice) throw new RangeError(`The case "${twice.id}" is in the package and locked too.`)
@@ -55,6 +58,11 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, rul
     const byTest = Map.groupBy(results, ({ test }) => test)
     for (const id of byTest.keys()) if (!names.has(id)) throw new RangeError(`There is a result of "${id}", and the test set has no such case.`)
     return byTest
+  }
+  const alone = teamsOf(pkg).length === 0 ? undefined : aloneOf(oneAgent)
+  function aloneOf({ outcome, message, results = [] }: NonNullable<ReportInput['oneAgent']> = { outcome: 'not_compared', message: null }): OneAgentPart {
+    const runs = runsOf(results)
+    return { outcome, message: message === null ? null : cut(message, 2_000), cases: set.flatMap(({ test }) => (runs.has(test.id) ? [{ id: names.get(test.id)!, runs: runs.get(test.id)!.map(bare) }] : [])) }
   }
   const partOf = ({ reserveFor, models, firstRunAt, lastRunAt, results, before }: PartInput): ReportPart => {
     const mine = runsOf(results)
@@ -68,9 +76,9 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, rul
     }))
     const part = {
       cases,
-      before: before && { version: before.version, digest: before.digest, cases: set.map(({ test }) => ({ id: names.get(test.id)!, runs: (old!.get(test.id) ?? []).map(({ result, costUsd, ms }) => ({ result, cost_usd: costUsd, ms })) })) },
+      before: before && { version: before.version, digest: before.digest, cases: set.map(({ test }) => ({ id: names.get(test.id)!, runs: (old!.get(test.id) ?? []).map(bare) })) },
     }
-    return { reserve_for: reserveFor ?? null, models, first_run_at: firstRunAt.toISOString(), last_run_at: lastRunAt.toISOString(), ...part, decision: decide(part, rules, [], seed) }
+    return { reserve_for: reserveFor ?? null, models, first_run_at: firstRunAt.toISOString(), last_run_at: lastRunAt.toISOString(), ...part, decision: decide(part, rules, [], seed, reserveFor === undefined ? alone : undefined) }
   }
   const made = parts.map(partOf)
   return ReportSchema.parse({
@@ -86,8 +94,12 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, rul
     rules,
     exceptions: [],
     parts: made,
-  } satisfies Record<keyof TestReportFile, unknown>)
+    ...(alone && { one_agent: alone }),
+  } satisfies Record<Exclude<keyof TestReportFile, 'one_agent'>, unknown>)
 }
+
+/** What a run was, without what failed in it. */
+const bare = ({ result, costUsd, ms }: TestedRun) => ({ result, cost_usd: costUsd, ms })
 
 function runOf({ result, costUsd, ms, failures, problem }: TestedRun, isLocked: boolean): ReportRun {
   const said = (message: string): string | null => (isLocked ? null : short(message))
@@ -100,7 +112,8 @@ function runOf({ result, costUsd, ms, failures, problem }: TestedRun, isLocked: 
   }
 }
 
-const short = (message: string): string => (message.length <= LONGEST_MESSAGE ? message || '-' : `${message.slice(0, LONGEST_MESSAGE - 1).toWellFormed()}…`)
+const cut = (message: string, most: number): string => (message.length <= most ? message || '-' : `${message.slice(0, most - 1).toWellFormed()}…`)
+const short = (message: string): string => cut(message, LONGEST_MESSAGE)
 
 /**
  * The report with one more exception, and with the decision that follows. It holds for the cases that break the rule in this report, and for
@@ -112,6 +125,6 @@ export function withException(report: TestReportFile, { rule, person, reason, un
   if (found.outcome !== 'broken') throw new RangeError(`No exception is needed: ${found.message}`)
   if (until < report.made_at.slice(0, 10)) throw new RangeError(`An exception until ${until} is over before it begins.`)
   const exceptions = [...report.exceptions, { rule, cases: found.cases, person, reason, until }]
-  const parts = report.parts.map((part) => (part.reserve_for === null ? { ...part, decision: decide(part, report.rules, exceptions, report.seeds.comparison) } : part))
+  const parts = report.parts.map((part) => (part.reserve_for === null ? { ...part, decision: decide(part, report.rules, exceptions, report.seeds.comparison, report.one_agent) } : part))
   return ReportSchema.parse({ ...report, exceptions, parts, result: mainPart({ parts }).decision.result })
 }

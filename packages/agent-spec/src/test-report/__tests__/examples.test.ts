@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import type { PackageTest } from '../../schema/index.ts'
 import { checkReport, explainReport, makeReport, type PartInput, readReport, START_RULES, type TestedRun, type TestReportFile, withException, writeReport } from '../index.ts'
-import { MODELS, NOW, PACKAGE, type Runs, runsOf } from './made-up.ts'
+import { MODELS, NOW, PACKAGE, type Runs, runsOf, teamOf } from './made-up.ts'
 
 const FOLDER = join(import.meta.dir, '../../../fixtures/test-reports')
 
@@ -28,12 +28,13 @@ const DIGEST = '5e'.repeat(32)
 
 type Story = Partial<Record<string, Runs>>
 const DAY = 86_400_000
-function report(story: Story, { before, reserve, ...more }: { before: Story | null; reserve?: Story } & Partial<Parameters<typeof makeReport>[0]>): Promise<TestReportFile> {
+function report(story: Story, { before, reserve, alone, ...more }: { before: Story | null; reserve?: Story; /** How one agent did, beside the team. */ alone?: Story } & Partial<Parameters<typeof makeReport>[0]>): Promise<TestReportFile> {
   const results = (of: Story, cost: number): TestedRun[] =>
     [...Object.keys(pkg.tests), ...locked.map(({ id }) => id)].flatMap((id, index) => runsOf(id, of[id] ?? '+++', (cost + index / 10_000).toFixed(4)))
   const part = (of: Story, cost: number): PartInput => ({ models: MODELS, firstRunAt: new Date(NOW.getTime() - 900_000), lastRunAt: NOW, results: results(of, cost), before: before && { version: '0.9.0', digest: 'b'.repeat(64), results: results(before, 0.012) } })
   const parts = [part(story, 0.0118), ...(reserve ? [{ ...part(reserve, 0.004), reserveFor: 'main', models: { main: { name: 'made-up-small-1', version: null } } }] : [])]
-  return makeReport({ package: pkg, digest: DIGEST, locked, parts, madeAt: new Date(NOW.getTime() + 60_000), madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '1.0.0' }, ...more })
+  const team = alone && { package: teamOf(pkg), oneAgent: { outcome: 'compared' as const, message: null, results: results(alone, 0.0051).map((run) => ({ ...run, ms: run.ms / 2 })) } }
+  return makeReport({ package: pkg, ...team, digest: DIGEST, locked, parts, madeAt: new Date(NOW.getTime() + 60_000), madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '1.0.0' }, ...more })
 }
 
 const EXAMPLES: Record<string, () => Promise<TestReportFile>> = {
@@ -46,6 +47,13 @@ const EXAMPLES: Record<string, () => Promise<TestReportFile>> = {
       person: 'person:olga@acme.test',
       reason: 'Letters in Arabic go to a person until the next version. The active version understood none of them.',
       until: '2027-01-31',
+    }),
+  'team-and-one-agent': async () =>
+    withException(await report({ 'rude-letter': '++-' }, { before: null, alone: { 'letter-in-arabic': '-+-', 'letter-without-amount': '+-+', 'past-case-3': '+--' } }), {
+      rule: 'better_than_one_agent',
+      person: 'person:olga@acme.test',
+      reason: 'The second agent finds letters in Arabic that one agent misses, and these are the ones that cost us most. We look again when we have 60 cases.',
+      until: '2027-03-31',
     }),
 }
 
@@ -61,7 +69,7 @@ describe('the example reports', () => {
       }
       expect(new TextDecoder().decode(bytes)).toBe(readFileSync(join(FOLDER, `${name}.json`), 'utf8'))
       expect(text).toBe(readFileSync(join(FOLDER, `${name}.md`), 'utf8'))
-      const answer = await checkReport({ report: bytes, package: pkg, digest: DIGEST, models: { main: 'made-up-large-2' }, locked, now: new Date(NOW.getTime() + DAY) })
+      const answer = await checkReport({ report: bytes, package: name.startsWith('team') ? teamOf(pkg) : pkg, digest: DIGEST, models: { main: 'made-up-large-2' }, locked, now: new Date(NOW.getTime() + DAY) })
       expect(answer.ok).toBe(name !== 'failed')
     })
   }

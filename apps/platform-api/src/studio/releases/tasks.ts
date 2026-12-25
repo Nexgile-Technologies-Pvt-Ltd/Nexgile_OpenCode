@@ -7,7 +7,7 @@ import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
 import { readPackage, type PackageModel } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { checkReport, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkReport, comparedWithOneAgent, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { STUDIO_ASSISTANT_LIMITS, STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
 
 export type Texts = Array<[path: string, content: string]>
@@ -122,9 +122,24 @@ export function showReport(report: TestReportFile, now: number): ShownReport {
     notPassed: inOrder.slice(0, L.cases).map(({ id, title, must, locked, runs }) => ({ id, title, must, locked, passed: runs.filter(({ result }) => result === 'passed').length, runs: runs.length, why: whyOf(runs) })),
     more: inOrder.length > L.cases,
     comparedWith: main.before ? { version: main.before.version, digest: main.before.digest } : null,
+    oneAgent: oneAgentJson(report),
     ranIn: `${report.program.name} ${report.program.version}`,
   }
 }
+
+function oneAgentJson(report: TestReportFile): ShownReport['oneAgent'] {
+  const { one_agent: alone, seeds } = report
+  if (!alone) return null
+  const { outcome, message } = alone
+  const compared = comparedWithOneAgent(mainPart(report), alone, seeds.comparison)
+  if (!compared?.passed || !compared.everyRun) return { outcome, message, numbers: null }
+  const { cases, passed, everyRun, cost, time } = compared
+  const side = (which: 'before' | 'after') => ({
+    passedRuns: percentOf(passed[which]), solvedEveryTime: percentOf(everyRun[which]), costUsd: cost ? cost[which].toFixed(6) : null, ms: time ? Math.round(time[which].median) : null,
+  })
+  return { outcome, message, numbers: { cases: cases.compared, runs: everyRun.runs, team: side('after'), alone: side('before') } }
+}
+const percentOf = (share: number): number => Math.round(share * 1000) / 10
 
 const whyOf = (runs: ReportCase['runs']): string | null => runs.map(({ failures, problem }) => failures?.[0]?.message ?? problem?.message ?? null).find((message) => message !== null) ?? null
 

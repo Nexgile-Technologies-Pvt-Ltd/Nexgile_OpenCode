@@ -13,7 +13,7 @@ const away = run({ result: 'could_not_run', runId: null, problem: { code: 'model
 
 test('the lines of the Runtime, and nothing that somebody else prints between them', () => {
   expect(readLine(JSON.stringify({ result: run() }))).toEqual({ kind: 'run', run: run(), of: null })
-  const of = { version: '1.0.0', isBefore: true, reserveFor: null }
+  const of = { version: '1.0.0', isBefore: true, isOneAgent: false, reserveFor: null }
   expect(readLine(JSON.stringify({ result: run(), of }))).toEqual({ kind: 'run', run: run(), of })
   expect(readLine(JSON.stringify({ end: { costUsd: '0.02', report: null } }))).toEqual({ kind: 'end', costUsd: '0.02', report: null })
   for (const other of ['', 'Unable to find image', 'null', '7', '{}', '{"level":"info"}']) expect([other, readLine(other)]).toEqual([other, null])
@@ -24,7 +24,8 @@ test('the lines of the Runtime, and nothing that somebody else prints between th
 test('a run says which one it is', () => {
   expect(sayRun(run(), null, 1, 1)).toBe('passed small-refund, 1.2 s')
   expect(sayRun(failed, null, 2, 3)).toBe('FAILED small-refund (2 of 3), 1.2 s')
-  expect(sayRun(away, { version: '1.0.0', isBefore: true, reserveFor: 'main' }, 1, 3)).toBe('COULD NOT RUN small-refund (1 of 3, version 1.0.0, with the reserve model), 1.2 s')
+  expect(sayRun(away, { version: '1.0.0', isBefore: true, isOneAgent: false, reserveFor: 'main' }, 1, 3)).toBe('COULD NOT RUN small-refund (1 of 3, version 1.0.0, with the reserve model), 1.2 s')
+  expect(sayRun(run(), { version: '1.0.0', isBefore: false, isOneAgent: true, reserveFor: null }, 1, 3)).toBe('passed small-refund (1 of 3, one agent alone), 1.2 s')
 })
 
 test('a test that went wrong gives the reasons of the run that says most, and how often it went wrong', () => {

@@ -113,6 +113,9 @@ A report comes from a connected Runtime that ran the tests of a project, or some
 again from its cases. **It cannot check that the tests really ran:** a report from a file is as true as the person who added it. The page
 says who that was.
 
+Where several agents work on a case, the page shows the team [beside one agent alone](test-report.md#a-team-beside-one-agent): what they
+solve, what a run costs and how long it takes. A team that is not better needs an exception with a reason.
+
 The last 20 reports of a project stay, and those of a release as long as the release.
 
 A person with the right to release who changed nothing can allow an exception from a rule, with a reason and a last day. Everybody who gets the release

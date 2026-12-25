@@ -4,6 +4,7 @@
  *
  * That nobody changed the file is said by the signature of the release, which names the digest of the report (`verifyRelease`, PKG-5).
  */
+import { teamsOf } from '../one-agent/index.ts'
 import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, rolesAtWork, testSetDigest, toolDigests } from './digests.ts'
@@ -23,10 +24,12 @@ export const REPORT_REFUSALS = [
   'failed',
   'exception_ended',
   'too_old',
+  /** Several agents work on a case, and the report says nothing about one agent alone. */
+  'one_agent_missing',
 ] as const
 export type ReportRefusal = (typeof REPORT_REFUSALS)[number]
-/** What time alone does to a report. */
-const BY_TIME: readonly ReportRefusal[] = ['exception_ended', 'too_old']
+/** What time alone does to a report: also that a rule came later than the report. */
+const BY_TIME: readonly ReportRefusal[] = ['exception_ended', 'too_old', 'one_agent_missing']
 
 export interface Reason {
   code: ReportRefusal
@@ -89,6 +92,8 @@ export async function checkReport({ report: bytes, package: pkg, digest, models,
     }
   }
 
+  if (!report.one_agent && teamsOf(pkg).length > 0) add('one_agent_missing', 'Several agents work on a case of this package, and the report does not say how one agent alone does it. Run the tests again.')
+
   const honest = withDecisions(report)
   if (!sameDecisions(honest, report)) add('result_differs', 'The result in the report does not follow from the runs in it. Do not trust this report.')
   const { decision } = mainPart(honest)
@@ -120,7 +125,7 @@ export function endedOf(report: TestReportFile, now: Date): Reason[] {
 
 /** The report with the decisions that follow from its runs. */
 export function withDecisions(report: TestReportFile): TestReportFile {
-  const parts = report.parts.map((part): ReportPart => ({ ...part, decision: decide(part, report.rules, part.reserve_for === null ? report.exceptions : [], report.seeds.comparison) }))
+  const parts = report.parts.map((part): ReportPart => ({ ...part, decision: decide(part, report.rules, part.reserve_for === null ? report.exceptions : [], report.seeds.comparison, part.reserve_for === null ? report.one_agent : undefined) }))
   return { ...report, parts, result: mainPart({ parts }).decision.result }
 }
 

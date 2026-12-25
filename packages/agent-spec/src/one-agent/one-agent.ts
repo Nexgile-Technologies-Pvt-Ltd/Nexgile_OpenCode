@@ -4,6 +4,8 @@
  * - The workflow has one agent, and this one asks helpers: the supervisor does their work itself. Everything around it stays as it is.
  * - Several agents, or an agent and steps of code: one agent does the whole case. Reads, rules and actions are its tools.
  * - One agent does everything already: there is nothing to compare.
+ *
+ * In a package with a team, only the workflows with a team change: the question is whether the team is worth it, and not the code of others.
  */
 import { type AgentPackage, type PackageTest, walkSteps, type Workflow } from '../schema/index.ts'
 import { agentsOfSteps, teamsOf, workflowsOf } from './at-work.ts'
@@ -47,18 +49,20 @@ export function oneAgentOf(pkg: AgentPackage): OneAgent {
     }
   }
 
-  const started = new Set(Object.values(pkg.tests).flatMap(({ workflow }) => (workflow === undefined ? [] : [workflow])))
+  const teams = teamsOf(pkg)
+  const isAbout = (workflow: string) => teams.length === 0 || teams.includes(workflow)
+  const started = new Set(Object.values(pkg.tests).flatMap(({ workflow }) => (workflow !== undefined && isAbout(workflow) ? [workflow] : [])))
   for (const workflow of new Set([...started].flatMap((id) => workflowsOf(pkg, id)))) change(workflow)
 
   const impossible = new Set(leftOut.map(({ workflow }) => workflow))
   const tests = Object.values(pkg.tests).filter(({ workflow }) => {
-    if (workflow === undefined) return false
+    if (workflow === undefined || !isAbout(workflow)) return false
     const all = workflowsOf(pkg, workflow).map(({ id }) => id)
     return all.some((id) => changed.has(id)) && !all.some((id) => impossible.has(id))
   })
   if (tests.length === 0) {
     if (leftOut.length > 0) return { ok: false, code: 'not_possible', message: leftOut.map(({ message }) => message).join(' '), leftOut }
-    return { ok: false, code: 'one_agent_already', message: teamsOf(pkg).length > 0 ? 'No test starts a workflow in which several agents work, so there is nothing to compare.' : 'One agent does all the work already.', leftOut }
+    return { ok: false, code: 'one_agent_already', message: teams.length > 0 ? 'No test starts a workflow in which several agents work, so there is nothing to compare.' : 'One agent does all the work already.', leftOut }
   }
   return { ok: true, package: { ...made, tests: Object.fromEntries(tests.map((test) => [test.id, answered(pkg, test, replaced)])) }, notes: [...notes], leftOut }
 }

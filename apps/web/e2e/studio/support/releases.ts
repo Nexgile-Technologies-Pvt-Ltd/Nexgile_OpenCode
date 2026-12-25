@@ -29,6 +29,17 @@ export function changed(files: readonly TextFile[], path: string, from: string |
 }
 export const numbered = (files: readonly TextFile[], version: string): TextFile[] => changed(files, HEAD, /^version: .*$/m, `version: "${version}"`)
 
+/** The example with a second agent that reads the letter too. */
+export function teamOf(files: readonly TextFile[]): TextFile[] {
+  const second = (text: string) => text.replaceAll('letter-reader', 'second-look').replace('id: read-letter', 'id: look-again')
+  return files.flatMap((file) => {
+    if (file.path === 'agents/letter-reader.yaml') return [file, { path: 'agents/second-look.yaml', content: second(file.content) }]
+    if (file.path === 'policies/refund.cedar') return { ...file, content: `${file.content}\n${second(file.content)}` }
+    if (file.path === FLOW) return { ...file, content: file.content.replace(/ {2}- id: read-letter\n[\s\S]*?(?= {2}- id: invoice\n)/, (step) => step + second(step)) }
+    return file
+  })
+}
+
 /** The newest version as it is signed: an approval in the map is in the files too. */
 export async function filesOf(request: APIRequestContext, org: StudioOrg, project: Project): Promise<{ version: number; files: TextFile[] }> {
   const client = platformClient(request)
@@ -59,8 +70,8 @@ export async function approveMap(org: StudioOrg, project: Project, people: reado
   }
 }
 
-/** The file of `testRelease`: each test ran three times. `failed`: tests that failed once. */
-export async function reportOf(files: readonly TextFile[], { failed = [], at = new Date(Date.now() - 3_600_000), before }: { failed?: readonly string[]; at?: Date; before?: { version: string; digest: string } } = {}): Promise<Buffer> {
+/** The file of `testRelease`: each test ran three times. `failed`: tests that failed once. `aloneFails`: those of a team that one agent alone fails once. */
+export async function reportOf(files: readonly TextFile[], { failed = [], at = new Date(Date.now() - 3_600_000), before, aloneFails }: { failed?: readonly string[]; aloneFails?: readonly string[]; at?: Date; before?: { version: string; digest: string } } = {}): Promise<Buffer> {
   const map = new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))
   const [read, digest] = [readPackage(map), await digestPackage(map)]
   if (!read.ok || !digest.ok) throw new Error('nobody can test this package')
@@ -70,7 +81,7 @@ export async function reportOf(files: readonly TextFile[], { failed = [], at = n
     return { test, result: isBad ? 'failed' as const : 'passed' as const, failures: isBad ? [{ check: 'result', forbidden: false, step: null, message: `${test} ended as "refused", and "booked" was expected.` }] : [], problem: null, costUsd: '0.01', ms: 900 }
   }))
   const part = { models: { main: { name: 'made-up', version: null } }, firstRunAt: at, lastRunAt: at, results: runs(failed), before: before ? { ...before, results: runs([]) } : null }
-  return Buffer.from(await writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [part], madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' } })))
+  return Buffer.from(await writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [part], ...(aloneFails && { oneAgent: { outcome: 'compared' as const, message: null, results: runs(aloneFails).map((run) => ({ ...run, costUsd: '0.004', ms: 400 })) } }), madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' } })))
 }
 export const testsOf = (files: readonly TextFile[]): string[] => Object.keys(readPackage(new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))).package.model.tests)
 

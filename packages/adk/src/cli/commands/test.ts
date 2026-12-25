@@ -234,7 +234,7 @@ class Tests {
       return
     }
     const { run, of } = line
-    if (!of?.isBefore && !of?.reserveFor) this.own.get(run.test)?.push(run)
+    if (!of?.isBefore && !of?.isOneAgent && !of?.reserveFor) this.own.get(run.test)?.push(run)
     for (const note of run.notes) this.notes.add(note)
     tell(sayRun(run, of, this.numberOf(run, of), this.work.runs))
   }

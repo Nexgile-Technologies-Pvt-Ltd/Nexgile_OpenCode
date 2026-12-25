@@ -1,7 +1,11 @@
-/** The runs that a release needs: the new version and the active one on the same cases with the same models, and the report from them (EVL-3). */
+/**
+ * The runs that a release needs: the new version and the active one on the same cases with the same models, and the report from them (EVL-3).
+ * Where several agents work on a case, one agent alone runs the same cases too (TMS-2).
+ */
+import { oneAgentOf, teamsOf } from '@nexgile/agent-spec/one-agent'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
-import { type GateRules, makeReport, type PartInput, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { type GateRules, makeReport, type PartInput, type ReportInput, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { runTests, type RunTestsOptions } from './run-tests.ts'
 import type { Bench, Judge, TestResult } from './types.ts'
 
@@ -22,6 +26,8 @@ export interface ReleaseRun {
   version: string
   /** With the version that is active now, for the comparison. */
   isBefore: boolean
+  /** One agent alone did it, in the place of the team. */
+  isOneAgent: boolean
   reserveFor: string | null
 }
 
@@ -46,17 +52,26 @@ export async function testRelease({ package: pkg, digest, active, benches, locke
   // the active version runs the cases of the new one: its own set may be older. A case that it cannot run is named and not compared
   const tests = Object.fromEntries([...Object.values(pkg.tests), ...locked].map((test) => [test.id, test]))
   const parts: PartInput[] = []
+  let oneAgent: ReportInput['oneAgent']
   for (const one of benches) {
     const { bench, judge, reserveFor } = one
-    const run = async (version: AgentPackage) => {
-      const of: ReleaseRun = { version: version.manifest.version, isBefore: version !== pkg, reserveFor: reserveFor ?? null }
-      return (await runTests(bench, { ...version, tests }, { ...options, ...(judge && { judge }), runs: rules.runs, onResult: (result) => onResult?.(result, of) })).results
+    const run = async (version: AgentPackage, cases = tests, isOneAgent = false) => {
+      const of: ReleaseRun = { version: version.manifest.version, isBefore: version === active?.package, isOneAgent, reserveFor: reserveFor ?? null }
+      return (await runTests(bench, { ...version, tests: cases }, { ...options, ...(judge && { judge }), runs: rules.runs, onResult: (result) => onResult?.(result, of) })).results
     }
     const firstRunAt = clock.now()
     const results = await run(pkg)
     const before = active && { version: active.package.manifest.version, digest: active.digest, results: await run(active.package) }
+    if (reserveFor === undefined && teamsOf(pkg).length > 0) oneAgent = await alone({ ...pkg, tests }, (version, cases) => run(version, cases, true))
     parts.push({ ...(reserveFor !== undefined && { reserveFor }), models: one.models(), firstRunAt, lastRunAt: clock.now(), results, before })
     await one.close?.()
   }
-  return makeReport({ package: pkg, digest, locked, parts, rules, madeAt: clock.now(), madeBy, program })
+  return makeReport({ package: pkg, digest, locked, parts, ...(oneAgent && { oneAgent }), rules, madeAt: clock.now(), madeBy, program })
+}
+
+async function alone(team: AgentPackage, run: (version: AgentPackage, cases: AgentPackage['tests']) => Promise<PartInput['results']>): Promise<ReportInput['oneAgent']> {
+  const one = oneAgentOf(team)
+  if (!one.ok) return { outcome: one.code === 'not_possible' ? 'not_possible' : 'not_compared', message: one.message }
+  const notes = [...one.notes, ...one.leftOut.map(({ message }) => `Left out: ${message}`)]
+  return { outcome: 'compared', message: notes.join(' ') || null, results: await run(one.package, one.package.tests) }
 }

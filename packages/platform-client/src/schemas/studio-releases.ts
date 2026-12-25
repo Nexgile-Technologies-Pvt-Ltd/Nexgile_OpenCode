@@ -74,7 +74,8 @@ const Base64 = (bytes: number) => z.string().min(1).max(Math.ceil(bytes / 3) * 4
 export const STUDIO_REPORT_SOURCES = ['file', 'runtime'] as const
 export type StudioReportSource = (typeof STUDIO_REPORT_SOURCES)[number]
 
-export const STUDIO_TEST_RULES = ['has_must', 'must_pass', 'nothing_forbidden', 'enough_runs', 'not_worse', 'cost'] as const
+/** The last one only where several agents work on a case (docs/agents/templates.md). */
+export const STUDIO_TEST_RULES = ['has_must', 'must_pass', 'nothing_forbidden', 'enough_runs', 'not_worse', 'cost', 'better_than_one_agent'] as const
 export type StudioTestRule = (typeof STUDIO_TEST_RULES)[number]
 /** Nobody can allow a release that breaks one of these. */
 export const STUDIO_RULES_WITHOUT_EXCEPTION: readonly StudioTestRule[] = ['has_must', 'nothing_forbidden']
@@ -84,10 +85,20 @@ export const STUDIO_TEST_OUTCOMES = ['held', 'broken', 'excused', 'not_checked']
  * Why a report proves nothing here and now: the words of `REPORT_REFUSALS` (docs/agents/test-report.md), and `too_old_here`, when it is
  * older than the organisation allows.
  */
-export const STUDIO_REPORT_REFUSALS = ['not_a_report', 'another_package', 'another_test_set', 'another_tool', 'another_model', 'result_differs', 'failed', 'exception_ended', 'too_old', 'too_old_here'] as const
+export const STUDIO_REPORT_REFUSALS = ['not_a_report', 'another_package', 'another_test_set', 'another_tool', 'another_model', 'result_differs', 'failed', 'exception_ended', 'too_old', 'one_agent_missing', 'too_old_here'] as const
 export type StudioReportRefusal = (typeof STUDIO_REPORT_REFUSALS)[number]
 
 const Reason = z.strictObject({ code: z.enum(STUDIO_REPORT_REFUSALS), message: z.string() })
+
+/** What one of the two sides did on the same cases. `costUsd`: of a run on average, `ms`: of a run in the middle. Null: nobody knows. */
+const StudioTestSide = z.strictObject({
+  /** Of all runs, in percent. */
+  passedRuns: z.number().min(0).max(100),
+  /** Of all cases, in percent. */
+  solvedEveryTime: z.number().min(0).max(100),
+  costUsd: z.string().nullable(),
+  ms: Count.nullable(),
+})
 
 export const StudioTestReport = z.strictObject({
   id: Id,
@@ -114,6 +125,12 @@ export const StudioTestReport = z.strictObject({
   more: z.boolean(),
   /** The version that ran the same cases, for the comparison. */
   comparedWith: z.strictObject({ version: PackageVersion, digest: Digest }).nullable(),
+  /** Several agents work on a case: how they do it beside one agent alone. `numbers` is null when the one agent did not run, and `message` says why. */
+  oneAgent: z.strictObject({
+    outcome: z.enum(['compared', 'not_possible', 'not_compared']),
+    message: z.string().nullable(),
+    numbers: z.strictObject({ cases: Count, runs: Count, team: StudioTestSide, alone: StudioTestSide }).nullable(),
+  }).nullable(),
   /** The program that ran them. */
   ranIn: z.string(),
 })

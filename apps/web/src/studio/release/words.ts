@@ -1,13 +1,23 @@
 /** The words for a release, without React (STU-8). */
 import type { TFunction } from 'i18next'
 import type { StudioRelease } from '@nexgile/platform-client'
-import { formatDateTime } from '../../format'
+import { activeLanguage, formatDateTime, formatNumber, numberFormat } from '../../format'
 
 /** "refund 1.4.0" */
 export const nameOf = ({ package: name, version }: Pick<StudioRelease, 'package' | 'version'>): string => `${name} ${version}`
 
 /** An account that is gone, or one that has no name. */
 export const nameOr = (t: TFunction, person: { name: string | null } | null): string => person?.name ?? t('studio.releases.somebody')
+
+/** "97.6%", as the report itself says it. */
+export const percentWords = (percent: number): string => numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 1 }).format(percent / 100)
+
+/** How long a run takes, to compare it with another: "0.9 s", "12 s", "4.5 min". */
+export function timeWords(t: TFunction, ms: number): string {
+  const seconds = ms / 1000
+  if (seconds >= 119.5) return t('studio.releases.report.team.minutes', { number: formatNumber(Math.round(seconds / 6) / 10) })
+  return t('studio.releases.report.team.seconds', { number: formatNumber(seconds < 9.95 ? Math.round(seconds * 10) / 10 : Math.round(seconds)) })
+}
 
 /** The last thing that happened, with who did it and when: "Olivia Owner approved it on 25 December 2026, 14:05." */
 export function stateWords(t: TFunction, { state, asked, reviewed, published, takenBack }: StudioRelease): string {

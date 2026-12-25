@@ -225,6 +225,16 @@ describe('when it is not possible, it says why', () => {
   })
 })
 
+test('a team, and a workflow with one agent beside it: only the team is compared', () => {
+  const small: PackageTest = { ...flow.tests['whole-invoice']!, id: 'small' }
+  const both: AgentPackage = { ...supervisor, agents: { ...supervisor.agents, ...flow.agents }, workflows: { ...supervisor.workflows, small: { ...flow.workflows.refund!, id: 'small' } }, tests: { ...supervisor.tests, small: { ...small, workflow: 'small' } } }
+  const { package: one } = made(both)
+  expect(Object.keys(one.tests)).toEqual(Object.keys(supervisor.tests))
+  expect(one.workflows.small).toBe(both.workflows.small)
+  // and when only the other one has tests, nobody knows anything about the team
+  expect(oneAgentOf({ ...both, tests: { small: both.tests.small! } })).toMatchObject({ ok: false, message: expect.stringContaining('No test starts a workflow in which several agents work') })
+})
+
 describe('when there is nothing to compare', () => {
   test('one agent does all the work', () => {
     const [read] = flow.workflows.refund!.steps

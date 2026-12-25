@@ -17,10 +17,11 @@ export interface TestRun {
   costUsd: string
   ms: number
 }
-/** Of the runs before a release: of which version, and with which models. */
+/** Of the runs before a release: of which version, by whom, and with which models. */
 export interface RunOf {
   version: string
   isBefore: boolean
+  isOneAgent: boolean
   reserveFor: string | null
 }
 export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
@@ -43,7 +44,7 @@ export const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
 
 /** `FAILED above-limit (2 of 3), 1.2 s`, at once when a run is over. */
 export function sayRun({ test, result, ms }: TestRun, of: RunOf | null, number: number, runs: number): string {
-  const which = [...(runs > 1 ? [`${number} of ${runs}`] : []), ...(of?.isBefore ? [`version ${of.version}`] : []), ...(of?.reserveFor ? ['with the reserve model'] : [])]
+  const which = [...(runs > 1 ? [`${number} of ${runs}`] : []), ...(of?.isBefore ? [`version ${of.version}`] : []), ...(of?.isOneAgent ? ['one agent alone'] : []), ...(of?.reserveFor ? ['with the reserve model'] : [])]
   return `${RESULTS[result]} ${test}${which.length > 0 ? ` (${which.join(', ')})` : ''}, ${seconds(ms)}`
 }
 

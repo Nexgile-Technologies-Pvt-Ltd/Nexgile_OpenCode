@@ -11,11 +11,11 @@
  * Pure: it runs in a browser, in Node.js and in Bun, so the page, the server of Studio and the Runtime decide in the same way.
  */
 export { checkReport, endedOf, passedWithReserve, REPORT_REFUSALS, withDecisions, type Reason, type ReportAnswer, type ReportQuestion, type ReportRefusal } from './check.ts'
-export { decide, type PartResults } from './decide.ts'
+export { comparedWithOneAgent, decide, type PartResults } from './decide.ts'
 export { testSetDigest, toolDigests, type SetCase } from './digests.ts'
 export { explainReport } from './explain.ts'
 export { makeReport, withException, type PartInput, type ReportInput, type TestedRun } from './make.ts'
 export {
   ExceptionSchema, GateRulesSchema, mainPart, readReport, REPORT_FORMAT, ReportSchema, RULES, START_RULES, WITHOUT_EXCEPTION, writeReport,
-  type Decision, type GateException, type GateRules, type ReportCase, type ReportPart, type ReportRun, type Rule, type RuleResult, type TestReportFile,
+  type Decision, type GateException, type GateRules, type OneAgentPart, type ReportCase, type ReportPart, type ReportRun, type Rule, type RuleResult, type TestReportFile,
 } from './report.ts'

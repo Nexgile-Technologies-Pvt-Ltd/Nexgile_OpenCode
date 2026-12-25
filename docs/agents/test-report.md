@@ -18,9 +18,10 @@ explainReport(report) // Markdown for somebody who was not there
 await signRelease({ files, report: writeReport(report), released_by: 'person:mia@acme.test', signers })
 ```
 
-Four examples with made-up results are in `packages/agent-spec/fixtures/test-reports`: a [release that passed](../../packages/agent-spec/fixtures/test-reports/passed.md),
+Five examples with made-up results are in `packages/agent-spec/fixtures/test-reports`: a [release that passed](../../packages/agent-spec/fixtures/test-reports/passed.md),
 a [first release](../../packages/agent-spec/fixtures/test-reports/first-release.md), one with an
-[exception](../../packages/agent-spec/fixtures/test-reports/passed-with-exception.md) and one that
+[exception](../../packages/agent-spec/fixtures/test-reports/passed-with-exception.md), one of a
+[team beside one agent](../../packages/agent-spec/fixtures/test-reports/team-and-one-agent.md), and one that
 [failed](../../packages/agent-spec/fixtures/test-reports/failed.md).
 
 ## The rules
@@ -33,6 +34,7 @@ a [first release](../../packages/agent-spec/fixtures/test-reports/first-release.
 | `enough_runs` | Each case ran at least 3 times | Yes |
 | `not_worse` | The [comparison](compare-versions.md) with the active version does not say "worse", for all cases and for the locked ones alone | Yes |
 | `cost` | A run costs at most 20% more on average than with the active version | Yes |
+| `better_than_one_agent` | Only where several agents work on a case: the [comparison](compare-versions.md) with one agent alone says "better" | Yes |
 
 The project can change three numbers: the runs of each case, the limit of the cost, and the days that a report counts. When they are weaker
 than those of the table, the report says so in a sentence of its own.
@@ -46,6 +48,20 @@ has no such workflow, is named and not compared.
 of the active version and in none of the new one breaks the rule too, unless the locked cases together are clearly better.
 
 **The price is not known.** Then `cost` is "not checked", and the report says why.
+
+## A team beside one agent
+
+A team costs more than one agent, and something can get lost each time one of them hands over. So `testRelease` makes
+[one agent out of the team](templates.md#one-agent-instead), and runs the same cases as often with the same models. That adds about the
+cost of the tests once more. The report has the results in `one_agent`, and the text shows both beside each other: the runs that passed,
+the cases solved in every run, and the cost and the time of a run.
+
+- **The team is not clearly better.** The rule is broken, also when the team is cheaper or faster. Whoever releases it can allow it with a
+  reason: that it answers in a third of the time, say. With fewer than about twenty cases a small difference is never clear.
+- **One agent cannot do the work,** because together they have more tools than one agent may have. Then the rule is "not checked", and the
+  report says why.
+- **No test starts the team,** or another program ran the tests and left the comparison out. Then the rule is broken: nobody knows.
+- **Only one agent works on a case.** There is no such rule, and nothing runs twice.
 
 ## An exception
 
@@ -70,9 +86,10 @@ more: they changed nothing in the package, and signed in lately.
 | `result_differs` | The decision in the file does not follow from the runs in the file. Do not trust it |
 | `failed` | A rule is broken, and nobody allowed it |
 | `exception_ended` | The last day of an exception is over |
+| `one_agent_missing` | Several agents work on a case, and the report does not say how one agent alone does it: an older program ran the tests |
 | `too_old` | The tests ran more than 90 days ago. A vendor can change a model behind the same name, so the tests run again |
 
-**Stepping back** to a release that was active here before: the last two are then warnings, because whoever steps back has a worse problem.
+**Stepping back** to a release that was active here before: the last three are then warnings, because whoever steps back has a worse problem.
 
 **While a release is active,** nothing stops by itself when an exception ends or the report gets too old. The operator is told.
 

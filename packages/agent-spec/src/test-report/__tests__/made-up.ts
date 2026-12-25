@@ -24,6 +24,9 @@ export interface MadeUpCase {
   runs: Runs
   /** The runs of the active version. */
   before?: Runs
+  /** The runs of one agent alone. Left out: this case ran only with the team. */
+  alone?: Runs
+  costAlone?: string | null
   must?: boolean
   locked?: boolean
   cost?: string | null
@@ -52,18 +55,32 @@ export interface MadeUpReport extends Partial<Omit<ReportInput, 'parts' | 'packa
   cases: MadeUpCase[]
   /** There is no active version. */
   isFirst?: boolean
+  /** A second agent checks the first one, and `alone` of the cases says how one agent does. */
+  isTeam?: boolean
   part?: Partial<PartInput>
   reserve?: { name: string; runs: (one: MadeUpCase) => Runs }
 }
 
+/** The package with a second agent in its workflow. */
+export function teamOf(pkg: AgentPackage): AgentPackage {
+  const workflow = pkg.workflows.refund!
+  const [agent] = Object.values(pkg.agents)
+  return {
+    ...pkg,
+    agents: { ...pkg.agents, 'second-look': { ...agent!, id: 'second-look', title: 'Looks once more' } },
+    workflows: { ...pkg.workflows, refund: { ...workflow, steps: [{ id: 'look-again', title: 'Look again', kind: 'agent', agent: 'second-look', with: {} }, ...workflow.steps] } },
+  }
+}
 export const packageOf = (cases: readonly MadeUpCase[]): AgentPackage => ({ ...PACKAGE, tests: Object.fromEntries(cases.filter(({ locked }) => !locked).map((one) => [one.id, testOf(one)])) })
 export const lockedOf = (cases: readonly MadeUpCase[]): PackageTest[] => cases.filter(({ locked }) => locked).map(testOf)
 
-export function reportOf({ cases, isFirst = false, part, reserve, ...more }: MadeUpReport): Promise<TestReportFile> {
+export function reportOf({ cases, isFirst = false, isTeam = false, part, reserve, ...more }: MadeUpReport): Promise<TestReportFile> {
   const before = isFirst ? null : { version: '1.3.0', digest: 'b'.repeat(64), results: cases.flatMap(({ id, runs, before: old = runs, cost, costBefore = cost }) => runsOf(id, old, costBefore)) }
   const main: PartInput = { models: MODELS, firstRunAt: new Date(NOW.getTime() - 600_000), lastRunAt: NOW, results: cases.flatMap(({ id, runs, cost }) => runsOf(id, runs, cost)), before, ...part }
   const parts = [main, ...(reserve ? [{ ...main, reserveFor: 'main', models: { main: { name: reserve.name, version: null } }, results: cases.flatMap((one) => runsOf(one.id, reserve.runs(one))) }] : [])]
-  return makeReport({ package: packageOf(cases), locked: lockedOf(cases), digest: DIGEST, parts, madeAt: NOW, madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '0.0.0' }, ...more })
+  const alone = cases.filter((one) => one.alone !== undefined)
+  const oneAgent = isTeam ? { oneAgent: { outcome: 'compared' as const, message: null, results: alone.flatMap(({ id, alone: runs, cost, costAlone = cost }) => runsOf(id, runs!, costAlone)) } } : {}
+  return makeReport({ package: isTeam ? teamOf(packageOf(cases)) : packageOf(cases), ...oneAgent, locked: lockedOf(cases), digest: DIGEST, parts, madeAt: NOW, madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '0.0.0' }, ...more })
 }
 
 export const outcomes = (report: TestReportFile): Record<string, string> => Object.fromEntries(report.parts[0]!.decision.rules.map(({ rule, outcome }) => [rule, outcome]))

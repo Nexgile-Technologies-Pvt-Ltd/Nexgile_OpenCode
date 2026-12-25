@@ -40,13 +40,13 @@ export interface TestReleaseOptions {
   tested?: Partial<Omit<ReportInput, 'package' | 'digest'>>
 }
 
-/** A report in which each test of the package passed three times. Nobody has run them. */
+/** A report in which each test of the package passed three times, and for a team nobody asks how one agent does. Nobody has run them. */
 export async function madeUpReport(files: ReadonlyMap<string, Uint8Array>, models: Record<string, string> = { main: 'made-up' }, more: Partial<Omit<ReportInput, 'package' | 'digest'>> = {}): Promise<Uint8Array> {
   const [read, digest] = [readPackage(files), await digestPackage(files)]
   if (!read.ok || !digest.ok) throw new Error('A release with mistakes has no made-up report. Give one, or null.')
   const pkg = read.package.model
   const at = new Date('2026-12-20T09:00:00Z')
-  return writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [madeUpPart(pkg, models, at)], madeAt: at, madeBy: 'person:mia@acme.test', program: { name: 'made-up', version: '1' }, ...more }))
+  return writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [madeUpPart(pkg, models, at)], oneAgent: { outcome: 'not_possible', message: 'Made up for a test.' }, madeAt: at, madeBy: 'person:mia@acme.test', program: { name: 'made-up', version: '1' }, ...more }))
 }
 
 /** One part of such a report: `reserveFor` for a run with the reserve model. */

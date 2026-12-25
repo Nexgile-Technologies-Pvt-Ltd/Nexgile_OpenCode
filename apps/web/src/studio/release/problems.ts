@@ -14,6 +14,7 @@ const STEPS: Readonly<Record<Exclude<StudioReleaseRefusal, 'not_open'>, string>>
 const REASONS: Readonly<Record<string, string>> = {
   not_a_report: 'studio.releases.refused.notAReport', another_package: 'studio.releases.refused.anotherPackage', another_test_set: 'studio.releases.refused.anotherTestSet',
   another_tool: 'studio.releases.refused.anotherTool', another_model: 'studio.releases.refused.anotherModel', result_differs: 'studio.releases.refused.resultDiffers',
+  one_agent_missing: 'studio.releases.refused.oneAgentMissing',
   exception_ended: 'studio.releases.refused.hasExceptions', has_exceptions: 'studio.releases.refused.hasExceptions', from_the_future: 'studio.releases.refused.fromTheFuture',
   too_large: 'studio.releases.refused.tooLarge', too_long: 'studio.releases.refused.tooLong',
   private_key: 'studio.releases.refused.privateKey', not_a_key: 'studio.releases.refused.notAKey', known_key: 'studio.releases.refused.knownKey',

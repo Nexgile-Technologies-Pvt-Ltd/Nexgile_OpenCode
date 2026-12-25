@@ -5,9 +5,10 @@ import { CircleCheck, CircleHelp, CircleX, ShieldQuestion } from 'lucide-react'
 import { createIdempotencyKey, STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { dollars } from '../runtimes/runtime-words'
 import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
 import { useUnsent } from './unsent'
-import { nameOr } from './words'
+import { nameOr, percentWords, timeWords } from './words'
 
 const OUTCOMES = {
   held: { icon: CircleCheck, word: 'studio.releases.report.outcome.held', look: 'text-[color:var(--success-text)]' },
@@ -18,6 +19,7 @@ const OUTCOMES = {
 const RULES: Readonly<Record<StudioTestRule, string>> = {
   has_must: 'studio.releases.report.rule.hasMust', must_pass: 'studio.releases.report.rule.mustPass', nothing_forbidden: 'studio.releases.report.rule.nothingForbidden',
   enough_runs: 'studio.releases.report.rule.enoughRuns', not_worse: 'studio.releases.report.rule.notWorse', cost: 'studio.releases.report.rule.cost',
+  better_than_one_agent: 'studio.releases.report.rule.betterThanOneAgent',
 }
 const DAY_MS = 86_400_000
 const dayAfter = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10)
@@ -52,6 +54,7 @@ export function Report({ report, onAllow }: { report: StudioTestReport; onAllow:
           )
         })}
       </ul>
+      {report.oneAgent?.numbers && <TeamAndOne {...report.oneAgent.numbers} />}
       {comparedWith && <p dir="auto" className="text-label-sm text-secondary">{t('studio.releases.report.comparedWith', { version: comparedWith.version })}</p>}
       {counts.locked > 0 && <p className="text-label-sm text-secondary" data-report-locked={counts.locked}>{t('studio.releases.report.locked', { count: counts.locked, number: formatNumber(counts.locked) })}</p>}
       {reserves.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{formatList(reserves.map(({ name, passed }) => t(passed ? 'studio.releases.report.reservePassed' : 'studio.releases.report.reserveFailed', { name })))}</p>}
@@ -75,6 +78,45 @@ export function Report({ report, onAllow }: { report: StudioTestReport; onAllow:
         </details>
       )}
       {onAllow && broken.length > 0 && <Exception key={report.id} report={report} rules={broken.map(({ rule }) => rule)} onAllow={onAllow} />}
+    </div>
+  )
+}
+
+type Numbers = NonNullable<NonNullable<StudioTestReport['oneAgent']>['numbers']>
+
+/** Several agents cost more than one, so whoever releases them sees what they are better at. */
+function TeamAndOne({ cases, runs, team, alone }: Numbers) {
+  const { t } = useTranslation()
+  const caption = t('studio.releases.report.team.caption', { count: cases, number: formatNumber(cases) })
+  const unknown = t('studio.releases.report.team.unknown')
+  const rows: [key: keyof Numbers['team'], word: string, say: (of: Numbers['team']) => string][] = [
+    ['passedRuns', t('studio.releases.report.team.passedRuns'), (of) => percentWords(of.passedRuns)],
+    ['solvedEveryTime', t('studio.releases.report.team.solvedEveryTime', { count: runs, number: formatNumber(runs) }), (of) => percentWords(of.solvedEveryTime)],
+    ['costUsd', t('studio.releases.report.team.cost'), (of) => (of.costUsd === null ? unknown : dollars(of.costUsd))],
+    ['ms', t('studio.releases.report.team.time'), (of) => (of.ms === null ? unknown : timeWords(t, of.ms))],
+  ]
+  return (
+    <div className="flex min-w-0 max-w-2xl flex-col gap-1" data-team-and-one={cases}>
+      <table className="w-full text-label-sm tabular-nums">
+        <caption className="pb-1 text-start font-medium">{caption}</caption>
+        <thead>
+          <tr className="border-b border-border text-secondary">
+            <td />
+            <th scope="col" className="px-2 py-1 text-end font-medium">{t('studio.releases.report.team.team')}</th>
+            <th scope="col" className="py-1 ps-2 text-end font-medium">{t('studio.releases.report.team.alone')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([key, word, say]) => (
+            <tr key={key} className="border-b border-border last:border-b-0" data-team-row={key}>
+              <th scope="row" className="py-1 pe-3 text-start font-normal">{word}</th>
+              <td className="px-2 py-1 text-end">{say(team)}</td>
+              <td className="py-1 ps-2 text-end">{say(alone)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-label-sm text-secondary">{t('studio.releases.report.team.about')}</p>
     </div>
   )
 }

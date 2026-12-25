@@ -2,10 +2,11 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { STUDIO_RELEASE_LIMITS as L, StudioTestReport, type StudioFileInput, type StudioReleaseNeedCode } from '@nexgile/platform-client'
 import type { PackageTest } from '@nexgile/agent-spec/schema'
+import { withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
 import { closeReleaseThreads } from '../threads.ts'
-import { DAY, HEAD, reportOf, releasesWorld, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
+import { DAY, HEAD, reportOf, releasesWorld, teamOf, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -211,6 +212,32 @@ describe('a test report', () => {
     expect([late.status, late.body.error.code]).toEqual([401, 'reauth_required'])
     for (const who of ['owner', 'admin'] as const) A[who] = await r.fresh(A[who])
     expect((await allow(A.owner, {}, next.id)).status).toBe(201)
+  })
+
+  test('of a team: the report compares it with one agent alone, and a team that is not better needs a reason', async () => {
+    const id = await r.approved(teamOf(REFUND))
+    // the program that ran these tests knows nothing of the comparison
+    const { one_agent: _, ...old } = JSON.parse(Buffer.from(await reportOf((await r.files(id)).files, { at: new Date(r.m.w.clock.now - 3_600_000), aloneFails: [] })).toString())
+    const content = Buffer.from(writeReport(withDecisions(old))).toString('base64')
+    expect(await r.refused(r.call(A.editor, 'POST', id, '/test-reports', { content }))).toMatchObject({ status: 400, details: { reason: 'one_agent_missing' }, message: expect.stringContaining('does not say how one agent alone does it') })
+
+    const { id: reportId, rules, oneAgent } = await r.addReport(id, { aloneFails: ['small-refund'] })
+    expect(rules.find(({ rule }) => rule === 'better_than_one_agent')).toMatchObject({ outcome: 'broken', message: expect.stringContaining('These are too few cases') })
+    expect(oneAgent).toEqual({
+      outcome: 'compared', message: null,
+      numbers: { cases: 2, runs: 3, team: { passedRuns: 100, solvedEveryTime: 100, costUsd: '0.010000', ms: 900 }, alone: { passedRuns: 83.3, solvedEveryTime: 50, costUsd: '0.004000', ms: 400 } },
+    })
+    await expectMissing(id, 'tests', 'These are too few cases')
+    const until = new Date(r.m.w.clock.now + 30 * DAY).toISOString().slice(0, 10)
+    const words = 'The second agent finds what the first one misses.'
+    const answer = await r.call(A.admin, 'POST', id, `/test-reports/${reportId}/exceptions`, { rule: 'better_than_one_agent', words, until })
+    expect([answer.status, answer.body]).toEqual([201, expect.objectContaining({ result: 'passed_with_exception', oneAgent, exceptions: [{ rule: 'better_than_one_agent', person: `person:${A.admin.email}`, reason: words, until }] })])
+    expect(await r.missing(id)).toEqual([])
+  })
+  test('of a team that one agent cannot replace: it says why, and has no numbers', async () => {
+    const id = await r.approved(teamOf(REFUND))
+    const message = 'Together they use 130 tools, and one agent has at most 100.'
+    expect(await r.addReport(id, { oneAgent: { outcome: 'not_possible', message } })).toMatchObject({ result: 'passed', reasons: [], oneAgent: { outcome: 'not_possible', message, numbers: null } })
   })
 
   test('only the newest ones stay, and those of a release always', async () => {

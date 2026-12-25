@@ -42,6 +42,8 @@ export const RULES = [
   /** Not worse than the active version, also not in the locked cases alone. */
   'not_worse',
   'cost',
+  /** Only where several agents work on a case: together they solve more than one agent alone. */
+  'better_than_one_agent',
 ] as const
 export type Rule = (typeof RULES)[number]
 /** Without a case that has to pass a report proves nothing, and nobody may allow a model more than the release does. */
@@ -104,6 +106,14 @@ const PartSchema = z.strictObject({
 })
 export type ReportPart = z.infer<typeof PartSchema>
 
+const OneAgentSchema = z.strictObject({
+  outcome: z.enum(['compared', 'not_possible', 'not_compared']).describe('"not_possible": one agent cannot do this work. "not_compared": nobody let it run.'),
+  message: words(2_000).nullable().describe('Why it did not run, or what else is different beside the number of agents.'),
+  cases: z.array(z.strictObject({ id: CaseId, runs: z.array(RunSchema.omit({ failures: true, problem: true })).max(1_000) })).max(100_000).describe('The cases that both can run.'),
+})
+/** How one agent alone does the work of the team (TMS-2). It ran with the models of the part in which every model was there. */
+export type OneAgentPart = z.infer<typeof OneAgentSchema>
+
 export const ReportSchema = z
   .strictObject({
     format: z.literal(REPORT_FORMAT),
@@ -118,9 +128,10 @@ export const ReportSchema = z
     rules: GateRulesSchema,
     exceptions: z.array(ExceptionSchema).max(1_000),
     parts: z.array(PartSchema).min(1).max(100),
+    one_agent: OneAgentSchema.describe('One agent alone on the same cases. Only for a package in which several agents work on a case.').optional(),
   })
   .superRefine((report, ctx) => {
-    const { parts, test_set: set } = report
+    const { parts, test_set: set, one_agent: alone } = report
     if (parts.filter(({ reserve_for }) => reserve_for === null).length !== 1) ctx.addIssue({ code: 'custom', message: 'One part is needed in which every model was there, and only one.', path: ['parts'] })
     parts.forEach(({ cases, before }, index) => {
       const problem = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['parts', index] })
@@ -128,6 +139,7 @@ export const ReportSchema = z
       if (ids.size !== cases.length) problem('A case is there twice.')
       if (cases.length !== set.cases || cases.filter(({ must }) => must).length !== set.must || cases.filter(({ locked }) => locked).length !== set.locked) problem('These are not the cases of the test set.')
       if (cases.some(({ id, locked, title, runs }) => locked !== LOCKED_ID.test(id) || (locked && (title !== null || runs.some(saysSomething))))) problem('Of a locked case a report holds only its number and its results.')
+      if (index === 0 && alone && (alone.cases.some(({ id }) => !ids.has(id)) || new Set(alone.cases.map(({ id }) => id)).size !== alone.cases.length)) problem('The one agent ran other cases.')
       if (before && (before.cases.length !== cases.length || before.cases.some(({ id }) => !ids.has(id)) || new Set(before.cases.map(({ id }) => id)).size !== cases.length)) problem('The active version ran other cases.')
     })
   })

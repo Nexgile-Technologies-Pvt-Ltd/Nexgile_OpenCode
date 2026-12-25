@@ -1,11 +1,13 @@
 /** The five templates with the program itself (TMS-2): their own tests, the same tests with one agent alone, and what goes wrong. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { isGood, runTests, type TestReport } from '@nexgile/agent-runtime/evals'
+import { isGood, runTests, testRelease, type TestReport } from '@nexgile/agent-runtime/evals'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { TEMPLATE_IDS, templateFiles, type TemplateId } from '@nexgile/agent-spec/templates'
+import { mainPart, withException } from '@nexgile/agent-spec/test-report'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, startBenchWorld } from './bench-world.ts'
 import { type Worker, WORKERS, workersFor } from './template-workers.ts'
@@ -116,6 +118,33 @@ describe('what an agent says is checked by code', () => {
     const { 'small-trouble': small } = await resultsOf(TEMPLATES.supervisor, 'small-trouble')
     expect(small).toContain('book-refund was done, and the test does not name it')
   }, 60_000)
+})
+
+describe('before a release, a team is compared with one agent alone', () => {
+  const report = (id: TemplateId) =>
+    testRelease({
+      package: TEMPLATES[id], digest: 'a'.repeat(64), active: null, benches: [{ bench, models: () => ({ main: { name: 'made-up', version: null } }) }],
+      madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '0.0.0' }, clock: systemClock,
+    })
+  const RULE = 'better_than_one_agent'
+
+  test('both solve every case: the release waits for a person who says why the team is worth it', async () => {
+    const same = await report('supervisor')
+    const { decision, cases } = mainPart(same)
+    expect([same.result, decision.rules.filter(({ outcome }) => outcome === 'broken').map(({ rule }) => rule)]).toEqual(['failed', [RULE]])
+    expect(decision.rules.at(-1)!.message).toMatch(/^100% of the runs passed with the team, and 100% with one agent alone \(12 cases\)\. Solved in every run: 100% and 100%\. A run costs \$[\d.]+ and \$[\d.]+, and takes [\d.]+ s and [\d.]+ s\. These are too few cases to see a difference of 20 points\./)
+    expect(same.one_agent!.cases.map(({ id, runs }) => [id, runs.length])).toEqual(cases.map(({ id }) => [id, 3]))
+    expect(withException(same, { rule: RULE, person: 'person:olga@acme.test', reason: 'Each agent sees only what its own part of the case needs.', until: '2099-12-31' }).result).toBe('passed_with_exception')
+  }, 120_000)
+
+  test('one agent that loses its way in two cases of three: the team is better, and the release passes', async () => {
+    const good = workersFor(Object.values(TEMPLATES))
+    const cases = Object.values(TEMPLATES['side-by-side'].tests).filter((_, index) => index % 3 !== 0).map(({ input }) => JSON.stringify(input))
+    const lost = ({ system, input }: Parameters<typeof good>[0]) => system.includes('This is how it is done') && cases.includes(JSON.stringify(input))
+    world.model.script = (asked) => (lost(asked) ? { says: { result: 'cannot-go-on', message: 'I do not know what is next.', output: {} } } : good(asked))
+    const better = await report('side-by-side')
+    expect([better.result, mainPart(better).decision.rules.at(-1)]).toEqual(['passed', { rule: RULE, outcome: 'held', message: expect.stringContaining('The team is better, and chance does not explain it.'), cases: [] }])
+  }, 120_000)
 })
 
 test('one agent alone that says it is done, and did nothing, is found by the same tests', async () => {

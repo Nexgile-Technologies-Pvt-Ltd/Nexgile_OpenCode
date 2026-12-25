@@ -5,6 +5,7 @@
  *   report and a sentence, the signature with a key that Studio keeps, the file that verifies with the public key alone, and taking it back.
  * - A change after the approval, a request that is old, whoever wrote something and cannot approve, two people at once, tests that failed.
  * - A key that stays with the customer: a private key does not leave the browser, a wrong signature, the right one.
+ * - A team of agents beside one agent alone: the numbers, and a reason when it is not better (TMS-2).
  * - A new sign-in in the middle keeps what somebody wrote. A connection that is lost. A personal space.
  * - A phone (320 px), the keyboard, axe in both themes, Arabic and emoji, code in a text.
  */
@@ -12,6 +13,7 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
 import { verifyRelease } from '@nexgile/agent-spec/release'
+import { type TestReportFile, withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { StudioRelease, StudioSigning } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
@@ -19,7 +21,7 @@ import { atProvider, pressOnProvider, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
-import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, testsOf } from './support/releases.ts'
+import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, teamOf, testsOf } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -281,6 +283,48 @@ test('a change after the approval ends it, and whoever wrote something decides n
     await expect(page.locator('[data-test-report="passed_with_exception"]')).toContainText('The test is wrong, the agent is right.')
     await expect(need(page, 'tests')).toHaveAttribute('data-ok', 'true')
   }
+})
+
+test('a team that is not better than one agent: both beside each other, and a reason from a second person', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const project = await readyProject(page, org, addMember, teamOf(ONE))
+  await makeKey(page.request, org)
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    const { files } = await filesOf(theirs.request, org, project)
+    // the program that ran these tests knows nothing of the comparison
+    const { one_agent: _, ...old } = JSON.parse((await reportOf(files, { aloneFails: [] })).toString()) as TestReportFile
+    await chooseReport(theirs, Buffer.from(writeReport(withDecisions(old))))
+    await expect(theirs.locator('[data-add-report]')).toContainText('this report doesn’t compare them with one agent alone')
+    await chooseReport(theirs, await reportOf(files, { aloneFails: testsOf(files).slice(0, 1) }))
+    await expect(theirs.locator('[data-test-report="failed"]')).toBeVisible()
+    await expect(need(theirs, 'tests')).toHaveAttribute('data-ok', 'false')
+    await expect(theirs.locator('[data-ask-form="real"], [data-allow-exception]')).toHaveCount(0)
+  })
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  await signInAs(page, org.owner.email, releasesPath(org, project), { fresh: true })
+  await expect(page.locator('[data-report-rule="better_than_one_agent"]')).toHaveAttribute('data-outcome', 'broken')
+  const row = (name: string) => page.locator(`[data-team-row="${name}"] td`)
+  await expect(row('passedRuns')).toHaveText(['100%', '83.3%'])
+  await expect(row('solvedEveryTime')).toHaveText(['100%', '50%'])
+  await expect(row('costUsd')).toHaveText(['$0.01', '$0.004'])
+  await expect(row('ms')).toHaveText(['0.9 s', '0.4 s'])
+  await expectNoSidewaysScroll(page, 'team')
+  await expectAccessible(page)
+  await shot(page, 'team-phone')
+  await page.locator('[data-allow-exception] summary').click()
+  await words(page, 'exception').fill('The second agent finds what the first one misses.')
+  await page.getByRole('button', { name: 'Allow the exception' }).click()
+  await expect(page.locator('[data-test-report="passed_with_exception"]')).toContainText('The second agent finds what the first one misses.')
+  await expect(need(page, 'tests')).toHaveAttribute('data-ok', 'true')
+
+  // The second person sees the same numbers when they decide
+  const { id } = await as(EDITOR, (editor) => ask(editor, org, project))
+  await page.setViewportSize({ width: 1_280, height: 900 })
+  await page.goto(releasesPath(org, project, { release: id }))
+  await expect(part(page, 'report').locator('[data-team-and-one="2"]')).toBeVisible()
+  await expect(part(page, 'report').locator('[data-report-exceptions="1"]')).toBeVisible()
+  await shot(page, 'team')
 })
 
 test('a key that stays with the customer signs a file, and a private key does not leave the browser', async ({ page, org, addMember, consoleGuard }) => {

@@ -91,6 +91,52 @@ describe('the runs before a release', () => {
     expect(JSON.stringify(report)).not.toMatch(/secret-open|What nobody may see/)
   })
 
+  describe('several agents work on a case', () => {
+    /** A second agent reads the letter too. */
+    const isTeam = (pkg: AgentPackage) => {
+      const flow = pkg.workflows.refund!
+      const [reads] = flow.steps
+      if (reads?.kind !== 'agent') throw new Error('The example begins with another step now.')
+      pkg.agents['second-look'] = { ...structuredClone(pkg.agents[reads.agent]!), id: 'second-look' }
+      flow.steps.splice(1, 0, { ...structuredClone(reads), id: 'look-again', agent: 'second-look' })
+    }
+    const tests = [refund('small'), open]
+    const rule = (report: TestReportFile) => mainPart(report).decision.rules.find((one) => one.rule === 'better_than_one_agent')
+
+    test('one agent alone runs the same cases, the locked ones too, and only with the models of the package', async () => {
+      const main = new MemoryBench({ model: () => reader })
+      const reserve = new MemoryBench({ model: () => reader })
+      const models = () => ({ main: { name: 'made-up-large-2', version: null } })
+      let byOne = 0
+      const report = await release(version('1.1.0', tests, isTeam), null, { benches: [{ bench: main, models }, { bench: reserve, models, reserveFor: 'main' }], locked: [{ ...open, id: 'secret-open' }], onResult: (_, { isOneAgent }) => void (byOne += Number(isOneAgent)) })
+      expect(byOne).toBe(9)
+      expect([main.rooms.length, reserve.rooms.length]).toEqual([18, 9])
+      // the scripted model fills in a form and does nothing else, so one agent alone never comes to the end of a case
+      expect(report.one_agent).toMatchObject({ outcome: 'compared', cases: ['small', 'open-invoice', '#1'].map((id) => ({ id, runs: [{ result: 'failed' }, { result: 'failed' }, { result: 'failed' }] })) })
+      expect(rule(report)).toMatchObject({ outcome: 'broken', message: expect.stringContaining('100% of the runs passed with the team, and 0% with one agent alone (3 cases)') })
+      expect(JSON.stringify(report)).not.toContain('secret-open')
+    })
+
+    test('one agent cannot do it: nothing runs twice, and the report says why', async () => {
+      const bench = new MemoryBench({ model: () => reader })
+      const pkg = version('1.1.0', tests, (it) => {
+        isTeam(it)
+        it.workflows.refund!.steps.splice(1, 0, { id: 'a-while', title: 'Wait a while', kind: 'wait', for: '1s' })
+      })
+      const report = await release(pkg, null, { benches: [{ bench, models: () => ({ main: { name: 'made-up-large-2', version: null } }) }] })
+      expect([bench.rooms.length, report.one_agent!.outcome, rule(report)!.outcome]).toEqual([6, 'not_possible', 'not_checked'])
+      expect(rule(report)!.message).toStartWith('One agent alone cannot do this work. ')
+    })
+
+    test('no test starts the team, so nobody knows whether it is better', async () => {
+      const report = await release(version('1.1.0', [refund('other', { workflow: 'refund-fast' })], (pkg) => {
+        pkg.workflows['refund-fast'] = { ...structuredClone(pkg.workflows.refund!), id: 'refund-fast' }
+        isTeam(pkg)
+      }), null)
+      expect(rule(report)).toMatchObject({ outcome: 'broken', message: expect.stringContaining('nobody has compared them') })
+    })
+  })
+
   test('a reserve model runs the same cases for itself', async () => {
     const tests = [refund('small'), open]
     const guesses: Reply = () => JSON.stringify({ amount: '1.00', reason: 'broken' })
@@ -118,6 +164,6 @@ describe('the runs before a release', () => {
     })
     expect(events).toEqual([...Array.from({ length: 6 }, () => 'large judges'), 'models of large', 'large closed', ...Array.from({ length: 6 }, () => 'small judges'), 'models of small', 'small closed'])
     expect(report.parts.map(({ decision }) => decision.result)).toEqual(['passed', 'failed'])
-    expect(Object.fromEntries(heard)).toEqual(Object.fromEntries([[null, 'passed'], ['main', 'failed']].flatMap(([reserveFor, result]) => [['1.1.0', false], ['1.0.0', true]].map(([version, isBefore]) => [JSON.stringify(['small', result, { version, isBefore, reserveFor }]), 3]))))
+    expect(Object.fromEntries(heard)).toEqual(Object.fromEntries([[null, 'passed'], ['main', 'failed']].flatMap(([reserveFor, result]) => [['1.1.0', false], ['1.0.0', true]].map(([version, isBefore]) => [JSON.stringify(['small', result, { version, isBefore, isOneAgent: false, reserveFor }]), 3]))))
   })
 })

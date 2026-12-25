@@ -117,6 +117,18 @@ describe('the test report', () => {
     contains(show(report({ source: 'runtime', ageDays: 0, countsDays: { report: 90, organization: 30 }, counts: { cases: 1, must: 1, locked: 1, runs: 5 } })), ['A connected Runtime ran the tests.', 'One case ran 5 times on', 'That was today.', 'It counts for 30 days.', 'One of the cases is locked.'])
     contains(show(report({ countsDays: { report: 1, organization: null } })), ['It counts for one day.'])
   })
+  test('of a team: its numbers beside those of one agent, and an exception when it is not better', () => {
+    const RULE = { rule: 'better_than_one_agent' as const, outcome: 'broken' as const, message: 'The difference is not larger than chance.', cases: [] }
+    const side = { passedRuns: 97.6, solvedEveryTime: 92.9, costUsd: '0.012450', ms: 1_290 }
+    const oneAgent = { outcome: 'compared' as const, message: null, numbers: { cases: 14, runs: 3, team: side, alone: { passedRuns: 88.1, solvedEveryTime: 78.6, costUsd: null, ms: 270_000 } } }
+    const shown = show(report({ result: 'failed', rules: [RULE], oneAgent }))
+    contains(shown, ['The team is better than one agent alone: no', 'The difference is not larger than chance.', 'The team and one agent alone, in the same 14 cases', 'Cases solved in each of 3 runs', 'whoever releases it says why it is worth it', 'Allow an exception from a rule'])
+    const rows = [...shown.matchAll(/data-team-row="(\w+)".*?<td[^>]*>(.*?)<\/td><td[^>]*>(.*?)<\/td>/g)].map(([, ...cells]) => cells)
+    expect(rows).toEqual([['passedRuns', '97.6%', '88.1%'], ['solvedEveryTime', '92.9%', '78.6%'], ['costUsd', '$0.0125', 'Not known'], ['ms', '1.3 s', '4.5 min']])
+    // one agent cannot do it, or nobody tried: the rule says why, and there are no numbers
+    expect(show(report({ oneAgent: { ...oneAgent, outcome: 'not_possible', numbers: null } }))).not.toContain('data-team-and-one')
+    expect(show()).not.toContain('data-team-and-one')
+  })
   test('that failed: which cases, a locked one only by its number, and an exception only where one can be given', () => {
     const shown = show(BROKEN)
     contains(shown, ['All cases that have to pass passed: no', 'Nothing got worse since the last release: not checked', '2 cases that didn’t pass every time', 'A refund <script>after</script> a year (passed 2 of 5 runs) It has to pass.', 'It said yes.', 'Locked case 3 (passed 0 of 5 runs)', 'Allow an exception from a rule'])

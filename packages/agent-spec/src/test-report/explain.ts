@@ -1,5 +1,6 @@
 /** The report in sentences, for somebody who was not there. Markdown, so that a page, a terminal and an email can show it. */
 import { withDecisions } from './check.ts'
+import { comparedWithOneAgent, dollars, percent, seconds } from './decide.ts'
 import { type GateRules, mainPart, type ReportCase, type ReportPart, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
 
 const RESULTS = { passed: 'passed its tests', failed: 'did not pass its tests', passed_with_exception: 'passed its tests with an exception' } as const
@@ -11,6 +12,7 @@ const QUESTIONS: Record<Rule, string> = {
   enough_runs: 'Did each case run often enough?',
   not_worse: 'Is it not worse than the active version?',
   cost: 'Does it cost about the same?',
+  better_than_one_agent: 'Is the team better than one agent alone?',
 }
 
 export function explainReport(given: TestReportFile): string {
@@ -26,6 +28,7 @@ export function explainReport(given: TestReportFile): string {
     table(['Question', 'Answer', 'Why'], main.decision.rules.map(({ rule, outcome, message }) => [QUESTIONS[rule], OUTCOMES[outcome], message])),
     ...sayRules(rules),
     ...(exceptions.length > 0 ? ['## Exceptions', ...exceptions.map(({ rule, cases, person, reason, until }) => `- **${QUESTIONS[rule]}** ${person} allows it until ${until}${cases.length > 0 ? `, for ${cases.join(', ')}` : ''}: ${reason}`)] : []),
+    ...sayTeam(report),
     ...sayFailures(main.cases),
     ...(reserves.length > 0 ? ['## When a model cannot be reached', ...reserves.map(sayReserve)] : []),
     '## What this is about',
@@ -55,6 +58,25 @@ function sayRules({ runs, extra_cost_percent: cost, max_age_days: age }: GateRul
     ...(age === null ? ['the tests never have to run again'] : age > START_RULES.max_age_days! ? [`the tests count for ${age} days and not ${START_RULES.max_age_days}`] : []),
   ]
   return weaker.length === 0 ? [] : [`The rules of this project are weaker than usual: ${weaker.join(', ')}.`]
+}
+
+/** The numbers for the person who has to say why the team is worth it. */
+function sayTeam(report: TestReportFile): string[] {
+  const comparison = comparedWithOneAgent(mainPart(report), report.one_agent, report.seeds.comparison)
+  if (!comparison?.passed || !comparison.everyRun) return []
+  const { passed, everyRun, cost, time, cases, changed } = comparison
+  const names = (some: typeof changed.better) => some.slice(0, MOST_CASES).map(({ caseId }) => caseId).join(', ') || 'none'
+  return [
+    '## The team and one agent alone',
+    `One agent with all the tools and instructions of the team, the same budget and the same limits ran ${count(cases.compared, 'case')} of these.${report.one_agent?.message ? ` ${report.one_agent.message}` : ''}`,
+    table(['', 'The team', 'One agent'], [
+      ['Runs that passed', percent(passed.after), percent(passed.before)],
+      [`Cases solved in every one of ${everyRun.runs} runs`, percent(everyRun.after), percent(everyRun.before)],
+      ['Cost of a run', cost ? dollars(cost.after) : 'not known', cost ? dollars(cost.before) : 'not known'],
+      ['Time of a run', time ? seconds(time.after.median) : 'not known', time ? seconds(time.before.median) : 'not known'],
+      ['Cases in which it was better', names(changed.better), names(changed.worse)],
+    ]),
+  ]
 }
 
 const MOST_CASES = 20

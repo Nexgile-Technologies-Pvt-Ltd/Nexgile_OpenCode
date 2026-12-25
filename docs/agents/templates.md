@@ -100,6 +100,11 @@ else console.log(one.message) // Together they use 130 tools, and one agent has 
 It has the same budget, the same actions with their limits and approvals, the same policies and the same tests. Only the answers of people
 move to the step of the one agent. It is there for tests and never becomes a release.
 
+In a package that also has workflows with one agent, only those with a team change.
+
+**Before a release** the [test report](test-report.md#a-team-beside-one-agent) has this comparison. A team that is not clearly better than
+one agent needs a person who says why it is worth it.
+
 It is not possible, and the message says so, when
 
 | Word | Why |
