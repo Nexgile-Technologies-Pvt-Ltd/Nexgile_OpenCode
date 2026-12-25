@@ -182,6 +182,22 @@ describe('the regression against earlier runs (step 7)', () => {
     expect(regressionLines(l1(), [])).toEqual(['no earlier L1 run in local to compare with'])
   })
 
+  it('a rate is worse when it falls: more than 20 percent fewer cases in an hour than the median', () => {
+    const a1 = (startedAt: string, perHour: number, p95 = 30) => l1({ scenario: 'A1', run: { link: 'file:///x.log', startedAt, finishedAt: startedAt } }, { 'agents.cases_per_hour': perHour, 'agents.gateway.p95_ms': p95 })
+    const before = [80_000, 90_000, 85_000, 75_000].map((perHour, at) => a1(`2026-11-0${at + 1}T00:00:00Z`, perHour))
+    const rate = (perHour: number) => regressions(a1('2026-12-01T00:00:00Z', perHour), before, budgets).find(({ metric }) => metric === 'agents.cases_per_hour')!
+    expect(rate(66_000)).toMatchObject({ median: 82_500, limit: 66_000, regressed: false })
+    expect(rate(65_999).regressed).toBe(true)
+    // faster is never a regression
+    expect(rate(900_000).regressed).toBe(false)
+    const slow = a1('2026-12-01T00:00:00Z', 33_000)
+    expect(regressionLines(slow, regressions(slow, before, budgets))).toEqual([
+      'no regression       A1 agents.gateway.p95_ms: measured 30.0 ms, median of 4 earlier runs 30.0 ms, limit 36.0 ms',
+      'regression          A1 agents.cases_per_hour: measured 33000 an hour, median of 4 earlier runs 82500 an hour, limit 66000 an hour (60% worse)',
+      'A1 regressed: 1 of 2 numbers more than 20% worse than the median of the earlier runs',
+    ])
+  })
+
   it('a deliberately slowed handler (100 ms) fails load:check --baseline with the measured p95 printed, though under the 300 ms budget', () => {
     const dir = mkdtempSync(join(tmpdir(), 'load-baseline-'))
     dirs.push(dir)

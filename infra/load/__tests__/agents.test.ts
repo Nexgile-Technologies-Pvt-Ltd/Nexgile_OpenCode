@@ -5,11 +5,13 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { EVERY_WAITS, invoiceOf, letterOf, paymentOf, waitsForPerson } from '../agents/cases.ts'
+import { highestRate } from '../agents/capacity.ts'
 import { serveCompany, type Behaviour, type Books, type Company } from '../agents/company.ts'
 import { compare, wrong, type ToldCase } from '../agents/compare.ts'
 import { giveCases, waiting } from '../agents/drive.ts'
 import { loadFiles, ownDatabase, type Installation } from '../agents/installation.ts'
 import { gatewayTimes, usageOf, Watch } from '../agents/measure.ts'
+import { A1, programsOf } from '../scenarios/A1-agents-day.ts'
 
 const paid = (invoiceId: string, over: Partial<ToldCase> = {}): ToldCase => ({ invoiceId, state: 'done', payment: 'done', ...over })
 
@@ -204,5 +206,41 @@ describe('memory and processor', () => {
     expect(processors).toBeGreaterThan(0.5)
     expect(busiestProcessors).toBe(processors)
     expect(memoryBytes).toBeGreaterThan(10_000_000)
+  })
+})
+
+describe('highestRate', () => {
+  const search = async (carries: number, options: Partial<Parameters<typeof highestRate>[1]> = {}) => {
+    const tried: number[] = []
+    const found = await highestRate(async (rate) => (tried.push(rate), rate <= carries), { from: 4, factor: 2, ...options })
+    return { found, tried }
+  }
+
+  it('raises the rate until it breaks, then halves the distance', async () => {
+    expect(await search(21)).toEqual({ found: 20, tried: [4, 8, 16, 32, 24, 20] })
+    expect(await search(31.9)).toEqual({ found: 28, tried: [4, 8, 16, 32, 24, 28] })
+  })
+
+  it('answers nothing when the first rate breaks, and the highest that it tried when none does', async () => {
+    expect(await search(3)).toEqual({ found: null, tried: [4] })
+    expect(await search(1_000, { most: 20 })).toEqual({ found: 16, tried: [4, 8, 16] })
+  })
+
+  it('never answers a rate that did not hold', async () => {
+    for (let carries = 4; carries < 200; carries += 3.7) expect((await search(carries, { fine: 4 })).found!).toBeLessThanOrEqual(carries)
+  })
+})
+
+describe('A1: the plan and the size', () => {
+  it('a day is 10,000 cases, and a small run has enough to see something', () => {
+    expect(A1.plan(1)).toEqual({ cases: 10_000, stepsOfACase: 8, modelCallsOfACase: 3, readsOfACase: 2, actionsOfACase: 1, waitForAPersonPercent: 10 })
+    expect(A1.plan(0.05).cases).toBe(500)
+    expect(A1.plan(0.0001).cases).toBe(20)
+  })
+
+  it('reads how many programs run, and on which processors', () => {
+    expect(programsOf({})).toEqual({ programs: 1, processors: [] })
+    expect(programsOf({ AGENTS_LOAD_PROGRAMS: '2', AGENTS_LOAD_PROCESSORS: '0,1;2-3' })).toEqual({ programs: 2, processors: ['0,1', '2-3'] })
+    for (const env of [{ AGENTS_LOAD_PROGRAMS: '0' }, { AGENTS_LOAD_PROGRAMS: 'two' }, { AGENTS_LOAD_PROGRAMS: '2', AGENTS_LOAD_PROCESSORS: '0' }, { AGENTS_LOAD_PROCESSORS: '0; rm -rf x' }, { AGENTS_LOAD_PROCESSORS: 'x' }]) expect(() => programsOf(env)).toThrow()
   })
 })

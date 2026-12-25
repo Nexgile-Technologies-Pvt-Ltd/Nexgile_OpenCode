@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const SCENARIOS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'GA'] as const
+export const SCENARIOS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'GA', 'A1'] as const
 export type ScenarioId = (typeof SCENARIOS)[number]
 
 export type Op = '<=' | '<' | '>=' | '>' | '=='
@@ -145,8 +145,14 @@ export function checkLines(result: LoadResult, outcome: CheckOutcome): string[] 
  * runs of the same scenario in the same environment. Every threshold metric named `*.p95_ms` is compared, driver and
  * server alike. A difference under `minDeltaMs` (Proposed: 5 ms) is not a regression however large the ratio, since a
  * 1 ms p95 becoming 1.3 ms is noise, not a slower release.
+ *
+ * A threshold metric named `*_per_hour` (SHP-5: the cases that the Agent Runtime does in an hour) is compared the other way round: more
+ * than 20 percent fewer than the median is a regression.
  */
 export const REGRESSION = { factor: 1.2, runs: 4, minDeltaMs: 5 } as const
+
+/** More is better: a fall is what makes it worse. */
+const isRate = (metric: string): boolean => metric.endsWith('_per_hour')
 
 export interface RegressionOutcome {
   metric: string
@@ -166,7 +172,7 @@ export function median(values: readonly number[]): number {
 }
 
 /**
- * `result`'s p95 metrics against the median of the last `runs` of `earlier` (same scenario and environment, readable,
+ * `result`'s p95 metrics and hourly rates against the median of the last `runs` of `earlier` (same scenario and environment, readable,
  * started before it). Empty when there is no earlier run to compare with.
  */
 export function regressions(result: LoadResult, earlier: readonly LoadResult[], budgets: Budgets, rule: { factor: number; runs: number; minDeltaMs: number } = REGRESSION): RegressionOutcome[] {
@@ -176,13 +182,13 @@ export function regressions(result: LoadResult, earlier: readonly LoadResult[], 
     .slice(-rule.runs)
   if (before.length === 0) return []
   const out: RegressionOutcome[] = []
-  for (const t of budgets.scenarios[result.scenario].thresholds.filter((x) => x.metric.endsWith('.p95_ms'))) {
+  for (const t of budgets.scenarios[result.scenario].thresholds.filter((x) => x.metric.endsWith('.p95_ms') || isRate(x.metric))) {
     const measured = result.metrics[t.metric]
     const values = before.map((r) => r.metrics[t.metric]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
     if (typeof measured !== 'number' || !Number.isFinite(measured) || values.length === 0) continue
     const m = median(values)
-    const limit = Math.max(m * rule.factor, m + rule.minDeltaMs)
-    out.push({ metric: t.metric, measured, median: m, runs: values.length, limit, regressed: measured > limit })
+    const limit = isRate(t.metric) ? m * (2 - rule.factor) : Math.max(m * rule.factor, m + rule.minDeltaMs)
+    out.push({ metric: t.metric, measured, median: m, runs: values.length, limit, regressed: isRate(t.metric) ? measured < limit : measured > limit })
   }
   return out
 }
@@ -190,11 +196,11 @@ export function regressions(result: LoadResult, earlier: readonly LoadResult[], 
 /** One line per compared metric. */
 export function regressionLines(result: LoadResult, outcomes: readonly RegressionOutcome[]): string[] {
   if (outcomes.length === 0) return [`no earlier ${result.scenario} run in ${result.env} to compare with`]
-  const ms = (n: number) => `${n.toFixed(n < 10 ? 2 : 1)} ms`
+  const say = (metric: string, n: number) => (isRate(metric) ? `${Math.round(n)} an hour` : `${n.toFixed(n < 10 ? 2 : 1)} ms`)
   const lines = outcomes.map((o) =>
-    `${(o.regressed ? 'regression' : 'no regression').padEnd(19)} ${result.scenario} ${o.metric}: measured ${ms(o.measured)}, median of ${o.runs} earlier run${o.runs === 1 ? '' : 's'} ${ms(o.median)}, limit ${ms(o.limit)}${o.regressed ? ` (${Math.round((o.measured / o.median - 1) * 100)}% worse)` : ''}`,
+    `${(o.regressed ? 'regression' : 'no regression').padEnd(19)} ${result.scenario} ${o.metric}: measured ${say(o.metric, o.measured)}, median of ${o.runs} earlier run${o.runs === 1 ? '' : 's'} ${say(o.metric, o.median)}, limit ${say(o.metric, o.limit)}${o.regressed ? ` (${Math.round(Math.abs(o.measured / o.median - 1) * 100)}% worse)` : ''}`,
   )
   const regressed = outcomes.filter((o) => o.regressed).length
-  if (regressed) lines.push(`${result.scenario} regressed: ${regressed} of ${outcomes.length} p95s more than ${Math.round((REGRESSION.factor - 1) * 100)}% worse than the median of the earlier runs`)
+  if (regressed) lines.push(`${result.scenario} regressed: ${regressed} of ${outcomes.length} ${outcomes.some(({ metric }) => isRate(metric)) ? 'numbers' : 'p95s'} more than ${Math.round((REGRESSION.factor - 1) * 100)}% worse than the median of the earlier runs`)
   return lines
 }

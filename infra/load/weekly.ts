@@ -3,8 +3,10 @@
  * The weekly regression (OPS-08 step 7): L1 and L2 at 20 percent scale, each result checked against its budget and
  * against the median of the last four earlier runs in the same environment (`check.ts --baseline`, `REGRESSION`).
  *
- *   bun infra/load/weekly.ts --env <staging|local> [--scale 0.2] [--duration <s>] --history <folder> [--ticket <file>]
+ *   bun infra/load/weekly.ts --env <staging|local> [--scenarios L1,L2] [--scale 0.2] [--duration <s>] --history <folder> [--ticket <file>]
  *   (bun run load:weekly …)
+ *
+ * `--scenarios A1 --env local` is the week of the Agent Runtime (SHP-5): it starts its own installation, so it runs on the machine of CI.
  *
  * `--history` holds the earlier weekly results (the workflow downloads the last runs' artifacts into it); the new
  * results are written there too, so the next run compares with them. When a p95 regressed, or a threshold was missed,
@@ -17,11 +19,11 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { runCheck } from './check.ts'
-import { readBudgets, refusal, REGRESSION, type LoadResult } from './result.ts'
+import { readBudgets, refusal, REGRESSION, SCENARIOS, type LoadResult } from './result.ts'
 import { runLoad } from './run.ts'
 
 export const WEEKLY_SCENARIOS = ['L1', 'L2'] as const
-export const WEEKLY_USAGE = 'Usage: bun infra/load/weekly.ts --env <staging|local> [--scale 0.2] [--duration <s>] --history <folder> [--ticket <file>]'
+export const WEEKLY_USAGE = 'Usage: bun infra/load/weekly.ts --env <staging|local> [--scenarios L1,L2] [--scale 0.2] [--duration <s>] --history <folder> [--ticket <file>]'
 
 export interface WeeklyDeps {
   run: (argv: readonly string[]) => Promise<{ code: number; resultFile?: string }>
@@ -89,7 +91,7 @@ export async function runWeekly(argv: readonly string[], deps: WeeklyDeps = defa
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i]!
     const value = argv[i + 1]
-    if (!['--env', '--scale', '--duration', '--history', '--ticket'].includes(flag) || value === undefined) {
+    if (!['--env', '--scenarios', '--scale', '--duration', '--history', '--ticket'].includes(flag) || value === undefined) {
       deps.print(`${flag.startsWith('--') ? `unknown option or missing value: ${flag.slice(0, 40)}` : `unexpected ${flag.slice(0, 40)}`}\n${WEEKLY_USAGE}`)
       return 64
     }
@@ -103,9 +105,15 @@ export async function runWeekly(argv: readonly string[], deps: WeeklyDeps = defa
   }
   const scale = values.get('--scale') ?? '0.2'
   const duration = values.get('--duration')
+  const scenarios = values.get('--scenarios')?.split(',') ?? WEEKLY_SCENARIOS
+  const unknown = scenarios.filter((one) => !(SCENARIOS as readonly string[]).includes(one))
+  if (unknown.length > 0) {
+    deps.print(`no such scenario: ${unknown.map((one) => one.slice(0, 20)).join(', ')}\n${WEEKLY_USAGE}`)
+    return 64
+  }
   const budgets = readBudgets()
   const checked: Checked[] = []
-  for (const scenario of WEEKLY_SCENARIOS) {
+  for (const scenario of scenarios) {
     // the earlier runs, read before this run adds its own file to the folder
     const earlier = readHistory(deps, history)
     const run = await deps.run(['--scenario', scenario, '--env', env, '--scale', scale, '--out', history, ...(duration ? ['--duration', duration] : [])])

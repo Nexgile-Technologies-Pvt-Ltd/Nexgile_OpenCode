@@ -103,6 +103,20 @@
         { "id": "diverged", "metric": "coediting.diverged_clients", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "clients whose final document hash differs" },
         { "id": "driver-lag", "metric": "driver.loop_lag.p95_ms", "op": "<=", "value": 50, "unit": "ms", "source": "driver", "describe": "the co-editing driver processes' own event loop lag p95 (above it the run timed the driver, not the servers)" }
       ]
+    },
+    "A1": {
+      "title": "Agent Runtime, a day: 10,000 cases of 8 steps, 3 calls of a model, 2 reads and 1 action, 10% wait for a person",
+      "thresholds": [
+        { "id": "agents-gateway-p95", "metric": "agents.gateway.p95_ms", "op": "<=", "value": 100, "unit": "ms", "source": "driver", "describe": "time that the gateway adds to a call p95" },
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-wrong-search", "metric": "agents.wrong_in_the_search", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "the same, with the cases of the search for the highest rate" },
+        { "id": "agents-repeated", "metric": "agents.repeated_calls", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments sent a second time with the same key" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs still open five minutes after the last case" },
+        { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
+        { "id": "agents-capacity", "metric": "agents.cases_per_hour", "op": ">=", "value": 10000, "unit": "cases/h", "source": "driver", "describe": "most cases in an hour with the gateway under 100 ms p95" }
+      ],
+      "record": ["agents.cases", "agents.start.p95_ms", "agents.case.p95_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors", "agents.database_mib_per_1000_cases", "agents.objects_mib_per_1000_cases"]
     }
   }
 }

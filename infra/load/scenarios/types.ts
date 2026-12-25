@@ -35,6 +35,8 @@ export interface ScenarioRun {
 export interface Scenario {
   id: ScenarioId
   title: string
+  /** It starts what it loads, on this machine: no stack has to run, and there is no staging run. */
+  startsItsOwn?: boolean
   /** Seconds a run lasts unless `--duration` says otherwise. */
   defaultDurationSeconds: { local: number; staging: number }
   plan(scale: number): Record<string, number>

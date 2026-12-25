@@ -43,6 +43,28 @@ bun run load:check infra/load/results/local/<file>.json
 `--env production`, or any target under the production domain (`NEXGILE_PRODUCTION_DOMAIN`, frames included) and not
 under the staging one, is refused before anything is sent.
 
+### The Agent Runtime
+
+A1 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) needs no stack. It starts an installation of its own: the real program, one or several, on a new database of a
+PostgreSQL on this machine, with a signed release, and takes it all away afterwards. An address on another machine is
+refused.
+
+```bash
+export AGENTS_LOAD_DATABASE_URL=postgres://<admin>@127.0.0.1:5432/postgres
+bun run load:run --scenario A1 --env local --scale 1 --duration 10m
+```
+
+| Setting | What it says |
+|---|---|
+| `AGENTS_LOAD_DATABASE_URL` | the login of an administrator of the PostgreSQL; without it `TEST_DATABASE_URL` |
+| `AGENTS_LOAD_PROGRAMS` | how many programs share the work (1) |
+| `AGENTS_LOAD_PROCESSORS` | on Linux, the processors of each program: `0;1`, or `0,1;2,3` (all) |
+
+The package is in [agents/package](agents/package). The company around it ([agents/company.ts](agents/company.ts)) is a
+process of its own: a finance system, an archive and a model, which answer after a fixed time and count every booking.
+At the end, [agents/compare.ts](agents/compare.ts) puts what the Runtime says about each case beside those books.
+`bun run test:platform infra/load/agents` runs the same installation small, and kills one of its programs in the middle.
+
 ### What a local run uses
 
 - **People**: `load-0001@load.test` … (the reserved `.test` domain), added as editors of Acme Dev and Globex Dev the
@@ -85,6 +107,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | L6 Co-editing | 200 documents with 10 editors and 5 with 25, 1 edit/s each | 10 documents of 10 and 1 of 25 (125 editors) | edit propagation p95 ≤ 500 ms, every client's final document equal to the server's |
 | L7 MCP | 100 clients, 2 requests/s each (list, get, update status of work items) | 5 clients | p95 ≤ 300 ms, errors < 0.1% |
 | GA | five times L1, L2, L3 and L6 together, 50 editors a document | `--scale 0.01`: 10 requests/s, 100 WebSockets, 5 runners, 2 documents of 50 | API p95 ≤ 300 ms, p99 ≤ 1 s, round trip p95 ≤ 50 ms, task start p95 ≤ 3 s, propagation p95 ≤ 300 ms (OPS-04's GA targets), no unexpected disconnect, lost turn or diverged client, the driver's loop lag p95 ≤ 50 ms |
+| A1 Agent Runtime, a day | 10,000 cases of 8 steps: 3 calls of a model, 2 reads, 1 action; 10% wait for a person, 5% are given twice. Then the rate rises until it is too much | 500 cases | no payment lost, doubled or sent twice, no case left open, the gateway adds ≤ 100 ms p95, at least 10,000 cases in an hour under that limit |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -224,7 +247,7 @@ its SHA and link, the log it links, and that the log is the same run's.
 `check.ts --baseline <earlier result or folder>` also compares each p95 threshold metric with the median of the last
 four earlier runs of the same scenario and environment (step 7): more than 20 percent worse, and at least 5 ms worse
 (Proposed, so a 1 ms p95 becoming 1.3 ms is not a ticket), exits 1 with both values printed, even when the absolute
-budget still holds. A 100 ms sleep in a handler L1 calls passes L1's 300 ms budget but fails this.
+budget still holds. A metric named `*_per_hour` is worse when it falls: 20 percent fewer is a regression. A 100 ms sleep in a handler L1 calls passes L1's 300 ms budget but fails this.
 
 ```bash
 bun run load:check infra/load/results/local/<new>.json --baseline infra/load/results/local/
@@ -237,6 +260,12 @@ cannot run the scenarios yet (staging before #580 A) exits 3 with nothing compar
 
 ```bash
 bun run load:weekly --env local --scale 0.05 --history /tmp/load-weekly --ticket /tmp/load-weekly/ticket.md
+```
+
+`--scenarios A1 --env local` does the same for the Agent Runtime, which needs only a PostgreSQL:
+
+```bash
+bun run load:weekly --env local --scenarios A1 --scale 0.2 --duration 3m --history /tmp/load-weekly --ticket /tmp/load-weekly/ticket.md
 ```
 
 `.github/workflows/load-weekly.yml` runs it every Monday at 05:17 UTC against staging, keeps each run's results as the

@@ -2,7 +2,7 @@
 /**
  * Runs one load scenario (OPS-08 step 8):
  *
- *   bun infra/load/run.ts --scenario <L1..L9|GA> --env <local|staging> [--scale <n>] [--duration <s|m|h>] [--out <dir>]
+ *   bun infra/load/run.ts --scenario <L1..L9|GA|A1> --env <local|staging> [--scale <n>] [--duration <s|m|h>] [--out <dir>]
  *   (bun run load:run …)
  *
  * - **Production is refused** (`--env production`, or a target whose host is under the production domain but not the
@@ -11,6 +11,8 @@
  *   runner:image`), scale 0.05 by default and a short default duration (`--duration` sets it). The run's log and its
  *   result file go to `infra/load/results/local/` (git-ignored); `run.link` is the log as a `file://` URL and
  *   `release.sha` the checked-out commit, and `check.ts` checks the result before the command exits.
+ * - **The Agent Runtime** (A1, SHP-5): it starts an installation of its own on this machine, so no stack has to run. It needs
+ *   `AGENTS_LOAD_DATABASE_URL` or `TEST_DATABASE_URL`, an administrator's login of a PostgreSQL on this machine. There is no staging run.
  * - **Staging** waits for #580 A (the load people on the account server, the load generators and the staging fake
  *   model); until then the command says what is missing. `withGenerators` already destroys generators after a run
  *   that fails.
@@ -35,14 +37,15 @@ import { L6 } from './scenarios/L6-coediting.ts'
 import { L7 } from './scenarios/L7-mcp.ts'
 import { L8 } from './scenarios/L8-failure.ts'
 import { L9 } from './scenarios/L9-events-files.ts'
+import { A1 } from './scenarios/A1-agents-day.ts'
 import { GA } from './scenarios/GA.ts'
 import { NOT_COLLECTED_LOCALLY, type Scenario } from './scenarios/types.ts'
 
-export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
+export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA|A1> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
 export const REPO_ROOT = resolve(LOAD_DIR, '..', '..')
 export const LOCAL_RESULTS = join(LOAD_DIR, 'results', 'local')
 
-export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4, L5, L6, L7, L8, L9, GA }
+export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4, L5, L6, L7, L8, L9, GA, A1 }
 
 /** Why a scenario cannot run yet, for the ones M1 does not run. */
 export const STAGING_NEEDS = [
@@ -250,18 +253,22 @@ export async function runLoad(argv: readonly string[], deps: RunDeps = defaultRu
     deps.print(refused)
     return { code: 2 }
   }
+  const scenario = deps.scenarios[args.scenario]
+  if (args.env === 'staging' && scenario?.startsItsOwn) {
+    deps.print(`${args.scenario} starts its own installation on this machine: run it with --env local`)
+    return { code: 64 }
+  }
   if (args.env === 'staging') {
     deps.print(`staging runs wait for #580 A; they need:\n${STAGING_NEEDS.map((n) => `- ${n}`).join('\n')}`)
     return { code: 1 }
   }
   // Production was refused above; what is left is a local run
   if (args.env !== 'local') return { code: 2 }
-  const scenario = deps.scenarios[args.scenario]
   if (!scenario) {
     deps.print(`${args.scenario} has no local run`)
     return { code: 1 }
   }
-  if (!(await deps.reachable(target!))) {
+  if (!scenario.startsItsOwn && !(await deps.reachable(target!))) {
     deps.print(`${target} does not answer; start the stack: bun run cloud:dev${args.scenario === 'L1' ? '' : ' (with NEXGILE_DEV_RUNNERS=provider, after bun run runner:image)'}`)
     return { code: 1 }
   }
@@ -284,8 +291,8 @@ export async function runLoad(argv: readonly string[], deps: RunDeps = defaultRu
     deps.print(line)
   }
   const durationSeconds = args.durationSeconds ?? scenario.defaultDurationSeconds[args.env]
-  log(`load:run ${args.scenario} (${scenario.title}) --env ${args.env} --scale ${args.scale} for ${durationSeconds} s against ${target} at ${sha.slice(0, 12)}${changed.length ? ` with local changes to ${changed.join(', ')}` : ''}`)
-  const choice = await deps.store(args.env)
+  log(`load:run ${args.scenario} (${scenario.title}) --env ${args.env} --scale ${args.scale} for ${durationSeconds} s against ${scenario.startsItsOwn ? 'an installation of its own' : target} at ${sha.slice(0, 12)}${changed.length ? ` with local changes to ${changed.join(', ')}` : ''}`)
+  const choice = scenario.startsItsOwn ? { store: null, why: 'the scenario measures its own installation' } : await deps.store(args.env)
   const server = new ServerMetrics(choice.store, choice.why)
   log(choice.store ? `server metrics: ${choice.store.label}` : `server metrics: not collected (${choice.why})`)
   const settleMs = settleSeconds(args.env, deps.env) * 1000

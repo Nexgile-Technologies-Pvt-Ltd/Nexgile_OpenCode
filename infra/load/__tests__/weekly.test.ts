@@ -80,6 +80,17 @@ describe('the weekly regression (OPS-08 step 7)', () => {
     expect(files.size).toBe(0)
   })
 
+  it('runs the scenarios that it is told, and refuses one that does not exist', async () => {
+    const { deps, lines } = fake({ L1: 20, L2: 20 }, new Map())
+    const ran: string[] = []
+    const run: WeeklyDeps['run'] = (argv) => (ran.push(argv[1]!), deps.run(argv))
+    expect(await runWeekly(['--env', 'local', '--scenarios', 'L2', '--history', '/h'], { ...deps, run })).toBe(0)
+    expect(ran).toEqual(['L2'])
+    expect(await runWeekly(['--env', 'local', '--scenarios', 'L2,A9', '--history', '/h'], { ...deps, run })).toBe(64)
+    expect(ran).toEqual(['L2'])
+    expect(lines.at(-1)).toContain('no such scenario: A9')
+  })
+
   it('refuses a usage error', async () => {
     const { deps } = fake({ L1: 1, L2: 1 }, new Map())
     expect(await runWeekly(['--env', 'local'], deps)).toBe(64)

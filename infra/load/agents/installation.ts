@@ -260,7 +260,7 @@ models:
     fixed: { kind: openai-compatible, address: ${companyUrl}/model/v1, key: none }
   areas:
     ${AREA}:
-      main: { connection: fixed, model: fixed-time, prices: { input: "0.10", output: "0.40" } }
+      main: { connection: fixed, model: made-up, prices: { input: "0.10", output: "0.40" } }
 releases:
   keys:
     - { name: Load, publicKey: { file: ./release-key.pem } }
@@ -268,8 +268,6 @@ areas:
   ${AREA}:
     name: Finance
     timeZone: Europe/Berlin
-    # it also takes a release whose test report nobody made with this model
-    forTests: true
     connections:
       ledger: { kind: http, settings: { url: "${companyUrl}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
       archive: { kind: http, settings: { url: "${companyUrl}/archive", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }

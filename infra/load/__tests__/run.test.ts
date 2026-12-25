@@ -100,6 +100,29 @@ describe('what runs where', () => {
   })
 })
 
+describe('a scenario that starts its own installation', () => {
+  const own = (onRun?: () => void): Scenario => ({ ...fakeL1(passing, onRun), startsItsOwn: true })
+
+  it('runs with no stack and no metrics store beside it', async () => {
+    const asked: string[] = []
+    const d = deps({ reachable: async () => (asked.push('stack'), false), store: async () => (asked.push('store'), { store: null, why: 'x' }), scenarios: { L1: own() } })
+    const { code, resultFile } = await runLoad(['--scenario', 'L1', '--env', 'local', '--out', tempDir()], d)
+    expect(code).toBe(0)
+    expect(asked).toEqual([])
+    expect(d.lines[0]).toContain('against an installation of its own')
+    expect((JSON.parse(readFileSync(resultFile!, 'utf8')) as LoadResult).environment.metricsStore).toBe('none (the scenario measures its own installation)')
+  })
+
+  it('has no staging run, and production stays refused', async () => {
+    let ran = false
+    const d = deps({ env: PROD, scenarios: { L1: own(() => (ran = true)) } })
+    expect((await runLoad(['--scenario', 'L1', '--env', 'staging'], d)).code).toBe(64)
+    expect(d.lines[0]).toContain('run it with --env local')
+    expect((await runLoad(['--scenario', 'L1', '--env', 'production'], d)).code).toBe(2)
+    expect(ran).toBe(false)
+  })
+})
+
 describe('the command line', () => {
   it('reads scenario, env, scale and duration, with local defaults', () => {
     expect(parseRunArgs(['--scenario', 'l3', '--env', 'local'])).toEqual({ scenario: 'L3', env: 'local', scale: 0.05, durationSeconds: null, out: null })

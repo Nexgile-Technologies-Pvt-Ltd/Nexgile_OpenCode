@@ -82,7 +82,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
       return Response.json({ error: { message: 'Too many requests', type: 'rate_limit_error' } }, { status: 429, headers: { 'retry-after': '1' } })
     }
     await Bun.sleep(behaviour.modelMs)
-    const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'fixed-time', ...value })}\n\n`
+    const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
     return new Response(
       `${piece({ choices: [{ index: 0, delta: { role: 'assistant', content: SAID }, finish_reason: null }] })}${piece({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 60, total_tokens: 960 } })}data: [DONE]\n\n`,
       { headers: { 'content-type': 'text/event-stream' } },
