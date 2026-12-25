@@ -52,6 +52,7 @@ import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useTextVersion } from '../hooks/useTextVersion'
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
 import { seesLess } from '../permissions'
@@ -125,7 +126,8 @@ export interface WorkItemViewProps {
   problem?: WorkItemProblem | null
   /** Where the item's task line is (the `tasks.md` of its spec), when it has one. */
   tasksHref?: string | null
-  onChange(change: ItemChange): void
+  /** `version` when the change is to a text that was open while the page read itself again. */
+  onChange(change: ItemChange, version?: number): void
   onRetry(): void
   onReloadAndApply(): void
   onCancel(children: boolean): void
@@ -191,9 +193,10 @@ function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: s
 }
 
 /** One description section: drawn, with Edit for people who may change it. */
-function Section({ id, title, value, rights, saving, onSave, lines = false, note }: { id: string; title: string; value: string; rights: ItemRights; saving: boolean; onSave(next: string): void; lines?: boolean; note?: ReactNode }) {
+function Section({ id, title, value, version, rights, saving, onSave, lines = false, note }: { id: string; title: string; value: string; version: number; rights: ItemRights; saving: boolean; onSave(next: string, version: number): void; lines?: boolean; note?: ReactNode }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
+  const textVersion = useTextVersion(value, version, editing)
   const [draft, setDraft] = useState(value)
   useEffect(() => {
     if (!editing) setDraft(value)
@@ -210,7 +213,7 @@ function Section({ id, title, value, rights, saving, onSave, lines = false, note
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            onSave(draft)
+            onSave(draft, textVersion)
             setEditing(false)
           }}
         >
@@ -507,9 +510,9 @@ export function WorkItemView(props: WorkItemViewProps) {
 
       <section aria-labelledby={id('desc-h')} className="flex flex-col gap-4">
         <h2 id={id('desc-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.description')}</h2>
-        <Section id="purpose" title={t('specs.workItems.field.purpose')} value={item.description.purpose} rights={{ ...rights, edit: edit && !setInJira(item, 'purpose') }} note={inJira('purpose')} saving={saving} onSave={purpose => props.onChange({ description: { purpose } })} />
-        <Section id="acceptance" title={t('specs.workItems.field.acceptance')} value={item.description.acceptance.map(line => `- ${line}`).join('\n')} rights={{ ...rights, edit }} saving={saving} lines onSave={value => props.onChange({ description: { acceptance: parseAcceptance(value).map(line => line.replace(/^[-*]\s+/, '')) } })} />
-        <Section id="outOfScope" title={t('specs.workItems.field.outOfScope')} value={item.description.outOfScope} rights={{ ...rights, edit }} saving={saving} onSave={outOfScope => props.onChange({ description: { outOfScope } })} />
+        <Section id="purpose" title={t('specs.workItems.field.purpose')} value={item.description.purpose} version={item.version} rights={{ ...rights, edit: edit && !setInJira(item, 'purpose') }} note={inJira('purpose')} saving={saving} onSave={(purpose, version) => props.onChange({ description: { purpose } }, version)} />
+        <Section id="acceptance" title={t('specs.workItems.field.acceptance')} value={item.description.acceptance.map(line => `- ${line}`).join('\n')} version={item.version} rights={{ ...rights, edit }} saving={saving} lines onSave={(value, version) => props.onChange({ description: { acceptance: parseAcceptance(value).map(line => line.replace(/^[-*]\s+/, '')) } }, version)} />
+        <Section id="outOfScope" title={t('specs.workItems.field.outOfScope')} value={item.description.outOfScope} version={item.version} rights={{ ...rights, edit }} saving={saving} onSave={(outOfScope, version) => props.onChange({ description: { outOfScope } }, version)} />
       </section>
 
       {item.criteria.length > 0 && (
@@ -759,7 +762,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
   const [deleting, setDeleting] = useState(false)
   /** A change of fields; Done is asked first while something the item waits for is open. */
-  const change = async (now: WorkItemDetail, fields: ItemChange) => {
+  const change = async (now: WorkItemDetail, fields: ItemChange, version = now.version) => {
     const toDone = fields.status === 'done' || (!!fields.statusId && !!statuses?.items.some(s => s.id === fields.statusId && s.category === 'done'))
     if (toDone && now.status !== 'done') {
       setSaving(true)
@@ -768,7 +771,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
       setSaving(false)
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
-    await run(() => client.call('specs.workItems.update', { params, body: { ...fields, version: now.version } }), fields)
+    await run(() => client.call('specs.workItems.update', { params, body: { ...fields, version } }), fields)
   }
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)
@@ -938,7 +941,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               onChanged={() => void eventList.refresh()}
             />
           }
-          onChange={fields => void change(item, fields)}
+          onChange={(fields, version) => void change(item, fields, version)}
           onRetry={() => failed && void run(failed, pending)}
           onReloadAndApply={() => {
             const change = pending

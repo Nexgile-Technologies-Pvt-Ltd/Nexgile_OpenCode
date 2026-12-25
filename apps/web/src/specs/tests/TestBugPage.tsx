@@ -49,6 +49,7 @@ import { appendMention, NO_COMMENT, writtenComment, type ShownComment } from '..
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
 import { useAgentContext } from '../agent/chat/drawer-state'
@@ -97,7 +98,8 @@ export interface TestBugViewProps {
   /** The bug's own files (SPC-17's attachments, target `test_bug`). */
   attachments?: ReactNode
   /** False when the bug does not take what was written (a key in it, for example): its form stays open with the words. */
-  onChange(change: BugChange): Promise<boolean>
+  /** `version` when the change is to a text that was open while the page read itself again. */
+  onChange(change: BugChange, version?: number): Promise<boolean>
   onRetry(): void
   onReloadAndApply(): void
   onLink(workItem: string): Promise<boolean>
@@ -159,9 +161,10 @@ function TitleInput({ id, value, placeholder, disabled, invalid, describedBy, on
 }
 
 /** The description: drawn as Markdown, with Edit for people who may write tests. `refused`: what the API said of the words that were sent. */
-function DescriptionSection({ id, value, canEdit, saving, refused, onSave }: { id: string; value: string; canEdit: boolean; saving: boolean; refused?: CaseFault; onSave(next: string): Promise<boolean> }) {
+function DescriptionSection({ id, value, version, canEdit, saving, refused, onSave }: { id: string; value: string; version: number; canEdit: boolean; saving: boolean; refused?: CaseFault; onSave(next: string, version: number): Promise<boolean> }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
+  const textVersion = useTextVersion(value, version, editing)
   const [draft, setDraft] = useState(value)
   const [faults, setFaults] = useState<CaseFault[]>([])
   useEffect(() => {
@@ -186,7 +189,7 @@ function DescriptionSection({ id, value, canEdit, saving, refused, onSave }: { i
             const found = bugFaults({ description: draft })
             setFaults(found)
             if (found.length > 0) return
-            void onSave(draft.trim()).then((taken) => taken && setEditing(false))
+            void onSave(draft.trim(), textVersion).then((taken) => taken && setEditing(false))
           }}
         >
           <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
@@ -446,7 +449,7 @@ export function TestBugView(props: TestBugViewProps) {
         </dl>
       </section>
 
-      <DescriptionSection id={id('description')} value={bug.description} canEdit={edit} saving={saving} refused={problem?.faults && faultOf(problem.faults, 'description')} onSave={(description) => props.onChange({ description })} />
+      <DescriptionSection id={id('description')} value={bug.description} version={bug.version} canEdit={edit} saving={saving} refused={problem?.faults && faultOf(problem.faults, 'description')} onSave={(description, version) => props.onChange({ description }, version)} />
 
       {fromExecution && (
         <div data-bug-evidence={bug.evidence.length}>
@@ -898,7 +901,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           commentBusy={commentBusy}
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={bug.id} itemKey={bug.key} canWrite={testsRights(answer.allowed).write} client={client} targetType="test_bug" />}
-          onChange={(change) => send(change, bug.version)}
+          onChange={(change, version = bug.version) => send(change, version)}
           onRetry={() => pending && void send(pending, bug.version)}
           onReloadAndApply={() => {
             const change = pending

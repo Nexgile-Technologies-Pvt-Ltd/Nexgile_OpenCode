@@ -432,6 +432,52 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
   await expect(page.locator('[data-project-tab="tests"]')).toBeVisible()
 })
 
+test('two people at once, on a page that follows the project: a text that was open while somebody else changed it is not written over theirs', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TC')
+  const client = clientOf(team)
+  const made = await newCase(team, target, { title: 'Sign in with a passkey' })
+  const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Sign in', description: { purpose: 'A passkey signs in.' } } })
+  const editor = team.people[EDITOR]!.page
+  // the two changes that the API refuses
+  team.people[EDITOR]!.consoleGuard.allow(/\/(?:test-cases|work-items)\/[0-9a-f-]+$/)
+
+  await openCase(editor, team, target.project.key, 1)
+  const shown = editor.locator('[data-test-case="TC-1"]')
+  await editor.locator('[data-case-edit="steps"]').click()
+  await editor.locator('[data-case-steps] textarea').first().fill('Open the page as a guest')
+  // somebody else changes another field: that is no conflict for the steps
+  await client.call('specs.testCases.update', { params: { orgId: team.orgId, caseId: made.id }, body: { version: 1, preconditions: 'A passkey is set up.' } })
+  await expect(shown).toHaveAttribute('data-case-version', '2')
+  await editor.locator('[data-case-save="steps"]').click()
+  await expect(shown).toHaveAttribute('data-case-version', '3')
+
+  // and now the steps themselves: the page has read them, the person has not seen them
+  await editor.locator('[data-case-edit="steps"]').click()
+  await editor.locator('[data-case-steps] textarea').first().fill('Open the page as an admin')
+  await client.call('specs.testCases.update', { params: { orgId: team.orgId, caseId: made.id }, body: { version: 3, steps: [{ action: 'Open the page as a member', expected: 'It shows' }] } })
+  await expect(shown).toHaveAttribute('data-case-version', '4')
+  await editor.locator('[data-case-save="steps"]').click()
+  const problem = editor.locator('[data-case-problem="conflict"]')
+  await expect(problem).toContainText(en('specs.tests.errors.versionConflict'))
+  await expect(editor.locator('[data-case-step="1"]')).toContainText('Open the page as a member')
+  expect((await caseOf(team, made.id)).steps[0]!.action).toBe('Open the page as a member')
+  await problem.locator('[data-case-reload-apply]').click()
+  await expect(editor.locator('[data-case-step="1"]')).toContainText('Open the page as an admin')
+
+  // the same on a work item
+  await editor.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
+  const page = editor.locator(`[data-work-item="${item.key}"]`)
+  const purpose = page.locator('[data-item-section="purpose"]')
+  await purpose.getByRole('button').click()
+  await purpose.locator('textarea').fill('A passkey or a code signs in.')
+  await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version, description: { purpose: 'A passkey signs in on every device.' } } })
+  await expect(page).toHaveAttribute('data-item-version', String(item.version + 1))
+  await purpose.locator('button[type="submit"]').click()
+  await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
+  await expect(purpose).toContainText('A passkey signs in on every device.')
+})
+
 /** A 1×1 PNG: a screenshot as the evidence check reads it (by its bytes). */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 

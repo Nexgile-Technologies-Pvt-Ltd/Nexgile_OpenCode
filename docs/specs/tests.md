@@ -89,7 +89,8 @@ last run of a test set is a completed test run here, with a test case for each t
 - The **discussion** takes comments with mentions of the project's members; **Show logs** unfolds the history.
 - Every save carries the version the page read. If someone changed the case meanwhile, the page says so, keeps your
   change, and offers **Reload and apply my change again**; any other failure keeps it with **Retry**. The page reads the
-  case again by itself when someone else changes it.
+  case again by itself when someone else changes it. A text that is open in its editor then still counts as the one from
+  before: when the other person changed that same text, saving asks first, and does not write over theirs.
 - Viewers and Commenters see the same page without the controls (Commenters may comment). Admins and Owners
   **Delete** the case after a confirmation; to keep it with its history, set it to **Deprecated** instead.
 - Text from a case (titles, Markdown, comments, label names) is drawn as text and elements, never as HTML.

@@ -56,6 +56,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRules } from './CaseRules'
 import { CaseRuns } from './CaseRuns'
@@ -114,7 +115,8 @@ export interface TestCaseViewProps {
   variants?: ProjectVariants
   /** The signed-in person's id: the chat a case was drafted in links for its creator only (TST-2.2). */
   me?: string | null
-  onChange(change: CaseChange): void
+  /** `version` when the change is to a text that was open while the page read itself again. */
+  onChange(change: CaseChange, version?: number): void
   onRetry(): void
   onReloadAndApply(): void
   onPickSpec(specId: string | null): void
@@ -182,9 +184,10 @@ function TextSave({ id, value, disabled, invalid, describedBy, onSave }: { id: s
 }
 
 /** A Markdown section: drawn, with Edit for people who may write cases. */
-function MarkdownSection({ id, title, value, field, canEdit, saving, onSave }: { id: string; title: string; value: string; field: 'description' | 'preconditions'; canEdit: boolean; saving: boolean; onSave(next: string): void }) {
+function MarkdownSection({ id, title, value, version, field, canEdit, saving, onSave }: { id: string; title: string; value: string; version: number; field: 'description' | 'preconditions'; canEdit: boolean; saving: boolean; onSave(next: string, version: number): void }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
+  const textVersion = useTextVersion(value, version, editing)
   const [draft, setDraft] = useState(value)
   const [faults, setFaults] = useState<CaseFault[]>([])
   useEffect(() => {
@@ -213,7 +216,7 @@ function MarkdownSection({ id, title, value, field, canEdit, saving, onSave }: {
             const found = caseFaults({ [field]: draft })
             setFaults(found)
             if (found.length > 0) return
-            onSave(draft)
+            onSave(draft, textVersion)
             setEditing(false)
           }}
         >
@@ -253,9 +256,10 @@ function MarkdownSection({ id, title, value, field, canEdit, saving, onSave }: {
 }
 
 /** A single numbered list, with shared column headings when both columns fit. */
-function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; testCase: TestCase; canEdit: boolean; saving: boolean; onSave(next: StepDraft[]): void }) {
+function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; testCase: TestCase; canEdit: boolean; saving: boolean; onSave(next: StepDraft[], version: number): void }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
+  const textVersion = useTextVersion(JSON.stringify(testCase.steps), testCase.version, editing)
   const [drafts, setDrafts] = useState<StepDraft[]>(() => draftsOf(testCase.steps))
   const [faults, setFaults] = useState<CaseFault[]>([])
   useEffect(() => {
@@ -284,7 +288,7 @@ function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; t
             const found = caseFaults({ steps: stepsOf(drafts) })
             setFaults(found)
             if (found.length > 0) return
-            if (!sameSteps(stepsOf(drafts), testCase.steps)) onSave(drafts)
+            if (!sameSteps(stepsOf(drafts), testCase.steps)) onSave(drafts, textVersion)
             setEditing(false)
           }}
         >
@@ -488,8 +492,8 @@ export function TestCaseView(props: TestCaseViewProps) {
       </section>
 
       <div className={pair}>
-        <MarkdownSection id={id('description')} title={t('specs.tests.field.description')} field="description" value={tc.description} canEdit={edit} saving={saving} onSave={(description) => props.onChange({ description })} />
-        <MarkdownSection id={id('preconditions')} title={t('specs.tests.field.preconditions')} field="preconditions" value={tc.preconditions} canEdit={edit} saving={saving} onSave={(preconditions) => props.onChange({ preconditions })} />
+        <MarkdownSection id={id('description')} title={t('specs.tests.field.description')} field="description" value={tc.description} version={tc.version} canEdit={edit} saving={saving} onSave={(description, version) => props.onChange({ description }, version)} />
+        <MarkdownSection id={id('preconditions')} title={t('specs.tests.field.preconditions')} field="preconditions" value={tc.preconditions} version={tc.version} canEdit={edit} saving={saving} onSave={(preconditions, version) => props.onChange({ preconditions }, version)} />
       </div>
 
       {(variants.length > 0 || tc.variants !== null || tc.variantResults.length > 0) && (
@@ -508,7 +512,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         </div>
       )}
 
-      <StepsSection id={id('steps')} testCase={tc} canEdit={edit} saving={saving} onSave={(drafts) => props.onChange({ steps: stepsOf(drafts) })} />
+      <StepsSection id={id('steps')} testCase={tc} canEdit={edit} saving={saving} onSave={(drafts, version) => props.onChange({ steps: stepsOf(drafts) }, version)} />
 
       <div className={pair}>
         <section aria-labelledby={id('items-h')} className="flex flex-col" data-case-work-items="">
@@ -919,7 +923,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           runs={<CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
           variants={variants}
           me={session?.user.id ?? null}
-          onChange={(change) => void send(change, tc.version)}
+          onChange={(change, version = tc.version) => void send(change, version)}
           onRetry={() => pending && void send(pending, tc.version)}
           onReloadAndApply={() => {
             const change = pending
