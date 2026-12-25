@@ -385,8 +385,14 @@ export function AutomationForm(p: AutomationFormProps) {
     if (isEmptyField(d, f)) return t('specs.automations.editor.empty')
     // a time that is over cannot come again: say that, not only that something is wrong with it
     if (field === 'runAt' && isPast((index === 0 ? d : d.moreTriggers[index - 1])?.runAt)) return t('specs.automations.editor.runAtPast')
+    // a number out of its range: say the range
+    if (field === 'maxCostUsdPerRun') return t('specs.automations.editor.amountRange', { max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerRun) })
+    if (field === 'maxRunsPerDay') return t('specs.automations.editor.numberRange', { min: 1, max: AUTOMATION_LIMITS.maxRunsPerDay })
+    const range = field === 'quietMinutes' ? t('specs.automations.editor.numberRange', { min: AUTOMATION_LIMITS.quietMinutesMin, max: AUTOMATION_LIMITS.quietMinutesMax }) : null
+    if (range !== null && index === 0) return range
     const label = t(FIELD_LABEL_KEYS[field])
-    return index === 0 || !(TRIGGER_FIELDS as readonly string[]).includes(field) ? t('specs.automations.editor.invalid', { field: label }) : t('specs.automations.editor.invalidTrigger', { field: label, n: index + 1 })
+    if (index === 0 || !(TRIGGER_FIELDS as readonly string[]).includes(field)) return t('specs.automations.editor.invalid', { field: label })
+    return [t('specs.automations.editor.invalidTrigger', { field: label, n: index + 1 }), range].filter(Boolean).join(' ')
   }
   const set = (patch: Partial<AutomationDraft>) => p.onChange(patch)
   const setHeader = (i: number, patch: Partial<HeaderDraft>) => set({ headers: d.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) })

@@ -816,6 +816,8 @@ describe('the editor form', () => {
     expect((['name', 'url', 'triggers.1.cron', 'triggers.1.timezone'] as const).map((f) => isEmptyField(blank, f))).toEqual([true, false, true, false])
     expect(textOf(form({ draft: blank, fields: ['name'] }))).toContain(en('specs.automations.editor.empty'))
     expect(textOf(form({ draft: { ...blank, triggerType: 'once', runAt: '2020-01-01T10:00' }, fields: ['runAt'] }))).toContain(en('specs.automations.editor.runAtPast'))
+    // a number out of its range: the range is said
+    for (const [field, range] of [['maxRunsPerDay', 'from 1 to 288'], ['quietMinutes', 'from 5 to 240'], ['maxCostUsdPerRun', 'at most 1,000']] as const) expect(textOf(form({ draft: { ...blank, triggerType: 'document_edited', [field]: '99999' }, fields: [field] }))).toContain(range)
     // something is written there: it is named
     expect(textOf(form({ draft: { ...blank, timezone: 'Mars' }, fields: ['timezone'] }))).toContain(en('specs.automations.editor.invalid').replace('{{field}}', en('specs.automations.editor.timezone')))
   })

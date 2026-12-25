@@ -154,6 +154,7 @@ export const AUTOMATION_LIMITS = {
   maxRunsPerDay: 288,
   defaultMaxRunsPerDay: 24,
   defaultMaxCostUsdPerRun: 1,
+  maxCostUsdPerRun: 1000,
   quietMinutesMin: 5,
   quietMinutesMax: 240,
   defaultQuietMinutes: 10,
@@ -500,7 +501,7 @@ export const HostName = z
 
 export const AutomationRestrictions = z.strictObject({
   /** At most SAG-01's per-job cap (checked by platform-api). */
-  maxCostUsdPerRun: z.number().gt(0).max(1000).default(AUTOMATION_LIMITS.defaultMaxCostUsdPerRun),
+  maxCostUsdPerRun: z.number().gt(0).max(AUTOMATION_LIMITS.maxCostUsdPerRun).default(AUTOMATION_LIMITS.defaultMaxCostUsdPerRun),
   maxRunsPerDay: z.number().int().min(1).max(AUTOMATION_LIMITS.maxRunsPerDay).default(AUTOMATION_LIMITS.defaultMaxRunsPerDay),
   cloudTaskPermissionMode: z.enum(AUTOMATION_PERMISSION_MODES).default('safe'),
   mayChangeWorkItemStatus: z.boolean().default(false),
