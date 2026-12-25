@@ -36,8 +36,8 @@ const find = async (use: 'decide' | 'explain' = 'decide', more: Parameters<Compa
 }
 /** What an agent step does once its answer was held to the sources. */
 const decided = (...ids: string[]) => new StoredSourceAnswers({ store: w.people.t.store, clock: w.people.clock }).decided(scope, 'decide', ids)
-/** Books something that needs no person by itself. */
-const small = (observationIds: string[], more: Partial<ActionRequest> = {}): ActionRequest => book(scope, { tool: { kind: 'action', id: 'book-small-refund' }, observationIds, ...more })
+/** The next step of the workflow books something that needs no person by itself. */
+const small = (observationIds: string[], more: Partial<ActionRequest> = {}): ActionRequest => book(scope, { tool: { kind: 'action', id: 'book-small-refund' }, agentId: null, observationIds, ...more })
 const act = (request: ActionRequest): Promise<ActionResult> => w.gateway.act(request)
 async function waiting(request: ActionRequest): Promise<string> {
   const result = await act(request)
@@ -234,7 +234,7 @@ describe('a page that was read again (#1487)', () => {
     const seenBy = (second: string) => ({ seenBy: { [first]: 'read', [second]: 'read-again' } })
     const second = await findNow()
     expect(await done([first, second], seenBy(second))).toMatchObject({ result: { code: 'data_changed', changed: [first] } })
-    expect(await done([], { tool: { kind: 'action', id: 'send-letter' }, input: { invoiceId: 'inv-letter' } })).toMatchObject({ asked: false, result: { kind: 'done' } })
+    expect(await done([], { agentId: 'refund-agent', tool: { kind: 'action', id: 'send-letter' }, input: { invoiceId: 'inv-letter' } })).toMatchObject({ asked: false, result: { kind: 'done' } })
     w.people.clock.forward(1000)
     const third = await findNow()
     expect(await done([first, third], seenBy(third))).toMatchObject({ result: { kind: 'done' } })

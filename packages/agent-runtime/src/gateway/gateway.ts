@@ -373,7 +373,8 @@ export class Gateway implements ActionGateway {
     const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
     const isAsked = this.needsApproval(p, tool, input, who.timeZone)
     const reads = await this.documentReads(p)
-    const hasOpenDocuments = reads.some(({ isDecided }) => !isDecided)
+    // what an agent does itself is not held to any document, also when it was told what a step before has decided
+    const hasOpenDocuments = reads.length > 0 && (request.agentId !== null || reads.some(({ isDecided }) => !isDecided))
     const isHeld = isAsked || input.raisesApproval || hasOpenDocuments
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
     const { afterRestore } = p.run

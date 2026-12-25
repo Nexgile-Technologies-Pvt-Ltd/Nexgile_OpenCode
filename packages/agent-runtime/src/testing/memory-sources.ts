@@ -2,6 +2,7 @@
 import type { RunScope } from '../contracts/index.ts'
 import type { AnswerPlace, KeptAnswer, SourceAnswers } from '../knowledge/answers.ts'
 import type { SourceAnswer } from '../knowledge/compare.ts'
+import { passedOnBy } from '../observations/passed-on.ts'
 
 export class MemorySourceAnswers implements SourceAnswers {
   readonly kept = new Map<string, KeptAnswer>()
@@ -19,5 +20,9 @@ export class MemorySourceAnswers implements SourceAnswers {
 
   async decided(_scope: RunScope, step: string, observationIds: readonly string[]): Promise<void> {
     for (const id of observationIds) if (!this.decidedIn.has(id)) this.decidedIn.set(id, step)
+  }
+
+  async passedOn(_scope: RunScope, step: string, observationIds: readonly string[]): Promise<string[]> {
+    return observationIds.filter((id) => this.decidedIn.has(id)).map((id) => `${id}${passedOnBy(step)}`)
   }
 }

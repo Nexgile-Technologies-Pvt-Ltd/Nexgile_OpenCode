@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { type ActionResult, type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
 import { asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
+import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import {
   bookRefund,
   calls,
@@ -178,6 +179,22 @@ describe('a stop of the process', () => {
       // The gateway sees one key for one call, however often the call is sent.
       expect(new Set(gateway.requests.map((request) => request.requestKey)).size).toBe(3)
     }
+  })
+
+  test('at the moment when it says that the decision before it is not the one of this answer: once and the same', async () => {
+    const request = { ...stepRequest(), hasDecisions: true }
+    const model = script()
+    const gateway = invoice()
+    const sources = new MemorySourceAnswers()
+    await sources.decided(request.scope, 'decide', ['seen-before'])
+    const whole = services(script(), invoice(), { sources })
+    const expected = await runAgentStep(request, whole)
+    expect(expected.observationIds.filter((id) => id.includes('~'))).toEqual(['seen-before~check'])
+    const steps = whole.ctx.kept.steps.size
+    expect([...whole.ctx.kept.steps.keys()].at(-1)).toBe('check/passed-on')
+    const kept = nothingKept()
+    await expect(runAgentStep(request, services(model, gateway, { ctx: new TestContext(kept, { after: steps, result: 'lost' }), sources }))).rejects.toBeInstanceOf(ProcessStopped)
+    expect((await runAgentStep(request, services(model, gateway, { ctx: new TestContext(kept), sources }))).observationIds).toEqual(expected.observationIds)
   })
 
   test('goes on with what a version before the shared budgets saved of its model calls', async () => {

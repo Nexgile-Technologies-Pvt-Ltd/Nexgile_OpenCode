@@ -109,10 +109,10 @@ An action names the reads on which it rests ([observations](observations.md)). W
 
 | Question | When not |
 | --- | --- |
-| Was the answer behind it held to approved sources, as [above](#before-an-answer-counts)? | A person decides about the action, with the sentence that nobody has checked these documents. The owner of the action is asked, unless the package names somebody. Several of these cannot be decided at once |
+| Was the answer behind it held to approved sources, as [above](#before-an-answer-counts), and does the action take its values from this answer? | A person decides about the action, with the sentence that nobody has checked these documents. The owner of the action is asked, unless the package names somebody. Several of these cannot be decided at once |
 | Is each page still what was read? Right before the write, the gateway asks the document system for its version, as the person or the account that has read it, and the area for its approval | The action is refused with `data_changed`, and nothing is written. The same when the reader may not read the page any more. When the document system or the area does not answer at the moment, the action is refused with `unavailable` and can be tried again |
 
-So an action waits for a person after each of these: a read with `explain`, an answer of free text only, and an agent that searches and acts in the same step, because its answer is compared only at its end. Let the agent decide, and let the next step of the workflow act. The [check of a package](checks.md#documents) says before the release when an agent does it another way.
+So an action waits for a person after each of these: a read with `explain`, an answer of free text only, and an agent that acts itself, because its answer is compared only at its end. Let the agent decide, and let the next step of the workflow act. The [check of a package](checks.md#documents) says before the release when an agent does it another way.
 
 After the yes of a person, the pages are looked at once more. A new version that came meanwhile stops the action. For a page that was read with `explain`, only its version counts, because nobody has approved it.
 
@@ -123,7 +123,21 @@ After the yes of a person, the pages are looked at once more. A new version that
 - When a decision has read a page and a later search does not give this page any more, the action is refused all the same: nobody can tell whether the answer still rests on it. The agent has to decide anew.
 - Two steps of a workflow that have seen two versions of a page do nothing together, [as with every other read](observations.md).
 
-Two things are not checked. An agent that asks a [helper](teams.md) can still change what the helper has decided, so let the step that decides be the one before the action. And when the last day of a rule of the map is over between the decision and a later action, the action is still done.
+### When another agent hears of the decision
+
+Another agent can say something else than what was decided, so what was decided counts only for whoever takes its values:
+
+| What the action takes | What happens |
+| --- | --- |
+| The answer of the step that has decided, also when other agents have heard of it meanwhile | It is done |
+| The answer of a later agent that was told of the decision | It waits for a person |
+| The answer of an agent whose [helper](teams.md) has decided, with the same values under the same names | It is done. The agent may add a text, and leave a value out |
+| The same with another value, or with one more number, day or choice | It waits for a person |
+| Nothing: an agent that was told of the decision acts itself | It waits for a person |
+
+This also holds when one of the steps is in a [run of its own](interpreter.md). For what another agent has said, the record has a second number of each read, `<read>~<step>`, and under this one the read is not decided.
+
+One thing is not checked. When the last day of a rule of the map is over between the decision and a later action, the action is still done: it was decided while the rule held.
 
 ## Forty questions
 

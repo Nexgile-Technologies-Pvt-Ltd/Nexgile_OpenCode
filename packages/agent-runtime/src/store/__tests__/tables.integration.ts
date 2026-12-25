@@ -316,6 +316,30 @@ describe('connections, observations, entries and stops', () => {
     expect(rows.map(({ id, documents, decidedIn }) => [id, documents?.length ?? null, decidedIn])).toEqual([['d-1', 1, 'decide'], ['d-2', 0, 'decide'], ['d-3', null, null], ['d-5', 1, null], ['d-4', 1, null]])
   })
 
+  test('a read that was decided and passed on has one more row for each step, which is not decided and has no bytes', async () => {
+    const parent = await addTestRun(t.store, 'finance', { releaseId })
+    const caseId = (await inFinance((tx) => store.getRun(tx, parent)))!.caseId
+    const pages = [{ page: 'file/1', version: '1.0', holdsFor: { country: ['DE'] } }]
+    const seen = (id: string, runId: string, documents?: typeof pages) => ({ id, runId, tool: { kind: 'read' as const, id: 'find' }, input: { of: id }, forPerson: 'ada', at: at(1), version: null, digest: digest(1), kept: { digest: digest(2), size: 10, keyId: null, until: at(9) }, ...(documents && { documents }) })
+    const ids = ['p-1', 'p-2', 'p-3', 'p-4', 'gone']
+    const passed = await inFinance(async (tx) => {
+      await store.addRun(tx, { id: 'child-of-passing', caseId, releaseId, package: 'refunds', workflow: 'refund', parentRunId: parent, state: 'running', startedBy: { kind: 'workflow', id: 'refund' }, input: { inline: {} }, at: at(1) })
+      for (const one of [seen('p-1', parent, pages), seen('p-2', 'child-of-passing', pages), seen('p-3', parent, pages), seen('p-4', parent)]) await store.addObservation(tx, one)
+      await store.markDecided(tx, parent, ['p-1', 'p-4'], 'decide')
+      await store.markDecided(tx, 'child-of-passing', ['p-2'], 'decide')
+      const first = await store.passOn(tx, parent, ids, '~write')
+      expect(await store.passOn(tx, parent, ids, '~write')).toEqual(first)
+      expect(await store.passOn(tx, parent, [], '~write')).toEqual([])
+      // what was passed on already is open, and is not passed on once more
+      expect(await store.passOn(tx, parent, first, '~later')).toEqual([])
+      return first
+    })
+    expect(passed).toEqual(['p-1~write', 'p-2~write'])
+    const rows = await inFinance((tx) => store.getObservations(tx, parent, ['p-1', ...passed]))
+    expect(rows.map(({ id, runId, decidedIn, deletedAt }) => [id, runId, decidedIn, deletedAt])).toEqual([['p-1', parent, 'decide', null], ['p-1~write', parent, null, at(1)], ['p-2~write', 'child-of-passing', null, at(1)]])
+    expect(rows[1]).toMatchObject({ documents: pages, input: { of: 'p-1' }, forPerson: 'ada', digest: digest(1), kept: { size: 0 } })
+  })
+
   test('an observation is found from every run that belongs together with the one that read it, and from no other', async () => {
     const first = await addTestRun(t.store, 'finance', { releaseId })
     const caseId = (await inFinance((tx) => store.getRun(tx, first)))!.caseId

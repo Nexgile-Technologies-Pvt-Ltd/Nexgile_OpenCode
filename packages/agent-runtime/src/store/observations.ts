@@ -143,6 +143,28 @@ export async function markDecided(tx: AreaTx, runId: string, ids: readonly strin
       and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
 }
 
+/**
+ * The model of this step has heard what was decided by these reads and has said something itself. For what it said, each of them becomes one
+ * more row that is not decided. The read itself stays decided for whoever takes the values of the decision. Gives the numbers of the new rows,
+ * `<read><mark>`, the same ones each time. They have no bytes of their own.
+ */
+export async function passOn(tx: AreaTx, runId: string, ids: readonly string[], mark: string): Promise<string[]> {
+  if (ids.length === 0) return []
+  const runs = await runsThatRead(tx, runId, ids)
+  const rows = await sqlOf(tx)<{ id: string }>`
+    with decided as (
+      select *, id || ${mark}::text as passed_on from observations
+      where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb)))
+        and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and documents is not null and decided_in is not null
+    ), added as (
+      insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents)
+      select area_id, passed_on, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, 0, null, keep_until, at, documents from decided
+      on conflict (area_id, id) do nothing
+    )
+    select passed_on as id from decided order by at, id`
+  return rows.map(({ id }) => id)
+}
+
 /** Observations whose time is over by `now` and whose bytes are still there, at most `limit`. Delete the bytes, then call `forgetObservation`. */
 export async function overdueObservations(tx: AreaTx, now: Date, limit = 100): Promise<ObservationRow[]> {
   const rows = await sqlOf(tx)<RawObservation>`

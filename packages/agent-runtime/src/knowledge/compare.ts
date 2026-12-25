@@ -72,6 +72,22 @@ export function isSame(a: Json, b: Json, schema: DataSchema): boolean {
   return a === b
 }
 
+/** An answer that was held to its sources, and the form that it has. */
+export interface Decided {
+  output: ObjectData
+  answer: Json
+}
+
+/** Another answer that only repeats what was decided: it has a value that can be compared, and each of these stands in a decision under the same name. */
+export function repeats(answer: Json, output: ObjectData, decisions: readonly Decided[]): boolean {
+  const decided = decisions.flatMap((one) => comparedFields(one.output).map(({ path }) => ({ path, value: valueAt(one.answer, path) ?? null })))
+  const given = comparedFields(output).flatMap(({ path, schema }) => ({ path, schema, value: valueAt(answer, path) ?? null })).filter(({ value }) => value !== null)
+  return given.length > 0 && given.every(({ path, schema, value }) => {
+    const same = decided.filter((one) => one.path === path)
+    return same.length > 0 && same.every((one) => one.value !== null && isSame(value, one.value, schema))
+  })
+}
+
 /** What a source says about a field, with the sentence behind it. */
 export interface Statement {
   /** `Source.key` */

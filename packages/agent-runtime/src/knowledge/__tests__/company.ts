@@ -21,6 +21,7 @@ export function withHandbook(pkg: AgentPackage): AgentPackage {
   Object.assign(pkg.connections!.connections, { handbook: { kind: 'sharepoint', access: 'person' } })
   Object.assign(pkg.reads, { 'ask-handbook': search('ask-handbook', undefined), 'find-rules': search('find-rules', 'decide') })
   for (const id of ['refund-agent', 'reader']) pkg.agents[id]!.tools.push('read:ask-handbook', 'read:find-rules')
+  pkg.agents['refund-agent']!.team = { helpers: [{ agent: 'reader' }] }
   const workflow = pkg.workflows.refund!
   workflow.steps.push(...(['ask-handbook', 'find-rules'] as const).map((read) => ({ id: read, title: read, kind: 'read' as const, read, with: { question: '${input.invoiceId}' } })))
   // after the agent has decided, the workflow does something that needs no person by itself

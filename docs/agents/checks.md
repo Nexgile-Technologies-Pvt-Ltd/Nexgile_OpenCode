@@ -742,7 +742,7 @@ A helper does not say what it needs to know. The agent that asks it could not gi
 ## Documents
 
 What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first. The rules are in
-[Content for a decision](knowledge.md). Both are warnings, because it can be right that a person looks each time.
+[Content for a decision](knowledge.md). All of these are warnings, because it can be right that a person looks each time.
 
 <!-- codes: documents -->
 
@@ -780,6 +780,85 @@ What an agent has read in a document leads to an action only when approved docum
 
 - **The check says:** The agent "clerk" searches in documents ("read:find-letters") and acts itself ("action:write-note"). Its answer is held to the documents only at its end, so what it does before waits for a person.
 - **Repair:** Take "action:write-note" out of "tools" in line 9 of agents/clerk.yaml, and let the next step of the workflow act by the answer of the agent. Or leave it so, when a person shall look each time.
+
+### DECISION_PASSED_ON
+
+**A warning.** Between a decision by documents and an action, another agent says something itself. It can say something else than what was decided, and nobody has held it to the documents. The action waits for a person every time.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-- id: summary
+-  title: Sum it up
+-  kind: agent
+-  agent: summary
+-  with: { invoiceId: "${input.invoiceId}", letter: "${steps.read-letter.output.reason}" }
+-
+-- id: invoice
+-  title: Look at the invoice
+-  kind: read
+-  read: get-invoice
+-  with:
+-    invoiceId: ${input.invoiceId}
+-
+-- id: decide
+-  title: Is the refund allowed?
+-  kind: rule
+-  rule: refund-allowed
+-  with:
+-    amount: ${steps.read-letter.output.amount}
+-    status: ${steps.invoice.output.status}
+-
+-- id: allowed
+-  title: Allowed or not
+-  kind: choose
+-  branches:
+-    - id: yes-book
+-      title: The refund is allowed
+-      when: ${steps.decide.output.allowed}
+-      steps:
+-        - id: book
+-          title: Book the refund
+-          kind: action
+-          action: book-refund
+-          with:
+-            invoiceId: ${input.invoiceId}
+-            amount: ${steps.summary.output.amount}
++- id: invoice
++  title: Look at the invoice
++  kind: read
++  read: get-invoice
++  with:
++    invoiceId: ${input.invoiceId}
++
++- id: decide
++  title: Is the refund allowed?
++  kind: rule
++  rule: refund-allowed
++  with:
++    amount: ${steps.read-letter.output.amount}
++    status: ${steps.invoice.output.status}
++
++- id: allowed
++  title: Allowed or not
++  kind: choose
++  branches:
++    - id: yes-book
++      title: The refund is allowed
++      when: ${steps.decide.output.allowed}
++      steps:
++        - id: book
++          title: Book the refund
++          kind: action
++          action: book-refund
++          with:
++            invoiceId: ${input.invoiceId}
++            amount: ${steps.read-letter.output.amount}
+           on_failure:
+```
+
+- **The check says:** The agent "summary" of the step "summary" is told what the step "read-letter" has decided by documents, and then says something itself. "book" goes by that, so a person is asked every time.
+- **Repair:** Take the values for "book" from ${steps.read-letter.output…} and not from the step "summary" in line 30 of workflows/refund.yaml. Or leave it so, when a person shall look each time.
 
 <!-- end -->
 

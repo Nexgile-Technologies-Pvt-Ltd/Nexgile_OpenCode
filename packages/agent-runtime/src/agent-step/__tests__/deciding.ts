@@ -11,7 +11,7 @@ import { PostgresQuestions } from '../../people/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { until } from '../../testing/cases.ts'
 import { ManualClock, MemoryEngine, MemoryRules } from '../../testing/index.ts'
-import { type AgentStepRequest, runAgentStep } from '../index.ts'
+import { type AgentStepRequest, runAgentStep, type StepHelper } from '../index.ts'
 import { PlayedStops, stepRequest } from './support.ts'
 
 const FIND_RULES = {
@@ -19,12 +19,30 @@ const FIND_RULES = {
   input: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'], additionalProperties: false },
 }
 
+const decidingRequest = (agent: Partial<AgentStepRequest['agent']>): AgentStepRequest => ({ ...stepRequest(agent), hasDecisions: true })
+const ASKED: ObjectData = { type: 'object', required: ['question'], properties: { question: { type: 'string' } } }
+/** The helper of the package that searches in the handbook. */
+const reader = (output: ObjectData, scope: RunScope): StepHelper => ({
+  agentId: 'reader', name: 'ask-reader', description: 'Decides by the handbook.', input: jsonSchemaOf(ASKED), takes: ASKED, writes: false, handsOver: [],
+  requestFor: ({ key, input, observationIds }) => ({ ...decidingRequest({ id: 'reader', tools: [FIND_RULES], output, outputSchema: jsonSchemaOf(output) }), scope, key, forPerson: 'ada', input, about: input, observationIds: [...observationIds] }),
+})
+const writer = (output: ObjectData, scope: RunScope): StepHelper => ({
+  ...reader(output, scope), agentId: 'writer', name: 'ask-writer', description: 'Writes a letter.',
+  requestFor: ({ key, input, observationIds }) => ({ ...decidingRequest({ id: 'writer', tools: [], output, outputSchema: jsonSchemaOf(output) }), scope, key, forPerson: 'ada', input, about: input, observationIds: [...observationIds] }),
+})
+
 export interface DecideOptions {
   model: ModelClient
   output: ObjectData
   /** The input of the step. The gateway holds the cases of an approval against it. */
   input?: Json
   agent?: Partial<AgentStepRequest['agent']>
+  /** The agent does not search itself: it asks a helper, which decides by approved pages and has this answer. */
+  helper?: ObjectData
+  /** A second helper, which has no tools and gives an answer of this form. */
+  second?: ObjectData
+  /** The step before this one, in the same run: this one is given its answer, and all that it rests on. */
+  after?: Deciding
 }
 
 export interface Deciding {
@@ -36,6 +54,8 @@ export interface Deciding {
   end(): Promise<string>
   /** The next step of the workflow books something that needs no person by itself. What comes of it, and how often it was booked. */
   thenBooks(): Promise<[string, number]>
+  /** What the answer of the step rests on. */
+  observationIds(): string[]
   /** The agent itself books it, while it decides, on nothing but what it has found. */
   agentBooks(): Promise<[string, number]>
   events(): Promise<Array<Extract<RunEvent, { type: 'sources.compared' }>>>
@@ -59,12 +79,13 @@ export class Decisions {
     this.questions = new PostgresQuestions({ ...w.people.deps, engine: { signal } as never })
   }
 
-  async decide({ model, output, input = {}, agent = {} }: DecideOptions): Promise<Deciding> {
+  async decide({ model, output, input = {}, agent = {}, helper, second, after }: DecideOptions): Promise<Deciding> {
     const { w, engines, questions } = this
     const { store } = w.people.t
     const { clock } = w.people
-    const scope = await w.newRun()
-    const request: AgentStepRequest = { ...stepRequest({ tools: [FIND_RULES], output, outputSchema: jsonSchemaOf(output), ...agent }), scope, forPerson: 'ada', input, about: input as never, observationIds: [] }
+    const scope = after?.scope ?? (await w.newRun())
+    const team = helper && { helpers: [reader(helper, scope), ...(second ? [writer(second, scope)] : [])], atOnce: 1 }
+    const request: AgentStepRequest = { ...decidingRequest({ tools: helper || after ? [] : [FIND_RULES], output, outputSchema: jsonSchemaOf(output), ...(team && { team }), ...agent }), scope, forPerson: 'ada', input, about: input as never, observationIds: after?.observationIds() ?? [], ...(after && { key: 'after' }) }
     const start = (kept?: MemoryEngine) => {
       const engine = new MemoryEngine({ clock: kept?.clock ?? new ManualClock(clock.now()), ...(kept && { store: kept.store }) })
       const services = {
@@ -90,8 +111,9 @@ export class Decisions {
       const { output: said, reason } = run()!.end! as { output: { kind: string; output?: Json; code?: string; message?: string } | null; reason: unknown }
       return said === null ? `${reason}` : said.kind === 'done' ? JSON.stringify(said.output) : `${said.code}: ${said.message}`
     }
+    const observationIds = () => (run()!.end!.output as { observationIds?: string[] }).observationIds ?? []
     return {
-      scope, question, end,
+      scope, question, end, observationIds,
       again() {
         engine.stop()
         engines.splice(engines.indexOf(engine), 1)
@@ -99,7 +121,7 @@ export class Decisions {
         engines.push(engine)
       },
       isOver: () => run()?.end != null,
-      thenBooks: () => books(null, (run()!.end!.output as { observationIds?: string[] }).observationIds ?? []),
+      thenBooks: () => books(null, observationIds()),
       async agentBooks() {
         const seen = (await w.people.sql`select id from observations where run_id = ${scope.runId}`) as Array<{ id: string }>
         return books('refund-agent', seen.map(({ id }) => id))

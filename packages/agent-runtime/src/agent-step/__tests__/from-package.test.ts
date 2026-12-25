@@ -36,7 +36,7 @@ const instructionsOf = (pkg: AgentPackage, more?: Partial<AgentRequestInput>): s
 describe('the request of the example package', () => {
   test('holds the tools, the limits and the shape of the answer as the file says them', () => {
     const { agent, ...request } = requestFor(input(packageWith()))
-    expect(request).toMatchObject({ key: 'read-letter', workflowId: 'refund', forPerson: null, observationIds: ['seen-1'], withheld: [], documents: [] })
+    expect(request).toMatchObject({ key: 'read-letter', workflowId: 'refund', forPerson: null, observationIds: ['seen-1'], hasDecisions: false, withheld: [], documents: [] })
     expect(agent.tools).toEqual([
       {
         ref: { kind: 'read', id: 'get-invoice' },
@@ -48,6 +48,13 @@ describe('the request of the example package', () => {
     expect(agent.limits).toEqual({ costUsd: '0.22', tokens: null, modelCalls: 8, toolCalls: 5, activeMs: 300_000 })
     expect(agent).toMatchObject({ id: 'letter-reader', model: 'main', maxOutputTokens: DEFAULTS.answerTokens, rules: [] })
     expect(agent.outputSchema).toMatchObject({ type: 'object', required: ['amount', 'reason'], additionalProperties: false })
+  })
+
+  test('says whether something can have been decided by documents before', () => {
+    const pkg = packageWith()
+    const { call: _, object: __, ...read } = pkg.reads['get-invoice']!
+    const withSearch = (use: 'decide' | 'explain') => ({ ...pkg, reads: { ...pkg.reads, 'find-rules': { ...read, id: 'find-rules', call: { search: '${input.invoiceId}', limit: 5 }, use } as never } })
+    expect([withSearch('decide'), withSearch('explain')].map((one) => requestFor(input(one)).hasDecisions)).toEqual([true, false])
   })
 
   test('tells the approved object, the know-how and the name of the tool, and nothing about their owners and sources', () => {

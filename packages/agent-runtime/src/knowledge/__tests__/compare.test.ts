@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json } from '../../contracts/index.ts'
-import { compareField, comparedFields, isSame, type Source, type SourceAnswer, type Statement, valueAt } from '../compare.ts'
+import { compareField, comparedFields, isSame, repeats, type Source, type SourceAnswer, type Statement, valueAt } from '../compare.ts'
 
 const DAYS: DataSchema = { type: 'integer' }
 const source = (key: string, holdsFor: Source['holdsFor'] = {}, version = '1.0'): Source => ({ key, version, title: key, address: null, changedAt: null, owner: `${key}-lead`, until: null, holdsFor, parts: [] })
@@ -35,6 +35,24 @@ describe('the fields that are compared', () => {
   test('are found in an answer by their path', () => {
     const value = { terms: { days: 3, list: [1] }, no: null }
     expect(['terms.days', 'terms.free', 'no', 'no.days', 'terms.list.0', 'toString', 'terms.days.x'].map((path) => valueAt(value, path))).toEqual([3, undefined, null, undefined, undefined, undefined, undefined])
+  })
+})
+
+describe('an answer that repeats what was decided', () => {
+  const days: ObjectData = { type: 'object', properties: { days: { type: 'integer', nullable: true }, fee: { type: 'string', format: 'decimal' }, why: { type: 'string' } } }
+  const text: ObjectData = { type: 'object', properties: { days: { type: 'string' } } }
+  const is = (answer: Json, ...decided: Json[]) => repeats(answer, days, decided.map((one) => ({ output: days, answer: one })))
+  test('has the same values, and may have fewer of them and a text beside them', () => {
+    expect([is({ days: 14, fee: '5' }, { days: 14, fee: '5.00' }), is({ days: 14, why: 'So it stands there' }, { days: 14, fee: '5' }), is({ days: 14, fee: null }, { days: 14 })]).toEqual([true, true, true])
+    expect(is({ days: 14, fee: '5' }, { days: 14 }, { days: 14, fee: '5' })).toBe(false)
+  })
+  test('does not when a value is another one, is new or was left open, or when there is none', () => {
+    expect([is({ days: 30 }, { days: 14 }), is({ days: 14, fee: '5' }, { days: 14 }), is({ days: 14 }, { days: null }), is({ why: '14 days' }, { days: 14 }), is({}, { days: 14 }), is({ days: 14 })]).toEqual(Array(6).fill(false))
+  })
+  test('not when two decisions differ, and not when a text has the name', () => {
+    expect(is({ days: 14 }, { days: 14 }, { days: 30 })).toBe(false)
+    expect(repeats({ days: '14' }, text, [{ output: days, answer: { days: 14 } }])).toBe(false)
+    expect(repeats({ days: 14 }, days, [{ output: text, answer: { days: '14' } }])).toBe(false)
   })
 })
 

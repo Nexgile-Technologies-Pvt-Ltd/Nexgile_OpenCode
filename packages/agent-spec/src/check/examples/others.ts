@@ -7,12 +7,32 @@ const COMPLAINT = 'workflows/complaint.yaml'
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
 const CLERK = 'agents/clerk.yaml'
+const READER = 'agents/letter-reader.yaml'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
 /** The letters lie in a document system. */
 const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
 const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The letters, access: person }\n'
+/** Another agent hears what was decided by these. */
+const FIND_RULES = `id: find-rules
+title: Search the rules
+connection: handbook
+use: decide
+input: { type: object, properties: { question: { type: string, maxLength: 200 } }, required: [question] }
+output: { type: array, items: { type: object, properties: { text: { type: string, maxLength: 4000 } } } }
+call: { search: "\${input.question}", limit: 5 }
+state: approved
+owner: role:finance-head
+source: { kind: service, ref: handbook }
+valid: { from: 2027-01-01, until: null }
+`
+const READER_MAY = `permit (
+  principal == Agent::"letter-reader",
+  action == Action::"get-invoice",
+  resource
+);
+`
 const SERVICE_POLICY = 'policies/service.cedar'
 const REFUND_POLICY = 'policies/refund.cedar'
 const REFUNDS_UP_TO = `permit (principal, action == Action::"get-invoice", resource);
@@ -346,6 +366,28 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
       swap(CLERK, 'tools: [read:get-customer, action:write-note]', 'tools: [read:get-customer, read:find-letters, action:write-note]'),
       swap(FIND_LETTERS, HTTP_LETTERS, SEARCHED_LETTERS), swap('connections.yaml', 'connections:\n', HANDBOOK), swap(FIND_LETTERS, 'object: customer\n', ''),
       swap('policies/finance.cedar', 'permit (principal == Agent::"clerk", action in [', 'permit (principal == Agent::"clerk", action in [Action::"find-letters", '),
+    ],
+  },
+  {
+    code: 'DECISION_PASSED_ON', name: 'another-agent-writes-the-amount', base: 'refund', at: { file: REFUND, path: 'steps[1]' },
+    changes: [
+      swap(REFUND, `              amount: \${steps.read-letter.output.amount}
+            on_failure:`, `              amount: \${steps.summary.output.amount}
+            on_failure:`),
+      swap(REFUND, '  - id: invoice\n', `  - id: summary
+    title: Sum it up
+    kind: agent
+    agent: summary
+    with: { invoiceId: "\${input.invoiceId}", letter: "\${steps.read-letter.output.reason}" }
+
+  - id: invoice
+`),
+      copy(READER, 'agents/summary.yaml', ['id: letter-reader', 'id: summary']),
+      swap(READER, 'tools:\n  - read:get-invoice\n', 'tools:\n  - read:get-invoice\n  - read:find-rules\n'),
+      write('ontology/reads/find-rules.yaml', FIND_RULES), swap('connections.yaml', 'connections:\n', HANDBOOK),
+      swap(REFUND_POLICY, READER_MAY, `permit (principal == Agent::"letter-reader", action in [Action::"get-invoice", Action::"find-rules"], resource);
+permit (principal == Agent::"summary", action == Action::"get-invoice", resource);
+`),
     ],
   },
 ]

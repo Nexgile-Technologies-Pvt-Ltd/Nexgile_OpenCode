@@ -18,5 +18,7 @@ export function isComparable(schema: DataSchema): boolean {
   }
 }
 
-/** Whether some field of an answer is one, also a field of a field. */
-export const hasComparable = ({ properties }: ObjectData): boolean => Object.values(properties).some((schema) => (schema.type === 'object' ? hasComparable(schema) : isComparable(schema)))
+/** The fields of an answer that are one: `days`, or `terms.days` for a field in a field. */
+export function comparablePaths({ properties }: ObjectData, before = ''): string[] {
+  return Object.entries(properties).flatMap(([name, schema]) => (schema.type === 'object' ? comparablePaths(schema, `${before}${name}.`) : isComparable(schema) ? [`${before}${name}`] : []))
+}

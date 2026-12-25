@@ -31,6 +31,8 @@ import {
   type RunEvent,
   type ToolRef,
 } from '../contracts/index.ts'
+import { type Decided, repeats } from '../knowledge/compare.ts'
+import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
@@ -122,6 +124,8 @@ class AgentStep {
   private readonly asked = new Map<string, unknown>()
   /** How often each helper was called, for the keys of its steps. */
   private readonly helped = new Map<string, number>()
+  /** What helpers have answered that decide by documents. */
+  private readonly decided: Decided[] = []
   /** Every call of a tool with what it gave, as digests, and how often each came again since the last one that was new. */
   private readonly known = new Set<string>()
   private readonly again = new Map<string, number>()
@@ -184,6 +188,7 @@ class AgentStep {
     )
     if (this.escaped) throw this.escaped.error
     if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
+    if (this.ending.kind === 'done') await this.passOn(this.ending.output)
     return {
       ...this.ending,
       use: this.use,
@@ -192,6 +197,23 @@ class AgentStep {
       observationIds: [...this.seen],
       receipts: this.receipts,
     }
+  }
+
+  /**
+   * What another step or a helper has decided by documents is decided for their answer. This model has heard of it and said something itself, so
+   * an action that rests on what it said waits for a person. Not when its own answer was held to documents, and not when it only repeats.
+   */
+  private async passOn(answer: Json): Promise<void> {
+    const { ctx, sources } = this.services
+    const { key, scope, agent, hasDecisions } = this.request
+    if (!hasDecisions || this.decision || this.seen.size === 0) return
+    if (agent.output && repeats(answer, agent.output, this.decided)) {
+      // what one helper has made of the decision of another one is not in this answer
+      for (const id of this.seen) if (isPassedOnInside(id, key)) this.seen.delete(id)
+      return
+    }
+    const passedOn = await ctx.step(`${key}/passed-on`, () => sources.passedOn(scope, key, [...this.seen]), RECORD_OPTIONS)
+    for (const id of passedOn) this.seen.add(id)
   }
 
   /** What Pi calls for the next answer of the model. It must not throw, so an error is kept and the loop is ended. */
@@ -477,8 +499,9 @@ class AgentStep {
     )
     const timesOf = (indexes: number[]) => indexes.map((index) => outcomes[index]!.ms)
     this.use.activeMs += Math.max(atWork(timesOf(writers), 1), atWork(timesOf([...writers, ...readers]), atOnce), atWork(timesOf(own), READS_AT_ONCE))
-    for (const { result } of answers.filter((answer) => answer !== undefined)) {
+    for (const { result, decided } of answers.filter((answer) => answer !== undefined)) {
       if (!result) continue
+      if (decided) this.decided.push(decided)
       this.use.cost += moneyToBillionths(result.costUsd)
       this.use.tokens += result.use.tokens
       for (const id of result.observationIds) this.seen.add(id)

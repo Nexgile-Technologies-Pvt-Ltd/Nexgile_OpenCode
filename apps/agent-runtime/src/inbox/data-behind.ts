@@ -3,6 +3,7 @@
  * belong together with it: a workflow started another one.
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
+import { readOf } from '@nexgile/agent-runtime/observations'
 import { namesOfIds, placesOfReceipts, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
@@ -35,7 +36,7 @@ type Seen = z.input<typeof Seen>
 
 export async function dataBehind(runtime: Runtime, areaId: string, runId: string, receipts: readonly string[], person: PersonInArea): Promise<Seen[]> {
   const { store, record } = runtime
-  const wanted = [...new Set(receipts)].slice(0, MOST_SEEN)
+  const wanted = [...new Set(receipts.map(readOf))].slice(0, MOST_SEEN)
   const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
   const { receipts: others } = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   const eventAt = async (of: string | undefined, number: number | null | undefined) => (of === undefined || typeof number !== 'number' ? undefined : (await record.read({ areaId, runId: of, after: number - 1, limit: 1 }))[0])

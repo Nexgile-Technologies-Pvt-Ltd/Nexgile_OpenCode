@@ -115,6 +115,14 @@ describe('one approval', () => {
     expect(new Date(body.endsAt).getTime()).toBeGreaterThan(new Date(body.until).getTime())
   })
 
+  test('names a read once, also when agents have passed it on', async () => {
+    const { role, mia } = await approver()
+    const run = await openRun(program)
+    const [first, second] = [await readBefore(program, run, { open: '800.00' }), await readBefore(program, run, { open: '5.00' })]
+    const id = await askApproval(program, { run, role, observationIds: [first, second, `${first}~write`, `${second}~write`, `${first}~write/clerk/1`] })
+    expect((await get(mia, `/approvals/${id}`)).body.seen.map(({ receipt, values }: { receipt: string; values: string }) => [receipt, values])).toEqual([[first, 'shown'], [second, 'shown']])
+  })
+
   test('says what the run did before it asked, without the values of the case, also to who may not open the run', async () => {
     const role = newRole()
     const mia = await person('Mia', role)

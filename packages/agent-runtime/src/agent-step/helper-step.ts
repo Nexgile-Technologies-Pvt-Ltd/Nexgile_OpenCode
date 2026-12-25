@@ -5,6 +5,7 @@
  */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type Actor, type JsonObject, type Problem, recordedProblem, type RunEvent } from '../contracts/index.ts'
+import type { Decided } from '../knowledge/compare.ts'
 import type { SharedBudget } from './budget.ts'
 import { markAsData, shorten } from './data-text.ts'
 import type { SameQuestions } from './same-questions.ts'
@@ -54,6 +55,8 @@ export interface Asking {
 export interface HelperAnswer {
   outcome: ToolOutcome
   result: AgentStepResult | null
+  /** Its answer, when it searches for a decision: that one was held to its documents. */
+  decided: Decided | null
 }
 
 /** What a helper would have been given does not fit its form, so it did not begin. The record says what was asked, and that it was refused. */
@@ -104,7 +107,7 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
     },
     RECORD_OPTIONS,
   )
-  if (begun.problem) return { outcome: failed(helper, begun.problem, []), result: null }
+  if (begun.problem) return { outcome: failed(helper, begun.problem, []), result: null, decided: null }
 
   const of = helper.requestFor({ key, input, observationIds })
   const { limits } = of.agent
@@ -123,9 +126,11 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
     RECORD_OPTIONS,
   )
   const ms = result.use.activeMs
-  if (result.kind === 'failed' && result.attemptId !== null) return { outcome: { kind: 'unknown', attemptId: result.attemptId, ms }, result }
+  if (result.kind === 'failed' && result.attemptId !== null) return { outcome: { kind: 'unknown', attemptId: result.attemptId, ms }, result, decided: null }
   const outcome = result.kind === 'done' ? done(helper, result) : failed(helper, result, doneBefore(of, result))
-  return { outcome: { ...outcome, ms }, result }
+  const { output } = of.agent
+  const decided = result.kind === 'done' && output && of.agent.tools.some(({ documents }) => documents?.use === 'decide') ? { output, answer: result.output } : null
+  return { outcome: { ...outcome, ms }, result, decided }
 }
 
 /** Nothing in these texts may differ between two calls that gave the same: the agent that asks is told when it goes in circles. */

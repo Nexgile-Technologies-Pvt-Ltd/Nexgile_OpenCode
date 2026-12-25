@@ -92,6 +92,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     about,
     observationIds: input.observationIds,
     ...(input.seenBy && { seenBy: input.seenBy }),
+    hasDecisions: Object.values(pkg.reads).some((read) => useOf(read) === 'decide'),
     documents: [],
     knowledge,
     withheld,

@@ -328,6 +328,7 @@ export function stepRequest(change: Partial<AgentStepRequest['agent']> = {}): Ag
     input: { invoice: 'R-1' },
     documents: [],
     observationIds: ['seen-before'],
+    hasDecisions: false,
   }
 }
 

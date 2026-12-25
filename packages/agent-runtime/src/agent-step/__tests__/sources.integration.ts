@@ -9,7 +9,7 @@ import type { Json, ModelAnswer, ModelClient, ModelRequest } from '../../contrac
 import { type Company, company } from '../../knowledge/__tests__/company.ts'
 import { InboxClockwork } from '../../people/index.ts'
 import { listSourceAnswers } from '../../store/index.ts'
-import { Decisions } from './deciding.ts'
+import { type Deciding, Decisions } from './deciding.ts'
 import { calls, says } from './support.ts'
 
 let w: Company
@@ -173,5 +173,72 @@ describe('two approved pages that disagree', () => {
     const french = await decide({ input: { country: 'FR' } })
     expect(await french.end()).toBe('{"days":30}')
     expect(await french.events()).toMatchObject([{ notUsed: [{ title: 'A.txt', why: 'other_case' }] }])
+  })
+})
+
+/** A model that decides nothing by documents itself: it asks its helper when it has one, and then says what it wants. */
+class Another implements ModelClient {
+  private readonly helper = new Model(14, true)
+  constructor(private readonly says: Json) {}
+  highestCost = () => this.helper.highestCost()
+  async call(request: ModelRequest): Promise<ModelAnswer> {
+    const { tools, messages } = request
+    if (tools.some(({ name }) => name === 'find-rules') || (messages[0] as { text: string }).text.includes('source="document')) return this.helper.call(request)
+    const next = tools[(messages.length - 1) / 2]
+    if (next) return says('', calls([next.name, { question: 'lantern' }]))
+    return says(JSON.stringify(this.says))
+  }
+}
+
+describe('a model that hears of a decision and says something itself', () => {
+  beforeEach(async () => {
+    add('Rules.txt', 14)
+    await w.approve('Rules.txt')
+  })
+
+  const TEXT: ObjectData = { type: 'object', required: ['letter'], properties: { letter: { type: 'string' } } }
+  const MORE: ObjectData = { type: 'object', required: ['days'], properties: { days: { type: 'integer' }, isUrgent: { type: 'boolean' }, note: { type: 'string' } } }
+  const asks = (answer: Json, output: ObjectData) => decisions.decide({ model: new Another(answer), output, helper: OUTPUT })
+
+  test('what its helper has decided counts in its answer, with a text beside it', async () => {
+    const run = await asks({ days: 14, note: 'As the handbook says.' }, MORE)
+    expect(await run.end()).toBe('{"days":14,"note":"As the handbook says."}')
+    expect(await run.events()).toMatchObject([{ step: 'check/reader/1', result: 'decided' }])
+    expect(await run.thenBooks()).toEqual(['done', 1])
+  })
+
+  test('a second helper has heard of the decision, and the answer is still what the first one has decided', async () => {
+    const run = await decisions.decide({ model: new Another({ days: 14 }), output: MORE, helper: OUTPUT, second: MORE })
+    expect(await run.end()).toBe('{"days":14}')
+    expect(await run.thenBooks()).toEqual(['done', 1])
+    const other = await decisions.decide({ model: new Another({ days: 30 }), output: MORE, helper: OUTPUT, second: MORE })
+    expect(await other.end()).toBe('{"days":30}')
+    expect(new Set(other.observationIds().map((id) => id.split('~')[1] ?? 'read'))).toEqual(new Set(['read', 'check', 'check/writer/1']))
+    expect(await other.thenBooks()).toEqual(['waiting', 0])
+  })
+
+  test.each<[string, Json, ObjectData]>([
+    ['another value', { days: 30 }, MORE],
+    ['one more value, about which the helper has said nothing', { days: 14, isUrgent: true }, MORE],
+    ['a text, which can be compared with nothing', { letter: 'You have 30 days.' }, TEXT],
+  ])('its helper has decided, and it says %s: a person decides about what is done with it', async (_, answer, output) => {
+    const run = await asks(answer, output)
+    expect(await run.end()).toBe(JSON.stringify(answer))
+    expect(await run.thenBooks()).toEqual(['waiting', 0])
+  })
+
+  test('a step after the one that has decided: what takes the decision itself is done, and what takes the answer of the next agent waits', async () => {
+    const first = await decide()
+    expect(await first.end()).toBe('{"days":14}')
+    const next: Deciding = await decisions.decide({ model: new Another({ days: 30 }), output: OUTPUT, input: { days: 14 }, after: first })
+    expect(await next.end()).toBe('{"days":30}')
+    expect(await next.thenBooks()).toEqual(['waiting', 0])
+    expect(await first.thenBooks()).toEqual(['done', 1])
+  })
+
+  test('an agent that acts itself on what another step has decided waits for a person', async () => {
+    const first = await decide()
+    expect(await first.end()).toBe('{"days":14}')
+    expect(await first.agentBooks()).toEqual(['waiting', 0])
   })
 })

@@ -241,6 +241,11 @@ export const CODES = codes({
     says: 'An agent searches in documents and does an action itself.',
     why: 'Its answer is held to the documents only at its end. An action before that waits for a person every time.',
   },
+  DECISION_PASSED_ON: {
+    group: 'documents', severity: 'warning',
+    says: 'Between a decision by documents and an action, another agent says something itself.',
+    why: 'It can say something else than what was decided, and nobody has held it to the documents. The action waits for a person every time.',
+  },
 })
 export type CheckCode = keyof typeof CODES
 
