@@ -136,8 +136,10 @@ export class EngineTables {
    * Decides a wait once and for all: the oldest signal of its name that nobody took, else the deadline when `overdue`.
    * Null: nothing to decide yet. A decision that was made before is given again, also to a second worker. A new one is made only by the worker
    * that holds the run: a signal that another one took would not wake the run where it waits now.
+   *
+   * `hadBy`, when it is not null: also a signal that another wait took, but none that one of these had.
    */
-  decideWait(runId: string, waitKey: string, overdue: boolean, workerId: string): Promise<WaitDecision | null> {
+  decideWait(runId: string, waitKey: string, { overdue, hadBy, workerId }: { overdue: boolean; hadBy: readonly string[] | null; workerId: string }): Promise<WaitDecision | null> {
     return this.patiently(() =>
       this.transaction(async (client) => {
         const { rows: [wait] } = await client.query<{ signal_name: string | null; outcome: string | null; signal_id: string | null; elsewhere: boolean }>(
@@ -158,11 +160,17 @@ export class EngineTables {
         if (wait.elsewhere) return { kind: 'elsewhere' }
         if (wait.signal_name !== null) {
           const { rows: [signal] } = await client.query<{ signal_id: string; value: string }>(
-            `update ${ENGINE_SCHEMA}.signals set taken_by = $3 where run_id = $1 and signal_id = (
-               select signal_id from ${ENGINE_SCHEMA}.signals where run_id = $1 and name = $2 and taken_by is null
-               order by seq limit 1 for update skip locked)
-             returning signal_id, value`,
-            [runId, wait.signal_name, waitKey],
+            hadBy
+              ? `update ${ENGINE_SCHEMA}.signals set taken_by = coalesce(taken_by, $3) where run_id = $1 and signal_id = (
+                   select g.signal_id from ${ENGINE_SCHEMA}.signals g where g.run_id = $1 and g.name = $2
+                     and not exists (select 1 from ${ENGINE_SCHEMA}.waits w where w.run_id = $1 and w.wait_key = any($4) and w.signal_id = g.signal_id)
+                   order by g.seq limit 1)
+                 returning signal_id, value`
+              : `update ${ENGINE_SCHEMA}.signals set taken_by = $3 where run_id = $1 and signal_id = (
+                   select signal_id from ${ENGINE_SCHEMA}.signals where run_id = $1 and name = $2 and taken_by is null
+                   order by seq limit 1 for update skip locked)
+                 returning signal_id, value`,
+            [runId, wait.signal_name, waitKey, ...(hadBy ? [hadBy] : [])],
           )
           if (signal) {
             await client.query(

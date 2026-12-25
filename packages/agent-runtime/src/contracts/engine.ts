@@ -65,13 +65,17 @@ export interface DurableContext {
    * and that no wait has taken yet is taken at once, the oldest first. A deadline in the past is a deadline that is over: a signal that is
    * there still wins against it.
    *
-   * - Repeat: each call takes one signal, never the same twice. Two branches must not wait for the same name at the same time: the second
-   *   call rejects.
+   * With `as`, the signal is for everybody in the run who waits for this name, at the same time or later, also when another one had it already.
+   * That is for a name that tells of one thing, such as how an approval ended. `as` says who waits, such as the key of a step. Wait for such a
+   * name in no other way.
+   *
+   * - Repeat: each call takes one signal, never the same twice; with `as`, nobody gets the same twice. Without `as`, two branches must not wait
+   *   for the same name at the same time: the second call rejects.
    * - Restart: a wait that ended ends the same way again. When a signal and the deadline come at the same moment, one of the two wins, and
    *   it stays the one.
    * - Cancel: rejects with `RunCanceled`.
    */
-  waitFor<T extends Json>(name: string, options: { until?: Date }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }>
+  waitFor<T extends Json>(name: string, options: { until?: Date; as?: string }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }>
 
   /**
    * Goes on at `time`, at once when it is over.

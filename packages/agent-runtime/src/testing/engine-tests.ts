@@ -629,6 +629,78 @@ export const engineCases: ReadonlyArray<Case<MakeEngine>> = [
     },
   },
   {
+    name: 'who waits with `as` shares the signal: each one has it, at the same time or later, also in the same branch, and nobody has it twice',
+    async run(make) {
+      const seen: Array<[string, Json]> = []
+      const [late, later] = [gate(), gate()]
+      const main: Program = async (ctx, until) => {
+        const wait = async (as: string, what = as, end = until as number) => void seen.push([what, (await ctx.waitFor('answer', { until: new Date(end), as })) as Json])
+        const after = (key: string, opened: Promise<unknown>) => ctx.step(key, async () => (await opened, null), once)
+        await ctx.all(
+          [
+            async () => {
+              await wait('first')
+              // what this one had already does not come again
+              await wait('first', 'first again', ctx.now().getTime())
+              await wait('first', 'first once more', ctx.now().getTime())
+              await wait('next')
+            },
+            () => wait('second'),
+            async () => {
+              await after('late', late.opened)
+              await wait('late')
+            },
+            async () => {
+              await after('later', later.opened)
+              await wait('later')
+              // also in another branch it is the same one
+              await ctx.all([() => wait('later', 'later again', ctx.now().getTime())], { atOnce: 1 })
+            },
+          ],
+          { atOnce: 4 },
+        )
+        return null
+      }
+      await scene(make, { main }, async (rig, { start, ended, see }) => {
+        const has = (what: string, times = 1) => seen.filter(([one]) => one === what).length >= times
+        await start(rig.clock.now().getTime() + 1000 * rig.tick)
+        await say(rig, 'answer', 's1', 'yes')
+        await see('both that wait have it, and the next one after the first', () => has('next') && has('second'))
+        late.open()
+        await see('the late one has it', () => has('late'))
+        await rig.crash()
+        await see('it is the same after a restart', () => has('late', 2))
+        later.open()
+        await ended('done')
+        for (const [what, got] of seen) expect([what, got]).toEqual([what, what.startsWith('first ') || what === 'later again' ? { kind: 'deadline' } : { kind: 'signal', value: 'yes' }])
+        expect([...new Set(seen.map(([what]) => what))].sort()).toEqual(['first', 'first again', 'first once more', 'late', 'later', 'later again', 'next', 'second'])
+      })
+    },
+  },
+  {
+    name: 'two signals come to each one who waits with `as`, in their order',
+    async run(make) {
+      const seen: Record<string, Json[]> = { a: [], b: [] }
+      const main: Program = async (ctx) => {
+        const branch = (as: string) => async () => {
+          for (let at = 0; at < 2; at++) seen[as]!.push(((await ctx.waitFor('answer', { as })) as { value: Json }).value)
+        }
+        await ctx.all([branch('a'), branch('b')], { atOnce: 2 })
+        return null
+      }
+      await scene(make, { main }, async (rig, { start, ended, see }) => {
+        await start()
+        await see('the run waits', isWaiting(rig))
+        await say(rig, 'answer', 's1', 'one')
+        await see('both have the first', () => seen.a!.length === 1 && seen.b!.length === 1)
+        await see('the run waits again', isWaiting(rig))
+        await say(rig, 'answer', 's2', 'two')
+        await ended('done')
+        expect(seen).toEqual({ a: ['one', 'two'], b: ['one', 'two'] })
+      })
+    },
+  },
+  {
     name: 'a sleep ends at its time, does not begin anew after a restart, and one whose time came meanwhile ends at once',
     async run(make) {
       const seen: Array<[string, number]> = []

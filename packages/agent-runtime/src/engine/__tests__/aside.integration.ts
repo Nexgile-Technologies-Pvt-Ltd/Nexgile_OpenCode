@@ -57,6 +57,7 @@ beforeAll(async () => {
     for (const _ of [1, 2]) both.push(((await ctx.waitFor<Json>('go', {})) as { value: Json }).value)
     return both
   })
+  engine.register('both@1', (ctx) => ctx.all<Json>(['a', 'b'].map((as) => async () => ((await ctx.waitFor<Json>('go', { as })) as { value: Json }).value), { atOnce: 2 }))
   engine.register('fails@1', async (ctx) => {
     await ctx.waitFor('go', {})
     return ctx.step('breaks', async () => (did.push('breaks'), did.filter((one) => one === 'breaks').length === 1 ? Promise.reject(new Error('no')) : 'whole'), ONCE)
@@ -174,6 +175,12 @@ test('two waits of one name take their signals one after the other', async () =>
   expect(await over('twice')).toEqual({ status: 'done', output: [1, 2] })
 })
 
+test('a signal that two wait for together brings the run back, and both have it', async () => {
+  await aside('both-1', 'both@1')
+  await engine.signal({ runId: 'both-1', name: 'go', signalId: 's1', value: 'yes' })
+  expect(await over('both-1')).toEqual({ status: 'done', output: ['yes', 'yes'] })
+})
+
 test('signals that come while runs are put aside are not lost', async () => {
   const runs = Array.from({ length: 200 }, (_, i) => `race-${i}`)
   await Promise.all(runs.map(async (runId) => {
@@ -258,7 +265,7 @@ describe('the two statements', () => {
     await aside('elsewhere')
     const [wait] = (await world.sql`select wait_key from agent_engine.waits where run_id = 'elsewhere'`) as Array<{ wait_key: string }>
     await world.sql`insert into agent_engine.signals (run_id, signal_id, name, value) values ('elsewhere', 's', 'go', '{"v":7}')`
-    expect(await tables.decideWait('elsewhere', wait!.wait_key, true, 'an-old-one')).toEqual({ kind: 'elsewhere' })
+    expect(await tables.decideWait('elsewhere', wait!.wait_key, { overdue: true, hadBy: null, workerId: 'an-old-one' })).toEqual({ kind: 'elsewhere' })
     expect(await over('elsewhere')).toEqual({ status: 'done', output: 7 })
   })
 })

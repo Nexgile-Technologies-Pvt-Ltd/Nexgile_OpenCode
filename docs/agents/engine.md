@@ -14,6 +14,7 @@ The interface is `DurableEngine` in `packages/agent-runtime/src/contracts/engine
 | A step cannot do its work now, because something that it needs is away: the object store, a key service, the database for a question of its own | The attempt does not count. The step tries again after half a second, then 1, 2, 4 and so on up to 30 seconds, for as long as it takes. A cancel ends that, and an operator sees the run with `step_fails` |
 | Two processes hold the same run, because one was taken for dead | Only one of them can write. The other one begins no step any more, and stops |
 | A signal comes twice, too early, or after the run ended | It counts once (by its id), waits for the run, or is answered with `run_over` |
+| Several steps wait for the same thing, such as one approval | Each of them gets the signal once (`as`), also one that begins to wait after another one had it |
 | The clock of the machine jumps | `ctx.now()` never goes back within a run. Waits look at the clock again every second |
 | A step ignores its time limit | The step counts as failed. What it answers later is dropped and noted |
 

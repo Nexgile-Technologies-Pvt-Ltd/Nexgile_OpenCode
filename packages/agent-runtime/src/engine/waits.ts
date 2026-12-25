@@ -10,6 +10,8 @@ import { SIGNAL_CHANNEL } from './tables.ts'
 interface Waiter {
   runId: string
   signalName: string | null
+  /** For a signal that is for everybody who waits for this name: the waits that whoever waits here had before. Null: it is for one wait. */
+  hadBy: readonly string[] | null
   until: number | null
   /** How often the database was asked whether it is over. */
   looks: number
@@ -42,8 +44,8 @@ export class Waits {
   ) {}
 
   /** Waits for the signal or the deadline. A canceled run ends it with the reason of `canceled`. */
-  async wait(input: { runId: string; waitKey: string; signalName: string | null; until: Date | null }, canceled: AbortSignal): Promise<WaitDecision> {
-    const waiter: Waiter = { runId: input.runId, signalName: input.signalName, until: input.until?.getTime() ?? null, looks: 0, since: undefined, go: () => {} }
+  async wait(input: { runId: string; waitKey: string; signalName: string | null; hadBy: readonly string[] | null; until: Date | null }, canceled: AbortSignal): Promise<WaitDecision> {
+    const waiter: Waiter = { runId: input.runId, signalName: input.signalName, hadBy: input.hadBy, until: input.until?.getTime() ?? null, looks: 0, since: undefined, go: () => {} }
     const stop = () => this.wake(waiter)
     canceled.addEventListener('abort', stop, { once: true })
     this.add(waiter)
@@ -55,8 +57,11 @@ export class Waits {
           waiter.go = resolve
         })
         if (canceled.aborted) throw canceled.reason
-        const decision = await this.tables.decideWait(input.runId, input.waitKey, this.overdue(waiter), this.workerId)
-        if (decision) return decision
+        const decision = await this.tables.decideWait(input.runId, input.waitKey, { overdue: this.overdue(waiter), hadBy: input.hadBy, workerId: this.workerId })
+        if (decision) {
+          if (decision.kind === 'signal' && input.hadBy) this.wakeOthers(waiter)
+          return decision
+        }
         if (canceled.aborted) throw canceled.reason
         this.plan(waiter)
         waiter.since = performance.now()
@@ -84,6 +89,11 @@ export class Waits {
 
   private wake(waiter: Waiter): void {
     if (!this.held.has(waiter.runId)) waiter.go(null)
+  }
+
+  /** A signal that is for them too counts as taken from now on, so no later look would find it for them. */
+  private wakeOthers({ runId, signalName }: Waiter): void {
+    for (const other of this.waiters.get(runId) ?? []) if (other.hadBy && other.signalName === signalName) this.wake(other)
   }
 
   private *all(): Iterable<Waiter> {

@@ -44,9 +44,10 @@ interface KeptRun {
   input: string
   startedAt: number
   end: RunEnd | null
-  /** By `step:<key>`, `wait:<name>:<number>` and `sleep:<time>`. */
+  /** By `step:<key>`, `wait:<name>:<number>`, `wait:<name>:<as>#<number>`, and `sleep:<time>`. */
   kept: Map<string, string>
-  signals: Array<{ name: string; signalId: string; value: string; taken: boolean }>
+  /** `heard`: who had it, of those that wait for it together (`as`). */
+  signals: Array<{ name: string; signalId: string; value: string; taken: boolean; heard: string[] }>
   over: Array<(end: RunEnd) => void>
 }
 
@@ -74,7 +75,8 @@ interface Pass {
   run: KeptRun
   steps: Map<string, Promise<Json>>
   working: number
-  waits: Map<string, { wake(): void }>
+  /** By the name of the signal, what wakes each wait for it. */
+  waits: Map<string, Set<() => void>>
   sleeping: number
   numbers: Map<string, number>
   canceled: AbortController
@@ -135,8 +137,8 @@ export class MemoryEngine implements DurableEngine {
     if (run.end) return 'run_over'
     const problem = notJson(value)
     if (problem) throw new TypeError(`The signal ${JSON.stringify(signalId)} is not JSON: ${problem}`)
-    run.signals.push({ name, signalId, value: JSON.stringify(value), taken: false })
-    this.passes.get(runId)?.waits.get(name)?.wake()
+    run.signals.push({ name, signalId, value: JSON.stringify(value), taken: false, heard: [] })
+    for (const wake of this.passes.get(runId)?.waits.get(name) ?? []) wake()
     return 'taken'
   }
 
@@ -278,29 +280,35 @@ export class MemoryEngine implements DurableEngine {
         return (kept as { value: Json }).value as T
       },
 
-      waitFor: async <T extends Json>(signalName: string, { until }: { until?: Date }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }> => {
+      waitFor: async <T extends Json>(signalName: string, { until, as }: { until?: Date; as?: string }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }> => {
         await go()
         const branch = here()
-        const number = (pass.numbers.get(signalName) ?? 0) + 1
-        pass.numbers.set(signalName, number)
-        const name = `wait:${signalName}:${number}`
+        const counted = as === undefined ? `${signalName}:` : `${signalName}:${as}#`
+        const number = (pass.numbers.get(counted) ?? 0) + 1
+        pass.numbers.set(counted, number)
+        const name = `wait:${counted}${number}`
         const take = (): Kept | null => {
-          const signal = run.signals.find(one => one.name === signalName && !one.taken)
+          const signal = run.signals.find(one => one.name === signalName && (as === undefined ? !one.taken : !one.heard.includes(as)))
           if (!signal) return null
           signal.taken = true
+          if (as !== undefined) signal.heard.push(as)
           return keep(name, { kind: 'signal', value: JSON.parse(signal.value) as Json, at: this.clock.now().getTime() })
         }
-        let kept = recall(name) ?? (pass.waits.has(signalName) ? keep(name, { kind: 'refused', at: branch.at }) : take())
+        let kept = recall(name) ?? (as === undefined && pass.waits.has(signalName) ? keep(name, { kind: 'refused', at: branch.at }) : take())
         if (!kept) {
           const controller = new AbortController()
-          const woken = new Promise<void>(resolve => pass.waits.set(signalName, { wake: resolve }))
+          const waiting = pass.waits.get(signalName) ?? new Set()
+          pass.waits.set(signalName, waiting)
+          let wake!: () => void
+          const woken = new Promise<void>(resolve => waiting.add((wake = resolve)))
           try {
             await this.until(pass, until ? [woken, this.clock.waitUntil(until, controller.signal)] : [woken])
             // A signal wins against a deadline that comes at the same moment. What is kept here decides, also after a restart
             kept = take() ?? keep(name, { kind: 'deadline', at: this.clock.now().getTime() })
           } finally {
             controller.abort(new Error('the wait is over'))
-            pass.waits.delete(signalName)
+            waiting.delete(wake)
+            if (waiting.size === 0) pass.waits.delete(signalName)
           }
         }
         arrive(branch, kept.at)

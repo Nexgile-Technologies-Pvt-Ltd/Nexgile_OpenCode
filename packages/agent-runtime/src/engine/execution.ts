@@ -40,6 +40,12 @@ export interface ExecutionTools {
   onLate(late: { runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }): void
 }
 
+/** The signal of a wait. `as`: others may wait for it too, and each of them gets it. */
+interface Wanted {
+  name: string
+  as: string | null
+}
+
 const branches = new AsyncLocalStorage<Branch>()
 const LONGEST_BACKOFF_MS = 3_600_000
 const never = <T>(): Promise<T> => new Promise<T>(() => {})
@@ -79,6 +85,8 @@ export class Execution implements DurableContext {
   private readonly local = new AbortController()
   private readonly steps = new Map<string, Promise<Kept>>()
   private readonly waiting = new Set<string>()
+  /** The keys of the waits of each one who waits for a signal together with others. */
+  private readonly together = new Map<string, string[]>()
   private readonly root: Branch
   /** What the program is waiting for from this execution: a step by its key, and null for a wait until it waits, and once it is over. */
   private readonly doing = new Set<{ step: string | null }>()
@@ -184,8 +192,8 @@ export class Execution implements DurableContext {
     return (await this.tools.values.load(this.runId, kept)) as T
   }
 
-  async waitFor<T extends Json>(name: string, options: { until?: Date }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }> {
-    const signal = await this.decided(name, options.until ?? null)
+  async waitFor<T extends Json>(name: string, options: { until?: Date; as?: string }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }> {
+    const signal = await this.decided({ name, as: options.as ?? null }, options.until ?? null)
     if (signal === null) return { kind: 'deadline' }
     const over = this.begins(null)
     try {
@@ -267,10 +275,10 @@ export class Execution implements DurableContext {
   }
 
   /** The signal that ended a wait, or null for its deadline. */
-  private async decided(signalName: string | null, until: Date | null): Promise<KeptValue | null> {
+  private async decided(signal: Wanted | null, until: Date | null): Promise<KeptValue | null> {
     let over = this.begins(null)
     try {
-      return await this.decide(signalName, until, (waits) => {
+      return await this.decide(signal, until, (waits) => {
         if (waits) over()
         else over = this.begins(null)
       })
@@ -280,22 +288,26 @@ export class Execution implements DurableContext {
   }
 
   /** `now`: told when it begins to wait, and when that is over. */
-  private async decide(signalName: string | null, until: Date | null, now: (waits: boolean) => void): Promise<KeptValue | null> {
+  private async decide(signal: Wanted | null, until: Date | null, now: (waits: boolean) => void): Promise<KeptValue | null> {
     if (until !== null && Number.isNaN(until.getTime())) throw new Error('A wait needs a time that exists')
     const { branch } = this
-    const what = signalName === null ? 'sleep' : `wait ${signalName}`
+    const what = signal === null ? 'sleep' : `wait ${signal.name}`
     const count = branch.waits.get(what) ?? 0
     branch.waits.set(what, count + 1)
     // The place in the program is the name: the same after a restart
     const waitKey = `${what} ${branch.path}#${count}`
-    const second = signalName !== null && this.waiting.has(signalName)
-    if (signalName !== null && !second) this.waiting.add(signalName)
+    const alone = signal === null || signal.as !== null ? null : signal.name
+    const waits = signal === null || signal.as === null ? null : this.waitsOf(signal.name, signal.as)
+    const hadBy = waits && [...waits]
+    waits?.push(waitKey)
+    const second = alone !== null && this.waiting.has(alone)
+    if (alone !== null && !second) this.waiting.add(alone)
     try {
       const kept = await this.record(waitKey, async () => {
         // Kept too: after a restart the first wait may be over when the second begins
-        if (second) return this.failure('error', `Two branches of the program wait for ${JSON.stringify(signalName)} at the same time`, 1)
+        if (second) return this.failure('error', `Two branches of the program wait for ${JSON.stringify(alone)} at the same time`, 1)
         now(true)
-        const decision = await this.tools.waits.wait({ runId: this.runId, waitKey, signalName, until }, this.cancelSignal()).finally(() => now(false))
+        const decision = await this.tools.waits.wait({ runId: this.runId, waitKey, signalName: signal?.name ?? null, hadBy, until }, this.cancelSignal()).finally(() => now(false))
         // The library writes nothing for this error, and lets go of the step
         if (decision.kind === 'elsewhere') throw new DBOSWorkflowConflictError(this.runId)
         // The text of a signal is a kept value already
@@ -305,8 +317,15 @@ export class Execution implements DurableContext {
       if ('error' in kept) throw new Error(kept.error.reason)
       return 'v' in kept ? (kept.v as KeptValue | null) : null
     } finally {
-      if (signalName !== null && !second) this.waiting.delete(signalName)
+      if (alone !== null && !second) this.waiting.delete(alone)
     }
+  }
+
+  private waitsOf(signalName: string, as: string): string[] {
+    const who = JSON.stringify([signalName, as])
+    const waits = this.together.get(who) ?? []
+    this.together.set(who, waits)
+    return waits
   }
 
   /** Aborts when the run is canceled, here or by another process. */
