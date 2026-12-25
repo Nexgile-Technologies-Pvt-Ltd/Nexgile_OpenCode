@@ -144,7 +144,8 @@ export const CHECKLIST_TOPICS: { topic: string; title: RegExp; mentions: string 
  * OPS-05 step 6: the CODEOWNERS paths, `modules/{...}` written out (CODEOWNERS has no braces), plus the
  * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations;
  * the migration runner and its expand-and-contract rules, `scripts/deploy`, and `deploy/promotions`, whose pull requests
- * promote a manifest to production: OPS-03; the relay in a customer's network, with what it is asked here: SRC-10).
+ * promote a manifest to production: OPS-03; the relay in a customer's network, with what it is asked here: SRC-10;
+ * the parts of the agent Runtime that decide about an action, and that hold identities: AFD-2).
  */
 export const REQUIRED_OWNER_PATTERNS = [
   'apps/platform-api/src/auth/**',
@@ -158,6 +159,8 @@ export const REQUIRED_OWNER_PATTERNS = [
   'apps/platform-api/scripts/github-token.ts',
   'apps/platform-api/src/mcp/**',
   'apps/platform-api/src/admin/**',
+  'packages/agent-runtime/src/gateway/**',
+  'packages/agent-runtime/src/identity/**',
   'packages/platform-client/src/internal/**',
   'packages/db/migrations/**',
   'packages/db/src/migrate.ts',

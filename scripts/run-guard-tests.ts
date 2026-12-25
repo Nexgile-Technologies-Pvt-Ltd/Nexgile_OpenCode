@@ -47,6 +47,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/text-size-classes.test.ts', keeps: 'every text-… size class is a role of packages/ui/src/styles/tokens.css' },
   { path: 'scripts/__tests__/package-scripts.test.ts', keeps: 'every script of package.json names a file that exists' },
   { path: 'scripts/__tests__/mock-module-hygiene.test.ts', keeps: 'module mocks stay out of files that share a process' },
+  { path: 'scripts/__tests__/agent-packages-scope.test.ts', keeps: 'the agent Runtime never loads the coding agent: what each folder may import (scripts/ci/agent-packages-scope.ts)' },
   { path: 'scripts/__tests__/ci-coverage.test.ts', keeps: 'CI type-checks, lints and tests every package' },
   { path: 'scripts/__tests__/workflow-rules.test.ts', keeps: 'the rules of the GitHub workflows' },
   { path: 'infra/dev/seed/__tests__/github-fixtures.test.ts', keeps: 'the repositories of the fake GitHub' },

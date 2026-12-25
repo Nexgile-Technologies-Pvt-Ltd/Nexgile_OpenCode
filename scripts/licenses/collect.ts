@@ -698,9 +698,9 @@ export interface ProductionPackage {
  * each entry folder through `dependencies`, `optionalDependencies` and `peerDependencies`, never
  * `devDependencies`, resolved the way Node does from the installed node_modules. Workspace packages the
  * entries use are walked through (their own `devDependencies` are left out too) but not returned. Sorted by
- * name and version.
+ * name and version. The packages named in `stopAt` are returned, but what only they bring is not.
  */
-export function productionDependencies(root: string, entries: string[]): ProductionPackage[] {
+export function productionDependencies(root: string, entries: string[], { stopAt = [] }: { stopAt?: string[] } = {}): ProductionPackage[] {
   const workspaces = new Map<string, string>()
   for (const dir of workspaceDirs(root)) workspaces.set(readPackageJson(dir).name ?? basename(dir), realpathSync(dir))
   const parent = new Map<string, string | null>()
@@ -721,6 +721,7 @@ export function productionDependencies(root: string, entries: string[]): Product
       for (let at: string | null = dir; at; at = parent.get(at) ?? null) chain.unshift(readPackageJson(at).name ?? basename(at))
       found.push({ name: pkg.name ?? basename(dir), version: pkg.version ?? '0.0.0', dir, chain })
     }
+    if (pkg.name && stopAt.includes(pkg.name)) continue
     const names = new Set([
       ...Object.keys(pkg.dependencies ?? {}),
       ...Object.keys(pkg.optionalDependencies ?? {}),

@@ -498,8 +498,8 @@ the by-hand logs.
 
 ## CI guards
 
-Three checks keep CI covering the repository as it grows. They run in plain
-`bun test` and in the `lint` job.
+These checks keep CI covering the repository as it grows. They run in plain
+`bun test`, and the first two in the `lint` job too.
 
 - **Every package is type-checked and linted**
   (`scripts/ci/ci-coverage.ts`, `scripts/__tests__/ci-coverage.test.ts`). It
@@ -511,6 +511,15 @@ Three checks keep CI covering the repository as it grows. They run in plain
   reason. **Adding a package:** give it a `typecheck` script (and a `lint`
   script) and add it to `typecheck:platform` / `lint:platform` in the root
   `package.json`; `bun scripts/ci/ci-coverage.ts` says what is missing.
+- **What the agent Runtime may import**
+  (`scripts/ci/agent-packages-scope.ts`,
+  `scripts/__tests__/agent-packages-scope.test.ts`, ADR 0033). The Runtime
+  runs alone at a customer and must never load the coding agent. The file has
+  a row for each folder of the agent plan with the packages that it may
+  import, and follows every import and every `package.json` to the end.
+  `INNER_RULES` keeps something to a few folders (only the gateway imports a
+  connector), and `SELF_CONTAINED` names code that may import nothing else.
+  `bun scripts/ci/agent-packages-scope.ts` prints what is wrong.
 - **Workflow rules** (`scripts/ci/workflow-rules.ts`,
   `scripts/__tests__/workflow-rules.test.ts`): top-level `permissions`, a
   `timeout-minutes` on every job, no `pull_request_target`, no self-hosted

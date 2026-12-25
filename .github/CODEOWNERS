@@ -29,6 +29,8 @@
 /apps/platform-api/src/modules/git/** @nexgileweb
 /apps/platform-api/src/mcp/** @nexgileweb
 /apps/platform-api/src/admin/** @nexgileweb
+/packages/agent-runtime/src/gateway/** @nexgileweb
+/packages/agent-runtime/src/identity/** @nexgileweb
 /packages/platform-client/src/internal/** @nexgileweb
 /packages/db/migrations/** @nexgileweb
 /packages/db/src/migrate.ts @nexgileweb
