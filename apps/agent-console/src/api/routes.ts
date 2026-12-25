@@ -1360,6 +1360,149 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
+  'actions.get': {
+    params: {
+      area: string
+      action: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      state: "claimed" | "sent" | "done" | "failed" | "unknown"
+      action: string
+      at: string
+      values: "shown" | "deleted"
+      input: Record<string, unknown>
+      output: unknown
+      undo: {
+        action: string
+        input: Record<string, unknown>
+      } | null
+      why: {
+        reason: "is_undo" | "final" | "did_not_happen" | "unknown" | "not_in_release" | "missing_field" | "no_release"
+        message: string
+      } | null
+      undone: {
+        id: string
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        at: string
+        person: string | null
+      } | null
+      approval: {
+        id: string
+        state: "open" | "given" | "used" | "refused" | "over" | "withdrawn"
+      } | null
+      run: {
+        id: string
+        caseKey: string
+        package: string
+        workflow: string
+        isTest: boolean
+        createdAt: string
+        startedBy: {
+          kind: "person" | "api" | "schedule" | "event" | "workflow"
+          id: string
+          name: string | null
+        }
+        state: string
+      }
+      you: {
+        mayUndo: boolean
+      }
+      names: {
+        workflows: Record<string, string>
+        steps: Record<string, {
+          title: string
+          kind: string
+          parent: string | null
+          branch?: string
+        }>
+        tools: Record<string, string>
+        rules: Record<string, {
+          title: string
+          notes: Record<string, string>
+        }>
+        agents: Record<string, string>
+      }
+    }
+  }
+  /** Takes back what an action did, with the action that its package names for that, in the name of the person who asks. It happens once. When it needs an approval, ask again after the yes. */
+  'actions.undo': {
+    params: {
+      area: string
+      action: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      outcome: "done" | "done_before" | "waiting" | "unknown" | "refused"
+      problem: {
+        code: string
+        message: string
+      } | null
+      action: {
+        id: string
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        action: string
+        at: string
+        values: "shown" | "deleted"
+        input: Record<string, unknown>
+        output: unknown
+        undo: {
+          action: string
+          input: Record<string, unknown>
+        } | null
+        why: {
+          reason: "is_undo" | "final" | "did_not_happen" | "unknown" | "not_in_release" | "missing_field" | "no_release"
+          message: string
+        } | null
+        undone: {
+          id: string
+          state: "claimed" | "sent" | "done" | "failed" | "unknown"
+          at: string
+          person: string | null
+        } | null
+        approval: {
+          id: string
+          state: "open" | "given" | "used" | "refused" | "over" | "withdrawn"
+        } | null
+        run: {
+          id: string
+          caseKey: string
+          package: string
+          workflow: string
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+          state: string
+        }
+        you: {
+          mayUndo: boolean
+        }
+        names: {
+          workflows: Record<string, string>
+          steps: Record<string, {
+            title: string
+            kind: string
+            parent: string | null
+            branch?: string
+          }>
+          tools: Record<string, string>
+          rules: Record<string, {
+            title: string
+            notes: Record<string, string>
+          }>
+          agents: Record<string, string>
+        }
+      }
+    }
+  }
   /** The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person. */
   'runs.decision': {
     params: {
@@ -2767,6 +2910,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'actions.get': { method: 'GET', path: '/api/v1/areas/{area}/actions/{action}', roles: ['operator', 'auditor'] },
+  'actions.undo': { method: 'POST', path: '/api/v1/areas/{area}/actions/{action}/undo', roles: ['operator'] },
   'runs.decision': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision', roles: ['*'] },
   'runs.decision_page': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision/page', roles: ['*'] },
   'inbox.list': { method: 'GET', path: '/api/v1/areas/{area}/inbox', roles: ['*'] },

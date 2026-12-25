@@ -107,7 +107,12 @@ The input of a request, the ledger, the record and an approval hold signs such a
 
 ## Taking an action back
 
-`Gateway.undo({ areaId, attemptId, person })` does the action that the package names in `undo`. It is an action of its own, with its own policy, limits, approval and check, in the name of the person.
+An operator, signed in as a person, takes back what an action did. The package names in `undo` which action does that. It is an action of its own, with its own policy, limits, approval and check, in the name of the person.
+
+| Request | Does | Who |
+| --- | --- | --- |
+| `GET /api/v1/areas/<area>/actions/<receipt>` | Shows what was sent and answered, what would take it back and with which values, or why nothing can, and who has done so already. It asks no system | Operator, auditor |
+| `POST …/actions/<receipt>/undo` | Takes it back. `outcome`: `done`, `done_before`, `waiting` (another person has to approve it), `unknown` (nobody knows whether it happened, and a [person has to look](console.md#a-result-that-nobody-knows)) or `refused` with the reason | Operator |
 
 - The person needs the role `operator` in the area.
 - Each field of its input gets the value of the field **with the same name** in what the action answered, or else in what it was asked. When a field is missing, it is refused (`cannot_undo`), and nothing is guessed.
@@ -115,7 +120,7 @@ The input of a request, the ledger, the record and an approval hold signs such a
 - Refused with `cannot_undo`: a `final` action, one that did not happen, one that is still `unknown` (say first what became of it), and an undo.
 - It works after the run is over, and with a release that was taken back. A stop of the run, its workflow, its agent or its release does not hold it back; one of the area, the tool or the connection does.
 - A [policy](policies.md) of the package has to allow it. Without one, nobody can take anything back.
-- When it needs an approval, somebody else gives it, and the operator asks for the undo again.
+- When it needs an approval, somebody else gives it, and the operator asks for the undo again. The yes alone does nothing.
 
 Both attempts know each other: the second one has the number of the first in `undoes`, and `ledger.undoOf` finds it from the first. Several steps are not taken back together.
 
@@ -125,11 +130,12 @@ On Linux (4 virtual processors of 2.1 GHz) with PostgreSQL 16 on the same machin
 
 | What | Result | Test |
 | --- | --- | --- |
-| Checks of one action, a look included, without the time of the business system | half of them under 13 ms, 95 of 100 under 18 ms | `gateway/__tests__/speed.integration.ts`, 1,000 calls |
-| Checks of one read, and keeping its answer in a folder | half of them under 11 ms, 95 of 100 under 14 ms | the same |
+| Checks of one action, a look included, without the time of the business system | half of them under 16 ms, 95 of 100 under 21 ms | `gateway/__tests__/speed.integration.ts`, 1,000 calls |
+| The same for an action that rests on a read, which is read a second time and compared | half of them under 21 ms, 95 of 100 under 24 ms | the same |
+| Checks of one read, and keeping its answer in a folder | half of them under 11 ms, 95 of 100 under 15 ms | the same |
 | 200 requests of 100 euros at once against a limit of 5,000, from four programs | exactly 50 taken, 100 times in a row, 150 ms for a round | `ledger/__tests__/load.integration.ts` with `LEDGER_ROUNDS=100` |
 
-These times are without the real policies and stops: in the test they are doubles that answer at once. The [policies](policies.md#for-developers) of a common package add about 0.1 ms. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
+Every part in this test is the one of the program; only the business system is made up, and answers at once. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
 
 ## For developers
 
@@ -141,6 +147,7 @@ const gateway = new Gateway({ packages, facts: new StoredFacts(store), stops, po
 const result = await gateway.act(request, signal)
 ```
 
+- `gateway.undo({ areaId, attemptId, person })` takes an action back, and `gateway.lookAtUndo({ areaId, attemptId })` says what that would do.
 - `closing` is aborted when the program ends. Calls that are out get their answer, and nothing new begins.
 - `sweepArea(ledger, areaId, (attempt) => gateway.toolsOf(attempt), options)` goes on with calls whose process stopped.
 - In the program they are `runtime.gateway` and `runtime.ledger`, made in `apps/agent-runtime/src/gateway-part.ts`. Its part `gateway` sweeps every area at the start and every minute. When the program ends, requests that are at work have until the deadline to end.

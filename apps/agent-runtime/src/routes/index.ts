@@ -1,6 +1,7 @@
 /** All routes of the Runtime. What is not here is not served. */
 import type { Route } from '../http/routes.ts'
 import { accessKeyRoutes } from './access-keys.ts'
+import { actionRoutes } from './actions.ts'
 import { apiFileRoute } from './api-file.ts'
 import { connectionRoutes } from './connections.ts'
 import { decisionRoutes } from './decision.ts'
@@ -42,6 +43,7 @@ export const ROUTES: readonly Route[] = [
   ...toolRoutes,
   ...startRoutes,
   ...runRoutes,
+  ...actionRoutes,
   ...decisionRoutes,
   ...inboxRoutes,
   ...telemetryRoutes,

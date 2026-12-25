@@ -65,6 +65,19 @@ export interface UndoRequest {
 /** `undone_before`: it was taken back already, by the attempt with this number. While it is `waiting`, ask again after the yes. */
 export type UndoResult = ActionResult | { kind: 'undone_before'; attemptId: string }
 
+/** Why an action cannot be taken back. */
+export type NoUndo = 'is_undo' | 'final' | 'did_not_happen' | 'unknown' | 'not_in_release' | 'missing_field' | 'no_release'
+
+/** What taking an action back would do, before anybody does it. */
+export interface UndoLook {
+  attempt: LedgerAttempt
+  /** The action that takes it back, and what it would get. Hidden values are signs. */
+  undo: { actionId: string; input: JsonObject } | null
+  why: { reason: NoUndo; message: string } | null
+  /** The attempt that takes it back or has done so, unless that one failed. */
+  undoneBy: LedgerAttempt | null
+}
+
 /** One request, as the record knows it. */
 interface Asked {
   request: ActionRequest
@@ -155,6 +168,22 @@ export class Gateway implements ActionGateway {
    */
   undo(request: UndoRequest, signal?: AbortSignal): Promise<UndoResult> {
     return this.counted(this.undoNow(request, signal))
+  }
+
+  /** For whoever thinks about it: nothing is asked of the business system, and no policy, stop or limit yet. Null: there is no such action. */
+  async lookAtUndo({ areaId, attemptId }: Omit<UndoRequest, 'person'>): Promise<UndoLook | null> {
+    const { ledger } = this.parts
+    const [attempt, undoneBy] = await Promise.all([ledger.get(areaId, attemptId), ledger.undoOf(areaId, attemptId)])
+    if (!attempt) return null
+    const no = ({ message, details }: Refused): UndoLook => ({ attempt, undoneBy, undo: null, why: { reason: (details?.reason ?? 'no_release') as NoUndo, message } })
+    try {
+      const { release } = await this.begin(attempt.scope)
+      const actionId = undoOf(attempt, release.tool({ kind: 'action', id: attempt.actionId }))
+      return { attempt, undoneBy, why: null, undo: { actionId, input: undoInput(attempt, release.tool({ kind: 'action', id: actionId })) } }
+    } catch (err) {
+      if (err instanceof Refused) return no(err)
+      throw err
+    }
   }
 
   private async undoNow({ areaId, attemptId, person }: UndoRequest, signal?: AbortSignal): Promise<UndoResult> {
@@ -807,21 +836,23 @@ const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: scope.runId, caseId: scope.caseId, startedAt: run.startedAt, timeZone })
 
+const cannotUndo = (reason: NoUndo, message: string): Refused => new Refused('cannot_undo', message, { reason })
+
 /** The action that takes this one back. */
 function undoOf(first: LedgerAttempt, action: PreparedTool | null): string {
-  if (first.undoes !== null) throw new Refused('cannot_undo', 'This took another action back itself. Do that action again instead.')
-  if (action?.kind !== 'action' || action.action.undo === null) throw new Refused('cannot_undo', 'This action is final. It cannot be taken back.')
-  if (first.state === 'failed' && first.contradiction === null) throw new Refused('cannot_undo', 'This action did not happen, so there is nothing to take back.')
-  if (first.state !== 'done') throw new Refused('cannot_undo', 'Nobody knows yet whether this action happened. Say first what became of it.')
+  if (first.undoes !== null) throw cannotUndo('is_undo', 'This took another action back itself. Do that action again instead.')
+  if (action?.kind !== 'action' || action.action.undo === null) throw cannotUndo('final', 'This action is final. It cannot be taken back.')
+  if (first.state === 'failed' && first.contradiction === null) throw cannotUndo('did_not_happen', 'This action did not happen, so there is nothing to take back.')
+  if (first.state !== 'done') throw cannotUndo('unknown', 'Nobody knows yet whether this action happened. Say first what became of it.')
   return action.action.undo
 }
 
 function undoInput(first: LedgerAttempt, undo: PreparedTool | null): JsonObject {
-  if (undo?.kind !== 'action') throw new Refused('cannot_undo', 'The release does not have the action that takes this one back.')
+  if (undo?.kind !== 'action') throw cannotUndo('not_in_release', 'The release does not have the action that takes this one back.')
   const answered = typeof first.output === 'object' && first.output !== null && !Array.isArray(first.output) ? first.output : {}
   const known: JsonObject = { ...first.input, ...answered }
   const missing = (undo.input.required ?? []).filter((name) => !Object.hasOwn(known, name))
-  if (missing.length > 0) throw new Refused('cannot_undo', `To take it back, "${undo.id}" needs ${missing.map((name) => `"${name}"`).join(' and ')}, and neither the input nor the answer of the action has it.`)
+  if (missing.length > 0) throw cannotUndo('missing_field', `To take it back, "${undo.id}" needs ${missing.map((name) => `"${name}"`).join(' and ')}, and neither the input nor the answer of the action has it.`)
   return Object.fromEntries(Object.entries(known).filter(([name]) => Object.hasOwn(undo.input.properties, name)))
 }
 

@@ -221,6 +221,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },
   'worker.result': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/result', body: { output: { tax: '1.00' } } }) },
   'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },
+  'actions.get': { who: ['operator', 'auditor'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/actions/${await unknownResult(program)}` }) },
+  // nobody knows yet whether it happened, so the answer says why not
+  'actions.undo': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/actions/${await unknownResult(program)}/undo` }) },
   'unknown_results.list': { who: ['operator', 'auditor'], keys: false, status: 200, request: at('/api/v1/areas/finance/unknown-results') },
   'unknown_results.get': { who: ['operator', 'auditor'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/unknown-results/${await unknownResult(program)}` }) },
   'unknown_results.answer': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/unknown-results/${await unknownResult(program)}/answer`, body: { saw: 'happened', where: 'the list of refunds', words: 'It is there.' } }) },

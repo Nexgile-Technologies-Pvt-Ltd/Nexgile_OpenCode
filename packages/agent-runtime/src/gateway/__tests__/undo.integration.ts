@@ -97,6 +97,50 @@ describe('undo', () => {
     expect(codeOf(await w.gateway.undo({ areaId: 'sales', attemptId: letter, person: 'otto' }))).toBe('refused cannot_undo')
   })
 
+  test('looking at it says what would take it back or why nothing can, and asks nobody', async () => {
+    const look = (attemptId: string, areaId = 'finance') => w.gateway.lookAtUndo({ areaId, attemptId })
+    const why = async (attemptId: string) => (await look(attemptId))?.why?.reason
+    const idOf = async (key: string) => ((await w.people.sql`select id from action_attempts where run_id = ${scope.runId} and request_key = ${key}`) as Array<{ id: string }>)[0]!.id
+    const request = book(scope)
+    const receipt = await receiptOf(request)
+    const { invoiceId } = request.input
+    w.trace.length = 0
+    expect(await look(receipt)).toMatchObject({ attempt: { attemptId: receipt }, undo: { actionId: 'cancel-refund', input: { refundId: `rf-${invoiceId}`, invoiceId } }, why: null, undoneBy: null })
+    expect(w.trace.filter((name) => /^(policy|stops|approvals|system|record)/.test(name))).toEqual([])
+    expect(w.finance.writes).toHaveLength(1)
+    expect(await look('attempt-none')).toBeNull()
+    expect(await look(receipt, 'sales')).toBeNull()
+
+    expect(await why(await receiptOf(book(scope, { tool: { kind: 'action', id: 'send-letter' }, input: { invoiceId: 'inv-letter-2' } })))).toBe('final')
+    for (const [next, reason] of [['refuses', 'did_not_happen'], ['says_yes', 'unknown']] as const) {
+      w.finance.next = [next]
+      const other = book(scope)
+      await w.gateway.act(other)
+      expect(await why(await idOf(other.requestKey))).toBe(reason)
+    }
+    const undone = await undo(receipt)
+    if (undone.kind !== 'done') throw new Error(JSON.stringify(undone))
+    expect((await look(receipt))!.undoneBy).toMatchObject({ attemptId: undone.receipt, state: 'done' })
+    expect(await why(undone.receipt)).toBe('is_undo')
+
+    const second = await receiptOf(book(scope))
+    change((pkg) => {
+      const { input } = pkg.actions['cancel-refund']! as unknown as { input: { properties: object; required: string[] } }
+      Object.assign(input, { properties: { ...input.properties, reason: { type: 'string' } }, required: [...input.required, 'reason'] })
+    })
+    expect(await why(second)).toBe('missing_field')
+    change((pkg) => delete pkg.actions['cancel-refund'])
+    expect(await why(second)).toBe('not_in_release')
+    w.parts.packages = { load: async () => null }
+    w.restart()
+    expect(await why(second)).toBe('no_release')
+    // what cannot be asked is an error, and no "it cannot be taken back"
+    w.parts.packages = { load: async () => w.package }
+    w.broken.add('facts')
+    w.restart()
+    await expect(look(second)).rejects.toThrow('facts does not answer')
+  })
+
   test('only an operator of this area may, as they are now', async () => {
     const receipt = await receiptOf(book(scope))
     for (const person of ['ada', 'nils', 'nobody']) expect(codeOf(await undo(receipt, person))).toBe('refused not_allowed')
