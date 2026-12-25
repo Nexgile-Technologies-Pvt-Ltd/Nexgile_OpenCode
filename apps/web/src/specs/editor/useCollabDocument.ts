@@ -105,11 +105,13 @@ export interface CollabDocumentState {
   pending: number
   /** The person's text the server would not take, kept for **Copy my unsent text**. */
   unsentText: string | null
+  /** What the person typed while offline in a part that somebody else took away meanwhile, for **Copy my words**. */
+  removedText: string | null
   /** While `offline-stale`: when the oldest edit not sent was made (ISO), which the status line names. */
   staleSince: string | null
 }
 
-const INITIAL: CollabDocumentState = { provider: null, doc: null, generation: 0, status: 'connecting', readOnlyReason: null, access: null, pending: 0, unsentText: null, staleSince: null }
+const INITIAL: CollabDocumentState = { provider: null, doc: null, generation: 0, status: 'connecting', readOnlyReason: null, access: null, pending: 0, unsentText: null, removedText: null, staleSince: null }
 
 export interface UseCollabDocumentOptions {
   orgId: string
@@ -133,13 +135,14 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
     let detachDoc: (() => void) | null = null
     setState(INITIAL)
 
-    const read = (p: CollabProvider): Pick<CollabDocumentState, 'status' | 'readOnlyReason' | 'pending' | 'unsentText' | 'staleSince'> => {
+    const read = (p: CollabProvider): Pick<CollabDocumentState, 'status' | 'readOnlyReason' | 'pending' | 'unsentText' | 'removedText' | 'staleSince'> => {
       const oldest = p.status() === 'offline-stale' ? p.oldestUnsentAt() : null
       return {
         status: p.status(),
         readOnlyReason: p.readOnlyReason(),
         pending: p.pendingUpdates(),
         unsentText: p.unsentText(),
+        removedText: p.removedText(),
         staleSince: oldest === null ? null : new Date(oldest).toISOString(),
       }
     }

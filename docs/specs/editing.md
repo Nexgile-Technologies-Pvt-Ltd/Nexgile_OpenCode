@@ -274,6 +274,11 @@ When the connection drops, people keep typing: the edits stay in the browser and
 with what others typed meanwhile, without losing either side. The editor says "Not saved yet" until then. The
 browser tries again after 1 second, then waits longer each time, up to 30 seconds.
 
+Words that someone typed offline in a part that somebody else removed meanwhile (deleted it, made a list of it, or
+restored an older version without it) have no place in the document any more. The editor then says "While you were
+offline, somebody removed a part of this document that you were writing in, so your words there are not in it." with
+**Copy my words**, which gives that part as it read for the person who typed. The words are kept in the page only.
+
 Edits that waited offline for more than 14 days are not sent on their own: the editor asks whether to send them or
 to discard them.
 

@@ -23,4 +23,11 @@ describe('the unsent changes banner', () => {
     expect(textOf(html)).toContain('Dismiss')
     expect(html).toContain('data-unsent-banner="noAccess"')
   })
+
+  test('#1116: words typed offline in a part that somebody removed: says so, and offers those words', () => {
+    const html = render(createElement(UnsentChangesBanner, { text: 'typed', reason: 'removed', onDismiss: () => undefined }))
+    expect(textOf(html)).toContain('While you were offline, somebody removed a part of this document that you were writing in, so your words there are not in it.')
+    expect(textOf(html)).toContain('Copy my words')
+    expect(textOf(html)).not.toContain('unsent')
+  })
 })

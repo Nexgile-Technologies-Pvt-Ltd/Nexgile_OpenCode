@@ -12,6 +12,8 @@
  *   copy on a new document (`doc()`, `onDocReplaced`) and stops resending. 4403 and 4404 (and a 403 or 404 from the
  *   ticket request) are `denied` and delete the offline copy; edits the server never got are kept as `unsentText()`
  *   for this page only (never stored), so the person can copy what they typed before the page lets the document go.
+ * - Words typed while offline in a block that somebody else took away meanwhile are in no document (`typed-text.ts`):
+ *   `removedText()` keeps the block's words for the person to copy.
  * - Edits that waited offline longer than the ticket's `offlineMaxDays` are not sent on their own: the status is
  *   `offline-stale` until `sendStale()` or `discardStale()`.
  * - 4500 (the server cannot read the document's stored state) is `unreadable`: the document cannot be opened, so the
@@ -32,6 +34,7 @@ import * as Y from 'yjs'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { yjsAdapter } from './adapter.ts'
 import { backoffDelay } from './backoff.ts'
+import { noteUnsent, removedText, typedBlocks, type UnsentFrom } from './typed-text.ts'
 
 export const COLLAB_MESSAGE = { sync: 0, awareness: 1, access: 2, queryAwareness: 3 } as const
 export const COLLAB_CLOSE = {
@@ -115,6 +118,8 @@ export interface CollabProvider {
   access(): 'write' | 'read'
   pendingUpdates(): number
   unsentText(): string | null
+  /** The blocks this person typed in while offline that somebody else took away meanwhile, as they read here. */
+  removedText(): string | null
   /** When the oldest local edit not sent yet was made (epoch ms), or null: what `offline-stale` names. */
   oldestUnsentAt(): number | null
   sendStale(): void
@@ -127,6 +132,8 @@ const OPEN = 1
 const DAY_MS = 86_400_000
 /** Meta key of the offline copy: when the oldest edit not sent yet was made (epoch ms). */
 const OLDEST_UNSENT = 'nexgile:oldestUnsentAt'
+/** Meta key of the offline copy: the first edit of each Yjs client that was not sent yet (`UnsentFrom`'s entries as JSON). */
+const UNSENT_FROM = 'nexgile:unsentFrom'
 
 /** While the document keeps changing, its offline copy is merged into one record once it holds 500 (y-indexeddb's
  * PREFERRED_TRIM_SIZE), at most this often. */
@@ -210,6 +217,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   let sizeHold = false
   let offlineMaxDays = 14
   let oldestUnsentAt: number | null = null
+  let unsentFrom: UnsentFrom = new Map()
+  let removed: string | null = null
 
   const setStatus = (s: CollabStatus) => {
     if (s === status) return
@@ -217,7 +226,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     opts.onStatus?.(s)
   }
 
-  const markUnsent = () => {
+  const markUnsent = (update: Uint8Array) => {
+    if (noteUnsent(unsentFrom, update)) void persistence?.set(UNSENT_FROM, JSON.stringify([...unsentFrom]))
     if (oldestUnsentAt !== null) return
     oldestUnsentAt = now()
     void persistence?.set(OLDEST_UNSENT, oldestUnsentAt)
@@ -253,7 +263,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     if (canSend()) socket?.send(syncFrame(SYNC_UPDATE, update))
     else {
       pending++
-      markUnsent()
+      markUnsent(update)
       if (sizeHold && deletesContent(update)) {
         sizeHold = false
         void connect()
@@ -279,6 +289,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
           oldestUnsentAt = at
           pending = Math.max(pending, 1)
         }
+        const from = await p.get(UNSENT_FROM)
+        if (typeof from === 'string') unsentFrom = new Map([...(JSON.parse(from) as [number, number][]), ...unsentFrom])
       })
     }
   }
@@ -344,6 +356,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     }
     pending = 0
     oldestUnsentAt = null
+    unsentFrom = new Map()
     const fresh = new Y.Doc()
     const state = awareness.getLocalState()
     awareness.destroy()
@@ -369,8 +382,14 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
         }
         return
       }
+      const typed = kind === SYNC_STEP2 && unsentFrom.size > 0 ? typedBlocks(doc, unsentFrom) : []
       Y.applyUpdate(doc, payload, provider)
       if (kind === SYNC_STEP2 && !synced) {
+        if (access === 'write' && unsentFrom.size > 0) {
+          removed = removedText(doc, typed) ?? removed
+          unsentFrom = new Map()
+          void persistence?.del(UNSENT_FROM)
+        }
         synced = true
         attempt = 0
         setStatus(access === 'write' ? 'synced' : 'read-only')
@@ -538,6 +557,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     access: () => access,
     pendingUpdates: () => pending,
     unsentText: () => unsent,
+    removedText: () => removed,
     oldestUnsentAt: () => oldestUnsentAt,
     sendStale() {
       if (!staleHold) return

@@ -346,6 +346,68 @@ describe('offline copy', () => {
     await until(() => second.pendingUpdates() === 0, 'nothing pending')
   })
 
+  /** The last text of the document: the paragraph of the seed. */
+  const lastText = (doc: Y.Doc): Y.XmlText => (doc.getXmlFragment(SPEC_COLLAB_FIELD).toArray().at(-1) as Y.XmlElement).get(0) as Y.XmlText
+  const restored = (server: FakeServer) => yjsAdapter.applyMarkdown(server.doc, '# Design\n\n- A list instead\n', KIND, 'restore')
+
+  it('#1116: words typed offline in a block that somebody took away meanwhile are kept for the person', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    expect(provider.removedText()).toBeNull()
+    server.closeAll(1006)
+    await until(() => provider.status() === 'offline', 'offline')
+    const text = lastText(provider.doc())
+    text.insert(4, 'very ', { bold: {} })
+    text.insert(text.length, ' Typed on the train.')
+    restored(server)
+    await until(() => provider.status() === 'synced' && provider.removedText() !== null, 'what is gone')
+    expect(provider.removedText()).toBe('The very first line. Typed on the train.')
+    await until(() => provider.pendingUpdates() === 0 && md(provider.doc()) === md(server.doc), 'the same text on both sides')
+    expect(md(server.doc)).toBe('# Design\n\n- A list instead\n')
+
+    // the next time nothing of it is said again
+    server.closeAll(1006)
+    await until(() => provider.status() === 'offline', 'offline again')
+    firstText(provider.doc()).insert(0, 'New ')
+    await until(() => provider.status() === 'synced' && md(server.doc).includes('New Design'), 'synced again')
+    expect(provider.removedText()).toBe('The very first line. Typed on the train.')
+  })
+
+  it('#1116: also after the page was closed, and never for words that are still there or that the person took away', async () => {
+    const server = new FakeServer()
+    const documentId = '4b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'
+    const offline = { storage: 'indexeddb' as const, userId: USER }
+    const first = start(server, { offline, documentId }).provider
+    await until(() => first.status() === 'synced', 'synced')
+    server.closeAll(1006)
+    server.ticketError = new Error('no network')
+    await until(() => first.status() === 'offline', 'offline')
+    lastText(first.doc()).insert(0, 'Typed offline. ')
+    firstText(first.doc()).insert(0, 'Our ')
+    await tick(20)
+    first.destroy()
+    restored(server)
+
+    server.ticketError = null
+    const second = start(server, { offline, documentId }).provider
+    await until(() => second.status() === 'synced' && md(server.doc).includes('Our Design'), 'synced')
+    expect(second.removedText()).toBe('Typed offline. The first line.')
+
+    const other = new FakeServer()
+    const third = start(other).provider
+    await until(() => third.status() === 'synced', 'synced')
+    other.closeAll(1006)
+    await until(() => third.status() === 'offline', 'offline')
+    const text = lastText(third.doc())
+    text.insert(0, 'Oh. ')
+    text.delete(0, 4)
+    firstText(third.doc()).insert(0, 'Our ')
+    restored(other)
+    await until(() => third.status() === 'synced' && md(other.doc).includes('Our Design'), 'synced')
+    expect(third.removedText()).toBeNull()
+  })
+
   it('merges the offline copy while edits keep coming (y-indexeddb alone waits for a quiet second)', async () => {
     let clock = Date.parse('2026-11-01T09:00:00Z')
     const server = new FakeServer()

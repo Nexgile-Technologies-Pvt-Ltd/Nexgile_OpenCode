@@ -84,7 +84,8 @@ the text around it did not change.
 - Suggestions on text the restore replaced are marked outdated, and comments on removed text are kept in the
   comments panel without their place in the text.
 - Someone editing offline during the restore keeps their edits: they are added to the restored text when they come
-  back online.
+  back online. Words typed in a paragraph that the restore took away have no place there: the editor says so and
+  offers to copy them ([working offline](editing.md#working-offline)).
 
 **Restore spec to a point in time** (on the spec's History tab) restores every document of the spec to its last
 version at or before the time you choose. The dialog lists what changes; documents whose text is already the same are

@@ -11,6 +11,8 @@
  *   tab goes to sign-in and back to the document (whichever request learns first that the session is gone, see
  *   `sessionEnded`); either way the text typed meanwhile stays in the offline copy, and signed in again as the same
  *   person it is stored; another person signing in in that browser removes the first one's offline copies.
+ * - #1116: a paragraph somebody removed while the person typed in it offline: the banner offers those words, and the rest
+ *   is stored.
  */
 import type { Page } from '@playwright/test'
 import { stack } from '../support/stack.ts'
@@ -19,7 +21,7 @@ import { signInAs } from '../support/people.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
 import { holds } from '../support/waits.ts'
-import { caretAtEndOf, collabStatus, databases, editorContent, editorSpec, offlineCopySaved, openDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { caretAtEndOf, collabStatus, databases, editorContent, editorSpec, offlineCopySaved, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 /** SPC-02's provider waits up to 30 s between tries (with jitter); coming back may take that long. */
@@ -93,6 +95,40 @@ test('AC6: offline typing is kept and sent when back, also across a reload; the 
   // once each: nothing was sent twice
   expect(stored.split('typed-before-the-reload')).toHaveLength(2)
   expect(stored.split(TWO_HUNDRED.trim())).toHaveLength(2)
+})
+
+test('#1116: words typed offline in a paragraph that somebody removed meanwhile can still be copied', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(OFFLINE_ERRORS)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  const documentId = target.documents.design!
+  await seedDocument(team, documentId, '# Design\n\nThis paragraph goes.\n\nThis one stays.\n')
+  const other = team.people[EDITOR]!.page
+  await openDocument(page, team, target, 'design')
+  await openDocument(other, team, target, 'design')
+  if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+
+  await page.context().setOffline(true)
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'offline')
+  await caretAtEndOf(page, 'This paragraph goes.')
+  await page.keyboard.type(' Typed on the train.')
+  await caretAtEndOf(page, 'This one stays.')
+  await page.keyboard.type(' So does this.')
+  await caretAtEndOf(other, 'This paragraph goes.')
+  await other.keyboard.press('Shift+Home')
+  await other.keyboard.press('Delete')
+  await other.keyboard.press('Backspace')
+  await untilStored(team, documentId, md => !md.includes('goes'), 'the paragraph gone')
+
+  await page.context().setOffline(false)
+  const banner = page.locator('[data-unsent-banner="removed"]')
+  await expect(banner).toContainText(en('specs.editor.status.unsentRemoved'), { timeout: BACK_WITHIN })
+  await untilStored(team, documentId, md => md.includes('This one stays. So does this.') && !md.includes('train'), 'the words that have a place')
+  await banner.locator('[data-copy-unsent]').click()
+  await expect(banner).toContainText(en('specs.editor.status.copiedRemoved'))
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('This paragraph goes. Typed on the train.')
+  await banner.locator('[data-dismiss-unsent]').click()
+  await expect(banner).toHaveCount(0)
 })
 
 test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent text, the server\'s text in Suggesting', async ({ browser, browserName, specsTeam }) => {

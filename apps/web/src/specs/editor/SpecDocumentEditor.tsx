@@ -159,6 +159,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const suggest = useSuggestModeController()
   const [contentError, setContentError] = useState(false)
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
+  const [removedDismissed, setRemovedDismissed] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ key: string; words: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -203,6 +204,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // after the person has had the chance to copy them
   const unsent = collab.unsentText !== null && collab.unsentText !== unsentDismissed ? collab.unsentText : null
   const holdReload = denied && unsent !== null
+  const removed = collab.removedText !== removedDismissed ? collab.removedText : null
   const heldReload = useRef(false)
   useEffect(() => {
     if (rights === null) return
@@ -377,6 +379,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
         )}
         {unsent !== null && <UnsentChangesBanner text={unsent} reason={denied ? 'noAccess' : 'changed'} onDismiss={() => setUnsentDismissed(unsent)} />}
+        {removed !== null && <UnsentChangesBanner text={removed} reason="removed" onDismiss={() => setRemovedDismissed(removed)} />}
         {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
         {other}
         {canShowVariant && <VariantReading client={platform} editor={checkedEditor === editor ? editor : null} orgId={orgId} projectId={projectId} documentId={documentInfo.id} kind={documentInfo.kind} title={documentInfo.title} variants={variants} shown={shownVariant} />}
