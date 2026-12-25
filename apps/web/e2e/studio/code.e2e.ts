@@ -10,6 +10,8 @@
  * - The keyboard, screen readers (axe) in both themes, a phone of 320 px; a viewer; a project that was deleted meanwhile.
  */
 import type { Page } from '@playwright/test'
+import { edit } from '@nexgile/agent-spec/edit'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type StepKind } from '@nexgile/agent-spec/schema'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
@@ -111,7 +113,7 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['end', 'over', 'result: closed', 'result: shut', 'Result: shut'],
 ]
 
-test('each kind of step: what is written in the text is in the picture, and what another window saved is in the text', async ({ page, org }) => {
+test('each kind of step: what is written in the text is in the picture, and what the picture changes is in the text', async ({ page, org }) => {
   test.setTimeout(150_000)
   expect(EACH_KIND.map(([kind]) => kind)).toEqual([...STEP_KINDS])
   const EVERYTHING = 'workflows/everything.yaml'
@@ -138,18 +140,24 @@ test('each kind of step: what is written in the text is in the picture, and what
   await page.locator('[data-show-in-picture]').click()
   for (const [kind, step, , , card] of EACH_KIND) await expect(page.locator(`[data-step="${step}"]`), kind).toContainText(card)
 
-  // The other way round, as the picture saves: another version of the same file. Its text is at the step
-  await colleagueSaves(page, org, project, 2, [{ path: EVERYTHING, content: before }])
+  // The other way round: each step is changed by the command with which the picture changes one, and saved as a version. Its text is at the step
+  let changed: PackageFiles = new Map([[EVERYTHING, new TextEncoder().encode(after)]])
+  for (const [kind, step] of EACH_KIND) {
+    const done = edit(changed, { do: 'setField', file: EVERYTHING, step, path: ['title'], value: `From the picture, ${kind}` })
+    if (!done.ok) throw new Error(`${kind}: ${done.problem.message}`)
+    changed = done.files
+  }
+  await colleagueSaves(page, org, project, 2, [{ path: EVERYTHING, content: new TextDecoder().decode(changed.get(EVERYTHING)) }])
   await page.reload()
-  for (const [kind, step, words, , card] of EACH_KIND) {
+  for (const [kind, step] of EACH_KIND) {
     await page.goto(projectPath(org, project, { workflow: 'everything', step }))
     const details = page.locator(`[data-step-details="${step}"]`)
     await expect(details, kind).toBeVisible()
-    await expect(page.locator(`[data-step="${step}"]`), kind).not.toContainText(card)
+    await expect(page.locator(`[data-step="${step}"]`), kind).toContainText(`From the picture, ${kind}`)
     await details.locator(`[data-show-in-code="${EVERYTHING}"]`).click()
     await expect(text(page, EVERYTHING)).toBeVisible()
     await expect(page.locator('.cm-activeLine'), kind).toContainText(`id: ${step}`)
-    await expect(text(page, EVERYTHING), kind).toContainText(words.trim())
+    await expect(text(page, EVERYTHING), kind).toContainText(`From the picture, ${kind}`)
   }
 })
 
