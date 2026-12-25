@@ -26,11 +26,12 @@ const FIELD_WORDS: Readonly<Record<WorkItemTicketField, string>> = { status: 'St
 const asWords = (value: string) => value.replace(/[\\`*_{}[\]<>()#+!|~=&-]/g, '\\$&')
 const DONE_WORDS = /^(?:done|fixed|resolved|completed?|erledigt|fertig|gelöst|behoben|terminé|résolu|hecho|resuelto|完了|已完成)$/i
 
-export function putRightComment(plan: Pick<Plan, 'steps'>, took: ReadonlySet<WorkItemTicketField>, item: { key: string; url: string }): string | null {
+/** `priority`: the name that Jira has for the one that the ticket got; the plan holds the word of Nexgile. */
+export function putRightComment(plan: Pick<Plan, 'steps'>, took: ReadonlySet<WorkItemTicketField>, item: { key: string; url: string }, priority: string | null = null): string | null {
   const back = plan.steps.filter((s) => s.putsBack && took.has(s.field))
   if (back.length === 0) return null
   const said = (value: string | null) => (value === null ? 'empty' : `“${asWords(value)}”`)
-  const lines = back.map((s) => (s.field === 'purpose' ? `- ${FIELD_WORDS.purpose}: the text of the work item is here again.` : `- ${FIELD_WORDS[s.field]}: it was ${said(s.from)} here and is ${said(s.to)} again.`))
+  const lines = back.map((s) => (s.field === 'purpose' ? `- ${FIELD_WORDS.purpose}: the text of the work item is here again.` : `- ${FIELD_WORDS[s.field]}: it was ${said(s.from)} here and is ${said(s.field === 'priority' ? (priority ?? s.to) : s.to)} again.`))
   return `${PUT_RIGHT}, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the work item [${item.key}](${item.url}).`
 }
 
@@ -41,6 +42,7 @@ export async function deliver(writer: TicketWriter, ticket: { id: string; closed
 
   const { priority, ...edit } = plan.edit
   const change: TicketEdit = edit
+  let priorityName: string | null = null
 
   async function edits(): Promise<void> {
     if (priority !== undefined) await translate(priority)
@@ -60,8 +62,10 @@ export async function deliver(writer: TicketWriter, ticket: { id: string; closed
 
   async function translate(wanted: WorkItemPriority): Promise<void> {
     const there = priorityThere(wanted, await writer.priorities(ticket.id), mean)
-    if (there) change.priority = there.id
-    else problem('priority', 'no_priority', null)
+    if (there) {
+      change.priority = there.id
+      priorityName = there.name
+    } else problem('priority', 'no_priority', null)
   }
 
   async function moves(): Promise<void> {
@@ -87,7 +91,7 @@ export async function deliver(writer: TicketWriter, ticket: { id: string; closed
     await step()
     if (out.end !== 'done') return out
   }
-  const comment = putRightComment(plan, out.took, item)
+  const comment = putRightComment(plan, out.took, item, priorityName)
   // what it was is in the ticket's own history too: a comment that Jira does not take holds nothing up
   if (comment !== null && (await may())) await writer.comment(ticket.id, comment)
   return out

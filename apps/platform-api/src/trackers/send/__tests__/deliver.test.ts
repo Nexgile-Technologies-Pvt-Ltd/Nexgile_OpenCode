@@ -127,6 +127,11 @@ describe('the comment', () => {
     expect((await go({ edit: { title: 'x' }, steps: [step('title')] })).said).toEqual(['edit title'])
   })
 
+  test('a priority is said with the name that this Jira has for it, not with the word that Nexgile stores', async () => {
+    const out = await go({ edit: { priority: 'high' }, steps: [step('priority', 'Low', 'high', true)] })
+    expect(out.said.at(-1)).toContain('- Priority: it was “Low” here and is “Hoch” again.')
+  })
+
   test('words of people start no form in it', () => {
     const words = '[click](https://evil.example) **now** <b>x</b> `code` ![i](j) ~~z~~ | a_b_c #1'
     const comment = putRightComment({ steps: [step('title', words, null, true), step('purpose', 'long', 'longer', true)] }, new Set(['title', 'purpose']), ITEM)!
