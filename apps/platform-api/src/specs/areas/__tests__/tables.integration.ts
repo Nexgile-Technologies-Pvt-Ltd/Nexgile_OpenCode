@@ -113,6 +113,8 @@ const AS_OWNER: Record<string, string> = {
   guest_project_people: 'whose names a guest sees: the people of their projects',
   guests_of_project: 'the guests of one project, asked for a project that the route read first as the person',
   guest_agent_use: 'how much a guest has used the agent, asked by the agent for the person who asks it',
+  // Studio, which has no parts
+  studio_test_runtime: 'the one Runtime of ours, the same row for every organisation: it names no project, document or person',
 }
 
 describe('the filter for people with a role on a part of a project', () => {
