@@ -616,6 +616,13 @@ describe('a stop and a cancel', () => {
     expect(model.requests).toHaveLength(1)
   })
 
+  test('a gateway that cannot work ends the step with its error, which the model never reads', async () => {
+    const model = new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)])
+    const gateway = new PlayedGateway({ 'get-invoice': () => { throw new Error('the ledger does not answer') } })
+    await expect(runAgentStep(stepRequest(), services(model, gateway))).rejects.toThrow('the ledger does not answer')
+    expect(model.requests).toHaveLength(1)
+  })
+
   test('an event that cannot be written ends the step, and the paid answer stays kept', async () => {
     const model = new PlayedModel([says(GOOD)])
     const kept = nothingKept()
