@@ -107,6 +107,8 @@ const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', nam
 
 Keys of several columns come together. A column that means two things (`partner_id` beside `partner_type`) gives one link for each meaning, with `when`, if a comment or the values say which; otherwise it is a question. When two tables fit equally well, it is a question too, and so is a column with whole numbers whose name does not say that they are numbers of something: `order` can be the number of an order or only count the rows. A name whose values are not there is dropped.
 
+**A database for several clients.** There, nearly every key is the client and a number: `(org_id, project_id)`. When such a key is declared, it says whose number `project_id` is, and no other table with a similar name is offered for it. Two tables are not joined either when declared keys say that their `project_id` are numbers of different things. A client and a plain word such as `version`, which stand together in most tables, make a link only when the values are there.
+
 **What stays out on purpose.** Whole numbers whose name says nothing give no link, however well they fit: the six codes 10, 20, … 60 of an old list of reasons stand in 7 of the 17 whole-number keys of our test company, and only one of these is meant. And where the account sees no rows, a weak name such as `moved_by` is not enough.
 
 PostgreSQL can hide single rows from an account. Then the draft of that table says so, because what was counted is only about the rows that the account sees. SQL Server does not tell a reader about such rules.

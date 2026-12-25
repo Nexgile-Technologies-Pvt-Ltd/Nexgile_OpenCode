@@ -199,6 +199,61 @@ class Directory {
   }
 }
 
+interface Held { table: TableName; column: string }
+
+/**
+ * What the declared keys say about one column of a longer key. `(org_id, project_id)` that points at the projects of a client says whose
+ * number `project_id` is, as well as a key of one column would, and nothing else that has a similar name can be meant.
+ */
+class Declared {
+  readonly #next = new Map<string, Held[]>()
+  readonly #prefixes: ReadonlyMap<string, string | null>
+
+  constructor(tables: readonly TableDescription[], known: readonly TableLink[], readonly directory: Directory) {
+    this.#prefixes = new Map(tables.map((table) => [tableKey(table), columnPrefix(table.columns.map((column) => column.name))]))
+    const add = (from: TableName, columns: readonly string[], to: TableName, toColumns: readonly string[]) => columns.forEach((column, index) => {
+      const key = columnsName(from, [column])
+      this.#next.set(key, [...(this.#next.get(key) ?? []), { table: to, column: toColumns[index]! }])
+    })
+    // also a key to a table that nobody chose: it still says what the column is not
+    for (const table of tables) for (const key of table.foreignKeys) add(table, key.columns, key.to, key.toColumns)
+    for (const { how, from, to } of known) if (how === 'key') add(from, from.columns, to, to.columns)
+  }
+
+  /** The column, and every column whose value it holds, from table to table. */
+  reach(table: TableName, column: string): Map<string, Held> {
+    const found = new Map<string, Held>([[columnsName(table, [column]), { table, column }]])
+    for (const one of found.values()) for (const next of this.#next.get(columnsName(one.table, [one.column])) ?? []) {
+      const key = columnsName(next.table, [next.column])
+      if (!found.has(key)) found.set(key, next)
+    }
+    return found
+  }
+
+  /** `id` of the projects, or `project_no`: the number of a row of this table, and not one that only stands in it. */
+  #isOwn({ table, column }: Held, asked: readonly string[]): boolean {
+    const { names } = this.directory
+    const subject = names.subject(column, this.#prefixes.get(tableKey(table)) ?? null)
+    if (subject.length === 0 || names.match(subject, names.tableWords(table), false).strength !== 'none') return true
+    return this.directory.named(asked).some(({ target }) => tableKey(target.table) === tableKey(table))
+  }
+
+  /** The tables at which a column can point, when a declared key says whose number it is. Null when none does. */
+  tablesOf(table: TableName, column: string, asked: readonly string[]): ReadonlySet<string> | null {
+    const [, ...ends] = this.reach(table, column).values()
+    return ends.some((end) => this.#isOwn(end, asked)) ? new Set(ends.map((end) => tableKey(end.table))) : null
+  }
+
+  /** True when two columns of a guess hold numbers of different things: the project of a release, and the project of something else. */
+  rulesOut(from: LinkSide, to: LinkSide): boolean {
+    return from.columns.some((column, index) => {
+      const [mine, theirs] = [this.reach(from, column), this.reach(to, to.columns[index]!)]
+      if ([...mine.keys()].some((key) => theirs.has(key))) return false
+      return [mine, theirs].every((reach) => [...reach.values()].slice(1).some((end) => this.#isOwn(end, [])))
+    })
+  }
+}
+
 /** The strongest reason first. */
 const ORDER: Record<Reason, number> = { same: 0, role: 1, columns: 2, comment: 2, part: 3, short: 4, self: 4, meaning: 5, person: 5, key_name: 5, together: 6, key_part: 6, same_number: 6, values: 6, none: 7 }
 /** How many values in a hundred have to be on the other side, by the reason. */
@@ -217,6 +272,8 @@ export function linkQuestions(tables: readonly TableDescription[], known: readon
   const longer = addLongerKeys(tables, known, directory)
   /** A table that a declared link of this column already points at. */
   const pointed = new Set(known.flatMap((link) => link.from.columns.map((column) => JSON.stringify([tableKey(link.from), column, tableKey(link.to)]))))
+  const declared = new Declared(tables, known, directory)
+  const everywhere = columnsEverywhere(tables)
 
   for (const table of tables) {
     const own = names.tableWords(table)
@@ -243,13 +300,15 @@ export function linkQuestions(tables: readonly TableDescription[], known: readon
       // `created_by` with the type of a key is somebody's number, and as a text it is often only a name
       const who = names.saysWho(subject) && (column.kind === 'uuid' || column.kind === 'integer')
       const clear = names.saysNumber(column.name) || who
+      const said = declared.tablesOf(table, column.name, subject)
       const best = new Map<string, LinkGuess & { primary: boolean }>()
       const offer = (target: Target, reason: Reason, role?: string) => {
         if (!comparable(column, target.column) || pointed.has(JSON.stringify([tableKey(table), column.name, tableKey(target.table)]))) return
+        if (said && !said.has(tableKey(target.table))) return
         // Letters that look like a short form are a weak witness, and a text for a table with whole numbers speaks against it
         if (reason === 'short' && !clear && column.kind === 'text' && target.column.kind === 'integer') return
         const ends = endsOf(table, column, target)
-        if (!ends) return
+        if (!ends || declared.rulesOut(ends.from, ends.to)) return
         const guess = { ...ends, about: column.name, reason, primary: target.primary, ...(role ? { role } : {}), ...(clear && column.kind === target.column.kind ? { clear } : {}) }
         const before = best.get(tableKey(target.table))
         // One key of a table is enough: the one with the better reason, then with the same name, then of the same type, then the primary key
@@ -283,7 +342,7 @@ export function linkQuestions(tables: readonly TableDescription[], known: readon
       const found = [...best.values()].sort((a, b) => ORDER[a.reason] - ORDER[b.reason] || Number(b.from.schema === b.to.schema) - Number(a.from.schema === a.to.schema)).slice(0, TARGETS_OF_ONE)
       guesses.push(...found.map(({ primary: _, ...guess }) => guess))
     }
-    guesses.push(...guessesOfMoreColumns(table, longer, names, linked))
+    guesses.push(...guessesOfMoreColumns(table, longer, names, linked, everywhere).filter((guess) => !declared.rulesOut(guess.from, guess.to)))
   }
   return { guesses, questions }
 }
@@ -423,8 +482,16 @@ function addLongerKeys(tables: readonly TableDescription[], known: readonly Tabl
   return longer
 }
 
+/** From so many tables on, a column that more than half of them have says nothing about one of them: the client, the company. */
+const MANY_TABLES = 10
+function columnsEverywhere(tables: readonly TableDescription[]): ReadonlySet<string> {
+  const counts = new Map<string, number>()
+  for (const table of tables) for (const name of new Set(table.columns.map((column) => wordsOf(column.name).join('')))) counts.set(name, (counts.get(name) ?? 0) + 1)
+  return new Set([...counts].filter(([, count]) => count >= MANY_TABLES && count * 2 > tables.length).map(([name]) => name))
+}
+
 /** For each of those keys, whether this table has a column for every part. */
-function guessesOfMoreColumns(table: TableDescription, keys: readonly LongerKey[], names: Names, linked: ReadonlySet<string>): LinkGuess[] {
+function guessesOfMoreColumns(table: TableDescription, keys: readonly LongerKey[], names: Names, linked: ReadonlySet<string>, everywhere: ReadonlySet<string>): LinkGuess[] {
   const found: { guess: LinkGuess; rank: number }[] = []
   const own = names.tableWords(table)
   const about = table.columns.map((column) => ({ column, words: names.columnWords(column.name).join(' '), subject: names.subject(column.name) }))
@@ -447,7 +514,9 @@ function guessesOfMoreColumns(table: TableDescription, keys: readonly LongerKey[
     if (isUnique(table, from) && !belongs) continue
     // The texts and the pages of a version have its key too. `version` itself stands in the table of the versions
     const itself = target.key.some((name) => sameWord(names.subject(name).at(-1) ?? '', target.words.at(-1)!))
-    found.push({ guess: { from: side(table, from), to: side(target.table, target.key), about: from.join(' '), reason: 'columns', clear: true }, rank: belongs ? 0 : itself ? 1 : 2 })
+    // a client and a plain `version` stand together in many tables that have nothing to do with each other: only values can say it
+    const isPlain = target.key.every((name) => WITHIN.has(names.subject(name, target.prefix).join(' ')) || everywhere.has(wordsOf(name).join('')))
+    found.push({ guess: { from: side(table, from), to: side(target.table, target.key), about: from.join(' '), reason: 'columns', ...(isPlain && !belongs ? {} : { clear: true }) }, rank: belongs ? 0 : itself ? 1 : 2 })
   }
   return found.filter((one) => !found.some((other) => other.guess.about === one.guess.about && other.rank < one.rank)).map((one) => one.guess)
 }
