@@ -82,11 +82,13 @@ export async function getObservations(tx: AreaTx, runId: string, ids: readonly s
  * started by the same one.
  */
 export async function runsThatRead(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<string[]> {
+  // the runs are found first, as a list: with an "or", or as a query in the "in", PostgreSQL reads every run of the area
   const rows = await sqlOf(tx)<{ run: string }>`
     with recursive up as (
       select id as run, id, parent_run_id from runs
-      where area_id = ${tx.area} and (id = ${runId} or id in (
-        select run_id from observations where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb)))))
+      where area_id = ${tx.area} and id = any(array(
+        select ${runId}::text
+        union all select run_id from observations where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb)))))
       union all select up.run, r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
     ), first as (select run, id from up where parent_run_id is null)
     select run from first where id = (select id from first where run = ${runId}) order by run`

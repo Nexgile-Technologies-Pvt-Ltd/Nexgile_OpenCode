@@ -12,7 +12,7 @@ import { canonicalJson } from '../ledger/key.ts'
 import {
   addRecordList,
   getAreaRecordEnd,
-  lastListOfRun,
+  lastListsOfRuns,
   lastRecordList,
   listLostLists,
   listRecordLists,
@@ -82,11 +82,14 @@ export class RecordLists {
     const problems: RecordProblem[] = []
     let after = ''
     for (;;) {
-      const ends = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { after, limit: RUNS_ON_A_LIST, onlyUnlisted: true }), 'record.sign')
+      const { ends, listed } = await store.inArea(areaId, async (tx) => {
+        const ends = await listRunRecordEnds(tx, { after, limit: RUNS_ON_A_LIST, onlyUnlisted: true })
+        return { ends, listed: await lastListsOfRuns(tx, ends.map((end) => end.runId)) }
+      }, 'record.sign')
       const runs: RecordListRun[] = []
       for (const end of ends) {
         // Only what was right until now is signed: a signature must not make a wrong event look true.
-        const { problem, undecided } = await this.checkNew(areaId, end)
+        const { problem, undecided } = await this.checkNew(areaId, end, listed.get(end.runId))
         // the record tells what happened, so it is signed
         if (undecided) problems.push(undecided)
         if (problem) {
@@ -102,9 +105,8 @@ export class RecordLists {
     }
   }
 
-  private async checkNew(areaId: string, end: { runId: string; caseId: string; number: number; digest: string | null }): Promise<{ problem: RecordProblem | null; undecided: RecordProblem | null }> {
+  private async checkNew(areaId: string, end: { runId: string; caseId: string; number: number; digest: string | null }, listed: RecordListRun | undefined): Promise<{ problem: RecordProblem | null; undecided: RecordProblem | null }> {
     const { store } = this.options
-    const listed = await store.inArea(areaId, (tx) => lastListOfRun(tx, end.runId), 'record.sign')
     const sent = new SentActions(store, { areaId, runId: end.runId })
     const problem = await followRun(store, { areaId, runId: end.runId, caseId: end.caseId }, listed ?? BEFORE_THE_FIRST, end, { onEvent: sent.see })
     return { problem, undecided: problem ? null : await sent.firstUndecided() }

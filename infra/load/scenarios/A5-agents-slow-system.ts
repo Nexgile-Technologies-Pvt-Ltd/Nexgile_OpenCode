@@ -5,7 +5,7 @@
  * counted, and it is no mistake.
  */
 import { giveCases, untilQuiet } from '../agents/drive.ts'
-import { compared, safetyMetrics, speedBetween, withInstallation } from '../agents/scenario.ts'
+import { compared, ratio, safetyMetrics, speedBetween, withInstallation } from '../agents/scenario.ts'
 import type { Scenario } from './types.ts'
 
 const [REFUNDS_PER_SECOND, LETTERS_PER_SECOND, SLOW_MS] = [5, 10, 25_000]
@@ -45,7 +45,6 @@ export const A5: Scenario = {
         select error->>'code' as code, error->>'message' as message, count(*)::int as count from runs where workflow = 'old-letter' and state <> 'done' group by 1, 2 order by 3 desc limit 5`
       // a letter has no payment: it is "not paid", and that is right
       const result = { ...all.result, notPaid: all.result.notPaid - slow.accepted.size }
-      const ratio = (now: number | null, then: number | null) => (now === null || !then ? null : Math.round((now / then) * 1000) / 1000)
       log(`${row!.count} letters were open; refunds took ${beside.speed.caseSeconds.p95} s, and ${before.speed.caseSeconds.p95} s before`)
       return {
         load: A5.plan(scale),

@@ -408,6 +408,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getRecordList: { call: (tx) => store.getRecordList(tx, 1), answer: null },
   listRunsOfList: { call: (tx) => store.listRunsOfList(tx, 1), answer: [] },
   lastListOfRun: { call: (tx, ids) => store.lastListOfRun(tx, ids.runId), answer: null },
+  lastListsOfRuns: { call: (tx, ids) => store.lastListsOfRuns(tx, [ids.runId]), answer: new Map() },
   listLostRuns: { call: (tx) => store.listLostRuns(tx), answer: [] },
   // record-deletion.ts
   holdArea: { call: (tx) => store.holdArea(tx), answer: undefined },

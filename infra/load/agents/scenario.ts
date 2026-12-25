@@ -77,6 +77,9 @@ export function safetyMetrics({ result, repeated }: Awaited<ReturnType<typeof co
   }
 }
 
+/** How many times as long it takes now. Null: one of them was not measured. */
+export const ratio = (now: number | null, then: number | null): number | null => (now === null || !then ? null : Math.round((now / then) * 1000) / 1000)
+
 export function percentiles(values: Iterable<number>): { p50: number | null; p95: number | null } {
   const samples = new Samples()
   for (const value of values) samples.add(value)

@@ -129,7 +129,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | A1 Agent Runtime, a day | 10,000 cases of 8 steps: 3 calls of a model, 2 reads, 1 action; 10% wait for a person, 5% are given twice. Then the rate rises until it is too much | 500 cases | no payment lost, doubled or sent twice, no case left open, the gateway adds ≤ 100 ms p95, at least 10,000 cases in an hour under that limit |
 | A2 Agent Runtime, a week | 120 cases an hour, by hand with `--duration 168h` | 30 min | memory at the end ≤ 10% above memory after the first hour, no connection and no open file left behind |
 | A3 Agent Runtime, a rush | 5,000 runs start in a minute, and the model answers one call in five with 429 | 250 runs | every case is paid once, all are done within 15 min, a program says that it is alive within 2 s |
-| A4 Agent Runtime, waiting | 100,000 cases wait for a person, and others go on beside them | 5,000 cases | the gateway adds ≤ 100 ms p95, the inbox and a yes ≤ 1 s, a program that starts again is ready within 60 s |
+| A4 Agent Runtime, waiting | 100,000 cases wait for a person, and others go on beside them | 5,000 cases | the gateway adds ≤ 100 ms p95, beside them and after a new start, and ≤ 1.5 times what it adds without them; none of them in memory, and ≤ 100 MiB more memory; the inbox and a yes ≤ 1 s, a program that starts again is ready within 60 s |
 | A5 Agent Runtime, a slow system | the archive needs 25 s, and 10 cases a second ask it; 5 refunds a second go on beside them | the same | a refund takes at most 1.2 times as long as before |
 | A6 Agent Runtime, a moved database | the database moves to a second, smaller server while cases are open | the same | every case goes on, and the gateway adds ≤ 100 ms p95 there |
 

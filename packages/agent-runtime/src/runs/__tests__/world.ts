@@ -211,7 +211,7 @@ export class RunsWorld {
 
   /** The question that waits in this run now. */
   async openQuestion(runId: string): Promise<Question | null> {
-    const [open] = (await this.sql`select id from questions where run_id = ${runId} and state = 'open'`) as Array<{ id: string }>
+    const [open] = (await this.sql`select id from questions where area_id = 'finance' and run_id = ${runId} and state = 'open'`) as Array<{ id: string }>
     return open ? this.questions.get('finance', open.id) : null
   }
 

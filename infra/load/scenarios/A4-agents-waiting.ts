@@ -5,7 +5,7 @@
 import { giveCases, untilQuiet } from '../agents/drive.ts'
 import type { Installation } from '../agents/installation.ts'
 import { databaseBytes, usageOf } from '../agents/measure.ts'
-import { compared, MIB, percentiles, safetyMetrics, speedBetween, withInstallation } from '../agents/scenario.ts'
+import { compared, MIB, percentiles, ratio, safetyMetrics, speedBetween, withInstallation } from '../agents/scenario.ts'
 import type { Scenario } from './types.ts'
 
 export const WAITING_CASES = 100_000
@@ -72,6 +72,8 @@ export const A4: Scenario = {
 
       const restartSeconds = await installation.restart(0)
       const again = await besides('again-')
+      // two programs that did the same since they began, without cases that wait and with them
+      const memoryBeside = usageOf(installation.programs[0]!.pid)!.memoryBytes
       const all = await compared(installation, [...before.given.accepted, ...given.accepted, ...after.given.accepted, ...again.given.accepted])
       const besideWaiting = Math.floor(beside / 10)
       return {
@@ -87,12 +89,14 @@ export const A4: Scenario = {
           'agents.decided_not_paid': ids.length - paid,
           'agents.gateway.p95_ms': after.speed.gatewayP95,
           'agents.gateway_before.p95': before.speed.gatewayP95,
+          'agents.gateway.slower_ratio': ratio(after.speed.gatewayP95, before.speed.gatewayP95),
           'agents.case.p95_s': after.speed.caseSeconds.p95,
           'agents.case_before.p95_s': before.speed.caseSeconds.p95,
           'agents.inbox.p95_ms': percentiles(inboxMs).p95,
           'agents.decide.p95_ms': percentiles(decideMs).p95,
           'agents.restart_s': Math.round(restartSeconds * 10) / 10,
-          'agents.gateway_after_restart.p95': again.speed.gatewayP95,
+          'agents.gateway_after_restart.p95_ms': again.speed.gatewayP95,
+          'agents.memory_for_waiting_mib': Math.round((memoryBeside - memoryBefore) / MIB),
           'agents.memory_grown_mib': Math.round((memoryAfter - memoryBefore) / MIB),
           'agents.database_mib_per_1000_waiting': Math.round((grown / MIB / waiting) * 1000 * 100) / 100,
         },

@@ -211,10 +211,13 @@ export async function findContradictedFailure(tx: AreaTx, action: string, key: s
 export async function findForgottenAttempt(tx: AreaTx, action: string, keys: readonly string[]): Promise<AttemptRow | null> {
   if (keys.length === 0) return null
   const names = JSON.stringify(keys)
+  // the ids are found first, each half by the index that has its condition: with an "or", PostgreSQL reads every attempt of the area
   return attemptOf(
     await sqlOf(tx)<Raw>`
       select ${columns(tx)}
-      from action_attempts where area_id = ${tx.area} and action = ${action} and key in (select jsonb_array_elements_text(${names}::text::jsonb)) and (state <> 'failed' or contradiction is not null)
+      from action_attempts where area_id = ${tx.area} and id = any(array(
+        select id from action_attempts where area_id = ${tx.area} and action = ${action} and key = any(array(select jsonb_array_elements_text(${names}::text::jsonb))) and state <> 'failed'
+        union all select id from action_attempts where area_id = ${tx.area} and action = ${action} and key = any(array(select jsonb_array_elements_text(${names}::text::jsonb))) and state = 'failed' and contradiction is not null))
       order by claimed_at desc, id desc limit 1`,
   )
 }

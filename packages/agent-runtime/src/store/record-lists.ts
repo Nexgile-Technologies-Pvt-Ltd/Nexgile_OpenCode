@@ -145,6 +145,21 @@ export async function lastListOfRun(tx: AreaTx, runId: string): Promise<(RecordL
   )
 }
 
+/**
+ * The same for many runs at once, by their ids. The plan is made for each call: the first lists of an area are made while the table is
+ * nearly empty, and the plan of that moment, which a connection keeps, reads the whole table for each run.
+ */
+export async function lastListsOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, RecordListRun & { list: number }>> {
+  const sql = sqlOf(tx)
+  await sql`select set_config('plan_cache_mode', 'force_custom_plan', true)`
+  const rows = await sql<RecordListRun & { list: number }>`
+    select l.run_id as "runId", l.event_number as number, l.event_digest as digest, l.list_number as list
+    from jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb) as asked (id) cross join lateral (
+      select run_id, event_number, event_digest, list_number from record_list_runs where area_id = ${tx.area} and run_id = asked.id order by list_number desc limit 1
+    ) l`
+  return new Map(all(rows).map((row) => [row.runId, row]))
+}
+
 /** Runs that are on a list and not in the area any more. There are none, unless somebody took them away. */
 export async function listLostRuns(tx: AreaTx, limit?: number): Promise<RecordListRun[]> {
   return all(
