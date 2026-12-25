@@ -7,7 +7,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, X } from 'lucide-react'
-import { formAt, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
+import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { FIELD_NAME_PATTERN, ID_PATTERN, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { FOCUS } from '../changes/parts'
@@ -171,8 +171,6 @@ function Input({ field, label, id = '', first, last, opened, isRoot, describedBy
   const { ways, way, path, value } = field
   if (ways.length === 0 || isRoot) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
-  // A word such as "stop" says everything already
-  const isWord = field.input.kind === 'open' || value === null || (field.input.kind === 'choice' && typeof ways.find((one) => one.id === way)?.blank !== 'object')
   return (
     <>
       <div data-ways="">
@@ -182,7 +180,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, describedBy
           onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
         />
       </div>
-      {!isWord && <div className="min-w-0 border-s border-border ps-3"><Value field={field} label={label} id={`${id}-value`} isInWay /></div>}
+      {way !== undefined && !isWord(field) && <div className="min-w-0 border-s border-border ps-3"><Value field={field} label={label} id={`${id}-value`} isInWay /></div>}
     </>
   )
 }
@@ -204,12 +202,16 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
     case 'list': return <List field={field} input={input} label={label} />
     case 'steps': return <p className="text-label-sm text-secondary" data-steps={input.count}>{input.count === 0 ? t('studio.form.noSteps') : t('studio.form.steps', { count: input.count })}</p>
     case 'name': return <Name field={field} input={input} {...control} onCommit={set} />
-    case 'choice': return (
-      <ChoiceInput
-        {...control} isRequired={field.isRequired} value={isEmpty(value) ? null : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
-        options={[...input.options, ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
-      />
-    )
+    case 'choice': {
+      const words = (
+        <ChoiceInput
+          {...control} isRequired={field.isRequired} value={isEmpty(value) ? null : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
+          options={[...input.options, ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
+        />
+      )
+      // One of the words, or one that an earlier step found out
+      return takes ? <>{isReference ? asText('expression') : words}{choose}</> : words
+    }
     case 'open': return null
   }
   // What a value can be, a fixed one or a reference
@@ -264,9 +266,11 @@ function Name({ field: { value, isRequired }, input, onCommit, ...control }: Con
 
 // --- Several fields --------------------------------------------------------------------------------------------------------------------
 
+const holdsSteps = ({ input }: FormField): boolean => input.kind === 'group' && input.fields.some((one) => one.input.kind === 'steps')
+
 function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: { field: FormField; fields: readonly FormField[]; first?: readonly string[]; last?: readonly string[]; opened?: readonly string[] }) {
   const { t } = useTranslation()
-  const { disabled, isHidden } = useForm()
+  const { disabled, isHidden, onSet } = useForm()
   const keyOf = useKeyOf()
   const labelOf = useLabel()
   const { root, focusOn } = useFocusOn()
@@ -276,18 +280,22 @@ function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: {
     const [early, late] = [first.indexOf(String(name)), last.indexOf(String(name))]
     return early >= 0 ? early - first.length : late >= 0 ? late + 1 : 0
   }
-  // The word that makes the group what it is was chosen above it, or there is no other one
-  const isSettled = ({ input, value, isMark, ways }: FormField) => ways.length === 0 && input.kind === 'choice' && input.options.length === 1 && (isMark || value === input.options[0])
   const all = fields.filter((one) => !isHidden?.(one.path) && !isSettled(one)).sort((a, b) => place(a) - place(b))
   const isShown = (one: FormField) => one.value !== undefined || (atOnce.includes(String(one.name)) && !one.isIdle) || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
   const more = all.filter((one) => !isShown(one) && !one.isIdle)
+  const open = (one: FormField) => {
+    setOpened(new Set([...opened, keyOf(one.path)]))
+    // Steps are put in where they run, in the picture or the list: there is a place for them only when the group is there
+    if (holdsSteps(one)) onSet(one.path, { steps: [] }, labelOf(one, field))
+    focusOn(one.path)
+  }
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-3">
       {all.filter(isShown).map((one) => (one.isUnknown ? <Unknown key={keyOf(one.path)} field={one} /> : <Row key={keyOf(one.path)} field={one} group={field} isOpened={opened.has(keyOf(one.path))} />))}
       {more.length > 0 && !disabled && (
         <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t('studio.form.more')} data-more="">
           {more.map((one) => (
-            <button key={keyOf(one.path)} type="button" className={CHIP} data-more-field={one.name} onClick={() => { setOpened(new Set([...opened, keyOf(one.path)])); focusOn(one.path) }}>
+            <button key={keyOf(one.path)} type="button" className={CHIP} data-more-field={one.name} onClick={() => open(one)}>
               <Plus aria-hidden="true" className="size-3.5 shrink-0" />{labelOf(one, field)}
             </button>
           ))}

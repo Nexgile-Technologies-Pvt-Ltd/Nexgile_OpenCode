@@ -1,6 +1,18 @@
-/** Whether a person has answered what a field asks for. */
-import { isFields } from '../hints/json-schema.ts'
+/** Whether a person has answered what a field asks for, and what the choice of a form has answered already. */
 import type { FormField } from './form.ts'
+
+/** The form that was chosen says it all, such as "stop" or nothing at all. In every other form something has to be filled in. */
+export function isWord({ ways, way }: Pick<FormField, 'ways' | 'way'>): boolean {
+  const blank = ways.find(({ id }) => id === way)?.blank
+  return blank !== undefined && blank !== '' && (blank === null || typeof blank !== 'object')
+}
+
+/**
+ * The one word on which a group rests, such as `kind: schedule`: it was chosen with the form of the group, or there is no other one. A word
+ * that can also be left out, such as `sent_as: number`, is a decision, and somebody may want to take it back.
+ */
+export const isSettled = ({ input, value, isMark, isRequired, ways }: FormField): boolean =>
+  ways.length === 0 && input.kind === 'choice' && input.options.length === 1 && (isMark === true || (isRequired && value === input.options[0]))
 
 /**
  * True when something is written and nothing that has to be there is missing inside of it. Whether it is also right is said by the check:
@@ -8,12 +20,8 @@ import type { FormField } from './form.ts'
  */
 export function isComplete({ value, ways, way, input }: FormField): boolean {
   if (value === undefined || value === '') return false
-  if (ways.length > 0) {
-    const now = ways.find(({ id }) => id === way)
-    if (!now) return false
-    // A word says it all, such as "stop" or null
-    if (!isFields(now.blank) && !Array.isArray(now.blank) && now.blank !== '') return true
-  }
+  if (ways.length > 0 && way === undefined) return false
+  if (isWord({ ways, way })) return true
   switch (input.kind) {
     case 'open': return false
     case 'group':

@@ -171,3 +171,11 @@ describe('whole files', () => {
     expect(readPart(PACKAGE_PARTS.actions.schema, valueIn(files, 'ontology/actions/book-refund.yaml')).ok).toBe(true)
   })
 })
+
+test('a new text of a skill ends with a line break, and one that nobody changed stays as it is', () => {
+  const file = 'skills/refund-letters/SKILL.md'
+  const now = (files: PackageFiles, field: string, value: string) => textIn(after(files, { do: 'setField', file, path: [field], value }), file)
+  for (const said of ['Be kind.', 'Be kind.\n']) expect(now(refund, 'body', said)).toEndWith('\n---\n\nBe kind.\n')
+  const open = textIn(refund, file).trimEnd()
+  expect(now(new Map(refund).set(file, bytes(open)), 'description', 'Another one.')).toEndWith(open.slice(-40))
+})

@@ -10,6 +10,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { pictureOf } from '../../canvas/picture'
 import { example } from '../../edit/__tests__/examples'
 import { FieldForm } from '../FieldForm'
+import { withLastBreak } from '../inputs'
 
 setupI18n()
 
@@ -73,4 +74,19 @@ test('what is missing is said once, and every other sentence of the check stands
   // Whoever hears the page hears "Missing" with the field
   const [, described] = /data-field="read".*?<select[^>]* aria-describedby="([^"]*)"/.exec(missing)!
   expect(described!.split(' ').some((id) => missing.includes(`<span id="${id}"`) && new RegExp(`<span id="${id}"[^>]*>${i18n.t('studio.form.isMissing')}<`).test(missing))).toBe(true)
+})
+
+test('a value with fixed words can come from an earlier step, and one that does is no word', () => {
+  const [DECIDE, STATUS]: [(string | number)[], string] = [['steps', 2], 'data-field="with.status"']
+  const partOf = (html: string) => html.slice(html.indexOf(STATUS))
+  const taken = partOf(htmlOf(FLOW, DECIDE))
+  expect([/<textarea[^>]*>([^<]*)</.exec(taken)?.[1], /<select[^>]*data-value-choice/.test(taken)]).toEqual(['${steps.invoice.output.status}', true])
+  const empty = edit(example('refund'), { do: 'setField', file: FLOW, step: 'decide', path: ['with', 'status'] })
+  if (!empty.ok) throw new Error(empty.problem.message)
+  const [words, values] = [...partOf(htmlOf(FLOW, DECIDE, {}, empty.files)).matchAll(/<select[^>]*>.*?<\/select>/g)].map(([select]) => select)
+  expect([[...words!.matchAll(/<option value="(\w+)"/g)].map(([, word]) => word), values!.includes('data-value-choice')]).toEqual([['open', 'paid', 'refunded'], true])
+})
+
+test('several lines end with a line break, and one line keeps the end that it had', () => {
+  expect([withLastBreak('', 'a\n'), withLastBreak('b', ''), withLastBreak('b', 'a'), withLastBreak('b', 'a\n'), withLastBreak('a\nb', '')]).toEqual(['', 'b', 'b', 'b\n', 'a\nb\n'])
 })

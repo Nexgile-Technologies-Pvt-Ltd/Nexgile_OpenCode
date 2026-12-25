@@ -4,12 +4,12 @@ import { freshBlock } from '../files/fresh.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { readYaml } from '../files/yaml.ts'
 import { at } from '../hints/here.ts'
-import { formsAt, isFields } from '../hints/json-schema.ts'
+import { isFields } from '../hints/json-schema.ts'
 import { FIELD_NAME_PATTERN } from '../schema/text.ts'
 import type { Json } from '../schema/values.ts'
 import type { StepPath } from '../schema/workflows.ts'
 import { hereIn } from './form.ts'
-import { waysOf } from './ways.ts'
+import { formsOf, waysOf } from './ways.ts'
 
 /** What one entry is called when nothing else says it. */
 const ONE_OF: Readonly<Record<string, string>> = { triggers: 'start', branches: 'branch', form: 'field', rows: 'row' }
@@ -17,7 +17,7 @@ const ONE_OF: Readonly<Record<string, string>> = { triggers: 'start', branches: 
 /** The forms that a new entry of this list can have: `schedule` for a start by the clock. Empty when there is one. */
 export function waysOfEntry(files: PackageFiles, file: string, list: StepPath): string[] {
   const here = hereIn(files, file)
-  return here ? waysOf(formsAt(here.part, here.file, [...list, lengthOf(at(here.file, list))])).map(({ id }) => id) : []
+  return here ? waysOf(formsOf(here.part, here.file, [...list, lengthOf(at(here.file, list))])).map(({ id }) => id) : []
 }
 const lengthOf = (value: unknown) => (Array.isArray(value) ? value.length : 0)
 
@@ -26,7 +26,7 @@ export function newEntry(files: PackageFiles, file: string, list: StepPath, wayI
   const here = hereIn(files, file)
   if (!here) return null
   const there = at(here.file, list)
-  const schemas = formsAt(here.part, here.file, [...list, lengthOf(there)])
+  const schemas = formsOf(here.part, here.file, [...list, lengthOf(there)])
   const ways = waysOf(schemas)
   const way = ways.find(({ id }) => id === wayId)
   const schema = way?.schema ?? schemas[0]

@@ -44,6 +44,9 @@ export interface TextInputProps extends ControlProps {
  * Escape takes back what was written since. When somebody else changes the field meanwhile, the words of this person stay in it, and nothing
  * is handed over before the person has said whose text it is.
  */
+/** Several lines end with a line break, as a file does. One line has it only where it stood before, so that a new word changes no other line. */
+export const withLastBreak = (text: string, before: string): string => (text !== '' && (text.includes('\n') || before.endsWith('\n')) ? `${text}\n` : text)
+
 export function TextInput({ id, value, form, example = EXAMPLES[form], most, isLong: isWhole = false, label, describedBy, isWrong, disabled, onCommit }: TextInputProps) {
   const { t } = useTranslation()
   /** What was written, and what the field said when the person began. */
@@ -66,7 +69,7 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
     if (draft === null) return
     // The field as it is now, for an answer that is refused
     setWritten({ text: draft, from: value })
-    const text = isWhole ? draft : form === 'lines' ? draft.replace(/\s+$/, '') : draft.trim()
+    const text = isWhole ? draft : form === 'lines' ? withLastBreak(draft.replace(/\s+$/, ''), value) : draft.trim()
     if (text !== value && onCommit(text) === false) return
     setDraft(null)
   }

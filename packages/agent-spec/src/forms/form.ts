@@ -3,7 +3,7 @@ import type { z } from 'zod'
 import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { at, Here, withText } from '../hints/here.ts'
-import { formsAt, isFields, type JsonSchema } from '../hints/json-schema.ts'
+import { isFields, type JsonSchema } from '../hints/json-schema.ts'
 import { fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
 import { dataFor, placeFor } from '../hints/references.ts'
 import type { DataSchema } from '../schema/data.ts'
@@ -13,7 +13,7 @@ import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/
 import type { Json } from '../schema/values.ts'
 import type { StepPath } from '../schema/workflows.ts'
 import { namedAt } from './names.ts'
-import { choicesOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
+import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
 
 /** What a text holds, so that a page can show the right field and an example. */
 export type TextForm =
@@ -172,7 +172,7 @@ class Form {
   field(path: StepPath, more: More): FormField {
     const { part, file } = this.here
     const value = at(file, path)
-    const schemas = formsAt(part, file, path)
+    const schemas = formsOf(part, file, path)
     const { shape, ...said } = more
     const base = { path, name: path.at(-1) ?? '', isFree: false, ...said, value }
     const about = said.about ?? schemas.find(({ description }) => description !== undefined)?.description
@@ -211,7 +211,16 @@ class Form {
       if (of.length > 0 || names) return whole({ kind: 'name', names: this.fitting(names ?? [], schema), of }, ways, way)
       return open({ kind: 'text', form: textForm(schema, path), ...(schema.maxLength !== undefined && { most: schema.maxLength }) }, ways, way)
     }
-    return open(isShape(shape) ? inputOfData(shape) : { kind: 'any' }, ways, way)
+    const known = shape ?? this.shapeAt(path)
+    return open(isShape(known) ? inputOfData(known) : { kind: 'any' }, ways, way)
+  }
+
+  /** What the package itself says about a value: the input of a step, or of a rule for a cell of its table. */
+  private shapeAt(path: StepPath): unknown {
+    // The entries of a list and the ends of a range are values of the same input as the cell
+    const isInCell = this.here.part === 'rules' && path[0] === 'table' && path[3] === 'when'
+    const [names, name] = isInCell ? [path.slice(0, 4), path[4]] : [path.slice(0, -1), path.at(-1)]
+    return name === undefined ? undefined : fieldNamesAt(this.here, names)?.find((one) => one.name === name)?.shape
   }
 
   /** Of a list where each name stands once, the one that stands here can stay too. */
@@ -230,7 +239,9 @@ class Form {
 
   private group(path: StepPath, { properties = {}, required = [] }: JsonSchema, ways: Way[], way: Way | undefined): Input {
     const value = at(this.here.file, path)
-    const mark = way && ways.length > 1 && isFields(way.blank) ? Object.keys(way.blank)[0] : undefined
+    const own = way && ways.length > 1 && isFields(way.blank) ? Object.keys(way.blank)[0] : undefined
+    // A range begins with "more", and stays one with another end alone
+    const mark = own !== undefined && (required.includes(own) || !isFields(value) || Object.keys(value).every((name) => name === own)) ? own : undefined
     const fields = Object.keys(properties).map((name) => this.field([...path, name], {
       isRequired: required.includes(name) || this.isAskedFor([...path, name]),
       ...(name === mark && { isMark: true }),
@@ -284,7 +295,7 @@ export function formAt(files: PackageFiles, file: string, path: StepPath = []): 
 /** The value of a field when a person takes another form for it. */
 export function valueInWay(files: PackageFiles, file: string, path: StepPath, id: string): Json | undefined {
   const here = hereIn(files, file)
-  const ways = here ? waysOf(formsAt(here.part, here.file, path)) : []
+  const ways = here ? waysOf(formsOf(here.part, here.file, path)) : []
   const way = ways.find((one) => one.id === id)
   return way ? inWay(ways, way, at(here!.file, path)) : undefined
 }

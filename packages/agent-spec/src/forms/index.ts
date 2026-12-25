@@ -11,7 +11,7 @@
  * without a word. A form decides nothing: whether a value is right is said by the check, at the same path.
  */
 export { formAt, valueInWay, type FormField, type Input, type Named, type Takes, type TextForm } from './form.ts'
-export { isComplete } from './complete.ts'
+export { isComplete, isSettled, isWord } from './complete.ts'
 export { newEntry, textOfValue, valueOfText, waysOfEntry } from './entries.ts'
 export { FUNCTIONS, referencesFor, type Reference } from './references.ts'
 export { namedAt } from './names.ts'

@@ -41,6 +41,9 @@ describe('a new step', () => {
     // what the step said before stays: the run goes on
     const goesOn = after(refund, { do: 'setField', file: REFUND, step: 'invoice', path: ['on_failure'], value: 'continue' }, { do: 'addStep', workflow: 'refund', where: { startOf: { step: 'invoice', path: ['on_failure', 'steps'] } }, step: wait })
     expect(valueIn(goesOn, REFUND)).toMatchObject({ steps: [{}, { on_failure: { then: 'continue' } }, {}, {}] })
+    // also when a person has chosen steps, and what comes after them, before the first one is there
+    const chosen = after(refund, { do: 'setField', file: REFUND, step: 'invoice', path: ['on_failure'], value: { steps: '', then: 'continue' } }, { do: 'addStep', workflow: 'refund', where: { startOf: { step: 'invoice', path: ['on_failure', 'steps'] } }, step: wait })
+    expect(valueIn(chosen, REFUND)).toMatchObject({ steps: [{}, { on_failure: { steps: [{ title: wait.title }], then: 'continue' } }, {}, {}] })
     const without = after(refund, { do: 'setField', file: REFUND, step: 'allowed', path: ['otherwise'] }, { do: 'addStep', workflow: 'refund', where: { endOf: { step: 'allowed', path: ['otherwise', 'steps'] } }, step: wait })
     expect(shapeOf(without)).toBe('read-letter invoice decide allowed | book booked | ask-finance | wait-a-day')
   })

@@ -7,7 +7,7 @@ import type { PackageFiles } from '../../files/index.ts'
 import { valueOfFile } from '../../files/index.ts'
 import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
-import { formAt, isComplete, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField } from '../index.ts'
+import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
 const EXAMPLES = (['refund', 'everything', 'credit', 'complaints'] as const).map(good)
 const refund = EXAMPLES[0]!
@@ -259,6 +259,54 @@ describe('what goes into a step', () => {
     const cell = edit(refund, { do: 'setField', file: RULE, path: ['table', 'rows', 0, 'when', 'amount'], value: { expr: '' } })
     if (!cell.ok) throw new Error()
     expect(fieldAt(cell.files, RULE, ['table', 'rows', 0, 'when', 'amount', 'expr'])).toMatchObject({ isMark: true, takes: { form: 'expression', into: null } })
+  })
+  test('of a decision table is one that its column takes, alone, in a list and at the end of a range', () => {
+    const ROWS: StepPath = ['table', 'rows']
+    const words: Input = { kind: 'choice', options: ['open', 'paid', 'refunded'] }
+    // In a list also the entry that is only about to be made
+    expect([[0, 'when', 'status'], [2, 'when', 'status', 1], [2, 'when', 'status', 2]].map((path) => form(refund, RULE, [...ROWS, ...path]).input)).toEqual([words, words, words])
+    const amount: Input = { kind: 'text', form: 'amount' }
+    const { input } = form(refund, RULE, [...ROWS, 0, 'when', 'amount'])
+    expect(input.kind === 'group' && input.fields.map(({ name, input: how }) => [name, how])).toEqual([['more', amount], ['at_least', amount], ['less', amount], ['at_most', amount]])
+    // A value for a step is known in the same way when somebody asks for this place alone
+    expect(form(refund, FLOW, ['steps', 2, 'with', 'status']).input).toEqual(words)
+  })
+  test('is asked for after "one value", and not after a word that says it all', () => {
+    const one = fieldAt(refund, RULE, ['table', 'rows', 0, 'when', 'status'])
+    expect([one.way, isWord(one), isWord({ ways: one.ways }), isWord({ ways: one.ways, way: 'list' })]).toEqual(['one', false, false, false])
+    const wordsOf = (path: StepPath, value: Json) => {
+      const files = edit(refund, { do: 'setField', file: path[0] === 'valid' ? RULE : FLOW, path, value })
+      if (!files.ok) throw new Error(files.problem.message)
+      return isWord(form(files.files, path[0] === 'valid' ? RULE : FLOW, path))
+    }
+    expect([wordsOf(['steps', 1, 'on_failure'], 'stop'), wordsOf(['steps', 1, 'on_failure'], { steps: [] }), wordsOf(['valid', 'until'], null), wordsOf(['valid', 'until'], '2027-12-31')]).toEqual([true, false, true, false])
+  })
+  test('is settled where there is one word that has to be there, and not where it can be left out', () => {
+    const [helper, sent] = ['agents/helper.yaml', ['output', 'properties', 'price', 'sent_as']] as const
+    expect(fieldAt(EXAMPLES[1]!, helper, [...sent])).toMatchObject({ value: 'number', isRequired: false, input: { kind: 'choice', options: ['number'] } })
+    expect([isSettled(fieldAt(EXAMPLES[1]!, helper, [...sent])), isSettled(fieldAt(refund, FLOW, ['triggers', 0, 'kind'])), isSettled(fieldAt(refund, 'agent-package.yaml', ['format']))]).toEqual([false, true, true])
+  })
+  test('has the form of the group that was chosen, from the first moment', () => {
+    const file = 'ontology/reads/by-query.yaml'
+    const begun = edit(EXAMPLES[1]!, { do: 'setField', file, path: ['call'], value: valueInWay(EXAMPLES[1]!, file, ['call'], 'query')! })
+    if (!begun.ok) throw new Error(begun.problem.message)
+    // A request to a web service has a "query" too, which is a group
+    expect(valueInWay(EXAMPLES[1]!, file, ['call'], 'query')).toMatchObject({ query: expect.any(String) })
+    const empty = edit(EXAMPLES[1]!, { do: 'setField', file, path: ['call'], value: { query: '' } })
+    if (!empty.ok) throw new Error(empty.problem.message)
+    for (const files of [begun.files, empty.files]) expect(form(files, file, ['call', 'query'])).toMatchObject({ ways: [], input: { kind: 'text', form: 'lines' } })
+  })
+  test('of a range can go when another end stays', () => {
+    const marks = (value: Json) => {
+      const files = edit(refund, { do: 'setField', file: RULE, path: ['table', 'rows', 0, 'when', 'amount'], value })
+      if (!files.ok) throw new Error(files.problem.message)
+      const { input, way } = form(files.files, RULE, ['table', 'rows', 0, 'when', 'amount'])
+      return [way, input.kind === 'group' && input.fields.filter(({ isMark }) => isMark).map(({ name }) => name)]
+    }
+    expect([marks({ more: '' }), marks({ more: '', at_most: '5.00' }), marks({ at_most: '5.00' }), marks({ expr: '' })]).toEqual([['more', ['more']], ['more', []], ['more', []], ['expr', ['expr']]])
+    // A query stays the mark of its call, whatever stands beside it: without it nobody knows which call this is
+    const { input } = form(EXAMPLES[1]!, 'ontology/reads/by-query.yaml', ['call'])
+    expect(input.kind === 'group' && input.fields.filter(({ isMark }) => isMark).map(({ name }) => name)).toEqual(['query'])
   })
   test('is chosen from what is known there, those that fit first', () => {
     const own = new Map(refund).set('workflows/x.yaml', bytes('id: x\ninput: { type: object, properties: { amount: { type: boolean }, sum: { type: string, format: decimal, currency: EUR } } }\nsteps:\n  - { id: book, title: Book, kind: action, action: book-refund, with: { amount: "" } }\n'))

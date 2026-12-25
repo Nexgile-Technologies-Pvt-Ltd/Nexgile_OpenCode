@@ -101,6 +101,11 @@ order of the file, and each one says the condition under which it is done.
 | `../form/FieldForm.tsx` | The form of any place of a file, from `@nexgile/agent-spec/forms`. `labels.ts` has the words for its fields, `ValueChoice.tsx` the list of values |
 | `../project/check.ts` | What is wrong with the files, for every view of a project |
 
+**After a change of the forms or of the format**, run `apps/web/e2e/studio/by-hand.e2e.ts`. It makes the refund example from an empty project
+as a person would, with nothing but what the page offers, and compares the files. `NEXGILE_E2E_ALL_FIELDS=1` makes each thing of the example
+with every field of the format as well (about eight minutes). `support/by-hand.ts` reads from the example what is wanted, so a new field
+needs a line in the example and nothing in the test.
+
 200 steps are arranged in about 25 ms. `apps/web/e2e/studio/canvas.e2e.ts` prints how long 1, 10, 50 and 200 steps take until they are on the
 screen, and how even the picture moves.
 

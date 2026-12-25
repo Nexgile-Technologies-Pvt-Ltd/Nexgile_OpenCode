@@ -53,7 +53,7 @@ function listFor(workflow: Fields, { step, path }: ListAt): unknown[] {
   } else if (first === 'otherwise') owner.otherwise = { ...(isFields(owner.otherwise) && owner.otherwise), steps: list }
   else if (first === 'steps') owner.steps = list
   // What was said before stays: go on, or stop, now after these steps
-  else owner.on_failure = { ...(isFields(owner.on_failure) && owner.on_failure), steps: list, ...(step !== undefined && { then: owner.on_failure === 'continue' ? 'continue' : 'stop' }) }
+  else owner.on_failure = { ...(step !== undefined && { then: owner.on_failure === 'continue' ? 'continue' : 'stop' }), ...(isFields(owner.on_failure) && owner.on_failure), steps: list }
   return list
 }
 

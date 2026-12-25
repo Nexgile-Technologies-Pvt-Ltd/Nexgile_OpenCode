@@ -22,18 +22,6 @@ exports[`every field of the format says what it means, and none is a mystery: an
   "links when.equals",
   "reads call.body",
   "reads call.where.*.value",
-  "rules table.rows.*.when.amount.at_least",
-  "rules table.rows.*.when.amount.at_most",
-  "rules table.rows.*.when.amount.less",
-  "rules table.rows.*.when.amount.more",
-  "rules table.rows.*.when.invoices.at_least",
-  "rules table.rows.*.when.invoices.at_most",
-  "rules table.rows.*.when.invoices.less",
-  "rules table.rows.*.when.invoices.more",
-  "rules table.rows.*.when.limit.at_least",
-  "rules table.rows.*.when.limit.at_most",
-  "rules table.rows.*.when.limit.less",
-  "rules table.rows.*.when.limit.more",
 ]
 `;
 

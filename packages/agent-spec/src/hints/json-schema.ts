@@ -102,9 +102,12 @@ function inside(root: JsonSchema, schemas: readonly JsonSchema[], name: string |
   }).flatMap((schema) => ways(root, schema))
 }
 
-/** Every form that the value at a place can have, whatever stands there now: a form offers them all. What stands around it decides as in `schemasAt`. */
-export function formsAt(part: PartName, value: unknown, path: ProblemPath): JsonSchema[] {
+/**
+ * Every form that the value at a place can have, whatever stands there now: a form offers them all. What stands around it decides as in
+ * `schemasAt`, and `choose` says which one it is when several fit.
+ */
+export function formsAt(part: PartName, value: unknown, path: ProblemPath, choose = (around: JsonSchema[]) => around): JsonSchema[] {
   const root = schemaOf(part)
   const last = path.at(-1)
-  return last === undefined ? ways(root, root) : inside(root, schemasAt(part, value, path.slice(0, -1)), last)
+  return last === undefined ? ways(root, root) : inside(root, choose(schemasAt(part, value, path.slice(0, -1))), last)
 }

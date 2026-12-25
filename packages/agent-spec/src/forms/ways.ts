@@ -2,7 +2,9 @@
  * Where the format takes one of several forms: a limit in money or in how often, a start by hand or by the clock, "stop" or steps of its
  * own. A form asks for one of them first. Each has a name that comes from the format, so a page can have its own words for it.
  */
-import { against, isFields, type JsonSchema } from '../hints/json-schema.ts'
+import { against, formsAt, isFields, type JsonSchema } from '../hints/json-schema.ts'
+import { at } from '../hints/here.ts'
+import type { PartName, StepPath } from '../schema/index.ts'
 import type { Json } from '../schema/values.ts'
 
 export interface Way {
@@ -81,4 +83,17 @@ export function inWay(ways: readonly Way[], { schema, blank }: Way, value: unkno
 const fitsIn = (field: JsonSchema, value: unknown) => {
   const ways = field.anyOf ?? field.oneOf
   return field.$ref !== undefined || (ways ? ways.some((one) => against(one, value) === 0) : against(field, value) === 0)
+}
+
+/**
+ * Every form of the place `path` of a file. The form of the group around it counts from the moment in which a person has chosen it: in
+ * `call: { query: "" }` the query is one to a database, although a request to a web service can have a field of this name too.
+ */
+export function formsOf(part: PartName, file: unknown, path: StepPath): JsonSchema[] {
+  return formsAt(part, file, path, (around) => {
+    if (around.length < 2) return around
+    const group = path.slice(0, -1)
+    const now = wayOf(waysOf(formsOf(part, file, group)), at(file, group))
+    return now && isObject(now.schema) ? [now.schema] : around
+  })
 }

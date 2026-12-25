@@ -167,6 +167,13 @@ function fieldSet(files: PackageFiles, { file, step, path, value }: Extract<Comm
   return { values: new Map([[file, whole]]) }
 }
 
+/** The text below the head of a skill is always there, and may be empty. A new text ends with a line break, as a file does. */
+const withBody = (value: Fields, before: unknown): Fields => {
+  const { body = '' } = value
+  const isNew = !isFields(before) || before.body !== body
+  return { ...value, body: isNew && typeof body === 'string' && body !== '' && !body.endsWith('\n') ? `${body}\n` : body }
+}
+
 /** Writes what is different, each file with the smallest change. */
 /** The new names of the fields and the rows of a rule, in the workflows and the tests that name them. The rule itself is written with its table. */
 export async function renameInRule(files: PackageFiles, rule: string, names: NewNames): Promise<Change> {
@@ -179,8 +186,7 @@ function written(files: PackageFiles, values: NewValues): { files: PackageFiles;
   // A thing with a new id is a new file that keeps the comments of the old one
   const gone = [...values].filter(([, value]) => value === null).map(([path]) => path)
   for (const [path, said] of values) {
-    // The text below the head of a skill is always there, and may be empty
-    const value = isFields(said) && path.endsWith('.md') ? { ...said, body: said.body ?? '' } : said
+    const value = isFields(said) && path.endsWith('.md') ? withBody(said, files.has(path) ? lookAt(files, path)?.value : undefined) : said
     if (value === null) {
       if (!next.delete(path)) continue
       change.set(path, { before: wholeText(files, path), after: null })
