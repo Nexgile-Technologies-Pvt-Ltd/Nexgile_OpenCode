@@ -1,0 +1,116 @@
+/** The first depth: what happened, in sentences, with the values beside them. */
+import { useState } from 'react'
+import { useTexts } from '../../state/console.tsx'
+import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
+import type { Times } from '../times.ts'
+import type { ValueState } from '../types.ts'
+import type { Fact } from '../words.ts'
+import { LongList } from './LongList.tsx'
+import { Dot } from './StateMark.tsx'
+
+/** Groups with so many entries stand open. */
+const SMALL = 6
+
+interface Shown {
+  times: Times
+  /** On paper nothing can be opened, so everything is. */
+  isWhole: boolean
+}
+
+export function StoryView({ items, ...shown }: Shown & { items: readonly StoryItem[] }) {
+  return (
+    <LongList items={items} keyOf={keyOf} isWhole={shown.isWhole} className="max-w-3xl">
+      {(item, before) => (
+        <>
+          {(!before || shown.times.day(before.at) !== shown.times.day(item.at)) && (
+            <li className="mt-6 mb-2 list-none text-label font-semibold text-secondary first:mt-0">{shown.times.day(item.at)}</li>
+          )}
+          <Item item={item} {...shown} />
+        </>
+      )}
+    </LongList>
+  )
+}
+
+const keyOf = (item: StoryItem): string => (item.kind === 'group' ? `group ${item.key}` : `line ${item.number}`)
+
+function Item({ item, ...shown }: Shown & { item: StoryItem }) {
+  return (
+    <li className="grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 py-1.5 break-inside-avoid">
+      <time dateTime={item.at} className="text-label whitespace-nowrap text-secondary tabular-nums">
+        {shown.times.time(item.at)}
+      </time>
+      {item.kind === 'line' ? <Line line={item} /> : <Group group={item} {...shown} />}
+    </li>
+  )
+}
+
+function Line({ line }: { line: StoryLine }) {
+  return (
+    <div className="min-w-0">
+      <p className="flex gap-2">
+        <Dot tone={line.tone} className="mt-2" />
+        <span className="min-w-0 break-words">{line.text}</span>
+      </p>
+      <Values facts={line.facts} state={line.values} />
+    </div>
+  )
+}
+
+/** The values of a sentence, or why they are not there. */
+export function Values({ facts, state }: { facts: readonly Fact[]; state: ValueState }) {
+  const { t } = useTexts()
+  return (
+    <>
+      {facts.length > 0 && (
+        <dl className="mt-1 ml-4 space-y-0.5 text-label">
+          {facts.map(({ label, values, more }, index) => (
+            <div key={index} className="flex flex-wrap gap-x-2">
+              <dt className="text-secondary">{label}</dt>
+              <dd className="min-w-0 break-words">
+                {values.map(({ name, value }) => (name === '' ? value : `${name}: ${value}`)).join(' · ')}
+                {more && ` · ${more}`}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {state !== 'shown' && <p className="ml-4 text-label text-secondary italic">{t(state === 'hidden' ? 'runs.values.hidden' : 'runs.values.deleted')}</p>}
+    </>
+  )
+}
+
+function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
+  const [isOpen, setOpen] = useState<boolean | null>(null)
+  const open = shown.isWhole || (isOpen ?? group.items.length <= SMALL)
+  const inside = (
+    <LongList items={group.items} keyOf={keyOf} isWhole={shown.isWhole} className="mt-1 border-l border-subtle pl-3">
+      {(item) => <Item item={item} {...shown} />}
+    </LongList>
+  )
+  const heading = (
+    <>
+      <Dot tone={group.tone} className="mt-2" />
+      <span className="min-w-0 break-words">{group.text}</span>
+    </>
+  )
+  // an item in which nothing was worth a sentence
+  if (group.items.length === 0 || shown.isWhole)
+    return (
+      <div className="min-w-0">
+        <p className="flex gap-2">{heading}</p>
+        {group.items.length > 0 && inside}
+      </div>
+    )
+  return (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group min-w-0">
+      <summary className="flex cursor-pointer gap-2 rounded-md hover:bg-fill-hover">
+        <span aria-hidden className="w-3 shrink-0 text-secondary transition-transform group-open:rotate-90">
+          ›
+        </span>
+        {heading}
+      </summary>
+      {open && inside}
+    </details>
+  )
+}

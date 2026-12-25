@@ -70,7 +70,12 @@ export class Address {
     return `/${pathname.startsWith(this.base) ? pathname.slice(this.base.length) : ''}${search}`
   }
 
-  /** Goes to a page, `areas/finance/inbox`. `replace`: the button "back" does not come here again. */
+  /** What stands behind the "?" of the address, such as the search of a list. */
+  query(): URLSearchParams {
+    return new URLSearchParams(this.window.location.search)
+  }
+
+  /** Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. */
   go(path: string, options: { replace?: boolean } = {}): void {
     const url = this.base + path
     if (options.replace) {

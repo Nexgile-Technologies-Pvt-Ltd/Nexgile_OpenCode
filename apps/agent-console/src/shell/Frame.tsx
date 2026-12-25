@@ -73,7 +73,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
       <button type="button" onClick={() => main.current?.focus()} className="sr-only focus:not-sr-only focus:absolute focus:z-floating-menu focus:m-2 focus:rounded-md focus:bg-floating focus:px-3 focus:py-2">
         {t('shell.skip')}
       </button>
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle px-4 py-2">
+      <header className="flex print:hidden flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle px-4 py-2">
         <Link to="" className="font-semibold">
           {PRODUCT}
         </Link>
@@ -84,10 +84,12 @@ export function Frame({ me, area, page, children }: FrameProps) {
           <Button onClick={() => void signOut()}>{t('shell.signOut')}</Button>
         </div>
       </header>
-      <Notices />
+      <div className="print:hidden">
+        <Notices />
+      </div>
       <div className="flex flex-1 flex-col md:flex-row">
         {area && (
-          <nav aria-label={t('shell.pages')} className="px-2 py-2 md:w-52 md:shrink-0 md:py-4">
+          <nav aria-label={t('shell.pages')} className="px-2 py-2 print:hidden md:w-52 md:shrink-0 md:py-4">
             <ul className="flex flex-wrap gap-1 md:flex-col">
               {PAGES.filter((one) => maySee(one, area.roles)).map(({ path, title }) => (
                 <li key={path}>

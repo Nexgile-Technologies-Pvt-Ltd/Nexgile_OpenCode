@@ -1,0 +1,284 @@
+/** Runs, as people read them: the list with its search, one run in three depths, live, on paper, and what a role does not see (CNS-3). */
+import { readFile } from 'node:fs/promises'
+import type { BrowserContext, Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { expect, test, type Bench } from './support/bench.ts'
+
+type Event = { type: string; v: 1; [name: string]: unknown }
+const begin = (step: string, kind: string): Event => ({ type: 'step.started', v: 1, step, kind })
+const end = (step: string, output: unknown = null, problem: unknown = null): Event => ({ type: 'step.finished', v: 1, step, result: problem ? 'failed' : 'done', output, problem, observationIds: [] })
+const started = (person = 'person-1'): Event => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: person }, input: { invoiceId: 'INV-1', customer: 'Ada Example' } })
+const finished: Event = { type: 'run.finished', v: 1, result: 'done', output: { refundId: 'R-1' }, problem: null, costUsd: '0.0123' }
+
+const open = async (page: Page, bench: Bench, run: string, depth = ''): Promise<void> => {
+  await page.goto(`${bench.address}/areas/finance/runs/${run}${depth && `/${depth}`}`)
+}
+/** The sentences of the first depth. */
+const story = (page: Page) => page.getByRole('main').locator('ol > li')
+const reader = (bench: Bench, context: BrowserContext, role = 'auditor') => bench.signInAs(context, `Rita ${role}`, { finance: [role] })
+const noSideways = async (page: Page): Promise<void> => {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+}
+
+test('the list: from a search to a run and back, by hand and by keyboard', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const key = `CASE-${test.info().workerIndex}-${Date.now()}`
+  const { id } = await bench.tell('run', { caseKey: key })
+  const { id: waits } = await bench.tell('run', { caseKey: `${key}-open`, isOver: false, events: [started()] })
+  await bench.tell('approval', { run: waits, role: 'finance-lead', standIn: 'finance-head' })
+  await page.goto(`${bench.address}/areas/finance/runs`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
+  await expectAccessible(page)
+  await page.getByRole('searchbox', { name: 'Case, receipt or number of a run' }).fill(key.toLowerCase())
+  await page.keyboard.press('Enter')
+  const rows = page.locator('main ul > li').filter({ has: page.getByRole('link') })
+  await expect(rows).toHaveCount(2)
+  await expect(rows.filter({ hasText: `${key}-open` }).first()).toContainText('Under way')
+  await expect(page.getByText(/^Waits for an approval by “finance lead” or “finance head” since /)).toBeVisible()
+  await page.getByRole('combobox', { name: 'State' }).selectOption('Done')
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(rows).toHaveCount(1)
+  await page.getByRole('link', { name: key, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: key })).toBeVisible()
+  await page.goBack()
+  await expect(rows).toHaveCount(1)
+  await expect(page.getByRole('searchbox')).toHaveValue(key.toLowerCase())
+  await expect(page.getByRole('combobox', { name: 'State' })).toHaveValue('done')
+  // the number of a run finds it too, and what fits nothing says what the search can find
+  await page.getByRole('searchbox').fill(id)
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(rows).toHaveCount(1)
+  await page.getByRole('searchbox').fill('رقم 发票 🧾 "%_\\')
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(page.getByText('No run fits.')).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await noSideways(page)
+  await expectAccessible(page)
+})
+
+test('who, what, why, when and with which data: all of it stands in the first depth', async ({ page, context, bench }) => {
+  const olivia = await bench.signInAs(context, 'Olivia Owner', { finance: ['approver'] })
+  await reader(bench, context)
+  const { id } = await bench.tell('run', { caseKey: 'INV-4711' })
+  // the approval of the made-up run was given by this person
+  await bench.tell('changeEvent', { run: id, number: 8, details: { people: [olivia.id], decisions: [{ person: olivia.id, answer: 'yes', reason: 'Ada Example is right', wanted: null, at: '2026-12-30T10:00:00.000Z' }] } })
+  await open(page, bench, id)
+  await expect(page.getByRole('heading', { level: 1, name: 'INV-4711' })).toBeVisible()
+  await expect(story(page).filter({ hasText: 'The rule “refund-allowed” decided by its row “over-250”.' })).toContainText('amount: 300.00')
+  await expect(story(page).filter({ hasText: 'The rule “refund-allowed” decided' })).toContainText('refunds 1.4.0')
+  await expect(story(page).filter({ hasText: 'needed an approval, because “refund-allowed” asks for one' })).toBeVisible()
+  await expect(story(page).filter({ hasText: 'Olivia Owner approved “book-refund”.' })).toContainText('Ada Example is right')
+  await expect(story(page).filter({ hasText: '“book-refund” was done. Receipt: R-1.' })).toBeVisible()
+  await expect(story(page).last()).toContainText('The run is done.')
+  await expectAccessible(page)
+
+  await page.getByRole('link', { name: 'Steps' }).click()
+  const table = page.getByRole('table')
+  await expect(table.getByRole('row')).toHaveCount(3)
+  await expect(table.getByRole('row').nth(2)).toContainText('Done')
+  await expectAccessible(page)
+
+  await page.getByRole('link', { name: 'Everything' }).click()
+  await expect(story(page)).toHaveCount(11)
+  await page.getByText('The run is done.').click()
+  await expect(page.getByText('"costUsd": "0.01"')).toBeVisible()
+  await expectAccessible(page)
+  // the depth is in the address: it opens again, and "back" leaves it
+  await page.reload()
+  await expect(story(page)).toHaveCount(11)
+  await page.goBack()
+  await expect(table).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const name of ['What happened', 'Steps', 'Everything']) {
+    await page.getByRole('link', { name }).click()
+    await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+    await noSideways(page)
+  }
+})
+
+test('a role without the right to the values reads the same story without them, and the server never sends them', async ({ page, context, bench }) => {
+  const { id } = await bench.tell('run', { caseKey: 'INV-hidden' })
+  await reader(bench, context, 'approver')
+  const answers: string[] = []
+  page.on('response', async (response) => {
+    if (response.url().includes('/runs/')) answers.push(await response.text().catch(() => ''))
+  })
+  await open(page, bench, id)
+  await expect(page.getByText('Your role reads what happened, but not the values of the case.')).toBeVisible()
+  await expect(story(page).filter({ hasText: '“book-refund” was done. Receipt: R-1.' })).toContainText('Your role does not see the values.')
+  await page.getByRole('link', { name: 'Everything' }).click()
+  await expect(story(page)).toHaveCount(11)
+  for (const summary of await page.locator('main summary').all()) await summary.click()
+  await expect(page.locator('main pre')).toHaveCount(11)
+  expect(await page.content()).not.toContain('Ada Example')
+  expect(answers.length).toBeGreaterThan(1)
+  expect(answers.join()).not.toContain('Ada Example')
+})
+
+test('live: a new step shows within two seconds, also after the Runtime was away, and the end changes the state', async ({ page, context, bench }) => {
+  const { id } = await bench.tell('run', { caseKey: 'INV-live', isOver: false, events: [started(), begin('check', 'read')] })
+  await reader(bench, context)
+  await open(page, bench, id)
+  await expect(story(page).last()).toContainText('“check” is under way.')
+  // the time from the write to the page, which the test measures in the page itself
+  for (const step of ['one', 'two']) {
+    await bench.tell('events', { run: id, events: [begin(step, 'agent')] })
+    const written = Date.now()
+    await expect(page.getByText(`“${step}” is under way.`)).toBeVisible({ timeout: 2000 })
+    expect(Date.now() - written).toBeLessThan(2000)
+  }
+  await bench.tell('stop')
+  await expect(page.getByText('The Runtime has not answered since')).toBeVisible()
+  await expect(page.getByText('“two” is under way.')).toBeVisible()
+  await bench.tell('start')
+  await bench.tell('events', { run: id, events: [end('check'), end('one'), end('two'), finished], to: 'done' })
+  await expect(story(page).last()).toContainText('The run is done.', { timeout: 20_000 })
+  await expect(page.locator('dl').first()).toContainText('Done')
+  await expect(page.getByText('is under way')).toHaveCount(0)
+})
+
+test('a run with 2,000 steps, and 500 items in one line', async ({ page, context, bench }) => {
+  const steps = Array.from({ length: 2000 }, (_, n) => [begin(`s-${n + 1}`, 'agent'), end(`s-${n + 1}`)]).flat()
+  const items = Array.from({ length: 500 }, (_, n) => [begin(`item/${n + 1}`, 'agent'), end(`item/${n + 1}`, null, n === 321 ? { code: 'x', message: 'made up' } : null)]).flat()
+  const { id: long } = await bench.tell('run', { caseKey: 'INV-long', events: [started(), ...steps, finished] })
+  const { id: each } = await bench.tell('run', { caseKey: 'INV-each', events: [started(), begin('orders', 'each'), ...items, end('orders'), finished] })
+  await reader(bench, context)
+  const began = Date.now()
+  await open(page, bench, long)
+  await expect(story(page).last()).toContainText('The run is done.')
+  expect(Date.now() - began).toBeLessThan(5000)
+  await expect(page.getByText('“s-1” is done.')).toBeVisible()
+  await expect(page.getByText('“s-2000” is done.')).toBeVisible()
+  await expect(page.getByText('more in between')).toContainText('1,782')
+  await page.getByRole('button', { name: 'Show 200 more' }).click()
+  await expect(page.getByText('“s-399” is done.')).toBeVisible()
+  await page.getByRole('link', { name: 'Steps' }).click()
+  await expect(page.getByRole('row').last()).toContainText('s-2000')
+  await expectAccessible(page)
+
+  await open(page, bench, each)
+  const line = page.getByText('“orders”: 499 items done, 1 item failed.')
+  await expect(line).toBeVisible()
+  await expect(story(page).filter({ hasText: 'Item 3' })).toHaveCount(0)
+  await line.click()
+  await expect(page.getByText('Item 500', { exact: true })).toBeVisible()
+})
+
+test('a team of agents is a tree, and what was stopped or hangs says so', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const model = (step: string): Event => ({ type: 'model.called', v: 1, step, role: 'main', model: { connection: 'c', model: 'model-a', version: null }, usage: { input: 1200, output: 80, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: '0.0042', failure: null })
+  const { id: team } = await bench.tell('run', { caseKey: 'INV-team', events: [started(), begin('assess', 'agent'), model('assess'), begin('assess/credit/1', 'agent'), model('assess/credit/1'), end('assess/credit/1'), begin('assess/law/1', 'agent'), end('assess/law/1'), end('assess'), finished] })
+  await open(page, bench, team)
+  await expect(page.getByText('“assess”: helpers of this agent.')).toBeVisible()
+  await expect(page.getByText('The helper “credit”')).toBeVisible()
+  await open(page, bench, team, 'steps')
+  await expect(page.getByRole('row').nth(2)).toContainText('Inside, level 1: credit')
+  await expect(page.getByRole('row').nth(2)).toContainText('0.0042')
+  await open(page, bench, team, 'events')
+  await page.getByText(/^The model .*model-a.* answered/).first().click()
+  await expect(page.getByText('"input": 1200')).toBeVisible()
+
+  const { id: ended } = await bench.tell('run', { caseKey: 'INV-stopped', isOver: false, events: [started(), begin('check', 'read'), { type: 'run.stopped', v: 1, stopId: 's', form: 'end', person: 'person-2', reason: 'Wrong prices' }] })
+  await bench.tell('events', { run: ended, events: [{ ...finished, result: 'canceled', output: null }], to: 'canceled' })
+  await open(page, bench, ended)
+  await expect(page.getByText('person-2 ended the run.')).toBeVisible()
+  await expect(page.getByText('Wrong prices')).toBeVisible()
+  await expect(page.locator('dl').first()).toContainText('Broken off')
+
+  const { id: hangs } = await bench.tell('run', { caseKey: 'INV-hangs', isOver: false, events: [started(), begin('check', 'read')] })
+  for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000).toISOString() })
+  await open(page, bench, hangs)
+  await expect(page.getByText(/^Nothing has happened since .*\(3 hours ago\)$/)).toBeVisible()
+})
+
+test('the personal data of the case was deleted: its place says so', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const { id } = await bench.tell('run', { caseKey: 'INV-forgotten' })
+  await bench.tell('deletePersonalData', { run: id })
+  await open(page, bench, id)
+  await expect(page.getByText('The personal data of this case was deleted.')).toBeVisible()
+  await expect(story(page).filter({ hasText: '“book-refund” was done.' })).toContainText('The values were deleted with the personal data of the case.')
+  expect(await page.content()).not.toContain('Ada Example')
+})
+
+test('the record is checked, saved as a file, and printed with everything open', async ({ page, context, bench, browserName }) => {
+  await reader(bench, context)
+  const items = Array.from({ length: 30 }, (_, n) => [begin(`item/${n + 1}`, 'agent'), end(`item/${n + 1}`)]).flat()
+  const { id } = await bench.tell('run', { caseKey: 'INV-paper', events: [started(), begin('orders', 'each'), ...items, end('orders'), finished] })
+  await open(page, bench, id)
+  await page.getByRole('button', { name: 'Check the record' }).click()
+  await expect(page.getByText(/^All 64 events are as they were written\./)).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Save as a file for programs (JSON)' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe(`run-${id}.json`)
+  const saved = JSON.parse(await readFile(await file.path(), 'utf8'))
+  expect([saved.format, saved.run.id, saved.check.problem, saved.check.events]).toEqual(['nexgile.run-record/v1', id, null, 64])
+
+  await page.getByRole('link', { name: 'For paper or PDF' }).click()
+  await expect(page.getByText('Item 30', { exact: true })).toBeVisible()
+  await expect(page.getByText(/^All 64 events are as they were written\./)).toBeVisible()
+  await expect(page.getByText(/^Written down for Rita auditor on /)).toBeVisible()
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByRole('banner')).toBeHidden()
+  await expect(page.getByRole('navigation')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeHidden()
+  if (browserName === 'chromium') {
+    const pdf = await page.pdf({ format: 'A4' })
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  }
+  await page.emulateMedia({ media: 'screen' })
+
+  // somebody with every right on the database changes what was written
+  await bench.tell('changeEvent', { run: id, number: 64, at: '2026-12-01T08:00:00.000Z' })
+  await open(page, bench, id)
+  await page.getByRole('button', { name: 'Check the record' }).click()
+  await expect(page.getByText(/is not as it was written, from event 64 on/)).toBeVisible()
+})
+
+test('each person reads the times of their own zone, also over the change to winter time', async ({ browser, bench }) => {
+  const { id } = await bench.tell('run', { caseKey: 'INV-times', at: '2026-10-25T00:30:00.000Z', events: [started(), begin('a', 'agent'), end('a'), finished] })
+  // in Berlin, 02:30 comes twice in this night
+  for (const [number, at] of ['2026-10-25T00:30:00.000Z', '2026-10-25T00:31:00.000Z', '2026-10-25T01:30:00.000Z', '2026-10-25T08:00:00.000Z'].entries()) await bench.tell('changeEvent', { run: id, number: number + 1, at })
+  for (const { timezoneId, times } of [
+    { timezoneId: 'Europe/Berlin', times: ['02:30 (GMT+2)', '02:30 (GMT+1)', '09:00 (GMT+1)'] },
+    { timezoneId: 'America/New_York', times: ['20:30', '21:30', '04:00'] },
+  ]) {
+    const context = await browser.newContext({ locale: 'en-GB', timezoneId })
+    await reader(bench, context)
+    const page = await context.newPage()
+    await open(page, bench, id)
+    await expect(page.getByText(`All times in the time zone ${timezoneId}.`)).toBeVisible()
+    await expect(page.locator('main ol time')).toHaveText(times)
+    await context.close()
+  }
+})
+
+test('no such run, a run of another area, and a strange address', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const { id } = await bench.tell('run', { area: 'sales', caseKey: 'SALE-1' })
+  for (const run of ['nothing', id, '%00', encodeURIComponent('<img src=x onerror=alert(1)>')]) {
+    await page.goto(`${bench.address}/areas/finance/runs/${run}`)
+    await expect(page.getByRole('alert').first()).toBeVisible()
+  }
+})
+
+test('the list of 100,000 runs opens in under a second', async ({ page, context, bench }) => {
+  await bench.tell('manyRuns', { area: 'sales', count: 100_000 })
+  await bench.signInAs(context, 'Rita', { sales: ['auditor'] })
+  await page.goto(`${bench.address}/areas/sales/overview`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Sales' })).toBeVisible()
+  const began = Date.now()
+  await page.getByRole('link', { name: 'Runs' }).click()
+  await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible()
+  const opened = Date.now() - began
+  await page.getByRole('searchbox').fill('order-54321')
+  const asked = Date.now()
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(page.getByRole('link', { name: 'ORDER-54321' })).toBeVisible()
+  const found = Date.now() - asked
+  test.info().annotations.push({ type: 'speed', description: `opened in ${opened} ms, found in ${found} ms` })
+  console.log(`100,000 runs: opened in ${opened} ms, found in ${found} ms`)
+  expect(opened).toBeLessThan(1000)
+  expect(found).toBeLessThan(1000)
+})

@@ -1,0 +1,29 @@
+import { Fragment, useState, type ReactNode } from 'react'
+import { useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+
+/** The first ones, and the last ones: what a run did at last is what most people come for. */
+const FIRST = 200
+const LAST = 20
+
+/** A list of any length. A long one shows its beginning and its end, and more on request, so that the page stays quick. */
+export function LongList<T>({ items, keyOf, isWhole = false, className, children }: { items: readonly T[]; keyOf(item: T): string | number; isWhole?: boolean; className?: string; children(item: T, before: T | undefined): ReactNode }) {
+  const { t } = useTexts()
+  const [shown, setShown] = useState(FIRST)
+  const isCut = !isWhole && items.length > shown + LAST
+  const row = (item: T, index: number): ReactNode => <Fragment key={keyOf(item)}>{children(item, items[index - 1])}</Fragment>
+  if (!isCut) return <ol className={className}>{items.map(row)}</ol>
+  const left = items.length - shown - LAST
+  return (
+    <>
+      <ol className={className}>{items.slice(0, shown).map(row)}</ol>
+      <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg border border-dashed px-4 py-2 text-label text-secondary">
+        <span>{t('runs.long.left', { count: left })}</span>
+        <Button onClick={() => setShown(shown + FIRST)}>{t('runs.long.more', { count: Math.min(FIRST, left) })}</Button>
+      </div>
+      <ol start={items.length - LAST + 1} className={className}>
+        {items.slice(-LAST).map((item, index) => row(item, items.length - LAST + index))}
+      </ol>
+    </>
+  )
+}

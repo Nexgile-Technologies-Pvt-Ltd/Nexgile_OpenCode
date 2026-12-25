@@ -24,6 +24,24 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 
 The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. Only the language and the last area are kept in the browser. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
 
+## Runs
+
+The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first: the case, its state, whom it waits for, when it began and what its models cost. The search finds the beginning of a case, a whole receipt, or the whole number of a run. It stands in the address, so a link comes to the same list.
+
+One run (`runs/<run>`) has three depths, each with an address of its own:
+
+| Depth | Shows |
+| --- | --- |
+| What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
+| Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
+| Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
+
+- **Live**: the page asks for new events every 1.5 seconds while the run goes on (`src/runs/follow.ts`), and every 30 seconds after its end, because a person can let a failed step go again.
+- **Who sees the values**: `operator` and `auditor`. For everybody else the Runtime leaves them out, and the page says so. After the personal data of a case was deleted, nobody sees them, and their place says that too.
+- **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
+- **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
+- A long run shows its first 200 entries and its last 20, and more on request.
+
 ## A new page
 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.

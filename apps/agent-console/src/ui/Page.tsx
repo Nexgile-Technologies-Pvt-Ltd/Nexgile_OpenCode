@@ -16,10 +16,7 @@ export interface PageProps {
 }
 
 export function Page({ title, known, actions, children }: PageProps) {
-  const { t, language } = useTexts()
   const { address } = useConsole()
-  const { awaySince } = useConnection()
-  const now = useNow()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.title = title === PRODUCT ? title : `${title} · ${PRODUCT}`
@@ -28,8 +25,6 @@ export function Page({ title, known, actions, children }: PageProps) {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (address.hasMoved && !document.activeElement?.matches('select, input, textarea')) heading.current?.focus()
   }, [address])
-  const at = known?.at ?? null
-  const isOld = at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -38,8 +33,22 @@ export function Page({ title, known, actions, children }: PageProps) {
         </h1>
         {actions}
       </div>
+      {known ? <KnownPart known={known}>{children}</KnownPart> : children}
+    </>
+  )
+}
+
+/** A part of a page that shows what the Runtime answered: with its age when it is old, and what stands there without an answer. */
+export function KnownPart({ known, children }: { known: NonNullable<PageProps['known']>; children?: ReactNode }) {
+  const { t, language } = useTexts()
+  const { awaySince } = useConnection()
+  const now = useNow()
+  const { at, error, data } = known
+  const isOld = at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
+  return (
+    <>
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
-      {known?.error ? <ErrorNotice error={known.error} /> : known && known.data === undefined ? <Waiting /> : children}
+      {error ? <ErrorNotice error={error} /> : data === undefined ? <Waiting /> : children}
     </>
   )
 }

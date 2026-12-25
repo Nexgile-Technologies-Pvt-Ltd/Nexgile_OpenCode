@@ -8,10 +8,13 @@
  */
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { deletePersonalData } from '@nexgile/agent-runtime/record'
+import { addApproval, moveRun } from '@nexgile/agent-runtime/store'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
+import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
 
 /** Ten areas; the last one has a name that is longer than a phone is wide. */
@@ -76,6 +79,45 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Ends every session of a person, as the clock, an administrator and the sign-in service do. */
   async endSessions({ id }) {
     await installation.owner`update sign_ins set ended_at = now() where person_id = ${id} and ended_at is null`
+  },
+  /** `RecordedOptions` of recorded-run.ts: a run with its events. */
+  async run({ at, ...options }) {
+    return { id: await recordedRun(program!, { ...options, ...(at ? { at: new Date(at) } : {}) }) }
+  },
+  /** More events of a run, and its end when `to` names one. */
+  async events({ run, events = [], to }) {
+    await addEvents(program!, await scopeOf(program!, run), events)
+    if (to) await program!.runtime.store.inArea('finance', (tx) => moveRun(tx, run, { from: ['running'], to, at: new Date(), output: { inline: null } }))
+  },
+  /** An approval of a run that nobody has given yet. */
+  async approval({ run, role, standIn = null }) {
+    const [at, until] = [new Date(), new Date(Date.now() + 86_400_000)]
+    await program!.runtime.store.inArea('finance', (tx) =>
+      addApproval(tx, { id: `approval of ${run}`, runId: run, requestKey: 'book/1', digest: 'x', rule: 'r', title: 'Pay back 300 EUR', effect: 'final', amount: null, request: { inline: {} }, role, standIn, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], askedAt: at, remindAt: until, deadlineAt: until, remindStandInAt: null, endsAt: until, lastStep: null, standInAskedAt: null }),
+    )
+  },
+  /** So many runs that are over, in one statement. */
+  async manyRuns({ area, count }) {
+    const like = await recordedRun(program!, { area, events: [] })
+    const { owner } = installation
+    await owner`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
+      select ${area}, 'many-' || i, 'refunds', 'refund', 'ORDER-' || i, 'many-' || i, now(), '2024-12-01'::timestamptz + i * interval '10 minutes' from generate_series(1, ${count}::int) i`
+    // the checks of the foreign keys are planned with the numbers of now, and not with those of an empty table
+    await owner`analyze cases`
+    await owner`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at)
+      select cases.area_id, cases.run_id, cases.id, runs.release_id, 'refunds', 'refund', 'done', 'event', 'trigger-1', '{}', cases.created_at, cases.created_at, cases.created_at
+      from cases, runs where cases.area_id = ${area} and cases.id like 'many-%' and runs.area_id = ${area} and runs.id = ${like}`
+    await owner`analyze runs`
+  },
+  /** What an administrator of the database could do to an event. */
+  async changeEvent({ run, number, at, details }) {
+    if (at) await installation.owner`update run_events set at = ${new Date(at)} where run_id = ${run} and number = ${number}`
+    if (details) await installation.owner`update run_events set details = details || ${JSON.stringify(details)}::text::jsonb where run_id = ${run} and number = ${number}`
+  },
+  async deletePersonalData({ run }) {
+    const { caseId } = await scopeOf(program!, run)
+    const { store, clock } = program!.runtime
+    await deletePersonalData({ store, clock }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })
   },
   async stop() {
     await program!.stop()
