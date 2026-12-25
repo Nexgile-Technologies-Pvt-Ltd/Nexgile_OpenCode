@@ -169,3 +169,19 @@ versions. A request to a deleted project answers 404 with `reason: project_delet
 back.
 
 The audit log has a row for each of these changes, with numbers only: never a title, a path or a text of the package.
+
+## Taking everything along
+
+An Owner or an Admin makes a zip file of the whole organisation under **Settings → Data → Export data**. All of Studio is in it, as one
+file for each table with one row a line (`tables/studio_….jsonl`), and nothing else is needed to go on without Studio:
+
+| What you want | How to get it from the export |
+| --- | --- |
+| The files of a version | the rows of `studio_files` of this project with `from_version` ≤ the version, and `to_version` greater than it or null. `content` is the text of the file |
+| A release, as the file that was signed | the files of its `project_version`, packed with its `statement` (`studio_releases`) and its `report` (`studio_test_reports`, by `report_id`). `packPackage` of `@nexgile/agent-spec/release` makes the same bytes as Studio, so `file_digest` and the signature hold |
+| The key that proves it | `public_key` in `studio_signing_keys`, by `signed_with`. A private key is in no export |
+| The business map with every decision | `studio_map_entries` and `studio_map_decisions` |
+| The settled cases | `studio_test_sets` and `studio_test_cases`, also the locked ones |
+
+These texts stand in the export exactly as they are in Studio, because a checksum, an approval or a signature is about them. In all other
+texts, such as descriptions and notes, whatever looks like a secret is replaced by `[REDACTED]`: also a harmless word after `password:`.

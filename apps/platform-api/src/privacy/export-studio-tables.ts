@@ -2,7 +2,11 @@
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
  * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
  * in a repository with the commits of its versions (STU-11), and its releases with the reports of their tests and the public keys (STU-8), as
- * `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make. The types only of export-tables.ts are used here: it takes these in.
+ * `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
+ *
+ * What a checksum or a signature is about is written as it is (`exact`): a business system often has a column that is called `token`, and the
+ * rule that hides secrets would change it. A package holds no secrets, and whoever may ask for the export reads all of this in Studio.
+ * The types only of export-tables.ts are used here: it takes these in.
  */
 import type { TableFile } from './export-tables.ts'
 
@@ -28,6 +32,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   studio_files: {
     columns: ['org_id', 'project_id', 'path', 'from_version', 'to_version', 'content', 'sha256', 'size_bytes'],
+    // the sum beside it, the digest of a release and its signature are about these very bytes
+    exact: ['content'],
     // a file can have 1 MB
     pageRows: 20,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_files')<Row>`
@@ -60,6 +66,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   studio_map_entries: {
     columns: ['org_id', 'project_id', 'kind', 'entry_id', 'in_package', 'state', 'revision', 'content', 'digest', 'about', 'counts_from', 'title', 'owner', 'risk', 'rank', 'alone', 'sources', 'updated_at'],
+    // its digest is what people approved
+    exact: ['content'],
     // an entry can have as much as a file
     pageRows: 20,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_map_entries')<Row>`
@@ -110,6 +118,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
     columns: ['id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at'],
+    // how the columns of the file were read, by the names that the business gave them
+    exact: ['reading'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_sets')<Row>`
       select id, org_id, project_id, title, tests_kind, tests_id, owner_id, reading, created_by, created_at, updated_at
       from studio_test_sets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
@@ -118,6 +128,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   // the locked cases too: who takes this export out is an Owner
   studio_test_cases: {
     columns: ['org_id', 'project_id', 'set_id', 'case_id', 'state', 'because', 'locked', 'revision', 'input', 'start', 'day', 'said', 'right_answer', 'who_was_right', 'decided_by', 'decided_at', 'note', 'added_by', 'added_at'],
+    // a test compares with them
+    exact: ['input', 'start', 'said', 'right_answer'],
     pageRows: 100,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_cases')<Row>`
       select org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, to_char(day, 'YYYY-MM-DD') as day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at
@@ -149,6 +161,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   studio_test_reports: {
     columns: ['id', 'org_id', 'project_id', 'project_version', 'digest', 'source', 'order_id', 'report', 'added_by', 'added_at'],
+    // the statement of a release holds its digest
+    exact: ['report'],
     // a report can have 10 MB
     pageRows: 2,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_reports')<Row>`
@@ -158,6 +172,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   studio_releases: {
     columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
+    // this is what was signed
+    exact: ['statement'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_releases')<Row>`
       select id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, report_id, asked_by, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words,
         convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words

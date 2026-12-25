@@ -8,7 +8,7 @@
  *
  * The table files are the organisation's rows that no named part writes: one JSON object per line with the columns of
  * `TABLE_FILES` only (never a hash, a token or an encrypted value; those columns are not even read), redacted like
- * every part. A table is read 1,000 rows at a time (fewer where rows are long), each page in its own `withOrg` transaction and in key order, so a
+ * every part but for the columns that a file calls `exact`. A table is read 1,000 rows at a time (fewer where rows are long), each page in its own `withOrg` transaction and in key order, so a
  * long one (activity, usage, runner events) never sits in memory. SRC-6: the name of a knowledge file that the person who
  * asked may not read is null in `objects.jsonl`.
  */
@@ -33,6 +33,11 @@ export interface TableFile {
   page: (tx: OrgTx, after: Row | null, limit: number) => Promise<Row[]>
   /** Rows a page reads when they are long (documents and their versions); TABLE_PAGE_ROWS without it. */
   pageRows?: number
+  /**
+   * Columns that are written exactly as they are: a checksum, a digest or a signature is about them, or a program reads them again. A word
+   * such as `token:` in them is not redacted, so only name columns that everybody of the organisation, or whoever may ask for the export, reads anyway.
+   */
+  exact?: readonly string[]
 }
 
 const afterId = (after: Row | null, key = 'id') => (after ? (after[key] as string) : null)
@@ -488,7 +493,9 @@ async function writeTableFile(ctx: ExportPartContext, table: string, file: Table
       for (const row of page) {
         const out: Row = {}
         for (const c of file.columns) out[c] = row[c] ?? null
-        text += `${JSON.stringify(redactExportValue(out))}\n`
+        const shown = redactExportValue(out)
+        for (const c of file.exact ?? []) shown[c] = out[c]
+        text += `${JSON.stringify(shown)}\n`
       }
       controller.enqueue(encoder.encode(text))
     },

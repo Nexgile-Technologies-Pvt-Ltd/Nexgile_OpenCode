@@ -73,6 +73,9 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
 
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
 
+What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
+exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).
+
 An organisation can start 5 exports a day. The list shows the recent exports, their state and who asked; only the
 person who asked for an export can download it, through a link that works for 24 hours. Each archive is deleted 7 days
 after it was made.
