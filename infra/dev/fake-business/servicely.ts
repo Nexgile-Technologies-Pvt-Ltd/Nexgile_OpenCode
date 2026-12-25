@@ -18,6 +18,9 @@
  *   - A part of `sysparm_query` that is not valid (a field that does not exist) is IGNORED, so the query finds more.
  *     A name in `sysparm_fields` that does not exist is ignored too. Neither is an error.
  *   - `X-Total-Count` counts what the query finds, before the rights.
+ *   - To search or sort by a column is a right of its own beside the one to read it (`query_match`, `query_range`).
+ *     Without it there is no error: that part of the query is ignored, or nothing comes back. `ClosedColumn` below
+ *     closes a column, because every column is open in the made-up records.
  *   - There is no key against repeats: a POST that is sent twice makes two records. `correlation_id` is a field that a
  *     caller can fill and search.
  *   - A write never fails because of one field: a field that the user may not write, that does not exist or that is
@@ -34,8 +37,8 @@
  * `SERVICELY_RIGHTS` says who may do what. `GET /_dev/state` shows every record, and the parts of queries and writes
  * that were ignored.
  *
- * A world (`POST /_dev/worlds`) can name the records that its Servicely starts with: `SERVICELY_START_TABLES` and
- * `load` below.
+ * A world (`POST /_dev/worlds`) can name the records that its Servicely starts with, and the columns that are closed:
+ * `SERVICELY_START_TABLES`, `load` and `closedIn` below.
  */
 import { createHash } from 'node:crypto'
 import { BadStart, basicOf, bearerOf, isRecord, jsonOf, type Answer, type Call, type MadeUpSystem } from './core.ts'
@@ -401,6 +404,18 @@ export function parseQuery(query: string, known: (field: string) => boolean): Pa
   return parsed
 }
 
+/** The operators that ask for exact values. All others, and sorting, need the wider right. */
+const MATCHES: ReadonlySet<Operator> = new Set<Operator>(['=', '!=', 'IN', 'NOT IN', 'ISEMPTY', 'ISNOTEMPTY'])
+
+/** A column that only an administrator may search (`query_match`), or search by a range and sort by (`query_range`). */
+export interface ClosedColumn {
+  table: string
+  column: string
+  right: 'query_match' | 'query_range'
+  /** What the others get without a word: `all`, as if that part of the query were not there, or `none`. */
+  gives: 'all' | 'none'
+}
+
 const NUMBER = /^-?\d+(\.\d+)?$/
 function compare(a: string, b: string): number {
   if (NUMBER.test(a) && NUMBER.test(b)) return Number(a) - Number(b)
@@ -469,11 +484,14 @@ const SEED_TIME = '2026-12-01 08:00:00'
 /** The tables whose records a world can name at its start. The users and the groups are always the made-up ones. */
 export const SERVICELY_START_TABLES = ['incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge'] as const
 export const SERVICELY_MOST_START_ROWS = 1000
+/** Beside the records: the columns that are closed. A start that names nothing else keeps the made-up records. */
+export const SERVICELY_CLOSED = 'closed_columns'
 const SYS_ID = /^[0-9a-f]{32}$/
 const isTime = (text: string) => TIME.test(text) && !Number.isNaN(new Date(`${text.replace(' ', 'T')}Z`).getTime())
 
 /**
- * `start`: what a world begins with, `{ incident?: [...], sc_request?: [...], sysapproval_approver?: [...], kb_knowledge?: [...] }`.
+ * `start`: what a world begins with, `{ incident?: [...], sc_request?: [...], sysapproval_approver?: [...], kb_knowledge?: [...] }`,
+ * and `closed_columns` with a `ClosedColumn` each.
  * Without one it begins with the made-up records. Throws `BadStart` for a start that it cannot hold.
  */
 export function createServicely(start?: unknown): Servicely {
@@ -487,6 +505,7 @@ export function createServicely(start?: unknown): Servicely {
   let tokensMade = 0
   let codes = new Map<string, { user: string; until: number; redirectUri: string; challenge: string | null }>()
   let codesMade = 0
+  let closed: ClosedColumn[] = []
 
   const rowsOf = (table: string): Row[] => (HOLDERS.get(table) ?? []).flatMap(holder => tables.get(holder) ?? [])
   const userId = (userName: string) => sysId(`sys_user:${userName}`)
@@ -536,7 +555,8 @@ export function createServicely(start?: unknown): Servicely {
     const desk = add('sys_user_group', 'desk', { name: 'Service Desk', description: 'The first line', manager: userId('olivia.owner') }).sys_id as string
     const finance = add('sys_user_group', 'finance', { name: 'Finance Systems', description: 'Questions about invoices and refunds', manager: userId('adam.admin') }).sys_id as string
     add('sys_user_group', 'facilities', { name: 'Facilities', description: 'Buildings and desks' })
-    if (start !== undefined) return load(start)
+    closed = closedIn(start)
+    if (start !== undefined && !(isRecord(start) && Object.keys(start).join() === SERVICELY_CLOSED)) return load(start)
 
     const incident = (n: number, caller: string, short: string, category: string, impact: string, urgency: string, state: string, more: Row = {}) => {
       const closed: Row = state === '6' || state === '7' ? { close_code: 'solved', close_notes: 'Done as asked.', resolved_at: '2026-12-10 09:00:00' } : {}
@@ -580,6 +600,23 @@ export function createServicely(start?: unknown): Servicely {
     article(4, 'New process for returns', 'draft', '', 'Not decided yet. Made-up text for tests.')
     article(5, 'Guide for the old printer', 'retired', '', 'The printer is gone. Made-up text for tests.')
   }
+  const bad = (words: string): never => {
+    throw new BadStart(`servicely: ${words}`)
+  }
+  const inQuotes = (text: string) => JSON.stringify(text.slice(0, 60))
+
+  function closedIn(given: unknown): ClosedColumn[] {
+    const list = isRecord(given) ? (given[SERVICELY_CLOSED] ?? []) : []
+    if (!Array.isArray(list)) return bad(`${SERVICELY_CLOSED} is a list`)
+    return list.map((one: unknown, index) => {
+      const where = `${SERVICELY_CLOSED}[${index}]`
+      const { table, column, right, gives, ...others } = isRecord(one) ? one : {}
+      if (typeof table !== 'string' || typeof column !== 'string' || !FIELDS.get(table)?.has(column)) return bad(`${where} names a "table" and a "column" of it`)
+      if ((right !== 'query_match' && right !== 'query_range') || (gives !== 'all' && gives !== 'none') || Object.keys(others).length > 0) return bad(`${where} has a "right" (query_match or query_range) and says what it "gives" (all or none), and nothing else`)
+      return { table, column, right, gives }
+    })
+  }
+
   /**
    * Puts the records of a start into the tables. A record names fields of its table with their stored values, as
    * texts. What it does not name is what a new record has. A reference is a sys_id, or what a person would write: the
@@ -590,13 +627,9 @@ export function createServicely(start?: unknown): Servicely {
    * It is strict where a write is quiet: a start is a test's own data, and a slip in it should not pass.
    */
   function load(given: unknown): void {
-    const bad = (words: string): never => {
-      throw new BadStart(`servicely: ${words}`)
-    }
-    const shown = (text: string) => JSON.stringify(text.slice(0, 60))
     if (!isRecord(given)) return bad(`a start is a JSON object with lists of records: ${SERVICELY_START_TABLES.join(', ')}`)
-    const other = Object.keys(given).filter(name => !(SERVICELY_START_TABLES as readonly string[]).includes(name))
-    if (other.length > 0) bad(`a start has no ${other.map(shown).join(', ')}. It names records of ${SERVICELY_START_TABLES.join(', ')}; the users and the groups are always the made-up ones`)
+    const other = Object.keys(given).filter(name => name !== SERVICELY_CLOSED && !(SERVICELY_START_TABLES as readonly string[]).includes(name))
+    if (other.length > 0) bad(`a start has no ${other.map(inQuotes).join(', ')}. It names records of ${SERVICELY_START_TABLES.join(', ')}; the users and the groups are always the made-up ones`)
 
     const ids = new Set([...tables.values()].flat().map(row => row.sys_id))
     const waiting: Array<{ table: string; where: string; row: Row; values: Row }> = []
@@ -610,7 +643,7 @@ export function createServicely(start?: unknown): Servicely {
         const values: Row = {}
         for (const [name, value] of Object.entries(raw)) {
           const field = name === 'sys_class_name' ? undefined : FIELDS.get(table)?.get(name)
-          if (!field) return bad(`${where} has a field ${shown(name)}, which ${table} does not have, or which follows from the table`)
+          if (!field) return bad(`${where} has a field ${inQuotes(name)}, which ${table} does not have, or which follows from the table`)
           const at = `${where}.${name}`
           if (typeof value !== 'string') return bad(`${at} is a text, as every value of Servicely is: "2", "true", "2026-12-01 09:30:00"`)
           if (field.choices && value !== '' && !Object.hasOwn(field.choices, value)) bad(`${at} is one of ${Object.keys(field.choices).join(', ')}`)
@@ -635,7 +668,7 @@ export function createServicely(start?: unknown): Servicely {
     const numbered = waiting.filter(entry => NUMBER_PREFIX[entry.table] !== undefined)
     for (const { table, where, row, values } of numbered) {
       if (values.number === undefined) continue
-      if (byNumber.has(`${table}:${values.number}`)) bad(`${where}.number is ${shown(values.number)}, the number of another record of ${table}`)
+      if (byNumber.has(`${table}:${values.number}`)) bad(`${where}.number is ${inQuotes(values.number)}, the number of another record of ${table}`)
       byNumber.set(`${table}:${values.number}`, row.sys_id as string)
       // A record that is made later gets a number above every number of the start
       const tail = new RegExp(`^${NUMBER_PREFIX[table]}(\\d{1,9})$`).exec(values.number)?.[1]
@@ -656,7 +689,7 @@ export function createServicely(start?: unknown): Servicely {
       const groups = tables.get('sys_user_group') ?? []
       const found = field.reference === 'sys_user' ? users.find(user => user.user_name === value)?.sys_id : field.reference === 'sys_user_group' ? groups.find(group => group.name === value)?.sys_id : (byNumber.get(`incident:${value}`) ?? byNumber.get(`sc_request:${value}`))
       const hint = field.reference === 'sys_user' ? `the user_name of a user (${users.map(user => user.user_name).join(', ')})` : field.reference === 'sys_user_group' ? `the name of a group (${groups.map(group => group.name).join(', ')})` : 'the number of an incident or a request of this start'
-      return found ?? bad(`${at} is ${shown(value)}, which names nothing: a reference is a sys_id, or ${hint}`)
+      return found ?? bad(`${at} is ${inQuotes(value)}, which names nothing: a reference is a sys_id, or ${hint}`)
     }
 
     for (const { table, where, row, values } of waiting) {
@@ -681,7 +714,7 @@ export function createServicely(start?: unknown): Servicely {
         bad(`${where}: an incident in the state 6 or 7 names close_code and close_notes`)
       }
       // A field that the system computes: a start that says something else would not be what a read shows
-      for (const name of Object.keys(values)) if (name in asked && row[name] !== asked[name]) bad(`${where}.${name} follows from other fields of the record and is ${shown(row[name] as string)} here: leave it out, or change those fields`)
+      for (const name of Object.keys(values)) if (name in asked && row[name] !== asked[name]) bad(`${where}.${name} follows from other fields of the record and is ${inQuotes(row[name] as string)} here: leave it out, or change those fields`)
       tables.get(table)?.push(row)
       for (const [element, value] of notes) note(table, element, row.sys_id as string, value, row.sys_created_on as string, row.sys_created_by as string)
     }
@@ -1004,9 +1037,27 @@ export function createServicely(start?: unknown): Servicely {
     if (ignored.length > 200) ignored.splice(0, ignored.length - 200)
   }
 
+  /** What is left of a query when some of its columns are closed to this user. Null: nothing comes back. */
+  function openTo(call: Call, who: Who, table: string, query: ParsedQuery): ParsedQuery | null {
+    if (closed.length === 0 || isAdmin(who)) return query
+    let givesNone = false
+    const isOpen = (path: string, right: ClosedColumn['right']): boolean => {
+      const at = fieldPath(table, path)
+      const found = closed.find(one => one.table === at?.table && one.column === at.field.name && one.right === right)
+      if (!found) return true
+      remember(call, who, table, 'sysparm_query', path, `insufficient access for '${right}'`)
+      givesNone ||= found.gives === 'none'
+      return false
+    }
+    const alternatives = query.alternatives.map(groups => groups.map(group => group.filter(({ field, operator }) => isOpen(field, MATCHES.has(operator) ? 'query_match' : 'query_range'))).filter(group => group.length > 0))
+    const order = query.order.filter(({ field }) => isOpen(field, 'query_range'))
+    return givesNone ? null : { ...query, alternatives, order }
+  }
+
   function list(call: Call, who: Who, table: string): Answer {
-    const query = parseQuery(call.query.get('sysparm_query') ?? '', path => searchable(table, path))
-    for (const part of query.ignored) remember(call, who, table, 'sysparm_query', part.part, part.why)
+    const asked = parseQuery(call.query.get('sysparm_query') ?? '', path => searchable(table, path))
+    for (const part of asked.ignored) remember(call, who, table, 'sysparm_query', part.part, part.why)
+    const query = openTo(call, who, table, asked) ?? { alternatives: [], order: [] }
     const matches = allRows(table).filter(row => query.alternatives.some(groups => groups.every(group => group.some(condition => holds(valueAt(table, row, condition.field)?.value ?? '', condition)))))
     // Without an order the rows come by their sys_id, which says nothing: whoever needs an order has to ask for one
     const order = query.order.length > 0 ? query.order : [{ field: 'sys_id', down: false }]

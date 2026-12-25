@@ -14,6 +14,8 @@ export interface Page {
   at: Date
   /** There are records behind this page. */
   hasNext: boolean
+  /** The query has found something, also when the account may not see it. */
+  isFound: boolean
 }
 
 /** One record, and when it was asked for. */
@@ -52,8 +54,13 @@ export class Instance {
       if (!Array.isArray(result)) throw this.badAnswer()
       const [links, count] = [response.headers.get('link'), Number(response.headers.get('x-total-count') ?? NaN)]
       const hasNext = links !== null ? /;\s*rel="?next"?/i.test(links) : Number.isNaN(count) ? result.length >= limit : offset + limit < count
-      return { records: result.map((one) => recordOf(one, this.name)), at, hasNext }
+      return { records: result.map((one) => recordOf(one, this.name)), at, hasNext, isFound: result.length > 0 || hasNext || count > 0 }
     }, { isRead: true })
+  }
+
+  /** Whether a query finds anything. It names no order, because that needs a right of its own. */
+  async finds(table: string, query: string): Promise<boolean> {
+    return (await this.page(table, query, { columns: ['sys_id'], isShown: false }, { limit: 1, offset: 0 })).isFound
   }
 
   /** One record by its id. Rejects with `not_found` when it is not there, or not for this account. */

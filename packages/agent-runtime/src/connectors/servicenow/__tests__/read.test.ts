@@ -143,8 +143,10 @@ describe('limits and rights', () => {
     expect(first).toMatchObject({ output: [{ title: 'one' }, { title: 'two' }], more: true })
     const all = done(await deskOf(world, 'rita.requester').read(callOf({ ...operation, limit: 3 })))
     expect(all).toMatchObject({ output: [{ title: 'one' }, { title: 'two' }, { title: 'three' }], more: false, notes: [] })
-    // each question names its columns, its limit and its order
-    for (const { path } of world.calls.filter(({ path }) => path.includes('/api/now/table/'))) for (const part of ['sysparm_fields=', 'sysparm_limit=', 'ORDERBY']) expect(path).toContain(part)
+    // each question names its columns, its limit and its order. Whether the account may sort is asked without one
+    const questions = world.calls.filter(({ path }) => path.includes('/api/now/table/') && !path.includes('sysparm_fields=sys_id&'))
+    expect(questions.length).toBeGreaterThan(2)
+    for (const { path } of questions) for (const part of ['sysparm_fields=', 'sysparm_limit=', 'ORDERBY']) expect(path).toContain(part)
   })
 
   test('it does not look for ever: after ten pages it says that the rest is open', async () => {

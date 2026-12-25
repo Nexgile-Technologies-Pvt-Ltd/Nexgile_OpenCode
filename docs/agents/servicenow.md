@@ -34,6 +34,15 @@ What holds for the encryption, the proxy, the limits and the line of waiting cal
 
 **The account.** Give the agent an account of its own, with only the roles that its reads and actions need. It also has to read the lists of tables and columns, `sys_db_object` and `sys_dictionary`. In many instances only administrators may, so your ServiceNow administrator adds a read rule (ACL) for the role of this account. Without it nothing is read, and the message says so. With `sign_in: { person: … }` the same holds for each person.
 
+**The right to search.** Since May 2025 ServiceNow has a right of its own for [searching and sorting by a column](https://www.servicenow.com/docs/r/zurich/platform-security/access-control/query-acl-rule.html), beside the right to read it. An account that may read a whole table without a condition often has it already. For a table that your company made, or when the right to read has a condition, your administrator adds a rule (ACL) for the role of the account to each of these columns:
+
+| Operation of the rule | What needs it |
+| --- | --- |
+| `query_match` | `equals`, `not_equals`, `one_of`, `is_empty` and `is_not_empty`; `less` and `at_most`, which leave out the empty ones; and `correlation_id` (or the `attempt_column`) of each table in which an action makes records |
+| `query_range` | `less`, `at_most`, `more`, `at_least` and `begins_with`, every condition on a time, and each column in `order`. Also `sys_id` of each table, by which every list is sorted, and `sys_created_on` where an action makes records |
+
+ServiceNow gives no error when the right is missing. It ignores that part of the query, or gives nothing. The connector asks in a way that shows it, once a day for each account and column, and only when an answer is empty or sorted: one condition that holds for every record, or one that holds for none.
+
 **One more setting of the instance.** The property `glide.invalid_query.returns_no_rows` with the value `true` makes ServiceNow give nothing, and not everything, for a query that it does not understand. The connector does not rely on it. It is a good second net for all other programs that read your instance.
 
 ## A read
@@ -73,6 +82,8 @@ call:
 | The account may not read a column | It is left out, and a note says that this does not mean that it is empty. When the output of the package needs it, the read is refused |
 | The account may not read a column that a condition compares | The record is left out, and a note says how many |
 | A record comes back for which a condition is not true | Nothing of the answer is used (`query_ignored`) |
+| Nothing comes back, and the account may not search by a column that the read compares or sorts by | The read is refused (`not_allowed`), and the message names the column and the right. "Nothing was found" is said only when the account may search |
+| The account may not sort by a column in `order` | The records, with a note that these are any of them and not the first |
 | The instance stops in the middle of an answer, or answers with a page that is no JSON | Nothing of the answer is used |
 
 What is known after a failure, how often a read is tried again and how long a call waits is the same as for [an HTTP service](http.md#what-is-known-after-a-call).
@@ -100,7 +111,7 @@ check: { read: tickets-of-invoice, expect: "len(${output}) > 0", times: "len(${o
 - **Names and values** are looked up and checked before anything is sent, as for a read. The fields of `output` have the names of columns. A value goes in as it is stored: `state: 2` and not "In Progress". A time needs its zone. `null` empties a column, and a column whose value is only a reference to something missing in the input is left out.
 - **Refused before** are a wrong name, a column of a referenced record, the columns that ServiceNow fills itself (`sys_id`, `sys_updated_on` and their like), a text that is longer than its column, because ServiceNow would cut it, and `[code]` in a journal, because ServiceNow would show what stands behind it as a page.
 - **Sent once.** ServiceNow has no key against repeats: the same call twice makes two records. So a write is never sent again, and `key_sent_as` with anything but `none` is refused.
-- **Found again.** The record gets the number of the attempt in `correlation_id`, or in the column that `attempt_column` names. When the answer is lost, the Runtime looks for this number, and the action is done with the record that it finds. When two records have it, the operators get an entry. Take another column when `correlation_id` belongs to one of your integrations: a text of 36 characters or more that no rule changes. A package cannot write this column itself. A table without the column works too; then only the `check` of the action can find a record whose answer was lost.
+- **Found again.** The record gets the number of the attempt in `correlation_id`, or in the column that `attempt_column` names. When the answer is lost, the Runtime looks for this number, and the action is done with the record that it finds. When two records have it, the operators get an entry. When the account may not search for the number, or may not read the record that has it, nobody knows whether the record is there, and the write is not sent again. Take another column when `correlation_id` belongs to one of your integrations: a text of 36 characters or more that no rule changes. A package cannot write this column itself. A table without the column works too; then only the `check` of the action can find a record whose answer was lost.
 
 An action can name another one in `undo` that takes the record back, such as a change to `state: 8` (Canceled). When its input has a field `sys_id`, it gets the id that the first action answered. `apps/agent-runtime/src/__tests__/servicenow.integration.ts` has a whole package with such a pair, and runs it.
 

@@ -1134,6 +1134,52 @@ describe('Servicely: a world of its own for each test', () => {
     expect([...SERVICELY_START_TABLES]).toEqual(['incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge'])
   })
 
+  it('a column can be closed to a search or to a range and the order, and then a part of the query is ignored or nothing comes', async () => {
+    const ask = async (world: InWorld, who: User, query: string) => {
+      const { body, headers } = await at(world, who, 'GET', `/api/now/table/incident?${sysparm({ query, fields: 'number', limit: 3 })}`)
+      return [body.result.map((row: { number: string }) => Number(row.number.slice(-2))), headers.get('x-total-count')]
+    }
+    const closed = (column: string, right: string, gives: string, table = 'incident') => ({ table, column, right, gives })
+    // A start that only closes columns keeps the made-up records
+    const world = business.openWorld({ servicely: { closed_columns: [closed('category', 'query_match', 'all'), closed('opened_at', 'query_range', 'all'), closed('u_invoice_no', 'query_match', 'none'), closed('email', 'query_range', 'none', 'sys_user')] } })
+    const open: Array<[string, number[], string]> = [
+      ['category=billing^ORDERBYnumber', [1, 2, 3], '12'],
+      ['categoryLIKEbilling^ORDERBYnumber', [1, 3, 10], '3'],
+      ['state=1^category=billing^ORDERBYnumber', [2, 8, 9], '4'],
+      ['state=7^ORcategory=billing', [5], '1'],
+      ['opened_at>2026-12-04 00:00:00^ORDERBYnumber', [1, 2, 3], '12'],
+      ['numberININC0010001,INC0010002^ORDERBYDESCopened_at^ORDERBYnumber', [1, 2], '2'],
+      ['u_invoice_no=inv-1003', [], '0'],
+      ['state=1^NQu_invoice_noISEMPTY', [], '0'],
+      ['u_invoice_noSTARTSWITHinv-1003', [1], '1'],
+      ['caller_id.emailSTARTSWITHrita', [], '0'],
+      ['caller_id.email=rita@servicely.test^ORDERBYnumber', [1, 3, 5], '6'],
+      ['ORDERBYcaller_id.email', [], '0'],
+    ]
+    for (const [query, found, count] of open) expect([query, ...(await ask(world, 'svc.agents', query))]).toEqual([query, found, count])
+    // An administrator searches every column
+    expect(await ask(world, 'adam.admin', 'category=billing^ORDERBYnumber')).toEqual([[1, 3, 10], '3'])
+    const ignored = (await stateOf(world)).ignored
+    expect(ignored[0]).toMatchObject({ user: 'svc.agents', table: 'incident', in: 'sysparm_query', part: 'category', why: "insufficient access for 'query_match'" })
+    await fetch(`${world.url}/_dev/reset`, { method: 'POST' })
+    expect(await ask(world, 'svc.agents', 'u_invoice_no=inv-1003')).toEqual([[], '0'])
+    world.close()
+
+    // Beside records it is the same, and without any there is nothing closed
+    const both = business.openWorld({ servicely: { incident: [{ category: 'billing' }, {}], closed_columns: [closed('category', 'query_match', 'none')] } })
+    expect(await ask(both, 'svc.agents', 'category=billing')).toEqual([[], '0'])
+    expect(await ask(both, 'svc.agents', 'ORDERBYnumber')).toEqual([[1, 2], '2'])
+    both.close()
+    for (const [wrong, words] of [
+      [{}, 'servicely: closed_columns is a list'],
+      [[7], 'servicely: closed_columns[0] names a "table" and a "column" of it'],
+      [[closed('categori', 'query_match', 'all')], 'servicely: closed_columns[0] names a "table" and a "column" of it'],
+      [[closed('category', 'query_match', 'all'), closed('category', 'read', 'all')], 'servicely: closed_columns[1] has a "right" (query_match or query_range)'],
+      [[closed('category', 'query_match', 'some')], 'servicely: closed_columns[0] has a "right"'],
+      [[{ ...closed('category', 'query_match', 'all'), role: 'itil' }], 'servicely: closed_columns[0] has a "right"'],
+    ] as Array<[unknown, string]>) expect(() => business.openWorld({ servicely: { closed_columns: wrong } })).toThrow(words)
+  })
+
   it('a start for one system leaves the other as it always is', async () => {
     const world = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '120.00' }] } })
     expect((await stateOf(world)).tables.incident?.length).toBe(12)

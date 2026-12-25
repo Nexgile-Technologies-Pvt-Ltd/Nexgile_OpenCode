@@ -8,10 +8,11 @@ import { type DataSchema, type Json as SpecJson, type KeySentAs, KeySentAsSchema
 import { z } from 'zod'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure, VERSION_CHANGED } from '../failure.ts'
-import type { Dictionary, NamedColumn } from './columns.ts'
-import { type GivenAt, type Instance, RECORD_ID, type Shape } from './instance.ts'
+import type { NamedColumn } from './columns.ts'
+import { type GivenAt, RECORD_ID, type Shape } from './instance.ts'
 import { VERSION_COLUMN } from './read.ts'
 import { type FieldColumn, type GivenRecord, shaped } from './records.ts'
+import { type Place, RECORD_KEY } from './rights.ts'
 import { toStored } from './values.ts'
 
 export type WriteOperation = z.infer<typeof RecordActionCallSchema> & { key_sent_as?: KeySentAs | undefined }
@@ -22,14 +23,6 @@ export interface Wanted {
   /** The record that is changed, or null for a new one. */
   id: string | null
   values: ReadonlyArray<readonly [column: string, value: Json]>
-}
-
-/** Where things are looked up. */
-export interface Place {
-  instance: Instance
-  dictionary: Dictionary
-  /** Tells one instance from another in the dictionary. */
-  place: string
 }
 
 /** One value on its way into a column, as it will be stored. */
@@ -113,7 +106,12 @@ export async function findRecords(at: Place, wanted: Wanted, attempt: { column: 
   const page = await instance.page(wanted.table, `${column}=${number}^ORDERBYsys_created_on^ORDERBYsys_id`, { ...shape, columns: [...new Set([...shape.columns, column])] }, { limit: MOST_FOUND, offset: 0 })
   if (page.records.some(({ stored }) => stored[column] !== number)) throw new CallFailure('unusable', 'query_ignored', `${instance.name} gave a record of another attempt, so nothing of its answer is used.`)
   const [first] = page.records
-  if (!first) return { times: 0, output: null, notes: [], at: page.at }
+  if (!first) {
+    // "not there" lets the write be sent again
+    if (page.isFound) throw new CallFailure('unusable', 'not_readable', `${instance.name} has a record with the number of this attempt, and the account may not read it.`)
+    await at.rights.checkEmpty(at, wanted.table, [[{ path: column, kind: 'text' }, 'query_match'], [{ path: 'sys_created_on', kind: 'moment' }, 'query_range'], RECORD_KEY])
+    return { times: 0, output: null, notes: [], at: page.at }
+  }
   const { output, notes } = shaped([first], fields, schema, instance.name)
   return { times: page.records.length, output, notes: [...differences(sent, first, null), ...notes], at: page.at }
 }

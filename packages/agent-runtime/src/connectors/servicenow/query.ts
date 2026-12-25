@@ -11,6 +11,7 @@ import type { z } from 'zod'
 import type { Json, JsonObject } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import type { ColumnKind, NamedColumn } from './columns.ts'
+import { RECORD_KEY, type Searched, type SearchRight } from './rights.ts'
 import { momentIn, storedMoment, toStored } from './values.ts'
 
 type TableCall = z.infer<typeof TableReadCallSchema>
@@ -38,6 +39,8 @@ export interface Query {
   text: string
   /** The columns that `fits` looks at. */
   columns: string[]
+  /** What the account has to have the right to search or sort by. */
+  searched: Searched[]
   /**
    * What the conditions say about a record. `no`: it is from the hours around a time. `unseen`: the account may not read what has to be
    * compared, so nobody can tell. `ignored`: the system has given a record for which another condition is not true.
@@ -102,6 +105,7 @@ export function queryOf(conditions: ReadonlyArray<{ condition: Condition; column
     // the pages of a list need an order in which no two records are equal
     text: [...all.flatMap(partsOf), ...sorted, 'ORDERBYsys_id'].join('^'),
     columns: [...new Set(all.map(({ path }) => path))],
+    searched: [...all.flatMap(({ path, kind, is }) => rightsFor(kind, is).map((right): Searched => [{ path, kind }, right])), ...order.map(({ column: { path, column } }): Searched => [{ path, kind: column.kind }, 'query_range']), RECORD_KEY],
     fits(row) {
       const seen = all.map((one) => {
         const stored = row[one.path]
@@ -120,6 +124,16 @@ function partsOf({ path, kind, is, values }: Ready): string[] {
   if (is === 'one_of') return [`${path}IN${values.join(',')}`]
   // an empty column is less than nothing
   return [...(is === 'less' || is === 'at_most' ? [`${path}ISNOTEMPTY`] : []), `${path}${OPERATORS[is]}${values[0]}`]
+}
+
+/** The rights that the parts of a condition need. */
+function rightsFor(kind: ColumnKind, is: Kind): SearchRight[] {
+  if (is === 'is_empty' || is === 'is_not_empty') return ['query_match']
+  // the records are compared here, and nothing is asked
+  if (kind === 'moment' && is === 'not_equals') return []
+  if (kind !== 'moment' && (is === 'equals' || is === 'not_equals' || is === 'one_of')) return ['query_match']
+  // these leave out the empty ones
+  return is === 'less' || is === 'at_most' ? ['query_match', 'query_range'] : ['query_range']
 }
 
 /**

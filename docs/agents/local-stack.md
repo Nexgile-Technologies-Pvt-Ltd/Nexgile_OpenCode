@@ -135,6 +135,7 @@ It is quiet where a connector expects an error. Each row is what the documentati
 | The limit is applied before the rights. `sysparm_limit` is 10,000 when it is not given | A page can have fewer rows than the limit, or none, although later pages have rows for this user. Only a page without the link `rel="next"` is the last one |
 | `X-Total-Count` counts what the query finds, before the rights | It is not the number of rows that the user will get |
 | A part of `sysparm_query` that is not valid is ignored: a field that does not exist, or a journal field | The query finds more than was meant. `categori=billing^state=1` finds every new incident |
+| To search a column is a right of its own beside the one to read it: `query_match` for exact values, `query_range` for everything else and for `ORDERBY`. Without it there is no error. In the made-up records every column is open, and a [world of its own](#a-world-for-each-test) closes one | A part of the query is ignored, or nothing comes back. An empty list does not say that there is no record |
 | A `^` ends a value | A text from a person that goes into a query has to be checked first: `^ORstate=7` in it is a condition |
 | A name in `sysparm_fields` that does not exist is ignored | The record comes without that field, with 200 |
 | A list has no order of its own | Pages need `ORDERBY` in the query |
@@ -201,6 +202,8 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
   ```json
   { "start": { "servicely": { "incident": [{ "short_description": "Refund for invoice inv-1 has not arrived", "caller_id": "rita.requester", "category": "billing", "u_invoice_no": "inv-1", "sys_created_on": "2026-12-17 09:30:00", "comments": "Where is my money?" }] } } }
   ```
+
+  `closed_columns` beside the records closes a column to everybody but an administrator: `{ "table": "incident", "column": "u_invoice_no", "right": "query_match", "gives": "none" }`. With `none` nothing comes back, and with `all` that part of the query is ignored. A start that names only this keeps the made-up records.
 
 - All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`, `<url>/_dev/accounts`.
 - `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.

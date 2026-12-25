@@ -5,10 +5,10 @@ import type { z } from 'zod'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { behindInWords } from '../sql/question.ts'
-import type { Dictionary, NamedColumn } from './columns.ts'
-import type { Instance } from './instance.ts'
+import type { NamedColumn } from './columns.ts'
 import { conditionsOf, queryOf } from './query.ts'
 import { type FieldColumn, type GivenRecord, shaped } from './records.ts'
+import type { Place } from './rights.ts'
 
 export type ReadOperation = z.infer<typeof TableReadCallSchema>
 
@@ -31,7 +31,8 @@ export function checkRead(operation: ReadOperation, { input }: Pick<ToolCall, 'i
   return conditionsOf(operation, input)
 }
 
-export async function readTable(instance: Instance, dictionary: Dictionary, place: string, operation: ReadOperation, conditions: ReturnType<typeof conditionsOf>, schema: DataSchema | null): Promise<ToolOutcome> {
+export async function readTable(where: Place, operation: ReadOperation, conditions: ReturnType<typeof conditionsOf>, schema: DataSchema | null): Promise<ToolOutcome> {
+  const { instance, dictionary, place, rights } = where
   const { table, columns, order = [], limit, behind } = operation
   const find = (names: string[]): Promise<NamedColumn[]> => dictionary.find(place, table, names, instance.rows)
   const wanted = await find(Object.values(columns))
@@ -45,7 +46,7 @@ export async function readTable(instance: Instance, dictionary: Dictionary, plac
   const ids = new Set<string>()
   const isAgain = ({ stored: { sys_id: id } }: GivenRecord): boolean => id !== undefined && ids.size === ids.add(id).size
   const notes: string[] = []
-  let [at, unseen, isCut, isOver] = [null as Date | null, 0, false, false]
+  let [at, unseen, isFound, isCut, isOver] = [null as Date | null, 0, false, false, false]
   // one more than wanted, which tells whether there are more
   for (let pages = 0, offset = 0, size = Math.min(limit + 1, LARGEST_PAGE); !isOver; pages++) {
     if (pages === MOST_PAGES) {
@@ -55,11 +56,12 @@ export async function readTable(instance: Instance, dictionary: Dictionary, plac
     }
     const page = await instance.page(table, query.text, shape, { limit: size, offset })
     at ??= page.at
+    isFound ||= page.isFound
     for (const record of page.records) {
       // a record that is made between two pages moves the others to the next one
       if (isAgain(record)) continue
       const fits = query.fits(record.stored)
-      if (fits === 'ignored') throw new CallFailure('unusable', 'query_ignored', `${instance.name} gave a record for which the conditions of this read are not true. It seems to have ignored one of them, so nothing of its answer is used.`)
+      if (fits === 'ignored') throw new CallFailure('unusable', 'query_ignored', `${instance.name} gave a record for which the conditions of this read are not true. It seems to have ignored one of them, so nothing of its answer is used. The account may lack the right to search by this column (query_match or query_range).`)
       if (fits === 'unseen') unseen++
       if (fits === 'yes') records.push(record)
     }
@@ -68,6 +70,8 @@ export async function readTable(instance: Instance, dictionary: Dictionary, plac
     size = Math.min(Math.max(size * 4, 100), LARGEST_PAGE)
     isOver = !page.hasNext || records.length > limit
   }
+  if (!isFound) await rights.checkEmpty(where, table, query.searched)
+  const unsorted = records.length > 1 ? await rights.unsorted(where, table, sorted.map(({ path, column }) => ({ path, kind: column.kind }))) : null
   if (records.length > limit) {
     records.length = limit
     isCut = true
@@ -77,6 +81,7 @@ export async function readTable(instance: Instance, dictionary: Dictionary, plac
 
   const { output, notes: about } = shaped(records, fields, schema, instance.name)
   if (behind !== undefined) notes.push(`The instance is a copy, and what stands in it can be ${behindInWords(behind)} old.`)
+  if (unsorted !== null) notes.push(`The records are not sorted by "${unsorted}", because the account has no right to that (query_range). ${isCut ? 'There are more records than these, and these are any of them.' : 'All of them are here, in any order.'}`)
   if (isCut && order.length === 0) notes.push(`There are more records than the ${limit} that are asked for. The read names no order, so these are any of them.`)
   if (unseen > 0) notes.push(`${unseen === 1 ? 'One record is' : `${unseen} records are`} left out, because the account may not read a column that the conditions compare.`)
   const version = isList || records.length === 0 ? null : (records[0]!.stored[VERSION_COLUMN] ?? null)

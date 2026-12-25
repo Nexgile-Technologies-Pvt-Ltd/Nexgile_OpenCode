@@ -131,3 +131,20 @@ test('somebody is faster in the last moment, with a field that the agent has not
   expect(rowsOf(servicely)[0]).toMatchObject({ description: 'by hand', sys_mod_count: '1' })
   expect(servicely.calls.filter(({ method }) => method === 'PATCH')).toHaveLength(1)
 })
+
+test.each([
+  ['the ticket is found by its invoice, which the check of the package reads', [], 'done'],
+  ['nobody can look for it, so a person has to', [{ table: 'incident', column: 'u_invoice_no', right: 'query_match', gives: 'none' }], 'unknown'],
+])('the answer is lost, and the account may not search for the number of the attempt: no second record. %s', async (_, more, kind) => {
+  servicely = await openServicely({ closed_columns: [{ table: 'incident', column: 'correlation_id', right: 'query_match', gives: 'none' }, ...more] })
+  const desk = deskOf(servicely)
+  w.parts.connectors = { of: async () => desk }
+  w.restart()
+  await orderFault(servicely, { fault: 'lost_answer', times: 1, method: 'POST', path: '/incident' })
+  const invoice = `inv-closed-${kind}`
+  const result = await open(invoice)
+  expect(ticketsOf(invoice)).toHaveLength(1)
+  expect<string>(result.kind).toBe(kind)
+  await open(invoice, { scope: await w.newRun() })
+  expect(ticketsOf(invoice)).toHaveLength(1)
+})

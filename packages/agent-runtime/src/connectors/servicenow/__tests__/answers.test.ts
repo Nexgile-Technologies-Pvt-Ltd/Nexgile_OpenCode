@@ -17,12 +17,15 @@ type Reply = (params: URLSearchParams) => unknown[] | Uint8Array
 async function instance(records: Reply, { tables = (params) => TABLES[params.get('sysparm_query')!.match(/^name=(\w+)/)![1]!] ?? [], dictionary = () => DICTIONARY }: { tables?: Reply; dictionary?: Reply } = {}) {
   wire = await openWire(({ line }) => {
     const { pathname, searchParams } = new URL(line.split(' ')[1]!, 'http://x')
-    const reply = { sys_db_object: tables, sys_dictionary: dictionary, incident: records }[pathname.split('/').at(-1)!]!(searchParams)
+    // whether the account may sort by the number: no record is up to "a" and from "b" on
+    const mayIt = searchParams.get('sysparm_query') === 'number<=a^number>=b'
+    const reply = mayIt ? [] : { sys_db_object: tables, sys_dictionary: dictionary, incident: records }[pathname.split('/').at(-1)!]!(searchParams)
     return reply instanceof Uint8Array ? reply : answer(200, JSON.stringify({ result: reply }))
   })
   return connected({ url: wire.url, sign_in: { header: 'x-sn-apikey' } }, 'made-up-key').connector
 }
-const asked = (table: string) => wire!.seen.map(({ line }) => new URL(line.split(' ')[1]!, 'http://x')).filter(({ pathname }) => pathname.endsWith(`/${table}`)).map(({ searchParams }) => Object.fromEntries(searchParams))
+/** What was asked of a table, without the questions about a right. */
+const asked = (table: string) => wire!.seen.map(({ line }) => new URL(line.split(' ')[1]!, 'http://x')).filter(({ pathname, searchParams }) => pathname.endsWith(`/${table}`) && searchParams.get('sysparm_fields') !== 'sys_id').map(({ searchParams }) => Object.fromEntries(searchParams))
 const READ: JsonObject = { table: 'incident', columns: { number: 'number' }, order: [{ column: 'number', direction: 'up' }], limit: 2 }
 const record = (number: string, more: Row = {}): Row => ({ sys_id: number, number, sys_mod_count: '3', ...more })
 

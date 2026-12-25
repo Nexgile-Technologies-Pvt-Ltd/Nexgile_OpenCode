@@ -13,8 +13,9 @@ import { Dictionary } from './columns.ts'
 import { Instance } from './instance.ts'
 import { conditionsOf } from './query.ts'
 import { checkRead, readOperationOf, readTable } from './read.ts'
+import { type Place, SearchRights } from './rights.ts'
 import { DEFAULT_ATTEMPT_COLUMN, type ServiceNowSettings, ServiceNowSettingsSchema } from './settings.ts'
-import { changeRecord, createRecord, findRecords, operationIn, type Place, wantedOf, writeOperationOf } from './write.ts'
+import { changeRecord, createRecord, findRecords, operationIn, wantedOf, writeOperationOf } from './write.ts'
 
 export type ServiceNowConnectorOptions = HttpWayOptions
 
@@ -22,8 +23,12 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
   const way = new HttpWay(ServiceNowSettingsSchema, options)
   const now = options.now ?? (() => new Date())
   const dictionary = new Dictionary(now)
+  const rights = new SearchRights(now)
   /** Another address is another instance with other columns, also when the connection keeps its name. */
-  const placeOf = ({ areaId, connection }: ToolCall, system: OpenSystem<ServiceNowSettings>): Place => ({ instance: new Instance(system), dictionary, place: JSON.stringify([areaId, connection, system.settings.url]) })
+  const placeOf = ({ areaId, connection, forPerson }: ToolCall, system: OpenSystem<ServiceNowSettings>): Place => ({
+    instance: new Instance(system), dictionary, rights, place: JSON.stringify([areaId, connection, system.settings.url]),
+    account: JSON.stringify('person' in system.settings.sign_in ? { forPerson } : system.settings.sign_in),
+  })
   const attemptOf = ({ attemptId }: ToolCall, { settings }: OpenSystem<ServiceNowSettings>) => ({ column: settings.attempt_column ?? DEFAULT_ATTEMPT_COLUMN, id: attemptId })
 
   return {
@@ -33,8 +38,7 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
       const schema = outputSchemaOf(call.outputSchema)
       return way.run('read', call, async (system) => {
         const conditions = checkRead(operation, call)
-        const { instance, dictionary, place } = placeOf(call, system)
-        return readTable(instance, dictionary, place, operation, conditions, schema)
+        return readTable(placeOf(call, system), operation, conditions, schema)
       }, signal)
     },
     async write(call, signal): Promise<ToolOutcome> {
