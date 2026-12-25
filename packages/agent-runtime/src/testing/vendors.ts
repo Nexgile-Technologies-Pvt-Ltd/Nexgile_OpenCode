@@ -1,0 +1,292 @@
+/**
+ * Made-up vendors of models: one server that answers in the shapes of OpenAI (chat and responses), Anthropic, Azure
+ * OpenAI, Amazon Bedrock and Google Vertex, and that fails as they do. For the tests of everything that calls a model
+ * through a real connection (RTM-5). It listens on this machine only.
+ */
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { crc32 } from 'node:zlib'
+
+export type VendorShape = 'chat' | 'responses' | 'anthropic' | 'bedrock' | 'vertex'
+
+/** What the next answer is. Without a plan the server answers `text`. */
+export type VendorPlan =
+  | { kind: 'text'; text?: string[]; usage?: MadeUpUsage | null; ended?: 'stop' | 'length'; pauseMs?: number }
+  | { kind: 'tool'; name: string; input: string; id?: string; usage?: MadeUpUsage }
+  /** An error with a status, in the shape of the vendor, or with the text as it is. */
+  | { kind: 'error'; status: number; code?: string; message?: string; headers?: Record<string, string>; body?: string }
+  /** Writes half an answer and closes the connection. */
+  | { kind: 'broken' }
+  /** Says in the stream that it cannot go on. */
+  | { kind: 'error_in_stream'; code: string; message: string }
+  | { kind: 'filtered' }
+  /** Closes the connection without an answer. */
+  | { kind: 'hang_up' }
+  /** Takes the request and says nothing. `afterHeaders`: after it said that an answer begins. */
+  | { kind: 'silent'; afterHeaders?: boolean }
+
+export interface MadeUpUsage {
+  /** Without the cached ones. */
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+}
+
+export interface SeenRequest {
+  method: string
+  path: string
+  headers: http.IncomingHttpHeaders
+  body: Record<string, unknown>
+}
+
+export interface MadeUpVendors {
+  /** `http://127.0.0.1:<port>`. */
+  address: string
+  seen: SeenRequest[]
+  /** The answers to the next requests, in their order. */
+  plan(...plans: VendorPlan[]): void
+  /** Forgets the plans that nobody used and the requests so far. */
+  reset(): void
+  close(): Promise<void>
+}
+
+export const MADE_UP_USAGE: MadeUpUsage = { input: 600, output: 25, cacheRead: 400, cacheWrite: 0 }
+export const MADE_UP_VERSION = 'made-up-1-20260930'
+
+export async function startVendors(tls?: { key: string; cert: string }): Promise<MadeUpVendors> {
+  const plans: VendorPlan[] = []
+  const seen: SeenRequest[] = []
+  const answer = (request: http.IncomingMessage, response: http.ServerResponse): void => {
+    const pieces: Buffer[] = []
+    request.on('data', piece => pieces.push(piece as Buffer))
+    request.on('end', () => {
+      const text = Buffer.concat(pieces).toString('utf8')
+      const path = request.url ?? '/'
+      if (path.startsWith('/token')) {
+        seen.push({ method: request.method ?? '', path, headers: request.headers, body: Object.fromEntries(new URLSearchParams(text)) })
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ access_token: 'made-up-google-token', expires_in: 3600, token_type: 'Bearer' }))
+        return
+      }
+      seen.push({ method: request.method ?? '', path, headers: request.headers, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) })
+      void write(shapeOf(path), plans.shift() ?? { kind: 'text' }, response)
+    })
+  }
+  const server = tls ? (await import('node:https')).createServer(tls, answer) : http.createServer(answer)
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  return {
+    address: `${tls ? 'https' : 'http'}://127.0.0.1:${port}`,
+    seen,
+    plan: (...next) => void plans.push(...next),
+    reset: () => {
+      plans.length = 0
+      seen.length = 0
+    },
+    close: async () => {
+      server.closeAllConnections()
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    },
+  }
+}
+
+function shapeOf(path: string): VendorShape {
+  if (path.includes('/chat/completions')) return 'chat'
+  if (path.includes('/responses')) return 'responses'
+  if (path.includes('/messages')) return 'anthropic'
+  if (path.includes('converse-stream')) return 'bedrock'
+  return 'vertex'
+}
+
+async function write(shape: VendorShape, plan: VendorPlan, response: http.ServerResponse): Promise<void> {
+  if (plan.kind === 'hang_up') return void response.destroy()
+  if (plan.kind === 'silent') {
+    if (plan.afterHeaders) {
+      response.writeHead(200, { 'content-type': contentType(shape) })
+      response.flushHeaders()
+    }
+    return
+  }
+  if (plan.kind === 'error') {
+    const body = plan.body ?? errorBody(shape, plan)
+    response.writeHead(plan.status, {
+      'content-type': body.startsWith('{') ? 'application/json' : 'text/html',
+      ...(shape === 'bedrock' && plan.code && { 'x-amzn-errortype': plan.code }),
+      ...plan.headers,
+    })
+    response.end(body)
+    return
+  }
+  response.writeHead(200, { 'content-type': contentType(shape), ...(shape === 'bedrock' && { 'x-amzn-requestid': 'made-up' }) })
+  const frames = framesOf(shape, plan)
+  for (const [index, frame] of frames.entries()) {
+    if (plan.kind === 'text' && plan.pauseMs && index > 0) await new Promise(resolve => setTimeout(resolve, plan.pauseMs))
+    response.write(frame)
+  }
+  if (plan.kind === 'broken') {
+    // The pieces have to arrive before the connection ends
+    setTimeout(() => response.destroy(), 20)
+    return
+  }
+  response.end()
+}
+
+const contentType = (shape: VendorShape): string => (shape === 'bedrock' ? 'application/vnd.amazon.eventstream' : 'text/event-stream')
+
+function errorBody(shape: VendorShape, plan: { status: number; code?: string; message?: string }): string {
+  const message = plan.message ?? `made-up error ${plan.status}`
+  switch (shape) {
+    case 'anthropic':
+      return JSON.stringify({ type: 'error', error: { type: plan.code ?? 'api_error', message } })
+    case 'bedrock':
+      return JSON.stringify({ message })
+    case 'vertex':
+      return JSON.stringify({ error: { code: plan.status, message, status: plan.code ?? 'UNKNOWN' } })
+    default:
+      return JSON.stringify({ error: { message, type: 'made_up_error', code: plan.code ?? null } })
+  }
+}
+
+type Streamed = Exclude<VendorPlan, { kind: 'error' | 'hang_up' | 'silent' }>
+
+function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array> {
+  const usage = (plan.kind === 'text' || plan.kind === 'tool' ? plan.usage : undefined) === null ? null : ({ ...(plan.kind === 'text' || plan.kind === 'tool' ? plan.usage : undefined) } as Partial<MadeUpUsage>)
+  const count = usage === null ? null : { ...MADE_UP_USAGE, ...usage }
+  const texts = plan.kind === 'text' ? (plan.text ?? ['Hello ', 'from the vendor.']) : plan.kind === 'tool' ? [] : ['Half an ans']
+  const ended = plan.kind === 'text' ? (plan.ended ?? 'stop') : 'stop'
+  const tool = plan.kind === 'tool' ? { id: plan.id ?? 'call_1', name: plan.name, input: plan.input } : null
+  const complete = plan.kind === 'text' || plan.kind === 'tool'
+  const data = (value: unknown, event?: string): string => `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(value)}\n\n`
+
+  switch (shape) {
+    case 'chat': {
+      const chunk = (delta: object, finish: string | null) => data({ id: 'c1', object: 'chat.completion.chunk', model: MADE_UP_VERSION, choices: [{ index: 0, delta, finish_reason: finish }] })
+      const frames = texts.map(text => chunk({ role: 'assistant', content: text }, null))
+      if (plan.kind === 'error_in_stream') frames.push(data({ error: { message: plan.message, code: plan.code } }))
+      if (plan.kind === 'filtered') frames.push(chunk({}, 'content_filter'), 'data: [DONE]\n\n')
+      if (tool) {
+        const half = Math.ceil(tool.input.length / 2)
+        frames.push(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: tool.id, type: 'function', function: { name: tool.name, arguments: tool.input.slice(0, half) } }] }, null))
+        frames.push(chunk({ tool_calls: [{ index: 0, function: { arguments: tool.input.slice(half) } }] }, null))
+      }
+      if (complete) {
+        frames.push(chunk({}, tool ? 'tool_calls' : ended))
+        if (count) {
+          const prompt = count.input + (count.cacheRead ?? 0)
+          frames.push(data({ id: 'c1', model: MADE_UP_VERSION, choices: [], usage: { prompt_tokens: prompt, completion_tokens: count.output, total_tokens: prompt + count.output, prompt_tokens_details: { cached_tokens: count.cacheRead ?? 0 } } }))
+        }
+        frames.push('data: [DONE]\n\n')
+      }
+      return frames
+    }
+    case 'responses': {
+      const event = (type: string, rest: object) => data({ type, ...rest }, type)
+      const frames = [event('response.created', { response: { id: 'r1', model: MADE_UP_VERSION, status: 'in_progress' } })]
+      const item = tool
+        ? { type: 'function_call', id: 'fc_1', call_id: tool.id, name: tool.name, arguments: tool.input, status: 'completed' }
+        : { type: 'message', id: 'm1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: texts.join(''), annotations: [] }] }
+      if (tool) {
+        frames.push(event('response.output_item.added', { output_index: 0, item: { ...item, arguments: '', status: 'in_progress' } }))
+        frames.push(event('response.function_call_arguments.delta', { output_index: 0, item_id: 'fc_1', delta: tool.input }))
+        frames.push(event('response.function_call_arguments.done', { output_index: 0, item_id: 'fc_1', arguments: tool.input }))
+      } else {
+        frames.push(event('response.output_item.added', { output_index: 0, item: { ...item, content: [], status: 'in_progress' } }))
+        frames.push(event('response.content_part.added', { output_index: 0, content_index: 0, item_id: 'm1', part: { type: 'output_text', text: '', annotations: [] } }))
+        for (const text of texts) frames.push(event('response.output_text.delta', { output_index: 0, content_index: 0, item_id: 'm1', delta: text }))
+      }
+      if (plan.kind === 'error_in_stream') frames.push(event('error', { code: plan.code, message: plan.message }))
+      if (plan.kind === 'filtered') frames.push(event('response.incomplete', { response: { id: 'r1', model: MADE_UP_VERSION, status: 'incomplete', incomplete_details: { reason: 'content_filter' } } }))
+      if (complete) {
+        frames.push(event('response.output_item.done', { output_index: 0, item }))
+        const cut = ended === 'length'
+        const read = count ? count.input + (count.cacheRead ?? 0) : 0
+        frames.push(
+          event(cut ? 'response.incomplete' : 'response.completed', {
+            response: {
+              id: 'r1',
+              model: MADE_UP_VERSION,
+              status: cut ? 'incomplete' : 'completed',
+              ...(cut && { incomplete_details: { reason: 'max_output_tokens' } }),
+              output: [item],
+              ...(count && { usage: { input_tokens: read, output_tokens: count.output, total_tokens: read + count.output, input_tokens_details: { cached_tokens: count.cacheRead ?? 0 }, output_tokens_details: { reasoning_tokens: 0 } } }),
+            },
+          }),
+        )
+      }
+      return frames
+    }
+    case 'anthropic': {
+      const event = (type: string, rest: object) => data({ type, ...rest }, type)
+      const before = { input_tokens: count?.input ?? 0, output_tokens: 1, cache_read_input_tokens: count?.cacheRead ?? 0, cache_creation_input_tokens: count?.cacheWrite ?? 0 }
+      const frames = [event('message_start', { message: { id: 'm1', type: 'message', role: 'assistant', model: MADE_UP_VERSION, content: [], stop_reason: null, stop_sequence: null, usage: count ? before : { input_tokens: 0, output_tokens: 0 } } })]
+      if (tool) {
+        frames.push(event('content_block_start', { index: 0, content_block: { type: 'tool_use', id: tool.id, name: tool.name, input: {} } }))
+        frames.push(event('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: tool.input } }))
+      } else {
+        frames.push(event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }))
+        for (const text of texts) frames.push(event('content_block_delta', { index: 0, delta: { type: 'text_delta', text } }))
+      }
+      if (plan.kind === 'error_in_stream') frames.push(event('error', { error: { type: plan.code, message: plan.message } }))
+      if (complete || plan.kind === 'filtered') {
+        frames.push(event('content_block_stop', { index: 0 }))
+        const reason = plan.kind === 'filtered' ? 'refusal' : tool ? 'tool_use' : ended === 'length' ? 'max_tokens' : 'end_turn'
+        frames.push(event('message_delta', { delta: { stop_reason: reason, stop_sequence: null }, ...(count && { usage: { output_tokens: count.output } }) }))
+        frames.push(event('message_stop', {}))
+      }
+      return frames
+    }
+    case 'bedrock': {
+      const frames = [awsFrame('messageStart', { role: 'assistant' })]
+      if (tool) {
+        frames.push(awsFrame('contentBlockStart', { contentBlockIndex: 0, start: { toolUse: { toolUseId: tool.id, name: tool.name } } }))
+        frames.push(awsFrame('contentBlockDelta', { contentBlockIndex: 0, delta: { toolUse: { input: tool.input } } }))
+      } else {
+        for (const text of texts) frames.push(awsFrame('contentBlockDelta', { contentBlockIndex: 0, delta: { text } }))
+      }
+      if (plan.kind === 'error_in_stream') frames.push(awsFrame(plan.code, { message: plan.message }, 'exception'))
+      if (complete || plan.kind === 'filtered') {
+        frames.push(awsFrame('contentBlockStop', { contentBlockIndex: 0 }))
+        const reason = plan.kind === 'filtered' ? 'guardrail_intervened' : tool ? 'tool_use' : ended === 'length' ? 'max_tokens' : 'end_turn'
+        frames.push(awsFrame('messageStop', { stopReason: reason }))
+        if (count) {
+          const total = count.input + count.output + (count.cacheRead ?? 0) + (count.cacheWrite ?? 0)
+          frames.push(awsFrame('metadata', { usage: { inputTokens: count.input, outputTokens: count.output, totalTokens: total, cacheReadInputTokens: count.cacheRead ?? 0, cacheWriteInputTokens: count.cacheWrite ?? 0 }, metrics: { latencyMs: 5 } }))
+        }
+      }
+      return frames
+    }
+    case 'vertex': {
+      const numbers = count && { promptTokenCount: count.input + (count.cacheRead ?? 0), cachedContentTokenCount: count.cacheRead ?? 0, candidatesTokenCount: count.output, totalTokenCount: count.input + (count.cacheRead ?? 0) + count.output }
+      const chunk = (parts: object[], finish?: string) => data({ responseId: 'g1', modelVersion: MADE_UP_VERSION, candidates: [{ index: 0, content: { role: 'model', parts }, ...(finish && { finishReason: finish }) }], ...(finish && numbers && { usageMetadata: numbers }) })
+      const frames = texts.map(text => chunk([{ text }]))
+      if (plan.kind === 'error_in_stream') frames.push(data({ error: { code: 503, message: plan.message, status: plan.code } }))
+      if (plan.kind === 'filtered') frames.push(chunk([], 'SAFETY'))
+      if (complete) frames.push(tool ? chunk([{ functionCall: { id: tool.id, name: tool.name, args: JSON.parse(tool.input) as object } }], 'STOP') : chunk([{ text: '' }], ended === 'length' ? 'MAX_TOKENS' : 'STOP'))
+      return frames
+    }
+  }
+}
+
+/** One frame of AWS's event stream: lengths, headers, a JSON text, and two checksums. */
+function awsFrame(type: string, value: object, messageType: 'event' | 'exception' = 'event'): Uint8Array {
+  const header = (name: string, text: string): Buffer => {
+    const length = Buffer.alloc(2)
+    length.writeUInt16BE(Buffer.byteLength(text))
+    return Buffer.concat([Buffer.from([name.length]), Buffer.from(name), Buffer.from([7]), length, Buffer.from(text)])
+  }
+  const headers = Buffer.concat([
+    header(messageType === 'event' ? ':event-type' : ':exception-type', type),
+    header(':content-type', 'application/json'),
+    header(':message-type', messageType),
+  ])
+  const body = Buffer.from(JSON.stringify(value))
+  const frame = Buffer.alloc(12 + headers.length + body.length + 4)
+  frame.writeUInt32BE(frame.length, 0)
+  frame.writeUInt32BE(headers.length, 4)
+  frame.writeUInt32BE(crc32(frame.subarray(0, 8)), 8)
+  headers.copy(frame, 12)
+  body.copy(frame, 12 + headers.length)
+  frame.writeUInt32BE(crc32(frame.subarray(0, frame.length - 4)), frame.length - 4)
+  return frame
+}

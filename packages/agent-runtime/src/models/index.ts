@@ -1,0 +1,5 @@
+/** The models of a Runtime (RTM-5): the customer's own connections, their prices, and a tested reserve. See docs/agents/models.md. */
+export { createModelClient, type ModelClientParts, type ModelNotice } from './client.ts'
+export { costOf, highestCostOf, type ModelPrices, type TokenRates } from './prices.ts'
+export { localSecrets, SecretMissing, withoutSecrets, type SecretSource } from './secrets.ts'
+export { problemsOf, readModelSettings, type KeyPlace, type ModelSettings, type SettingsProblem, type SettingsReading } from './settings.ts'

@@ -1,0 +1,459 @@
+/** The rules of the client that are the same for every vendor: the reserve, the repeats, the keys, the stops, the prices. */
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ModelAnswer, ModelMessage, Stop } from '../../contracts/index.ts'
+import { startVendors, type MadeUpVendors, type VendorPlan } from '../../testing/vendors.ts'
+import { compare } from '../decimal.ts'
+import { localSecrets, readModelSettings } from '../index.ts'
+import { connections, KEY_LINE, KINDS, madeUpEnv, makeClient, MARKER, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
+
+let vendors: MadeUpVendors
+let folder: string
+beforeAll(async () => {
+  vendors = await startVendors()
+  folder = await mkdtemp(join(tmpdir(), 'models-'))
+})
+afterAll(async () => {
+  await vendors.close()
+  await rm(folder, { recursive: true, force: true })
+})
+beforeEach(() => vendors.reset())
+
+type Answered = Extract<ModelAnswer, { kind: 'answer' }>
+type Failed = Extract<ModelAnswer, { kind: 'failed' }>
+const times = (count: number, plan: VendorPlan): VendorPlan[] => Array.from({ length: count }, () => plan)
+const DOWN: VendorPlan = { kind: 'error', status: 503 }
+
+const main = { connection: 'anthropic', model: 'made-up-main', prices: PRICES }
+const reserve = { connection: 'chat', model: 'made-up-reserve', prices: { input: '1.00', output: '2.00' } }
+const tested = { reserveTested: async () => true }
+
+describe('the reserve model', () => {
+  const settings = () => settingsOf(vendors, { main, reserve })
+
+  test('answers when the vendor of the main model stays down', async () => {
+    vendors.plan(...times(3, DOWN))
+    const answer = (await makeClient(vendors, settings(), tested).client.call(request())) as Answered
+    expect(answer.kind).toBe('answer')
+    expect(answer.model.model).toBe('made-up-reserve')
+    expect(answer.tries.map(one => `${one.model} ${one.failure}`)).toEqual([...Array<string>(3).fill('made-up-main server_error'), 'made-up-reserve null'])
+    // At the price of the reserve: 600 × 1 + 400 × 1 + 25 × 2
+    expect(answer.costUsd).toBe('0.00105')
+  })
+
+  test.each([
+    ['429', { kind: 'error', status: 429 }],
+    ['no connection', { kind: 'hang_up' }],
+  ] as Array<[string, VendorPlan]>)('answers after %s', async (_name, plan) => {
+    vendors.plan(...times(3, plan))
+    const answer = await makeClient(vendors, settings(), tested).client.call(request())
+    expect(answer.model?.model).toBe('made-up-reserve')
+  })
+
+  test('is not taken when the release did not pass its tests with it, and the question names all that counts', async () => {
+    vendors.plan(...times(3, { kind: 'error', status: 503, headers: { 'retry-after': '9' } }))
+    const asked: unknown[] = []
+    const { client } = makeClient(vendors, settings(), {
+      reserveTested: async question => {
+        asked.push(question)
+        return false
+      },
+    })
+    const answer = (await client.call(request())) as Failed
+    expect(answer).toMatchObject({ kind: 'failed', code: 'server_error', retryAfterMs: 9_000, costUsd: '0' })
+    expect(vendors.seen).toHaveLength(3)
+    expect(asked).toEqual([{ areaId: 'finance', releaseDigest: 'sha256:made-up', connection: 'chat', model: 'made-up-reserve' }])
+  })
+
+  test.each([
+    ['a bad answer', { kind: 'text', text: [''] }, 'answer'],
+    ['a refused key', { kind: 'error', status: 401 }, 'not_allowed'],
+    ['a model that is gone', { kind: 'error', status: 404, code: 'not_found_error', message: 'model: made-up-main' }, 'model_gone'],
+    ['a request that the vendor does not take', { kind: 'error', status: 400 }, 'bad_request'],
+    ['a stream that breaks', { kind: 'broken' }, 'broken_answer'],
+    ['the filter', { kind: 'filtered' }, 'filtered'],
+  ] as Array<[string, VendorPlan, string]>)('is never taken because of %s', async (_name, plan, expected) => {
+    vendors.plan(plan)
+    const answer = await makeClient(vendors, settings(), tested).client.call(request())
+    expect<string>(answer.kind === 'failed' ? answer.code : answer.kind).toBe(expected)
+    expect(answer.model?.model).toBe('made-up-main')
+    expect(vendors.seen).toHaveLength(1)
+  })
+
+  test('both are down: the failure of the main model, with all six requests', async () => {
+    vendors.plan(...times(6, DOWN))
+    const answer = (await makeClient(vendors, settings(), tested).client.call(request())) as Failed
+    expect(answer.code).toBe('server_error')
+    expect(answer.model?.model).toBe('made-up-main')
+    expect(answer.tries).toHaveLength(6)
+  })
+
+  test('a reserve without a price does not answer for a model with one', async () => {
+    vendors.plan(...times(3, DOWN))
+    const answer = await makeClient(vendors, settingsOf(vendors, { main, reserve: { connection: 'chat', model: 'made-up-reserve' } }), tested).client.call(request())
+    expect(answer.kind).toBe('failed')
+  })
+
+  test('another role has no reserve', async () => {
+    vendors.plan(...times(3, DOWN))
+    const answer = await makeClient(vendors, settingsOf(vendors, { main, reserve, judge: main }), tested).client.call(request({ role: 'judge' }))
+    expect(answer.kind).toBe('failed')
+  })
+
+  test('goes on with what the main model said, without its signatures', async () => {
+    vendors.plan({ kind: 'tool', name: 'get-invoice', input: '{"invoiceId":"INV-1"}', id: 'toolu_1' }, ...times(3, DOWN), { kind: 'text', text: ['Booked.'] })
+    const { client } = makeClient(vendors, settings(), tested)
+    const first = (await client.call(request({ tools: [REFUND_TOOL] }))) as Answered
+    const messages: ModelMessage[] = [{ role: 'user', text: 'Say hello.' }, first.message, { role: 'tool', callId: 'toolu_1', name: 'get-invoice', text: '80.00', isError: false }]
+    const second = (await client.call(request({ tools: [REFUND_TOOL], messages }))) as Answered
+    expect(second.message.text).toBe('Booked.')
+    expect(second.model.model).toBe('made-up-reserve')
+    const sent = JSON.stringify(vendors.seen.at(-1)!.body)
+    expect(sent).toContain('INV-1')
+    expect(sent).toContain('80.00')
+  })
+})
+
+describe('repeats', () => {
+  test('a vendor that asks for a long wait is not waited for here', async () => {
+    vendors.plan({ kind: 'error', status: 429, headers: { 'retry-after': '3600' } })
+    const { client, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+    const answer = (await client.call(request())) as Failed
+    expect(answer).toMatchObject({ code: 'rate_limited', retryAfterMs: 3_600_000 })
+    expect(answer.tries).toHaveLength(1)
+    expect(clock.waits).toEqual([])
+  })
+
+  test('Retry-After as a date', async () => {
+    vendors.plan({ kind: 'error', status: 503, headers: { 'retry-after': 'Sun, 31 Jan 2027 09:30:05 GMT' } })
+    const { client, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+    expect((await client.call(request())).kind).toBe('answer')
+    expect(clock.waits).toEqual([5_000])
+  })
+
+  test('nothing answers at the address', async () => {
+    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'nobody' } }, { nobody: { kind: 'anthropic', address: 'http://127.0.0.1:1', key: { variable: 'CLAUDE_KEY' } } })).client.call(request())) as Failed
+    expect(answer.code).toBe('no_connection')
+    expect(answer.tries).toHaveLength(3)
+  })
+
+  test.each(KINDS.filter(kind => !kind.startsWith('bedrock')))('%s: a vendor that says nothing', async kind => {
+    vendors.plan({ kind: 'silent' }, { kind: 'silent' }, { kind: 'silent' })
+    const slow = { ...connections(vendors)[kind], first_answer_within: 1, next_piece_within: 1 }
+    const started = Date.now()
+    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow' } }, { slow })).client.call(request())) as Failed
+    expect(answer.code).toBe('server_error')
+    expect(answer.message).toContain('Nothing came for 1 seconds')
+    expect(answer.costUsd).toBe('0')
+    expect(Date.now() - started).toBeLessThan(4_500)
+  })
+
+  test('a vendor that begins an answer and then says nothing: it can cost something, so it is not repeated', async () => {
+    vendors.plan({ kind: 'silent', afterHeaders: true })
+    const slow = { ...connections(vendors).anthropic, first_answer_within: 1 }
+    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow' } }, { slow })).client.call(request())) as Failed
+    expect(answer.code).toBe('broken_answer')
+    expect(answer.usage?.estimated).toBe(true)
+    expect(answer.tries).toHaveLength(1)
+  })
+
+  test('overloaded, said inside the stream before any text', async () => {
+    // Anthropic does this: status 200, and then an error in place of the answer
+    vendors.plan({ kind: 'error_in_stream', code: 'overloaded_error', message: 'Overloaded' })
+    const answer = (await makeClient(vendors, settingsOf(vendors, { main })).client.call(request())) as Failed
+    expect(answer.code).toBe('broken_answer')
+    expect(answer.message).toContain('Overloaded')
+  })
+
+  test('a cancel during the wait', async () => {
+    vendors.plan({ kind: 'error', status: 503 })
+    const stop = new AbortController()
+    const { client, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+    clock.waitUntil = async (_time, signal) => {
+      stop.abort(new Error('canceled'))
+      signal?.throwIfAborted()
+    }
+    expect(await client.call(request(), stop.signal).catch((error: Error) => error.message)).toBe('canceled')
+    expect(vendors.seen).toHaveLength(1)
+  })
+
+  test('canceled before it began: nothing is sent', async () => {
+    const { client } = makeClient(vendors, settingsOf(vendors, { main }))
+    expect(await client.call(request(), AbortSignal.abort(new Error('canceled'))).catch((error: Error) => error.message)).toBe('canceled')
+    expect(vendors.seen).toHaveLength(0)
+  })
+})
+
+/** The variables that a connection of the kind reads. */
+const OWN_KEYS: Record<(typeof KINDS)[number], string[]> = {
+  chat: ['CHAT_KEY'],
+  responses: ['CHAT_KEY'],
+  anthropic: ['CLAUDE_KEY'],
+  azure: ['AZURE_KEY'],
+  bedrock: ['BEDROCK_KEY'],
+  'bedrock-keys': ['AWS_ID', 'AWS_SECRET'],
+  vertex: ['GOOGLE_ACCOUNT'],
+}
+
+describe('keys', () => {
+  test('a key that is changed while runs are open: the next call has the new one', async () => {
+    const file = join(folder, 'key')
+    await writeFile(file, 'sk-first\n')
+    const settings = settingsOf(vendors, { main: { ...main, connection: 'from-file' } }, { 'from-file': { ...connections(vendors).anthropic, key: { file } } })
+    const { client } = makeClient(vendors, settings)
+    await client.call(request())
+    await writeFile(file, 'sk-second\r\n')
+    await client.call(request())
+    expect(vendors.seen.map(one => one.headers['x-api-key'])).toEqual(['sk-first', 'sk-second'])
+  })
+
+  test('the key changes while an answer is being written: that answer comes to its end', async () => {
+    const file = join(folder, 'changing')
+    await writeFile(file, 'sk-first')
+    const settings = settingsOf(vendors, { main: { ...main, connection: 'from-file' } }, { 'from-file': { ...connections(vendors).chat, key: { file } } })
+    vendors.plan({ kind: 'text', text: ['one ', 'two ', 'three'], pauseMs: 40 })
+    const { client } = makeClient(vendors, settings)
+    const call = client.call(request())
+    await Bun.sleep(30)
+    await writeFile(file, 'sk-second')
+    expect(((await call) as Answered).message.text).toBe('one two three')
+  })
+
+  test.each([
+    ['a variable that is not set', { variable: 'NOBODY_SET_THIS' }, 'The variable NOBODY_SET_THIS is empty or not set.'],
+    ['a file that is not there', { file: '/does/not/exist' }, 'The file /does/not/exist cannot be read.'],
+  ])('%s', async (_name, key, said) => {
+    const settings = settingsOf(vendors, { main: { ...main, connection: 'no-key' } }, { 'no-key': { ...connections(vendors).anthropic, key } })
+    const { client, notices } = makeClient(vendors, settings)
+    const answer = (await client.call(request())) as Failed
+    expect(answer).toMatchObject({ code: 'not_set_up', tries: [], costUsd: '0' })
+    expect(answer.message).toContain(said)
+    expect(notices.map(one => one.code)).toEqual(['not_set_up'])
+    expect(vendors.seen).toHaveLength(0)
+  })
+
+  test('the sign-in of a person in place of a key is refused', async () => {
+    const { client, env } = makeClient(vendors, settingsOf(vendors, { main }))
+    env.CLAUDE_KEY = 'sk-ant-oat01-made-up'
+    const answer = (await client.call(request())) as Failed
+    expect(answer.code).toBe('not_allowed')
+    expect(answer.message).not.toContain('made-up-key')
+    expect(vendors.seen).toHaveLength(0)
+  })
+
+  test('a server without a key gets none', async () => {
+    const settings = settingsOf(vendors, { main: { ...main, connection: 'open' } }, { open: { ...connections(vendors).chat, key: 'none' } })
+    expect((await makeClient(vendors, settings).client.call(request())).kind).toBe('answer')
+    expect(vendors.seen[0]!.headers.authorization).toBeUndefined()
+  })
+
+  test('the key of a Google account: one token for many calls, and a new one after a change', async () => {
+    const { client, env } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'vertex' } }))
+    await client.call(request())
+    await client.call(request())
+    const tokens = () => vendors.seen.filter(one => one.path === '/token')
+    expect(tokens()).toHaveLength(1)
+    expect(tokens()[0]!.body.grant_type).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer')
+    env.GOOGLE_ACCOUNT = JSON.stringify({ ...(JSON.parse(env.GOOGLE_ACCOUNT!) as object), private_key_id: 'another' })
+    await client.call(request())
+    expect(tokens()).toHaveLength(2)
+  })
+
+  test('no output holds a key: every kind, with every failure, and what the process prints', async () => {
+    const printed: string[] = []
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(name => spyOn(console, name).mockImplementation((...values: unknown[]) => void printed.push(values.map(String).join(' '))))
+    const outputs: unknown[] = []
+    try {
+      for (const kind of KINDS) {
+        const { client, notices, env } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+        // A message is cut after 500 letters, so each form of the kind's own keys is sent alone
+        const own = OWN_KEYS[kind].map(name => env[name]!)
+        const echoes = own.flatMap(value => [value, encodeURIComponent(value), JSON.stringify(JSON.stringify(value)), Buffer.from(value).toString('base64')])
+        for (const echo of echoes) {
+          vendors.plan({ kind: 'error', status: 401, message: `Another key: sk-of-somebody-else. Yours: ${echo}` })
+          outputs.push(await client.call(request()))
+        }
+        const echo = own.join(' ')
+        const plans: VendorPlan[] = [
+          { kind: 'error', status: 401, message: echo },
+          { kind: 'error', status: 403, message: echo },
+          { kind: 'error', status: 400, message: echo },
+          { kind: 'error', status: 400, body: `<html>${echo}</html>` },
+          { kind: 'error', status: 404, message: `model not found ${echo}` },
+          ...times(3, { kind: 'error', status: 500, message: echo }),
+          { kind: 'error_in_stream', code: 'internalServerException', message: echo },
+          { kind: 'broken' },
+        ]
+        vendors.plan(...plans)
+        for (let call = 0; call < 8; call++) outputs.push(await client.call(request()))
+        outputs.push(notices)
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+    const all = JSON.stringify([outputs, printed])
+    expect(all).toContain('sk-of-somebody-else')
+    expect(all).not.toContain(MARKER)
+    expect(all).not.toContain(KEY_LINE)
+    for (const value of Object.values(madeUpEnv(vendors))) {
+      // Any piece of the coded form would do to work the key out
+      const coded = Buffer.from(value).toString('base64')
+      for (let start = 0; start + 16 <= coded.length; start += 16) expect(all).not.toContain(coded.slice(start, start + 16))
+    }
+    expect(all).toContain('[secret]')
+  }, 30_000)
+})
+
+describe('stops', () => {
+  const stopOf = (id: string): Stop => ({ stopId: 's1', covers: 'model', id, form: 'pause', reason: 'It invents invoice numbers.', by: 'ada', at: '2027-01-31T09:00:00.000Z' })
+
+  test('a stopped model is not called, and its reserve does not take its place', async () => {
+    const { client } = makeClient(vendors, settingsOf(vendors, { main, reserve }), { ...tested, stop: question => (question.model === 'made-up-main' ? stopOf('made-up-main') : null) })
+    const answer = (await client.call(request())) as Failed
+    expect(answer).toMatchObject({ code: 'stopped', costUsd: '0', tries: [] })
+    expect(answer.message).toContain('ada wrote: It invents invoice numbers.')
+    expect(vendors.seen).toHaveLength(0)
+  })
+
+  test('a stop of the reserve', async () => {
+    vendors.plan(...times(3, DOWN))
+    const { client } = makeClient(vendors, settingsOf(vendors, { main, reserve }), { ...tested, stop: question => (question.model === 'made-up-reserve' ? stopOf('made-up-reserve') : null) })
+    expect((await client.call(request())).kind).toBe('failed')
+    expect(vendors.seen).toHaveLength(3)
+  })
+
+  test('a stop between two tries', async () => {
+    vendors.plan(...times(3, DOWN))
+    let asked = 0
+    const { client } = makeClient(vendors, settingsOf(vendors, { main }), { stop: () => (++asked === 2 ? stopOf('made-up-main') : null) })
+    const answer = (await client.call(request())) as Failed
+    expect(answer.code).toBe('stopped')
+    expect(answer.tries).toHaveLength(1)
+  })
+
+  test('nobody can say whether there is a stop: nothing is sent', async () => {
+    const { client } = makeClient(vendors, settingsOf(vendors, { main }), { stops: { covering: () => Promise.reject(new Error('the database is away')) } })
+    expect(await client.call(request())).toMatchObject({ kind: 'failed', code: 'stopped' })
+    expect(vendors.seen).toHaveLength(0)
+  })
+})
+
+describe('prices', () => {
+  test('without a price: the highest cost is unknown, and a call has no cost instead of 0', async () => {
+    const { client } = makeClient(vendors, settingsOf(vendors, { main: { connection: 'chat', model: 'nobody-knows-this' } }))
+    expect(await client.highestCost(request())).toEqual({ kind: 'price_unknown', model: { connection: 'chat', model: 'nobody-knows-this', version: null } })
+    expect(((await client.call(request())) as Answered).costUsd).toBeNull()
+  })
+
+  test('the highest cost asks nobody, and counts the reserve when it may answer', async () => {
+    const dear = { ...reserve, prices: { input: '100', output: '200' } }
+    const plain = await makeClient(vendors, settingsOf(vendors, { main, reserve: dear })).client.highestCost(request())
+    const withReserve = await makeClient(vendors, settingsOf(vendors, { main, reserve: dear }), tested).client.highestCost(request())
+    if (plain.kind !== 'cost' || withReserve.kind !== 'cost') throw new Error('a price is missing')
+    expect(compare(withReserve.usd, plain.usd)).toBeGreaterThan(0)
+    expect(vendors.seen).toHaveLength(0)
+  })
+
+  test('a long conversation: what the vendor counted already is not counted by its length again', async () => {
+    const { client } = makeClient(vendors, settingsOf(vendors, { main }))
+    const long = 'A long rule about refunds. '.repeat(2_000)
+    const messages: ModelMessage[] = [{ role: 'user', text: long }]
+    const before = await client.highestCost(request({ messages }))
+    vendors.plan({ kind: 'text', usage: { input: 12_000, output: 20, cacheRead: 0 } })
+    const answer = (await client.call(request({ messages }))) as Answered
+    const next: ModelMessage[] = [...messages, answer.message, { role: 'user', text: 'And now?' }]
+    const after = await client.highestCost(request({ messages: next }))
+    if (before.kind !== 'cost' || after.kind !== 'cost') throw new Error('a price is missing')
+    // 54,000 bytes at 3.75 before; 12,020 counted tokens and a few bytes after
+    expect(Number(before.usd)).toBeGreaterThan(0.2)
+    expect(Number(after.usd)).toBeLessThan(0.07)
+    // Another beginning was never counted
+    const changed = await client.highestCost(request({ messages: next, instructions: 'Something else.' }))
+    expect(changed.kind === 'cost' && Number(changed.usd)).toBeGreaterThan(0.2)
+  })
+
+  test('a role that nobody set up', async () => {
+    const { client, notices } = makeClient(vendors, settingsOf(vendors, { main }))
+    for (const wrong of [request({ role: 'judge' }), request({ areaId: 'constructor' }), request({ role: '__proto__' })]) {
+      expect(await client.highestCost(wrong)).toEqual({ kind: 'cost', usd: '0' })
+      expect(await client.call(wrong)).toMatchObject({ kind: 'failed', code: 'not_set_up', tries: [] })
+    }
+    expect(notices).toHaveLength(3)
+  })
+
+  test('new settings hold for the next call', async () => {
+    let settings = settingsOf(vendors, { main })
+    const { client } = makeClient(vendors, () => settings)
+    await client.call(request())
+    settings = settingsOf(vendors, { main: { ...main, model: 'made-up-next' } })
+    await client.call(request())
+    expect(vendors.seen.map(one => one.body.model)).toEqual(['made-up-main', 'made-up-next'])
+  })
+})
+
+describe('odd answers', () => {
+  test('arguments that are no JSON say so, and look like none', async () => {
+    vendors.plan({ kind: 'tool', name: 'get-invoice', input: '{"invoiceId": INV' })
+    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'chat' } })).client.call(request({ tools: [REFUND_TOOL] }))) as Answered
+    expect(answer.message.toolCalls[0]!.input).toEqual({})
+    expect(answer.message.toolCalls[0]!.inputProblem).toBeString()
+  })
+
+  test('a text that is too long', async () => {
+    vendors.plan({ kind: 'error', status: 400, code: 'invalid_request_error', message: 'prompt is too long: 213462 tokens > 200000 maximum' })
+    expect(await makeClient(vendors, settingsOf(vendors, { main })).client.call(request())).toMatchObject({ code: 'too_long', costUsd: '0' })
+  })
+
+  test('a wrong address is not a model that is gone', async () => {
+    vendors.plan({ kind: 'error', status: 404, body: '<html><h1>404 Not Found</h1></html>' })
+    expect(await makeClient(vendors, settingsOf(vendors, { main })).client.call(request())).toMatchObject({ code: 'bad_request' })
+  })
+
+  test('the operator hears of the same trouble once an hour, and of another one at once', async () => {
+    const { client, notices, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+    const fails = async (status: number, message: string) => {
+      vendors.plan({ kind: 'error', status, message, ...(status === 404 && { code: 'not_found_error' }) })
+      await client.call(request())
+    }
+    await fails(401, 'request 1')
+    await fails(401, 'request 2')
+    expect(notices.map(notice => notice.code)).toEqual(['not_allowed'])
+    await fails(404, 'model: made-up-main')
+    expect(notices.map(notice => notice.code)).toEqual(['not_allowed', 'model_gone'])
+    await clock.waitUntil(new Date(clock.now().getTime() + 61 * 60_000))
+    await fails(401, 'request 3')
+    expect(notices.map(notice => notice.code)).toEqual(['not_allowed', 'model_gone', 'not_allowed'])
+  })
+
+  test('a notice that cannot be stored does not change the answer, and is told again', async () => {
+    let told = 0
+    const { client } = makeClient(vendors, settingsOf(vendors, { main }), {
+      tell: async () => {
+        told++
+        throw new Error('the database is away')
+      },
+    })
+    vendors.plan({ kind: 'error', status: 401 }, { kind: 'error', status: 401 })
+    expect(await client.call(request())).toMatchObject({ code: 'not_allowed' })
+    expect(await client.call(request())).toMatchObject({ code: 'not_allowed' })
+    expect(told).toBe(2)
+  })
+})
+
+test('localSecrets reads again each time and never says a value', async () => {
+  const env: Record<string, string> = { KEY: ' one ' }
+  const secrets = localSecrets(env)
+  expect(await secrets.read({ variable: 'KEY' })).toBe('one')
+  env.KEY = 'two'
+  expect(await secrets.read({ variable: 'KEY' })).toBe('two')
+  const empty = join(folder, 'empty')
+  await writeFile(empty, '\n')
+  expect(secrets.read({ file: empty })).rejects.toThrow('is empty')
+})
+
+test('settings with a mistake are never used', () => {
+  expect(readModelSettings({ connections: {}, areas: { finance: { main } } }).ok).toBe(false)
+})
+

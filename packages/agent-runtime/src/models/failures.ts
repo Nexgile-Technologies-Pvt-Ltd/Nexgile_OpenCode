@@ -1,0 +1,101 @@
+/**
+ * Why a call failed, from what the vendors send. The text of a vendor is only looked at where its status says too little:
+ * a model that is gone, a text that is too long, and a filter all come as 400 or 404.
+ */
+import { getOverflowPatterns } from '@earendil-works/pi-ai/utils/overflow'
+import type { ModelFailure } from '../contracts/index.ts'
+
+export interface Trouble {
+  /** The status of the last answer, or null when none came. */
+  status: number | null
+  /** The vendor's code, where it has one. */
+  code: string | null
+  /** What Pi made of the error. */
+  text: string
+  /** Why the vendor stopped writing, when it said so. */
+  stopReason: string | null
+  /** The answer had begun, so the vendor did work. */
+  begun: boolean
+}
+
+const GONE =
+  /model[_ -]?not[_ -]?found|deployment[_ -]?not[_ -]?found|not_found_error|model_decommissioned|model identifier is invalid|end of its life|has been (retired|deprecated|decommissioned|shut ?down)|(model|deployment)\b[^.]{0,200}\b(does not exist|was not found|is not found|not found|no longer (available|supported)|is not available)|(publisher model|resource)[^.]{0,300} (was )?not found/i
+const FILTERED = /content[_ ]?filter|content management policy|ResponsibleAIPolicy|guardrail/i
+const FILTER_STOPS = new Set(['refusal', 'sensitive', 'content_filter', 'guardrail_intervened', 'content_filtered', 'safety', 'recitation', 'blocklist', 'prohibited_content', 'spii', 'image_safety'])
+const NO_ACCESS = /could not load credentials|credentials? (is|are) (expired|invalid|missing)|expired ?token|unrecognizedclient|invalid ?signature/i
+const NO_NETWORK =
+  /ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE|ConnectionRefused|ConnectionClosed|FailedToOpenSocket|Unable to connect|Connection error|socket connection was closed|socket hang up|certificate|CERT_|SELF_SIGNED|UNABLE_TO_|fetch failed|Timeout ?Error|proxy/i
+
+/** Failures that may pass by themselves. Only these are repeated, and only these lead to the reserve model. */
+export const MAY_PASS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['no_connection', 'rate_limited', 'server_error'])
+
+export function failureOf(trouble: Trouble): ModelFailure {
+  const { status, text, code } = trouble
+  const said = `${code ?? ''} ${text}`
+  // `incomplete.content_filter` with OpenAI's newer API
+  const stopReason = trouble.stopReason?.toLowerCase().split('.').at(-1)
+  if (stopReason !== undefined && FILTER_STOPS.has(stopReason)) return 'filtered'
+  if (trouble.begun) return 'broken_answer'
+  if (status === null) {
+    if (NO_ACCESS.test(said)) return 'not_allowed'
+    return NO_NETWORK.test(said) ? 'no_connection' : 'bad_request'
+  }
+  if (status === 401 || status === 403 || status === 407) return 'not_allowed'
+  if (status === 429) return 'rate_limited'
+  if (status === 408 || status === 409 || status >= 500) return 'server_error'
+  if (status === 413) return 'too_long'
+  if (status >= 400) {
+    if (getOverflowPatterns().some(pattern => pattern.test(text))) return 'too_long'
+    if (FILTERED.test(said)) return 'filtered'
+    if (NO_ACCESS.test(said)) return 'not_allowed'
+    return GONE.test(said) ? 'model_gone' : 'bad_request'
+  }
+  // The vendor took the request, and then sent an error in place of an answer
+  if (/overloaded|unavailable|internal ?server|api_error|server_error/i.test(said)) return 'server_error'
+  if (/rate[_ ]?limit|throttl/i.test(said)) return 'rate_limited'
+  return 'broken_answer'
+}
+
+/** What the vendor asks to wait, from `Retry-After` in seconds or as a date, or null. */
+export function retryAfterOf(headers: Headers, now: Date): number | null {
+  const inMs = headers.get('retry-after-ms')
+  if (inMs !== null && /^\d+(\.\d+)?$/.test(inMs.trim())) return Math.ceil(Number(inMs))
+  const value = headers.get('retry-after')?.trim()
+  if (!value) return null
+  if (/^\d+(\.\d+)?$/.test(value)) return Math.ceil(Number(value) * 1000)
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? null : Math.max(0, time - now.getTime())
+}
+
+/** One sentence for a person, and what the vendor said, cut. It holds no secret (`withoutSecrets` comes before). */
+export function sentenceFor(code: ModelFailure, place: { connection: string; model: string }, vendor: string): string {
+  const where = `the model "${place.model}" of the connection "${place.connection}"`
+  const said = vendor.replaceAll(/\s+/g, ' ').trim().slice(0, 500)
+  const more = said === '' ? '' : ` The answer was: ${said}`
+  switch (code) {
+    case 'no_connection':
+      return `There is no connection to ${where}.${more}`
+    case 'rate_limited':
+      return `The vendor of ${where} takes no more requests for now.${more}`
+    case 'server_error':
+      return `The vendor of ${where} has a problem.${more}`
+    case 'broken_answer':
+      return `The answer of ${where} broke off in the middle.${more}`
+    case 'not_allowed':
+      return `The key or the role for ${where} is not accepted.${more}`
+    case 'model_gone':
+      return `The vendor does not have ${where} any more. Choose another model in the settings of the area.${more}`
+    case 'too_long':
+      return `The text is longer than ${where} can read.${more}`
+    case 'filtered':
+      return `The filter of the vendor stopped ${where}.${more}`
+    case 'price_unknown':
+      return `Nobody has set a price for ${where}.`
+    case 'not_set_up':
+      return `${where[0]!.toUpperCase()}${where.slice(1)} is not set up.${more}`
+    case 'stopped':
+      return `${where[0]!.toUpperCase()}${where.slice(1)} is stopped.${said === '' ? '' : ` ${said}`}`
+    case 'bad_request':
+      return `The vendor did not take the request to ${where}.${more}`
+  }
+}

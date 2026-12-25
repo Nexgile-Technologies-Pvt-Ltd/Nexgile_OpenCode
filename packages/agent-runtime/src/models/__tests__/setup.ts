@@ -1,0 +1,117 @@
+/** A model client on made-up vendors, for the tests of this folder. */
+import { generateKeyPairSync } from 'node:crypto'
+import type { Clock, ModelRequest, Stop, StopQuestion } from '../../contracts/index.ts'
+import type { MadeUpVendors } from '../../testing/vendors.ts'
+import { createModelClient, readModelSettings, type ModelClientParts, type ModelNotice, type ModelSettings } from '../index.ts'
+import { localSecrets } from '../secrets.ts'
+
+/** Every made-up key holds this text. No output may. */
+export const MARKER = 'MARKER-5f1e9c'
+
+export const KINDS = ['chat', 'responses', 'anthropic', 'azure', 'bedrock', 'bedrock-keys', 'vertex'] as const
+export type Kind = (typeof KINDS)[number]
+
+const googleKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
+
+/** The second line of the made-up private key, which no way of writing line feeds changes. */
+export const KEY_LINE = googleKey.privateKey.split('\n')[2]!
+
+export function madeUpEnv(vendors: MadeUpVendors): Record<string, string> {
+  return {
+    CHAT_KEY: `sk-${MARKER}-chat`,
+    CLAUDE_KEY: `sk-ant-${MARKER}-claude`,
+    AZURE_KEY: `${MARKER}-azure`,
+    BEDROCK_KEY: `${MARKER}-bedrock`,
+    AWS_ID: `AKIA${MARKER}`,
+    AWS_SECRET: `${MARKER}/aws+secret=`,
+    GOOGLE_ACCOUNT: JSON.stringify({
+      client_email: 'runtime@example.test',
+      private_key_id: `${MARKER}-id`,
+      private_key: googleKey.privateKey,
+      token_uri: `${vendors.address}/token`,
+    }),
+  }
+}
+
+export function connections(vendors: MadeUpVendors): Record<Kind, Record<string, unknown>> {
+  const { address } = vendors
+  return {
+    chat: { kind: 'openai-compatible', address: `${address}/v1`, key: { variable: 'CHAT_KEY' } },
+    responses: { kind: 'openai-compatible', address: `${address}/v1`, api: 'responses', key: { variable: 'CHAT_KEY' } },
+    anthropic: { kind: 'anthropic', address, key: { variable: 'CLAUDE_KEY' } },
+    azure: { kind: 'azure-openai', address: `${address}/openai/v1`, key: { variable: 'AZURE_KEY' } },
+    bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { key: { variable: 'BEDROCK_KEY' } } },
+    'bedrock-keys': { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { access_key_id: { variable: 'AWS_ID' }, secret_access_key: { variable: 'AWS_SECRET' } } },
+    vertex: { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', address, access: { service_account: { variable: 'GOOGLE_ACCOUNT' } } },
+  }
+}
+
+export const PRICES = { input: '3.00', output: '15.00', cache_read: '0.30', cache_write: '3.75' }
+
+export function settingsOf(vendors: MadeUpVendors, roles: Record<string, Record<string, unknown>>, more: Record<string, Record<string, unknown>> = {}): ModelSettings {
+  const all: Record<string, Record<string, unknown>> = { ...connections(vendors), ...more }
+  const used = Object.fromEntries(Object.values(roles).map(role => [role.connection as string, all[role.connection as string]]))
+  const reading = readModelSettings({ connections: used, areas: { finance: roles } })
+  if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+  return reading.settings
+}
+
+/** A clock that does not wait: it notes how long somebody wanted to. */
+export function quickClock(start = Date.parse('2027-01-31T09:30:00.000Z')): Clock & { waits: number[] } {
+  let now = start
+  const waits: number[] = []
+  return {
+    waits,
+    now: () => new Date(now),
+    async waitUntil(time, signal) {
+      signal?.throwIfAborted()
+      waits.push(time.getTime() - now)
+      now = Math.max(now, time.getTime())
+    },
+  }
+}
+
+export interface Made {
+  client: ReturnType<typeof createModelClient>
+  notices: ModelNotice[]
+  clock: ReturnType<typeof quickClock>
+  env: Record<string, string>
+}
+
+export function makeClient(
+  vendors: MadeUpVendors,
+  settings: ModelSettings | (() => ModelSettings),
+  more: { reserveTested?: ModelClientParts['reserveTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops'>> = {},
+): Made {
+  const notices: ModelNotice[] = []
+  const clock = quickClock()
+  const env = madeUpEnv(vendors)
+  const client = createModelClient({
+    settings: typeof settings === 'function' ? settings : () => settings,
+    secrets: more.secrets ?? localSecrets(env),
+    network: more.network ?? { fetch: (input, init) => fetch(input, init), secrets: [] },
+    reserveTested: more.reserveTested ?? (async () => false),
+    stops: more.stops ?? { covering: async question => more.stop?.(question) ?? null },
+    tell: more.tell ?? (async notice => void notices.push(notice)),
+    clock,
+    random: () => 0.5,
+  })
+  return { client, notices, clock, env }
+}
+
+export const request = (more: Partial<ModelRequest> = {}): ModelRequest => ({
+  areaId: 'finance',
+  releaseDigest: 'sha256:made-up',
+  role: 'main',
+  instructions: 'You answer in one sentence.',
+  messages: [{ role: 'user', text: 'Say hello.' }],
+  tools: [],
+  maxOutputTokens: 1_000,
+  ...more,
+})
+
+export const REFUND_TOOL: ModelRequest['tools'][number] = {
+  name: 'get-invoice',
+  description: 'Reads one invoice.',
+  input: { type: 'object', properties: { invoiceId: { type: 'string' } }, required: ['invoiceId'] },
+}

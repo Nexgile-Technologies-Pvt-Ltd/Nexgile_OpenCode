@@ -1,0 +1,124 @@
+/**
+ * How the Runtime reaches the outside: the customer's proxy and the customer's own certificate authorities, for every
+ * call of the process.
+ *
+ * `openNetwork` is called once, when the program starts. It writes the proxy into the environment of the process and the
+ * certificates into the defaults of Node's TLS, because some clients (the AWS SDK) take nothing else, and gives back a
+ * `fetch` that uses both.
+ */
+import { X509Certificate } from 'node:crypto'
+import tls from 'node:tls'
+import { z } from 'zod'
+
+export const networkSettings = z.strictObject({
+  /** Without it, the variables HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the environment hold. */
+  proxy: z
+    .url({ protocol: /^https?$/, error: 'use an address such as http://proxy.example.com:3128' })
+    .refine(text => !URL.canParse(text) || (new URL(text).username === '' && new URL(text).password === ''), 'take the name and the password out of the address and use "proxy_login"')
+    .optional(),
+  /** Where "name:password" for the proxy lies. */
+  proxy_login: z.union([z.strictObject({ variable: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })]).optional(),
+  /** Hosts that are reached without the proxy: a name, or `.example.com` for all below it. */
+  no_proxy: z.array(z.string().regex(/^[^\s,]+$/)).max(500).default([]),
+  /** PEM files with certificate authorities that are trusted beside the usual ones. */
+  certificates: z.array(z.string().min(1)).max(50).default([]),
+})
+export type NetworkSettings = z.output<typeof networkSettings>
+
+export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+
+export interface Network {
+  fetch: Fetch
+  /** Texts that must never be seen outside, such as the login of the proxy. */
+  secrets: string[]
+}
+
+export interface NetworkInput {
+  settings: NetworkSettings
+  /** Reads a secret by its place (`models/secrets.ts`). */
+  secret(place: { variable: string } | { file: string }): Promise<string>
+  readFile(path: string): Promise<string>
+  /** Only tests pass another one: Bun's `fetch` and the AWS SDK read the environment of the process. */
+  env?: Record<string, string | undefined>
+}
+
+/** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. */
+const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal']
+
+export async function openNetwork(input: NetworkInput): Promise<Network> {
+  const { settings } = input
+  const env = input.env ?? process.env
+  const secrets: string[] = []
+
+  if (settings.proxy !== undefined) {
+    const proxy = new URL(settings.proxy)
+    if (settings.proxy_login) {
+      const login = await input.secret(settings.proxy_login)
+      const colon = login.indexOf(':')
+      if (colon < 1) throw new NetworkProblem('network.proxy_login', 'write the login of the proxy as name:password')
+      proxy.username = encodeURIComponent(login.slice(0, colon))
+      proxy.password = encodeURIComponent(login.slice(colon + 1))
+      secrets.push(login, login.slice(colon + 1), proxy.password)
+    }
+    setBoth(env, 'HTTPS_PROXY', proxy.href)
+    setBoth(env, 'HTTP_PROXY', proxy.href)
+    setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...settings.no_proxy])].join(','))
+  } else if (settings.proxy_login) {
+    throw new NetworkProblem('network.proxy_login', 'there is a login and no proxy: set network.proxy too')
+  } else if (settings.no_proxy.length > 0) {
+    const known = (env.NO_PROXY ?? env.no_proxy ?? '').split(',').map(host => host.trim()).filter(host => host !== '')
+    setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...known, ...settings.no_proxy])].join(','))
+  }
+
+  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, init), secrets }
+
+  const own: string[] = []
+  for (const [index, path] of settings.certificates.entries()) {
+    own.push(...(await certificatesOf(input, path, `network.certificates.${index}`)))
+  }
+  const trusted = [...new Set([...tls.getCACertificates('default'), ...own])]
+  tls.setDefaultCACertificates(trusted)
+  return {
+    // Bun's fetch does not read the defaults of Node's TLS
+    fetch: (url, init) => fetch(url, { ...init, tls: { ca: trusted } } as RequestInit),
+    secrets,
+  }
+}
+
+export class NetworkProblem extends Error {
+  constructor(
+    readonly field: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'NetworkProblem'
+  }
+}
+
+async function certificatesOf(input: NetworkInput, path: string, field: string): Promise<string[]> {
+  let text: string
+  try {
+    text = await input.readFile(path)
+  } catch {
+    throw new NetworkProblem(field, `the file ${path} cannot be read`)
+  }
+  const found = text.match(/-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----/g)
+  if (!found) throw new NetworkProblem(field, `the file ${path} holds no certificate in PEM form ("-----BEGIN CERTIFICATE-----")`)
+  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) {
+    throw new NetworkProblem(field, `the file ${path} holds a private key. Give only the certificate of the authority`)
+  }
+  for (const [index, one] of found.entries()) {
+    try {
+      new X509Certificate(one)
+    } catch {
+      throw new NetworkProblem(field, `certificate ${index + 1} in the file ${path} cannot be read`)
+    }
+  }
+  return found
+}
+
+/** Some clients read the name in small letters, some in capitals. */
+function setBoth(env: Record<string, string | undefined>, name: string, value: string): void {
+  env[name] = value
+  env[name.toLowerCase()] = value
+}

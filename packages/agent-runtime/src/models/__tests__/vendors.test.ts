@@ -1,0 +1,209 @@
+/** Each kind of connection against a made-up server with the shape of its vendor: what goes well, and what goes wrong. */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { ModelAnswer } from '../../contracts/index.ts'
+import { MADE_UP_VERSION, startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
+import { KINDS, makeClient, MARKER, PRICES, REFUND_TOOL, request, settingsOf, type Kind } from './setup.ts'
+
+let vendors: MadeUpVendors
+beforeAll(async () => {
+  vendors = await startVendors()
+})
+afterAll(() => vendors.close())
+beforeEach(() => vendors.reset())
+
+const answered = (answer: ModelAnswer): Extract<ModelAnswer, { kind: 'answer' }> => {
+  if (answer.kind !== 'answer') throw new Error(`${answer.code}: ${answer.message}`)
+  return answer
+}
+const failed = (answer: ModelAnswer): Extract<ModelAnswer, { kind: 'failed' }> => {
+  if (answer.kind !== 'failed') throw new Error('it answered')
+  return answer
+}
+const modelRequests = () => vendors.seen.filter(one => !one.path.startsWith('/token'))
+
+describe.each([...KINDS])('%s', (kind: Kind) => {
+  const make = (more: Record<string, unknown> = {}) => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES, ...more } }))
+  const version = kind.startsWith('bedrock') ? null : MADE_UP_VERSION
+
+  test('an answer in pieces, with its numbers, its cost and the exact version', async () => {
+    vendors.plan({ kind: 'text', text: ['Good ', 'morning, ', 'Zoë 👋'] })
+    const { client } = make()
+    const answer = answered(await client.call(request()))
+    expect(answer.message.text).toBe('Good morning, Zoë 👋')
+    expect(answer.message.toolCalls).toEqual([])
+    expect(answer.ended).toBe('finished')
+    expect(answer.model).toEqual({ connection: kind, model: 'made-up-1', version })
+    expect(answer.usage).toEqual({ input: 600, output: 25, cacheRead: 400, cacheWrite: 0, estimated: false })
+    // 600 × 3.00 + 400 × 0.30 + 25 × 15.00 = 2,295 millionths
+    expect(answer.costUsd).toBe('0.002295')
+    expect(answer.tries).toEqual([{ connection: kind, model: 'made-up-1', failure: null }])
+    expect(JSON.parse(JSON.stringify(answer))).toEqual(answer)
+  })
+
+  test('the request says who asks, what was said, and how long the answer may be', async () => {
+    const { client } = make()
+    await client.call(request({ tools: [REFUND_TOOL] }))
+    const [sent] = modelRequests()
+    const body = JSON.stringify(sent!.body)
+    expect(body).toContain('You answer in one sentence.')
+    expect(body).toContain('Say hello.')
+    expect(body).toContain('get-invoice')
+    expect(body).toMatch(/"(max_tokens|max_completion_tokens|max_output_tokens|maxTokens|maxOutputTokens)":1000/)
+    expect(body).not.toContain(MARKER)
+    expect(sent!.path).not.toContain(MARKER)
+    const { authorization = '' } = sent!.headers
+    const sentKey = {
+      chat: authorization === `Bearer sk-${MARKER}-chat`,
+      responses: authorization === `Bearer sk-${MARKER}-chat`,
+      anthropic: sent!.headers['x-api-key'] === `sk-ant-${MARKER}-claude` && authorization === '',
+      azure: sent!.headers['api-key'] === `${MARKER}-azure`,
+      bedrock: authorization === `Bearer ${MARKER}-bedrock`,
+      'bedrock-keys': authorization.startsWith(`AWS4-HMAC-SHA256 Credential=AKIA${MARKER}/`) && authorization.includes('/eu-central-1/bedrock/'),
+      vertex: authorization === 'Bearer made-up-google-token' && sent!.headers['x-goog-api-key'] === undefined,
+    }[kind]
+    expect(sentKey).toBe(true)
+  })
+
+  test('a call of a tool, and its result in the next request', async () => {
+    vendors.plan({ kind: 'tool', name: 'get-invoice', input: '{"invoiceId":"INV-1"}' }, { kind: 'text', text: ['Done.'] })
+    const { client } = make()
+    const first = answered(await client.call(request({ tools: [REFUND_TOOL] })))
+    expect(first.ended).toBe('tool_calls')
+    expect(first.message.toolCalls).toHaveLength(1)
+    const [call] = first.message.toolCalls
+    expect(call).toMatchObject({ name: 'get-invoice', input: { invoiceId: 'INV-1' } })
+
+    // As after a restart: what was kept is only JSON
+    const kept = JSON.parse(JSON.stringify(first.message)) as typeof first.message
+    const second = await client.call(
+      request({ tools: [REFUND_TOOL], messages: [{ role: 'user', text: 'Say hello.' }, kept, { role: 'tool', callId: call!.callId, name: 'get-invoice', text: 'invoice INV-1: 80.00 EUR', isError: false }] }),
+    )
+    expect(answered(second).message.text).toBe('Done.')
+    const body = JSON.stringify(modelRequests()[1]!.body)
+    expect(body).toContain('INV-1: 80.00 EUR')
+    expect(body).toContain('get-invoice')
+  })
+
+  test('an answer that is cut at its longest length says so', async () => {
+    vendors.plan({ kind: 'text', ended: 'length' })
+    expect(answered(await make().client.call(request())).ended).toBe('length')
+  })
+
+  test('401: no repeat, no reserve, a notice for the operator, and the key is not in the message', async () => {
+    vendors.plan({ kind: 'error', status: 401, code: 'invalid_api_key', message: `Incorrect API key provided: sk-${MARKER}-chat sk-ant-${MARKER}-claude ${MARKER}-azure ${MARKER}-bedrock ${MARKER}/aws+secret= made-up-google-token` })
+    const { client, notices } = make()
+    const answer = failed(await client.call(request()))
+    expect(answer.code).toBe('not_allowed')
+    expect(answer.costUsd).toBe('0')
+    expect(answer.usage).toBeNull()
+    expect(answer.tries).toHaveLength(1)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({ areaId: 'finance', code: 'not_allowed', connection: kind, model: 'made-up-1' })
+    const own = { chat: `sk-${MARKER}-chat`, responses: `sk-${MARKER}-chat`, anthropic: `sk-ant-${MARKER}-claude`, azure: `${MARKER}-azure`, bedrock: `${MARKER}-bedrock`, 'bedrock-keys': `${MARKER}/aws+secret=`, vertex: 'made-up-google-token' }[kind]
+    expect(answer.message).toContain('Incorrect API key provided')
+    expect(JSON.stringify([answer, notices])).not.toContain(own)
+  })
+
+  test('429: waits as long as the vendor asks, and then the answer comes', async () => {
+    vendors.plan({ kind: 'error', status: 429, code: 'rate_limit_error', headers: { 'retry-after': '7' } })
+    const { client, clock } = make()
+    const answer = answered(await client.call(request()))
+    expect(answer.tries.map(one => one.failure)).toEqual(['rate_limited', null])
+    // Pi does not hand on the headers of an error from Bedrock
+    expect(clock.waits).toEqual([kind.startsWith('bedrock') ? 1_000 : 7_000])
+  })
+
+  test('429 three times: the caller hears it, with the time that the vendor asks for', async () => {
+    const plan = { kind: 'error', status: 429, headers: { 'retry-after': '3' } } as const
+    vendors.plan(plan, plan, plan)
+    const answer = failed(await make().client.call(request()))
+    expect(answer.code).toBe('rate_limited')
+    expect(answer.retryAfterMs).toBe(kind.startsWith('bedrock') ? null : 3_000)
+    expect(answer.costUsd).toBe('0')
+    expect(modelRequests()).toHaveLength(3)
+  })
+
+  test('500, then 503, then an answer', async () => {
+    vendors.plan({ kind: 'error', status: 500 }, { kind: 'error', status: 503 })
+    const { client, clock } = make()
+    const answer = answered(await client.call(request()))
+    expect(answer.tries.map(one => one.failure)).toEqual(['server_error', 'server_error', null])
+    expect(clock.waits).toEqual([1_000, 4_000])
+  })
+
+  test('a stream that breaks: no repeat, and the most that it can have cost', async () => {
+    vendors.plan({ kind: 'broken' })
+    const { client } = make()
+    const answer = failed(await client.call(request()))
+    expect(answer.code).toBe('broken_answer')
+    expect(answer.usage).toMatchObject({ output: 1_000, estimated: true })
+    expect(Number(answer.costUsd)).toBeGreaterThanOrEqual(0.015)
+    expect(modelRequests()).toHaveLength(1)
+  })
+
+  test('the connection closes without an answer: repeated', async () => {
+    vendors.plan({ kind: 'hang_up' })
+    const answer = answered(await make().client.call(request()))
+    expect(answer.tries.map(one => one.failure)).toEqual(['no_connection', null])
+  })
+
+  test('the filter of the vendor', async () => {
+    vendors.plan({ kind: 'filtered' })
+    const answer = failed(await make().client.call(request()))
+    expect(answer.code).toBe('filtered')
+    expect(modelRequests()).toHaveLength(1)
+  })
+
+  test('a model that the vendor took away', async () => {
+    const said = {
+      chat: { status: 404, code: 'model_not_found', message: 'The model `made-up-1` does not exist or you do not have access to it.' },
+      responses: { status: 404, code: 'model_not_found', message: 'The model `made-up-1` does not exist or you do not have access to it.' },
+      anthropic: { status: 404, code: 'not_found_error', message: 'model: made-up-1' },
+      azure: { status: 404, code: 'DeploymentNotFound', message: 'The API deployment for this resource does not exist.' },
+      bedrock: { status: 404, code: 'ResourceNotFoundException', message: 'This model version has reached the end of its life.' },
+      'bedrock-keys': { status: 400, code: 'ValidationException', message: 'The provided model identifier is invalid.' },
+      vertex: { status: 404, code: 'NOT_FOUND', message: 'Publisher Model `projects/p/locations/l/publishers/google/models/made-up-1` was not found.' },
+    }[kind]
+    vendors.plan({ kind: 'error', ...said }, { kind: 'error', ...said })
+    const { client, notices } = make()
+    const answer = failed(await client.call(request()))
+    expect(answer.code).toBe('model_gone')
+    expect(answer.message).toContain('Choose another model in the settings')
+    expect(answer.tries).toHaveLength(1)
+    await client.call(request())
+    // The operator hears it once and not with every call
+    expect(notices.map(one => one.code)).toEqual(['model_gone'])
+  })
+
+  test('an answer without numbers counts as the most that is possible', async () => {
+    vendors.plan({ kind: 'text', usage: null })
+    const { client } = make()
+    const highest = await client.highestCost(request())
+    const answer = answered(await client.call(request()))
+    expect(answer.usage).toMatchObject({ output: 1_000, cacheRead: 0, estimated: true })
+    expect(answer.usage.input).toBeGreaterThan(1_000)
+    expect(highest.kind === 'cost' && Number(highest.usd) >= Number(answer.costUsd)).toBe(true)
+  })
+
+  test('a name with a slash, a colon and a dot arrives as it is', async () => {
+    const name = 'maker/made-up.v2:1'
+    const { client } = make({ model: name })
+    const answer = answered(await client.call(request()))
+    expect(answer.model.model).toBe(name)
+    const [sent] = modelRequests()
+    if (kind.startsWith('bedrock')) expect(decodeURIComponent(sent!.path)).toBe(`/model/${name}/converse-stream`)
+    else if (kind === 'vertex') expect(sent!.path).toContain('/projects/made-up-project/locations/europe-west4/publishers/maker/models/made-up.v2:1:streamGenerateContent')
+    else expect(sent!.body.model).toBe(name)
+  })
+
+  test('a cancel ends the call at the vendor', async () => {
+    vendors.plan({ kind: 'text', text: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], pauseMs: 200 })
+    const { client } = make()
+    const stop = new AbortController()
+    const started = Date.now()
+    const call = client.call(request(), stop.signal)
+    setTimeout(() => stop.abort(new Error('the run was canceled')), 150)
+    expect(await call.catch((error: Error) => error.message)).toBe('the run was canceled')
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+})

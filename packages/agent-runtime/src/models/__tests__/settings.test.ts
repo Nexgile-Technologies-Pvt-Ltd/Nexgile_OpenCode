@@ -1,0 +1,96 @@
+import { describe, expect, test } from 'bun:test'
+import { readModelSettings } from '../settings.ts'
+
+const key = { variable: 'KEY' }
+const problems = (value: unknown): string[] => {
+  const reading = readModelSettings(value)
+  return reading.ok ? [] : reading.problems.map(problem => `${problem.field}: ${problem.message}`)
+}
+const withConnection = (connection: unknown) => problems({ connections: { c: connection }, areas: {} })
+const withMain = (main: unknown, more: Record<string, unknown> = {}) => problems({ connections: { c: { kind: 'anthropic', key } }, areas: { finance: { main, ...more } } })
+
+describe('settings of the models', () => {
+  test('the five kinds, with what they need at least', () => {
+    const connections = {
+      own: { kind: 'openai-compatible', address: 'http://models.example.test:8080/v1', key: 'none' },
+      claude: { kind: 'anthropic', key: { file: '/run/secrets/claude' } },
+      azure: { kind: 'azure-openai', address: 'https://made-up.openai.azure.com', key },
+      bedrock: { kind: 'amazon-bedrock', region: 'us-gov-west-1', access: 'machine' },
+      vertex: { kind: 'google-vertex', project: 'example.com:made-up', location: 'global', access: 'machine' },
+    }
+    const reading = readModelSettings({ connections, areas: { finance: { main: { connection: 'own', model: 'llama' } }, empty: {} } })
+    if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+    expect(reading.settings.connections.own).toMatchObject({ api: 'chat', first_answer_within: 120, next_piece_within: 120 })
+    expect(reading.settings.areas.finance!.main).toMatchObject({ thinking: 'off' })
+  })
+
+  test('all problems come at once, each with its field', () => {
+    expect(
+      problems({
+        connections: {
+          'Big Name': { kind: 'anthropic', key },
+          first: { kind: 'openai-compatible', address: 'models.example.test', key },
+          second: { kind: 'anthropic' },
+          third: { kind: 'somebody-else' },
+          fourth: { kind: 'amazon-bedrock', region: 'Frankfurt', access: 'machine', secret: 'x' },
+        },
+        areas: { finance: { main: { connection: 'nobody', model: '' } } },
+      }).map(line => line.split(': ')[0]!).sort(),
+    ).toEqual([
+      'models.areas.finance.main.model',
+      'models.connections.Big Name',
+      'models.connections.first.address',
+      'models.connections.fourth.region',
+      'models.connections.fourth.secret',
+      'models.connections.second.key',
+      'models.connections.third.kind',
+    ])
+  })
+
+  test('a connection that does not exist is named, also when its name is one that every object has', () => {
+    expect(withMain({ connection: 'nobody', model: 'm' })).toEqual(['models.areas.finance.main.connection: there is no connection "nobody"'])
+    expect(withMain({ connection: 'constructor', model: 'm' })).toEqual(['models.areas.finance.main.connection: there is no connection "constructor"'])
+  })
+
+  test('a reserve that is down at the same time as the main model is refused', () => {
+    const main = { connection: 'c', model: 'm' }
+    expect(withMain(main, { reserve: { ...main, thinking: 'low' } })[0]).toStartWith('models.areas.finance.reserve: ')
+    expect(withMain(main, { reserve: { ...main, model: 'other' } })).toEqual([])
+    expect(withMain(main, { judge: main })).toEqual([])
+  })
+
+  test('a key in the settings is refused, and the problem does not repeat it', () => {
+    const lines = [
+      ...withConnection({ kind: 'anthropic', key: 'sk-MARKER' }),
+      ...withConnection({ kind: 'anthropic', key: { value: 'sk-MARKER' } }),
+      ...withConnection({ kind: 'amazon-bedrock', region: 'eu-central-1', access: { access_key_id: 'AKIAMARKER', secret_access_key: key } }),
+      ...withConnection({ kind: 'openai-compatible', address: 'https://name:MARKER@models.example.test', key }),
+      ...withConnection({ kind: 'openai-compatible', address: 'https://models.example.test/v1?key=MARKER', key }),
+    ]
+    expect(lines).toHaveLength(5)
+    expect(lines[0]).toBe('models.connections.c.key: say where the key lies: { variable: NAME } or { file: /path }. Never write a key into the settings')
+    expect(lines.join('\n')).not.toContain('MARKER')
+  })
+
+  test('prices are text, so that nothing is rounded', () => {
+    const price = (prices: unknown) => withMain({ connection: 'c', model: 'm', prices })
+    expect(price({ input: 2.5, output: '10' })).toEqual(['models.areas.finance.main.prices.input: write a price as text, such as "2.50"'])
+    for (const wrong of ['-1', '1,50', '1e3', '', 'free']) expect(price({ input: wrong, output: '10' })).toEqual(['models.areas.finance.main.prices.input: write a price such as "2.50"'])
+    expect(price({ input: '1' })).toHaveLength(1)
+    expect(price({ input: '0', output: '0' })).toEqual([])
+    expect(price({ input: '1', output: '1', above: [{ input_tokens: 0, input: '1', output: '1' }] })[0]).toStartWith('models.areas.finance.main.prices.above.0.input_tokens: ')
+  })
+
+  test('odd names of models: an ARN and a long name go through, spaces and control characters do not', () => {
+    for (const model of ['arn:aws:bedrock:eu-central-1:000000000000:inference-profile/made-up', 'org/Model-7B:latest', 'x'.repeat(2048)]) expect(withMain({ connection: 'c', model })).toEqual([])
+    for (const model of ['', ' m', 'm\n', 'a\u0000b', 'x'.repeat(2049), 7]) expect([model, withMain({ connection: 'c', model }).length]).toEqual([model, 1])
+  })
+
+  test('what is no object at all', () => {
+    for (const value of [undefined, null, [], 'text', 7]) expect(problems(value)[0]).toStartWith('models: ')
+    expect(problems({})).toEqual(['models.connections: is missing', 'models.areas: is missing'])
+    // A name that would reach into every object is no area
+    const reading = readModelSettings({ connections: {}, areas: JSON.parse('{"__proto__": {"main": {"connection": "c", "model": "m"}}}') as unknown })
+    expect(reading.ok && 'main' in reading.settings.areas).toBe(false)
+  })
+})
