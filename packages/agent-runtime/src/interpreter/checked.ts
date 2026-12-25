@@ -1,0 +1,124 @@
+/**
+ * A workflow of a release, ready to run: every expression is checked once, and found by its step. Nothing here is kept over a restart,
+ * because it follows from the release alone.
+ */
+import type { CheckedPlace } from '@nexgile/agent-spec/places'
+import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
+import { type AgentPackage, durationMs, listsInside, type Step, type Workflow, walkSteps } from '@nexgile/agent-spec/schema'
+import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
+import { type Order, orderOf, orderProblem } from './next.ts'
+import { CannotRun } from './problems.ts'
+
+type Path = ReadonlyArray<string | number>
+const keyOf = (path: Path): string => path.join('.')
+
+/** An expression, a text or a value, and what it takes from other steps. */
+export interface Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> {
+  checked: Extract<CheckedPlace, { form: Form }>['checked']
+  /** The steps whose results it reads. */
+  steps: readonly string[]
+  /** Whether it reads the item of the `each` around it. */
+  item: boolean
+}
+
+export class CheckedWorkflow {
+  readonly deadlineMs: number
+  private readonly parts = new Map<string, Part & { form: CheckedPlace['form'] }>()
+  private readonly paths = new Map<Step, string>()
+  private readonly orders = new Map<readonly Step[], Order>()
+  private readonly rules = new Map<string, CheckedRule>()
+
+  constructor(
+    readonly pkg: AgentPackage,
+    readonly workflow: Workflow,
+  ) {
+    const file = `workflows/${workflow.id}.yaml`
+    this.deadlineMs = lengthOf(workflow.deadline)
+    this.order(workflow.steps, file)
+    if (workflow.on_failure) this.order(workflow.on_failure.steps, file)
+    walkSteps(workflow, (step, path) => {
+      if (this.paths.has(step)) throw new CannotRun(`${file}: the step "${step.id}" stands at two places.`)
+      this.paths.set(step, keyOf(path))
+      this.named(step, `${file}, ${keyOf(path)}`)
+      for (const { steps } of listsInside(step)) this.order(steps, file)
+    })
+    for (const place of placesOfWorkflow(workflow, pkg)) {
+      // What starts a run is none of its steps
+      if (place.path[0] === 'case' || place.path[0] === 'triggers') continue
+      const { checked, errors, references } = checkPlace(place)
+      if (!checked) throw new CannotRun(`${file}, ${keyOf(place.path)}: ${errors[0]?.message ?? 'this cannot be read'}`)
+      const steps = references.flatMap(({ reference }) => (reference.root === 'steps' ? [reference.step] : []))
+      this.parts.set(keyOf(place.path), { ...checked, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item') })
+    }
+  }
+
+  /** The part of a step, such as its `with`; null when the file has none there. */
+  partOf<Form extends CheckedPlace['form']>(form: Form, step: Step, ...path: Path): Part<Form> | null {
+    return this.part(form, [this.paths.get(step)!, ...path])
+  }
+
+  /** What the workflow gives, or null. */
+  output(): Part<'value'> | null {
+    return this.part('value', ['output'])
+  }
+
+  orderIn(list: readonly Step[]): Order {
+    return this.orders.get(list)!
+  }
+
+  rule(id: string): CheckedRule {
+    let rule = this.rules.get(id)
+    if (!rule) {
+      const written = Object.hasOwn(this.pkg.rules, id) ? this.pkg.rules[id] : undefined
+      const checked = written && checkRule(written).checked
+      if (!checked) throw new CannotRun(`rules/${id}.yaml: ${written ? 'this rule has mistakes' : 'there is no such rule'}.`)
+      this.rules.set(id, (rule = checked))
+    }
+    return rule
+  }
+
+  /** What a step names has to be in the release: a run must not find out in the middle that its rule is missing. */
+  private named(step: Step, place: string): void {
+    const missing = (what: string, all: Record<string, unknown>, id: string) => {
+      if (!Object.hasOwn(all, id)) throw new CannotRun(`${place}: the release has no ${what} "${id}".`)
+    }
+    if (step.kind === 'read') missing('read', this.pkg.reads, step.read)
+    else if (step.kind === 'action') missing('action', this.pkg.actions, step.action)
+    else if (step.kind === 'agent') missing('agent', this.pkg.agents, step.agent)
+    else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
+    else if (step.kind === 'rule') this.rule(step.rule)
+  }
+
+  private part<Form extends CheckedPlace['form']>(form: Form, path: Path): Part<Form> | null {
+    const part = this.parts.get(keyOf(path))
+    return part?.form === form ? (part as unknown as Part<Form>) : null
+  }
+
+  private order(list: readonly Step[], file: string): void {
+    const problem = orderProblem(list)
+    if (problem) throw new CannotRun(`${file}: ${problem}`)
+    this.orders.set(list, orderOf(list))
+  }
+}
+
+const checked = new WeakMap<AgentPackage, Map<string, CheckedWorkflow>>()
+
+/** Throws `CannotRun` when the release has no such workflow, or when a part of it cannot be read. */
+export function checkedWorkflow(pkg: AgentPackage, id: string): CheckedWorkflow {
+  let all = checked.get(pkg)
+  if (!all) checked.set(pkg, (all = new Map()))
+  let found = all.get(id)
+  if (!found) {
+    const workflow = Object.hasOwn(pkg.workflows, id) ? pkg.workflows[id] : undefined
+    if (!workflow) throw new CannotRun(`The release has no workflow "${id}".`)
+    all.set(id, (found = new CheckedWorkflow(pkg, workflow)))
+  }
+  return found
+}
+
+/** A duration of a package in milliseconds. */
+export function lengthOf(duration: string): number {
+  const ms = durationMs(duration)
+  if (ms === null) throw new CannotRun(`"${duration}" is no duration.`)
+  return ms
+}

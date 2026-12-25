@@ -134,7 +134,7 @@ function counted(note: ContentNote, kinds: readonly ContentKind[]): string {
  */
 export async function askPerson(
   { ctx, questions }: { ctx: DurableContext; questions: Questions },
-  { scope, key, agentId, note }: { scope: RunScope; key: string; agentId: string; note: ContentNote },
+  { scope, key, agentId, note, until }: { scope: RunScope; key: string; agentId: string; note: ContentNote; until?: Date | null },
 ): Promise<boolean> {
   const what = counted(note, kindsWith(note, 'ask'))
   const requestKey = `${key}/content`
@@ -166,7 +166,7 @@ export async function askPerson(
     },
     RECORD_OPTIONS,
   )
-  const signal = await ctx.waitFor(questionSignal(asked as string), {})
+  const signal = await ctx.waitFor(questionSignal(asked as string), until ? { until } : {})
   if (signal.kind !== 'signal') return false
   const { state, answer } = signal.value as unknown as Pick<Question, 'state' | 'answer'>
   return state === 'answered' && (answer as { letThrough?: unknown } | null)?.letThrough === true

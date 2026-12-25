@@ -160,7 +160,7 @@ class AgentStep {
 
   private async nextAnswer(): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
     const { ctx, models, stops, content, questions } = this.services
-    const { agent, key, scope, workflowId } = this.request
+    const { agent, key, scope, workflowId, until = null } = this.request
     const result = await callModel({
       ctx,
       models,
@@ -170,16 +170,21 @@ class AgentStep {
       request: this.modelRequest(),
       check: (request, signal) => checkForModel(content, scope, request, this.allowed, signal),
       ask: async (callKey, note) => {
-        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note })
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
         return isAllowed
       },
       limits: agent.limits,
+      until,
       use: this.use,
       counted: this.counted,
       report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
     })
     if (result.kind === 'limit') return this.end(result.hit)
+    if (result.kind === 'overdue' || (result.kind === 'held' && until !== null && ctx.now() >= until)) {
+      this.ending = { kind: 'failed', code: 'overdue', message: 'The time of the run was over before the step had its answer.', attemptId: null }
+      return null
+    }
     if (result.kind === 'held') {
       this.ending = { kind: 'failed', code: 'content_refused', message: whyHeld(result.note), attemptId: null }
       return null
@@ -275,12 +280,12 @@ class AgentStep {
 
   private async runBatch(batch: ReadonlyArray<{ tool: ToolRef; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
     const { ctx, gateway } = this.services
-    const { agent, scope, forPerson } = this.request
+    const { agent, scope, forPerson, until } = this.request
     // Everything that the model saw so far counts, because nobody can say what its question rests on.
     const observationIds = [...this.seen]
     const branches = batch.map(({ tool, input, key }) => () => {
       const request = { scope, requestKey: key, tool, input, agentId: agent.id, forPerson, observationIds }
-      return callTool({ ctx, gateway, request })
+      return callTool({ ctx, gateway, request, until })
     })
     const first = branches[0]
     const outcomes = branches.length === 1 && first ? [await first()] : await ctx.all(branches, { atOnce: READS_AT_ONCE })

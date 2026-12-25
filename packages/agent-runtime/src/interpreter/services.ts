@@ -1,0 +1,162 @@
+/** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentStepRequest } from '../agent-step/index.ts'
+import type { ContentNote } from '../agent-step/content-step.ts'
+import type {
+  ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, Stops, Time,
+} from '../contracts/index.ts'
+
+export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
+
+/** The input of the program: everything about a run that its release does not say. */
+export interface RunStart {
+  scope: RunScope
+  /** The id of the workflow in the release. */
+  workflow: string
+  startedBy: StartedBy
+  /** The person in whose name and with whose rights the actions happen; null: the agents act as themselves. */
+  forPerson: string | null
+  /** As the content checks gave it back, and in the shape that the workflow asks for. */
+  input: JsonObject
+  /** What the content checks found in the input, or null. */
+  content: ContentNote | null
+  /** When the case was taken. The deadline of the workflow counts from here, and `today()` is this day. */
+  startedAt: Time
+  /** 1; one more for a run that a step of another run started. */
+  level: number
+  /** The run whose step started this one, or null. It hears how this one ended, by the signal `runSignal(runId)`. */
+  parentRunId: string | null
+}
+
+/** The name of the signal that tells a run how the run that one of its steps started has ended. */
+export const runSignal = (runId: string): string => `run:${runId}`
+/** The name of the signal that brings an event from outside to the step of a run that waits for it. */
+export const eventSignal = (step: string): string => `event:${step}`
+
+/** The releases that are installed here (RTM-6). */
+export interface Releases {
+  /**
+   * The package of a release. Its content never changes, so a run asks for it after every restart. It rejects only with `CannotRun`, when
+   * there is no such release or its signature is wrong: while the database or the store is away, it waits.
+   */
+  open(areaId: string, releaseDigest: string): Promise<AgentPackage>
+}
+
+/** Makes the request of an agent step from the agent's file (RTM-4). The same input always gives the same request. */
+export interface AgentRequests {
+  requestFor(input: {
+    pkg: AgentPackage
+    agentId: string
+    key: string
+    scope: RunScope
+    workflowId: string
+    forPerson: string | null
+    input: JsonObject
+    observationIds: readonly string[]
+  }): AgentStepRequest
+}
+
+export interface FunctionCall {
+  scope: RunScope
+  requestKey: string
+  /** A connection of the kind `worker`. */
+  connection: string
+  function: string
+  version: string
+  input: JsonObject
+}
+
+export type FunctionResult = { kind: 'done'; output: Json } | { kind: 'failed'; code: string; message: string; /** Another attempt may go better. */ again: boolean }
+
+/** Functions of the customer that only read or calculate (ADK-4). One that changes something is an action, behind the gateway. */
+export interface Functions {
+  /** Rejects only when `signal` is aborted. */
+  call(call: FunctionCall, signal: AbortSignal): Promise<FunctionResult>
+}
+
+/** How a run ended, for the run that started it. */
+export type RunResult = { result: 'done' | 'failed' | 'canceled' | 'overdue'; output: Json; problem: Problem | null }
+
+/** Runs that a step of another run starts. */
+export interface InnerRuns {
+  /**
+   * Starts a run with the release and the case of its parent. The same parent and `key` give the same run, however it stands. When it ends,
+   * the parent gets the signal `runSignal(runId)`.
+   */
+  start(input: { parent: RunStart; key: string; workflow: string; input: JsonObject }): Promise<string>
+  /** How it ended, or null while it is open. */
+  resultOf(areaId: string, runId: string): Promise<RunResult | null>
+  /** Cancels all open runs that this run started, and what they started. */
+  cancelAll(areaId: string, parentRunId: string, reason: string): Promise<void>
+}
+
+/** Runs that wait for an event from outside. */
+export interface EventWaits {
+  /** From now on, the event with this key goes to the run as the signal `eventSignal(step)`. The same step twice is once. */
+  expect(wait: { scope: RunScope; step: string; event: string; key: string; until: Date }): Promise<void>
+  /** The step waits no longer. */
+  forget(wait: { scope: RunScope; step: string }): Promise<void>
+}
+
+/** Which step of a run something is about. */
+export interface StepName {
+  /** The id, with the places in the loops around it: `book/3/2`. */
+  key: string
+  id: string
+  kind: string
+  /** `DurableContext.retries`: after a person let a step go again, the run tells of it and of what comes after it a second time. */
+  retries: number
+}
+
+export interface StepEnding extends StepName {
+  result: 'done' | 'failed' | 'skipped' | 'canceled'
+  output: Json
+  problem: Problem | null
+  observationIds: string[]
+  /** What its models cost. */
+  costUsd: Decimal
+}
+
+export interface RunEnding {
+  result: 'done' | 'failed' | 'overdue'
+  output: Json
+  problem: Problem | null
+  retries: number
+}
+
+/**
+ * Writes down how a run goes: the event for the record, and in the same transaction the rows that a page reads. Each call can come twice,
+ * and the second one changes nothing. When something cannot be written, it rejects, and the run does not go on.
+ */
+export interface Journal {
+  runBegins(start: RunStart): Promise<void>
+  /** A person let the step on which the run had failed go again. */
+  runGoesOn(scope: RunScope, retries: number): Promise<void>
+  /** Gives how the run has ended: another end may have been first, such as a cancel. */
+  runEnds(scope: RunScope, ending: RunEnding): Promise<RunResult>
+  /** Ends an open run that was canceled, with every step of it that is open. False: it had ended before. */
+  runIsCanceled(areaId: string, runId: string, reason: string): Promise<boolean>
+  stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void>
+  /** The step waits for a person, an event, a time or another run. */
+  stepWaits(scope: RunScope, step: StepName): Promise<void>
+  /** Gives what is kept: when the step was done before a stop and once more after it, the first end counts. */
+  stepEnds(scope: RunScope, ending: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>>
+}
+
+export interface InterpreterServices {
+  releases: Releases
+  agents: AgentRequests
+  models: ModelClient
+  gateway: ActionGateway
+  functions: Functions
+  questions: Questions
+  approvals: Pick<Approvals, 'withdraw'>
+  content: ContentChecks
+  stops: Stops
+  record: RunRecord
+  journal: Journal
+  runs: InnerRuns
+  events: EventWaits
+  engine: Pick<DurableEngine, 'signal'>
+  clock: Clock
+}

@@ -242,6 +242,14 @@ describe('an area that refuses or asks', () => {
     expect(result).toMatchObject({ message: 'The rules of the area do not let this go to a model: 1 email address.' })
     expect(model.requests).toEqual([])
   })
+
+  test('ask: when the time of the run is over before somebody answers, the step is overdue', async () => {
+    const model = new PlayedModel([says(GOOD)])
+    const parts = services(model, undefined, { content: checksOf(asking) })
+    const until = new Date(parts.ctx.now().getTime() + 3_600_000)
+    expect(await runAgentStep({ ...withMail(), until }, parts)).toMatchObject({ kind: 'failed', code: 'overdue' })
+    expect(model.requests).toHaveLength(0)
+  })
 })
 
 describe('the record of the checks', () => {

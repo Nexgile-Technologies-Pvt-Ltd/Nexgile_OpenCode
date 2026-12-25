@@ -619,3 +619,42 @@ describe('a stop and a cancel', () => {
     expect(model.requests).toHaveLength(1)
   })
 })
+
+describe('the time of the run', () => {
+  const HOUR = 3_600_000
+  const begin = new TestContext(nothingKept()).now().getTime()
+  const inOneHour = { ...stepRequest(), until: new Date(begin + HOUR) }
+  const stop = { stopId: 's-1', covers: 'agent' as const, id: 'refund-agent', form: 'pause' as const, reason: 'r', by: 'p', at: '' }
+  const overdue = { kind: 'failed', code: 'overdue' }
+
+  test('is over before the step begins: no model is asked', async () => {
+    const model = new PlayedModel([says(GOOD)])
+    expect(await runAgentStep({ ...stepRequest(), until: new Date(begin) }, services(model))).toMatchObject(overdue)
+    expect(model.requests).toHaveLength(0)
+  })
+
+  test('is over while a stop holds the agent: the step waits until then and no longer', async () => {
+    const model = new PlayedModel([says(GOOD)])
+    const parts = services(model, undefined, { stops: { covering: async () => stop } })
+    expect(await runAgentStep(inOneHour, parts)).toMatchObject(overdue)
+    expect(parts.ctx.now().getTime()).toBe(begin + HOUR)
+    expect(model.requests).toHaveLength(0)
+  })
+
+  test('is over while the provider is away: what was used is counted', async () => {
+    const parts = services(new PlayedModel(Array.from({ length: 9 }, () => fails('rate_limited', { retryAfterMs: 2 * HOUR, costUsd: '0.0002' }))))
+    expect(await runAgentStep(inOneHour, parts)).toMatchObject({ ...overdue, costUsd: '0.0002', use: { modelCalls: 1 } })
+    expect(parts.ctx.now().getTime()).toBe(begin + HOUR)
+  })
+
+  test('is over while a person should allow an action: nothing happens, and the model is not asked again', async () => {
+    const gateway = new PlayedGateway({ 'book-refund': () => ({ kind: 'waiting', approvalId: 'ap-1' }) })
+    const model = new PlayedModel([says('', calls(['book-refund', { number: 'R-1', amount: '900.00' }])), says(GOOD)])
+    const parts = services(model, gateway)
+    const result = await runAgentStep(inOneHour, parts)
+    expect(result).toMatchObject({ ...overdue, receipts: [] })
+    expect(result.messages.at(-1)).toMatchObject({ role: 'tool', isError: true, text: expect.stringContaining('Nothing happened') })
+    expect(gateway.requests).toHaveLength(1)
+    expect(model.requests).toHaveLength(1)
+  })
+})

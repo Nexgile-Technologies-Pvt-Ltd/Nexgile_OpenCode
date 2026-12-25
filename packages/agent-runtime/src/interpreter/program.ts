@@ -1,0 +1,65 @@
+/** The program that the durable engine runs for every workflow of every package. */
+import { type DurableContext, type DurableEngine, type Json, RunCanceled, StepFailed } from '../contracts/index.ts'
+import { type CheckedWorkflow, checkedWorkflow } from './checked.ts'
+import { CannotRun, problemOf, StepProblem } from './problems.ts'
+import type { InterpreterServices, RunStart } from './services.ts'
+import { finish, WorkflowRun, writeNote } from './workflow-run.ts'
+
+/**
+ * The name under which the engine knows it. A change that gives an open run other steps, another order of waits or another meaning of a
+ * result gets the next number, and the old program stays beside it as long as runs use it. One more step, or a step with another name, is no
+ * such change (docs/agents/engine.md).
+ */
+export const PROGRAM = 'workflow@1'
+
+/** Names the program to the engine. Do it before the engine begins to work. */
+export function registerInterpreter(engine: Pick<DurableEngine, 'register'>, services: InterpreterServices): void {
+  engine.register(PROGRAM, async (ctx, input) => (await runWorkflow(ctx, input as unknown as RunStart, services)) as unknown as Json)
+}
+
+const WRITING = { timeoutMs: 60_000, attempts: 10, backoffMs: 1_000, retryOn: 'any_error' } as const
+
+export async function runWorkflow(ctx: DurableContext, start: RunStart, services: InterpreterServices) {
+  const { scope } = start
+  await ctx.step(
+    '@begin',
+    async () => {
+      await services.journal.runBegins(start)
+      if (start.content) await writeNote(start, services, { kind: 'system' }, null, 'input', start.content)
+      return null
+    },
+    WRITING,
+  )
+  // A person let the step on which the run had failed go again: the run is open once more
+  if (ctx.retries > 0) {
+    await ctx.step(
+      `@again-${ctx.retries}`,
+      async () => {
+        await services.journal.runGoesOn(scope, ctx.retries)
+        return null
+      },
+      WRITING,
+    )
+  }
+  try {
+    return await new WorkflowRun(ctx, start, await open(ctx, start, services), services).all()
+  } catch (error) {
+    // A step that failed has written the end of the run already. Of a canceled run nothing can be written in here: `cancelRun` does it
+    if (RunCanceled.is(error) || (StepFailed.is(error) && error.step !== '@check')) throw error
+    const problem = StepFailed.is(error) ? problemOf(error) : { code: 'internal', message: 'Something went wrong in the Runtime itself. An operator finds the reason at the failed runs.' }
+    await finish(ctx, start, services, { result: 'failed', output: null, problem })
+    throw error
+  }
+}
+
+/** The release was checked before it was installed. Should this one not run all the same, the run fails and says why. */
+async function open(ctx: DurableContext, { scope, workflow }: RunStart, { releases }: InterpreterServices): Promise<CheckedWorkflow> {
+  try {
+    return checkedWorkflow(await releases.open(scope.areaId, scope.releaseDigest), workflow)
+  } catch (error) {
+    if (!(error instanceof CannotRun)) throw error
+    await ctx.step('@check', () => Promise.reject(new StepProblem('cannot_run', error.message)), { ...WRITING, retryOn: 'never' })
+    throw error
+  }
+}
+

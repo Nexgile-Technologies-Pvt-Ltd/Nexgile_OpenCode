@@ -29,9 +29,11 @@ export interface ToolStepInput {
   gateway: ActionGateway
   /** `requestKey` is also the key of the durable step. */
   request: ActionRequest
+  /** When the time of the run is over: a person is not waited for any longer. */
+  until?: Date | null
 }
 
-export async function callTool({ ctx, gateway, request }: ToolStepInput): Promise<ToolOutcome> {
+export async function callTool({ ctx, gateway, request, until }: ToolStepInput): Promise<ToolOutcome> {
   let asked = request
   let ms = 0
   for (let round = 0; round <= MOST_APPROVALS; round++) {
@@ -39,7 +41,8 @@ export async function callTool({ ctx, gateway, request }: ToolStepInput): Promis
     ms += saved.ms
     if (saved.kind !== 'waiting') return { ...saved, ms }
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
-    await ctx.waitFor(approvalSignal(saved.approvalId), {})
+    const decided = await ctx.waitFor(approvalSignal(saved.approvalId), until ? { until } : {})
+    if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
     asked = { ...request, approvalId: saved.approvalId }
   }
   const text = `Refused (approval_refused): people were asked ${MOST_APPROVALS} times and it could still not start.`

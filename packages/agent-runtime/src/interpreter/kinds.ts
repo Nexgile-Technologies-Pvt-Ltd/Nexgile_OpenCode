@@ -1,0 +1,413 @@
+/** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
+import {
+  type ActionStep, type AgentStep, type AskStep, type ChooseStep, type CodeStep, type EachStep, type EndStep, fitData, formShape, type ObjectData, type ParallelStep, type ReadStep,
+  type RepeatStep, type Retry, type RuleStep, type Step, type WaitStep, type WorkflowStep,
+} from '@nexgile/agent-spec/schema'
+import { evaluateRule } from '@nexgile/agent-spec/tables'
+import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
+import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, questionSignal } from '../contracts/index.ts'
+import { startOfDay } from '../ledger/window.ts'
+import { formProblem } from '../people/form.ts'
+import { lengthOf } from './checked.ts'
+import { stopThatCounts } from './next.ts'
+import { StepProblem } from './problems.ts'
+import { eventSignal, runSignal } from './services.ts'
+import {
+  addCost, type Done, type Failed, type Frame, InsideFailed, ITEM, leftOut, type ListEnd, OVERDUE, type Read, together, type Tries, type Work,
+} from './work.ts'
+import type { WorkflowRun } from './workflow-run.ts'
+
+/** The longest time of one attempt when the package names none. */
+const ATTEMPT_MS = 600_000
+/** Our own time limit comes first; the one of the engine is for a call that does not listen. */
+const GRACE_MS = 30_000
+/** How often one action may go to people, for example when the data changed after each approval. */
+const MOST_APPROVALS = 5
+/** How deep a run may stand, the first one counted: a workflow that starts itself comes to an end. */
+export const MOST_LEVELS = 5
+/** How long a person has for a rule that a person decides, because a rule names no time. */
+const RULE_ANSWER_MS = 2 * 86_400_000
+/** The items that a problem names. The output has all of them. */
+const NAMED_ITEMS = 20
+
+const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, code, workflow, end,
+}
+export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
+
+// --- What touches the world outside -------------------------------------------------------------------------------------------------------
+
+const triesOf = (retry: Retry | undefined, timeoutMs: number): Tries => ({ attempts: retry?.attempts ?? 1, timeoutMs: timeoutMs + GRACE_MS, ...(retry && { waitMs: lengthOf(retry.wait) }) })
+
+/** A read or an action, through the gateway. While a person has to approve it, the run waits in the engine. */
+async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): Promise<Done> {
+  const { step, name, frame } = work
+  const { gateway, journal } = run.services
+  const isAction = step.kind === 'action'
+  const tool = isAction ? ({ kind: 'action', id: step.action } as const) : ({ kind: 'read', id: step.read } as const)
+  const input = run.input(work, (isAction ? run.checked.pkg.actions[tool.id] : run.checked.pkg.reads[tool.id])!.input)
+  const timeoutMs = step.timeout === undefined ? ATTEMPT_MS : lengthOf(step.timeout)
+  const tries = triesOf(step.retry, timeoutMs)
+  const tooLong = isAction
+    ? { message: 'The action took too long. The ledger holds whether it happened.', again: false }
+    : { message: 'The read took too long.', again: true }
+  let approvalId: string | null = null
+  for (let round = 0; round <= MOST_APPROVALS; round++) {
+    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string }> => {
+      const { value, rests } = input as Extract<typeof input, { value: unknown }>
+      const request: ActionRequest = {
+        scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...(approvalId !== null && { approvalId }),
+      }
+      const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
+      switch (result.kind) {
+        case 'done':
+          return run.writeDone(work, result.output, isAction ? rests : [result.receipt])
+        case 'waiting':
+          await journal.stepWaits(run.scope, name)
+          return { waiting: result.approvalId }
+        case 'refused':
+          // A check could not be made, such as a database that is away: that is no answer about this action
+          if (result.code === 'unavailable') throw new Error(`[unavailable] ${result.message}`)
+          throw new StepProblem(result.code, result.message)
+        case 'failed':
+          throw new StepProblem(result.code, result.message, true)
+        case 'unknown':
+          throw new StepProblem('action_unknown', `Nobody knows whether it happened. A person has to look (attempt ${result.attemptId}).`)
+      }
+    }
+    const begun = round === 0 ? await run.first(work, input, act, tries) : { value: await run.durable(`${name.key}@approval-${round}`, act, tries) }
+    if (begun === null) return OVERDUE
+    if (!('waiting' in begun.value)) return { kind: 'done', ...begun.value }
+    approvalId = begun.value.waiting
+    // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow
+    const answer = await run.ctx.waitFor(approvalSignal(approvalId), untilOf(frame.deadline))
+    if (answer.kind === 'deadline') return OVERDUE
+  }
+  return run.fails(`${name.key}@approvals`, new StepProblem('approval_refused', `People were asked ${MOST_APPROVALS} times, and it could still not start.`))
+}
+
+/** A function of the customer that reads or calculates. */
+async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
+  const { step, name } = work
+  const input = run.input(work)
+  const timeoutMs = step.timeout === undefined ? ATTEMPT_MS : lengthOf(step.timeout)
+  const { connection, version } = step
+  const done = await run.first(
+    work,
+    input,
+    async signal => {
+      const { value, rests } = input as Extract<typeof input, { value: unknown }>
+      const call = { scope: run.scope, requestKey: name.key, connection, function: step.function, version, input: value }
+      const result = await run.within(timeoutMs, signal, { message: 'The function took too long.', again: true }, inTime => run.services.functions.call(call, inTime))
+      if (result.kind === 'failed') throw new StepProblem(result.code, result.message, result.again)
+      const output = fitData(step.output, result.output)
+      if (!output.ok) throw new StepProblem('output', `The function "${step.function}" gave something else than the step says${placeOf(output.problems[0]!)}`)
+      return run.writeDone(work, output.value, rests)
+    },
+    triesOf(step.retry, timeoutMs),
+  )
+  return done === null ? OVERDUE : { kind: 'done', ...done.value }
+}
+
+/** Failures of an agent that a second attempt would only meet again, or must not. */
+const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
+  'content_refused', 'action_unknown', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered',
+])
+
+/** An agent works on its task until it has an answer. Its models and its tools are durable steps of their own. */
+async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
+  const { step, name, frame } = work
+  const { ctx, services, scope, start } = run
+  const input = run.input(work, run.checked.pkg.agents[step.agent]!.input)
+  const begun = await run.first(work, input, async () => ({ retries: ctx.retries }))
+  if (begun === null) return OVERDUE
+  const { value, rests } = input as Extract<typeof input, { value: unknown }>
+  let { retries } = begun.value
+  for (let attempt = 1, failures = 0; ; attempt++) {
+    const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
+    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests })
+    const { limits } = request.agent
+    const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
+    const result = await runAgentStep({ ...request, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    addCost(work, result.costUsd)
+    if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
+    if (result.kind === 'failed') failures++
+    const seen = retries
+    const kept = await run.durable(`${key}@end`, async () => {
+      if (result.kind === 'done') return run.writeDone(work, result.output, result.observationIds)
+      const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
+      // A person let this step go again: the agent begins anew, because its last answer would only fail again
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person' }
+      throw new StepProblem(result.code, result.attemptId === null ? result.message : `${result.message} (attempt ${result.attemptId})`)
+    })
+    if ('output' in kept) return { kind: 'done', ...kept }
+    retries = kept.retries
+    if (kept.by === 'person') failures = 0
+    else await ctx.sleepUntil(later(ctx.now(), lengthOf(step.retry!.wait) * 2 ** (failures - 1)))
+  }
+}
+
+function mayGoAgain(retry: Retry | undefined, result: Extract<AgentStepResult, { kind: 'failed' }>): boolean {
+  if (FINAL_FOR_AGENTS.has(result.code)) return false
+  // Proven that nothing has happened: the agent has done no action
+  return retry?.errors === 'any_error' || result.receipts.length === 0
+}
+
+/** A run of its own, with the same release and the same case. */
+async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Done> {
+  const { step, name, frame } = work
+  const { ctx, services, scope, start } = run
+  const given = run.input(work, run.checked.pkg.workflows[step.workflow]!.input)
+  const input: Read<JsonObject> = start.level >= MOST_LEVELS ? { problem: new StepProblem('too_deep', `A run may stand at most ${MOST_LEVELS} levels deep. This one stands at level ${start.level}, so it starts no other.`) } : given
+  const begun = await run.first(work, input, async () => {
+    const { value } = input as Extract<typeof input, { value: unknown }>
+    const runId = await services.runs.start({ parent: start, key: name.key, workflow: step.workflow, input: value })
+    await services.journal.stepWaits(scope, name)
+    return runId
+  })
+  if (begun === null) return OVERDUE
+  const runId = begun.value
+  if ((await ctx.waitFor(runSignal(runId), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE
+  return run.last(work, async () => {
+    // Read here and not taken from the signal: a person may have repaired that run since, and then lets this step go again
+    const end = await services.runs.resultOf(scope.areaId, runId)
+    if (end === null) throw new Error('The run has said that it is over, and it is open')
+    if (end.result !== 'done') throw new StepProblem(`run_${end.result}`, `The run ${runId} of "${step.workflow}" ended as ${end.result}${end.problem ? `: ${end.problem.message}` : '.'}`)
+    return { output: end.output, rests: restsOf(input) }
+  })
+}
+
+// --- What people decide -------------------------------------------------------------------------------------------------------------------
+
+function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
+  const { step, frame } = work
+  const deadlineMs = lengthOf(step.deadline)
+  return askPerson(run, work, {
+    text: run.text(step, frame, 'question'), form: formShape(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
+  })
+}
+
+/** Decides with the rules of the business map. A rule that nobody could write down exactly is a question to a person. */
+async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
+  const { step } = work
+  const { pkg } = run.checked
+  const checked = run.checked.rule(step.rule)
+  const input = run.input(work, checked.rule.input)
+  if (checked.way.by === 'person') {
+    const { title, description } = pkg.rules[step.rule]!
+    const problem = formProblem(checked.rule.output)
+    const asks = (value: JsonObject) => [description ?? title, ...Object.entries(value).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)].join('\n')
+    const text: Read<string> = problem !== null ? { problem: new StepProblem('needs_person', problem) } : 'problem' in input ? input : { value: asks(input.value), rests: input.rests }
+    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS })
+  }
+  const done = await run.first(work, input, async () => {
+    const { value, rests } = input as Extract<typeof input, { value: unknown }>
+    const { scope: { runId: id, caseId }, startedAt } = run.start
+    const result = evaluateRule(checked, value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone })
+    if (!result.ok) throw new StepProblem(result.code, result.message)
+    return run.writeDone(work, result.output, rests)
+  })
+  return done === null ? OVERDUE : { kind: 'done', ...done.value }
+}
+
+async function askPerson(run: WorkflowRun, work: Work, asks: { text: Read<string>; form: ObjectData; to: string; standIn: string | null; deadlineMs: number; endMs: number }): Promise<Done> {
+  const { name, frame, step } = work
+  const { ctx, services, scope } = run
+  const begun = await run.first(work, asks.text, async () => {
+    const now = services.clock.now()
+    const { questionId } = await services.questions.ask({
+      scope, requestKey: name.key, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject,
+      people: { role: asks.to, standInRole: asks.standIn, deadline: later(now, asks.deadlineMs).toISOString(), end: later(now, asks.endMs).toISOString() },
+    })
+    await services.journal.stepWaits(scope, name)
+    return questionId
+  })
+  if (begun === null) return OVERDUE
+  const signal = await ctx.waitFor(questionSignal(begun.value), untilOf(frame.deadline))
+  if (signal.kind === 'deadline') return OVERDUE
+  const { state, answer } = signal.value as unknown as Pick<Question, 'state' | 'answer'>
+  return run.last(work, async stopped => {
+    if (state !== 'answered') throw new StepProblem('no_answer', 'Nobody answered in time.')
+    return { output: await run.looked(work, 'input', answer, stopped), rests: [] }
+  })
+}
+
+// --- Waiting ------------------------------------------------------------------------------------------------------------------------------
+
+async function wait(run: WorkflowRun, work: Work<WaitStep>): Promise<Done> {
+  const { step, frame, name } = work
+  const { ctx, services, scope } = run
+  if (step.event !== undefined) return waitForEvent(run, work, step.event)
+  let until: Read<string | null> = { value: null, rests: [] }
+  if (step.until !== undefined) {
+    const read = run.expression(step, frame, 'until')
+    until = 'problem' in read ? read : { value: momentOf(read.value as string, read.type === 'date' ? run.checked.workflow.time_zone : null), rests: read.rests }
+  }
+  const begun = await run.first(work, until, async () => {
+    await services.journal.stepWaits(scope, name)
+    return null
+  })
+  if (begun === null) return OVERDUE
+  const { value } = until as { value: string | null }
+  const time = value === null ? later(ctx.now(), lengthOf(step.for!)) : new Date(value)
+  await ctx.sleepUntil(frame.deadline !== null && frame.deadline < time ? frame.deadline : time)
+  if (frame.deadline !== null && frame.deadline < time) return OVERDUE
+  return run.last(work, async () => ({ output: {}, rests: [] }))
+}
+
+async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: string): Promise<Done> {
+  const { step, frame, name } = work
+  const { ctx, services, scope } = run
+  const key = run.expression(step, frame, 'key')
+  const longestMs = lengthOf(step.deadline!)
+  const begun = await run.first(work, key, async () => {
+    const { value } = key as { value: Json }
+    await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), until: later(services.clock.now(), longestMs) })
+    await services.journal.stepWaits(scope, name)
+    return null
+  })
+  if (begun === null) return OVERDUE
+  const own = later(ctx.now(), longestMs)
+  const isShort = frame.deadline !== null && frame.deadline < own
+  const signal = await ctx.waitFor(eventSignal(name.key), { until: isShort ? frame.deadline! : own })
+  if (signal.kind === 'deadline' && isShort) {
+    await run.durable(`${name.key}@forget`, async () => {
+      await services.events.forget({ scope, step: name.key })
+      return null
+    })
+    return OVERDUE
+  }
+  return run.last(work, async stopped => {
+    await services.events.forget({ scope, step: name.key })
+    if (signal.kind === 'deadline') throw new StepProblem('no_event', `The event "${event}" did not come in time.`)
+    const brought = fitData(step.output ?? { type: 'object', properties: {} }, signal.value)
+    if (!brought.ok) throw new StepProblem('output', `The event "${event}" brought something else than the step says${placeOf(brought.problems[0]!)}`)
+    return { output: await run.looked(work, 'from_outside', brought.value, stopped), rests: [] }
+  })
+}
+
+/** A day begins at midnight in the time zone of the workflow. */
+function momentOf(value: string, timeZone: string | null): string {
+  if (timeZone === null) return new Date(value).toISOString()
+  const [year, month, day] = value.split('-').map(Number)
+  return startOfDay(year!, month!, day!, timeZone).toISOString()
+}
+
+// --- Steps inside steps -------------------------------------------------------------------------------------------------------------------
+
+async function choose(run: WorkflowRun, work: Work<ChooseStep>): Promise<Done> {
+  const { step, frame } = work
+  let because: readonly string[] = frame.because
+  let taken: { id: string; steps: readonly Step[] } | { problem: StepProblem } | null = step.otherwise ? { id: 'otherwise', steps: step.otherwise.steps } : null
+  for (const [index, branch] of step.branches.entries()) {
+    const when = run.condition(step, frame, 'branches', index, 'when')
+    if ('problem' in when) taken = when
+    else {
+      because = together(because, when.rests)
+      if (!when.value) continue
+      taken = branch
+    }
+    break
+  }
+  taken ??= { problem: new StepProblem('no_branch', 'No branch of this step fits, and it does not say what happens then.') }
+  if ('problem' in taken) return run.refuse(work, taken.problem)
+  const { id, steps } = taken
+  if ((await run.first(work, { value: { branch: id }, rests: [] }, async () => null)) === null) return OVERDUE
+  for (const other of [...step.branches, ...(step.otherwise ? [step.otherwise] : [])]) if (other.steps !== steps) leftOut(other.steps, frame)
+  return withInside(run, work, await run.list(steps, { ...frame, because }), { branch: id })
+}
+
+async function parallel(run: WorkflowRun, work: Work<ParallelStep>): Promise<Done> {
+  const { step, frame } = work
+  if ((await run.first(work, { value: null, rests: [] }, async () => null)) === null) return OVERDUE
+  const ends = await run.ctx.all(step.branches.map(({ steps }) => () => run.list(steps, frame)), { atOnce: step.at_once ?? step.branches.length })
+  return withInside(run, work, stopThatCounts(ends) ?? { kind: 'finished' }, null)
+}
+
+/** The end of a step whose steps inside are over. */
+async function withInside(run: WorkflowRun, work: Work, end: ListEnd, output: Json, rests: readonly string[] = []): Promise<Done> {
+  if (end.kind === 'overdue') return OVERDUE
+  if (end.kind === 'failed') throw new InsideFailed(end, { code: 'inside_failed', message: `The step "${end.step}" inside it failed.`, details: { step: end.step, code: end.problem.code } })
+  const done = await run.last(work, async () => ({ output, rests }))
+  return end.kind === 'ended' ? end : done
+}
+
+type ItemEnd = { kind: 'done'; output: JsonObject; rests: readonly string[] } | Exclude<ListEnd, { kind: 'finished' }>
+
+async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
+  const { step, frame, name } = work
+  const read = run.expression(step, frame, 'items')
+  const items = 'value' in read && Array.isArray(read.value) ? read.value : []
+  const tooMany = items.length > step.max ? new StepProblem('too_many_items', `The list has ${items.length} items, and the step takes at most ${step.max}. None of them was begun.`) : null
+  const count: Read<Json> = tooMany ? { problem: tooMany } : 'problem' in read ? read : { value: { items: items.length }, rests: read.rests }
+  if ((await run.first(work, count, async () => null)) === null) return OVERDUE
+  const rests = restsOf(count)
+  const ends = await run.ctx.all(
+    items.map((item, index) => async (): Promise<ItemEnd> => {
+      const place = index + 1
+      const inside = insideLoop(frame, place, { item, index, rests })
+      const end = await run.list(step.steps, inside)
+      if (end.kind !== 'finished') return end
+      const output = run.value(run.checked.partOf('value', step, 'output'), inside)
+      return 'problem' in output ? run.failing(`${name.key}/${place}@output`, output.problem) : { kind: 'done', output: output.value, rests: output.rests }
+    }),
+    { atOnce: step.at_once },
+  )
+  const stop = stopThatCounts(ends)
+  if (stop?.kind === 'failed') throw failedItems(name.key, ends, stop)
+  const outputs = ends.map(end => (end.kind === 'done' ? end.output : null))
+  return withInside(run, work, stop ?? { kind: 'finished' }, outputs, together(...ends.map(end => (end.kind === 'done' ? end.rests : []))))
+}
+
+/** One failed item does not hide the others: the output says for each what happened, and the problem names the first places. */
+function failedItems(step: string, ends: readonly ItemEnd[], first: Failed): InsideFailed {
+  const places = ends.flatMap((end, index) => (end.kind === 'failed' ? [index + 1] : []))
+  const named = `${places.slice(0, NAMED_ITEMS).join(', ')}${places.length > NAMED_ITEMS ? ' and more' : ''}`
+  const problem: Problem = {
+    code: 'items_failed',
+    message: `${places.length} of ${ends.length} items failed: ${named}. The first one: ${first.problem.message}`,
+    details: { failed: places.length, items: ends.length, first: first.step, code: first.problem.code },
+  }
+  const report = ends.map((end): Json => (end.kind === 'done' ? { result: 'done', output: end.output } : end.kind === 'failed' ? { result: 'failed', step: end.step, problem: { ...end.problem } } : { result: end.kind }))
+  return new InsideFailed({ kind: 'failed', problem, step, cause: first.cause }, problem, report)
+}
+
+async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
+  const { step, frame, name } = work
+  if ((await run.first(work, { value: null, rests: [] }, async () => null)) === null) return OVERDUE
+  for (let round = 1; round <= step.max; round++) {
+    const inside = insideLoop(frame, round)
+    const end = await run.list(step.steps, inside)
+    if (end.kind !== 'finished') return withInside(run, work, end, null)
+    const until = run.condition(step, inside, 'until')
+    if ('problem' in until) return run.fails(`${name.key}/${round}@until`, until.problem)
+    if (!until.value) continue
+    const output = run.value(run.checked.partOf('value', step, 'output'), { ...inside, because: together(inside.because, until.rests) })
+    if ('problem' in output) return run.fails(`${name.key}/${round}@output`, output.problem)
+    return run.last(work, async () => ({ output: output.value, rests: output.rests }))
+  }
+  return run.fails(`${name.key}@max`, new StepProblem('max_reached', `After ${step.max} ${step.max === 1 ? 'round' : 'rounds'}, "until" is still not true.`))
+}
+
+/** Each item and each round sees the steps outside, and its own steps for itself. */
+function insideLoop(frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
+  const rests = new Map(frame.rests)
+  if (item) rests.set(ITEM, item.rests)
+  return { ...frame, loops: [...frame.loops, place], steps: { ...frame.steps }, rests, ...(item && { item: item.item, index: item.index }) }
+}
+
+async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
+  const { step, name, frame } = work
+  // The case is decided. A sentence about it that cannot be filled in does not change that
+  const text = step.message === undefined ? null : run.text(step, frame, 'message')
+  const message = text !== null && 'value' in text ? text.value : null
+  const done = await run.first(work, { value: null, rests: [] }, () => run.writeDone(work, { result: step.result, message }, text === null ? [] : restsOf(text)))
+  return done === null ? OVERDUE : { kind: 'ended', state: step.state ?? 'done', result: step.result, message, step: name.key }
+}
+
+// --- Small things -------------------------------------------------------------------------------------------------------------------------
+
+const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
+const untilOf = (deadline: Date | null): { until?: Date } => (deadline === null ? {} : { until: deadline })
+const restsOf = (read: Read<unknown>): readonly string[] => ('rests' in read ? read.rests : [])
+const placeOf = ({ path, message }: { path: ReadonlyArray<string | number>; message: string }): string => `${path.length === 0 ? '' : `, at "${path.join('.')}"`}. ${message}`

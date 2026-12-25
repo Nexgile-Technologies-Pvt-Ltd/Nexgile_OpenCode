@@ -61,7 +61,7 @@ const wallOf = (at: number, timeZone: string): number => {
 }
 
 /** The first moment of a day of the calendar in a time zone. A day whose midnight is left out begins when the clock was put forward. */
-function startOfDay(year: number, month: number, day: number, timeZone: string): Date {
+export function startOfDay(year: number, month: number, day: number, timeZone: string): Date {
   const wall = Date.UTC(year, month - 1, day)
   const offsetAt = (at: number) => wallOf(at, timeZone) - Math.floor(at / 1000) * 1000
   const before = offsetAt(wall - DAY)

@@ -52,6 +52,8 @@ export interface AgentStepRequest {
   documents: readonly SourceText[]
   /** What the input and the documents rest on. */
   observationIds: readonly string[]
+  /** When the time of the run is over. From then on the step waits for nobody and starts nothing, and ends with `overdue`. */
+  until?: Date | null
 }
 
 export interface AgentStepServices {
@@ -81,6 +83,8 @@ export type AgentStepFailure =
   | 'content_refused'
   /** An action was started and nobody knows its result. A person has to look before the work goes on. */
   | 'action_unknown'
+  /** The time of the run was over. What was under way came to its end. */
+  | 'overdue'
 
 export type AgentStepResult = {
   use: StepUse

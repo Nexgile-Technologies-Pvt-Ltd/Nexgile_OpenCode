@@ -27,6 +27,11 @@ export class ManualClock implements Clock {
     return this.waiting.length
   }
 
+  /** The next time that somebody waits for, or null. */
+  get next(): Date | null {
+    return this.waiting.length === 0 ? null : new Date(this.waiting.reduce((first, { time }) => Math.min(first, time), Infinity))
+  }
+
   waitUntil(time: Date, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(signal.reason)

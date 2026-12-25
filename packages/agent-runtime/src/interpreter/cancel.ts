@@ -1,0 +1,36 @@
+/** Ends runs from outside: a person cancels one, or a program ended without telling how. */
+import type { DurableEngine, RunState } from '../contracts/index.ts'
+import type { InterpreterServices } from './services.ts'
+import { tellParent } from './workflow-run.ts'
+
+type CancelServices = Pick<InterpreterServices, 'journal' | 'approvals' | 'runs'> & { engine: Pick<DurableEngine, 'signal' | 'cancel' | 'status'> }
+
+export interface CancelRequest {
+  areaId: string
+  runId: string
+  /** The run whose step started it, or null. */
+  parentRunId: string | null
+  /** For the people who read the run. */
+  reason: string
+}
+
+/**
+ * Cancels a run with everything that belongs to it: the engine begins no step any more, what waits for people disappears from their inbox,
+ * the runs that it started are canceled too, and the record holds the end. An action that is at the business system comes to its end there,
+ * and the ledger knows it.
+ *
+ * It can be called again at any time, also after a stop in the middle: each part looks whether it was done. A run that had ended stays as it
+ * is. True: the run is canceled now, and it was open before.
+ */
+export async function cancelRun(services: CancelServices, { areaId, runId, parentRunId, reason }: CancelRequest): Promise<boolean> {
+  const { engine, journal, approvals, runs } = services
+  await engine.cancel(runId, reason)
+  const state: RunState | null = await engine.status(runId)
+  // It came to its end by itself, and writes that by itself
+  if (state === 'done' || state === 'failed') return false
+  await approvals.withdraw(areaId, runId, reason)
+  await runs.cancelAll(areaId, runId, reason)
+  const isNew = await journal.runIsCanceled(areaId, runId, reason)
+  if (parentRunId !== null) await tellParent(services, parentRunId, runId, 0)
+  return isNew
+}

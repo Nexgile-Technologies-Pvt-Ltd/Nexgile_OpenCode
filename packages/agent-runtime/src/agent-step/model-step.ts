@@ -49,6 +49,8 @@ export interface ModelStepInput {
   /** Asks a person who may let it go on. */
   ask: (key: string, note: ContentNote) => Promise<boolean>
   limits: StepLimits
+  /** When the time of the run is over: no call begins after it. */
+  until: Date | null
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
@@ -64,18 +66,21 @@ export type ModelStepResult =
   | { kind: 'answered'; answer: Answered }
   | { kind: 'limit'; hit: LimitHit }
   | { kind: 'held'; note: ContentNote }
+  | { kind: 'overdue' }
   | { kind: 'failed'; answer: Failed; triedOften: boolean }
 
 export async function callModel(input: ModelStepInput): Promise<ModelStepResult> {
-  const { ctx, use, report } = input
+  const { ctx, use, report, until } = input
+  const latest = (time: Date) => (until !== null && until < time ? until : time)
   let retries = 0
   for (let round = 1; ; round++) {
+    if (until !== null && ctx.now() >= until) return { kind: 'overdue' }
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
     const saved = await oneCall(input, key)
     addUse(use, saved)
     if (saved.kind === 'limit') return saved
     if (saved.kind === 'stopped') {
-      await ctx.waitFor(`continue:${saved.stopId}`, { until: later(ctx.now(), LOOK_AGAIN_MS) })
+      await ctx.waitFor(`continue:${saved.stopId}`, { until: latest(later(ctx.now(), LOOK_AGAIN_MS)) })
       continue
     }
     if (saved.kind === 'held') {
@@ -87,13 +92,13 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     await report(key, answer, saved.note)
     if (answer.kind === 'answer') return { kind: 'answered', answer }
     if (answer.code === 'stopped') {
-      await ctx.sleepUntil(later(ctx.now(), LOOK_AGAIN_MS))
+      await ctx.sleepUntil(latest(later(ctx.now(), LOOK_AGAIN_MS)))
       continue
     }
     if (!RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     const wait = RETRY_AFTER_MS[retries++]
     if (wait === undefined) return { kind: 'failed', answer, triedOften: true }
-    await ctx.sleepUntil(later(ctx.now(), retryWait(wait, answer.retryAfterMs)))
+    await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }
 }
 

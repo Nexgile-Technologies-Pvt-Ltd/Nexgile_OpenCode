@@ -1,0 +1,97 @@
+import type { Json, RunScope } from '../contracts/index.ts'
+import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
+import { sum } from '../models/decimal.ts'
+import type { MemoryRecord } from './memory-record.ts'
+
+export interface MemoryRun {
+  start: RunStart
+  state: 'running' | RunResult['result']
+  result: RunResult | null
+}
+export interface MemoryStep extends StepName {
+  runId: string
+  input: Json
+  state: 'running' | 'waiting' | StepEnding['result']
+  output: Json
+  costUsd: string
+}
+
+/** The journal of the interpreter in memory: the events in a `MemoryRecord`, and the rows of the runs and their steps. */
+export class MemoryJournal implements Journal {
+  readonly runs = new Map<string, MemoryRun>()
+  readonly steps = new Map<string, MemoryStep>()
+
+  constructor(private readonly record: MemoryRecord) {}
+
+  async runBegins(start: RunStart): Promise<void> {
+    if (!this.runs.has(start.scope.runId)) this.runs.set(start.scope.runId, { start: structuredClone(start), state: 'running', result: null })
+    const { scope, workflow, startedBy, input } = start
+    await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', v: 1, workflow, startedBy, input } })
+  }
+
+  async runGoesOn(scope: RunScope): Promise<void> {
+    Object.assign(this.runs.get(scope.runId)!, { state: 'running', result: null })
+  }
+
+  async runEnds(scope: RunScope, { result, output, problem, retries }: RunEnding): Promise<RunResult> {
+    const run = this.runs.get(scope.runId)!
+    if (run.result) return run.result
+    await this.record.append({ scope, eventKey: `run.finished:${retries}`, actor: this.workflow(run), event: { type: 'run.finished', v: 1, result, output, problem, costUsd: this.costOf(scope.runId) } })
+    Object.assign(run, { state: result, result: { result, output, problem } })
+    return run.result!
+  }
+
+  async runIsCanceled(_areaId: string, runId: string, reason: string): Promise<boolean> {
+    const run = this.runs.get(runId)
+    if (!run || run.result) return false
+    const { scope } = run.start
+    const problem = { code: 'canceled', message: reason }
+    for (const step of this.steps.values()) {
+      if (step.runId === runId && (step.state === 'running' || step.state === 'waiting')) await this.stepEnds(scope, { ...step, result: 'canceled', output: null, problem, observationIds: [] })
+    }
+    await this.record.append({ scope, eventKey: 'run.finished:canceled', actor: { kind: 'system' }, event: { type: 'run.finished', v: 1, result: 'canceled', output: null, problem, costUsd: this.costOf(runId) } })
+    Object.assign(run, { state: 'canceled', result: { result: 'canceled', output: null, problem } })
+    return true
+  }
+
+  async stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void> {
+    const name = rowOf(scope, step)
+    if (!this.steps.has(name)) this.steps.set(name, { runId: scope.runId, key: step.key, id: step.id, kind: step.kind, retries: step.retries, input: structuredClone(step.input), state: 'running', output: null, costUsd: '0' })
+    await this.record.append({ scope, eventKey: `step.started:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'step.started', v: 1, step: step.key, kind: step.kind } })
+  }
+
+  async stepWaits(scope: RunScope, step: StepName): Promise<void> {
+    const row = this.steps.get(rowOf(scope, step))
+    if (row?.state === 'running') row.state = 'waiting'
+  }
+
+  async stepEnds(scope: RunScope, { result, output, problem, observationIds, costUsd, ...step }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
+    const name = rowOf(scope, step)
+    const { event } = await this.record.append({
+      scope, eventKey: `step.finished:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!),
+      event: { type: 'step.finished', v: 1, step: step.key, result, output, problem, observationIds },
+    })
+    const kept = event as Extract<typeof event, { type: 'step.finished' }>
+    const { key, id, kind, retries } = step
+    const row = this.steps.get(name) ?? { runId: scope.runId, key, id, kind, retries, input: null, state: 'running' as const, output: null, costUsd: '0' }
+    if (row.state === 'running' || row.state === 'waiting') this.steps.set(name, { ...row, state: kept.result, output: kept.output, costUsd })
+    return { output: kept.output, observationIds: kept.observationIds }
+  }
+
+  /** The steps of a run by their key, as the last of them stands. */
+  stepsOf(runId: string): Record<string, MemoryStep['state']> {
+    return Object.fromEntries([...this.steps.values()].filter(step => step.runId === runId).map(({ key, state }) => [key, state]))
+  }
+
+  private costOf(runId: string): string {
+    return sum([...this.steps.values()].filter(step => step.runId === runId).map(({ costUsd }) => costUsd))
+  }
+
+  private workflow(run: MemoryRun) {
+    return { kind: 'workflow', id: run.start.workflow } as const
+  }
+}
+
+const rowOf = ({ runId }: RunScope, { key, retries }: Pick<StepName, 'key' | 'retries'>): string => `${runId} ${key} ${retries}`
+
+const actorOf = ({ kind, id }: RunStart['startedBy']) => (kind === 'person' || kind === 'schedule' || kind === 'workflow' ? { kind, id } : ({ kind: 'system' } as const))
