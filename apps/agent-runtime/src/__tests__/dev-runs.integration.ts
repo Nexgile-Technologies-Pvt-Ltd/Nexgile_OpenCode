@@ -134,7 +134,8 @@ describe.skipIf(process.platform === 'win32')('at a terminal', () => {
     await again.line(/^Developer, note\? $/)
     expect(again.read()).not.toContain('refund begins with')
     again.type('Done.')
-    await again.line(/^INV-2: failed, after /)
+    // for how long it ran, this command does not know
+    await again.line(/^INV-2: failed, [\d.]+ USD: /)
     await again.line(IDLE)
     again.press(CTRL_D)
     expect(await again.ended).toBe(0)
