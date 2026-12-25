@@ -85,7 +85,7 @@ describe('a call', () => {
     const w = world()
     expect(await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'refund 17' })).toEqual({ state: 'done', output: { id: 'inv-1', customerId: 'cus-1', total: '900.00', currency: 'EUR', status: 'paid', refunded: '0.00' }, receipt: 'observation-1' })
     expect(w.gateway.requests).toEqual([
-      { scope: { areaId: 'finance', runId: 'door-run-1', caseId: 'refund 17', releaseDigest: DIGEST }, requestKey: requestKeyOf({ kind: 'read', id: 'get-invoice' }, { invoiceId: 'inv-1' }), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-1' }, agentId: 'refund-clerk', forPerson: null, observationIds: [] },
+      { scope: { areaId: 'finance', runId: 'door-run-1', caseId: 'refund 17', releaseDigest: DIGEST }, requestKey: requestKeyOf({ kind: 'read', id: 'get-invoice' }, { invoiceId: 'inv-1' }), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-1' }, agentId: 'refund-clerk', accessKey: 'key-1', forPerson: null, observationIds: [] },
     ])
   })
 
@@ -389,6 +389,29 @@ describe('an approval', () => {
     // while it is open, the door answers from what the approvals say: the gateway and the business system hear nothing
     expect(w.gateway.requests.length).toBe(before)
     expect(w.gateway.approvals.length).toBe(1)
+    expect(w.booked).toEqual([])
+  })
+
+  test('the request of each call names the access key of that call, also the one that fetches a yes with another key', async () => {
+    const w = world()
+    await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '700.00'), caseId: 'c' })
+    const approvalId = 'approval-1'
+    w.gateway.decide(approvalId, 'given')
+    expect((await w.door.approval({ ...CLERK, keyId: 'key-2' }, approvalId)).state).toBe('done')
+    expect(w.gateway.requests.map(({ accessKey, approvalId: id }) => [accessKey, id])).toEqual([['key-1', undefined], ['key-2', approvalId]])
+  })
+
+  test('an approval that nobody decided, in a run that is over: the door does not say "nobody has decided yet", it lets the gateway say what became of it', async () => {
+    const w = world()
+    await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '700.00'), caseId: 'c' })
+    const approvalId = 'approval-1'
+    expect(await w.door.approval(CLERK, approvalId)).toEqual({ state: 'waits_for_approval', approvalId, message: 'Nobody has decided yet. Ask again later.' })
+    const asked = w.gateway.requests.length
+    // the run ends without its approval being taken back, as when something outside the door ended it
+    await w.runs.close(w.runs.runs[0]!.scope)
+    await w.door.approval(CLERK, approvalId)
+    expect(w.gateway.requests.length).toBe(asked + 1)
+    expect(w.gateway.requests.at(-1)).toMatchObject({ approvalId, scope: { runId: 'door-run-1' } })
     expect(w.booked).toEqual([])
   })
 

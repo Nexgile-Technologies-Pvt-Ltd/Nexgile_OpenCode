@@ -42,6 +42,8 @@ export interface DoorRun {
   observationIds: string[]
   /** The agent named no case, so this run is for one call alone. */
   isOfOneCall: boolean
+  /** It is closed, or its time was over. Nothing is done for it any more. */
+  isOver: boolean
 }
 
 /** A request that waits for a person, as the approvals keep it. */
@@ -62,12 +64,16 @@ export interface DoorRuns {
    * - Repeat: the same agent and case give the same run, as long as it is open. Two calls at the same moment get the same one.
    * - Restart: the run is there.
    *
-   * Null: the case belongs to a run that is not this agent's, such as one that the Runtime itself works on.
+   * Null: the case belongs to a run that is not this agent's, such as one that the Runtime itself works on. Only then: an agent that hears
+   * "taken" takes another id for its case, and that helps with nothing else.
    */
   open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | null>
   /** A read of this run gave an observation. */
   saw(scope: RunScope, observationId: string): Promise<void>
-  /** The run of this agent with this id, open or over. Null: there is none, or it belongs to somebody else. */
+  /**
+   * The run of this agent with this id, open or over. Null: there is none, or it belongs to somebody else. An open run whose time is over
+   * is ended first, so nobody uses a yes for it that came in time.
+   */
   find(agent: OutsideAgent, runId: string): Promise<DoorRun | null>
   /** Nothing more comes for this run. Repeat: a run that is over stays as it is. */
   close(scope: RunScope): Promise<void>
@@ -171,7 +177,7 @@ export class OpenDoor {
     const run = await this.parts.runs.open(agent, release, call.caseId)
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
     const requestKey = requestKeyOf(tool.ref, call.input)
-    const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, forPerson: null, observationIds: [...run.observationIds] }, signal)
+    const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, accessKey: agent.keyId, forPerson: null, observationIds: [...run.observationIds] }, signal)
     if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)
     // a call without a case is over with its answer, unless a person still has to decide about it
     if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access') await this.parts.runs.close(run.scope)
@@ -191,10 +197,11 @@ export class OpenDoor {
     // an approval of another agent, or of a run that the Runtime runs itself, is not there for this one
     const run = await this.parts.runs.find(agent, waiting.scope.runId)
     if (!run) return notKnown
-    if (waiting.state === 'open') return { state: 'waits_for_approval', approvalId, message: 'Nobody has decided yet. Ask again later.' }
+    // not for a run that is over: its approvals were taken back, perhaps a moment ago, and the gateway says so
+    if (waiting.state === 'open' && !run.isOver) return { state: 'waits_for_approval', approvalId, message: 'Nobody has decided yet. Ask again later.' }
     // given: do it now. Refused, over, withdrawn or used: the gateway says what became of the request, and never does it twice
     const result = await this.parts.gateway.act(
-      { scope: waiting.scope, requestKey: waiting.requestKey, tool: { kind: 'action', id: waiting.actionId }, input: waiting.input, agentId: agent.agentId, forPerson: null, observationIds: [...waiting.observationIds], approvalId },
+      { scope: waiting.scope, requestKey: waiting.requestKey, tool: { kind: 'action', id: waiting.actionId }, input: waiting.input, agentId: agent.agentId, accessKey: agent.keyId, forPerson: null, observationIds: [...waiting.observationIds], approvalId },
       signal,
     )
     // without an action worker nothing happened yet, and the yes of the person holds for the next question

@@ -34,7 +34,7 @@ export class MemoryDoorRuns implements DoorRuns {
     const open = caseId === null ? undefined : this.runs.find((run) => run.isOpen && sameAgent(run.agent, agent) && run.scope.caseId === caseId)
     if (open) return open
     const number = ++this.last
-    const run = { agent, isOpen: true, scope: { areaId: agent.areaId, runId: `door-run-${number}`, caseId: caseId ?? `door-call-${number}`, releaseDigest: release.digest }, observationIds: [], isOfOneCall: caseId === null }
+    const run = { agent, isOpen: true, isOver: false, scope: { areaId: agent.areaId, runId: `door-run-${number}`, caseId: caseId ?? `door-call-${number}`, releaseDigest: release.digest }, observationIds: [], isOfOneCall: caseId === null }
     this.runs.push(run)
     return run
   }
@@ -50,12 +50,12 @@ export class MemoryDoorRuns implements DoorRuns {
 
   async close(scope: RunScope): Promise<void> {
     const run = this.runs.find((one) => one.scope.runId === scope.runId)
-    if (run) run.isOpen = false
+    if (run) Object.assign(run, { isOpen: false, isOver: true })
   }
 
   async closeCase(agent: OutsideAgent, caseId: string): Promise<boolean> {
     const run = this.runs.find((one) => one.isOpen && sameAgent(one.agent, agent) && one.scope.caseId === caseId)
-    if (run) run.isOpen = false
+    if (run) Object.assign(run, { isOpen: false, isOver: true })
     return run !== undefined
   }
 }

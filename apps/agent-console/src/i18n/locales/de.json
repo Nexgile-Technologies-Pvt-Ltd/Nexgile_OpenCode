@@ -1222,6 +1222,7 @@
   "runs.event.askedBy": "Gefragt vom Agenten {{agent}}",
   "runs.event.by": "Von {{actor}}",
   "runs.event.whole": "Das Ereignis, wie es im Protokoll steht",
+  "runs.event.withKey": "Mit dem Zugangsschlüssel {{key}}",
   "runs.fact.answer": "Antwort",
   "runs.fact.approvedBy": "Erlaubt durch",
   "runs.fact.decided": "Was gilt",

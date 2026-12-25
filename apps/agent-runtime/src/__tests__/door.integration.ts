@@ -352,6 +352,55 @@ describe('what holds an outside agent back', () => {
   })
 })
 
+describe('more than one key of an agent (#1473)', () => {
+  test('an administrator who approves too makes a second key and asks with it in an open case: their yes is refused, and the record names the key of each call', async () => {
+    // a new day for the limit of the agent, which the tests above have used up
+    await t.owner`update limit_counters set reserved = 0, spent = 0`
+    const otis = await addPerson(program, 'Otis', { finance: ['administrator', 'finance-lead'] })
+    const made = await call(program, otis, 'POST', '/api/v1/areas/finance/access-keys', { name: 'The key that Otis made', role: 'agent', agent: GRANT, endsAt: new Date(Date.now() + 86_400_000).toISOString() })
+    expect([made.status, made.body.error]).toEqual([201, undefined])
+    const before = booked().length
+
+    // the agent begins its case with the key that Ada made, and the second key asks for the refund in the same case
+    expect((await (await agent('letter 73')).call('get-invoice', { invoiceId: 'inv-9' })).state).toBe('done')
+    const second = await agent('letter 73', { key: made.body.key })
+    const large = await second.call('book-refund', refund('inv-9', '700.00'))
+    const approvalId = large.approvalId!
+    expect([large.state, typeof approvalId]).toEqual(['waits_for_approval', 'string'])
+    const runs = (await runsOfDoor()).filter(({ key: caseKey }) => caseKey === 'letter 73')
+    expect(runs.length).toBe(1)
+    const runId = runs[0]!.id
+
+    // Otis made the key that asked: no yes of theirs. Lena made no key
+    const own = await call(program, otis, 'POST', `/api/v1/areas/finance/approvals/${approvalId}/decide`, { answer: 'yes' })
+    expect([own.status, own.body.outcome, own.body.problem?.code]).toEqual([200, 'refused', 'own'])
+    expect((await second.call('state_of_approval', { approvalId })).state).toBe('waits_for_approval')
+    expect(booked().length).toBe(before)
+    const yes = await call(program, lead, 'POST', `/api/v1/areas/finance/approvals/${approvalId}/decide`, { answer: 'yes' })
+    expect([yes.status, yes.body.outcome, yes.body.problem]).toEqual([200, 'taken', null])
+    expect((await second.call('state_of_approval', { approvalId })).state).toBe('done')
+    expect(booked().length).toBe(before + 1)
+
+    // an auditor reads who asked with which key, by the names that the administrators gave the keys
+    const told = await call(program, auditor, 'GET', `/api/v1/areas/finance/runs/${runId}/events`)
+    const events = told.body.events as Array<{ actor: { kind: string; id?: string; key?: string }; event: { type: string } }>
+    expect(events.map(({ actor, event }) => `${event.type}: ${actor.key === undefined ? actor.kind : told.body.keys[actor.key]}`)).toEqual([
+      'run.started: system',
+      'action.asked: The refund clerk of the other kit',
+      'action.done: The refund clerk of the other kit',
+      'action.asked: The key that Otis made',
+      'approval.asked: system',
+      'approval.said: person',
+      'approval.decided: person',
+      'action.done: The key that Otis made',
+    ])
+    expect(events.filter(({ actor }) => actor.key !== undefined).every(({ actor }) => actor.kind === 'agent' && actor.id === 'refund-clerk')).toBe(true)
+    // the key itself is in no answer, only its id and its name
+    expect(JSON.stringify(told.body)).not.toContain(made.body.key)
+    expect(JSON.stringify(told.body)).not.toContain(key)
+  })
+})
+
 describe('what the Console is told about it', () => {
   const agentsOf = async (area: string) => (await call(program, operator, 'GET', `/api/v1/areas/${area}/agents`)).body.agents as Array<{ id: string; level: string; door: { keys: number; runs: number; runsWithoutCase: number } | null }>
   /** What the database has of the runs of the door, counted by hand. */

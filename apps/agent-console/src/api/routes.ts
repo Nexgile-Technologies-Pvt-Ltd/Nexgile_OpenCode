@@ -1884,6 +1884,7 @@ export interface ApiRoutes {
           kind: "person" | "agent" | "workflow" | "schedule" | "system"
           id?: string
           calledBy?: string
+          key?: string
         }
         event: {
           type: string
@@ -2843,6 +2844,7 @@ export interface ApiRoutes {
           kind: "person" | "agent" | "workflow" | "schedule" | "system"
           id?: string
           calledBy?: string
+          key?: string
         }
         event: {
           type: string

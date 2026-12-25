@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { JsonObject } from '../../contracts/index.ts'
 import { gatewayWorld, STOP, type GatewayWorld } from '../../gateway/__tests__/world.ts'
 import { refundsPackage } from '../../gateway/__tests__/package.ts'
+import { verifyRecord } from '../../record/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
 import { activateRelease, addAccessKey, deactivateRelease, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRun } from '../../store/testing/index.ts'
@@ -15,6 +16,10 @@ import { createStoredDoor, MOST_SEEN, type StoredDoor } from '../stored.ts'
 const RELEASE_ID = 'finance-refunds-1.0.0'
 const CLERK: OutsideAgent = { areaId: 'finance', package: 'refunds', agentId: 'refund-agent', workflowId: 'refund', keyId: 'key-clerk' }
 const SECOND: OutsideAgent = { ...CLERK, agentId: 'second-agent', keyId: 'key-second' }
+/** The same agent with a second key, which another person made. */
+const NEW_KEY: OutsideAgent = { ...CLERK, keyId: 'key-new' }
+/** And with a key that somebody made who approves nothing here. */
+const THIRD_KEY: OutsideAgent = { ...CLERK, keyId: 'key-third' }
 
 let w: GatewayWorld
 let stored: StoredDoor
@@ -48,8 +53,8 @@ beforeAll(async () => {
   const at = clock.now()
   await t.store.inArea('finance', async (tx) => {
     await activateRelease(tx, { releaseId: RELEASE_ID, instead: null, by: 'otto', reason: 'For a test', at })
-    for (const [id, agent] of [['key-clerk', 'refund-agent'], ['key-second', 'second-agent']] as const) {
-      await addAccessKey(tx, { id, name: id, hash: sha256(id), start: 'nxr_made-up', role: 'agent', agent: { package: 'refunds', agent, workflow: 'refund' }, by: 'cora', at, endsAt: new Date(at.getTime() + 300 * 86_400_000) })
+    for (const [id, agent, by] of [['key-clerk', 'refund-agent', 'cora'], ['key-second', 'second-agent', 'cora'], ['key-new', 'refund-agent', 'otto'], ['key-third', 'refund-agent', 'nils']] as const) {
+      await addAccessKey(tx, { id, name: id, hash: sha256(id), start: 'nxr_made-up', role: 'agent', agent: { package: 'refunds', agent, workflow: 'refund' }, by, at, endsAt: new Date(at.getTime() + 300 * 86_400_000) })
     }
   })
   journal = new StoredJournal({ store: t.store, record: w.record, clock })
@@ -378,6 +383,192 @@ describe('what the second look found (#1465)', () => {
     expect(await door.call(CLERK, call)).toEqual({ state: 'done', output: { refundId: `rf-${invoiceId}` }, receipt: attempt!.id })
     expect(w.finance.writes.length).toBe(1)
     expect(await eventsOf(run.id)).toEqual(['run.started', 'action.asked', 'action.unknown', 'action.done'])
+  })
+})
+
+describe('what the second look at slice 2 found (#1473)', () => {
+  /** Who asked what in a run, as its record says: the type of each event with the access key of its call. */
+  const keysInRecord = async (runId: string): Promise<string[]> =>
+    (await w.record.read({ areaId: 'finance', runId, after: 0, limit: 200 })).map(({ event, actor }) => `${event.type} ${actor.kind === 'agent' ? (actor.key ?? 'no key') : actor.kind}`)
+  const keysOf = async (runId: string): Promise<string[] | null> => {
+    const [row] = (await w.people.sql`select door_keys::text as keys from runs where id = ${runId}`) as [{ keys: string | null }]
+    return row.keys === null ? null : (JSON.parse(row.keys) as string[])
+  }
+  /** The agent reads an invoice that the finance system has. */
+  const read = (agent: OutsideAgent, invoiceId: string, caseId: string | null): Promise<DoorAnswer> => {
+    w.finance.invoices.set(invoiceId, { invoiceId, amount: '900.00' })
+    return door.call(agent, { tool: 'get-invoice', input: { invoiceId }, caseId })
+  }
+  const decide = async (approvalId: string, person: string): Promise<string> => (await w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer: 'yes', reason: null })).kind
+  /** Otto and Cora may approve refunds in these tests, as Ben does. */
+  const withLeads = async (work: () => Promise<void>): Promise<void> => {
+    await w.people.give('otto', 'finance-lead')
+    await w.people.give('cora', 'finance-lead')
+    try {
+      await work()
+    } finally {
+      await w.people.take('otto', 'finance-lead')
+      await w.people.take('cora', 'finance-lead')
+    }
+  }
+
+  test('a second key of the agent asks in a case that the first key began: the makers of both keys cannot approve it, and the record names the key of each call', () =>
+    withLeads(async () => {
+      const { invoiceId, caseId } = fresh()
+      expect((await read(CLERK, invoiceId, caseId)).state).toBe('done')
+      const [run] = await doorRuns(caseId)
+      expect([run!.by, await keysOf(run!.id)]).toEqual(['api:key-clerk', ['key-clerk']])
+
+      const approvalId = idOf(await door.call(NEW_KEY, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+      expect((await doorRuns(caseId)).map(({ id }) => id)).toEqual([run!.id])
+      expect(await keysOf(run!.id)).toEqual(['key-clerk', 'key-new'])
+      expect((await w.people.approvals.get('finance', approvalId))!.request.excluded.toSorted()).toEqual(['cora', 'otto'])
+      // the one who made the second key, and the one who made the first
+      expect(await decide(approvalId, 'otto')).toBe('refused')
+      expect(await decide(approvalId, 'cora')).toBe('refused')
+      expect((await door.approval(NEW_KEY, approvalId)).state).toBe('waits_for_approval')
+      expect(w.finance.writes).toEqual([])
+
+      // somebody who made neither key decides, and then it is done once
+      expect(await decide(approvalId, 'ben')).toBe('taken')
+      expect(await door.approval(NEW_KEY, approvalId)).toEqual({ state: 'done', output: { refundId: `rf-${invoiceId}` }, receipt: expect.any(String) })
+      expect(w.finance.writes.map(({ input }) => input)).toEqual([refund(invoiceId, '700.00')])
+
+      expect(await keysInRecord(run!.id)).toEqual(['run.started system', 'action.asked key-clerk', 'action.done key-clerk', 'action.asked key-new', 'approval.asked system', 'approval.said person', 'approval.decided person', 'action.done key-new'])
+      // the key is part of what the chain of the record holds: whoever writes another key into the table is found out
+      expect(await verifyRecord({ store: w.people.t.store }, { areaId: 'finance', runId: run!.id })).toMatchObject({ events: 8, problem: null })
+      await w.people.sql`update run_events set actor_key = 'key-clerk' where run_id = ${run!.id} and number = 4`
+      expect(await verifyRecord({ store: w.people.t.store }, { areaId: 'finance', runId: run!.id })).toMatchObject({ problem: { code: 'changed', number: 4 } })
+      await w.people.sql`update run_events set actor_key = 'key-new' where run_id = ${run!.id} and number = 4`
+      expect((await verifyRecord({ store: w.people.t.store }, { areaId: 'finance', runId: run!.id })).problem).toBeNull()
+    }))
+
+  test('the same the other way round, and with three keys: whoever made a key that asked before cannot approve what a later key asks for', () =>
+    withLeads(async () => {
+      const { invoiceId, caseId } = fresh()
+      await read(NEW_KEY, invoiceId, caseId)
+      await read(THIRD_KEY, `${invoiceId}-b`, caseId)
+      const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+      const [run] = await doorRuns(caseId)
+      expect([run!.by, await keysOf(run!.id)]).toEqual(['api:key-new', ['key-new', 'key-third', 'key-clerk']])
+      expect((await w.people.approvals.get('finance', approvalId))!.request.excluded.toSorted()).toEqual(['cora', 'nils', 'otto'])
+      for (const person of ['otto', 'cora']) expect([person, await decide(approvalId, person)]).toEqual([person, 'refused'])
+      expect(w.finance.writes).toEqual([])
+    }))
+
+  test('a key that only asks how an approval stands has asked for nothing: its maker can still approve, and the record says which key fetched the yes', () =>
+    withLeads(async () => {
+      const { invoiceId, caseId } = fresh()
+      const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+      expect((await door.approval(NEW_KEY, approvalId)).state).toBe('waits_for_approval')
+      const [run] = await doorRuns(caseId)
+      expect(await keysOf(run!.id)).toEqual(['key-clerk'])
+      expect((await w.people.approvals.get('finance', approvalId))!.request.excluded).toEqual(['cora'])
+      expect(await decide(approvalId, 'otto')).toBe('taken')
+      expect((await door.approval(NEW_KEY, approvalId)).state).toBe('done')
+      expect((await keysInRecord(run!.id)).filter((line) => line.startsWith('action.'))).toEqual(['action.asked key-clerk', 'action.done key-new'])
+    }))
+
+  test('each key is kept once, however often and however many at once it asks, and a call that the door refuses before the gateway keeps none', async () => {
+    const { invoiceId, caseId } = fresh()
+    await read(CLERK, invoiceId, caseId)
+    const [run] = await doorRuns(caseId)
+    // 30 calls at once, with two keys that are new to the run
+    const answers = await Promise.all(Array.from({ length: 30 }, (_, index) => door.call(index % 2 === 0 ? NEW_KEY : THIRD_KEY, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })))
+    expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1)
+    expect(answers[0]!.state).toBe('done')
+    expect(w.finance.writes.length).toBe(1)
+    expect((await keysOf(run!.id))!.toSorted()).toEqual(['key-clerk', 'key-new', 'key-third'])
+    for (const agent of [CLERK, NEW_KEY, THIRD_KEY, NEW_KEY]) await read(agent, invoiceId, caseId)
+    expect((await keysOf(run!.id))!.length).toBe(3)
+
+    // a tool that is not there for the agent: no run is touched
+    const other = fresh()
+    await read(CLERK, other.invoiceId, other.caseId)
+    expect(await door.call(NEW_KEY, { tool: 'close-month', input: {}, caseId: other.caseId })).toMatchObject({ state: 'refused', code: 'not_named' })
+    expect(await keysOf((await doorRuns(other.caseId))[0]!.id)).toEqual(['key-clerk'])
+  })
+
+  test('a run from before the keys were kept knows the key that began it: a second key is added to it, and both makers are left out', () =>
+    withLeads(async () => {
+      const { invoiceId, caseId } = fresh()
+      await read(CLERK, invoiceId, caseId)
+      const [run] = await doorRuns(caseId)
+      await w.people.sql`update runs set door_keys = null where id = ${run!.id}`
+      // the key that began it asks again: nothing to add
+      const own = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+      expect(await keysOf(run!.id)).toBeNull()
+      expect((await w.people.approvals.get('finance', own))!.request.excluded).toEqual(['cora'])
+      const approvalId = idOf(await door.call(NEW_KEY, { tool: 'book-refund', input: refund(`${invoiceId}-b`, '700.00'), caseId }))
+      expect(await keysOf(run!.id)).toEqual(['key-clerk', 'key-new'])
+      expect((await w.people.approvals.get('finance', approvalId))!.request.excluded.toSorted()).toEqual(['cora', 'otto'])
+      expect(await decide(approvalId, 'otto')).toBe('refused')
+    }))
+
+  test('a call without a case with a key of its own maker: the maker cannot approve it, whoever made the other keys', () =>
+    withLeads(async () => {
+      const { invoiceId } = fresh()
+      const approvalId = idOf(await door.call(NEW_KEY, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId: null }))
+      expect((await w.people.approvals.get('finance', approvalId))!.request.excluded).toEqual(['otto'])
+      expect(await decide(approvalId, 'otto')).toBe('refused')
+      expect(await decide(approvalId, 'cora')).toBe('taken')
+      expect((await door.approval(NEW_KEY, approvalId)).state).toBe('done')
+    }))
+
+  test('a yes that came in time is not used after the time of the case is over, also when nothing has ended the run yet', async () => {
+    const [given, open] = [fresh(), fresh()]
+    const yes = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(given.invoiceId, '700.00'), caseId: given.caseId }))
+    const notDecided = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(open.invoiceId, '700.00'), caseId: open.caseId }))
+    await approve(yes)
+    const [run] = await doorRuns(given.caseId)
+    const [{ deadline }] = (await w.people.sql`select deadline_at as deadline from runs where id = ${run!.id}`) as [{ deadline: Date }]
+
+    // one millisecond before the end the yes would still count: the run is open, and nothing has been asked yet
+    w.people.clock.at = deadline.getTime() - 1
+    expect((await doorRuns(given.caseId)).map(({ state }) => state)).toEqual(['running'])
+    // at the end, without the look of each minute
+    w.people.clock.at = deadline.getTime()
+    expect(await door.approval(CLERK, yes)).toMatchObject({ state: 'refused', code: 'approval_refused' })
+    expect(w.finance.writes).toEqual([])
+    expect((await doorRuns(given.caseId)).map(({ state }) => state)).toEqual(['overdue'])
+    expect((await w.people.approvals.get('finance', yes))!.state).toBe('withdrawn')
+    // the run ended as overdue, and the refusal of the late question stands after its end
+    expect((await eventsOf(run!.id)).slice(-2)).toEqual(['run.finished', 'action.refused'])
+    // asked again, and after the look of each minute: the same, and nothing is booked
+    expect(await door.approval(CLERK, yes)).toMatchObject({ state: 'refused', code: 'approval_refused' })
+
+    // an approval that nobody decided: the agent does not hear "nobody has decided yet" for a case that is over
+    expect(await door.approval(CLERK, notDecided)).toMatchObject({ state: 'refused', code: 'approval_refused' })
+    expect((await w.people.approvals.get('finance', notDecided))!.state).toBe('withdrawn')
+    await stored.endOverdue('finance')
+    expect(w.finance.writes).toEqual([])
+  })
+
+  test('a yes one millisecond before the end of the time is used', async () => {
+    const { invoiceId, caseId } = fresh()
+    const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+    await approve(approvalId)
+    const [{ deadline }] = (await w.people.sql`select deadline_at as deadline from runs where id = ${(await doorRuns(caseId))[0]!.id}`) as [{ deadline: Date }]
+    w.people.clock.at = deadline.getTime() - 1
+    expect((await door.approval(CLERK, approvalId)).state).toBe('done')
+    expect(w.finance.writes.length).toBe(1)
+  })
+
+  test('a workflow that this Runtime cannot run: the agent has no door and hears so, and is not told to take another case id', async () => {
+    const before = (await doorRuns()).length
+    for (const broken of ['soon', undefined]) {
+      w.package = refundsPackage()
+      if (broken === undefined) delete (w.package.workflows as Record<string, unknown>).refund
+      else (w.package.workflows.refund as { deadline: string }).deadline = broken
+      w.restart()
+      openDoor()
+      expect(await door.tools(CLERK)).toEqual([])
+      for (const caseId of ['one id', 'another id', null]) {
+        expect(await read(CLERK, 'inv-of-no-door', caseId)).toEqual({ state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' })
+      }
+    }
+    expect((await doorRuns()).length).toBe(before)
+    expect(w.finance.reads).toEqual([])
   })
 })
 

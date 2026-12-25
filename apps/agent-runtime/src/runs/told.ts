@@ -1,5 +1,5 @@
 /** Events of a run as the pages tell them: without the values that the reader has no right to, and with the names of the people in them. */
-import type { RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { personalFieldsOf, withoutPersonal, type StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -11,7 +11,7 @@ import { othersDataOf } from './others-data.ts'
 const EventView = z.object({
   number: z.int(),
   at: z.iso.datetime(),
-  actor: z.object({ kind: z.enum(['person', 'agent', 'workflow', 'schedule', 'system']), id: z.string().optional(), calledBy: z.string().optional() }),
+  actor: z.object({ kind: z.enum(['person', 'agent', 'workflow', 'schedule', 'system']), id: z.string().optional(), calledBy: z.string().optional(), key: z.string().optional() }),
   /** Its form is that of its `type` and `v`. */
   event: z.looseObject({ type: z.string(), v: z.int() }),
   /**
@@ -31,10 +31,10 @@ export const Told = z.object({
   keys: z.record(z.string(), z.string()),
 })
 
-/** The people and the access keys that an event names. */
-function idsIn(event: RunEvent): { people: string[]; keys: string[] } {
+/** The people and the access keys that an event names, with the key of the call of an agent of another kit. */
+function idsIn(event: RunEvent, actor: Actor): { people: string[]; keys: string[] } {
   const people: Array<string | null> = []
-  const keys: string[] = []
+  const keys: string[] = actor.kind === 'agent' && actor.key !== undefined ? [actor.key] : []
   if (event.type === 'run.started') {
     if (event.startedBy.kind === 'person') people.push(event.startedBy.id)
     if (event.startedBy.kind === 'api') keys.push(event.startedBy.id)
@@ -50,7 +50,7 @@ function idsIn(event: RunEvent): { people: string[]; keys: string[] } {
 export async function toldOf(runtime: Runtime, { area, runId }: { area: string; runId: string }, kept: Awaited<ReturnType<StoredRunRecord['read']>>, caller: Caller): Promise<z.input<typeof Told>> {
   const seesValues = maySeeValues(caller, area)
   const others = seesValues && kept.length > 0 ? await othersDataOf(runtime, area, runId, readerOf(caller, area)) : null
-  const ids = kept.map(({ event }) => idsIn(event))
+  const ids = kept.map(({ event, actor }) => idsIn(event, actor))
   const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
   return {
     events: kept.map(({ number, at, actor, event, personalDataDeleted }) => {

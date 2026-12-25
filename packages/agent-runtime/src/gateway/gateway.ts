@@ -165,6 +165,7 @@ export class Gateway implements ActionGateway {
     if (problem) throw new TypeError(`The request ${JSON.stringify(request.requestKey)} is not JSON: ${problem}`)
     if (request.requestKey === '' || Buffer.byteLength(request.requestKey) > LONGEST_REQUEST_KEY) throw new TypeError(`The key of a request has 1 to ${LONGEST_REQUEST_KEY} bytes`)
     if (request.calledBy !== undefined && request.agentId === null) throw new TypeError('Only an agent can be called by another one')
+    if (request.accessKey !== undefined && request.agentId === null) throw new TypeError('Only an agent asks with an access key')
     if (isUndoKey(request.requestKey)) throw new TypeError('An undo is asked for with `undo`')
     signal?.throwIfAborted()
     const asked: Asked = { request: structuredClone(request), undoes: null, shown: request.input, by: agentOf(request) ?? { kind: 'system' } }
@@ -1048,7 +1049,8 @@ export class Gateway implements ActionGateway {
 
 const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pick<LedgerAttempt, 'scope' | 'requestKey'>): boolean => scope.runId === request.scope.runId && requestKey === request.requestKey
 const doneWith = (output: Json, receipt: string, notes: string[], documents: SourceDocument[] = []): ActionResult => ({ kind: 'done', output, receipt, ...(notes.length > 0 ? { notes } : {}), ...(documents.length > 0 ? { documents } : {}) })
-const agentOf = ({ agentId, calledBy }: Pick<ActionRequest, 'agentId' | 'calledBy'>): Extract<Actor, { kind: 'agent' }> | null => (agentId === null ? null : { kind: 'agent', id: agentId, ...(calledBy !== undefined && { calledBy }) })
+const agentOf = ({ agentId, calledBy, accessKey }: Pick<ActionRequest, 'agentId' | 'calledBy' | 'accessKey'>): Extract<Actor, { kind: 'agent' }> | null =>
+  agentId === null ? null : { kind: 'agent', id: agentId, ...(calledBy !== undefined && { calledBy }), ...(accessKey !== undefined && { key: accessKey }) }
 /** What the action counts against. A limit for each agent holds for the one that asked too: with helpers it would have as many as it likes. */
 const countedFor = ({ calledBy }: Pick<ActionRequest, 'calledBy'>, { limits }: PreparedAction): Array<{ limit: PreparedLimit; agent: string | null }> => [
   ...limits.map((limit) => ({ limit, agent: null })),

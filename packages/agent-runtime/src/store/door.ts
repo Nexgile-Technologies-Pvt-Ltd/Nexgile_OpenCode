@@ -51,7 +51,10 @@ export async function openDoorRun(tx: AreaTx, run: NewDoorRun): Promise<{ run: D
   let taken = await take()
   if (!taken.isTaken) {
     const held = await doorRun(tx, { package: run.package, agent: run.agent }, taken.runId)
-    if (held?.isOpen) return { run: held, isNew: false }
+    if (held?.isOpen) {
+      await noteDoorKey(tx, held.runId, run.accessKey)
+      return { run: held, isNew: false }
+    }
     if (!held) return 'taken'
     // its run was ended from outside, for example by an operator: the case goes on with a new run
     await letGoOfDoorCase(tx, held.runId, run.at)
@@ -59,8 +62,20 @@ export async function openDoorRun(tx: AreaTx, run: NewDoorRun): Promise<{ run: D
     if (!taken.isTaken) return 'taken'
   }
   await addRun(tx, { id: run.runId, caseId: taken.caseId, releaseId: run.releaseId, package: run.package, workflow: run.workflow, state: 'queued', startedBy: { kind: 'api', id: run.accessKey }, input: { inline: {} }, at: run.at, ...(run.deadlineAt && { deadlineAt: run.deadlineAt }) })
-  await sqlOf(tx)`update runs set door_agent = ${run.agent}, door_case = ${run.key !== null} where area_id = ${tx.area} and id = ${run.runId}`
+  await sqlOf(tx)`update runs set door_agent = ${run.agent}, door_case = ${run.key !== null}, door_keys = jsonb_build_array(${run.accessKey}::text) where area_id = ${tx.area} and id = ${run.runId}`
   return { run: (await doorRun(tx, { package: run.package, agent: run.agent }, run.runId))!, isNew: true }
+}
+
+/**
+ * This access key asked in the run. Each key is kept once, in the order in which they came. A run from before the list was kept gets
+ * the key that began it first.
+ *
+ * - Repeat: a key that is there changes nothing, and no row is written.
+ */
+export async function noteDoorKey(tx: AreaTx, runId: string, accessKey: string): Promise<void> {
+  await sqlOf(tx)`
+    update runs set door_keys = coalesce(door_keys, jsonb_build_array(started_by)) || jsonb_build_array(${accessKey}::text)
+    where area_id = ${tx.area} and id = ${runId} and door_agent is not null and started_by <> ${accessKey} and not coalesce(door_keys, '[]'::jsonb) @> jsonb_build_array(${accessKey}::text)`
 }
 
 /** A run of this agent, open or not. Null: there is none with this id, or it is somebody else's. */
@@ -108,13 +123,18 @@ export async function listOverdueDoorRuns(tx: AreaTx, now: Date, limit = 100): P
   )
 }
 
-/** Who made the key with which the agent of a run came. Null: it is no run of an outside agent. */
-export async function makerOfDoorRun(tx: AreaTx, runId: string): Promise<string | null> {
-  const row = one(
+/**
+ * Who made the keys with which the agent of a run asked: the key that began it and every key that came later (`noteDoorKey`). None of
+ * them may approve what the run asks for. Empty: it is no run of an outside agent.
+ */
+export async function makersOfDoorRun(tx: AreaTx, runId: string): Promise<string[]> {
+  return all(
     await sqlOf(tx)<{ by: string }>`
-      select k.created_by as by from runs r join access_keys k on k.area_id = r.area_id and k.id = r.started_by where r.area_id = ${tx.area} and r.id = ${runId} and r.door_agent is not null and r.started_by_kind = 'api'`,
-  )
-  return row?.by ?? null
+      select distinct k.created_by as by from runs r
+        cross join lateral (select r.started_by as id union select jsonb_array_elements_text(coalesce(r.door_keys, '[]'::jsonb))) used
+        join access_keys k on k.area_id = r.area_id and k.id = used.id
+      where r.area_id = ${tx.area} and r.id = ${runId} and r.door_agent is not null and r.started_by_kind = 'api' order by 1`,
+  ).map(({ by }) => by)
 }
 
 /** Which of these runs belong to an agent of another kit. `namedCase` false: the agent named no case, and the run is one call. */

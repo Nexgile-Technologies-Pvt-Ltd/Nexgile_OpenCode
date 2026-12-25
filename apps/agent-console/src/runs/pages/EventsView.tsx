@@ -12,14 +12,15 @@ export function EventsView({ events, index, words }: { events: readonly RunEvent
     <LongList items={events} keyOf={({ number }) => number} className="max-w-5xl divide-y divide-subtle rounded-lg border bg-paper">
       {(view) => (
         <li className="list-none">
-          <Event view={view} text={sentenceOf(view, index, words).text} at={words.times.moment(view.at)} />
+          <Event view={view} text={sentenceOf(view, index, words).text} at={words.times.moment(view.at)} accessKey={view.actor.kind === 'agent' && view.actor.key !== undefined ? words.accessKey(view.actor.key) : null} />
         </li>
       )}
     </LongList>
   )
 }
 
-function Event({ view, text, at }: { view: RunEventView; text: string; at: string }) {
+/** `accessKey`: the name of the key of the call, for an event of an agent of another kit. */
+function Event({ view, text, at, accessKey }: { view: RunEventView; text: string; at: string; accessKey: string | null }) {
   const { t } = useTexts()
   const [isOpen, setOpen] = useState(false)
   const { number, actor, event, values } = view
@@ -38,6 +39,7 @@ function Event({ view, text, at }: { view: RunEventView; text: string; at: strin
           <p className="text-secondary">
             {t('runs.event.by', { actor: actor.kind === 'system' ? 'system' : `${actor.kind} ${actor.id}` })}
             {actor.kind === 'agent' && actor.calledBy !== undefined && ` · ${t('runs.event.askedBy', { agent: actor.calledBy })}`}
+            {accessKey !== null && ` · ${t('runs.event.withKey', { key: accessKey })}`}
             {values !== 'shown' && ` · ${t(`runs.values.${values}`)}`}
           </p>
           <pre tabIndex={0} aria-label={t('runs.event.whole')} className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 font-mono text-mono-ui whitespace-pre-wrap">

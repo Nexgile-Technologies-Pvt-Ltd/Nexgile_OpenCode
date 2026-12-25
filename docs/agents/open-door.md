@@ -26,7 +26,7 @@ Each call of a tool takes the way of a call of a native agent:
 | The rules of the package | The policies and the limit of each action. Before an action, the Runtime reads again what the agent read through the door in the same case, and refuses the action when that has changed |
 | Approvals | An action that needs a person waits. The answer says "waits for approval", and nothing happens before a person has said yes |
 | At most once | The same call again does not do the same thing twice, also when the answer got lost on the way |
-| The record | Each call and each decision stands in the [record](record.md) of a run, with the name of the key that began it |
+| The record | Each call and each decision stands in the [record](record.md) of a run, with the access key of that call |
 | Stops | A [stop](stops.md) holds at the next call |
 
 ## What this level does not give
@@ -61,7 +61,7 @@ What the agent does without the door is not seen at all. An agent that also has 
    }
    ```
 
-   The key begins with `nxd_` and is shown once. It opens the door and nothing else. Whoever made the key cannot approve what the agent asks for.
+   The key begins with `nxd_` and is shown once. It opens the door and nothing else. Whoever made the key cannot approve what the agent asks for. An agent can have more than one key, for example while a key is replaced. Then this holds for each of them: whoever made a key with which something was asked in a case cannot approve what that case asks for from then on, whichever key asks.
 4. **Connect the MCP client of your kit.**
 
    | | |
@@ -79,9 +79,9 @@ The door keeps no connection open and sends nothing by itself. When a release is
 One request of a customer, one letter, one ticket: that is a case. Your program names it in the header `Nexgile-Case` of each request, with an id of its own: one line of at most 200 characters. Take letters, digits and `-`, because a header carries nothing else safely.
 
 - Calls with the same id belong to one run of the workflow. The record shows them together, and an action can rest on what the agent read before in the same case.
-- The time that the workflow gives a case (`deadline`) counts from the first call. After it, the run ends as overdue, and the next call with the same id begins a new run of the same case.
+- The time that the workflow gives a case (`deadline`) counts from the first call. After it, the run ends as overdue, and the next call with the same id begins a new run of the same case. A yes of a person that came in time and was not fetched until then is not used any more: `state_of_approval` answers `refused`.
 - When the work is done, call the tool `close_case`. A later call with the same id begins a new run of the same case. The same action with the same input is still not done twice.
-- An id that a case of another agent or a run of the Runtime itself has is refused (`case_taken`). Take another id.
+- An id that a case of another agent or a run of the Runtime itself has is refused (`case_taken`). Take another id. Only this is answered so: when the agent has no door now, the answer is `not_valid` ("This agent has no access here now."), and another id does not help. That is so while the package has no active release, while the active release does not have the workflow of the key, or has it in a form that this Runtime cannot run. The list of tools is empty then.
 
 **Without the header, each call is a case of its own.** The run ends with the answer, or stays open while it waits for an approval. Nothing was read in the run of an action, so no action is checked against what the agent saw before.
 
@@ -129,4 +129,4 @@ A stop with "end" of one run, of the workflow, of the release or of the area end
 
 ## What the Runtime keeps
 
-A run of a governed agent is a row of `runs` like every other, with the id of the agent and with whether it named its case. Its events are in the record of the run, and its key is a row of `access_keys` ([database](database.md)). The Runtime keeps the hash of the key and never the key.
+A run of a governed agent is a row of `runs` like every other, with the id of the agent and with whether it named its case. Its events are in the record of the run. Each event that a call caused names the access key of that call (`actor.key`, the id of the key and never the key), and the chain of the record holds it like every other part of the event. The row of the run keeps each key that asked in it once (`door_keys`). The key is a row of `access_keys` ([database](database.md)). The Runtime keeps the hash of the key and never the key.

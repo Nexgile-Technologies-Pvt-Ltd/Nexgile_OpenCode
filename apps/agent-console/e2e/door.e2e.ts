@@ -87,6 +87,12 @@ test('an agent of another kit is "governed": the list, its page and its runs say
   await expect(main(page)).toContainText('The agent “Books refunds” runs outside. This run has no steps: it holds the reads and actions that the agent asked for, and stays open until the agent closes the case or the time of the workflow is over.')
   await expect(main(page)).toContainText('“Book a refund” was done.')
   await expectAccessible(page)
+  // the third depth says with which access key each call came, by the name of the key
+  await page.getByRole('link', { name: 'Everything' }).click()
+  await main(page).locator('summary').filter({ hasText: '“Book a refund” was done.' }).click()
+  await expect(main(page)).toContainText('By agent refund-booker · With the access key “agent of moor”')
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'What happened' }).click()
   // the agent outside did not ask for three hours: for a run of the door that is no sign of trouble, so the page does not say "nothing has happened"
   const run = page.url().split('/').at(-1)!
   for (const number of [1, 2, 3]) await bench.tell('changeEvent', { run, number, at: new Date(Date.now() - 3 * 3_600_000).toISOString() })
@@ -95,7 +101,7 @@ test('an agent of another kit is "governed": the list, its page and its runs say
   await expect(main(page)).toContainText('“Book a refund” was done.')
   await expect(main(page).getByText(/Nothing has happened since/)).toHaveCount(0)
 
-  await page.goBack()
+  await page.goto(runsAt(bench, 'moor'))
   await rows.filter({ hasText: /^call / }).first().getByRole('link').click()
   await expect(h1(page)).toHaveText(/^call /)
   await expect(main(page)).toContainText('One call of an agent of another kit, without a case')

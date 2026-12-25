@@ -47,6 +47,7 @@ interface RawRunEvent {
   actor_kind: Actor['kind']
   actor_id: string | null
   actor_called_by: string | null
+  actor_key: string | null
   release_digest: string
   details: string | null
   details_digest: string | null
@@ -64,7 +65,7 @@ const toEvent = (runId: string, row: RawRunEvent): RunEventRow => {
     at: row.at,
     type: row.type,
     v: row.v,
-    actor: (row.actor_kind === 'system' ? { kind: 'system' } : { kind: row.actor_kind, id: row.actor_id ?? '', ...(row.actor_called_by !== null && { calledBy: row.actor_called_by }) }) as Actor,
+    actor: (row.actor_kind === 'system' ? { kind: 'system' } : { kind: row.actor_kind, id: row.actor_id ?? '', ...(row.actor_called_by !== null && { calledBy: row.actor_called_by }), ...(row.actor_key !== null && { key: row.actor_key }) }) as Actor,
     releaseDigest: row.release_digest,
     ...(details ? { details } : {}),
     ...(row.private ? { private: new Uint8Array(row.private) } : {}),
@@ -94,7 +95,7 @@ export async function appendRunEvent(tx: AreaTx, runId: string, key: string, mak
   // after the lock: whoever wrote this key before us is done
   const there = one(
     await sql<RawRunEvent>`
-      select number, key, at, type, v, actor_kind, actor_id, actor_called_by, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+      select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
       from run_events where area_id = ${tx.area} and run_id = ${runId} and key = ${key}`,
   )
   if (there) return { event: toEvent(runId, there), isNew: false }
@@ -102,8 +103,8 @@ export async function appendRunEvent(tx: AreaTx, runId: string, key: string, mak
   const event = make({ ...place, caseId: run.case_id, releaseDigest: run.release_digest })
   const details = toColumns(event.details, `records/${runId}`)
   await sql`
-    insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, actor_called_by, release_digest, details, details_digest, details_size, private, previous_digest, digest)
-    values (${tx.area}, ${runId}, ${place.number}, ${key}, ${event.at}, ${event.type}, ${event.v}, ${event.actor.kind}, ${'id' in event.actor ? event.actor.id : null}, ${event.actor.kind === 'agent' ? (event.actor.calledBy ?? null) : null}, ${event.releaseDigest},
+    insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details, details_digest, details_size, private, previous_digest, digest)
+    values (${tx.area}, ${runId}, ${place.number}, ${key}, ${event.at}, ${event.type}, ${event.v}, ${event.actor.kind}, ${'id' in event.actor ? event.actor.id : null}, ${event.actor.kind === 'agent' ? (event.actor.calledBy ?? null) : null}, ${event.actor.kind === 'agent' ? (event.actor.key ?? null) : null}, ${event.releaseDigest},
       ${details.json}::text::jsonb, ${details.digest}, ${details.size}, ${event.private ?? null}, ${place.previousDigest}, ${event.digest})`
   await sql`update runs set event_count = ${place.number}, event_digest = ${event.digest} where area_id = ${tx.area} and id = ${runId}`
   return { event: { ...event, ...place, key }, isNew: true }
@@ -113,7 +114,7 @@ export async function appendRunEvent(tx: AreaTx, runId: string, key: string, mak
 export async function getRunEvent(tx: AreaTx, runId: string, key: string): Promise<RunEventRow | null> {
   const row = one(
     await sqlOf(tx)<RawRunEvent>`
-      select number, key, at, type, v, actor_kind, actor_id, actor_called_by, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+      select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
       from run_events where area_id = ${tx.area} and run_id = ${runId} and key = ${key}`,
   )
   return row && toEvent(runId, row)
@@ -190,7 +191,7 @@ export async function listApprovalWords(tx: AreaTx, runId: string, approvalIds: 
 /** The events of a run in their order, those after the number `after`: a long record is read page by page. */
 export async function listRunEvents(tx: AreaTx, runId: string, page: { after?: number; limit?: number } = {}): Promise<RunEventRow[]> {
   const rows = await sqlOf(tx)<RawRunEvent>`
-    select number, key, at, type, v, actor_kind, actor_id, actor_called_by, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+    select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
     from run_events where area_id = ${tx.area} and run_id = ${runId} and number > ${page.after ?? 0} order by number limit ${pageSize(page.limit, 1000, 200)}`
   return rows.map((row) => toEvent(runId, row))
 }
@@ -305,7 +306,7 @@ export async function listUnsentEvents(tx: AreaTx, receiver: ReceiverName, limit
   const rows = await sqlOf(tx)<{ id: string; noted: number; run: string | null; case: string | null; parent: string | null; package: string | null; workflow: string | null; is_test: boolean | null } & RawRunEvent & { area_type: string | null }>`
     select u.id::text as id, u.number as noted, u.run_id as run, r.case_id as case, r.parent_run_id as parent, r.package, r.workflow, r.is_test, a.type as area_type,
       coalesce(e.number, a.number) as number, e.key, coalesce(e.at, a.at) as at, coalesce(e.type, a.type) as type, coalesce(e.v, a.v) as v,
-      coalesce(e.actor_kind, a.actor_kind) as actor_kind, coalesce(e.actor_id, a.actor_id) as actor_id, e.actor_called_by, e.release_digest,
+      coalesce(e.actor_kind, a.actor_kind) as actor_kind, coalesce(e.actor_id, a.actor_id) as actor_id, e.actor_called_by, e.actor_key, e.release_digest,
       coalesce(e.details, a.details)::text as details, e.details_digest, e.details_size, e.private,
       coalesce(e.previous_digest, a.previous_digest) as previous_digest, coalesce(e.digest, a.digest) as digest
     from (select * from unsent_events where area_id = ${tx.area} and receiver = ${receiver} order by id limit ${pageSize(limit, 1000, 200)}) u
@@ -329,7 +330,7 @@ export async function deleteUnsentEvents(tx: AreaTx, receiver: ReceiverName, ids
 /** The events of a run before one of them, the last ones first. */
 export async function listRunEventsBefore(tx: AreaTx, runId: string, before: number, limit?: number): Promise<RunEventRow[]> {
   const rows = await sqlOf(tx)<RawRunEvent>`
-    select number, key, at, type, v, actor_kind, actor_id, actor_called_by, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+    select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
     from run_events where area_id = ${tx.area} and run_id = ${runId} and number < ${before} order by number desc limit ${pageSize(limit, 1000, 500)}`
   return rows.map((row) => toEvent(runId, row))
 }

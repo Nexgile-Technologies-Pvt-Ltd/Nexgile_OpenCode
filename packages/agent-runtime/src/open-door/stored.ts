@@ -48,7 +48,7 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
     // a release whose key nobody trusts any more is not used for something new
     if (!found.area || found.active.kind !== 'ready') return null
     const pkg = await releases.load(agent.areaId, found.active.release.digest)
-    if (!pkg || !Object.hasOwn(pkg.workflows, agent.workflowId)) return null
+    if (!pkg || !canRun(pkg, agent.workflowId)) return null
     const today = dayOf(clock.now(), found.area.timeZone)
     return { id: found.active.release.id, digest: found.active.release.digest, pkg, today }
   }
@@ -76,14 +76,8 @@ class StoredDoorRuns implements DoorRuns {
   async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | null> {
     const { store, clock, journal } = this.options
     const grant = { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }
-    let deadlineMs: number
-    try {
-      deadlineMs = checkedWorkflow(release.pkg, agent.workflowId).deadlineMs
-    } catch (error) {
-      // the release has no such workflow, or one that this Runtime cannot read: then nobody works on its cases
-      if (error instanceof CannotRun) return null
-      throw error
-    }
+    // it can be read: without that the agent had no release, and so no door
+    const { deadlineMs } = checkedWorkflow(release.pkg, agent.workflowId)
     // twice: the run that is there may be over its time, and then the next one begins
     for (let round = 0; round < 2; round++) {
       const at = clock.now()
@@ -110,7 +104,14 @@ class StoredDoorRuns implements DoorRuns {
   async saw(): Promise<void> {}
 
   async find(agent: OutsideAgent, runId: string): Promise<DoorRun | null> {
-    const run = await this.options.store.inArea(agent.areaId, (tx) => doorRun(tx, { package: agent.package, agent: agent.agentId }, runId), 'door.find')
+    const { store, clock } = this.options
+    const read = () => store.inArea(agent.areaId, (tx) => doorRun(tx, { package: agent.package, agent: agent.agentId }, runId), 'door.find')
+    let run = await read()
+    // the look of each minute may not have come yet, for example after a time without the program
+    if (run?.isOpen && run.deadlineAt !== null && run.deadlineAt <= clock.now()) {
+      await this.end(agent.areaId, run.runId, 'overdue')
+      run = await read()
+    }
     return run && this.toRun({ areaId: agent.areaId, runId: run.runId, caseId: run.caseId, releaseDigest: run.releaseDigest }, run)
   }
 
@@ -143,6 +144,17 @@ class StoredDoorRuns implements DoorRuns {
 
   private async toRun(scope: RunScope, run: DoorRunRow): Promise<DoorRun> {
     const observationIds = await this.options.store.inArea(scope.areaId, (tx) => listSeenByRun(tx, scope.runId, MOST_SEEN), 'door.seen')
-    return { scope, observationIds: observationIds.reverse(), isOfOneCall: !run.namedCase }
+    return { scope, observationIds: observationIds.reverse(), isOfOneCall: !run.namedCase, isOver: !run.isOpen }
+  }
+}
+
+/** False: the release has no such workflow, or one that this Runtime cannot read. Then nobody works on its cases, and the agent has no door. */
+function canRun(pkg: AgentPackage, workflowId: string): boolean {
+  try {
+    checkedWorkflow(pkg, workflowId)
+    return true
+  } catch (error) {
+    if (error instanceof CannotRun) return false
+    throw error
   }
 }

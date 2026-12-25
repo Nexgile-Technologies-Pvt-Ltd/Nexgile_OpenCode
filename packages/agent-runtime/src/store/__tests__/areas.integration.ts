@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as store from '../index.ts'
 import type { AreaTx } from '../index.ts'
+import { sqlOf } from '../internal.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 const FOLDER = join(import.meta.dir, '..')
@@ -445,7 +446,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letGoOfDoorCase: { call: (tx, ids) => store.letGoOfDoorCase(tx, ids.runId, at), answer: undefined },
   listSeenByRun: { call: (tx, ids) => store.listSeenByRun(tx, ids.runId, 10), answer: [] },
   listOverdueDoorRuns: { call: (tx) => store.listOverdueDoorRuns(tx, new Date('2030-01-01')), answer: [] },
-  makerOfDoorRun: { call: (tx, ids) => store.makerOfDoorRun(tx, ids.runId), answer: null },
+  makersOfDoorRun: { call: (tx, ids) => store.makersOfDoorRun(tx, ids.runId), answer: [] },
+  noteDoorKey: { call: (tx, ids) => store.noteDoorKey(tx, ids.runId, 'key-of-nobody'), answer: undefined },
   listDoorOfRuns: { call: (tx, ids) => store.listDoorOfRuns(tx, [ids.runId]), answer: [] },
   countDoorUse: { call: (tx) => store.countDoorUse(tx, { now: at, since: new Date(0) }), answer: [] },
   // agents.ts
@@ -688,7 +690,22 @@ describe('no function reaches a row of another area', () => {
         expect((await store.doorRun(tx, grant, 'door-run'))?.runId).toBe('door-run')
         expect((await store.doorRunById(tx, 'door-run'))?.runId).toBe('door-run')
         expect((await store.doorRunOfCase(tx, grant, 'letter 1'))?.runId).toBe('door-run')
-        expect(await store.makerOfDoorRun(tx, 'door-run')).toBe('maker')
+        expect(await store.makersOfDoorRun(tx, 'door-run')).toEqual(['maker'])
+        // a second key asks in the run, twice, and the key that began it once more: each key is kept once, and both makers are named
+        const doorKeys = async (): Promise<unknown> => JSON.parse(((await sqlOf(tx)`select door_keys::text as keys from runs where id = 'door-run'`) as Array<{ keys: string }>)[0]!.keys)
+        await store.addAccessKey(tx, { id: 'second-key-of-agent', name: 'n2', hash: 'hash of the second key', start: 'nxd_', role: 'agent', agent: grant, by: 'other-maker', at, endsAt: new Date('2027-01-01') })
+        expect(await doorKeys()).toEqual(['key-of-agent'])
+        for (const key of ['second-key-of-agent', 'key-of-agent', 'second-key-of-agent']) await store.noteDoorKey(tx, 'door-run', key)
+        expect(await doorKeys()).toEqual(['key-of-agent', 'second-key-of-agent'])
+        expect(await store.makersOfDoorRun(tx, 'door-run')).toEqual(['maker', 'other-maker'])
+        // the maker of a key that was taken back is still somebody who asked
+        expect(await store.revokeAccessKey(tx, 'second-key-of-agent', { by: 'maker', at })).toBeTruthy()
+        expect(await store.makersOfDoorRun(tx, 'door-run')).toEqual(['maker', 'other-maker'])
+        // a call of a third key into the open run notes it, and a run of the Runtime itself keeps no key
+        expect(await store.openDoorRun(tx, { ...grant, key: 'letter 1', runId: 'other', caseId: 'other', releaseId: ids.releaseId, accessKey: 'third-key', at, deadlineAt: at })).toMatchObject({ isNew: false })
+        expect(await doorKeys()).toEqual(['key-of-agent', 'second-key-of-agent', 'third-key'])
+        expect(await store.makersOfDoorRun(tx, 'door-run')).toEqual(['maker', 'other-maker'])
+        expect(await store.makersOfDoorRun(tx, ids.runId)).toEqual([])
         expect(await store.listOverdueDoorRuns(tx, new Date('2030-01-01'))).toEqual([{ runId: 'door-run', agent: 'booker' }])
         // what the Console shows of it: which runs are its own, and how it used the door
         expect(await store.listDoorOfRuns(tx, ['door-run', ids.runId, 'no-such-run'])).toEqual([{ runId: 'door-run', agent: 'booker', namedCase: true }])

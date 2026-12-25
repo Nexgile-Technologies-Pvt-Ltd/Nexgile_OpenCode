@@ -14,8 +14,11 @@ export interface RunScope {
 /** Who did something, for the record. */
 export type Actor =
   | { kind: 'person'; id: string }
-  /** `calledBy`: the agent of its team that asked it, for an agent that works as a helper (`packages/agent-runtime/src/teams`). */
-  | { kind: 'agent'; id: string; calledBy?: string }
+  /**
+   * `calledBy`: the agent of its team that asked it, for an agent that works as a helper (`packages/agent-runtime/src/teams`).
+   * `key`: the access key of the call, for an agent of another kit (`packages/agent-runtime/src/open-door`). Its id, never the key itself.
+   */
+  | { kind: 'agent'; id: string; calledBy?: string; key?: string }
   | { kind: 'workflow'; id: string }
   | { kind: 'schedule'; id: string }
   | { kind: 'system' }

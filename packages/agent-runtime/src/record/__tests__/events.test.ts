@@ -88,10 +88,21 @@ describe('what was stored stays readable', () => {
     expect(areaEventDigest(event)).toBe(digestOf(`nexgile.area-event/1\n{"actor":"person","actorId":"person-1","area":"finance","at":"2026-12-04T10:00:00.000Z","details":{"role":"operator","to":"person-2"},"number":2,"previous":"${'b'.repeat(64)}","type":"role.given","v":1}`))
   })
 
+  test('the digest of an event of a run does not change: without a helper and without an access key it has the text from before there were any', () => {
+    const facts = { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'r'.repeat(64), number: 2, key: 'k', at: new Date('2026-12-04T10:00:00Z'), actor: { kind: 'agent', id: 'a' }, type: 'step.started', v: 1, detailsDigest: 'd', privateDigest: null, previousDigest: 'p' }
+    const text = (actor: string): string =>
+      `nexgile.run-event/1\n{"actor":"agent",${actor}"area":"finance","at":"2026-12-04T10:00:00.000Z","case":"case-1","details":"d","key":"k","number":2,"previous":"p","private":null,"release":"${'r'.repeat(64)}","run":"run-1","type":"step.started","v":1}`
+    expect(runEventDigest(facts)).toBe(digestOf(text('"actorId":"a",')))
+    expect(runEventDigest({ ...facts, actor: { kind: 'agent', id: 'a', calledBy: 'lead' } })).toBe(digestOf(text('"actorCalledBy":"lead","actorId":"a",')))
+    expect(runEventDigest({ ...facts, actor: { kind: 'agent', id: 'a', key: 'key-1' } })).toBe(digestOf(text('"actorId":"a","actorKey":"key-1",')))
+  })
+
   test('each part of an event is in its digest', () => {
     const facts = { ...STORED_SCOPE, number: 2, key: 'k', at: new Date('2026-12-04T10:00:00Z'), actor: { kind: 'agent', id: 'a' } as RunEventFacts['actor'], type: 'step.started', v: 1, detailsDigest: 'd', privateDigest: null, previousDigest: 'p' }
     const changes: Array<Partial<typeof facts> | { privateDigest: string }> = [
       { areaId: 'sales' }, { runId: 'x' }, { caseId: 'x' }, { releaseDigest: 'x' }, { number: 3 }, { key: 'x' }, { at: new Date('2026-12-04T10:00:00.001Z') }, { actor: { kind: 'person', id: 'a' } }, { actor: { kind: 'agent', id: 'b' } }, { actor: { kind: 'agent', id: 'a', calledBy: 'b' } },
+      // the access key of an agent of another kit, which is not the same as a helper that was asked by an agent of this name
+      { actor: { kind: 'agent', id: 'a', key: 'b' } }, { actor: { kind: 'agent', id: 'a', key: 'c' } }, { actor: { kind: 'agent', id: 'a', calledBy: 'b', key: 'b' } },
       { type: 'x' }, { v: 2 }, { detailsDigest: 'x' }, { privateDigest: 'x' }, { previousDigest: 'x' },
     ]
     const digests = [facts, ...changes.map((change) => ({ ...facts, ...change }))].map(runEventDigest)

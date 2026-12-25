@@ -20,6 +20,11 @@ export interface ActionRequest {
   agentId: string | null
   /** The agent that asked `agentId` as its helper. What happens then needs the rights of both. Never without `agentId`. */
   calledBy?: string
+  /**
+   * The id of the access key with which an agent of another kit asked (`packages/agent-runtime/src/open-door`). The record names it with
+   * each event of the request. Never without `agentId`.
+   */
+  accessKey?: string
   /** The person in whose name and with whose rights it happens; null: the agent acts as itself, with its own account. */
   forPerson: string | null
   /** The observations that the request rests on (`Observations`). Empty for a request that rests on nothing that was read. */
