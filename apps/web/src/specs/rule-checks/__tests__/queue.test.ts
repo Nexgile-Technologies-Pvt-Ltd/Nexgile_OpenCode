@@ -1,6 +1,6 @@
 /** RUL-3.2: a person's queue without React and requests: what is counted when, what comes back, and what a read may change. */
 import { describe, expect, test } from 'bun:test'
-import { answered, emptyQueue, gone, kept, loaded, needsMore, reopened, returned, stored, type Queue } from '../queue'
+import { answered, emptyQueue, gone, kept, loaded, needsCount, needsMore, reopened, returned, stored, type Queue } from '../queue'
 import { answer, check, done, page } from './world'
 
 const [one, two, three] = [check(1), check(2), check(3)]
@@ -61,6 +61,19 @@ describe('a read of the list', () => {
     const since = q.clock
     const later = loaded(stored(q, one, done(one)), page([one, two, three]), since, one.id)
     expect([refs(later), later.counts]).toEqual([['2', '3'], { waiting: 2, answered: 1 }])
+  })
+
+  test('that meets an answer on its way does not say whether it has it: its numbers wait until nothing is on its way', () => {
+    // the server stored it and put it into the numbers, and this read is here before its answer is
+    let q = loaded(answered(start(), one), page([two, three], 2, 1), 0, two.id)
+    expect([refs(q), q.counts, needsCount(q)]).toEqual([['2', '3'], { waiting: 3, answered: 0 }, false])
+    q = stored(q, one, done(one))
+    expect([q.counts, needsCount(q)]).toEqual([{ waiting: 2, answered: 1 }, true])
+    q = loaded(q, page([two, three], 2, 1), q.clock, two.id)
+    expect([q.counts, needsCount(q)]).toEqual([{ waiting: 2, answered: 1 }, false])
+    // one that came back: also then the numbers of others are asked for
+    const back = returned(loaded(answered(start(), one), page([one, two, three], 3, 4), 0, two.id), one, { body: { answer: 'right', text: one.rule.text }, problem }, false)
+    expect([back.counts, needsCount(back)]).toEqual([{ waiting: 3, answered: 0 }, true])
   })
 
   test('leaves out what is on its way', () => {

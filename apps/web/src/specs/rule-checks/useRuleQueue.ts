@@ -8,7 +8,7 @@ import { codeOf } from '../../shell/errors'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { checkProblem, refusalOf } from './model'
-import { answered, emptyQueue, gone, kept, loaded, needsMore, reopened, returned, stored, type Queue } from './queue'
+import { answered, emptyQueue, gone, kept, loaded, needsCount, needsMore, reopened, returned, stored, type Queue } from './queue'
 
 export type QueueStatus = 'loading' | 'ready' | { error: unknown }
 
@@ -48,6 +48,7 @@ export function useRuleQueue(client: Pick<SpecsClient, 'call'>, orgId: string, p
         if (mine !== reads.current) return
         change(loaded(now.current, page, since, first))
         setStatus('ready')
+        if (needsCount(now.current)) void read(true)
       } catch (error) {
         // a quiet read that failed leaves the rules that are here: the next answer or change reads again. Not for somebody
         // who left the project meanwhile: there is nothing to answer any more
@@ -81,12 +82,12 @@ export function useRuleQueue(client: Pick<SpecsClient, 'call'>, orgId: string, p
       client.call('specs.ruleChecks.answer', { params: { orgId, projectId, checkId: check.id }, body }).then(
         (done) => {
           change(stored(now.current, check, done))
-          if (needsMore(now.current)) void read(true)
+          if (needsMore(now.current) || needsCount(now.current)) void read(true)
         },
         (error) => {
           const refused = refusalOf(error)
           change(refused === 'gone' ? gone(now.current, check) : returned(now.current, check, { body, problem: checkProblem(error) }, writing()))
-          if (refused) void read(true)
+          if (refused || needsCount(now.current)) void read(true)
         },
       )
     },

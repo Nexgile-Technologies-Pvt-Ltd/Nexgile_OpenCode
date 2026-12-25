@@ -5,6 +5,8 @@
  * - An answer that was not stored brings its rule back with what the person had chosen and typed, and why. When it comes
  *   back while they write about another rule it waits behind that one.
  * - A read of the list can be older than an answer that was stored meanwhile (`since`): those rules stay off.
+ * - The numbers of a read that met an answer on its way may have it already or not. They are left alone, and asked for again
+ *   once nothing is on its way (`recount`): counted here as well, the answer would count twice.
  * - The rule on the screen stays there when a read has others before it, and gets its new words.
  */
 import type { AnsweredRuleCheck, AnswerRuleCheckBody, MyRuleChecks, RuleCheck } from '@nexgile/platform-client'
@@ -32,9 +34,11 @@ export interface Queue {
   /** When each answer was stored, as `clock` counts. */
   stored: ReadonlyMap<string, number>
   clock: number
+  /** The numbers of the last read could not be used. */
+  recount: boolean
 }
 
-export const emptyQueue: Queue = { items: [], sending: new Map(), returned: new Map(), counts: { waiting: 0, answered: 0 }, note: null, stored: new Map(), clock: 0 }
+export const emptyQueue: Queue = { items: [], sending: new Map(), returned: new Map(), counts: { waiting: 0, answered: 0 }, note: null, stored: new Map(), clock: 0, recount: false }
 
 const without = <T>(map: ReadonlyMap<string, T>, id: string): Map<string, T> => {
   const next = new Map(map)
@@ -55,10 +59,12 @@ export function loaded(queue: Queue, page: Pick<MyRuleChecks, 'items' | 'counts'
   // one that is changed again is not on the list of those that wait; one that came to the screen meanwhile may be past the end of the page
   const stays = shown && (byId.get(shown.id) ?? (shown.answer !== null || (!whole && shown.id !== first) ? shown : null))
   const rest = fresh.filter((c) => c.id !== stays?.id)
+  const counted = queue.clock === since && queue.sending.size === 0
   return {
     ...queue,
     items: stays ? [stays, ...rest] : rest,
-    counts: queue.clock === since ? page.counts : queue.counts,
+    counts: counted ? page.counts : queue.counts,
+    recount: !counted,
     note: shown && !stays ? { kind: 'gone', check: shown } : queue.note,
   }
 }
@@ -105,3 +111,5 @@ export function kept(queue: Queue, id: string): Queue {
 /** Fewer than this many rules at hand: the next ones are read. */
 export const REFILL_BELOW = 6
 export const needsMore = (queue: Queue): boolean => queue.items.length < REFILL_BELOW && queue.counts.waiting - queue.sending.size > queue.items.filter((c) => c.answer === null).length
+/** The numbers can be read now. */
+export const needsCount = (queue: Queue): boolean => queue.recount && queue.sending.size === 0
