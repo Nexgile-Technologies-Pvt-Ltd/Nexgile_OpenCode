@@ -59,6 +59,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | --- | --- |
 | Whoever has a key that signs packages can sign anything (P2) | Keep it in a key service. Take it out of the settings when it is lost, and start the Runtime anew |
 | Studio keeps your key, and somebody breaks into Studio (P6) | Keep the key yourself. Whoever breaks into Studio can still say that your releases were taken back. Then no new run starts until an operator activates them again |
+| Your settings let Studio [try drafts](try-a-draft.md), and somebody breaks into Studio. They can change everything in your test systems, and spend money at the vendor of the model with many tries (P7) | Allow it only where people build. Let the test systems hold no data of real people, and set a limit for the month at the vendor |
 | Somebody has the secret of an event, or an access key, and sends events that look right (E1) | Give each sender its own secret. Change it when somebody leaves. Limits hold for these runs too |
 | An event that comes again after more than 30 days counts as a new one (E2) | Say in the package for how long the same case stays one case |
 | A password stands in an ordinary sentence, such as "the code is 4711". Nobody can know that it is one (S1) | Tell people not to write passwords into cases |

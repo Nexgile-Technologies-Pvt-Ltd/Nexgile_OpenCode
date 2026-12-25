@@ -147,7 +147,12 @@ export class Tries {
     const workflow = 'agent' in start ? aloneId(start.agent) : start.workflow
     const begun: Begun = { areaId, runId, workflow, pkg }
 
-    const there = await store.inArea(areaId, (tx) => getRun(tx, runId), 'tries.find')
+    const { there, isTry } = await store.inArea(areaId, async (tx) => {
+      const run = await getRun(tx, runId)
+      return { there: run, isTry: run !== null && (await isTryCase(tx, run.caseId)) }
+    }, 'tries.find')
+    // Studio gives the number. Of a run that is no try it hears nothing, and it does not stop one
+    if (there && !isTry) throw new OrderFailed('input_refused', 'The number of this try belongs to other work of this Runtime. Start a new one.')
     if (there && there.state !== 'queued') return begun
     const [problem] = problemsOf(opened.package)
     if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${problem.file}: ${problem.message}`)
