@@ -103,7 +103,9 @@ function reasonsWith(looked: Looked, days: number | null): Looked['reasons'] {
   return [...reasons, { code: 'too_old_here', message: `The tests ran on ${report.testedAt.slice(0, 10)}, and in this organisation they count for ${days} days. A vendor can change a model behind the same name, so run them again.` }]
 }
 
-/** Everything that decides about a release of the newest version. `reports`: also this report has to prove it, the one that was approved. */
+const ASK_AGAIN = 'This release was approved with exactly these tests. When the new report is there, withdraw the request and ask again, so that somebody approves the release with it.'
+
+/** Everything that decides about a release of the newest version. `approvedReport`: this report has to prove it too, the one that somebody approved. */
 async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedReport: string | null = null): Promise<Situation> {
   const [digest, files] = [await digestOf(tx, project), await textsOf(tx, project)]
   const newest = await newestReport(tx, project.id, digest)
@@ -117,7 +119,8 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const look = (report: Uint8Array | null) => releaseThreads().run({ task: 'look', files, digest, report, locked, now: env.now() })
   const looks = rows.length === 0 ? [await look(null)] : await Promise.all(rows.map(({ report }) => look(report)))
   const looked = looks.at(-1)!
-  const reasons = looks.flatMap((one) => reasonsWith(one, days))
+  // the first report is the one that somebody approved: new tests alone change nothing about it
+  const reasons = looks.flatMap((one, index) => reasonsWith(one, days).map((reason, nth) => (approvedReport !== null && index + nth === 0 ? { ...reason, message: `${reason.message} ${ASK_AGAIN}` } : reason)))
   const editors = await editorsOf(tx, project.id, project.version)
   const { personal } = await releaseApprovalOf(tx)
   const named = looked.package

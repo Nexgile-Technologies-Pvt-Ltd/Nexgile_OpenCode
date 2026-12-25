@@ -54,6 +54,9 @@ the approval counts again, because it is about what the second person saw.
 report that was approved had passed. A report whose tests ran before those of the report that counts is refused, so yesterday's good result
 cannot hide a failure of today.
 
+**An approval belongs to its report.** When the tests that somebody approved become too old before the signature, or an exception in them
+ends, new tests alone don't help: the second person never saw them. The page says so. Somebody withdraws the request and asks again.
+
 **Two projects can release one name.** A Runtime knows a package by its name and not by its project. When the release that is out now under
 the name came from another project, the page of the project says so, and so does the page of the release, before the second person writes
 their sentence: "`refund` 1.0.0 was released from the project “Refunds”. In a Runtime this version takes its place." The need `number` has

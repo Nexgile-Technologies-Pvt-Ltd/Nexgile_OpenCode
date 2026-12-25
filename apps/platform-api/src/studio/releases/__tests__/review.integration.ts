@@ -185,16 +185,24 @@ describe('a change after the review', () => {
     const { key } = await r.key()
     const sign = () => r.call(A.owner, 'POST', id, `/releases/${release}/sign`, { keyId: key!.id })
     expect(await r.conflict(sign())).toMatchObject({ reason: 'not_ready', needs: [{ code: 'tests', reasons: [{ code: 'too_old' }] }] })
-    // a newer report does not repair the one that was approved
+    // a newer report does not repair the one that was approved, and the page says what does
+    const askAgain = 'withdraw the request and ask again, so that somebody approves the release with it.'
+    const reasons = async (of: string) => ((await r.get(id, of)).needs.find(({ code }) => code === 'tests') as { reasons: Array<{ message: string }> }).reasons.map(({ message }) => message)
+    expect(await reasons(release)).toEqual([expect.stringContaining(askAgain)])
     await r.addReport(id)
     expect(await r.missing(id)).toEqual([])
-    expect(await r.conflict(sign())).toMatchObject({ reason: 'not_ready', needs: [{ code: 'tests' }] })
+    expect(await r.conflict(sign())).toMatchObject({ reason: 'not_ready', needs: [{ code: 'tests', message: expect.stringContaining(askAgain) }] })
+    expect(await reasons(release)).toEqual([expect.stringContaining(askAgain)])
     expect((await say(id, release, 'withdraw', A.editor)).status).toBe(200)
     const { id: again } = await r.ask(id)
     await r.approve(id, again)
     // the tests ran once more with these files, and one failed
     await r.addReport(id, { failed: ['small-refund'] })
     expect(await r.conflict(r.call(A.owner, 'POST', id, `/releases/${again}/sign`, { keyId: key!.id }))).toMatchObject({ reason: 'not_ready', needs: [{ code: 'tests', reasons: [{ code: 'failed' }] }] })
+    // here new tests are enough
+    expect(await reasons(again)).toEqual([expect.not.stringContaining('ask again')])
+    await r.addReport(id)
+    expect((await r.sign(id, again)).state).toBe('published')
   })
 
   test('the reviewer approves the report that they saw, and asks for the version that they saw', async () => {
