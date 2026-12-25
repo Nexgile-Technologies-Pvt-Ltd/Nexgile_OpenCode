@@ -3,7 +3,7 @@
 A **project** holds one agent package: a set of text files that say what a team of agents does, what it knows and what it may do. People
 work on it at the same time, on the canvas, in the chat or in code. Every change makes a new version, and no version is ever overwritten.
 
-The page of a project shows its workflows [as pictures](canvas.md).
+The page of a project shows its workflows [as pictures](canvas.md), and [its versions with what is different between two of them](versions-page.md).
 
 The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
 the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).

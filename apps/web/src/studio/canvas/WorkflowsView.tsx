@@ -4,26 +4,13 @@
  */
 import { useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { lookAt } from '@nexgile/agent-spec/files'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
-import { isFields, textOf } from './picture'
+import { workflowsOf } from './picture'
 import { Findings } from './Findings'
 import { WorkflowCanvas } from './WorkflowCanvas'
-
-const WORKFLOW_FILE = /^workflows\/([^/]+)\.yaml$/
-
-/** The workflows with their titles, those too whose file cannot be read. */
-function workflowsOf(files: ProjectViewProps['files']): { id: string; path: string; title: string }[] {
-  return [...files.keys()].sort().flatMap((path) => {
-    const id = WORKFLOW_FILE.exec(path)?.[1]
-    if (!id) return []
-    const value = lookAt(files, path)?.value
-    return [{ id, path, title: (isFields(value) && textOf(value.title)) || id }]
-  })
-}
 
 export default function WorkflowsView({ project, files, read, findings }: ProjectViewProps) {
   const { t } = useTranslation()
@@ -53,7 +40,7 @@ export default function WorkflowsView({ project, files, read, findings }: Projec
       {workflows.length > 1 && (
         <div className="flex min-w-0 items-center gap-2">
           <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>
-          <select id={choice} value={shown.id} onChange={(event) => go(event.target.value, null)} className="h-8 max-w-64 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-choose-workflow="">
+          <select id={choice} value={shown.id} onChange={(event) => go(event.target.value, null)} className="h-8 max-w-64 min-w-0 truncate rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-choose-workflow="">
             {workflows.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
           </select>
         </div>

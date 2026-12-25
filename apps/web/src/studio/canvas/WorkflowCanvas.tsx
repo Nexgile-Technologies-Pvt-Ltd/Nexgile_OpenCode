@@ -14,7 +14,7 @@ import { arrange } from './arrange'
 import { searchText, titlesOf, type Context } from './facts'
 import { Findings } from './Findings'
 import { ListView } from './ListView'
-import { pictureOf, type Finding, type PictureStep } from './picture'
+import { pictureOf, type Finding, type PictureStep, type StepMarks } from './picture'
 import { PictureView } from './PictureView'
 import { StepDetails } from './StepDetails'
 import { findSteps, fitZoom, nextZoom, PICTURE_WIDTH, pixel, startZoom, ZOOMS } from './view-model'
@@ -67,11 +67,12 @@ export interface WorkflowCanvasProps {
   /** The step that is open, by its id, or by its place when the id does not say which one. */
   step: string | null
   onStep(step: string | null): void
+  marks?: StepMarks
   /** At the beginning of the bar, such as the choice of the workflow. */
   children?: ReactNode
 }
 
-export function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, children }: WorkflowCanvasProps) {
+export function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children }: WorkflowCanvasProps) {
   const { t } = useTranslation()
   const searchId = useId()
   const content = useMemo(() => lookAt(files, path)?.value, [files, path])
@@ -137,8 +138,12 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
 
   // --- Search ------------------------------------------------------------------------------------------------------------------------
 
+  const words = useMemo(() => new Map(picture.steps.flatMap((step) => {
+    const word = marks?.wordOf(step)
+    return word ? [[step.key, word] as const] : []
+  })), [picture, marks])
   const [query, setQuery] = useState('')
-  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, searchText(context, step)])), [picture, context])
+  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${words.get(step.key)?.toLocaleLowerCase() ?? ''}`])), [picture, context, words])
   const found = useMemo(() => findSteps(texts, query), [texts, query])
   const foundSet = useMemo(() => new Set(found), [found])
   const at = active === null ? -1 : found.indexOf(active)
@@ -172,8 +177,8 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
     if (event.target instanceof HTMLInputElement && isSearching) return setQuery('')
     close()
   }
-  const details = (step: PictureStep) => <StepDetails ref={heading} step={step} context={context} files={files} path={path} onClose={close} />
-  const views = { picture, context, open: openKey, found: foundSet, onActive: setActive, onOpen }
+  const details = (step: PictureStep) => <StepDetails ref={heading} step={step} context={context} files={files} path={path} onClose={close} more={marks?.about(step)} />
+  const views = { picture, context, words, open: openKey, found: foundSet, onActive: setActive, onOpen }
 
   return (
     <div ref={root} onKeyDown={onKeyDown} className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" data-workflow-canvas={picture.id} data-canvas-form={form}>

@@ -53,10 +53,10 @@ afterAll(() => quiet.mockRestore())
 
 const nothing = () => {}
 const html = (node: React.ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
-const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = []) =>
-  html(<PictureView picture={picture} context={context} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} onActive={nothing} onOpen={nothing} />)
-const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null) =>
-  html(<ListView picture={picture} context={context} open={open} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={(step) => <i data-inside={step.id} />} />)
+const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = [], words: ReadonlyMap<string, string> = new Map()) =>
+  html(<PictureView picture={picture} context={context} words={words} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} onActive={nothing} onOpen={nothing} />)
+const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, words: ReadonlyMap<string, string> = new Map()) =>
+  html(<ListView picture={picture} context={context} words={words} open={open} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={(step) => <i data-inside={step.id} />} />)
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, value]) => value!)
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
 
@@ -99,6 +99,17 @@ describe('the picture and the list', () => {
     expect(all(list, /data-inside="([^"]*)"/g)).toEqual(['book'])
     expect(list).toMatch(/data-step="book".*?<\/button><i data-inside="book">/)
     expect(all(drawPicture(refund, null, [key]), /data-step="([^"]*)"[^>]*data-found="true"/g)).toEqual(['book'])
+  })
+  test('a word from another view stands on its step in both, and nothing else changes', () => {
+    const { picture } = refund
+    const book = picture.steps.find(({ id }) => id === 'book')!
+    const words = new Map([[book.key, 'Changed <b>']])
+    for (const [draw, plain] of [[drawPicture(refund, null, [], words), drawPicture(refund)], [drawList(refund, null, words), drawList(refund)]] as const) {
+      expect(all(draw, /data-mark="">([^<]*)</g)).toEqual(['Changed &lt;b&gt;'])
+      expect(draw.indexOf('data-mark')).toBeGreaterThan(draw.indexOf('data-step="book"'))
+      expect(draw.length - plain.length).toBeLessThan(400)
+      expect(plain).not.toContain('data-mark')
+    }
   })
   test('an empty branch and an empty workflow say so', () => {
     expect(drawList(everything)).toContain('Nothing is done here.')

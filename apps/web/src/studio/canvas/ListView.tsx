@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { factsInWords, kindWord, laneWords, startWords } from './facts'
 import type { PictureLane, PictureStep } from './picture'
-import { FactIcon, type StepsViewProps } from './PictureView'
+import { FactIcon, Mark, type StepsViewProps } from './PictureView'
 import { iconOf, START_ICON } from './shapes'
 
 interface ListProps extends Omit<StepsViewProps, 'active'> {
@@ -13,7 +13,8 @@ interface ListProps extends Omit<StepsViewProps, 'active'> {
 }
 
 function Step({ step, ...props }: ListProps & { step: PictureStep }) {
-  const { context, open, found, onActive, onOpen, renderDetails } = props
+  const { context, words, open, found, onActive, onOpen, renderDetails } = props
+  const word = words.get(step.key)
   const Icon = iconOf(step.known)
   const isWrong = step.circle !== null || step.findings.length > 0
   return (
@@ -31,6 +32,7 @@ function Step({ step, ...props }: ListProps & { step: PictureStep }) {
       >
         <span className="flex min-w-0 items-center gap-1.5 text-label-sm font-medium text-secondary">
           <Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(context.t, step)}
+          {word && <Mark word={word} />}
           {isWrong && <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" />}
         </span>
         <span dir="auto" className="w-full min-w-0 text-label font-semibold wrap-anywhere">{step.title || context.t('studio.canvas.noTitle')}</span>

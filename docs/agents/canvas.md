@@ -21,6 +21,9 @@ every screen, and moving a box can never make a change in a file.
 The search finds words in titles, ids and sentences. The address keeps the workflow and the step (`?workflow=refund&step=book`), so a link
 shows the same step to somebody else.
 
+Another view can put a word on the steps and more into the open step (`marks` of `WorkflowCanvas`). The [comparison of two versions](versions-page.md)
+does: new, changed, moved, deleted.
+
 ## The list
 
 The same steps, words and functions as a nested list. It is what a window of less than 800 px shows at first, and so does a browser at a zoom

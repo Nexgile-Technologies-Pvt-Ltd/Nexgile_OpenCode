@@ -1,0 +1,35 @@
+/** Pieces of the pages about versions (STU-7). */
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
+import type { StudioMadeBy, StudioVersion } from '@nexgile/platform-client'
+import { formatDateTime } from '../../format'
+import { RequestError } from '../../notifications/RequestError'
+import { SecondaryButton } from '../../pages/page-parts'
+import { studioProblem } from '../studio-errors'
+
+export const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
+export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'
+/** What scrolls in the window of a project. On a phone the whole page does. */
+export const SCROLLS = 'min-w-0 flex-1 bg-navigator p-3 sm:p-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto'
+
+const MADE_BY: Readonly<Record<StudioMadeBy, string>> = {
+  person: 'studio.changes.maker.person', assistant: 'studio.changes.maker.assistant', git: 'studio.changes.maker.git', review: 'studio.changes.maker.review',
+}
+/** "Olivia Owner, by hand" */
+export const makerWords = (t: TFunction, { madeBy, author }: StudioVersion): string => t(MADE_BY[madeBy], { name: author?.name ?? t('studio.changes.maker.nobody') })
+/** "Olivia Owner, by hand, in version 7 on 25 December 2026, 14:05" */
+export const makerLine = (t: TFunction, version: StudioVersion): string => t('studio.changes.maker.line', { who: makerWords(t, version), version: version.version, time: formatDateTime(version.at) })
+
+export function Problem({ error, onRetry }: { error: unknown; onRetry(): void }) {
+  const { t } = useTranslation()
+  const problem = studioProblem(error)
+  if (problem.silent) return null
+  return (
+    <div className="flex flex-col items-start gap-2" data-studio-problem={problem.key}>
+      <RequestError problem={problem} />
+      <SecondaryButton onClick={onRetry}>{t('common.retry')}</SecondaryButton>
+    </div>
+  )
+}
+
+export const Reading = ({ text }: { text: string }) => <p role="status" className="text-label text-secondary">{text}</p>

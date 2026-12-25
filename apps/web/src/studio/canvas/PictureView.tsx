@@ -16,6 +16,8 @@ import { around, clampZoom, MOVES, moveFrom, nextZoom, pixel, rem } from './view
 export interface StepsViewProps {
   picture: Picture
   context: Context
+  /** A word on a step by its key (`StepMarks`). */
+  words: ReadonlyMap<string, string>
   /** The step that the keyboard is on. */
   active: string | null
   /** The step whose side page is open. */
@@ -36,8 +38,11 @@ export function FactIcon({ name }: { name: FactName }) {
   return Icon ? <Icon aria-hidden="true" className="me-1 inline-block size-3.5 align-[-0.15em]" /> : null
 }
 
-const StepCard = memo(function StepCard({ placed, context, isActive, isOpen, isFound, place, onActive, onOpen }: {
-  placed: PlacedStep; context: Context; isActive: boolean; isOpen: boolean; isFound: boolean; place: string; onActive(key: string): void; onOpen(key: string): void
+/** The word of `StepMarks`. */
+export const Mark = ({ word }: { word: string }) => <span className="shrink-0 rounded border border-accent bg-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))] px-1.5 font-semibold text-foreground" data-mark="">{word}</span>
+
+const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpen, isFound, place, onActive, onOpen }: {
+  placed: PlacedStep; context: Context; word: string | undefined; isActive: boolean; isOpen: boolean; isFound: boolean; place: string; onActive(key: string): void; onOpen(key: string): void
 }) {
   const { step, titleLines, width, height } = placed
   const Icon = iconOf(step.known)
@@ -67,7 +72,7 @@ const StepCard = memo(function StepCard({ placed, context, isActive, isOpen, isF
       <span className="relative flex w-full min-w-0 items-center gap-1.5 text-[0.75rem] font-medium text-secondary" style={{ height: rem(CARD.head) }}>
         <Icon aria-hidden="true" className="size-4 shrink-0" />
         <span className="min-w-0 truncate">{kindWord(context.t, step)}</span>
-        {isWrong && <TriangleAlert aria-hidden="true" className="ms-auto size-4 shrink-0 text-destructive" />}
+        {(word || isWrong) && <span className="ms-auto flex shrink-0 items-center gap-1.5">{word && <Mark word={word} />}{isWrong && <TriangleAlert aria-hidden="true" className="size-4 text-destructive" />}</span>}
       </span>
       {place && <span className="sr-only">{place}</span>}
       <span dir="auto" className="relative w-full text-[0.875rem] font-semibold text-foreground" style={{ ...clamp(titleLines), lineHeight: rem(CARD.titleLine), height: rem(titleLines * CARD.titleLine) }}>{step.title || context.t('studio.canvas.noTitle')}</span>
@@ -92,7 +97,7 @@ function Lane({ placed, context, isWhole }: { placed: PlacedLane; context: Conte
   )
 }
 
-export function PictureView({ picture, context, arrangement, zoom, onZoom, active, open, found, onActive, onOpen }: StepsViewProps & { arrangement: Arrangement; zoom: number; onZoom(zoom: number): void }) {
+export function PictureView({ picture, context, words, arrangement, zoom, onZoom, active, open, found, onActive, onOpen }: StepsViewProps & { arrangement: Arrangement; zoom: number; onZoom(zoom: number): void }) {
   const { t } = useTranslation()
   const hint = useId()
   const arrow = useId()
@@ -237,7 +242,7 @@ export function PictureView({ picture, context, arrangement, zoom, onZoom, activ
           </div>
           {steps.map((placed) => (
             <StepCard
-              key={placed.step.key} placed={placed} context={context} place={placeOf(placed.step.key)}
+              key={placed.step.key} placed={placed} context={context} word={words.get(placed.step.key)} place={placeOf(placed.step.key)}
               isActive={placed.step.key === current} isOpen={placed.step.key === open} isFound={found.has(placed.step.key)} onActive={onActive} onOpen={onOpen}
             />
           ))}

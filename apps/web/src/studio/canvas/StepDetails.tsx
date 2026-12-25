@@ -1,5 +1,5 @@
 /** Everything about one step: beside the picture, and below the step in the list. */
-import { forwardRef, useId, useMemo } from 'react'
+import { forwardRef, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert, X } from 'lucide-react'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
@@ -15,6 +15,8 @@ export interface StepDetailsProps {
   /** The file of the workflow. */
   path: string
   onClose(): void
+  /** What another view says about the step (`StepMarks`). */
+  more?: ReactNode
 }
 
 const LABEL = 'text-label-sm font-medium text-secondary'
@@ -49,7 +51,7 @@ function InFile({ files, file, at }: { files: PackageFiles; file: string; at: Pi
 const WHOLE_FILE: PictureStep['path'] = []
 
 /** The reference is its heading, which gets the focus when the page beside the picture opens. */
-export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(function StepDetails({ step, context, files, path, onClose }, heading) {
+export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(function StepDetails({ step, context, files, path, onClose, more }, heading) {
   const { t } = useTranslation()
   const id = useId()
   const Icon = iconOf(step.known)
@@ -65,6 +67,7 @@ export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(func
           <X aria-hidden="true" className="size-4" />
         </button>
       </header>
+      {more}
       <p className="text-secondary">{kindAbout(t, step)}</p>
       {typeof step.value.description === 'string' && <p dir="auto" className="whitespace-pre-line wrap-anywhere">{step.value.description}</p>}
       {(step.findings.length > 0 || step.circle) && (

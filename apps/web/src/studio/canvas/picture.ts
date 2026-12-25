@@ -4,6 +4,8 @@
  * It reads the file as it is and not the checked model, because a file with a mistake, and one from a newer version of the format, have to
  * be shown too. So nothing here trusts a field: what has the wrong shape is left out, and what a step says stays in `value`.
  */
+import type { ReactNode } from 'react'
+import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS, STEP_KINDS, type StepKind } from '@nexgile/agent-spec/schema'
 
 export type StepPath = (string | number)[]
@@ -36,6 +38,14 @@ export interface PictureStep {
   /** The steps that wait for each other, this one among them. */
   circle: string[] | null
   findings: Finding[]
+}
+
+/** What another view says about the steps, such as "New" in a comparison of two versions (STU-7). */
+export interface StepMarks {
+  /** Stands on the card and in the list, and the search finds it. */
+  wordOf(step: PictureStep): string | null
+  /** More about it, with everything else about the step. */
+  about(step: PictureStep): ReactNode
 }
 
 export interface PictureLane {
@@ -76,6 +86,17 @@ export const isFields = (value: unknown): value is Fields => typeof value === 'o
 export const textOf = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
 const isKnown = (kind: string): kind is StepKind => (STEP_KINDS as readonly string[]).includes(kind)
+
+const WORKFLOW_FILE = /^workflows\/([^/]+)\.yaml$/
+/** The workflows of a package with their titles, those too whose file cannot be read. */
+export function workflowsOf(files: PackageFiles): { id: string; path: string; title: string }[] {
+  return [...files.keys()].sort().flatMap((path) => {
+    const id = WORKFLOW_FILE.exec(path)?.[1]
+    if (!id) return []
+    const value = lookAt(files, path)?.value
+    return [{ id, path, title: (isFields(value) && textOf(value.title)) || id }]
+  })
+}
 
 /** The files whose findings belong to a step, because it uses them. */
 export function filesOfStep({ known, value }: Pick<PictureStep, 'known' | 'value'>): string[] {

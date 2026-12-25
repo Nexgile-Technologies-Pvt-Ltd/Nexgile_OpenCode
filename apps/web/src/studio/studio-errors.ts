@@ -25,6 +25,7 @@ export function studioProblem(error: unknown): StudioProblem {
   if (code === 'forbidden' || status === 403) return { key: 'studio.errors.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   if (code === 'limit_reached' && detailString(error, 'limit') === PROJECT_LIMIT) return { key: 'studio.errors.projectLimit', values: { max: detailNumber(error, 'max') ?? '' } }
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'comparison') return { key: 'studio.changes.note.tooLarge' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
