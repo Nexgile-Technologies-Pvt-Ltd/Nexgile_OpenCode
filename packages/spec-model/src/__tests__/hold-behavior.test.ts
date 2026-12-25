@@ -94,6 +94,17 @@ describe('limitsOfRule', () => {
     expect(values('The routine returns 100 when the stock is full.')).toEqual(['99 100 101']);
   });
 
+  test('the rarer codes of HTTP are codes too: a range that cannot be met, a missing length, a full store', () => {
+    // it said "Values to test: 415, 416 and 417" for a download in pieces
+    expect(values('A suffix range for more bytes than the object holds is refused with 416.')).toEqual([]);
+    expect(values('IF a range starts after its end THEN the system SHALL answer 416 Range Not Satisfiable.')).toEqual([]);
+    expect(values('An upload without a length answers 411, and one into a full store 507 Insufficient Storage.')).toEqual([]);
+    expect(values('A header that is too long gets a 431, a request to the wrong host 421 (Misdirected Request).')).toEqual([]);
+    // an amount of the same size stays one
+    expect(values('The export is cut with 416 rows a page.')).toEqual(['415 416 417']);
+    expect(values('A range longer than 416 bytes is refused with 416.')).toEqual(['415 416 417']);
+  });
+
   test('names with a number in front, hexadecimal numbers and shifts are no limits; units are', () => {
     // it said "4, 5 and 6" for each of these
     expect(values('When enable5g_features is true the service registers both the 5G servicer and the 3GPP one.')).toEqual([]);

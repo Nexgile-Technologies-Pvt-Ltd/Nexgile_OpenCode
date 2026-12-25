@@ -34,12 +34,14 @@ const NAMED = /\b(?:codes?|exit|status(?:es)?|HTTP|error|ports?|signal|SQLSTATE|
 const MESSAGE_AFTER = /^\s?["“„«]/u;
 /** The name HTTP gives a code: `201 Created`, `404 (Not Found)`. In capital letters, as it is written: `200 created accounts` is an amount. */
 const REASON_AFTER =
-  /^\s?\(?(?:Continue|OK|Created|Accepted|No Content|Partial Content|Moved Permanently|Found|See Other|Not Modified|Temporary Redirect|Permanent Redirect|Bad Request|Unauthorized|Forbidden|Not Found|Method Not Allowed|Not Acceptable|Request Timeout|Conflict|Gone|Precondition Failed|(?:Content|Payload) Too Large|Unsupported Media Type|Unprocessable (?:Content|Entity)|Locked|Too Many Requests|Internal Server Error|Not Implemented|Bad Gateway|Service Unavailable|Gateway Timeout)\b/;
+  /^\s?\(?(?:Continue|OK|Created|Accepted|No Content|Partial Content|Moved Permanently|Found|See Other|Not Modified|Temporary Redirect|Permanent Redirect|Bad Request|Unauthorized|Forbidden|Not Found|Method Not Allowed|Not Acceptable|Request Timeout|Conflict|Gone|Length Required|Precondition Failed|(?:Content|Payload) Too Large|URI Too Long|Unsupported Media Type|Range Not Satisfiable|Expectation Failed|Misdirected Request|Unprocessable (?:Content|Entity)|Locked|Failed Dependency|Too Early|Upgrade Required|Precondition Required|Too Many Requests|Request Header Fields Too Large|Unavailable For Legal Reasons|Internal Server Error|Not Implemented|Bad Gateway|Service Unavailable|Gateway Timeout|HTTP Version Not Supported|Insufficient Storage|Loop Detected|Network Authentication Required)\b/;
 /** A rule about ports names them in lists and in brackets too: `ports 8300, 8400 and 53/UDP`, `geo (8083)`. */
 const ABOUT_PORTS = /\bports?\b/iu;
 const isPort = (number: string, after: string): boolean => /^\/(?:UDP|TCP)\b/iu.test(after) || (/^\d{4,5}$/.test(number) && Number(number) >= 1024 && Number(number) <= 65_535);
 /** The codes that a server answers with, and the words before one that say so: `returns 404`, `is refused with 400`, `a 409`. */
-const HTTP_CODES = new Set('200 201 202 204 206 301 302 303 304 307 308 400 401 403 404 405 406 408 409 410 412 413 415 422 423 428 429 500 501 502 503 504'.split(' '));
+const HTTP_CODES = new Set(
+  '200 201 202 204 206 301 302 303 304 307 308 400 401 403 404 405 406 408 409 410 411 412 413 414 415 416 417 421 422 423 424 425 426 428 429 431 451 500 501 502 503 504 505 507 508 511'.split(' '),
+);
 const ANSWER_BEFORE = /\b(?:returns?|returning|answers?|answering|responds?|gets?|gives?|with|an?|antwortet|liefert|mit|eine?[mnr]?)\s$/iu;
 const ANSWER_AFTER = /^\s(?:responses?|errors?|answers?|status|problems?|Antwort|Fehler)\b/u;
 
