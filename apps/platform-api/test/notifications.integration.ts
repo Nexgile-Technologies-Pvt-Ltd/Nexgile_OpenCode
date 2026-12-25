@@ -109,9 +109,12 @@ describe('the producer', () => {
       { who: m.editor, role: 'editor' },
       { who: m.viewer, role: 'viewer' },
     ])
-    const key = await runnerEvent(ws, 'thread.needs_you')
-    expect((await rowsOf(key)).map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.editor.userId].sort())
-    expect((await outboxOf(key)).map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.editor.userId].sort())
+    // and so does what reminds of it later
+    for (const type of ['thread.needs_you', 'thread.reminder'] as const) {
+      const key = await runnerEvent(ws, type)
+      expect((await rowsOf(key)).map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.editor.userId].sort())
+      expect((await outboxOf(key)).map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.editor.userId].sort())
+    }
     const capped = await workspace(m.owner, [{ who: m.viewer, role: 'editor' }])
     expect((await rowsOf(await runnerEvent(capped, 'thread.needs_you'))).map((r) => r.user_id)).toEqual([m.owner.userId])
   })
@@ -193,11 +196,11 @@ describe('the producer', () => {
     expect((await rowsOf(`workspace.failed:${mine}:${at.toISOString()}`)).map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.admin.userId].sort())
   })
 
-  test('a runner reminder becomes one thread.reminder notification and one email for each person with access', async () => {
+  test('a runner reminder becomes one thread.reminder notification and one email for each person who can answer', async () => {
     const m = ctx.members.A
-    const ws = await workspace(m.owner, [{ who: m.viewer, role: 'viewer' }])
+    const ws = await workspace(m.owner, [{ who: m.editor, role: 'editor' }])
     const key = await runnerEvent(ws, 'thread.reminder', { title: 'Waiting on you' })
-    const people = [m.owner.userId, m.viewer.userId].sort()
+    const people = [m.owner.userId, m.editor.userId].sort()
     expect((await rowsOf(key)).map((r) => [r.user_id, r.type])).toEqual(people.map((u) => [u, 'thread.reminder']))
     const mail = await outboxOf(key)
     expect(mail.map((e) => e.user_id).sort()).toEqual(people)

@@ -3,7 +3,8 @@
  * each change to a project the notifier looks at it again (a moment later, so a burst of changes
  * is one look) and compares it with its last look (`projectNotices`): a thread that needs the
  * person or hit an error, the coordinator's new posts, a thread's finished turn or task. A thread
- * that has waited on the person for **Raise a waiting thread again after** is raised once more.
+ * that has waited on the person for **Raise a waiting thread again after** is raised once more. What was raised is kept
+ * with the project's threads, so an app or a cloud workspace that starts again does not raise the same wait again.
  *
  * Nothing is told about a project whose page is on screen in a focused window (a finished task
  * with Always aside), nor about an archived project. The host shows the notification (the desktop
@@ -12,7 +13,7 @@
 
 import { i18n } from '@nexgile/shared/i18n'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
-import { readProjectChat, readThreadsIndex } from '@nexgile/shared/threads'
+import { readProjectChat, readRemindedWaits, readThreadsIndex, writeRemindedWaits } from '@nexgile/shared/threads'
 import { noticeSnapshot, projectNotices, reminderNotice, type NoticeSnapshot, type NoticeView, type ThreadNotice } from '@nexgile/shared/threads/lifecycle'
 import { needsYouKeys, waitsOnPerson } from '@nexgile/shared/threads/overview'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
@@ -64,8 +65,8 @@ function line(notice: ThreadNotice): string {
 export class ThreadNotifier {
   private readonly last = new Map<string, NoticeSnapshot>()
   private readonly settling = new Map<string, unknown>()
-  /** A thread waiting on the person: what it waits on, and the timer that raises it again. */
-  private readonly waits = new Map<string, { what: string; timer: unknown }>()
+  /** A thread waiting on the person: what it waits on, and the timer that raises it again (none: it was raised before). */
+  private readonly waits = new Map<string, { what: string; timer?: unknown }>()
 
   constructor(private readonly host: ThreadNotifierHost) {}
 
@@ -117,14 +118,21 @@ export class ThreadNotifier {
 
     // Raise a waiting thread again, once per wait.
     const waiting = new Set<string>()
+    const reminded = readRemindedWaits(root, config.slug)
+    const still = new Map<string, string>()
     for (const thread of threads) {
       if (thread.resolvedAt || !waitsOnPerson(thread)) continue
       const waitKey = `${key}/${thread.id}`
       waiting.add(waitKey)
       const what = [threadState(thread), ...needsYouKeys(thread)].join('|')
+      if (reminded.get(thread.id) === what) still.set(thread.id, what)
       const known = this.waits.get(waitKey)
       if (known?.what === what) continue
       if (known) this.timers.clearTimeout(known.timer)
+      if (still.has(thread.id)) {
+        this.waits.set(waitKey, { what })
+        continue
+      }
       const minutes = settings.remindAfterMinutes
       const timer = this.timers.setTimeout(() => this.raise(workspaceId, config.id, thread.id, what, minutes), minutes * 60_000)
       this.waits.set(waitKey, { what, timer })
@@ -134,6 +142,7 @@ export class ThreadNotifier {
       this.timers.clearTimeout(wait.timer)
       this.waits.delete(waitKey)
     }
+    if (still.size < reminded.size) writeRemindedWaits(root, config.slug, still)
   }
 
   private raise(workspaceId: string, projectId: string, threadId: string, what: string, minutes: number): void {
@@ -150,6 +159,7 @@ export class ThreadNotifier {
     if ([threadState(thread), ...needsYouKeys(thread)].join('|') !== what) return
     const settings = projectThreadSettings(config).notifications
     if (!settings.needsYou || this.host.view(workspaceId, config.id).onScreen) return
+    writeRemindedWaits(root, config.slug, readRemindedWaits(root, config.slug).set(threadId, what))
     this.emit(workspaceId, project, reminderNotice(threadId, thread.title, minutes))
   }
 

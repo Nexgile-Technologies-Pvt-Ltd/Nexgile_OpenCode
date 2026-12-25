@@ -103,6 +103,19 @@ let focus: { focused: boolean; clientId: string | null } = { focused: false, cli
 
 const git = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
 
+/** The service as an app that starts has it. */
+const started = () => new ThreadsService({
+  resolveWorkspaceRoot: () => root,
+  workspaceRoots: () => [root, otherRoot],
+  sessions: sessions.api as never,
+  settings: () => settings,
+  onChanged: () => {},
+  worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
+  notify: (n) => { notified.push(n) },
+  focus: () => focus,
+  notifierTimers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) - 1, clearTimeout: (h) => { cleared.add(h as number) } },
+})
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'thr23-'))
   root = join(dir, 'workspace')
@@ -111,17 +124,7 @@ beforeEach(() => {
   mkdirSync(folder, { recursive: true })
   sessions = new FakeSessions()
   settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3, defaultIsolation: 'folder' }
-  service = new ThreadsService({
-    resolveWorkspaceRoot: () => root,
-    workspaceRoots: () => [root, otherRoot],
-    sessions: sessions.api as never,
-    settings: () => settings,
-    onChanged: () => {},
-    worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
-    notify: (n) => { notified.push(n) },
-    focus: () => focus,
-    notifierTimers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) - 1, clearTimeout: (h) => { cleared.add(h as number) } },
-  })
+  service = started()
   notified.length = 0
   timers.length = 0
   cleared.clear()
@@ -418,16 +421,42 @@ describe('notifications', () => {
     expect(raise).toBeTruthy()
     runTimers(5 * 60_000)
     expect(notified.map(n => [n.kind, n.body])).toEqual([['reminder', '"Blocked" has waited on you for 5 minutes']])
-    // Once per wait: the same wait is not raised again.
+    // Once per wait: the same wait is not raised again, nor by an app that starts again
     service.changed('ws', project.id)
     runTimers(5 * 60_000)
     expect(notified).toHaveLength(1)
+    service = started()
+    service.watchProject('ws', project.id)
+    runTimers(5 * 60_000)
+    expect(notified).toHaveLength(1)
+
+    // A new wait of the same thread is
+    updateThreads(root, project.slug, (threads) => void (threads[0]!.asks = [{ id: 'a1', at: new Date().toISOString(), kind: 'bash', tool: 'Bash', command: 'npm test' }]))
+    service.changed('ws', project.id)
+    runTimers()
+    runTimers(5 * 60_000)
+    expect(notified.map(n => n.kind)).toEqual(['reminder', 'needs_you', 'reminder'])
+    notified.length = 1
 
     updateProject(root, project.slug, { threadSettings: { notifications: { needsYou: false, coordinatorPosts: false, threadTurns: false, finished: 'never' } } })
     appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'coordinator_message', text: 'Hi' })
     service.changed('ws', project.id)
     runTimers()
     expect(notified).toHaveLength(1)
+  })
+
+  it('a deleted project raises none of its waiting threads', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    updateProject(root, project.slug, { threadSettings: { notifications: { remindAfterMinutes: 5 } } })
+    addThread(root, project.slug, { title: 'Blocked', lastReport: { at: new Date().toISOString(), report: { outcome: 'blocked', summary: 'Need a key', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } } })
+    service.watchProject('ws', project.id)
+    const raise = timers.findIndex(t => t.ms === 5 * 60_000)
+    deleteProject(root, project.slug)
+    service.changed('ws', project.id)
+    runTimers()
+    expect(cleared.has(raise)).toBe(true)
+    runTimers(5 * 60_000)
+    expect(notified).toEqual([])
   })
 
   it('an archived project tells nothing', () => {

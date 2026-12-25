@@ -193,3 +193,24 @@ export function recordThreadMessage(workspaceRootPath: string, projectSlug: stri
   const sent = [...readThreadMessageLog(workspaceRootPath, projectSlug, message.at), message]
   atomicWriteFileSync(join(dir, THREAD_MESSAGE_LOG_FILE), `${JSON.stringify({ version: 1, sent }, null, 2)}\n`)
 }
+
+/** THR-23: `reminders.json`, the waits on the person that were raised once more: each thread's id, and what it waits on. */
+export const REMINDED_WAITS_FILE = 'reminders.json'
+
+/** THR-23: the waits already raised once more (an unreadable file reads as none: each is raised again). */
+export function readRemindedWaits(workspaceRootPath: string, projectSlug: string): Map<string, string> {
+  const file = join(getProjectThreadsPath(workspaceRootPath, projectSlug), REMINDED_WAITS_FILE)
+  if (!existsSync(file)) return new Map()
+  try {
+    const waits = (JSON.parse(readFileSync(file, 'utf-8')) as { waits?: unknown }).waits
+    return new Map(Object.entries(waits ?? {}).filter((wait): wait is [string, string] => typeof wait[1] === 'string'))
+  } catch {
+    return new Map()
+  }
+}
+
+export function writeRemindedWaits(workspaceRootPath: string, projectSlug: string, waits: ReadonlyMap<string, string>): void {
+  const dir = getProjectThreadsPath(workspaceRootPath, projectSlug)
+  mkdirSync(dir, { recursive: true })
+  atomicWriteFileSync(join(dir, REMINDED_WAITS_FILE), `${JSON.stringify({ version: 1, waits: Object.fromEntries(waits) }, null, 2)}\n`)
+}
