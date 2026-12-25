@@ -224,6 +224,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   },
   getObservations: { call: (tx, ids) => store.getObservations(tx, ids.runId, ['seen']), answer: [] },
   runsThatRead: { call: (tx, ids) => store.runsThatRead(tx, ids.runId, ['seen']), answer: [] },
+  ownChanges: { call: (tx, ids) => store.ownChanges(tx, ids.runId), answer: [] },
   readForOthers: { call: (tx, ids) => store.readForOthers(tx, ids.runId, null), answer: [] },
   listObservations: { call: (tx, ids) => store.listObservations(tx, ids.runId), answer: [] },
   markDecided: { call: (tx, ids) => store.markDecided(tx, ids.runId, ['seen'], 'decide'), answer: undefined },

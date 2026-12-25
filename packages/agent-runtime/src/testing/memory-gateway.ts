@@ -79,7 +79,8 @@ export class MemoryGateway implements ActionGateway {
   readonly approvals: MadeUpApproval[] = []
   private readonly atWork = new Map<string, Promise<ActionResult>>()
   /** What was read, by the number of the observation. */
-  readonly observations = new Map<string, { request: ActionRequest; output: Json }>()
+  readonly observations = new Map<string, { request: ActionRequest; output: Json; /** How many actions had been sent by then. */ after: number }>()
+  private sent = 0
 
   constructor(private readonly options: MemoryGatewayOptions) {
     this.ledger = options.ledger ?? new MemoryLedger(options.clock ?? new ManualClock())
@@ -122,7 +123,7 @@ export class MemoryGateway implements ActionGateway {
     const said = await this.ask(request, made)
     if (said.kind === 'done') {
       const receipt = `observation-${this.observations.size + 1}`
-      this.observations.set(receipt, { request: structuredClone(request), output: said.output })
+      this.observations.set(receipt, { request: structuredClone(request), output: said.output, after: this.sent })
       return { kind: 'done', output: said.output, receipt }
     }
     // Nothing was changed, whatever became of the call
@@ -153,7 +154,7 @@ export class MemoryGateway implements ActionGateway {
       if (approval.state !== 'given') return refused('approval_refused')
     }
 
-    const changed = this.options.looksAgain ? await this.changedOf(request.observationIds) : []
+    const changed = this.options.looksAgain ? await this.changedOf(request) : []
     if (changed.length > 0) return { ...refused('data_changed'), changed }
 
     const result = await this.ledger.claim(claim)
@@ -171,15 +172,12 @@ export class MemoryGateway implements ActionGateway {
     return end
   }
 
-  /** Of what was read several times, only the last answer counts. */
-  private async changedOf(observationIds: readonly string[]): Promise<string[]> {
-    const newest = new Map(observationIds.map(id => {
-      const { request: { tool, input } } = this.observations.get(id)!
-      return [canonicalJson([tool.id, input]), id]
-    }))
+  /** Of what was read several times, only the last answer counts, for whoever has seen both. */
+  private async changedOf({ observationIds, seenBy = {} }: ActionRequest): Promise<string[]> {
+    const seen = [...this.observations].filter(([id]) => observationIds.includes(id)).map(([id, one]) => ({ id, ...one, question: canonicalJson([one.request.tool.id, one.request.input]) }))
+    const count = seen.filter((one, at) => !seen.slice(at + 1).some(later => later.question === one.question && (seenBy[later.id] === undefined || seenBy[later.id] === seenBy[one.id] || later.after > one.after)))
     const changed: string[] = []
-    for (const id of newest.values()) {
-      const { request, output } = this.observations.get(id)!
+    for (const { id, request, output } of count) {
       const now = await this.ask(request, this.options.reads![request.tool.id]!)
       if (now.kind !== 'done' || canonicalJson(now.output) !== canonicalJson(output)) changed.push(id)
     }
@@ -194,6 +192,7 @@ export class MemoryGateway implements ActionGateway {
       return { kind: 'failed', ...problem }
     }
     await this.ledger.send(areaId, attemptId)
+    this.sent++
     const said = await this.ask(request, made)
     try {
       if (said.kind === 'done') await this.ledger.settle(areaId, attemptId, { state: 'done', output: said.output })

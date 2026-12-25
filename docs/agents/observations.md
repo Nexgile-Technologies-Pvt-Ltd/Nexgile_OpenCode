@@ -10,9 +10,29 @@ Each read that goes through the [gateway](gateway.md) is an observation: what wa
 - An area says how many days answers stay: [`observationDays`](runtime.md#settings), 90 without a setting. After them the digest is left. Then the same answer is still the same, and any other one is a change, because nobody can say any more what is different in it.
 - The [record](record.md) of the run has its own copy of what was read, for as long as the record stays. The days here are only for the comparison. [Who reads it](database.md#who-reads-what-was-read) depends on whose access it was read with.
 
-A step of a workflow and an answer of an agent remember all observations that they rest on, also through several steps. For an agent that is everything that its model saw in the step.
+A step of a workflow and an answer of an agent remember all observations that they rest on, also through several steps. For an agent that is everything that its model saw in the step. For an action it is [everything that decided about it](#on-what-an-action-rests).
 
 This also goes from one run to another when a step of kind `workflow` [starts a run of its own](interpreter.md#when-the-data-has-changed). The output of that run brings along what it rests on. Its input does so too, and so does the condition for which it was started: they count for the actions in that run. What any other run has read never counts: an action that names such an observation is refused.
+
+## On what an action rests
+
+On every read that decided whether the action is done, when, or with which input. The author of a workflow does not have to think of it. These ways lead from a read to an action:
+
+| What was read decided about | For example |
+| --- | --- |
+| The input of the action, or its `when` | `amount: ${steps.invoice.output.amount}` |
+| What another step was given, and the action takes the result of that step | The number of an order, with which the order was read; the text of a question that a person answered; the key of an event |
+| Whether another step was done at all | `is_missing(${steps.check.output})` in the action, and `check` has a `when` |
+| What the action stands in | The branch of a `choose`, the list of an `each`, the round before in a `repeat`, the condition for which a run of its own was started |
+| Whether the run came by a place where it could have stopped | An `end`; a `choose` without a branch that fits; a `repeat` that did not reach its `until`; a run of its own that could have failed |
+| Until when the run waited | `until: ${steps.invoice.output.due}` in a `wait` |
+| The failure after which the action is done | An action in an `on_failure`, or after a step with `on_failure: continue` |
+
+An action does not rest on what was only read before it. And three things are left out on purpose:
+
+- The steps of the `on_failure` of the whole workflow rest on what they take themselves. The run has failed and stays so, whatever the data says now.
+- After a failure because of `data_changed`, the steps of the `on_failure` do not rest on the data that has changed. They would only meet the same change again, and they are there to tell somebody.
+- An item of an `each` that waits for its turn is done later than it could be. That is no reason of its own.
 
 ## What is compared
 
@@ -42,7 +62,11 @@ The [key](package-format.md) of the object says which records an answer holds: o
 
 What was read last counts. So after a refusal it is enough to read again what the message names. An older answer counts for a field only when no later one shows it.
 
-Each question is asked once more, at most five at the same time. An action that rests on one read costs one more read.
+That holds for whoever has seen both answers: an agent with all its reads, or one step. **Two steps of a workflow have to have seen the same.** The first one lets the run go on because the invoice is open, and the second one reads the invoice again to get its amount. When somebody has paid it in between, the first decision does not hold any more, although the second step has seen the new state. The action is refused, and the run goes back to the first one. The same holds for an agent that found the invoice in a list and for the step after it that reads the invoice: before the write, the list and the invoice are read again.
+
+When the run has changed something itself between the two reads, or a run that belongs together with it, the later one counts for all. Such a workflow is right: it reads, books, reads again and books the rest. Without the second read, the second action is refused, because the run cannot tell its own change from that of somebody else.
+
+Each question is asked once more, at most five at the same time, also when several steps have asked the same. An action that rests on one read costs one more read.
 
 ## The last moment
 

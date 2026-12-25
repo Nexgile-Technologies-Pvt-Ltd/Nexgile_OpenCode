@@ -5,7 +5,7 @@ import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets, RulesI
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
 import type {
-  ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, Stops, Time,
+  ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 
@@ -126,6 +126,8 @@ export interface RestsAbove {
   input: string[]
   /** What the conditions rest on for which it was started at all. */
   because: string[]
+  /** Who has seen which of them, as in `ActionRequest`. */
+  seenBy?: SeenBy
 }
 
 /** How a run ended, for the run that started it. */
@@ -193,7 +195,7 @@ export interface RunEnding {
   result: 'done' | 'failed' | 'overdue'
   output: Json
   problem: Problem | null
-  /** What the output rests on. */
+  /** What the output rests on, or the failure. */
   observationIds: string[]
   retries: number
 }

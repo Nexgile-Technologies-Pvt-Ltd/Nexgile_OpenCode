@@ -243,14 +243,14 @@ export class Gateway implements ActionGateway {
     signal?.throwIfAborted()
     const approval = await this.parts.approvals.get(areaId, approvalId)
     if (approval === null) return null
-    const { scope, requestKey, actionId, input, observationIds } = approval.request
+    const { scope, requestKey, actionId, input, observationIds, seenBy } = approval.request
     try {
       const { run, release } = await this.begin(scope)
       const tool = release.tool({ kind: 'action', id: actionId })
       if (tool?.kind !== 'action') throw new Refused('not_valid', 'The release of this run does not have this action.')
       const by = { kind: 'workflow', id: run.workflowId } as const
       const { own, others } = await this.parts.facts.accounts(areaId, release.name, by)
-      const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds }
+      const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds, ...(seenBy && { seenBy }) }
       const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]) }
       await this.stop(passage, tool)
       const result = await this.compared(passage, tool, { ...this.asking(passage), note: async () => {} }, null, await this.documentReads(passage))
@@ -618,6 +618,7 @@ export class Gateway implements ActionGateway {
     const role = asks?.by ?? (input.raisesApproval ? OPERATOR_ROLE : tool.action.owner)
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
+      ...(request.seenBy && { seenBy: request.seenBy }),
       limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.raisesApproval ? 'content-check' : 'documents-check', ...(hasOpenDocuments && { hasOpenDocuments }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
       together: isAsked && !input.raisesApproval && !hasOpenDocuments && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
@@ -659,11 +660,12 @@ export class Gateway implements ActionGateway {
 
   /** `trueInput`: what the write goes out with, when there is one. Without it nobody needs a version. */
   private async compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null, reads: readonly DocumentRead[]): Promise<Comparison> {
-    const { scope, observationIds } = p.request
+    const { scope, observationIds, seenBy } = p.request
     const pages = await this.changedPages(p, asking, reads)
     const result = await this.parts.observations.compare({
       scope,
       observationIds,
+      ...(seenBy && { seenBy }),
       about: { object: tool.action.object, input: p.shown },
       countsOf: ({ tool: read }) => p.release.countsIn(tool, read),
       readAgain: async (observation) => {

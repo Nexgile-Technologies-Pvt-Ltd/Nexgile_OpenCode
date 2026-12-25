@@ -53,7 +53,7 @@ export class StoredJournal implements Journal {
     const isFirst = await this.inArea(scope.areaId, 'end', async tx => {
       const run = await this.hold(tx, scope.runId)
       if (isOver(run.state)) return false
-      await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), ...(result === 'done' && { output: kept, observationIds }), ...(problem && { error: errorOf(problem) }) })
+      await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), observationIds, ...(result === 'done' && { output: kept }), ...(problem && { error: errorOf(problem) }) })
       await this.waitsNoMore(tx, scope.runId)
       await this.tell(tx, scope, `run.finished:${retries}`, workflowOf(run), { type: 'run.finished', v: 2, result, output, problem: recordedProblem(problem), costUsd: await this.costOf(tx, scope.runId) })
       return true

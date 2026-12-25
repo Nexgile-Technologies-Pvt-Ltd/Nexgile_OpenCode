@@ -6,8 +6,8 @@
 import type { Clock, Comparison, Json, JsonObject, Observation, Observations, RunScope } from '../contracts/index.ts'
 import { canonicalJson, inputDigest } from '../ledger/key.ts'
 import { decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { addObservation, forgetObservation, getArea, getObservations, type ObservationRow, overdueObservations, sha256, type Store } from '../store/index.ts'
-import { changesIn, type Seen, versionFor, whatCounts } from './what-counts.ts'
+import { addObservation, forgetObservation, getArea, getObservations, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
+import { changesIn, questionOf, type Seen, type TakesPlace, versionFor, whatCounts } from './what-counts.ts'
 
 const DAY_MS = 86_400_000
 /** Longer than a case usually waits for people. */
@@ -49,17 +49,30 @@ export class StoredObservations implements Observations {
     return observation
   }
 
-  async compare({ scope, observationIds, about, countsOf, readAgain }: Parameters<Observations['compare']>[0]): Promise<Comparison> {
+  async compare({ scope, observationIds, seenBy, about, countsOf, readAgain }: Parameters<Observations['compare']>[0]): Promise<Comparison> {
     const { store, keys } = this.options
-    const [rows, key] = await store.inArea(scope.areaId, async (tx) => [await getObservations(tx, scope.runId, observationIds), await readCaseKey(keys, tx, scope)] as const, 'observations.compare')
+    const { rows, key, own } = await store.inArea(scope.areaId, async (tx) => ({
+      rows: await getObservations(tx, scope.runId, observationIds), key: await readCaseKey(keys, tx, scope), own: seenBy ? await ownChanges(tx, scope.runId) : [],
+    }), 'observations.compare')
     const lost = [...new Set(observationIds)].filter((id) => !rows.some((row) => row.id === id))
     if (lost.length > 0) return { kind: 'changed', changes: lost.map((observationId) => ({ observationId, record: null, field: null, isGone: true })) }
 
     const counted = rows.map((row) => ({ row, observation: asObservation(scope, row) })).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
     const seen = await eachOf(counted, async ({ row, ...one }): Promise<Seen> => ({ ...one, answer: await this.answerOf(row, scope.areaId, key) }))
-    const rests = await eachOf(whatCounts(seen, about), async (rest) => {
+    const takesPlace: TakesPlace = (later, earlier) => {
+      const who = seenBy?.[later.observationId]
+      return who === undefined || who === seenBy![earlier.observationId] || own.some((at) => at >= new Date(earlier.at) && at <= new Date(later.at))
+    }
+    // two steps may have asked the same: that is one question now
+    const asked = new Map<string, ReturnType<typeof readAgain>>()
+    const askOnce = (observation: Observation) => {
+      const question = questionOf(observation)
+      if (!asked.has(question)) asked.set(question, readAgain(observation))
+      return asked.get(question)!
+    }
+    const rests = await eachOf(whatCounts(seen, about, takesPlace), async (rest) => {
       const { observation } = rest.seen
-      const now = await readAgain(observation)
+      const now = await askOnce(observation)
       // the digest first: it still holds when the answer is not kept any more
       const isSame = now !== null && inputDigest(now.output) === observation.digest
       return { ...rest, version: now?.version ?? null, changes: isSame ? [] : changesIn(rest, now?.output) }

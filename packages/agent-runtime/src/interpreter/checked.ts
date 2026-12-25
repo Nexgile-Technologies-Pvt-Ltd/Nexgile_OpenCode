@@ -9,7 +9,7 @@ import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
 import { agentProblem } from '../agent-step/index.ts'
 import { type Order, orderOf, orderProblem } from './next.ts'
 import { CannotRun } from './problems.ts'
-import { listsSeenFrom } from './work.ts'
+import { listsSeenFrom, stepsInside } from './work.ts'
 
 type Path = ReadonlyArray<string | number>
 const keyOf = (path: Path): string => path.join('.')
@@ -86,7 +86,8 @@ export class CheckedWorkflow {
   /**
    * When these steps of a list are done `first`, all that may have to be done with them (`again`): each one that takes something from one of
    * them, and each one around them. Whoever takes something from inside another step takes it from that step too, because it may go another way
-   * then. `unsure` are the steps under a condition that is decided anew: this time they may not be done at all.
+   * then. `unsure` are the steps under a condition that is decided anew, and those that come after a step in which the run may stop this time:
+   * they may not be done at all.
    *
    * The list counts with those inside it that others can see. The steps of an `on_failure` count when their step has failed.
    */
@@ -108,7 +109,19 @@ export class CheckedWorkflow {
       size = again.size
       for (const { id, takes, inside } of all) if (inside.some(one => again.has(one)) || takes.some(other => isAnother(id, other))) again.add(id)
     }
-    return { again, unsure: new Set(all.flatMap(({ id, takes, inside }) => (takes.some(other => isAnother(id, other)) ? inside : []))) }
+    return { again, unsure: new Set([...all.flatMap(({ id, takes, inside }) => (takes.some(other => isAnother(id, other)) ? inside : [])), ...this.afterStops(list, again)]) }
+  }
+
+  /** The steps of a list and of those inside it that are done only when the run does not stop in one of these. */
+  private afterStops(list: readonly Step[], these: ReadonlySet<string>): string[] {
+    const order = this.orderIn(list)
+    const stops = new Set(list.flatMap(step => ([step, ...stepsInside(step)].some(one => these.has(one.id) && this.canStop(one)) ? [step.id] : [])))
+    const after = new Set<string>()
+    for (let size = -1; size < after.size; ) {
+      size = after.size
+      for (const [id, before] of order) if (before.some(one => stops.has(one) || after.has(one))) after.add(id)
+    }
+    return list.flatMap(step => (after.has(step.id) ? [step.id, ...stepsInside(step).map(({ id }) => id)] : listsSeenFrom(step).flatMap(inside => this.afterStops(inside, these))))
   }
 
   /** The parts of a step without those of the steps inside it that others can see. A loop has the parts of its steps too. */
@@ -126,6 +139,32 @@ export class CheckedWorkflow {
       can ||= step.kind === 'action' || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act') || (step.kind === 'workflow' && this.canAct(step.workflow, new Set([...seen, id])))
     })
     return can
+  }
+
+  /**
+   * Whether the run may stop in this step, for good or for a time, so that all that comes after it is done, and done now, only because it did
+   * not: at an `end` or a `wait`, or because the step fails by itself when no branch fits, when a loop does not reach its `until`, or when a
+   * run of its own does so.
+   */
+  canStop(step: Step): boolean {
+    return hasStop(step) || this.canFail(step)
+  }
+
+  /** Whether it may stop in what is done when this step fails. */
+  canStopOnFailure(step: Step): boolean {
+    return step.kind !== 'end' && typeof step.on_failure === 'object' && step.on_failure.steps.some(one => this.canStop(one))
+  }
+
+  private canFail(step: Step, seen: ReadonlySet<string> = new Set()): boolean {
+    if (step.kind === 'end' || step.on_failure === 'continue') return false
+    // the first failure counts when these steps fail too
+    if (typeof step.on_failure === 'object' && step.on_failure.then === 'continue') return step.on_failure.steps.some(one => this.canFail(one, seen))
+    if (step.kind === 'repeat' || (step.kind === 'choose' && !step.otherwise)) return true
+    if (step.kind === 'workflow') {
+      const { steps } = this.pkg.workflows[step.workflow]!
+      return !seen.has(step.workflow) && steps.some(one => hasStop(one, 'failed') || this.canFail(one, new Set([...seen, step.workflow])))
+    }
+    return listsInside(step).some(inside => inside.steps.some(one => this.canFail(one, seen)))
   }
 
   rule(id: string): CheckedRule {
@@ -181,6 +220,10 @@ export function checkedWorkflow(pkg: AgentPackage, id: string): CheckedWorkflow 
   }
   return found
 }
+
+/** Whether a step `end` stands here or inside. `state`: only one that ends the run like this. */
+export const hasStop = (step: Step, state?: 'failed'): boolean =>
+  step.kind === 'wait' || (step.kind === 'end' ? state === undefined || step.state === state : listsInside(step).some(({ steps }) => steps.some(one => hasStop(one, state))))
 
 const isOnFailure = (step: Step, list: readonly Step[]): boolean => step.kind !== 'end' && typeof step.on_failure === 'object' && step.on_failure.steps === list
 

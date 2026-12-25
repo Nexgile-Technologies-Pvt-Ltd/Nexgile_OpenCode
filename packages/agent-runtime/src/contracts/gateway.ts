@@ -2,6 +2,9 @@ import type { SourceDocument } from './documents.ts'
 import type { Json, JsonObject } from './json.ts'
 import type { RunScope, ToolRef } from './scope.ts'
 
+/** By the number of an observation: who has seen it. */
+export type SeenBy = Readonly<Record<string, string>>
+
 /** What an agent or a step of a workflow asks for. */
 export interface ActionRequest {
   scope: RunScope
@@ -21,6 +24,12 @@ export interface ActionRequest {
   forPerson: string | null
   /** The observations that the request rests on (`Observations`). Empty for a request that rests on nothing that was read. */
   observationIds: string[]
+  /**
+   * Who has seen which of them, when it was not one alone: by the number of the observation a name, the same for all that was seen together,
+   * such as the reads of one agent. What is not in it was read by whoever asks, who has seen the others too. A later answer takes the place of
+   * an earlier one for whoever has seen both, and for everybody when the run itself has changed something between them.
+   */
+  seenBy?: SeenBy
   /** What the work is about, for a read of documents that hold for some cases only: the input of the step. Not there: `input` says it. */
   about?: JsonObject
   /** The approval that an earlier `waiting` named, once it is given. */

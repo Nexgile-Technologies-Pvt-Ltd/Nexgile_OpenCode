@@ -21,6 +21,8 @@ class Shop {
   readonly lost = new Set<string>()
   /** The answer about these comes later. */
   readonly slow = new Map<string, Promise<void>>()
+  /** What a booking changes itself. */
+  readonly effects = new Map<string, (invoices: Shop['invoices']) => void>()
   private looks = 0
   readonly gateway: MemoryGateway
   constructor(private readonly changes: Array<((invoices: Shop['invoices']) => void) | null>, { approval = false } = {}) {
@@ -49,6 +51,7 @@ class Shop {
             if (this.lost.has(String(input.invoiceId))) throw new SystemSays('not_known', 'no_answer')
             if (this.closed.has(String(input.invoiceId))) throw new SystemSays('refused', 'closed')
             this.booked.push(input)
+            this.effects.get(String(input.invoiceId))?.(this.invoices)
             return { refundId: `G-${String(input.invoiceId)}` }
           },
         },
@@ -137,7 +140,7 @@ describe('what is done once more', () => {
     expect(ends(third).slice(9)).toEqual(['refund/back-1 canceled data_changed', 'invoice/back-2 done', 'kept/back-1 done', 'way/back-2 done', 'nobody/back-2 skipped', 'refund/back-2 done'].slice(1))
   })
 
-  test('what a kept result rests on is what was read last, and an answer of a person still rests on nothing', async () => {
+  test('what a kept result rests on is what was read last, also the answer of a person that was asked because of it', async () => {
     const shop = new Shop([amount('A', '35.00')])
     const decide = `{ id: decide, title: Decide, kind: rule, rule: refund-allowed, with: { amount: "${FROM('reader')}", status: "\${steps.invoice.output.status}" } }`
     const reader = `{ id: reader, title: Reader, kind: agent, agent: letter-reader, with: { invoiceId: B, letter: "${FROM('invoice')}" } }`
@@ -150,7 +153,7 @@ describe('what is done once more', () => {
     expect(await workflows.run('flow', {}, answers)).toMatchObject({ result: 'done' })
     expect(ends(workflows)).toEqual(['invoice done', 'reader done', 'decide done', 'about done', 'refund canceled data_changed', 'invoice/back-1 done', 'reader/back-1 done', 'refund/back-1 done', 'last done'])
     const acts = shop.gateway.requests.filter(({ tool }) => tool.kind === 'action')
-    expect(acts.map(({ requestKey, observationIds }) => [requestKey, observationIds.toSorted()])).toEqual([['refund', ['observation-1', 'observation-2']], ['refund/back-1', ['observation-3', 'observation-4']], ['last', []]])
+    expect(acts.map(({ requestKey, observationIds }) => [requestKey, observationIds.toSorted()])).toEqual([['refund', ['observation-1', 'observation-2']], ['refund/back-1', ['observation-3', 'observation-4']], ['last', ['observation-3', 'observation-4']]])
   })
 
   test('an answer to the data of the first time does not hold for that of the third, when its turn did not come the second time', async () => {
@@ -256,6 +259,108 @@ describe('when a person decides', () => {
     const workflows = make(shop, [read('invoice', 'A').replace(' }', ' }, on_failure: { steps: [{ id: gone, title: Gone, kind: end, result: gone }], then: stop }'), book('refund', FROM('invoice'))])
     expect(await workflows.run('flow')).toMatchObject({ result: 'done', engine: { output: { end: { step: 'gone' } } } })
     expect(ends(workflows)).toEqual(['invoice done', 'refund canceled data_changed', 'invoice/back-1 failed not_found', 'gone done'])
+  })
+})
+
+describe('what decided that the run came to the action at all', () => {
+  const stop = (when: string) => `{ id: stop, title: Stop, kind: end, result: over, when: "${when}" }`
+  const isOpen = (id: string) => `\${steps.${id}.output.status} == 'open'`
+  const opens = (invoices: Shop['invoices']) => {
+    invoices.A = { ...invoices.A!, status: 'open' }
+  }
+  const lastAct = (shop: Shop) => shop.gateway.requests.findLast(({ tool }) => tool.kind === 'action')!
+
+  test('an "end" that was not reached: the run goes back to what it looked at, and ends there now', async () => {
+    const shop = new Shop([opens])
+    const workflows = make(shop, [read('invoice', 'A'), stop(isOpen('invoice')), read('other', 'B'), book('refund', FROM('other'), 'B')])
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done', engine: { output: { end: { step: 'stop/back-1' } } } })
+    expect(shop.booked).toEqual([])
+    expect(ends(workflows)).toEqual(['invoice done', 'stop skipped', 'other done', 'refund canceled data_changed', 'invoice/back-1 done', 'stop/back-1 done'])
+  })
+
+  test('the same, and what the "end" asks for is as it was: only the read is done again', async () => {
+    const shop = new Shop([amount('A', '35.00')])
+    const workflows = make(shop, [read('invoice', 'A'), stop(isOpen('invoice')), ask('why', 'Why?'), read('other', 'B'), book('refund', FROM('other'), 'B')])
+    expect(await workflows.run('flow', {}, answers)).toMatchObject({ result: 'done' })
+    expect(ends(workflows)).toEqual(['invoice done', 'stop skipped', 'why done', 'other done', 'refund canceled data_changed', 'invoice/back-1 done', 'refund/back-1 done'])
+    // the results that were kept rest on what was read now
+    expect(lastAct(shop).observationIds.toSorted()).toEqual(['observation-2', 'observation-3'])
+  })
+
+  test('a person who said yes to an amount that has changed since is asked again', async () => {
+    const shop = new Shop([amount('A', '9000.00')])
+    const workflows = make(shop, [read('invoice', 'A'), ask('about', `Is ${FROM('invoice')} right?`), book('refund', '1.00', 'A', `, when: "\${steps.about.output.note} == 'answer 1'"`)])
+    expect(await workflows.run('flow', {}, answers)).toMatchObject({ result: 'done' })
+    expect(workflows.questions.asked.map(({ request }) => request.text)).toEqual(['Is 40.00 right?', 'Is 9000.00 right?'])
+    expect(shop.booked).toEqual([])
+    expect(ends(workflows)).toEqual(['invoice done', 'about done', 'refund canceled data_changed', 'invoice/back-1 done', 'about/back-1 done', 'refund/back-1 skipped'])
+  })
+
+  test('a read that was asked with what another one gave', async () => {
+    const shop = new Shop([invoices => (invoices.A!.invoiceId = 'C')])
+    Object.assign(shop.invoices, { A: { ...shop.invoices.A!, invoiceId: 'B' }, C: { ...shop.invoices.C!, amount: '7.00' } })
+    const workflows = make(shop, [read('first', 'A'), read('second', '"${steps.first.output.invoiceId}"'), book('refund', FROM('second'), 'A')])
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+    expect(shop.booked).toEqual([{ invoiceId: 'A', amount: '7.00' }])
+    expect(ends(workflows)).toEqual(['first done', 'second done', 'refund canceled data_changed', 'first/back-1 done', 'second/back-1 done', 'refund/back-1 done'])
+  })
+
+  test('two steps read the same, and it changed between them: the first one is done again, although the second one has seen it', async () => {
+    const shop = new Shop([])
+    const workflows = make(shop, [read('first', 'A'), stop(isOpen('first')), ask('wait', 'Is it raining?'), read('second', 'A'), book('refund', FROM('second'))])
+    const run = await workflows.run('flow', {}, async all => {
+      if (all.questions.open.length > 0) opens(shop.invoices)
+      return answers(all)
+    })
+    expect(run).toMatchObject({ result: 'done', engine: { output: { end: { step: 'stop/back-1' } } } })
+    expect(shop.booked).toEqual([])
+    const act = lastAct(shop)
+    expect([act.observationIds.toSorted(), act.seenBy]).toEqual([['observation-1', 'observation-2'], { 'observation-1': 'first', 'observation-2': 'second' }])
+  })
+
+  test('it was the run itself that changed it between them: then the later one counts, and nobody is asked', async () => {
+    const shop = new Shop([])
+    shop.effects.set('A', amount('A', '12.00'))
+    const workflows = make(shop, [read('first', 'A'), stop(isOpen('first')), book('one', FROM('first')), read('second', 'A'), book('two', FROM('second'), 'B')])
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+    expect(shop.booked).toEqual([{ invoiceId: 'A', amount: '40.00' }, { invoiceId: 'B', amount: '12.00' }])
+    // without the second read, what the first one gave does not hold any more. The run does not go back over its own action by itself
+    const again = new Shop([])
+    again.effects.set('A', amount('A', '12.00'))
+    const without = make(again, [read('first', 'A'), stop(isOpen('first')), book('one', FROM('first')), book('two', '1.00', 'B')])
+    expect(await without.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'data_changed', message: expect.stringContaining('(one)'), details: { step: 'two' } } })
+  })
+
+  test('an action between the guard and the one that meets the change: a person decides', async () => {
+    const shop = new Shop([null, opens])
+    const workflows = make(shop, [read('invoice', 'A'), stop(isOpen('invoice')), book('first', '1.00', 'B'), book('second', '1.00', 'C')])
+    expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'data_changed', message: expect.stringContaining('(first)'), details: { step: 'second' } } })
+    expect(shop.booked).toEqual([{ invoiceId: 'B', amount: '1.00' }])
+  })
+
+  test('a run of its own that could have failed, and did not', async () => {
+    const shop = new Shop([opens])
+    const inner = workflowFile('inner', [read('look', 'A'), stop(isOpen('look')).replace('result: over', 'result: over, state: failed')].map(step => `- ${step}`).join('\n'))
+    const workflows = new MemoryWorkflows(packageWith(workflowFile('flow', ['{ id: check, title: Check, kind: workflow, workflow: inner }', book('refund', '1.00')].map(step => `- ${step}`).join('\n')), inner), { gateway: shop.gateway })
+    expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'run_failed', details: { step: 'check/back-1' } } })
+    expect(shop.booked).toEqual([])
+    expect(ends(workflows)).toEqual(['check done', 'refund canceled data_changed', 'check/back-1 failed run_failed'])
+  })
+
+  test('steps after a failure rest on what the step failed with; not when it failed because of a change, or no action could ever be done there', async () => {
+    const tell = `, on_failure: { steps: [${book('tell', '1.00', 'C')}], then: continue }`
+    // the invoice is closed, so the first action fails with an amount that then changes
+    const shop = new Shop([null, amount('A', '35.00')])
+    shop.closed.add('B')
+    const workflows = make(shop, [read('invoice', 'A'), book('refund', FROM('invoice'), 'B', tell)])
+    await workflows.run('flow')
+    expect(lastAct(shop)).toMatchObject({ requestKey: 'tell', observationIds: ['observation-1'] })
+    expect(shop.booked).toEqual([])
+    // the data has changed three times, and "tell" is there for just that
+    const often = new Shop([amount('A', '1.00'), amount('A', '2.00'), amount('A', '3.00')])
+    const third = make(often, [read('invoice', 'A'), book('refund', FROM('invoice'), 'B', tell)])
+    expect(await third.run('flow')).toMatchObject({ result: 'done' })
+    expect(often.booked).toEqual([{ invoiceId: 'C', amount: '1.00' }])
   })
 })
 
@@ -417,6 +522,19 @@ describe('runs that belong together', () => {
     expect(run).toMatchObject({ result: 'failed', problem: { code: 'run_failed' } })
     expect(actionsOf(shop)).toEqual([[`${RUN}>pay`, ['observation-1']]])
     expect(shop.booked).toEqual([])
+  })
+
+  test('a run of its own knows who has seen what in the run that started it', async () => {
+    const shop = new Shop([])
+    const stop = `{ id: stop, title: Stop, kind: end, result: over, when: "\${steps.first.output.status} == 'open'" }`
+    const files = [
+      workflowFile('flow', lines(read('first', 'A'), stop, read('second', 'A'), own('pay', 'inner', `, with: { amount: "${FROM('second')}" }`))),
+      workflowFile('inner', lines(read('third', 'A'), `{ id: same, title: Same, kind: end, result: same, when: "\${steps.third.output.status} == 'open'" }`, own('deeper', 'innermost', ', with: { amount: "${input.amount}" }'))), workflowFile('innermost', lines(book('refund', '${input.amount}'))),
+    ]
+    const { run } = await start(shop, ...files)
+    expect(run).toMatchObject({ result: 'done' })
+    const [act] = shop.gateway.requests.filter(({ tool }) => tool.kind === 'action')
+    expect(act!.seenBy).toEqual({ 'observation-1': '../../first', 'observation-2': '../../second', 'observation-3': '../third' })
   })
 
   test('a run that has changed something itself is not done again without a person', async () => {
@@ -614,7 +732,7 @@ describe('made-up workflows whose data changes all the time', () => {
           },
           run: (input, { requestKey, observationIds }) => {
             booked.push(input)
-            const newest = new Map(observationIds.map(id => [String(gateway.observations.get(id)!.request.input.invoiceId), id]))
+            const newest = new Map([...gateway.observations].flatMap(([id, { request }]) => (observationIds.includes(id) ? [[String(request.input.invoiceId), id] as const] : [])))
             for (const [invoiceId, id] of newest) if (JSON.stringify(gateway.observations.get(id)!.output) !== JSON.stringify(looked.get(requestKey)!.get(invoiceId))) wrong.push(id)
             return { refundId: 'G-1' }
           },
@@ -624,11 +742,28 @@ describe('made-up workflows whose data changes all the time', () => {
     const workflows = new MemoryWorkflows(flow(steps.map(step => `- ${JSON.stringify(step)}`).join('\n')), { gateway })
     /** The steps that had read what each action rests on, the last time that it was asked for. */
     const restsOf = () => new Map(gateway.requests.filter(({ tool }) => tool.kind === 'action').map(({ requestKey, observationIds }) => [partOf(requestKey), observationIds.map(id => partOf(gateway.observations.get(id)!.request.requestKey)).sort()]))
-    return { workflows, booked, wrong, restsOf }
+    return { workflows, steps, booked, wrong, restsOf }
   }
   const finished = ({ workflows }: ReturnType<typeof worldOf>) => new Map(workflows.record.of(RUN, 'step.finished').map(({ step, result, output, problem }) => [step, { result, output, problem }]))
   /** The last time counts. */
   const last = (world: ReturnType<typeof worldOf>) => new Map([...finished(world)].map(([key, end]) => [partOf(key), end]))
+
+  /** Whether a `choose` around a step took another branch, or was skipped, after the step was done as `first` and before it was begun as `second`. */
+  function wentElsewhere({ workflows, steps }: ReturnType<typeof worldOf>, first: string, second: string): boolean {
+    type Inside = { id: string; steps: JsonObject[] }
+    const branchesOf = (step: JsonObject) => [...((step.branches as Inside[] | undefined) ?? []), ...(step.otherwise ? [{ id: 'otherwise', steps: (step.otherwise as Inside).steps }] : [])]
+    const idsIn = (list: readonly JsonObject[]): string[] => list.flatMap(step => [String(step.id), ...branchesOf(step).flatMap(one => idsIn(one.steps)), ...(step.kind === 'each' ? idsIn(step.steps as JsonObject[]) : [])])
+    const events = workflows.record.of(RUN).flatMap(event => (event.type === 'step.started' || event.type === 'step.finished' ? [event] : []))
+    const between = events.slice(events.findIndex(({ type, step }) => type === 'step.finished' && step === first) + 1, events.findIndex(({ type, step }) => type === 'step.started' && step === second))
+    const isElsewhere = (list: readonly JsonObject[]): boolean => list.some(step => {
+      const mine = branchesOf(step).find(one => idsIn(one.steps).includes(partOf(first)))
+      if (!mine) return false
+      const others = branchesOf(step).filter(one => one !== mine).flatMap(one => idsIn(one.steps))
+      const isOther = step.kind === 'choose' && between.some(event => event.type === 'step.finished' && (others.includes(event.step.split('/')[0]!) || (partOf(event.step) === step.id && (event.result === 'skipped' || (event.result === 'done' && (event.output as JsonObject).branch !== mine.id)))))
+      return isOther || isElsewhere(mine.steps)
+    })
+    return isElsewhere(steps)
+  }
 
   const ways = { compared: 0, back: 0, twice: 0, person: 0 }
   test.each([0, 1, 2])('at the end everything is as if each step had read at once what it read at last, and nothing was booked on old data (group %i)', async group => {
@@ -639,9 +774,13 @@ describe('made-up workflows whose data changes all the time', () => {
       const ended = finished(world)
       const keys = [...ended.keys()]
       if (keys.some(key => key.endsWith('/back-2'))) ways.twice++
-      // nobody gets the same question twice from the same step, unless a whole loop is done once more
-      const asked = world.workflows.questions.asked.map(({ request: { requestKey, text } }) => `${partOf(requestKey)}: ${text}`).filter(text => !/^s\d+\//.test(text))
-      expect({ seed, asked }).toEqual({ seed, asked: [...new Set(asked)] })
+      // nobody gets the same question twice from the same step, unless a whole loop is done once more or the run went another way in between
+      const { asked } = world.workflows.questions
+      const twice = asked.flatMap(({ request: { requestKey, text } }, at) => {
+        const before = asked.slice(0, at).findLast(({ request }) => partOf(request.requestKey) === partOf(requestKey) && request.text === text)
+        return before && !/^s\d+\//.test(requestKey) && !wentElsewhere(world, before.request.requestKey, requestKey) ? [`${requestKey}: ${text}`] : []
+      })
+      expect({ seed, twice }).toEqual({ seed, twice: [] })
       if (run.result === 'failed') {
         // the run itself says it alone when something beside the action was done after that had looked
         const why = [run.problem!.code, ...[...ended.values()].filter(({ result }) => result === 'failed').map(({ problem }) => problem!.code)]

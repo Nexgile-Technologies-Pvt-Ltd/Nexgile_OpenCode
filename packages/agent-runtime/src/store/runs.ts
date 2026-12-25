@@ -240,7 +240,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
   return rows.map(toSummary)
 }
 
-/** Moves a run from one of the states `from` to `to`. A final state sets the end and keeps the output or the error; a run that goes on has neither. `observationIds`: what the output rests on. */
+/** Moves a run from one of the states `from` to `to`. A final state sets the end and keeps the output or the error; a run that goes on has neither. `observationIds`: what the output rests on, or the failure. */
 export async function moveRun(tx: AreaTx, runId: string, change: { from: readonly RunState[]; to: RunState; at: Date; output?: Kept; observationIds?: readonly string[]; error?: RunError }): Promise<boolean> {
   const output = toColumns(change.output, `runs/${runId}`)
   const rows = await sqlOf(tx)`
@@ -255,7 +255,7 @@ export async function moveRun(tx: AreaTx, runId: string, change: { from: readonl
   return rows.length > 0
 }
 
-/** The observations that the output of a run rests on. */
+/** The observations that the output of a run rests on, or its failure. */
 export async function restsOfRun(tx: AreaTx, runId: string): Promise<string[]> {
   const row = one(await sqlOf(tx)<{ ids: string }>`select output_rests::text as ids from runs where area_id = ${tx.area} and id = ${runId}`)
   return row === null ? [] : (JSON.parse(row.ids) as string[])

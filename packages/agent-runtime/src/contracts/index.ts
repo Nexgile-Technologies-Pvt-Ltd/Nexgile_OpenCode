@@ -9,7 +9,7 @@ export { notJson, type Decimal, type Json, type JsonObject, type Time } from './
 export type { Actor, Problem, RunScope, ToolRef } from './scope.ts'
 export type { Clock } from './clock.ts'
 export { NothingHappened, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions } from './engine.ts'
-export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, undoKey, workerSignal } from './gateway.ts'
+export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
 export type { DocumentCall, DocumentOutcome, FoundWrite, ToolCall, ToolConnector, ToolOutcome, WorkerNeed } from './tools.ts'
 export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'

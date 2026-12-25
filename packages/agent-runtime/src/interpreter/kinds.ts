@@ -16,7 +16,7 @@ import { stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
 import {
-  addCost, type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, type Read, together, type Tries,
+  addCost, type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
   type Work,
 } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
@@ -63,12 +63,12 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
-        scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...(approval && { approvalId: approval.waiting }),
+        scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
         case 'done':
-          return run.writeDone(work, result.output, isAction ? rests : [result.receipt])
+          return run.writeDone(work, result.output, isAction ? rests : [...rests, result.receipt])
         case 'waiting':
           await journal.stepWaits(run.scope, name)
           return { waiting: result.approvalId, retries: run.ctx.retries }
@@ -201,7 +201,7 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
+    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const result = await runAgentStep({ ...request, budgets, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
@@ -238,21 +238,23 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
   const input: Read<JsonObject> = start.level >= MOST_LEVELS ? { problem: new StepProblem('too_deep', `A run may stand at most ${MOST_LEVELS} levels deep. This one stands at level ${start.level}, so it starts no other.`) } : given
   const begun = await run.first(work, input, async () => {
     const { value } = input as Extract<typeof input, { value: unknown }>
-    const runId = await services.runs.start({ parent: { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because] } })
+    const runId = await services.runs.start({ parent: { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } })
     await services.journal.stepWaits(scope, name)
     return runId
   })
   if (begun === null) return OVERDUE
   if (run.checked.canAct(step.workflow)) hasActed(step.id, frame.stretch)
   const runId = begun.value
+  work.innerRun = runId
   if ((await ctx.waitFor(runSignal(runId), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE
-  return run.last(work, async () => {
+  const done = await run.last(work, async () => {
     // Read here and not taken from the signal: a person may have repaired that run since, and then lets this step go again
     const end = await services.runs.resultOf(scope.areaId, runId)
     if (end === null) throw new Error('The run has said that it is over, and it is open')
     if (end.result !== 'done') throw new StepProblem(`run_${end.result}`, `The run ${runId} of "${step.workflow}" ended as ${end.result}${end.problem ? `: ${end.problem.message}` : '.'}`)
     return { output: end.output, rests: together(restsOf(input), end.observationIds) }
   })
+  return done.kind === 'done' && run.checked.canStop(step) ? { ...done, passed: done.rests } : done
 }
 
 // --- What people decide -------------------------------------------------------------------------------------------------------------------
@@ -338,7 +340,7 @@ async function askPerson(
       if (state !== 'answered') throw new StepProblem('no_answer', 'Nobody answered in time.')
       const output = await run.looked(work, 'input', answer, stopped)
       await decided?.(output, answeredBy)
-      return run.writeDone(work, output, [])
+      return run.writeDone(work, output, restsOf(asks.text))
     })
     if (kept !== null) return { kind: 'done', ...kept }
   }
@@ -371,7 +373,7 @@ async function wait(run: WorkflowRun, work: Work<WaitStep>): Promise<Done> {
     await ctx.sleepUntil(end)
     if (isShort) return OVERDUE
   }
-  return run.last(work, async () => ({ output: {}, rests: [] }))
+  return withPassed(await run.last(work, async () => ({ output: {}, rests: restsOf(until) })), restsOf(until))
 }
 
 async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: string): Promise<Done> {
@@ -406,9 +408,9 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
       if (signal.kind === 'deadline') throw new StepProblem('no_event', `The event "${event}" did not come in time.`)
       const brought = fitData(step.output ?? { type: 'object', properties: {} }, signal.value)
       if (!brought.ok) throw new StepProblem('output', `The event "${event}" brought something else than the step says${placeOf(brought.problems[0]!)}`)
-      return run.writeDone(work, await run.looked(work, 'from_outside', brought.value, stopped), [])
+      return run.writeDone(work, await run.looked(work, 'from_outside', brought.value, stopped), restsOf(key))
     })
-    if (kept !== null) return { kind: 'done', ...kept }
+    if (kept !== null) return { kind: 'done', ...kept, passed: restsOf(key) }
   }
 }
 
@@ -423,13 +425,13 @@ function momentOf(value: string, timeZone: string | null): string {
 
 async function choose(run: WorkflowRun, work: Work<ChooseStep>): Promise<Done> {
   const { step, frame } = work
-  let because: readonly string[] = frame.because
+  let conditions: readonly string[] = []
   let taken: { id: string; steps: readonly Step[] } | { problem: StepProblem } | null = step.otherwise ? { id: 'otherwise', steps: step.otherwise.steps } : null
   for (const [index, branch] of step.branches.entries()) {
     const when = run.condition(step, frame, 'branches', index, 'when')
     if ('problem' in when) taken = when
     else {
-      because = together(because, when.rests)
+      conditions = together(conditions, when.rests)
       if (!when.value) continue
       taken = branch
     }
@@ -439,15 +441,18 @@ async function choose(run: WorkflowRun, work: Work<ChooseStep>): Promise<Done> {
   if ('problem' in taken) return run.refuse(work, taken.problem)
   const { id, steps } = taken
   if ((await run.first(work, { value: { branch: id }, rests: [] }, async () => null)) === null) return OVERDUE
-  for (const other of [...step.branches, ...(step.otherwise ? [step.otherwise] : [])]) if (other.steps !== steps) leftOut(other.steps, frame)
-  return withInside(run, work, await run.list(steps, { ...frame, because }), { branch: id })
+  const inside: Frame = { ...frame, because: together(frame.because, conditions) }
+  for (const other of [...step.branches, ...(step.otherwise ? [step.otherwise] : [])]) if (other.steps !== steps) leftOut(other.steps, frame, inside.because)
+  const done = await withInside(run, work, await run.list(steps, inside), { branch: id }, conditions)
+  return withPassed(done, run.checked.canStop(step) ? conditions : [], passedIn(steps, frame))
 }
 
 async function parallel(run: WorkflowRun, work: Work<ParallelStep>): Promise<Done> {
   const { step, frame } = work
   if ((await run.first(work, { value: null, rests: [] }, async () => null)) === null) return OVERDUE
   const ends = await run.ctx.all(step.branches.map(({ steps }) => () => run.list(steps, frame)), { atOnce: step.at_once ?? step.branches.length })
-  return withInside(run, work, stopThatCounts(ends) ?? { kind: 'finished' }, null)
+  const done = await withInside(run, work, stopThatCounts(ends) ?? { kind: 'finished' }, null)
+  return withPassed(done, ...step.branches.map(({ steps }) => passedIn(steps, frame)))
 }
 
 /** The end of a step whose steps inside are over. */
@@ -459,6 +464,8 @@ async function withInside(run: WorkflowRun, work: Work, end: ListEnd | Back, out
   return end.kind === 'ended' ? end : done
 }
 
+const withPassed = (done: Done, ...passed: Array<readonly string[]>): Done => (done.kind === 'done' ? { ...done, passed: together(...passed) } : done)
+
 type ItemEnd = { kind: 'done'; output: JsonObject; rests: readonly string[] } | Exclude<ListEnd, { kind: 'finished' }>
 
 async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
@@ -469,21 +476,27 @@ async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
   const count: Read<Json> = tooMany ? { problem: tooMany } : 'problem' in read ? read : { value: { items: items.length }, rests: read.rests }
   if ((await run.first(work, count, async () => null)) === null) return OVERDUE
   const rests = restsOf(count)
+  const passed: Array<readonly string[]> = items.map(() => [])
   const ends = await run.ctx.all(
     items.map((item, index) => async (): Promise<ItemEnd> => {
       const place = index + 1
       const inside = insideLoop(step, frame, place, { item, index, rests })
       const end = await run.stretch(inside)
+      passed[index] = passedIn(step.steps, inside)
       if (end.kind !== 'finished') return end
       const output = run.value(run.checked.partOf('value', step, 'output'), inside)
-      return 'problem' in output ? run.failing(`${name.key}/${place}@output`, output.problem) : { kind: 'done', output: output.value, rests: output.rests }
+      return 'problem' in output ? run.failing(`${name.key}/${place}@output`, output.problem, run.restsOfAll(step, inside)) : { kind: 'done', output: output.value, rests: output.rests }
     }),
     { atOnce: step.at_once },
   )
+  // also when one has failed, it is over only when all of them are
+  work.why = together(...passed)
   const stop = stopThatCounts(ends)
   if (stop?.kind === 'failed') throw failedItems(name.key, ends, stop)
   const outputs = ends.map(end => (end.kind === 'done' ? end.output : null))
-  return withInside(run, work, stop ?? { kind: 'finished' }, outputs, together(...ends.map(end => (end.kind === 'done' ? end.rests : []))))
+  // how many there are, and that there are none, follows from the list alone
+  const done = await withInside(run, work, stop ?? { kind: 'finished' }, outputs, together(rests, ...ends.map(end => (end.kind === 'done' ? end.rests : []))))
+  return withPassed(done, run.checked.canStop(step) ? rests : [], ...passed)
 }
 
 /** One failed item does not hide the others: the output says for each what happened, and the problem names the first places. */
@@ -496,31 +509,38 @@ function failedItems(step: string, ends: readonly ItemEnd[], first: Failed): Ins
     details: { failed: places.length, items: ends.length, first: first.step, code: first.problem.code },
   }
   const report = ends.map((end): Json => (end.kind === 'done' ? { result: 'done', output: end.output } : end.kind === 'failed' ? { result: 'failed', step: end.step, problem: { ...end.problem } } : { result: end.kind }))
-  return new InsideFailed({ kind: 'failed', problem, step, cause: first.cause }, problem, report)
+  return new InsideFailed({ ...first, problem, step }, problem, report)
 }
 
 async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
   const { step, frame, name } = work
   if ((await run.first(work, { value: null, rests: [] }, async () => null)) === null) return OVERDUE
+  // a round is done because the one before it was not the last
+  let before: readonly string[] = []
   for (let round = 1; round <= step.max; round++) {
-    const inside = insideLoop(step, frame, round)
+    const inside = insideLoop(step, { ...frame, because: together(frame.because, before) }, round)
     const end = await run.stretch(inside)
     if (end.kind !== 'finished') return withInside(run, work, end, null)
+    work.why = together(passedIn(step.steps, inside), run.restsOfAll(step, inside))
     const until = run.condition(step, inside, 'until')
     if ('problem' in until) return run.fails(`${name.key}/${round}@until`, until.problem)
-    if (!until.value) continue
+    const went = together(until.rests, passedIn(step.steps, inside))
+    if (!until.value) {
+      before = went
+      continue
+    }
     const output = run.value(run.checked.partOf('value', step, 'output'), { ...inside, because: together(inside.because, until.rests) })
     if ('problem' in output) return run.fails(`${name.key}/${round}@output`, output.problem)
-    return run.last(work, async () => ({ output: output.value, rests: output.rests }))
+    return withPassed(await run.last(work, async () => ({ output: output.value, rests: output.rests })), went)
   }
   return run.fails(`${name.key}@max`, new StepProblem('max_reached', `After ${step.max} ${step.max === 1 ? 'round' : 'rounds'}, "until" is still not true.`))
 }
 
-/** Each item and each round sees the steps outside, and its own steps for itself. */
+/** Each item and each round sees the steps outside, and its own steps for itself. An item is done because it stands in the list. */
 function insideLoop({ id, steps }: EachStep | RepeatStep, frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
   const rests = new Map(frame.rests)
   if (item) rests.set(ITEM, item.rests)
-  return { ...frame, loops: [...frame.loops, place], steps: { ...frame.steps }, rests, stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
+  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
 }
 
 async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
@@ -529,7 +549,7 @@ async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
   const text = step.message === undefined ? null : run.text(step, frame, 'message')
   const message = text !== null && 'value' in text ? text.value : null
   const done = await run.first(work, { value: null, rests: [] }, () => run.writeDone(work, { result: step.result, message }, text === null ? [] : restsOf(text)))
-  return done === null ? OVERDUE : { kind: 'ended', state: step.state ?? 'done', result: step.result, message, step: name.key }
+  return done === null ? OVERDUE : { kind: 'ended', state: step.state ?? 'done', result: step.result, message, step: name.key, rests: frame.because }
 }
 
 // --- Small things -------------------------------------------------------------------------------------------------------------------------

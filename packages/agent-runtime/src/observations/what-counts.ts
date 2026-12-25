@@ -2,7 +2,8 @@
  * On what of everything that a run has read an action rests, and what of that is different now. It only computes.
  *
  * - Of the records that were read, those count whose key stands in the input of the action. When none does, all of them count.
- * - A field counts as it was read last. So after a refusal it is enough to read again what has changed.
+ * - A field counts as it was read last, for whoever has seen both answers. So after a refusal it is enough to read again what has changed.
+ *   Two steps of a workflow that read the same without the run changing anything in between have to have seen the same.
  * - Where nobody can say what a field of the package is in the answers, everything counts.
  */
 import type { Change, Counts, Observation } from '../contracts/index.ts'
@@ -41,19 +42,24 @@ interface Unit {
   shown: Array<{ seen: Seen; counts: Counts; found: FoundRecord | null }>
 }
 
-const questionOf = ({ tool, input, forPerson }: Observation): string => canonicalJson([tool.kind, tool.id, input, forPerson])
+/** Whether the later of two answers takes the place of the earlier one: whoever decided has seen both. */
+export type TakesPlace = (later: Observation, earlier: Observation) => boolean
+
+export const questionOf = ({ tool, input, forPerson }: Observation): string => canonicalJson([tool.kind, tool.id, input, forPerson])
 
 /** `seen` is in the order in which it was read. */
-export function whatCounts(seen: readonly Seen[], about: { object: string; input: JsonObject }): Rest[] {
-  const lastFirst = [...new Map(seen.map((one) => [questionOf(one.observation), one])).values()].sort((a, b) => seen.indexOf(b) - seen.indexOf(a))
-  const units = keep(unitsOf(lastFirst, new NamedValues(about.input)))
+export function whatCounts(seen: readonly Seen[], about: { object: string; input: JsonObject }, takesPlace: TakesPlace = () => true): Rest[] {
+  const isAfter = ({ observation: later }: Seen, { observation: earlier }: Seen) => takesPlace(later, earlier)
+  const lastFirst = seen.filter((one, index) => !seen.slice(index + 1).some((later) => questionOf(later.observation) === questionOf(one.observation) && isAfter(later, one))).reverse()
+  const wereTogether = (a: Seen, b: Seen) => (lastFirst.indexOf(a) < lastFirst.indexOf(b) ? isAfter(a, b) : isAfter(b, a))
+  const units = keep(unitsOf(lastFirst, new NamedValues(about.input)), wereTogether)
   const parts = new Map<Seen, Part[]>()
   const add = (one: Seen, part: Part) => parts.set(one, [...(parts.get(one) ?? []), part])
 
   for (const unit of units) {
     const wanted = unit.shown[0]!.counts.fields
-    if (wanted === null) addAll(unit, add)
-    else addWanted(unit, wanted, units, add)
+    if (wanted === null) addAll(unit, isAfter, add)
+    else addWanted(unit, wanted, units, isAfter, add)
   }
   return lastFirst.flatMap((one) => (parts.has(one) ? [{ seen: one, parts: parts.get(one)! }] : [])).reverse()
 }
@@ -79,41 +85,46 @@ function unitsOf(lastFirst: readonly Seen[], input: NamedValues): Unit[] {
   return [...units.values()]
 }
 
+type Pairs = (a: Seen, b: Seen) => boolean
+
 /** What is left of the units: an answer that says that it is about the object comes before one that only holds its key. */
-function keep(all: readonly Unit[]): Unit[] {
-  const units = all.map((unit) => (unit.shown.some(isAboutIt) ? { ...unit, shown: unit.shown.filter(isAboutIt) } : unit))
+function keep(all: readonly Unit[], wereTogether: Pairs): Unit[] {
+  const units = all.map((unit) => ({ ...unit, shown: unit.shown.filter((one) => isAboutIt(one) || (unit.isNamed === true && !unit.shown.some((other) => isAboutIt(other) && wereTogether(other.seen, one.seen)))) }))
   const named = new Set(units.filter(({ isNamed }) => isNamed).map(({ object }) => object))
-  return units.filter(({ object, isNamed, shown }) => isNamed === true || (isAboutIt(shown[0]!) && (isNamed === null || !named.has(object))))
+  return units.filter(({ object, isNamed, shown }) => shown.length > 0 && (isNamed === true || isNamed === null || !named.has(object)))
 }
 const isAboutIt = ({ counts }: { counts: Counts }): boolean => counts.isAboutIt
 
 type Add = (seen: Seen, part: Part) => void
 
 /** All fields: from the last answer all that it has, and from those before what the later ones do not show. */
-function addAll({ record, shown }: Unit, add: Add): void {
-  const covered = new Set<string>()
-  shown.forEach(({ seen, counts, found }, index) => {
-    const names = found ? [...new Set(found.rows.flatMap((row) => Object.keys(row)))] : []
-    const left = names.filter((name) => !covered.has(name) && !counts.except.includes(name))
-    for (const name of names) covered.add(name)
-    if (index === 0) add(seen, { counts, record, fields: null, except: counts.except })
-    else if (left.length > 0) add(seen, { counts, record, fields: left, except: [] })
+function addAll({ record, shown }: Unit, isAfter: Pairs, add: Add): void {
+  const namesOf = ({ found }: Unit['shown'][number]) => (found ? [...new Set(found.rows.flatMap((row) => Object.keys(row)))] : [])
+  shown.forEach((one, index) => {
+    const { seen, counts } = one
+    const later = shown.slice(0, index).filter((other) => isAfter(other.seen, seen))
+    if (later.length === 0) return add(seen, { counts, record, fields: null, except: counts.except })
+    const covered = new Set(later.flatMap(namesOf))
+    const left = namesOf(one).filter((name) => !covered.has(name) && !counts.except.includes(name))
+    if (left.length > 0) add(seen, { counts, record, fields: left, except: [] })
   })
 }
 
 /** The fields that the package names, each from the last answer that can have it. */
-function addWanted(unit: Unit, wanted: readonly string[], units: readonly Unit[], add: Add): void {
-  let left = [...wanted]
-  for (const { seen, counts } of unit.shown) {
-    const mine = left.filter((name) => !counts.missing.includes(name))
-    if (mine.length > 0) add(seen, { counts, record: unit.record, fields: mine, except: [] })
-    left = left.filter((name) => counts.missing.includes(name))
+function addWanted(unit: Unit, wanted: readonly string[], units: readonly Unit[], isAfter: Pairs, add: Add): void {
+  const has = ({ counts }: Unit['shown'][number], name: string) => !counts.missing.includes(name)
+  const laterThan = (one: Unit['shown'][number]) => unit.shown.slice(0, unit.shown.indexOf(one)).filter((other) => isAfter(other.seen, one.seen))
+  for (const one of unit.shown) {
+    const later = laterThan(one)
+    const mine = wanted.filter((name) => has(one, name) && !later.some((other) => has(other, name)))
+    if (mine.length > 0) add(one.seen, { counts: one.counts, record: unit.record, fields: mine, except: [] })
   }
+  const left = wanted.filter((name) => !unit.shown.some((one) => has(one, name)))
   // another answer about the same object may have them, such as a balance that does not repeat the number of the account
   const others = units.filter((other) => other !== unit && other.object === unit.object && (other.record === null || unit.record === null))
   const isOpen = left.some((name) => !others.some((other) => other.shown.some(({ counts }) => !counts.missing.includes(name))))
-  const [last] = unit.shown
-  if (isOpen) add(last!.seen, { counts: last!.counts, record: unit.record, fields: null, except: last!.counts.except })
+  if (!isOpen) return
+  for (const one of unit.shown) if (laterThan(one).length === 0) add(one.seen, { counts: one.counts, record: unit.record, fields: null, except: one.counts.except })
 }
 
 const isSame = (a: Json | undefined, b: Json | undefined): boolean => (a === undefined || b === undefined ? a === b : canonicalJson(a) === canonicalJson(b))

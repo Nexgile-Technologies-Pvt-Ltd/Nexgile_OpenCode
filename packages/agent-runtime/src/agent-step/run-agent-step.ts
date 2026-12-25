@@ -293,7 +293,7 @@ class AgentStep {
 
   private gatewayTool({ ref, name, description, input, documents }: StepTool): Omit<Offered, 'check'> {
     const { ctx, gateway, stops } = this.services
-    const { agent, scope, workflowId, forPerson, until, calledBy, about } = this.request
+    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy } = this.request
     return {
       ref,
       name,
@@ -301,7 +301,7 @@ class AgentStep {
       input,
       ...(documents && { documents }),
       call: (requestKey, given, observationIds) =>
-        callTool({ ctx, gateway, stops, workflowId, until, keepsDocuments: documents?.use === 'decide', request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(about && { about }) } }),
+        callTool({ ctx, gateway, stops, workflowId, until, keepsDocuments: documents?.use === 'decide', request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) } }),
     }
   }
 

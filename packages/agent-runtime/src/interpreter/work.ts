@@ -10,6 +10,8 @@ import type { StepName } from './services.ts'
 export interface Frame {
   /** The places in the loops around it, from the outside to the inside, counted from 1. */
   loops: readonly number[]
+  /** Those of them that are places of an `each`. The rounds of a `repeat` come one after the other, so the later ones have seen what the earlier ones had. */
+  items: readonly number[]
   /** What an expression can use. The steps of `choose` and `parallel` are seen outside too, those in a loop are not. */
   steps: Record<string, StepResult>
   item?: Json
@@ -19,6 +21,8 @@ export interface Frame {
   rests: Map<string, readonly string[]>
   /** The observations for which this list is done at all: those of the conditions around it. */
   because: readonly string[]
+  /** By a step that is over: the observations for which the run goes on after it, and did not end or fail there or before. */
+  passed: Map<string, readonly string[]>
   /** When the time of the run is over. Null for the steps of the workflow's `on_failure`: they come after it. */
   deadline: Date | null
   stretch: Stretch
@@ -52,12 +56,14 @@ export interface KeptStep {
   end: 'finished' | 'skipped'
   /** The values that it had taken from the file. It holds only when they are the same again. Null: it takes nothing that is done again. */
   took: string | null
-  steps: Array<{ id: string; result: StepResult; rests: readonly string[] | undefined; end: 'finished' | 'skipped' | undefined }>
+  steps: Array<{ id: string; result: StepResult; rests: readonly string[] | undefined; passed: readonly string[] | undefined; end: 'finished' | 'skipped' | undefined }>
 }
 export const newStretch = (steps: readonly Step[], outer: Stretch['outer'] = null): Stretch => ({
   steps, outer, readBy: new Map(), ended: new Map(), acted: new Set(), kept: new Map(), back: new Set(), allowed: new Set(), retries: 0,
 })
 export const ITEM = ''
+/** The code of a failure for the reason that data had changed since it was read. */
+export const DATA_CHANGED = 'data_changed'
 
 /** One step at work. */
 export interface Work<S extends Step = Step> {
@@ -66,22 +72,30 @@ export interface Work<S extends Step = Step> {
   frame: Frame
   /** What its models cost so far. */
   costUsd: string
+  /** The observations for which it fails when it fails now, beside those of what it takes from the file. */
+  why?: readonly string[]
+  /** The run that it has started. */
+  innerRun?: string
 }
 
 /** A value that was worked out from the file and the finished steps, with the observations that it rests on. */
 export type Read<T> = { value: T; rests: readonly string[] } | { problem: StepProblem }
 
-export interface Failed { kind: 'failed'; problem: Problem; /** The step that failed first. */ step: string; cause: Error }
-/** A step `end` was reached. */
-export interface Ended { kind: 'ended'; state: 'done' | 'failed'; result: string; message: string | null; step: string }
+/**
+ * `step` is the one that failed first. `rests`: the observations for which it failed, with the conditions around it. Null: data had changed
+ * since it was read, so what holds now is not known.
+ */
+export interface Failed { kind: 'failed'; problem: Problem; step: string; cause: Error; rests: readonly string[] | null }
+/** A step `end` was reached. `rests`: the observations for which it was. */
+export interface Ended { kind: 'ended'; state: 'done' | 'failed'; result: string; message: string | null; step: string; rests: readonly string[] }
 export interface Overdue { kind: 'overdue' }
 /** What the action rests on has changed, so the stretch goes back to the step that read it. */
 export interface Back { kind: 'back'; problem: Problem; /** The name of the action. */ step: string }
 export type ListEnd = { kind: 'finished' } | Failed | Ended | Overdue
 export type StepEnd = ListEnd | Back | { kind: 'skipped' }
 
-/** What a kind of step gives back when it did not fail. A failure is thrown. */
-export type Done = { kind: 'done'; output: Json; rests: readonly string[] } | Ended | Overdue | Back
+/** What a kind of step gives back when it did not fail. A failure is thrown. `passed`: the observations for which the run goes on after it. */
+export type Done = { kind: 'done'; output: Json; rests: readonly string[]; passed?: readonly string[] } | Ended | Overdue | Back
 export const OVERDUE: Overdue = { kind: 'overdue' }
 
 /** A step failed because one inside it did. `own` is what is said about the outer step, `report` its output. */
@@ -108,21 +122,27 @@ const MOST_OBSERVATIONS = 10_000
 export const together = (...all: ReadonlyArray<readonly string[]>): string[] => [...new Set(all.flat())].slice(0, MOST_OBSERVATIONS)
 
 /** The engine gave a step up. */
-export function asFailed(step: string, cause: StepFailed): InsideFailed {
+export function asFailed(step: string, cause: StepFailed, rests: readonly string[] = []): InsideFailed {
   const problem = problemOf(cause)
-  return new InsideFailed({ kind: 'failed', problem, step, cause }, problem)
+  return new InsideFailed({ kind: 'failed', problem, step, cause, rests: problem.code === DATA_CHANGED ? null : rests }, problem)
 }
 
-/** Steps that were not done, with those inside them: an expression that asks for one is told so. */
-export function leftOut(steps: readonly Step[], frame: Frame): void {
+/** Steps that were not done, with those inside them: an expression that asks for one is told so. `rests`: the observations for which they were not. */
+export function leftOut(steps: readonly Step[], frame: Frame, rests: readonly string[]): void {
   for (const step of steps) {
     // What was done before the failure keeps its result
-    frame.steps[step.id] ??= { skipped: true }
+    if (frame.steps[step.id] === undefined) {
+      frame.steps[step.id] = { skipped: true }
+      frame.rests.set(step.id, rests)
+    }
     // and what was laid aside does not hold any more, because the run goes another way now
     frame.stretch.kept.delete(step.id)
-    if (step.kind !== 'each' && step.kind !== 'repeat') for (const inside of listsInside(step)) leftOut(inside.steps, frame)
+    if (step.kind !== 'each' && step.kind !== 'repeat') for (const inside of listsInside(step)) leftOut(inside.steps, frame, rests)
   }
 }
+
+/** The observations for which the run goes on after these steps. */
+export const passedIn = (steps: readonly Step[], { passed }: Frame): string[] => together(...steps.map(({ id }) => passed.get(id) ?? []))
 
 /** What an attempt of an agent cost, also when it failed. */
 export const addCost = (work: Work, usd: string): void => {
@@ -154,7 +174,7 @@ export function hasActed(step: string, { acted, outer }: Stretch): void {
  * turn comes. `again`: what takes something from the steps that are done once more. `tookOf` says which values a step took; null for one that
  * is done once more in any case.
  */
-export function layAside(again: ReadonlySet<string>, tookOf: (step: Step) => string | null, { steps, rests, stretch }: Frame): void {
+export function layAside(again: ReadonlySet<string>, tookOf: (step: Step) => string | null, { steps, rests, passed, stretch }: Frame): void {
   const { ended, kept, acted } = stretch
   const before = new Map(kept)
   kept.clear()
@@ -173,24 +193,26 @@ export function layAside(again: ReadonlySet<string>, tookOf: (step: Step) => str
       forget(step.id, stretch)
       acted.delete(step.id)
     } else {
-      kept.set(step.id, { end, took, steps: [step.id, ...idsInside(step)].flatMap(id => (steps[id] === undefined ? [] : [{ id, result: steps[id], rests: rests.get(id), end: ended.get(id) }])) })
+      kept.set(step.id, { end, took, steps: [step.id, ...idsInside(step)].flatMap(id => (steps[id] === undefined ? [] : [{ id, result: steps[id], rests: rests.get(id), passed: passed.get(id), end: ended.get(id) }])) })
     }
   }
   for (const { step } of all) {
     for (const id of [step.id, ...idsInside(step)]) {
       ended.delete(id)
       rests.delete(id)
+      passed.delete(id)
       delete steps[id]
     }
   }
 }
 
 /** Puts back what is laid aside, as it was, when the stretch goes back once more before its turn has come. */
-export function putBack({ steps, rests, stretch: { kept, ended } }: Frame): void {
+export function putBack({ steps, rests, passed, stretch: { kept, ended } }: Frame): void {
   for (const { steps: all } of kept.values()) {
-    for (const { id, result, rests: seen, end } of all) {
+    for (const { id, result, rests: seen, passed: went, end } of all) {
       steps[id] = result
       if (seen) rests.set(id, seen)
+      if (went) passed.set(id, went)
       if (end) ended.set(id, end)
     }
   }
@@ -205,10 +227,12 @@ export function forget(step: string, { readBy }: Stretch): void {
  * Gives back what was laid aside. What it rests on was read again in the meantime, in part: `now` says what the step rests on today, because
  * it was done under conditions that were decided anew.
  */
-export function takeUp({ end, steps: all }: KeptStep, now: readonly string[], { steps, rests, stretch }: Frame): { kind: 'finished' | 'skipped' } {
-  for (const { id, result, rests: seen, end: ended } of all) {
+export function takeUp({ end, steps: all }: KeptStep, now: readonly string[], { steps, rests, passed, stretch }: Frame): { kind: 'finished' | 'skipped' } {
+  const today = (seen: readonly string[]) => (seen.every(one => isKnown(one, stretch)) ? seen : together(seen.filter(one => isKnown(one, stretch)), now))
+  for (const { id, result, rests: seen, passed: went, end: ended } of all) {
     steps[id] = result
-    if (seen) rests.set(id, seen.every(one => isKnown(one, stretch)) ? seen : together(seen.filter(one => isKnown(one, stretch)), now))
+    if (seen) rests.set(id, today(seen))
+    if (went) passed.set(id, today(went))
     if (ended) stretch.ended.set(id, ended)
   }
   return { kind: end }

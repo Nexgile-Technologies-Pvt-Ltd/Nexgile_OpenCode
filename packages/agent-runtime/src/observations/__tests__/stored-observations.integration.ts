@@ -1,10 +1,10 @@
 /** Observations on PostgreSQL and the object store: what is kept and how, for how long, and what a comparison says about it. */
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Comparison, Counts, Json, JsonObject, Observation, RunScope } from '../../contracts/index.ts'
 import { inputDigest } from '../../ledger/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { cleanUp, deletePersonalData } from '../../record/index.ts'
-import { getObservations, listObservations, moveRun, putArea } from '../../store/index.ts'
+import { addAttempt, addRun, getObservations, listObservations, markAttemptSent, moveRun, putArea } from '../../store/index.ts'
 import { DEFAULT_OBSERVATION_DAYS, deleteOldObservations, observationDaysOf, StoredObservations } from '../index.ts'
 
 const DAY_MS = 86_400_000
@@ -111,6 +111,79 @@ test('50 invoices at once: each is compared, those that changed are named, and e
   if (result.kind !== 'changed') throw new Error(result.kind)
   expect(result.changes.map(({ observationId, record, field, isGone }) => [ids.indexOf(observationId), record, field, isGone])).toEqual([[56, 'A-7', 'status', false], [80, 'A-31', 'status', false], [99, 'A-50', null, true]])
 }, 30_000)
+
+describe('two steps have read the same, and somebody changed it in between', () => {
+  const [open, paid]: JsonObject[] = [{ invoiceId: 'A-1', status: 'open' }, { invoiceId: 'A-1', status: 'paid' }]
+  /** An action of a run. `at`: when it went out and when the system had done it, in minutes. */
+  const acted = async (scope: RunScope, state: 'claimed' | 'sent' | 'done' | 'failed' | 'unknown', sent: number | null, ended: number | null) => {
+    const id = Bun.randomUUIDv7()
+    await w.t.store.inArea(scope.areaId, async (tx) => {
+      await addAttempt(tx, { ...scope, id, requestKey: id, action: 'book', key: id, keyFields: [], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at: minute(0) })
+      if (sent !== null) await markAttemptSent(tx, id, { at: minute(sent), answerBy: minute(60), lateMs: 0 })
+    })
+    if (state === 'done' || state === 'failed' || state === 'unknown') await w.sql`update action_attempts set state = ${state}, ended_at = ${ended === null ? null : minute(ended)} where id = ${id}`
+  }
+  const minute = (n: number) => new Date(Date.UTC(2027, 0, 4, 10, n))
+  const readAt = (scope: RunScope, n: number, output: JsonObject) => keep(scope, output, { at: minute(n).toISOString() })
+  async function compared(scope: RunScope, ids: string[], who: string[] | null, now: Json = paid!): Promise<{ kind: Comparison['kind']; asked: number }> {
+    let asked = 0
+    const { kind } = await observations.compare({
+      scope, observationIds: ids, about: { object: 'invoice', input: { invoiceId: 'A-1' } }, countsOf: () => [COUNTS], ...(who && { seenBy: Object.fromEntries(who.flatMap((name, at) => (name === '' ? [] : [[ids[at]!, name]]))) }),
+      readAgain: async () => {
+        asked++
+        await Bun.sleep(1)
+        return { output: now, version: null }
+      },
+    })
+    return { kind, asked }
+  }
+
+  test('the later answer counts alone when the same step has seen both, or whoever asks has read it', async () => {
+    const scope = await w.newRun()
+    const ids = [await readAt(scope, 10, open!), await readAt(scope, 20, paid!)].map(({ observationId }) => observationId)
+    expect(await compared(scope, ids, null)).toEqual({ kind: 'same', asked: 1 })
+    expect(await compared(scope, ids, ['triage', 'triage'])).toEqual({ kind: 'same', asked: 1 })
+    expect(await compared(scope, ids, ['triage', ''])).toEqual({ kind: 'same', asked: 1 })
+    // one of them has decided with what does not hold any more. The question is asked once all the same
+    expect(await compared(scope, ids, ['first', 'second'])).toEqual({ kind: 'changed', asked: 1 })
+    expect(await compared(scope, ids, ['', 'second'])).toEqual({ kind: 'changed', asked: 1 })
+    // it was changed back
+    expect(await compared(scope, ids, ['first', 'second'], open!)).toEqual({ kind: 'changed', asked: 1 })
+  })
+
+  test('nobody has to be asked about a change that the run made itself between them', async () => {
+    const [before, between, after] = [5, 15, 25]
+    const cases: Array<[state: Parameters<typeof acted>[1], sent: number | null, ended: number | null, kind: Comparison['kind']]> = [
+      ['done', before, between, 'same'], ['done', before, before, 'changed'], ['done', after, after, 'changed'],
+      ['failed', between, between, 'changed'], ['claimed', null, null, 'changed'], ['sent', between, null, 'same'], ['unknown', between, null, 'same'],
+      // the bounds: nobody knows which was first
+      ['done', 5, 10, 'same'], ['done', 5, 20, 'same'],
+    ]
+    for (const [state, sent, ended, kind] of cases) {
+      const scope = await w.newRun()
+      const ids = [await readAt(scope, 10, open!), await readAt(scope, 20, paid!)].map(({ observationId }) => observationId)
+      await acted(scope, state, sent, ended)
+      expect({ state, sent, ended, kind: (await compared(scope, ids, ['first', 'second'])).kind }).toEqual({ state, sent, ended, kind })
+      // it says nothing about what has changed after the last look
+      expect((await compared(scope, ids, ['first', 'second'], open!)).kind).toBe('changed')
+    }
+  })
+
+  test('it may have been any run that belongs together with this one, and no other', async () => {
+    const scope = await w.newRun()
+    const [{ release_id }] = await w.sql`select release_id from runs where id = ${scope.runId}`
+    const add = async (id: string, parentRunId?: string): Promise<RunScope> => {
+      await w.t.store.inArea('finance', (tx) => addRun(tx, { id, caseId: scope.caseId, releaseId: release_id, package: 'refunds', workflow: 'refund', ...(parentRunId && { parentRunId }), state: 'running', startedBy: { kind: 'workflow', id: 'refund' }, input: { inline: {} }, at: minute(0) }))
+      return { ...scope, runId: id }
+    }
+    const [left, deep, stranger] = [await add('own-left', scope.runId), await add('own-deep', 'own-left'), await add('own-stranger')]
+    const ids = [await readAt(scope, 10, open!), await readAt(scope, 20, paid!)].map(({ observationId }) => observationId)
+    await acted(stranger, 'done', 15, 15)
+    expect((await compared(left, ids, ['first', 'second'])).kind).toBe('changed')
+    await acted(deep, 'done', 15, 15)
+    for (const from of [scope, left, deep]) expect((await compared(from, ids, ['first', 'second'])).kind).toBe('same')
+  })
+})
 
 test('no answer of the system is no answer here, and no read stays on its way', async () => {
   const scope = await w.newRun()

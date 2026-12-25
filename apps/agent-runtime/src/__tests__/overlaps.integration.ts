@@ -35,6 +35,8 @@ deadline: 1d
 ${more}
 `,
 })
+const LOOK_FIRST = '{ id: first, title: Look at the supplier, kind: read, read: get-supplier, with: { supplierId: "${input.supplierId}" } }'
+const changeWhen = (when: string | null) => `{ id: change, title: Change the days, kind: action, action: change-terms, on_failure: stop${when === null ? '' : `, when: "${when}"`}, with: { supplierId: "\${input.supplierId}", days: "\${input.days}" } }`
 /** What the example has beside its refunds here: suppliers, of which Ledgerly tells the version. */
 const SUPPLIERS = {
   'ontology/objects/supplier.yaml': `id: supplier
@@ -78,7 +80,7 @@ limit: { max: none, reason: It moves no money. }
 approval: { when: never, reason: Purchasing changes it back in Ledgerly. }
 depends_on: [paymentTermsDays, status]
 ${ENTRY}`,
-  'policies/suppliers.cedar': ['terms', 'terms-if-active', 'terms-twice', 'look-at-supplier', 'terms-by-others', 'change-it'].flatMap((workflow) => ['change-terms', 'get-supplier'].map((action) => `permit (principal == Workflow::"${workflow}", action == Action::"${action}", resource);\n`)).join(''),
+  'policies/suppliers.cedar': ['terms', 'terms-if-active', 'terms-twice', 'look-at-supplier', 'terms-by-others', 'change-it', 'reads-twice', 'reads-on', 'reads-if-active', 'ends-if-blocked', 'asks-first'].flatMap((workflow) => ['change-terms', 'get-supplier'].map((action) => `permit (principal == Workflow::"${workflow}", action == Action::"${action}", resource);\n`)).join(''),
   'workflows/terms-twice.yaml': `id: terms-twice
 title: Change twice when a supplier is paid
 time_zone: Europe/Berlin
@@ -92,6 +94,22 @@ steps:
   - { id: second, title: Change the days again, kind: action, action: change-terms, when: "\${steps.supplier.output.status} == 'active'", with: { supplierId: "\${input.supplierId}", days: "\${input.days}" }, on_failure: { steps: [{ id: tell-second, title: Tell purchasing, kind: ask, to: role:finance-head, question: The days were not changed. What happens now?, form: [{ id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }], then: stop } }
 deadline: 1d
 `,
+  // what was read first decides about the change on another way than through its own "when" and "with"
+  ...ofItsOwn('reads-twice', `${LOOK_FIRST}
+  - { id: again, title: Look once more, kind: read, read: get-supplier, with: { supplierId: "\${input.supplierId}" } }
+  - ${changeWhen("${steps.first.output.status} == 'active' and ${steps.again.output.name} != ''")}`),
+  ...ofItsOwn('reads-on', `${LOOK_FIRST}
+  - { id: like, title: Look at the one that it names, kind: read, read: get-supplier, with: { supplierId: "\${steps.first.output.name}" } }
+  - ${changeWhen('${steps.like.output.paymentTermsDays} > 50')}`),
+  ...ofItsOwn('reads-if-active', `${LOOK_FIRST}
+  - { id: again, title: Look once more, kind: read, read: get-supplier, when: "\${steps.first.output.status} == 'active'", with: { supplierId: "\${input.supplierId}" } }
+  - ${changeWhen('not is_missing(${steps.again.output})')}`),
+  ...ofItsOwn('ends-if-blocked', `${LOOK_FIRST}
+  - { id: guard, title: Stop when it is blocked, kind: choose, branches: [{ id: blocked, title: Blocked, when: "\${steps.first.output.status} == 'blocked'", steps: [{ id: over, title: Over, kind: end, state: done, result: blocked }] }], otherwise: { steps: [] } }
+  - ${changeWhen(null)}`),
+  ...ofItsOwn('asks-first', `${LOOK_FIRST}
+  - { id: person, title: Ask about it, kind: ask, to: role:finance-head, question: "It is \${steps.first.output.status}. Change it?", form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }
+  - ${changeWhen("${steps.person.output.note} == 'So.'")}`),
   // runs that belong together, two deep in each direction: the one that reads is not the one that writes
   ...ofItsOwn('look-at-supplier', '{ id: supplier, title: Look at the supplier, kind: read, read: get-supplier, with: { supplierId: "${input.supplierId}" } }', 'output: { status: "${steps.supplier.output.status}" }'),
   ...ofItsOwn('look-deeper', '{ id: deeper, title: Look, kind: workflow, workflow: look-at-supplier, with: { supplierId: "${input.supplierId}", days: "${input.days}" } }', 'output: { status: "${steps.deeper.output.status}" }'),
@@ -409,10 +427,14 @@ describe('a whole run that meets an overlap goes back to the step that read', ()
   const eventsOf = async (runId: string): Promise<Array<Shown['event']>> => ((await api(operator, 'GET', `/runs/${runId}/events?limit=500`)).body.events as Shown[]).map(({ event }) => event)
   const endsOf = async (runId: string) => (await eventsOf(runId)).filter(({ type }) => type === 'step.finished').map(({ step, result, problem }) => `${step} ${result}${problem ? ` ${problem.code}` : ''}`)
   const recordIsWhole = async (runId: string) => expect((await api(operator, 'GET', `/runs/${runId}/check`)).body).toMatchObject({ problem: null })
-  async function headAnswers(title: string): Promise<void> {
+  /** Gives what was asked. */
+  async function headAnswers(title: string): Promise<string> {
     const open = async () => ((await api(head, 'GET', '/inbox')).body.entries as Array<{ id: string; kind: string; title: string }>).filter((entry) => entry.kind === 'question' && entry.title === title)
     await until(`the question "${title}"`, async () => (await open()).length > 0)
-    expect((await api(head, 'POST', `/questions/${(await open())[0]!.id}/answer`, { answer: { note: 'So.' } })).body).toMatchObject({ outcome: 'taken' })
+    const { id } = (await open())[0]!
+    const { text } = (await api(head, 'GET', `/questions/${id}`)).body
+    expect((await api(head, 'POST', `/questions/${id}/answer`, { answer: { note: 'So.' } })).body).toMatchObject({ outcome: 'taken' })
+    return text
   }
   afterEach(() => {
     beforeRead = beforeWrite = null
@@ -473,6 +495,52 @@ describe('a whole run that meets an overlap goes back to the step that read', ()
     expect(await endsOf(runId)).toEqual(['supplier done', 'change canceled data_changed', 'supplier/back-1 done', 'change/back-1 skipped'])
     expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET'])
     expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 30, status: 'blocked' })
+  })
+
+  test('somebody blocks the supplier, and only the first of several steps has seen that it was not blocked: nothing is written because of that', async () => {
+    /** Before which read it is blocked. */
+    const cases: Array<[workflow: string, time: number, ends: string[], reads: number]> = [
+      ['reads-twice', 2, ['first done', 'again done', 'change canceled data_changed', 'first/back-1 done', 'change/back-1 skipped'], 4],
+      ['reads-if-active', 2, ['first done', 'again done', 'change canceled data_changed', 'first/back-1 done', 'again/back-1 skipped', 'change/back-1 skipped'], 4],
+      ['ends-if-blocked', 2, ['first done', 'guard done', 'change canceled data_changed', 'first/back-1 done', 'over done', 'guard/back-1 done'], 3],
+    ]
+    for (const [workflow, blockedBefore, ends, reads] of cases) {
+      const { id } = await newSupplier()
+      beforeRead = async (time) => time === blockedBefore && supplier(id, { status: 'blocked' })
+      const runId = await start(id, workflow)
+      await comesTo(runId, 'done')
+      expect({ workflow, ends: await endsOf(runId) }).toEqual({ workflow, ends })
+      // the same question of two steps is one question before the write
+      expect(calls.map(({ method }) => method)).toEqual(Array(reads).fill('GET'))
+      expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 30, status: 'blocked' })
+      await recordIsWhole(runId)
+    }
+  })
+
+  test('the supplier names another one by then, and the change was decided by what that one says', async () => {
+    const [slow, quick, asks] = [await newSupplier(), await newSupplier(), await newSupplier()]
+    await supplier(slow.id, { paymentTermsDays: 90 })
+    await supplier(asks.id, { name: slow.id })
+    beforeRead = async (time) => time === 3 && supplier(asks.id, { name: quick.id, paymentTermsDays: 31 })
+    const runId = await start(asks.id, 'reads-on')
+    await comesTo(runId, 'done')
+    expect(await endsOf(runId)).toEqual(['first done', 'like done', 'change canceled data_changed', 'first/back-1 done', 'like/back-1 done', 'change/back-1 skipped'])
+    expect(state().suppliers.find((one) => one.id === asks.id)).toMatchObject({ paymentTermsDays: 31 })
+  })
+
+  test('a person said yes to something that has changed since: that person is asked again, with what is there now', async () => {
+    const { id } = await newSupplier()
+    const runId = await start(id, 'asks-first')
+    await comesTo(runId, 'waiting')
+    await supplier(id, { status: 'blocked' })
+    expect(await headAnswers('Ask about it')).toBe('It is active. Change it?')
+    await until('the second question', async () => (await endsOf(runId)).includes('first/back-1 done') && (await stateOf(runId)) === 'waiting')
+    expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET'])
+    expect(await headAnswers('Ask about it')).toBe('It is blocked. Change it?')
+    await comesTo(runId, 'done')
+    expect(await endsOf(runId)).toEqual(['first done', 'person done', 'change canceled data_changed', 'first/back-1 done', 'person/back-1 done', 'change/back-1 done'])
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 60 })
+    await recordIsWhole(runId)
   })
 
   test('it changes each time: after two times a person is asked, nothing is written, and an operator lets the run read again', async () => {

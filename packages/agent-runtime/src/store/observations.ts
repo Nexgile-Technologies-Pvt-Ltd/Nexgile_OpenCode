@@ -93,6 +93,24 @@ export async function runsThatRead(tx: AreaTx, runId: string, observationIds: re
   return rows.map(({ run }) => run)
 }
 
+/**
+ * When this run, or one that belongs together with it, has changed something outside, or may have: the moment when the system had done it.
+ * Where nobody knows whether it did, the moment of the call.
+ */
+export async function ownChanges(tx: AreaTx, runId: string): Promise<Date[]> {
+  const rows = await sqlOf(tx)<{ at: Date }>`
+    with recursive up as (
+      select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
+      union all select r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+    ), family as (
+      select id from up where parent_run_id is null
+      union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
+    )
+    select coalesce(least(a.answered_at, a.ended_at), a.sent_at) as at from action_attempts a join family f on a.run_id = f.id
+    where a.area_id = ${tx.area} and a.state in ('sent', 'done', 'unknown') order by at`
+  return rows.map(({ at }) => at)
+}
+
 export async function listObservations(tx: AreaTx, runId: string): Promise<ObservationRow[]> {
   const rows = await sqlOf(tx)<RawObservation>`
     select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents::text as documents, decided_in

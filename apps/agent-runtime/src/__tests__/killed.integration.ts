@@ -179,8 +179,9 @@ test('killed while a run waits for a person: it goes on with the version of its 
     expect(await decide(lead)).toBe('taken')
     expect(await comesTo(second, runId, 'done')).toMatchObject({ release: { version: '1.0.0' } })
   })
-  // the look right before the write, one write, and the look that it is there. The agent is not asked again
-  expect(after).toEqual(['GET /ledgerly/invoices/inv-1', 'POST /ledgerly/refunds', 'GET /ledgerly/invoices/inv-1'])
+  // the look right before the write at what the agent and the step after it have seen, one write, and the look that it is there. The agent is not asked again
+  expect(after.slice(0, 2).toSorted()).toEqual(['GET /ledgerly/invoices', 'GET /ledgerly/invoices/inv-1'])
+  expect(after.slice(2)).toEqual(['POST /ledgerly/refunds', 'GET /ledgerly/invoices/inv-1'])
 
   const { events } = (await call(second, auditor, 'GET', `${AREA}/runs/${runId}/events`)).body
   const of = (type: string) => events.filter(({ event }: any) => event.type === type)

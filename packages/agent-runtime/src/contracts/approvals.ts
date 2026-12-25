@@ -1,3 +1,4 @@
+import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
@@ -29,6 +30,8 @@ export interface ApprovalRequest {
   amount: { value: Decimal; currency: string } | null
   effect: 'reversible' | 'compensated' | 'final'
   observationIds: string[]
+  /** As in the request of the action (`ActionRequest`). */
+  seenBy?: SeenBy
   /** The limits that the action counts in, and what it takes from each. What is left of them is looked up when somebody opens the request. */
   limits?: LimitUse[]
   /** The rule or the policy that asks for the approval. */

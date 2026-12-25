@@ -1,7 +1,7 @@
 /** On what of everything that a run has read an action rests, and what of that is different now. */
 import { describe, expect, test } from 'bun:test'
 import type { Counts, Json, JsonObject, Observation } from '../../contracts/index.ts'
-import { changesIn, type Seen, versionFor, whatCounts } from '../what-counts.ts'
+import { changesIn, type Seen, type TakesPlace, versionFor, whatCounts } from '../what-counts.ts'
 
 const COUNTS: Counts = { object: 'invoice', key: ['invoiceId'], isKeyPersonal: false, fields: null, missing: [], except: [], isAboutIt: true }
 let count = 0
@@ -12,8 +12,8 @@ function seen(answer: Json | undefined, { read = 'get-invoice', input = {}, forP
   return { observation, counts: counts.map((change) => ({ ...COUNTS, ...change })), answer }
 }
 /** The changes as `<read> <record> <field>`, when each read gives what `now` says; what is not in it is as it was. */
-function compare(all: Seen[], input: JsonObject, now: Record<string, Json | null> = {}): { asked: string[]; changed: string[] } {
-  const rests = whatCounts(all, { object: 'invoice', input })
+function compare(all: Seen[], input: JsonObject, now: Record<string, Json | null> = {}, takesPlace?: TakesPlace): { asked: string[]; changed: string[] } {
+  const rests = whatCounts(all, { object: 'invoice', input }, takesPlace)
   const readOf = ({ seen: { observation } }: (typeof rests)[number]) => observation.tool.id
   const changed = rests.flatMap((rest) => {
     const is = now[readOf(rest)]
@@ -204,6 +204,51 @@ describe('what was read several times', () => {
     // what decides nothing makes nobody read again
     const without = [{ ...COUNTS, except: ['daysLate'] }]
     expect(compare([{ ...list, counts: without }, { ...one, counts: without }], { invoiceId: 'A-1' }).asked).toEqual(['get-invoice'])
+  })
+})
+
+describe('what was read several times, by some who have not seen what the others have', () => {
+  const question = { input: { invoiceId: 'A-1' } }
+  const nobody: TakesPlace = () => false
+  const [open, paid] = [invoice('A-1'), invoice('A-1', { status: 'paid' })]
+
+  test('each of them has to hold: when they differ, no answer of now is right for both', () => {
+    const both = () => [seen(open, question), seen(paid, question)]
+    expect(compare(both(), { invoiceId: 'A-1' }, { 'get-invoice': paid }, nobody)).toEqual({ asked: ['get-invoice', 'get-invoice'], changed: ['get-invoice A-1 status'] })
+    expect(compare(both(), { invoiceId: 'A-1' }, { 'get-invoice': open }, nobody).changed).toEqual(['get-invoice A-1 status'])
+    expect(compare([seen(open, question), seen(open, question)], { invoiceId: 'A-1' }, { 'get-invoice': open }, nobody).changed).toEqual([])
+    expect(compare(both(), { invoiceId: 'A-1' }, { 'get-invoice': paid }).changed).toEqual([])
+  })
+
+  test('an answer is replaced by any later one that was seen with it, not only by the next one', () => {
+    const [first, other, last] = [seen(open, question), seen(open, question), seen(paid, question)]
+    const pairs: TakesPlace = (later, earlier) => later === last.observation && earlier === first.observation
+    expect(compare([first, other, last], { invoiceId: 'A-1' }, { 'get-invoice': paid }, pairs)).toEqual({ asked: ['get-invoice', 'get-invoice'], changed: ['get-invoice A-1 status'] })
+    expect(compare([first, last], { invoiceId: 'A-1' }, { 'get-invoice': paid }, pairs)).toEqual({ asked: ['get-invoice'], changed: [] })
+  })
+
+  test('a field that another read shows too: with all fields, and with those that the package names', () => {
+    const list = seen([open], { read: 'list' })
+    const one = seen(paid, question)
+    const now = { list: [paid], 'get-invoice': paid }
+    expect(compare([list, one], { invoiceId: 'A-1' }, now)).toEqual({ asked: ['get-invoice'], changed: [] })
+    expect(compare([list, one], { invoiceId: 'A-1' }, now, nobody)).toEqual({ asked: ['list', 'get-invoice'], changed: ['list A-1 status'] })
+    const named = [list, one].map((each) => ({ ...each, counts: [{ ...COUNTS, fields: ['status'] }] }))
+    expect(compare(named, { invoiceId: 'A-1' }, now)).toEqual({ asked: ['get-invoice'], changed: [] })
+    expect(compare(named, { invoiceId: 'A-1' }, now, nobody)).toEqual({ asked: ['list', 'get-invoice'], changed: ['list A-1 status'] })
+    // what no answer can have makes everything count, for each of them
+    const missing = [list, one].map((each) => ({ ...each, counts: [{ ...COUNTS, fields: ['blocked'], missing: ['blocked'] }] }))
+    expect(compare(missing, { invoiceId: 'A-1' }, now, nobody).changed).toEqual(['list A-1 status'])
+  })
+
+  test('an answer that only holds the key counts beside one about the object, when nobody has seen both', () => {
+    const payment = seen({ paymentId: 'P-1', invoiceId: 'A-1', amount: '3.00' }, { read: 'last-payment', counts: [{ isAboutIt: false }] })
+    const all = [payment, seen(open, question)]
+    const now = { 'last-payment': { paymentId: 'P-2', invoiceId: 'A-1', amount: '3.00' } }
+    expect(compare(all, { invoiceId: 'A-1' }, now)).toEqual({ asked: ['get-invoice'], changed: [] })
+    expect(compare(all, { invoiceId: 'A-1' }, now, nobody)).toEqual({ asked: ['last-payment', 'get-invoice'], changed: ['last-payment A-1 paymentId'] })
+    // and not when the action does not name its key
+    expect(compare(all, { invoiceId: 'A-2' }, now, nobody).asked).toEqual(['get-invoice'])
   })
 })
 

@@ -18,7 +18,7 @@ import {
   whyNotInUse,
 } from '@nexgile/agent-spec/schema'
 import { checkRule } from '@nexgile/agent-spec/tables'
-import type { Decimal, Json, JsonObject, RunScope, Time } from '../contracts/index.ts'
+import type { Decimal, Json, JsonObject, RunScope, SeenBy, Time } from '../contracts/index.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { whoOf } from '../people/who.ts'
@@ -46,6 +46,7 @@ export interface AgentRequestInput {
   forPerson: string | null
   input: JsonObject
   observationIds: readonly string[]
+  seenBy?: SeenBy
   /** For a helper: the input of the agent of the workflow. */
   about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
@@ -90,6 +91,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     input: input.input,
     about,
     observationIds: input.observationIds,
+    ...(input.seenBy && { seenBy: input.seenBy }),
     documents: [],
     knowledge,
     withheld,

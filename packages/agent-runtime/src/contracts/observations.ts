@@ -1,3 +1,4 @@
+import type { SeenBy } from './gateway.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 import type { SeenPage } from './documents.ts'
 import type { RunScope, ToolRef } from './scope.ts'
@@ -70,8 +71,9 @@ export interface Observations {
    * Compares what a run has read with what `readAgain` gives now. An observation of another run counts as gone.
    *
    * `about` is the action: the object that it changes, and its input. When the input names the key of some of the records that were read,
-   * the action rests on those alone. What was read several times counts as it was read last. `countsOf` says what counts in an answer; an
-   * answer without any is not read again.
+   * the action rests on those alone. What was read several times counts as it was read last, for whoever has seen both answers (`seenBy`, as in
+   * `ActionRequest`) or when the runs that belong together have changed something in between. `countsOf` says what counts in an answer; an
+   * answer without any is not read again, and the same question is asked once.
    *
    * `readAgain` gives a version only when it is the one of the record that the action changes. Two different ones are none.
    *
@@ -84,6 +86,7 @@ export interface Observations {
   compare(input: {
     scope: RunScope
     observationIds: string[]
+    seenBy?: SeenBy
     about: { object: string; input: JsonObject }
     countsOf: (observation: Observation) => readonly Counts[]
     readAgain: (observation: Observation) => Promise<{ output: Json; version: string | null } | null>
