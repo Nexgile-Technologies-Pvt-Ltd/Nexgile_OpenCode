@@ -34,6 +34,7 @@ export interface Entry extends NamedEntry {
 export interface PreparedRead extends Tool {
   kind: 'read'
   id: string
+  /** With `null` for a read of rows: that there is no such row is an answer, and a workflow asks for it with `is_missing`. */
   output: DataSchema
   /** What the documents that it finds are for. Null: it reads none. */
   use: DocumentUse | null
@@ -68,6 +69,12 @@ export interface Holder {
   /** The rules that it decides with. */
   rules: Entry[]
 }
+
+/**
+ * A read of a table or with a query, of a database or of ServiceNow. Its connector gives a list, or one row, or `null` for none. A call over
+ * HTTP has a "query" of its own, and no "limit".
+ */
+const findsRows = (call: Read['call']): boolean => 'columns' in call || ('query' in call && 'limit' in call)
 
 /** The package says something that nobody can use. Its check (PKG-4) finds this before it is signed. */
 export class BrokenPackage extends Error {
@@ -184,7 +191,7 @@ export class PreparedRelease {
       title: read.title,
       object: read.object ?? null,
       input: read.input,
-      output: read.output,
+      output: findsRows(read.call) ? { ...read.output, nullable: true } : read.output,
       use: useOf(read),
       connection: this.connection(read.connection),
       operation: read.call as Read['call'] & JsonObject,

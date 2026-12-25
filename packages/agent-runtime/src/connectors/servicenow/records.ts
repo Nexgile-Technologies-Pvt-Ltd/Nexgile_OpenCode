@@ -2,7 +2,7 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
-import { fitted } from '../output.ts'
+import { fitted, NOTHING_FOUND } from '../output.ts'
 import type { NamedColumn } from './columns.ts'
 import { fromStored } from './values.ts'
 
@@ -51,6 +51,6 @@ export function shaped(records: readonly GivenRecord[], fields: readonly FieldCo
     return one
   })
   const notes = [...unseen].map(([path, count]) => `The account may not read "${path}"${count === records.length ? '' : ` in ${count} of ${records.length} records`}. It is left out there, which does not mean that it is empty.`)
-  if (!isList && made.length === 0) return { output: null, notes }
+  if (!isList && made.length === 0) return { output: null, notes: [...notes, NOTHING_FOUND] }
   return { output: fitted(schema, isList ? made : made[0]!, system), notes }
 }

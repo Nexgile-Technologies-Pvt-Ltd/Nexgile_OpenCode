@@ -1,5 +1,6 @@
 /** A person takes back what an action did, through the same checks. And reading: what is seen, kept and refused. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { Read } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, ActionResult, RunEvent, RunScope } from '../../contracts/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { Gateway, type UndoResult } from '../index.ts'
@@ -14,7 +15,7 @@ beforeAll(async () => {
 afterAll(() => w.drop())
 beforeEach(async () => {
   Object.assign(w, { stop: () => null, policy: () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'refund.cedar' }], errors: [] }), package: refundsPackage(), content: DEFAULT_CONTENT_POLICY })
-  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, saysNothing: false, onWrite: () => {} })
   w.broken.clear()
   await w.people.sql`delete from entry_states`
   await w.people.give('otto', 'operator')
@@ -299,6 +300,21 @@ describe('reading', () => {
     expect(codeOf(await w.gateway.act(read('inv-r2')))).toBe('failed wrong_shape')
     w.finance.readsFail = { kind: 'not_sent', code: 'no_connection', message: 'No connection.' }
     expect(codeOf(await w.gateway.act(read('inv-r2')))).toBe('failed no_connection')
+  })
+
+  test('a read of rows that finds none is an answer, and a service that says "null" gives another shape', async () => {
+    w.finance.saysNothing = true
+    expect(codeOf(await w.gateway.act(read('inv-r4')))).toBe('failed wrong_shape')
+    const calls: Read['call'][] = [{ table: 'finance.invoices', columns: { invoiceId: 'id' }, limit: 1 }, { query: 'select id as "invoiceId" from finance.invoices where id = :invoiceId', limit: 1 }]
+    for (const [i, call] of calls.entries()) {
+      w.package.reads['get-invoice']!.call = call
+      w.restart()
+      expect(await w.gateway.act(read('inv-r4', { requestKey: `read/rows-${i}` }))).toMatchObject({ kind: 'done', output: null })
+    }
+    // "query" is also what stands behind "?" in an address
+    w.package.reads['get-invoice']!.call = { method: 'GET', path: '/invoices', query: { id: '${input.invoiceId}' } }
+    w.restart()
+    expect(codeOf(await w.gateway.act(read('inv-r4', { requestKey: 'read/address' })))).toBe('failed wrong_shape')
   })
 
   test('steps 1 to 6 refuse a read too, and the system is not asked', async () => {

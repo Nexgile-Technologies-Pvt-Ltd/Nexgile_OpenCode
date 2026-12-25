@@ -47,6 +47,8 @@ export class MadeUpFinance implements ToolConnector {
   /** What it says about the answer to a change, when that is something else. */
   notesOfWrites: string[] | null = null
   hasMore = false
+  /** Its answer to a read is "null". */
+  saysNothing = false
   version: string | null = null
   isSameRecord: ToolConnector['isSameRecord'] = undefined
   findWrite: ToolConnector['findWrite'] = undefined
@@ -68,6 +70,7 @@ export class MadeUpFinance implements ToolConnector {
       const refund = this.refunds.get(id)
       return this.done(refund ? { ...refund } : { status: 'none' })
     }
+    if (this.saysNothing) return this.done(null)
     const invoice = this.invoices.get(id)
     return invoice ? this.done(structuredClone(invoice)) : { kind: 'refused', code: 'not_there', message: `There is no invoice ${id}.` }
   }
@@ -89,7 +92,7 @@ export class MadeUpFinance implements ToolConnector {
     return { ...this.done({ refundId: refund.refundId, ...this.words }), notes: this.notesOfWrites ?? this.notes }
   }
 
-  private done(output: JsonObject): Extract<ToolOutcome, { kind: 'done' }> {
+  private done(output: JsonObject | null): Extract<ToolOutcome, { kind: 'done' }> {
     return { kind: 'done', output, at: '2027-01-04T09:00:00.000Z', version: this.version, more: this.hasMore, notes: [...this.notes] }
   }
 }

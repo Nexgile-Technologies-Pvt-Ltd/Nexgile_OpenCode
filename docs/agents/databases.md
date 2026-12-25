@@ -121,7 +121,7 @@ The first one says what the account may do. The others read the way an agent rea
 - Amounts and numbers with a point are texts with every digit, such as `"5000.01"`. Whole numbers are numbers as long as JSON holds them exactly.
 - Times have a zone. The database keeps some without one: then the zone of the connection is taken, and an hour that comes twice in a year is said in a note.
 - What JSON cannot hold, such as `NaN`, `infinity` or a file, is left out with a note. It never becomes a zero.
-- No rows is an answer ("nothing was found") and no mistake.
+- No rows is an answer ("nothing was found") and no mistake. A read of one row then gives no value, and a workflow asks for that with [`is_missing`](expressions.md): `is_missing(${steps.order.output.orderId})`.
 - A database that is a copy says how far it is behind, when it knows it. For other copies the package says it with `behind: 10m`.
 
 A mistake never holds a value from the database or a password. A table that has a new name is `no_table` with the name that was asked for.

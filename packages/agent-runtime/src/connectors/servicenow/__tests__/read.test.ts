@@ -171,7 +171,7 @@ describe('limits and rights', () => {
     const world = await openServicely()
     const by = (user: User) => deskOf(world, user).read(callOf({ table: 'incident', columns: { id: 'sys_id', title: 'short_description' }, where: [{ column: 'number', is: 'equals', value: 'INC0010002' }], limit: 1 }, {}, { outputSchema: one({ id: text(), title: text() }) }))
     expect(done(await by('mia.member')).output).toMatchObject({ title: 'Cannot sign in to the warehouse scanner' })
-    expect(done(await by('rita.requester'))).toMatchObject({ output: null, version: null })
+    expect(done(await by('rita.requester'))).toMatchObject({ output: null, version: null, notes: ['Nothing was found.'] })
   })
 
   test('one record comes with its version. Several where one is wanted are refused', async () => {

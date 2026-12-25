@@ -3,6 +3,9 @@ import { DataSchemaSchema, fitData, pathText, type DataSchema } from '@nexgile/a
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CallFailure } from './failure.ts'
 
+/** Beside a "null" of a read of one row, for whoever reads the answer. */
+export const NOTHING_FOUND = 'Nothing was found.'
+
 /** The output schema of a call. A schema of another kind is a mistake of our code. */
 export function outputSchemaOf(schema: JsonObject | null): DataSchema | null {
   if (schema === null) return null

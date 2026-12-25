@@ -100,7 +100,7 @@ describe('rows', () => {
     expect(shape(raw, { type: 'object', properties: { n: { type: 'integer' } } }).output).toEqual({ n: 1 })
     expect(shape(raw, text).output).toBe('a')
     expect(shape(raw, { type: 'array', items: text }).output).toEqual(['a'])
-    expect(shape(answer([['id', 'text']]), text).output).toBeNull()
+    expect(shape(answer([['id', 'text']]), text)).toEqual({ output: null, notes: ['Nothing was found.'] })
     expect(shape(answer([['id', 'text']]), { type: 'array', items: text }).output).toEqual([])
   })
 
