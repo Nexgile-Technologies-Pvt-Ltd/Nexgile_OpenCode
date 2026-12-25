@@ -90,11 +90,29 @@ const numberOf = (line: string): number | null => {
   return id && /^\d+$/.test(id) ? Number(id) : null
 }
 
-/** The place after the block `index`, which ends at `end`, and after what others suggested there already, so that two new criteria keep their order. */
-function afterBlock(doc: ProseMirrorNode, index: number, end: number): { from: number; to: number; next: number } {
+/**
+ * The place after the block `index`, which ends at `end`, for a text that begins with the line `first`: after what others
+ * suggested there already, so that two new criteria keep their order.
+ *
+ * Two kinds of blocks that wait below the quote are not "there":
+ * - Those of a suggestion that is above or in the quote, too. A document that the agent proposed as a whole waits as one
+ *   suggestion until somebody accepts it, and a criterion for its first requirement would go to the end of the document.
+ * - A section that waits (a heading and what follows it), unless the text is a section of the same level or a higher one:
+ *   a further criterion of the last requirement would go into the new requirement below it.
+ */
+function afterBlock(doc: ProseMirrorNode, index: number, end: number, first: string): { from: number; to: number; next: number } {
+  const around = new Set<unknown>()
+  for (let i = 0; i <= index; i++) if (isPendingInsert(doc.child(i))) around.add(doc.child(i).attrs.suggestion)
+  const level = atxHeading(first)?.level ?? Infinity
   let next = index + 1
   let to = end
-  while (next < doc.childCount && isPendingInsert(doc.child(next))) to += doc.child(next++).nodeSize
+  while (next < doc.childCount) {
+    const block = doc.child(next)
+    if (!isPendingInsert(block) || around.has(block.attrs.suggestion)) break
+    if (block.type.name === N.heading && Number(block.attrs.level ?? 1) < level) break
+    to += block.nodeSize
+    next++
+  }
   return { from: to, to, next }
 }
 
@@ -196,7 +214,7 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
     // no cell holds a heading, a list or a paragraph of its own: they stand below the table
     const below = input.kind === 'insert' ? newLinesOf(input.text) : null
     if (below === null || isRowLine(below.first)) return tablePlace(doc, start, input)
-    const { from, to } = afterBlock(doc, index, start + block.nodeSize)
+    const { from, to } = afterBlock(doc, index, start + block.nodeSize, below.first)
     return { from, to, markdown: below.markdown }
   }
   if (input.kind === 'replace' && !doc.resolve(input.from).sameParent($to)) return linesPlace(doc, input)
@@ -217,7 +235,7 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   // its first line would go on in the quoted one, and a diagram or a list below it would become words of that line
   if (!lines) return hasMoreBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
   if (isList && indentOf(lines.first) >= 2) return { refused: 'under_item' }
-  const { next, to } = afterBlock(doc, index, start + block.nodeSize)
+  const { next, to } = afterBlock(doc, index, start + block.nodeSize, lines.first)
   const number = numberOf(lines.first)
   if (number !== null) {
     const taken: number[] = []

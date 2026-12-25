@@ -79,6 +79,56 @@ describe('a text with lines of its own beside a quote', () => {
     expect(markdown.indexOf('4. WHEN v')).toBeGreaterThan(markdown.indexOf('3. WHEN x'))
   })
 
+  test('in a document that waits as a whole, a further criterion stands below its own list and not at the end of the document', () => {
+    // what the agent proposed as a new document: a title, and everything else one suggestion nobody has accepted yet
+    const [title, rest] = ['# Requirements Document\n', REQUIREMENTS.slice(REQUIREMENTS.indexOf('### Requirement 1'))]
+    const further = accepted(title, [
+      ['insert', 'Requirements Document', `\n\n${rest}`],
+      ['insert', 'WHEN nobody rings THE SYSTEM SHALL wait', '\n3. WHEN it is night THE SYSTEM SHALL ring softly.'],
+      // the next one, quoted by the first criterion or by the one that waits
+      ['insert', 'WHEN a guest rings THE SYSTEM SHALL open the door', '\n4. WHEN it rains THE SYSTEM SHALL ring twice.'],
+      ['insert', 'THE SYSTEM SHALL ring twice.', '\n5. WHEN it snows THE SYSTEM SHALL ring once.'],
+      ['insert', 'What the bell does.', '\n\n### Requirement 3: Lamp'],
+      ['insert', 'WHEN it snows', '\n\n### Requirement 1b: Gate'],
+    ])
+    const lines = further.split('\n').filter((line) => /^(\d+\.|###) /.test(line))
+    expect(lines).toEqual([
+      '### Requirement 1: Door',
+      '1. WHEN a guest rings THE SYSTEM SHALL open the door',
+      '2. WHEN nobody rings THE SYSTEM SHALL wait',
+      '3. WHEN it is night THE SYSTEM SHALL ring softly.',
+      '4. WHEN it rains THE SYSTEM SHALL ring twice.',
+      '5. WHEN it snows THE SYSTEM SHALL ring once.',
+      '### Requirement 1b: Gate',
+      '### Requirement 2: Bell',
+      '### Requirement 3: Lamp',
+    ])
+  })
+
+  test('the numbers of a list are its own: one that another list has while the document waits is free', () => {
+    const doc = EditorState.create({ doc: open('# Requirements Document\n') })
+    const two = REQUIREMENTS.slice(REQUIREMENTS.indexOf('### Requirement 1')).replace('_What the bell does._', '1. WHEN x THE SYSTEM SHALL y\n2. WHEN v THE SYSTEM SHALL w\n3. WHEN t THE SYSTEM SHALL u')
+    const tr = doc.tr
+    const at = newLinesPlace(doc.doc, { kind: 'insert', ...find(doc.doc, 'Requirements Document'), text: `\n\n${two}` }) as { from: number; to: number; markdown: string }
+    proposeBlockSuggestion(tr, { id: 'all', from: at.from, to: at.to, blocks: (parseSpecMarkdown(at.markdown, 'requirements').doc.content ?? []).map((json) => doc.schema.nodeFromJSON(json)) })
+    const waiting = doc.apply(tr).doc
+    const text = { kind: 'insert' as const, text: '\n3. WHEN it is night THE SYSTEM SHALL ring softly.' }
+    expect(newLinesPlace(waiting, { ...text, ...find(waiting, 'WHEN nobody rings THE SYSTEM SHALL wait') })).toMatchObject({ markdown: '3. WHEN it is night THE SYSTEM SHALL ring softly.\n' })
+    expect(newLinesPlace(waiting, { ...text, ...find(waiting, 'WHEN v THE SYSTEM SHALL w') })).toEqual({ refused: 'number_taken', number: 3, next: 4 })
+  })
+
+  test('a further criterion of a requirement stands before a new requirement that waits below it; a new section of its level goes after it', () => {
+    const markdown = accepted(REQUIREMENTS, [
+      ['insert', 'SHALL wait', '\n\n### Requirement 1b: Gate\n\n#### Acceptance Criteria\n\n1. WHEN x THE SYSTEM SHALL y'],
+      ['insert', 'SHALL wait', '\n3. WHEN it is night THE SYSTEM SHALL ring softly.'],
+      ['insert', 'SHALL wait', '\n\n### Requirement 1c: Fence'],
+      ['insert', 'SHALL wait', '\n\n#### Notes\n\nAsk the porter.'],
+    ])
+    const at = ['2. WHEN nobody', '3. WHEN it is night', '#### Notes', '### Requirement 1b', '1. WHEN x', '### Requirement 1c', '### Requirement 2'].map((line) => markdown.indexOf(line))
+    expect(at).toEqual([...at].sort((x, y) => x - y))
+    expect(at[0]).toBeGreaterThan(0)
+  })
+
   test('a number that the list has, or that waits in another suggestion, is refused with the next free one', () => {
     expect(place(REQUIREMENTS, 'insert', 'SHALL wait', '\n2. WHEN x THE SYSTEM SHALL y')).toEqual({ refused: 'number_taken', number: 2, next: 3 })
     // before an existing list, too
@@ -108,7 +158,8 @@ describe('a text with lines of its own beside a quote', () => {
 
   test('a heading or a list after words of a table stands below the table, for no cell holds one', () => {
     const design = '# Design\n\n| a | b |\n| --- | --- |\n| one | two |\n\nEnd.\n'
-    expect(accepted(design, [['insert', 'two', '\n\n### Which number\n\nThe first.'], ['insert', 'one', '\n\n- b']], 'design')).toBe('# Design\n\n| a | b |\n| --- | --- |\n| one | two |\n\n### Which number\n\nThe first.\n\n- b\n\nEnd.\n')
+    // the list belongs to the table, and not to the section that waits below it
+    expect(accepted(design, [['insert', 'two', '\n\n### Which number\n\nThe first.'], ['insert', 'one', '\n\n- b']], 'design')).toBe('# Design\n\n| a | b |\n| --- | --- |\n| one | two |\n\n- b\n\n### Which number\n\nThe first.\n\nEnd.\n')
   })
 
   test('words that go on in the same line, a soft line break, code and the words of a cell stay where the quote is', () => {
