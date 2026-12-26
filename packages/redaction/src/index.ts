@@ -187,8 +187,8 @@ const NAME_ATTRIBUTE_RE = /\s(?:key|name)\s{0,20}=\s{0,20}(?:"([^"]*)"|'([^']*)'
 const VALUE_ATTRIBUTE_RE = /(\svalue\s{0,20}=\s{0,20})("[^"]*"|'[^']*')/i;
 /** An element that keeps its value in another below it: `<setting name="…"><value>…</value>`. */
 const SETTING_ELEMENT_RE = new RegExp(String.raw`(<setting(?:${ATTRIBUTE}){1,20}\s{0,200}>\s{0,200}<value(?:${ATTRIBUTE}){0,4}\s{0,20}>)([^<]{1,8000})`, 'gi');
-/** `<ClearTextPassword>…</ClearTextPassword>`. */
-const CREDENTIAL_ELEMENT_RE = new RegExp(String.raw`(<(?:[\w.-]{1,40}:)?[\w.-]{0,60}?(?:${CREDENTIAL_WORD})\s{0,20}>)([^<]{1,8000})(?=<)`, 'gi');
+/** `<ClearTextPassword>…</ClearTextPassword>`, and the header of a SOAP call: `<wsse:Password Type="…">…</wsse:Password>`. */
+const CREDENTIAL_ELEMENT_RE = new RegExp(String.raw`(<(?:[\w.-]{1,40}:)?[\w.-]{0,60}?(?:${CREDENTIAL_WORD})(?:${ATTRIBUTE}){0,6}\s{0,20}>)([^<]{1,8000})(?=<)`, 'gi');
 /**
  * A name and its value in two elements beside each other (CIX-7): `<field>Api_Key__c</field><value …>…</value>` of
  * Salesforce's custom metadata, and `<name>…</name><value><stringValue>…` of its flows.
@@ -202,7 +202,7 @@ const SENSITIVE_ELEMENT_RE = /(\bSensitive\s{0,20}=\s{0,20}"(?:1|true)"[^<>]{0,2
  * two sentences or conditions is none.
  */
 const DECLARED_TYPE = String.raw`(?:\w{0,20}\s{1,20}as\s{1,20}string|[ \t]{0,5}\[[^\]'"\r\n]{0,20}\]`
-  + String.raw`|(?:[ \t]{1,20}|[ \t]{0,20}[?!]?:[ \t]{0,20})(?:constant[ \t]{1,20})?(?!(?:is|and|or|in|then|else|was|were|for|of|to|from|where|must|if|when|with|by|not|default)\b)[a-z_][\w.%]{0,60}`
+  + String.raw`|(?:[ \t]{1,20}|[ \t]{0,20}[?!]?:[ \t]{0,20})(?:constant[ \t]{1,20})?(?!(?:is|and|or|in|then|else|was|were|for|of|to|from|where|must|if|when|with|by|not|default)\b|type\s{0,20}=)[a-z_][\w.%]{0,60}`
   + String.raw`(?:<[^<>'"\r\n]{0,60}>|[ \t]{0,5}\([^()'"\r\n]{0,40}\)|\[[^\]'"\r\n]{0,20}\]|\?){0,3}`
   + String.raw`(?:[ \t]{1,20}(?:varying(?:[ \t]{0,5}\([ \t]{0,5}\d{1,9}[ \t]{0,5}\))?|not[ \t]{1,5}null|null|collate[ \t]{1,5}[\w."]{1,60})|[ \t]{0,5}\|[ \t]{0,5}(?:null|undefined|none)){0,4})`;
 /** What a language writes before the quotes of a text: `N'…'` of SQL Server, `b"…"` of Python. */
@@ -267,8 +267,12 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   // Authorization: Bearer abc / Basic abc
   [/\b(authorization\s*[:=]\s*)(?:bearer|basic|token)?\s*[^\s,;"']+/gi, `$1${REDACTED_VALUE}`],
   [/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_VALUE}`],
-  // api_key=..., "token": "...", password: ...
-  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|token)["']?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
+  // "Authorization": "Basic abc", "cookie":"sid=abc": the headers of a call in JSON or in code, up to the quote that ends the value
+  [/(\b(?:authorization|cookie)(?:\\{0,8}["'])\s{0,20}(?::|=>|=)\s{0,20}(?:\[\s{0,20})?\\{0,8}["'])(?:[^"'\\\r\n]|\\(?!\\{0,8}["']))+/gi, `$1${REDACTED_VALUE}`],
+  // --password abc, of a command
+  [/((?:^|\s)--(?:password|passwd|token|secret|api-key|access-token|client-secret)\s{1,20}\\{0,8}["']?)[^\s"'\\-][^\s"'\\]*/gi, `$1${REDACTED_VALUE}`],
+  // api_key=..., "token": "...", password: ..., Passwort: ...; also in JSON that stands in a text of JSON, where backslashes stand before each quote
+  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+/gi, `$1${REDACTED_VALUE}`],
   // 密码：…, 密钥=…: only a value in the letters of a keyboard, since a rule about passwords goes on in Chinese
   [/((?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)["'”]?\s{0,20}(?:[:=：]|是|为|為)\s{0,20}["'“]?)[\x21\x23-\x25\x28-\x2b\x2d-\x3a\x3c-\x7e]{4,}/g, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."

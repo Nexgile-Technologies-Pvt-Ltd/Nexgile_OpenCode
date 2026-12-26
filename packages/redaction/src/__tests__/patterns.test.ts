@@ -123,6 +123,27 @@ describe('utils/redaction', () => {
     expect(redactSecretsInMarkup("while token == 'EOF': pass")).toBe("while token == 'EOF': pass");
   });
 
+  it('masks a password in JSON that stands in a text of JSON, and the text can still be read', () => {
+    const call = (password: string, header: string, cookie: string) => ({ user: 'a', password, headers: { Authorization: header, Cookie: cookie }, count: 2, note: 'it stays' });
+    let [text, wanted] = [call('Tr0ub4dor\\3xYz', 'Basic YWRtaW46eA==', 'sid=1; b=2'), call(REDACTED_VALUE, REDACTED_VALUE, REDACTED_VALUE)].map(one => JSON.stringify(one)) as [string, string];
+    for (let depth = 1; depth <= 4; depth++) {
+      expect([depth, redactSecretsInText(text)]).toEqual([depth, wanted]);
+      [text, wanted] = [JSON.stringify({ body: text }), JSON.stringify({ body: wanted })];
+    }
+  });
+
+  it('masks a password in the header of a SOAP call, in a command and in other languages', () => {
+    const made = 'Tr0ub4dor-3xYz';
+    for (const form of [
+      `<wsse:Password Type="http://docs.oasis-open.org/wss#PasswordText">${made}</wsse:Password>`, `<Password xml:lang="en">${made}</Password>`,
+      `deploy --password ${made} --user a`, `deploy --token "${made}"`, `Passwort: ${made}, danke`, `Kennwort = "${made}"`, `Mi contraseña: ${made}.`, `mot de passe : ${made}`,
+      `'Authorization' => 'Basic ${made}'`, `{"authorization": ["Basic ${made}"]}`, `{"set-cookie":"sid=${made}; Path=/"}`,
+    ]) expect([form, redactSecretsInText(form).replace(/\.$/, '')]).toEqual([form, form.replace(form.includes('cookie') ? /sid=[^"]+/ : form.includes('Basic') ? `Basic ${made}` : made, REDACTED_VALUE).replace(/\.$/, '')]);
+    for (const kept of ['deploy --password --user a', 'set --token-file /run/token', 'Das Passwort ist zu kurz.', '<input name="password" type="password">', '{"authorization":null,"cookie":""}', '{"authorization":{"level":2}}', 'PWD=/home/a']) {
+      expect(redactSecretsInText(kept)).toBe(kept);
+    }
+  });
+
   it('masks a password that a Chinese sentence gives, and leaves a rule about passwords alone', () => {
     const shown = ['数据库密码：Ro0t#2026，账号：root', '密码是abc12345。', 'password：Ro0t#2026', '密鑰="x9y8z7w6"', '口令 = 8888'].map((text) => redactSecretsInText(text));
     expect(shown).toEqual([`数据库密码：${REDACTED_VALUE}，账号：root`, `密码是${REDACTED_VALUE}。`, `password：${REDACTED_VALUE}`, `密鑰="${REDACTED_VALUE}"`, `口令 = ${REDACTED_VALUE}`]);
