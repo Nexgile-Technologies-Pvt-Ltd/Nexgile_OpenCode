@@ -13,10 +13,18 @@ export const PART_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['p
 
 export const PART_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])
 
-/** The same for a guest with a role on the whole project (SGN-10, `authz/guest-project-routes.ts`): also its test runs, bugs and open points. */
-export const GUEST_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['page']>([...PART_PAGES, 'testRuns', 'testRun', 'testBugs', 'testBug', 'openPoints', 'openPoint'])
+/**
+ * The same for a guest with a role on the whole project (SGN-10, `authz/guest-project-routes.ts`): also its test runs, bugs,
+ * open points and every document. The page of a skill has no tab for them: the search and the project's home lead to it.
+ */
+export const GUEST_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['page']>([
+  ...PART_PAGES, 'product', 'projectDoc', 'design', 'designDoc', 'skill', 'testRuns', 'testRun', 'testBugs', 'testBug', 'openPoints', 'openPoint', 'oddities',
+])
 
-export const GUEST_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>([...PART_TABS, 'openPoints'])
+export const GUEST_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>([...PART_TABS, 'product', 'design', 'openPoints'])
+
+/** The pages of the project that open for the reader (`WithProject` says it), so that no link leads to one that does not; null: all of them. */
+export const OpenPagesContext = createContext<ReadonlySet<SpecsRoute['page']> | null>(null)
 
 /**
  * The pages with a text that is written live. When the person's access ends they stay open: the editor says so itself and

@@ -10,7 +10,7 @@
  * order of the others stays as it was) when a neighbour has no key yet or the new key would grow past 48 characters.
  * A move changes the item's version, so two people moving one card at once get one move stored and one 409.
  */
-import type { OrgTx } from '@nexgile/db'
+import { wholeProject, type OrgTx } from '@nexgile/db'
 import { WORK_ITEM_LIMITS, type BulkUpdateWorkItemsBody, type MoveWorkItemBody, type WorkItemStatus } from '@nexgile/platform-client'
 import { keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
 import { ApiError } from '../../http/errors.ts'
@@ -219,12 +219,14 @@ export async function moveWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkIt
   const reorder = after !== null || before !== null
   if (reorder) {
     await lockOrder(tx, row.projectId)
-    key = await keyFor(tx, row.projectId, row.id, after, before)
-    if (key === null) {
+    // SGN-7: the order is one for everybody, so the items count that a person with a part of the project is not shown
+    key = await wholeProject(tx, async () => {
+      const between = await keyFor(tx, row.projectId, row.id, after, before)
+      if (between !== null) return between
       await spreadOrder(tx, row.projectId)
-      key = await keyFor(tx, row.projectId, row.id, after, before)
-      if (key === null) throw new Error('work_items: no order key after spreading the keys')
-    }
+      return keyFor(tx, row.projectId, row.id, after, before)
+    })
+    if (key === null) throw new Error('work_items: no order key after spreading the keys')
   }
 
   // WI-4: a column of the project's own statuses; one deleted meanwhile leaves the item where it was

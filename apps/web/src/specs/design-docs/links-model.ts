@@ -146,6 +146,14 @@ export function linkCodeOf(list: Pick<DocumentLinkList, 'release' | 'check'>): L
   return { release: list.release, gone }
 }
 
+/**
+ * Whether **Check again** is there: the document links to code that can be looked at now. Not for somebody who is shown less than
+ * a member of the project (`seesLess`): they read what the checks found, and the code is not theirs to ask about.
+ */
+export function offersCheck(list: Pick<DocumentLinkList, 'items' | 'release' | 'check'>, part = false): boolean {
+  return !part && !list.check.paused && !list.release?.deleted && list.items.some(l => l.kind === 'code')
+}
+
 /** The code this link was checked against is not there any more: what was found last is no answer. */
 export function releaseGone(link: Pick<DocumentLink, 'repository'>, code: LinkCode): boolean {
   return code.gone === 'all' || code.gone.has(link.repository?.id ?? null)

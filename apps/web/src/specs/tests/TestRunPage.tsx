@@ -633,7 +633,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const read = useRef(0)
   const alive = useRef(true)
   // Run with agent (TST-4.3): the run's latest agent run, read again every few seconds while it runs
-  const agentOn = useFlag('specs.tests_agent', org.orgId)
+  // (not for a guest: it works on a machine of the organisation)
+  const agentOn = useFlag('specs.tests_agent', org.orgId) && !seesLess(project)
   const [agent, setAgent] = useState<AgentRead>('loading')
   const [agentDialog, setAgentDialog] = useState(false)
   // Run with a script (RUL-8)

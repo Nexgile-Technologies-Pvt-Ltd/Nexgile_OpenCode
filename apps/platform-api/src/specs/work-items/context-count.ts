@@ -7,7 +7,7 @@
  *
  * Both writers take `lockItemLinks` first (context.ts and the knowledge route), so the count holds until they commit.
  */
-import type { OrgTx } from '@nexgile/db'
+import { wholeProject, type OrgTx } from '@nexgile/db'
 import { countsIn } from '../../knowledge/shared/rule.ts'
 
 /** One writer of an item's Context at a time (the key SAG-02's knowledge links already took for their own count). */
@@ -30,5 +30,8 @@ export async function liveContextCount(tx: OrgTx, itemId: string, projectId: str
   return rows[0]?.n ?? 0
 }
 
-/** The same for the limit: a link to a file that this person may not read (SRC-6), or that is not shared with the project any more, takes a place too. */
-export const countOfContext = (tx: OrgTx, itemId: string): Promise<number> => tx.readFilesAs('platform', () => liveContextCount(tx, itemId, null))
+/**
+ * The same for the limit: a link takes a place too when this person may not read its file (SRC-6), when that is not shared with
+ * the project any more, and when its target is outside their part of the project (SGN-7).
+ */
+export const countOfContext = (tx: OrgTx, itemId: string): Promise<number> => wholeProject(tx, () => tx.readFilesAs('platform', () => liveContextCount(tx, itemId, null)))

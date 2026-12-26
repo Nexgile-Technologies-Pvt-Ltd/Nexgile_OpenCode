@@ -1,4 +1,7 @@
+import { useContext } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { OpenPagesContext } from '../areas/places'
+import { matchSpecsRoute } from '../paths'
 import { ShellLink } from './parts'
 
 interface SpecsSubNavProps {
@@ -8,7 +11,14 @@ interface SpecsSubNavProps {
   links: readonly { id: string; label: string; href: string; icon: LucideIcon }[]
 }
 
-export function SpecsSubNav({ name, label, current, links }: SpecsSubNavProps) {
+/** The page an address of the project leads to: what is after `/o/<slug>/specs/`, without its question. */
+const pageOf = (href: string) => matchSpecsRoute(decodeURI(href.split(/[?#]/, 1)[0]!).split('/').slice(4).join('/')).page
+
+/** Links between the pages of one tab. Those that do not open for the reader (SGN-7, SGN-10) are left out, and one page alone needs none. */
+export function SpecsSubNav({ name, label, current, links: all }: SpecsSubNavProps) {
+  const open = useContext(OpenPagesContext)
+  const links = open ? all.filter((link) => open.has(pageOf(link.href))) : all
+  if (open && links.length < 2) return null
   return (
     <nav aria-label={label} className="w-full min-w-0 sm:w-auto" {...{ [`data-${name}-nav`]: '' }}>
       <ul role="list" data-specs-segments="standard" className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-1 border border-border bg-sunken sm:inline-flex sm:w-auto sm:max-w-full sm:flex-wrap">

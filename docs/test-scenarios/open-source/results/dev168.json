@@ -873,6 +873,18 @@
       "outcome": "pass",
       "checked": "Two copies of the shop with changes I had made: one with the common history, one without. All nine kinds of my changes were found and explained right (0.04 USD), a changed only by format counted as the same, the product's newer commits are not called missing; same names refused, stopped half way, suggested in the feature and accepted, new push asks only for what changed, a fork taken off with its warning, roles, other organisation, switch off. Forks on another Git host and imports not tried.",
       "at": "2026-12-26T16:51:17.641Z"
+    },
+    "specs/variants": {
+      "outcome": "fixed",
+      "checked": "Lists of customers and editions with bad and double codes, marks and values in the dialog, by hand and as a suggestion, Show for, files for one variant, test cases and runs for Studio Nord, the skill Bring copies together (found all three changes of my copy), every role, the switch; a held text showed ids in place of words",
+      "issue": 1776,
+      "commit": "14c0acb600",
+      "at": "2026-12-26T17:17:38.757Z"
+    },
+    "specs/places": {
+      "outcome": "pass",
+      "checked": "Six shops in groups with bad, double and 300 names, states with mouse, Shift, keyboard and by phone, a day in the future, undo beside another person's change, a transition step for two shops, Show for on features and in search, export with and without names, every role; the agent said rightly which system counts in three shops",
+      "at": "2026-12-26T17:18:09.257Z"
     }
   },
   "unreachable": {
@@ -1722,7 +1734,16 @@
       "specs.phases.sendBack",
       "specs.phases.update",
       "specs.phases.withdrawApproval",
+      "specs.places.add",
+      "specs.places.answerStep",
+      "specs.places.change",
+      "specs.places.delete",
+      "specs.places.export",
+      "specs.places.get",
       "specs.places.ofFeature",
+      "specs.places.rename",
+      "specs.places.set",
+      "specs.places.undo",
       "specs.platform.get",
       "specs.platform.objects",
       "specs.platform.read",

@@ -5,7 +5,8 @@
  * - The way through: the Owner invites somebody from outside as Editor of the project SHOP in **Settings › Guests**; the
  *   dialog says what they will see and until when, and axe finds nothing serious in it. The guest accepts, finds the project
  *   on their page, reads whose guest they are and until when, and writes in a document. Settings, the project's other pages,
- *   another project and the organisation's own pages are not there for them, and nothing their pages ask for is refused.
+ *   another project and the organisation's own pages are not there for them, nothing their pages ask for is refused, and
+ *   every link on those pages opens.
  * - The Owner extends the access with one press, and the guest reads the new day; the Owner ends it, and the guest's open
  *   document closes within seconds and the project is the not-found page.
  * - The guest's project page fits 320 px, and has no serious or critical axe issue.
@@ -29,6 +30,9 @@ const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en(
 const day = (inDays: number) => new Date(Date.now() + inDays * 86_400_000).toISOString().slice(0, 10)
 /** A last day as the pages write it. */
 const inWords = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`))
+/** The pages of the project that this one leads to. */
+const linksOfProject = (page: Page, base: string) =>
+  page.locator('main a[href]').evaluateAll((all, start) => [...new Set(all.map((a) => (a as HTMLAnchorElement).pathname).filter((path) => path.startsWith(`${start}/`)))], base)
 
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
 test.afterEach(closeGuests)
@@ -39,6 +43,14 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   const target = await editorSpec(team, {}, 'SHOP')
   const other = await createProject(team, { name: 'Secret plans', key: 'PLANS' })
   await seedDocument(team, target.documents.requirements!, '# Requirements\n\nWhat we agreed.\n')
+  // something on each of the pages, whose links the guest follows
+  const inTarget = { orgId: team.orgId, projectId: target.project.id }
+  await clientOf(team).call('specs.projectDocs.starterSet', { params: inTarget })
+  await clientOf(team).call('specs.projectDocs.create', { params: inTarget, body: { kind: 'system_design', name: 'overview', title: 'Overview', scope: 'service' } })
+  const testCase = await clientOf(team).call('specs.testCases.create', { params: inTarget, body: { title: 'A price of 0 is refused', steps: [{ action: 'Send 0', expected: 'Refused' }], status: 'active' } })
+  await clientOf(team).call('specs.testRuns.create', { params: inTarget, body: { name: 'First round', caseIds: [testCase.testCase.id] } })
+  await clientOf(team).call('specs.testBugs.create', { params: inTarget, body: { title: 'Zero is taken', description: 'It is stored' } })
+  await clientOf(team).call('specs.openPoints.create', { params: inTarget, body: { kind: 'assumption', title: 'Prices are net' } })
   const owner = team.owner.page
   const base = specsPaths.project(team.orgSlug, target.project.key)
   const email = newAddress('ada')
@@ -91,15 +103,26 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   // the agent is off for guests until the organisation allows it
   expect(tabs.map(tab => tab.id)).not.toContain('ask')
   await expect(page.locator('[data-home-ask], [data-agent-drawer-toggle]')).toHaveCount(0)
-  for (const { path } of tabs) {
+  const opened = async (path: string) => {
     await page.goto(path)
-    await expect(page.locator('[data-project-guest], main h1').first()).toBeVisible({ timeout: 30_000 })
-    await expect(notFound(page)).toHaveCount(0)
+    await expect(page.locator('[data-project-guest], main h1').first(), `${path} opens`).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('main [role="status"]').filter({ hasText: /^Loading/ })).toHaveCount(0, { timeout: 30_000 })
+    await expect(notFound(page), `${path} is there`).toHaveCount(0)
+  }
+  const links = new Set<string>()
+  for (const { path } of tabs) {
+    await opened(path)
     // the page's own reads are over: what it was refused is in `refused` then
     await steady(() => guest.refused.length, 500)
+    for (const href of await linksOfProject(page, base)) links.add(href)
   }
   expect(guest.refused).toEqual([])
+  // and so does every page of the project that one of them leads to (#1777)
+  for (const { path } of tabs) links.delete(path)
+  expect([...links].filter(path => path.startsWith(`${base}/tests/`)).length).toBeGreaterThan(2)
+  for (const path of links) {
+    await opened(path)
+  }
 
   // a token of their own: made on the account page, for this project alone
   await page.goto('/account/api-tokens')

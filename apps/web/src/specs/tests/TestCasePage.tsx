@@ -952,7 +952,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
             ) : null
           }
           // SGN-7: test runs are of no part of a project, so there is nothing to read for somebody who has only one
-          runs={seesLess(project) ? null : <CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
+          runs={onPartsOnly(project) ? null : <CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
           variants={variants}
           me={session?.user.id ?? null}
           onChange={(change, version = tc.version) => void send(change, version)}

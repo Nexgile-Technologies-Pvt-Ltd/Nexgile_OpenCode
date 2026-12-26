@@ -22,7 +22,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ownDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { DocumentReleaseField } from './DocumentReleaseField'
-import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, missingText, notConnected, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
+import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, missingText, notConnected, offersCheck, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
 import type { LinkedDocumentPath } from './LinkStatusDecorations'
 import { followCheck, LINKS_REBUILD_MS, loadLinks, useDocumentLinks, useProjectEventsOf } from './links-store'
 
@@ -94,7 +94,6 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
       <LoadingStatus aria-busy="true">{t('specs.designDocs.links.loading')}</LoadingStatus>
     )
   }
-  const code = list.items.filter(l => l.kind === 'code')
   const about = linkCodeOf(list)
   const sentence = checkSentence(list.check, about.release)
   const when = list.check.checkedAt ? formatDateTime(list.check.checkedAt) : null
@@ -135,7 +134,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
             })}
           </ul>
         )}
-        {code.length > 0 && !list.check.paused && !about.release?.deleted && (
+        {offersCheck(list, ctx.part) && (
           <SecondaryButton onClick={() => void checkAgain()} disabled={asking} className="self-start" data-link-check-again="">
             {asking ? t('specs.designDocs.check.checking') : t('specs.designDocs.check.again')}
           </SecondaryButton>

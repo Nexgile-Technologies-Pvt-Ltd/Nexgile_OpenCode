@@ -75,7 +75,7 @@ and the last day, which has to be named here.
 | --- | --- | --- | --- |
 | Read the project: documents, specs, work items, tests, files, activity; search in it | yes | yes | yes |
 | Comment and answer; suggest changes | | yes | yes |
-| Write specs, features and documents, live with others; decide suggestions; work on work items, open points, test cases and test runs | | | yes |
+| Write specs, features and documents, live with others; decide suggestions; work on work items; settle open points; write, import and run test cases, and file bugs | | | yes |
 | Their own API tokens (**Account** → **API tokens**: reading and writing Specs, reading Knowledge) and connected tools, for this project | yes | yes | yes |
 
 - They open the project under its usual address, with a line above it that says whose guest they are and until when. **Shared
@@ -83,6 +83,10 @@ and the last day, which has to be named here.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
   repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
   its automations and its connected trackers and repositories. They do not approve: give them the spec as an Approver beside it, and they do both.
+- They have the tabs Specs, Work items, Tests, Features, Product, Design, Knowledge and Open points, and Agent where the
+  organisation allows it. A skill opens from the search and from the project's home. What is read from the code and the
+  database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent and
+  deleting are for members.
 - They read the [API contracts](api-contracts.md) of a spec, and an Editor writes in them. Adding, renaming, replacing and deleting one, its
   file in a repository, **Changes** and **Callers** are for members.
 - They can be [asked questions](question-sets.md), like every guest, and answer them on the page **Shared with you** leads to.

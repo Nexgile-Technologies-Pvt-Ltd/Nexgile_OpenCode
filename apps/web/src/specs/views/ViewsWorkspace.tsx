@@ -55,6 +55,7 @@ import { PhasesDialog } from './PhasesDialog'
 import { RoadmapView, type ScheduleChange } from './RoadmapView'
 import { TableView, type TableRow } from './TableView'
 import { ViewsBar } from './ViewsBar'
+import { pickerKinds } from '../items/context-model'
 import { isStatusId, statusChange, statusChoices } from '../items/statuses'
 
 /** How often "My work" reads its rows again (and on focus). */
@@ -168,6 +169,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     if (!project) return null
     const params = { orgId: org.orgId, projectId: project.id }
     return {
+      kinds: ['spec', ...pickerKinds(true, !seesLess(project))],
       search: async (k, q) => (await client.call('specs.workItems.contextTargets', { params, query: { kind: k, ...(q ? { q } : {}) } })).items,
       resolve: async (ids) => (await client.call('specs.workItems.contextTargets', { params, query: { id: [...ids] } })).items,
     }
@@ -710,7 +712,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             onShift={(dir) => setAnchor((a) => (dir === 0 ? today : shiftAnchor(zoom, a, dir)))}
             onSchedule={onSchedule}
             onLoadMoreUnscheduled={(sectionId) => void side?.loadMore(sectionId)}
-            {...(canEdit && project && props.phases ? { onManagePhases: () => setManaging(true) } : {})}
+            {...(canEdit && project && props.phases && !seesLess(project) ? { onManagePhases: () => setManaging(true) } : {})}
             {...(props.initialRect ? { initialRect: props.initialRect } : {})}
           />
         </div>

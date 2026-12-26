@@ -436,6 +436,11 @@ describe('the board and the roadmap', () => {
     expect(html).toContain('data-unscheduled="NEX-3"')
     expect(html).toContain('data-schedule="NEX-3"')
     expect(html).toContain('data-roadmap-phases=""')
+    // #1112: the phases are the whole project's: somebody with a part of it, or a guest, plans with them and does not change them
+    for (const less of [{ areas: [{ documentId: 'a', title: 'Shipping' }] }, { guest: true }]) {
+      const theirs = render(<ViewsWorkspace org={org} project={project(less as never)} client={main.client} lookups={{ ...NO_LOOKUPS, phases: PHASES }} phases={PHASES} stores={{ main: main.store, unscheduled: side.store }} search="" kind="roadmap" today="2026-12-03" initialRect={RECT} />)
+      expect([theirs.includes('data-views-kind="roadmap"'), theirs.includes('data-roadmap-phases')]).toEqual([true, false])
+    }
     expect(textOf(html)).toContain(en('specs.views.roadmap.unscheduled'))
     expect(html).toContain('aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight"')
     const bar = (key: string) => new RegExp(`<button[^>]*data-roadmap-bar="${key}"[^>]*>`).exec(html)![0]

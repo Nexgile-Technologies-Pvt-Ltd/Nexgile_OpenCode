@@ -15,7 +15,7 @@ import { release as aRelease, uid } from '../../releases/__tests__/fixtures'
 import { DocumentReleaseField } from '../DocumentReleaseField'
 import { linkStatusText } from '../LinksPanel'
 import { linkStatusKey, linkStatusPlugin, type LinkStatusMeta } from '../LinkStatusDecorations'
-import { checkSentence, CODE_OF_TODAY, linkBadge, linkCodeOf, linkCounts } from '../links-model'
+import { checkSentence, CODE_OF_TODAY, linkBadge, linkCodeOf, linkCounts, offersCheck } from '../links-model'
 
 const SHA = 'abc1234def0000000000000000000000000000ab'
 const API = { name: 'acme/api', id: uid(2) }
@@ -72,6 +72,14 @@ describe('what a link says', () => {
     expect(linkStatusText(en, link(), code)).toBe('Release not found')
     expect(linkStatusText(en, link({ repository: API }), code)).toBe('acme/api: Release not found')
     expect(linkStatusText(en, link({ status: 'unchecked', repository: { name: 'acme/gone', id: null } }), code)).toBe('acme/gone: Not connected to this project')
+  })
+
+  test('#1112: Check again is there for code that can be looked at, and not for somebody who is shown a part of the project', () => {
+    const linked = { ...list({}), items: [link()] }
+    expect([offersCheck(linked), offersCheck(linked, true)]).toEqual([true, false])
+    expect(offersCheck({ ...linked, items: [link({ kind: 'external', href: 'https://example.com' })] })).toBe(false)
+    expect(offersCheck({ ...linked, release: { ...FIVE, deleted: true } })).toBe(false)
+    expect(offersCheck({ ...linked, check: { ...checked, paused: true } })).toBe(false)
   })
 
   test('the sentence of the check', () => {

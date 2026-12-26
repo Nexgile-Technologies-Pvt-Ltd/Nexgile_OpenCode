@@ -274,7 +274,9 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const { t } = useTranslation()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
-  const variant = useVariantChoice(org.orgId, seesLess(project) ? null : project.id, { client })
+  // SGN-10: a guest has the documents; what is read from the code and the database is for members
+  const documentsOnly = seesLess(project)
+  const variant = useVariantChoice(org.orgId, documentsOnly ? null : project.id, { client })
   const round = useRef(0)
   const mayCreate = projectAllows(project, 'spec.create')
   const hasDocuments = state.status === 'ready' && state.items.length > 0
@@ -283,7 +285,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const unusedCodeOn = useFlag('specs.unused_code', org.orgId)
   const recoveryOn = useFlag('specs.recovery_runs', org.orgId)
   const releasesOn = useFlag('specs.code_releases', org.orgId)
-  const registry = useDesignRegistry(org.orgId, project.id, client)
+  const registry = useDesignRegistry(org.orgId, documentsOnly ? null : project.id, client)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
   const load = useCallback(
@@ -304,7 +306,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   useEffect(() => {
     void load(false)
   }, [load])
-  const driftSource = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
+  const driftSource = useMemo(() => (documentsOnly ? null : { client, orgId: org.orgId, projectId: project.id }), [client, documentsOnly, org.orgId, project.id])
   const drift = useDriftOffer(driftSource)
   useEffect(() => () => drift.store?.leave('page'), [drift.store])
   useProjectEventsOf(org.orgId, project.id, () => true, () => void load(true))
@@ -349,48 +351,52 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
             ))}
         </div>
       </section>
-      <MissingHereNote
-        orgId={org.orgId}
-        projectId={project.id}
-        missing={state.status === 'ready' ? state.missingHere : null}
-        maySuggest={projectAllows(project, 'document.suggest')}
-        client={client}
-        onChecked={() => void load(true)}
-      />
-      <NewCodeSection
-        orgId={org.orgId}
-        orgSlug={org.slug}
-        projectId={project.id}
-        projectKey={project.key}
-        rights={{ create: mayCreate, link: projectAllows(project, 'document.suggest'), leaveOut: projectAllows(project, 'document.edit'), notices: projectAllows(project, 'project.manage') }}
-        documents={state.status === 'ready' ? state.items : []}
-        client={client}
-      />
-      {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
-      {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(19rem,100%),1fr))] gap-4 empty:hidden">
-        {usesOn && (
-          <DesignTool
-            id="design-uses" icon={FileCode2} href={codeUsesPath(org.slug, project.key)}
-            title={t('specs.codeUses.link.title')} description={t('specs.codeUses.link.intro')} action={t('specs.codeUses.link.open')}
+      {!documentsOnly && (
+        <>
+          <MissingHereNote
+            orgId={org.orgId}
+            projectId={project.id}
+            missing={state.status === 'ready' ? state.missingHere : null}
+            maySuggest={projectAllows(project, 'document.suggest')}
+            client={client}
+            onChecked={() => void load(true)}
           />
-        )}
-        {configTablesOn && (
-          <DesignTool
-            id="design-config-tables" icon={Table2} href={configTablesPath(org.slug, project.key)}
-            title={t('specs.configTables.link.title')} description={t('specs.configTables.link.intro')} action={t('specs.configTables.link.open')}
+          <NewCodeSection
+            orgId={org.orgId}
+            orgSlug={org.slug}
+            projectId={project.id}
+            projectKey={project.key}
+            rights={{ create: mayCreate, link: projectAllows(project, 'document.suggest'), leaveOut: projectAllows(project, 'document.edit'), notices: projectAllows(project, 'project.manage') }}
+            documents={state.status === 'ready' ? state.items : []}
+            client={client}
           />
-        )}
-        {unusedCodeOn && (
-          <DesignTool
-            id="design-unused-code" icon={FileSearch} href={unusedCodePath(org.slug, project.key)}
-            title={t('specs.unusedCode.link.title')} description={t('specs.unusedCode.link.intro')} action={t('specs.unusedCode.link.open')}
-          />
-        )}
-      </div>
-      <UploadedCodePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
-      <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
-      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} releasesOn={releasesOn} client={client} />
+          {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
+          {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(19rem,100%),1fr))] gap-4 empty:hidden">
+            {usesOn && (
+              <DesignTool
+                id="design-uses" icon={FileCode2} href={codeUsesPath(org.slug, project.key)}
+                title={t('specs.codeUses.link.title')} description={t('specs.codeUses.link.intro')} action={t('specs.codeUses.link.open')}
+              />
+            )}
+            {configTablesOn && (
+              <DesignTool
+                id="design-config-tables" icon={Table2} href={configTablesPath(org.slug, project.key)}
+                title={t('specs.configTables.link.title')} description={t('specs.configTables.link.intro')} action={t('specs.configTables.link.open')}
+              />
+            )}
+            {unusedCodeOn && (
+              <DesignTool
+                id="design-unused-code" icon={FileSearch} href={unusedCodePath(org.slug, project.key)}
+                title={t('specs.unusedCode.link.title')} description={t('specs.unusedCode.link.intro')} action={t('specs.unusedCode.link.open')}
+              />
+            )}
+          </div>
+          <UploadedCodePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
+          <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
+          <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} releasesOn={releasesOn} client={client} />
+        </>
+      )}
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}
