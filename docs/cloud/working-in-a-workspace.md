@@ -124,6 +124,9 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
 - **Java, .NET, Go, Rust, PHP, Ruby**: ask the agent to install the version your project needs. An owner or admin first
   allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
   next starts.
+- **A database for tests**: a workspace has no Docker, so Testcontainers and Docker Compose do not start in it, and tests that
+  need them are skipped or fail. A database that starts as a normal program works, such as the library
+  `io.zonky.test:embedded-postgres` for PostgreSQL in Java and Kotlin.
 - **A server** you or the agent start is reached in the Browser panel ([browser and terminal](browser-and-terminal.md)).
 
 ### What the agent's commands can reach
