@@ -674,6 +674,78 @@
       "checked": "Both ways with 315 tickets, who sets what, refusals, two at once, stop and start, removed and moved tickets, import by the agent; browser tests",
       "commit": "26c122b3e0",
       "at": "2026-12-26T08:02:44.069Z"
+    },
+    "specs/scope": {
+      "outcome": "pass",
+      "checked": "Board of a spec with four requirements as admin, editor and viewer: wrong numbers refused in words, two people on one field, two cuts at once, taken back, a loop of needs refused; the cut was worked out by hand and agrees; 6 browser tests",
+      "at": "2026-12-26T09:16:36.731Z"
+    },
+    "specs/release-fixes": {
+      "outcome": "pass",
+      "checked": "Automation with release branches, wrong patterns refused; pushed fixes to two release branches: listed once, files and links right, two people made one work item, closed by main in two steps, not needed with a reason, opened again, taken back, branch deleted; the agent's comment names the branch",
+      "at": "2026-12-26T09:16:37.392Z"
+    },
+    "specs/tests": {
+      "outcome": "fixed",
+      "checked": "Four cases written and run by the test agent with a real model on a small site with a sign-in: it found the planted defect, passed what was right and left the page's own instruction alone; test accounts checked, approved, changed, approved again; odd keys, long values, a file with a typed password; refused addresses; stop, delete, three roles; browser tests of runs, imports, rules and counts passed",
+      "commit": "42fca0d1ae",
+      "at": "2026-12-26T10:25:58.494Z"
+    },
+    "cloud/billing": {
+      "outcome": "pass",
+      "checked": "As owner: odd billing addresses refused, checkout cancelled and paid, an old checkout session, payment failed with its mail and date, resumed, cancelled at the period's end, audit entries; an editor gets the page's refusal",
+      "at": "2026-12-26T10:25:59.310Z"
+    },
+    "cloud/usage-and-quotas": {
+      "outcome": "pass",
+      "checked": "Numbers of my organisation against the plan, split by model, person and workspace, CSV compared with the page, dates the wrong way round, too long and in the future; the limits of the smaller plan shown at once after the payment; the limit of three running workspaces refused a fourth",
+      "at": "2026-12-26T10:25:59.991Z"
+    },
+    "cloud/limits": {
+      "outcome": "pass",
+      "checked": "Titles, descriptions, steps, run names and comments exactly at their number and one above it: accepted and refused as the page says, with the field and the number; several dozen more limits were met on the screens during the whole test: names, uploads, notes, budgets, pages of a list, questions a day",
+      "at": "2026-12-26T10:26:31.787Z"
+    },
+    "cloud/feature-flags": {
+      "outcome": "pass",
+      "checked": "Kill switch of Tests off and on again with open pages, the API and the menus, refusal without a reason and for an unknown key; the other flags of the organisation were set during the test and reached open pages within ten seconds",
+      "at": "2026-12-26T10:26:01.337Z"
+    },
+    "cloud/rest-api": {
+      "outcome": "pass",
+      "checked": "With a personal token: lists with cursors and wrong limits, unknown fields, another organisation, missing scope, session-only routes, both credentials, the same key twice and with another body, control characters, wrong method and content type, health and the OpenAPI document",
+      "at": "2026-12-26T10:26:02.117Z"
+    },
+    "cloud/supported-browsers": {
+      "outcome": "pass",
+      "checked": "A browser without two needed features on a phone in the dark theme, details, continue for this tab only, a new tab asks again; a page without scripts shows the notice after fifteen seconds; contrast colours on two pages of Specs",
+      "at": "2026-12-26T10:26:02.857Z"
+    },
+    "specs/work-items": {
+      "outcome": "fixed",
+      "checked": "The table, board, item page, bulk actions, dependencies, tickets of Azure Boards in both directions, import of an epic and conflicts as admin, editor, viewer and commenter; a refusal that was put right stayed on the page, repaired",
+      "commit": "7de4003719",
+      "at": "2026-12-26T10:42:41.248Z"
+    },
+    "specs/work-item-views": {
+      "outcome": "pass",
+      "checked": "Saved views, filters in the address, board columns, roadmap with phases, odd names, a full board by keyboard and on a phone, two people moving one card, viewer without the controls",
+      "at": "2026-12-26T10:42:30.457Z"
+    },
+    "specs/run-in-cloud": {
+      "outcome": "pass",
+      "checked": "Twenty cloud runs from items to merged pull requests: take over and run, budget stop, Stop, read-only, questions, permission, conflict, corrections, a refused merge, the pull request button with auto-fix, auto-merge and pins",
+      "at": "2026-12-26T10:42:31.070Z"
+    },
+    "specs/releases": {
+      "outcome": "pass",
+      "checked": "Plan, scope, freeze, points to check, compare two frozen releases, approvals, controls, fixes on release branches, odd names, stale pages, editor and viewer refused in words",
+      "at": "2026-12-26T10:42:31.907Z"
+    },
+    "specs/urgent-fixes": {
+      "outcome": "pass",
+      "checked": "A merged fix without a spec, its draft by the agent, wrong and missing pull request numbers, change of the address, dismissal with a reason, viewer and commenter see and cannot change",
+      "at": "2026-12-26T10:42:32.615Z"
     }
   },
   "unreachable": {
@@ -761,7 +833,8 @@
     "tools:getBrowserToolEnabled": "No screen calls it: the Browser page of the settings has its own switches",
     "tools:setBrowserToolEnabled": "No screen calls it: the Browser page of the settings has its own switches",
     "rtk:getGain": "The runner has no rtk program, and the AI page says so, also after Check again",
-    "rtk:setEnabled": "The runner has no rtk program, so the AI page offers no switch for it"
+    "rtk:setEnabled": "The runner has no rtk program, so the AI page offers no switch for it",
+    "prWatch:bind": "No screen sends it: only the agent's tool pr_bind pins a pull request, on the server; pinning by chat and Unpin on the card were tried"
   },
   "used": {
     "routes": [
@@ -783,8 +856,11 @@
       "auth.methods",
       "auth.signIn",
       "auth.signOut",
+      "billing.checkout",
+      "billing.email.update",
       "billing.get",
       "billing.plans.list",
+      "billing.portal",
       "fileTransfers.cancel",
       "fileTransfers.create",
       "fileTransfers.get",
@@ -830,6 +906,7 @@
       "handover.requests.answer",
       "handover.requests.list",
       "health.live",
+      "health.ready",
       "invitations.accept",
       "invitations.lookup",
       "keys.jwks",
@@ -881,6 +958,7 @@
       "objects.complete",
       "objects.downloadUrl",
       "objects.get",
+      "openapi.get",
       "orgs.apiTokens.create",
       "orgs.apiTokens.list",
       "orgs.apiTokens.revoke",
@@ -1034,6 +1112,7 @@
       "specs.automations.runs",
       "specs.automations.test",
       "specs.automations.testRecords",
+      "specs.automations.turnOnCodeDrift",
       "specs.automations.update",
       "specs.automations.updateRecommended",
       "specs.changeRequests.copy",
@@ -1056,6 +1135,7 @@
       "specs.cloudRuns.get",
       "specs.cloudRuns.list",
       "specs.cloudRuns.options",
+      "specs.cloudRuns.stop",
       "specs.codeAreas.get",
       "specs.codeAreas.set",
       "specs.codeImports.addVersion",
@@ -1171,6 +1251,7 @@
       "specs.designDocs.mentionedIn",
       "specs.designDocs.mentions",
       "specs.designDocs.paths",
+      "specs.designDocs.setRelease",
       "specs.document.checks",
       "specs.document.get",
       "specs.document.markdown",
@@ -1658,15 +1739,33 @@
       "specs.terms.list",
       "specs.terms.meanings",
       "specs.terms.update",
+      "specs.testAccounts.approve",
+      "specs.testAccounts.deleteSecret",
+      "specs.testAccounts.environments",
+      "specs.testAccounts.file",
+      "specs.testAccounts.get",
+      "specs.testAccounts.revoke",
+      "specs.testAccounts.setSecret",
       "specs.testBugs.attachments",
+      "specs.testBugs.comment",
       "specs.testBugs.comments",
       "specs.testBugs.create",
+      "specs.testBugs.delete",
       "specs.testBugs.get",
       "specs.testBugs.history",
+      "specs.testBugs.linkWorkItem",
       "specs.testBugs.list",
+      "specs.testBugs.regressionCase",
+      "specs.testBugs.unlinkWorkItem",
       "specs.testBugs.update",
+      "specs.testCaseRules.decide",
+      "specs.testCaseRules.find",
+      "specs.testCaseRules.link",
+      "specs.testCaseRules.list",
       "specs.testCaseRules.ofCase",
+      "specs.testCaseRules.unlink",
       "specs.testCases.attachments",
+      "specs.testCases.bulk",
       "specs.testCases.comment",
       "specs.testCases.comments",
       "specs.testCases.create",
@@ -1675,14 +1774,29 @@
       "specs.testCases.executions",
       "specs.testCases.get",
       "specs.testCases.history",
+      "specs.testCases.import",
+      "specs.testCases.importTools",
       "specs.testCases.list",
       "specs.testCases.update",
+      "specs.testExecutions.attachments",
+      "specs.testExecutions.get",
       "specs.testExecutions.update",
+      "specs.testRuns.addCases",
+      "specs.testRuns.agentRun",
+      "specs.testRuns.agentRunGet",
+      "specs.testRuns.agentRunStop",
+      "specs.testRuns.assign",
       "specs.testRuns.create",
+      "specs.testRuns.delete",
       "specs.testRuns.end",
       "specs.testRuns.executions",
+      "specs.testRuns.export",
+      "specs.testRuns.exportCases",
+      "specs.testRuns.get",
+      "specs.testRuns.importResults",
       "specs.testRuns.list",
       "specs.testRuns.start",
+      "specs.testRuns.update",
       "specs.themeCases.decide",
       "specs.themeCases.list",
       "specs.themeCases.remove",
@@ -1733,6 +1847,7 @@
       "specs.unusedCode.removeList",
       "specs.urgentFixes.close",
       "specs.urgentFixes.create",
+      "specs.urgentFixes.draft",
       "specs.urgentFixes.export",
       "specs.urgentFixes.get",
       "specs.urgentFixes.list",
@@ -1814,6 +1929,7 @@
       "sso.settings.update",
       "storage.usage",
       "usage.daily",
+      "usage.export",
       "usage.summary",
       "waitlist.join",
       "workspaces.access.list",
@@ -2069,6 +2185,13 @@
       "plugins:uninstall",
       "plugins:update",
       "plugins:updateCustomization",
+      "prWatch:getDetails",
+      "prWatch:refresh",
+      "prWatch:setAutoFix",
+      "prWatch:setAutoMerge",
+      "prWatch:subscribe",
+      "prWatch:unbind",
+      "prWatch:unsubscribe",
       "preferences:read",
       "privacy:getCredentialStorage",
       "projects:addUrl",
@@ -2094,6 +2217,8 @@
       "projects:stopRun",
       "projects:unarchive",
       "projects:update",
+      "review:apply",
+      "review:getTurn",
       "rtk:getEnabled",
       "rtk:getStatus",
       "sandbox:getSettings",

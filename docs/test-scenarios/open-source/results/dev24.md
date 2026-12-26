@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-66 pages pass, 57 were repaired, 0 are blocked, 51 are not checked yet.
+78 pages pass, 59 were repaired, 0 are blocked, 37 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,15 +13,15 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 141 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 10 of 10 | 123 of 124 | 134 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 141 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 10 of 10 | 124 of 124 | 134 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 8 of 15 | 108 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 9 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 33 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -170,12 +170,19 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 
 | Page | Result | What was checked |
 | --- | --- | --- |
+| [specs/work-items](../../../../docs/specs/work-items.md) | fixed (`7de400371`) | The table, board, item page, bulk actions, dependencies, tickets of Azure Boards in both directions, import of an epic and conflicts as admin, editor, viewer and commenter; a refusal that was put right stayed on the page, repaired |
+| [specs/work-item-views](../../../../docs/specs/work-item-views.md) | pass | Saved views, filters in the address, board columns, roadmap with phases, odd names, a full board by keyboard and on a phone, two people moving one card, viewer without the controls |
 | [specs/jira](../../../../docs/specs/jira.md) | fixed (`26c122b3e`) | Copying, mapping with a set, own fields, comments, pause, web hook, sending, refusals, new tickets, viewer and owner; a ticket type without the status repaired; browser tests |
 | [specs/azure-boards](../../../../docs/specs/azure-boards.md) | fixed (`26c122b3e`) | Both ways with 315 tickets, who sets what, refusals, two at once, stop and start, removed and moved tickets, import by the agent; browser tests |
 | [specs/connect-jira](../../../../docs/specs/connect-jira.md) | pass | Wrong token, address, http, past day, project without access, wrong key, a sign-in that may write is warned of, change and replace |
 | [specs/connect-azure-boards](../../../../docs/specs/connect-azure-boards.md) | pass | The guide followed with a reading and a writing token, wrong ones, expired days, web hook by hand with its secret, refusals in plain words |
+| [specs/run-in-cloud](../../../../docs/specs/run-in-cloud.md) | pass | Twenty cloud runs from items to merged pull requests: take over and run, budget stop, Stop, read-only, questions, permission, conflict, corrections, a refused merge, the pull request button with auto-fix, auto-merge and pins |
 | [specs/pull-requests](../../../../docs/specs/pull-requests.md) | pass | Keys in title, branch, description and code blocks, draft, review, failed checks, merged, closed, by hand, unlinked, repository not connected, re-scan, comment; browser tests |
 | [specs/drift-checks](../../../../docs/specs/drift-checks.md) | pass | Mentions, drafts, trap in the text, failure and neutral, comments, re-run by a reader and a writer, two commits at once, GitHub silent then Retry, viewer reads; browser tests |
+| [specs/releases](../../../../docs/specs/releases.md) | pass | Plan, scope, freeze, points to check, compare two frozen releases, approvals, controls, fixes on release branches, odd names, stale pages, editor and viewer refused in words |
+| [specs/release-fixes](../../../../docs/specs/release-fixes.md) | pass | Automation with release branches, wrong patterns refused; pushed fixes to two release branches: listed once, files and links right, two people made one work item, closed by main in two steps, not needed with a reason, opened again, taken back, branch deleted; the agent's comment names the branch |
+| [specs/urgent-fixes](../../../../docs/specs/urgent-fixes.md) | pass | A merged fix without a spec, its draft by the agent, wrong and missing pull request numbers, change of the address, dismissal with a reason, viewer and commenter see and cannot change |
+| [specs/scope](../../../../docs/specs/scope.md) | pass | Board of a spec with four requirements as admin, editor and viewer: wrong numbers refused in words, two people on one field, two cuts at once, taken back, a loop of needs refused; the cut was worked out by hand and agrees; 6 browser tests |
 | [specs/impact](../../../../docs/specs/impact.md) | pass | Look again, names not found, direct uses compared with the code, looked at, not affected with a reason and with 501 characters, take back, viewer without buttons |
 | [specs/overlaps](../../../../docs/specs/overlaps.md) | pass | Two designs naming one file, agreement written, changed, 1100 characters, taken back, viewer without buttons, notices to both authors, contradictions by the browser tests |
 
@@ -196,6 +203,18 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/measurements](../../../../docs/specs/measurements.md) | fixed (`9c44970cc`) | Files good, bad, big, with other columns and decimal commas; targets, limits, worse values, Still right, a change by the agent, own words, deleted and imported again; as editor and viewer; every number compared with the file |
 | [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | Whole page tested: window with usual values and refusals, own questions of the organisation, Not relevant with a reason, Approve dialog names targets without proof, the agent asked 10 questions, wrote three criteria and one Not relevant as suggestions |
 | [specs/open-points](../../../../docs/specs/open-points.md) | fixed (`25fbe106d`) | Every kind of open point on the real pages as Admin, Editor, Commenter, viewer and guest: contradiction, disagreement, oddity, question to somebody with a date, decision log, two people at once, too long and hostile texts, the assumption that was wrong and what follows from it; whoever changes the same words second is told now |
+
+## Test cases, test runs and bugs; plans, limits, operation of the cloud
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/tests](../../../../docs/specs/tests.md) | fixed (`42fca0d1a`) | Four cases written and run by the test agent with a real model on a small site with a sign-in: it found the planted defect, passed what was right and left the page's own instruction alone; test accounts checked, approved, changed, approved again; odd keys, long values, a file with a typed password; refused addresses; stop, delete, three roles; browser tests of runs, imports, rules and counts passed |
+| [cloud/billing](../../../../docs/cloud/billing.md) | pass | As owner: odd billing addresses refused, checkout cancelled and paid, an old checkout session, payment failed with its mail and date, resumed, cancelled at the period's end, audit entries; an editor gets the page's refusal |
+| [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | pass | Numbers of my organisation against the plan, split by model, person and workspace, CSV compared with the page, dates the wrong way round, too long and in the future; the limits of the smaller plan shown at once after the payment; the limit of three running workspaces refused a fourth |
+| [cloud/limits](../../../../docs/cloud/limits.md) | pass | Titles, descriptions, steps, run names and comments exactly at their number and one above it: accepted and refused as the page says, with the field and the number; several dozen more limits were met on the screens during the whole test: names, uploads, notes, budgets, pages of a list, questions a day |
+| [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | pass | Kill switch of Tests off and on again with open pages, the API and the menus, refusal without a reason and for an unknown key; the other flags of the organisation were set during the test and reached open pages within ten seconds |
+| [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | With a personal token: lists with cursors and wrong limits, unknown fields, another organisation, missing scope, session-only routes, both credentials, the same key twice and with another body, control characters, wrong method and content type, health and the OpenAPI document |
+| [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | A browser without two needed features on a phone in the dark theme, details, continue for this tab only, a new tab asks again; a page without scripts shows the notice after fifteen seconds; contrast colours on two pages of Specs |
 
 ## Not reachable on a local stack
 
@@ -250,6 +269,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | `plugins:get` | No screen calls it: the plugins page reads the whole list with plugins:list |
 | `plugins:resolveInvocation` | No screen calls it: a message with a plugin's command is planned by the runner itself |
 | `plugins:validate` | No screen calls it: installing checks the plugin, and its problems come with the list |
+| `prWatch:bind` | No screen sends it: only the agent's tool pr_bind pins a pull request, on the server; pinning by chat and Unpin on the card were tried |
 | `projects:deleteAsset` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `projects:listAssets` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `projects:uploadAsset` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
