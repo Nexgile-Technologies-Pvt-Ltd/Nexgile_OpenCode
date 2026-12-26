@@ -225,6 +225,8 @@ describe('words', () => {
     expect(new Set(keys).size).toBe(keys.length)
     for (const key of keys) expect([key, typeof words[key]]).toEqual([key, 'string'])
     expect(failureWords(null).key).toBe('specs.uploads.failure.failed')
+    // the storage does not get free by itself: "upload it again later" would be refused again
+    for (const key of ['specs.uploads.failure.noSpace', 'specs.uploads.failure.noSpace_personalSpace']) expect((enWords as Record<string, string>)[key]).toMatch(/storage has no room .* Free space or change the plan/)
     const api = (code: string, status: number, reason?: string) => uploadProblem(new PlatformApiError({ code: code as never, status, message: 'x', details: reason ? { reason } : undefined })).key
     expect([api('feature_disabled', 403), api('limit_reached', 409), api('conflict', 409, 'import_running'), api('conflict', 409, 'not_uploading'), api('conflict', 409, 'upload_gone'), api('not_found', 404)]).toEqual([
       'specs.uploads.errors.off', 'specs.uploads.errors.limit', 'specs.uploads.errors.running', 'specs.uploads.errors.replaced', 'specs.uploads.errors.replaced', 'specs.project.errors.notFound',
