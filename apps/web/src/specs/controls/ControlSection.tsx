@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONTROL_LIMITS, type Control, type ControlProof } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { demandsProblem } from '../demands/model'
@@ -60,7 +61,7 @@ export function ControlSection({ client, params, at, mayEdit, changeKey, onChang
     setSaid(t(words))
     onChanged(now)
     // the button that was pressed may be gone with its proof
-    requestAnimationFrame(() => heading.current?.focus())
+    focusSoon(() => heading.current)
   }
   const holds = () => void run(async () => take(await client.call('specs.controls.check', { params: place }), 'specs.controls.gaps.held'))
 

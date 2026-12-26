@@ -163,7 +163,7 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
   const faultOf = (entry: PastVersion) => draftFault(draftFor(entry), madeOn, day)
   const complete = proposed.filter((e) => !faultOf(e))
   const words = (fault: ReturnType<typeof draftFault>) => (fault ? { field: fault.field, words: t(fault.key, fault.values) } : null)
-  const focus = (selector: string) => requestAnimationFrame(() => area.current?.querySelector<HTMLElement>(selector)?.focus())
+  const focus = (selector: string) => focusSoon(() => area.current?.querySelector<HTMLElement>(selector))
 
   async function run(at: string, change: () => Promise<Words | null>, problemOf = pastVersionProblem): Promise<boolean> {
     if (working.current) return false
