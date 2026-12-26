@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ArtifactType } from '@nexgile/core/types'
 import type { RenderCheckResult, RenderFinding } from '@nexgile/shared/artifacts/render-check'
+import { DESIGN_STYLES } from '@nexgile/shared/artifacts/design-styles'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck } from '../../../server-core/src/artifacts/render-check'
 import { buildAppArtifact, setAppBuildKit, stopAppBuildWorker } from '../../../server-core/src/artifacts/app-build'
 import { CLEAN_APP, EMPTY_APP, KEY_WARNING_APP, longApp, taskApp, THROWS_ON_CLICK_APP, THROWS_ON_LOAD_APP } from '../../../server-core/src/artifacts/__tests__/fixtures/app-check-fixtures'
@@ -189,6 +190,21 @@ export default function App() {`,
       <rect x="80" y="110" width="20" height="50" style="stroke:none"/><text x="90" y="140">over a click area</text>`))
     expect(spills(repaired), shown(repaired)).toEqual([])
   }, 60_000)
+
+  /**
+   * The figure's change on the accent tile was white on an accent made lighter: 3.7 to 4.4:1 in half of the
+   * styles, in two templates an agent starts from (#1120, E15), so its first render check already had a finding.
+   */
+  describe('the tiles of the figures keep WCAG AA in every design style', () => {
+    const template = readFileSync(join(import.meta.dir, '..', '..', '..', 'agent-resources', 'resources', 'docs', 'artifact-templates', 'kpi-cards.html'), 'utf8')
+
+    for (const { id } of DESIGN_STYLES) {
+      test(id, async () => {
+        const result = await check('html', template.replace(/kit:styles\/[\w-]+\.css/, `kit:styles/${id}.css`))
+        expect(result.findings, shown(result)).toEqual([])
+      }, 60_000)
+    }
+  })
 
   test('server-core sends the checker only these 9 types (a doc or code artifact is never drawn)', () => {
     expect([...RENDER_CHECKED_TYPES].sort()).toEqual(['app', 'data', 'design', 'html', 'mermaid', 'sheet', 'slides', 'svg', 'whiteboard'])
