@@ -808,6 +808,21 @@
       "checked": "By hand and with specs-parity-runs: thirteen broken files each refused with a clear sentence, 2,486 differences with exact sums, the same file counted once, expected rules, a bug filed, two people at one kind of difference, the next night's run exact, and the reasons proposed by the agent, one of which had read a word of the sentence as part of the value.",
       "commit": "31ae7d1c55",
       "at": "2026-12-26T12:16:22.105Z"
+    },
+    "specs/programmes": {
+      "outcome": "pass",
+      "checked": "By hand and with specs-programme: wrong and taken keys, six projects of three kinds of access in one programme, a private one that others read as a name only, numbers published and held against each project's lists and their sum, a release refused while projects are not ready and then frozen for three projects in 1.6 seconds, readiness taken back by a change, the CSV file, the weekly page written by two people at once, a sentence without a number refused, the agent's page exact, sent, left and taken out.",
+      "at": "2026-12-26T12:18:41.260Z"
+    },
+    "specs/project-requests": {
+      "outcome": "pass",
+      "checked": "By hand and with specs-project-requests: an empty form and a day in the past refused, accepted with a date, moved later with a warning on both sides, following its work item through its due date, done and open again, an answer with an item of another project and a circle refused with the projects' names, refused with a reason, withdrawn, the settings that take a project off the list, and a viewer.",
+      "at": "2026-12-26T12:18:41.912Z"
+    },
+    "specs/shared-requirements": {
+      "outcome": "pass",
+      "checked": "By hand and with specs-shared-requirements: a rule of a private programme shared, one with a link refused before it is sent, inserted into a spec with other numbers and into a German one with IDs of its own, not offered to somebody who cannot open the programme, a second version suggested in both, rejected and asked for again, accepted, kept different with a reason that the sharing side reads, withdrawn, kept in one project and taken out by suggestion in the other.",
+      "at": "2026-12-26T12:22:03.243Z"
     }
   },
   "unreachable": {
@@ -1425,6 +1440,7 @@
       "specs.forks.compare",
       "specs.forks.get",
       "specs.forks.set",
+      "specs.forks.start",
       "specs.forks.suggest",
       "specs.goals.decide",
       "specs.goals.decideWork",
@@ -1703,6 +1719,7 @@
       "specs.productMerges.tree",
       "specs.productMerges.updateRow",
       "specs.programmeReleases.create",
+      "specs.programmeReleases.delete",
       "specs.programmeReleases.export",
       "specs.programmeReleases.freeze",
       "specs.programmeReleases.get",
@@ -1710,6 +1727,7 @@
       "specs.programmeReleases.list",
       "specs.programmeReleases.name",
       "specs.programmeReleases.ofProject",
+      "specs.programmeReleases.update",
       "specs.programmeWeeks.delete",
       "specs.programmeWeeks.edit",
       "specs.programmeWeeks.get",

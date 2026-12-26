@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-88 pages pass, 61 were repaired, 0 are blocked, 25 are not checked yet.
+91 pages pass, 61 were repaired, 0 are blocked, 22 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 9 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 79 of 86 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 3 of 9 | 82 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
@@ -220,6 +220,14 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/platform-upgrades](../../../../docs/specs/platform-upgrades.md) | pass | By hand and with specs-platform-upgrades: a repository with Salesforce and SAP files read, a risk changed with a reason, an upgrade compared with made-up notes, one word of a person that counts over it, the agent that found the workflow rule the notes do not name and did not follow the instruction hidden in them, the test plan, a viewer, and the next upgrade with what is new since. |
 | [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | The product's own script run on a made-up PostgreSQL database of the machine: no row of a table in the file, eleven objects in the import, two secrets hidden with their places, a text file, a cut file and an archive with two files refused, the same export again, a newer one with its changed lines side by side, the comparison with the repositories, a viewer, the seven statements of the agent about the trigger held against its text, and the import deleted. specs-database-import passes. |
 | [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | pass | An update set of ServiceNow, a solution of Power Platform and customizing tables of SAP uploaded as one archive: the agent named each rule with its file and object, all fourteen statements held against the XML, JSON and ABAP, and gave no name of a person although every record of the files has two. |
+
+## Several projects and products: programmes, requests, forks, variants, places, goals
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/programmes](../../../../docs/specs/programmes.md) | pass | By hand and with specs-programme: wrong and taken keys, six projects of three kinds of access in one programme, a private one that others read as a name only, numbers published and held against each project's lists and their sum, a release refused while projects are not ready and then frozen for three projects in 1.6 seconds, readiness taken back by a change, the CSV file, the weekly page written by two people at once, a sentence without a number refused, the agent's page exact, sent, left and taken out. |
+| [specs/project-requests](../../../../docs/specs/project-requests.md) | pass | By hand and with specs-project-requests: an empty form and a day in the past refused, accepted with a date, moved later with a warning on both sides, following its work item through its due date, done and open again, an answer with an item of another project and a circle refused with the projects' names, refused with a reason, withdrawn, the settings that take a project off the list, and a viewer. |
+| [specs/shared-requirements](../../../../docs/specs/shared-requirements.md) | pass | By hand and with specs-shared-requirements: a rule of a private programme shared, one with a link refused before it is sent, inserted into a spec with other numbers and into a German one with IDs of its own, not offered to somebody who cannot open the programme, a second version suggested in both, rejected and asked for again, accepted, kept different with a reason that the sharing side reads, withdrawn, kept in one project and taken out by suggestion in the other. |
 
 ## Test cases, test runs and bugs; plans, limits, operation of the cloud
 
