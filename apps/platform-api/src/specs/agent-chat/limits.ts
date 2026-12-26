@@ -6,7 +6,8 @@
  * - at most `AGENT_CHAT_LIMITS.messagesPerChat` (200) messages per chat, questions and answers together: the question
  *   and its answer must both fit, else 409 `chat_full` (start a new chat);
  * - `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` (60) answers a person asks for in an organisation in a UTC day, the
- *   answers of their deleted chats included: 429 `rate_limited` with `Retry-After` (the next UTC midnight);
+ *   answers of their deleted chats included: 429 `rate_limited` with `Retry-After` (the next UTC midnight) and
+ *   `details.reason: 'person_day'`;
  * - the organisation's daily agent cost (`SPECS_AGENT_ORG_DAILY_COST_USD`, SAG-01's `agentSpendToday`, where a streaming
  *   answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`): 402 `quota_exceeded` with `details.limitKey:
  *   'specs.agent.daily_cost'`.

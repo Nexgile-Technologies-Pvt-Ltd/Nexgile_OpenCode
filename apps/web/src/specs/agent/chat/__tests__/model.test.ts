@@ -32,8 +32,13 @@ describe('a refused request', () => {
     expect(en('specs.agent.chat.errors.featureDisabled')).toBe('Ask the agent is turned off for now.')
   })
 
-  test('the rest are the agent’s words: rate limit, 404, the network; a 401 is the session’s', () => {
-    expect(chatProblem(err('rate_limited', 429, undefined, 61))).toEqual({ key: 'specs.agent.errors.rateLimited', values: { minutes: 2 } })
+  test('the day’s answers and the rate limit have the chat’s words; 404 and the network the agent’s; a 401 is the session’s', () => {
+    expect(chatProblem(err('rate_limited', 429, undefined, 61))).toEqual({ key: 'specs.agent.chat.errors.tooMany', values: { minutes: 2 } })
+    expect(en('specs.agent.chat.errors.tooMany', { minutes: 2 })).toBe('Too many requests in a short while. Try again in 2 min.')
+    // #1116: the person's answers of the day used up is said as such, not as "many agent jobs in the last hour … in 942 min"
+    expect(chatProblem(err('rate_limited', 429, { reason: 'person_day', limit: 60, retryAfterSeconds: 56_520 }, 56_520))).toEqual({ key: 'specs.agent.errors.personDay', values: { count: 60 } })
+    expect(en('specs.agent.errors.personDay', { count: 60 })).toBe('You used your 60 answers of today. A new day starts at midnight UTC.')
+    expect(chatProblem(err('rate_limited', 429, { reason: 'guest_month', limit: 20 }, 9_000))).toEqual({ key: 'specs.agent.errors.guestMonth', values: { count: 20 } })
     expect(chatProblem(err('not_found', 404)).key).toBe('specs.agent.errors.gone')
     expect(chatProblem(err('network', 0))).toEqual({ key: 'specs.agent.errors.offline', retryable: true })
     expect(chatProblem(err('unauthenticated', 401)).silent).toBe(true)
@@ -80,7 +85,7 @@ describe('an answer that did not end done', () => {
     // the chat's own codes and the rest stay as for any chat call
     expect(applyProblem(err('confirmation_required', 409))).toEqual({ key: ERROR_CODES.confirmation_required.i18nKey })
     expect(applyProblem(err('proposal_applied', 409))).toEqual({ key: ERROR_CODES.proposal_applied.i18nKey })
-    expect(applyProblem(err('rate_limited', 429, undefined, 61))).toEqual({ key: 'specs.agent.errors.rateLimited', values: { minutes: 2 } })
+    expect(applyProblem(err('rate_limited', 429, undefined, 61))).toEqual({ key: 'specs.agent.chat.errors.tooMany', values: { minutes: 2 } })
     expect(applyProblem({ status: 401, code: 'unauthenticated' }).silent).toBe(true)
     for (const key of ['applyForbidden', 'applyGone', 'applyInvalid', 'nameTaken', 'applyDisabled']) expect(en(`specs.agent.chat.errors.${key}`)).not.toBe(`specs.agent.chat.errors.${key}`)
     expect(en('specs.agent.chat.errors.applyForbidden')).toBe("Your role here doesn't allow this change.")

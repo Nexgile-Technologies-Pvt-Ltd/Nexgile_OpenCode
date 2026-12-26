@@ -2236,6 +2236,8 @@ describe('limits', () => {
       const b = await newChat(P.limits)
       const res = await send(P.limits, b, 'Three')
       expect([res.status, res.body.error.code]).toEqual([429, 'rate_limited'])
+      // #1116: which limit it is, so that the page names the day and not the jobs of the last hour
+      expect(res.body.error.details).toMatchObject({ reason: 'person_day', limit: 2 })
       const retry = Number(res.headers.get('retry-after'))
       const midnight = Math.ceil((w.clock.now + 1) / 86_400_000) * 86_400_000
       expect(Math.abs(retry - Math.ceil((midnight - w.clock.now) / 1000))).toBeLessThanOrEqual(1)

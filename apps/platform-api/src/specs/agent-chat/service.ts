@@ -407,7 +407,7 @@ export async function refuseDailyTurns(env: AgentChatEnv, tx: OrgTx, userId: str
   refused(env, tx.orgId, 'chat_turns_daily')
   throw new ApiError('rate_limited', undefined, {
     headers: { 'Retry-After': String(turns.retryAfterSeconds) },
-    details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString() },
+    details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString(), reason: 'person_day' },
   })
 }
 

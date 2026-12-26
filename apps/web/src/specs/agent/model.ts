@@ -274,6 +274,8 @@ export function agentProblem(error: unknown): AgentProblem {
   }
   // SGN-10: a guest has a number of answers for each month
   if (code === 'rate_limited' && detailString(error, 'reason') === 'guest_month') return { key: 'specs.agent.errors.guestMonth', values: { count: detailNumber(error, 'limit') ?? 0 } }
+  // SAG-09: a person has a number of answers for each day
+  if (code === 'rate_limited' && detailString(error, 'reason') === 'person_day') return { key: 'specs.agent.errors.personDay', values: { count: detailNumber(error, 'limit') ?? 0 } }
   if (code === 'rate_limited' || status === 429) return { key: 'specs.agent.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
   if (code === 'validation_failed') return { key: 'specs.agent.errors.invalidInput' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.errors.forbidden' }
