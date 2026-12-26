@@ -86,6 +86,8 @@ const REFERENCE = /#\[\[[^\]\n]+\]\]/;
 const LINK = /\]\(\s*<?([^)\s>]*)/g;
 const LINK_DEFINITION = /^ {0,3}\[[^\]\n]+\]:\s*<?(\S*?)>?(?:\s|$)/;
 const OUTSIDE = /^(?:https?:|mailto:|tel:)/i;
+/** The whole address of a page or a file of a project, as people copy it from the browser: `https://…/o/acme/specs/PLAT/…`. */
+const INTO_PROJECT = /https?:\/\/[^\s/?#()<>]+\/(?:o\/[^\s/?#()<>]+\/specs\/[A-Z][A-Z0-9]{1,5}(?![\w-])|api\/v1\/orgs\/)/;
 
 /** A line without its inline code. */
 const withoutCode = (line: string) => line.replace(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g, '``');
@@ -94,7 +96,7 @@ function onlyText(markdown: string): boolean {
   return specLines(markdown).every(({ fenced, text }) => {
     if (fenced) return true;
     const line = withoutCode(text);
-    if (IMAGE_OR_EMBED.test(line) || REFERENCE.test(line)) return false;
+    if (IMAGE_OR_EMBED.test(line) || REFERENCE.test(line) || INTO_PROJECT.test(line)) return false;
     const definition = LINK_DEFINITION.exec(line);
     return [...line.matchAll(LINK), ...(definition ? [definition] : [])].every((link) => OUTSIDE.test(link[1]!));
   });

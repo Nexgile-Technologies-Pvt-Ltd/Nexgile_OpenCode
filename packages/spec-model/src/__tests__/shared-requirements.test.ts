@@ -59,7 +59,7 @@ describe('sharingProblem', () => {
   const holding = (line: string) => `### Requirement 1: One\n\n${line}\n`;
 
   test('text can be shared, with links to the web and with code', () => {
-    for (const line of ['Plain words.', '[RFC 9110](https://example.test/rfc)', '`![x](a.png)` in code', '```\n![x](a.png)\n#[[file:a.md]]\n```', '[rfc]: https://example.test/rfc "RFC"', 'Ask [us](mailto:help@example.test).', '文字 🔐 نص'])
+    for (const line of ['Plain words.', '[RFC 9110](https://example.test/rfc)', '`![x](a.png)` in code', '```\n![x](a.png)\n#[[file:a.md]]\n```', '[rfc]: https://example.test/rfc "RFC"', 'Ask [us](mailto:help@example.test).', 'As [the standards](https://nexgile.example.test/o/acme/specs/standards) say.', '文字 🔐 نص'])
       expect([line, sharingProblem(holding(line), '1')]).toEqual([line, null]);
   });
 
@@ -74,6 +74,10 @@ describe('sharingProblem', () => {
       'See [above](#other).',
       '[one]: ./design.md',
       '<img src="a.png">',
+      'See [the design](https://nexgile.example.test/o/acme/specs/PLAT/design/desk).',
+      'See https://nexgile.example.test/o/acme/specs/PLAT.',
+      '[one]: <https://nexgile.example.test/o/acme/specs/PLAT/s/desk#REQ-DSK-001> "Desk"',
+      '[Prototype](https://nexgile.example.test/api/v1/orgs/x/attachments/y)',
     ])
       expect([line, sharingProblem(holding(line), '1')]).toEqual([line, 'not_only_text']);
   });
