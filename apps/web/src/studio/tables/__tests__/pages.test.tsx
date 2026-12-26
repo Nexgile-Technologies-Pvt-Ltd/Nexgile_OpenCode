@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import type { Rule } from '@nexgile/agent-spec/schema'
+import type { ObjectData, Rule } from '@nexgile/agent-spec/schema'
 import { columnsOf, draftOf, type TableDraft } from '@nexgile/agent-spec/tables'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
@@ -147,9 +147,14 @@ describe('what the check found', () => {
 
 describe('trying a table', () => {
   test('typed texts become the values of the fields, and what is no value is named', () => {
-    const fields = fieldPlaces({ type: 'object', properties: { amount: { type: 'string', format: 'decimal' }, isNew: { type: 'boolean' }, customer: { type: 'object', properties: { country: { type: 'string' }, orders: { type: 'integer' } } } } })
-    expect(caseOf(fields, { amount: '12.50', isNew: 'false', 'customer.country': 'DE', 'customer.orders': '' })).toEqual({ input: { amount: '12.50', isNew: false, customer: { country: 'DE' } }, wrong: new Set() })
-    expect(caseOf(fields, { amount: 'much', 'customer.orders': '1.5' })).toEqual({ input: {}, wrong: new Set(['amount', 'customer.orders']) })
+    const shape: ObjectData = { type: 'object', properties: { amount: { type: 'string', format: 'decimal' }, isNew: { type: 'boolean' }, customer: { type: 'object', properties: { country: { type: 'string' }, orders: { type: 'integer' } } } } }
+    const read = (typed: Record<string, string>, from = shape) => caseOf(from, fieldPlaces(from), typed)
+    expect(read({ amount: '12.50', isNew: 'false', 'customer.country': 'DE', 'customer.orders': '' })).toEqual({ input: { amount: '12.50', isNew: false, customer: { country: 'DE' } }, wrong: new Set() })
+    expect(read({ amount: 'much', 'customer.orders': '1.5' })).toEqual({ input: {}, wrong: new Set(['amount', 'customer.orders']) })
+    // the input has to have a manager, and nobody is one
+    const withManager: ObjectData = { type: 'object', properties: { manager: { type: 'string', nullable: true }, amount: { type: 'string', format: 'decimal' } }, required: ['manager', 'amount'] }
+    expect(read({ amount: '12.50' }, withManager).input).toEqual({ amount: '12.50', manager: null })
+    expect(read({ manager: 'Ada' }, withManager).input).toEqual({ manager: 'Ada' })
   })
 
   test('the table on the page decides, and not the one that was saved', () => {

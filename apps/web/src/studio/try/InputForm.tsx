@@ -7,15 +7,12 @@ import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/pag
 import { FOCUS } from '../changes/parts'
 import { FIELD, LABEL } from '../tests/parts'
 import { understood, type Field } from '../tests/values'
-import { asJson, draftOf, LARGEST_INPUT, LONGEST_TYPED, type InputDraft, type ReadInput, type Wrong } from './input'
+import { asJson, draftOf, LARGEST_INPUT, LONGEST_TYPED, mayStayEmpty, type InputDraft, type ReadInput, type Wrong } from './input'
 import { wrongWords } from './words'
-
-/** A field with what the form says about it (`fieldPlaces`). */
-export type FormPlace = Field & { required: boolean }
 
 interface InputFormProps {
   schema: ObjectData
-  fields: readonly FormPlace[]
+  fields: readonly Field[]
   draft: InputDraft
   onChange(draft: InputDraft): void
   /** What did not fit when the person wanted to start. Null before that. */
@@ -67,7 +64,7 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled }: I
     <div className="flex min-w-0 flex-col gap-3" data-try-input={draft.as}>
       {draft.as === 'fields' && fields.map((field) => (
         <InputField
-          key={field.id} id={`${id}-${field.id}`} field={field} value={draft.typed[field.id] ?? ''} disabled={disabled} wrong={read && !read.ok ? read.fields.get(field.id) ?? null : null}
+          key={field.id} id={`${id}-${field.id}`} field={field} canStayEmpty={mayStayEmpty(schema, field.id)} value={draft.typed[field.id] ?? ''} disabled={disabled} wrong={read && !read.ok ? read.fields.get(field.id) ?? null : null}
           onChange={(value) => onChange({ as: 'fields', typed: { ...draft.typed, [field.id]: value } })}
         />
       ))}
@@ -111,18 +108,18 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled }: I
 
 const KINDS: Readonly<Record<string, string>> = { date: 'date', time: 'time', email: 'email', uri: 'url' }
 
-function InputField({ id, field, value, wrong, disabled, onChange }: { id: string; field: FormPlace; value: string; wrong: Wrong | null; disabled: boolean; onChange(value: string): void }) {
+function InputField({ id, field, canStayEmpty, value, wrong, disabled, onChange }: { id: string; field: Field; canStayEmpty: boolean; value: string; wrong: Wrong | null; disabled: boolean; onChange(value: string): void }) {
   const { t } = useTranslation()
-  const { type, values, title, required } = field
+  const { type, values, title } = field
   const choices = type === 'boolean' ? [['true', t('studio.tests.value.yes')], ['false', t('studio.tests.value.no')]] : values.map((one) => [one, one])
   const isList = type === 'array' || type === 'object'
   const isText = type === 'string' && choices.length === 0
   const described = [isList && `${id}-hint`, wrong && `${id}-wrong`].filter(Boolean).join(' ') || undefined
-  const common = { id, disabled, 'aria-invalid': wrong ? true : undefined, 'aria-required': required || undefined, 'aria-describedby': described, 'data-input-field': field.id } as const
+  const common = { id, disabled, 'aria-invalid': wrong ? true : undefined, 'aria-required': !canStayEmpty || undefined, 'aria-describedby': described, 'data-input-field': field.id } as const
   const change = (event: { target: { value: string } }) => onChange(event.target.value)
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className={`${LABEL} wrap-anywhere`}><span dir="auto">{title}</span>{!required && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</label>
+      <label htmlFor={id} className={`${LABEL} wrap-anywhere`}><span dir="auto">{title}</span>{canStayEmpty && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</label>
       {isList && <p id={`${id}-hint`} className="text-label-sm text-secondary">{t(type === 'array' ? 'studio.try.input.list' : 'studio.try.input.group')}</p>}
       {choices.length > 0 ? (
         <select {...common} value={value} onChange={change} className={`${FIELD} h-9 w-full`}>

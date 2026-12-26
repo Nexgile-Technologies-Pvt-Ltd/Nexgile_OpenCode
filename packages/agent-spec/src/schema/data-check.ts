@@ -6,7 +6,7 @@
  * what comes back from a business system. `sentData` is the other way: what goes to one. `jsonSchemaOf` gives plain JSON Schema for a
  * model or an editor.
  */
-import type { DataSchema, TextData } from './data.ts'
+import type { DataSchema, ObjectData, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
 import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
 import { characterCount, isBuiltInName } from './text.ts'
@@ -148,6 +148,19 @@ export const fitData = (schema: DataSchema, value: unknown): Changed => changed(
  * problem and is never sent. A key, a limit and an approval are made from the value before this.
  */
 export const sentData = (schema: DataSchema, value: unknown): Changed => changed('send', schema, value)
+
+/**
+ * What a person left empty, or a cell with nothing in it: a field that has to be there and may be null is null. Nobody can write "null" into a
+ * field of a form. Nothing else is added, so a field that is needed is still missing.
+ */
+export function withNulls(schema: ObjectData, value: { readonly [name: string]: Json }): { [name: string]: Json } {
+  const given = Object.entries(value).map(([name, one]): [string, Json] => {
+    const inner = Object.hasOwn(schema.properties, name) ? schema.properties[name] : undefined
+    return [name, inner?.type === 'object' && typeof one === 'object' && one !== null && !Array.isArray(one) ? withNulls(inner, one) : one]
+  })
+  const empty = (schema.required ?? []).filter((name) => !Object.hasOwn(value, name) && schema.properties[name]?.nullable === true).map((name): [string, Json] => [name, null])
+  return Object.fromEntries([...given, ...empty])
+}
 
 /** Plain JSON Schema (2020-12) of a shape: without the words that only this format has. */
 export function jsonSchemaOf(schema: DataSchema): { [key: string]: Json } {

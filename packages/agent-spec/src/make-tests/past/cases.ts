@@ -8,7 +8,7 @@
 import { canonical, equal } from '../../changes/values.ts'
 import { parseDay, writeDay } from '../../expr/dates.ts'
 import { bytesOf, own } from '../../release/bytes.ts'
-import { checkData } from '../../schema/data-check.ts'
+import { checkData, withNulls } from '../../schema/data-check.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import { PACKAGE_LIMITS } from '../../schema/limits.ts'
 import type { AgentPackage } from '../../schema/package.ts'
@@ -101,7 +101,7 @@ export async function readPastCases(pkg: AgentPackage, file: PastFile, reading: 
       const day = reading.day === undefined ? null : dayOf(cellOf(row, reading.day), reading)
       if (day !== null) holds(day)
       const read = (fields: Record<string, From>, shape: DataSchema | null) => build(fields, (from, at) => valueOf(row, from, shape && schemaAt(shape, at), reading, cellOf))
-      const [input, decision, start] = [read(reading.input, tested.input), read(reading.decision, tested.decision), reading.start ? read(reading.start, null) : null]
+      const [input, decision, start] = [withNulls(tested.input, read(reading.input, tested.input)), read(reading.decision, tested.decision), reading.start ? read(reading.start, null) : null]
       const [wrong] = checkData(tested.input, input)
       if (wrong) throw new NotUsable('does_not_fit', `${wrong.path.length > 0 ? `"${wrong.path.join('.')}": ` : ''}${wrong.message}`)
       // a decision may have fewer fields than the output, and each of them has to be possible

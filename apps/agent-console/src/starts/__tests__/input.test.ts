@@ -1,5 +1,6 @@
 /** What a person writes into the form of a start, and what the Runtime gets of it. */
-import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
+import { checkData, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { describe, expect, test } from 'bun:test'
 import { fieldOf, inputOf, listOf, ownOf, placeFor, placesOf, rowsOf, type Draft } from '../input.ts'
 
@@ -39,6 +40,16 @@ describe('the input', () => {
     expect(given(schema, { buyer: { id: 'c-1' }, sender: { id: '' } })).toEqual({ buyer: { id: 'c-1' } })
   })
 
+  test('has no group that can stay empty and that nobody wrote in, whatever has to be there inside of it', () => {
+    const sender: ObjectData = { type: 'object', properties: { id: TEXT, note: { ...TEXT, nullable: true }, letters: { type: 'array', items: TEXT }, reasons: { type: 'array', items: { type: 'string', enum: ['late'] } }, address: CUSTOMER }, required: ['id', 'note', 'letters', 'reasons', 'address'] }
+    const schema = form({ order: TEXT, sender }, 'order')
+    for (const nothing of [undefined, {}, { id: '', note: ' ', letters: [''], reasons: [], address: { id: '' } }, { letters: [undefined, undefined] }]) expect([nothing, given(schema, { order: 'A-17', sender: nothing })]).toEqual([nothing, { order: 'A-17' }])
+    // with one word in it, everything counts that it needs
+    expect(given(schema, { order: 'A-17', sender: { address: { mail: 'ada@acme.test' } } })).toEqual({ order: 'A-17', sender: { note: null, letters: [null], reasons: [], address: { mail: 'ada@acme.test' } } })
+    // one that has to be there and may be null is null
+    expect(given(form({ sender: { ...sender, nullable: true } }, 'sender'))).toEqual({ sender: null })
+  })
+
   test('has the rows of a list in their order, and an empty row keeps its number', () => {
     const schema = form({ letters: { type: 'array', items: form({ text: TEXT }, 'text') }, tags: { type: 'array', items: TEXT } }, 'letters')
     expect(given(schema, { letters: [{ text: 'a' }, undefined, { text: 'c' }], tags: ['x', '', 'z'] })).toEqual({ letters: [{ text: 'a' }, {}, { text: 'c' }], tags: ['x', null, 'z'] })
@@ -67,6 +78,45 @@ describe('the input', () => {
     expect(given(schema, { toString: 'x' })).toEqual({ toString: 'x' })
     expect(ownOf({}, 'constructor')).toBeUndefined()
   })
+})
+
+/** What a person writes to say this value. */
+function writtenFor(schema: DataSchema, value: unknown): Draft | undefined {
+  if (value === null || value === undefined) return undefined
+  if (schema.type === 'object') return Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, writtenFor(one, (value as Record<string, unknown>)[name])]))
+  if (schema.type === 'array') return (value as unknown[]).map((one) => writtenFor(schema.items, one))
+  return typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value)
+}
+/** Without what a form cannot tell apart: nothing written, null, and a group or a list with nothing written in it. Moments in one way of writing them. */
+function said(value: unknown): unknown {
+  if (Array.isArray(value)) return value.some((one) => said(one) !== undefined) ? value.map((one) => said(one) ?? null) : undefined
+  if (typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value)) return new Date(value).toISOString()
+  if (typeof value !== 'object' || value === null) return value ?? undefined
+  const fields = Object.entries(value).flatMap(([name, one]) => (said(one) === undefined ? [] : [[name, said(one)] as const]))
+  return fields.length === 0 ? undefined : Object.fromEntries(fields)
+}
+/** A form has no way to say an empty text, and in a list to choose from, each one stands once and is one of them. */
+const canBeWritten = (schema: DataSchema, value: unknown): boolean => {
+  if (value === null || value === undefined) return true
+  if (schema.type === 'object') return Object.entries(value).every(([name, one]) => canBeWritten(schema.properties[name]!, one))
+  if (schema.type !== 'array') return value !== ''
+  const all = value as unknown[]
+  return listOf(schema) ? all.every((one) => canBeWritten(schema.items, one)) : !all.includes(null) && new Set(all).size === all.length
+}
+
+test('whatever fits a made-up input can be written into its form, and arrives as it was meant', () => {
+  let tried = 0
+  for (let seed = 1; seed <= 4_000; seed++) {
+    const random = randomFrom(seed)
+    const schema = groupOf(random, 3)
+    const value = valueOf(schema, random)
+    if (!isValid(schema, value) || !canBeWritten(schema, value)) continue
+    tried++
+    const { input, unclear } = inputOf(schema, writtenFor(schema, value))
+    const sorted = (one: unknown) => JSON.stringify(said(one), (_, inner) => (Array.isArray(inner) && inner.every((item) => typeof item === 'string') ? inner.toSorted() : inner))
+    expect([seed, unclear, checkData(schema, input as never).map(({ path, message }) => `${path.join('.')}: ${message}`), sorted(input)]).toEqual([seed, [], [], sorted(value)])
+  }
+  expect(tried).toBeGreaterThan(2_000)
 })
 
 test('a list shows as many empty rows as it needs, one when it has to be there, and never more than ten by itself', () => {

@@ -159,7 +159,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
     { value: 'nobody', words: t('studio.tests.decide.nobody') },
   ]
   const [unsent, setUnsent] = useState<Unsent>(() => unsentAbout(place, one) ?? { revision: one.revision, chosen: null, typed: {}, note: null })
-  const typed = { ...Object.fromEntries(placesIn(one.right ?? {}).map(([name, value]) => [name, asTyped(value)])), ...unsent.typed }
+  const typed = { ...Object.fromEntries(placesIn(one.right ?? {}).map(([name, value]) => [name, asTyped(value, fields.find(({ id }) => id === name)?.type)])), ...unsent.typed }
   const note = unsent.note ?? one.note
   // what today's rule says may be no choice any more
   const chosen = choices.some(({ value }) => value === unsent.chosen) ? unsent.chosen : null

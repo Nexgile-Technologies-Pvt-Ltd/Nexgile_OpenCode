@@ -3,7 +3,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import { fieldPlaces, testedOf, type FieldPlace } from '@nexgile/agent-spec/make-tests'
 import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import { readResult } from '@nexgile/agent-spec/tables'
+import { readResult, writeResult } from '@nexgile/agent-spec/tables'
 import type { StudioTested } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { dayWords, numberWords } from '../words'
@@ -83,7 +83,7 @@ export function whyNotTyped(field: Typed, text: string): string | null {
 /** What stands in the field when the person leaves it: what was understood of a number, an amount or a day. */
 export function understood(field: Typed, text: string): string {
   const read = readMeasured(field, text)
-  return read?.ok ? asTyped(read.value) : text
+  return read?.ok ? asTyped(read.value, field.type) : text
 }
 
 /** What somebody typed or chose, as the value of its field. Undefined for what does not fit. */
@@ -105,5 +105,9 @@ export function typedValue(field: Typed, text: string): unknown {
     default: return text
   }
 }
-/** A value as the text that stands in its field. */
-export const asTyped = (value: unknown): string => (value === undefined || value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value))
+/** A value as the text that stands in its field, which `typedValue` reads again: the amount 1.234 is written 1.2340, because 1.234 can be two amounts. */
+export function asTyped(value: unknown, type?: string): string {
+  if (value === undefined || value === null) return ''
+  if (type === 'decimal' && typeof value === 'string') return writeResult(value, { type: 'string', format: 'decimal' })
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}

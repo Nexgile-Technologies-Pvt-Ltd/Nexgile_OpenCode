@@ -69,7 +69,7 @@ export function readCell(cell: Json | undefined, schema: DataSchema, writing: Wr
 
 function readText(text: string, whole: string, schema: Extract<DataSchema, { type: 'string' }>, writing: Writing): CellValue {
   if (schema.enum) {
-    const same = schema.enum.find((one) => one === text) ?? schema.enum.find((one) => one.normalize('NFC').toLowerCase() === text.toLowerCase())
+    const same = schema.enum.find((one) => one === whole) ?? schema.enum.find((one) => one.trim() === text) ?? schema.enum.find((one) => one.normalize('NFC').trim().toLowerCase() === text.toLowerCase())
     return same === undefined ? wrong('not_readable', `${shown(text)} is none of: ${schema.enum.slice(0, 10).join(', ')}. Say what it means.`) : { value: same }
   }
   if (schema.format === 'decimal') {

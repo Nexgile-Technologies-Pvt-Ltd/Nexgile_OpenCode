@@ -45,8 +45,10 @@ export const groupOf = (draft: Draft | undefined): GroupDraft => (isGroup(draft)
 export function inputOf(schema: ObjectData, draft: Draft | undefined): { input: Record<string, unknown>; unclear: string[] } {
   const unclear: string[] = []
   const read = (one: FieldSchema, isRequired: boolean, written: Draft | undefined, place: string): unknown => {
+    if (one.nullable === true && isRequired && !isWritten(written)) return null
     if (one.type === 'object') {
-      const fields = readGroup(one, written, place)
+      // what has to be there inside of a group brings none that can stay empty
+      const fields = isRequired || isWritten(written) ? readGroup(one, written, place) : {}
       return Object.keys(fields).length > 0 ? fields : empty(one, isRequired, {})
     }
     const list = listOf(one)
@@ -67,6 +69,9 @@ export function inputOf(schema: ObjectData, draft: Draft | undefined): { input: 
     )
   return { input: readGroup(schema, draft, ''), unclear }
 }
+
+/** Whether somebody has written anything here, however deep. A row that only waits to be filled in says nothing yet. */
+const isWritten = (draft: Draft | undefined): boolean => (typeof draft === 'string' ? draft.trim() !== '' : draft !== undefined && Object.values(draft).some(isWritten))
 
 const empty = (schema: FieldSchema, isRequired: boolean, value: unknown): unknown => (!isRequired ? undefined : schema.nullable === true ? null : value)
 

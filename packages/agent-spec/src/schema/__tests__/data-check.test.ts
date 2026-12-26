@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { checkData, fitData, jsonSchemaOf, sentData, type DataSchema } from '../index.ts'
+import { checkData, fitData, jsonSchemaOf, sentData, withNulls, type DataSchema, type ObjectData } from '../index.ts'
 
 const invoice: DataSchema = {
   type: 'object',
@@ -108,6 +108,15 @@ describe('what goes to a system', () => {
     expect(sentData(invoice, { id: 'a', extra: 1 }).ok).toBe(false)
     expect(sentData(invoice, { id: 'a', amount: 12 }).ok).toBe(false)
   })
+})
+
+test('what somebody left empty is null where it has to be there and may be null, and nowhere else', () => {
+  const text = { type: 'string' } as const
+  const inner: ObjectData = { type: 'object', properties: { id: text, note: { ...text, nullable: true } }, required: ['id', 'note'] }
+  const schema: ObjectData = { type: 'object', properties: { id: text, manager: { ...text, nullable: true }, more: { ...text, nullable: true }, sender: inner, buyer: { ...inner, nullable: true }, list: { type: 'array', items: inner } }, required: ['id', 'manager', 'buyer'] }
+  expect(withNulls(schema, {})).toEqual({ manager: null, buyer: null })
+  expect(withNulls(schema, { manager: 'Ada', sender: { id: 'x' }, buyer: { note: 'y' }, list: [{ id: 'z' }], other: { a: 1 } })).toEqual({ manager: 'Ada', sender: { id: 'x', note: null }, buyer: { note: 'y' }, list: [{ id: 'z' }], other: { a: 1 } })
+  expect(withNulls(schema, { buyer: null, manager: null })).toEqual({ buyer: null, manager: null })
 })
 
 test('plain JSON Schema for a model', () => {

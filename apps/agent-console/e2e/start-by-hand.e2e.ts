@@ -20,6 +20,13 @@ const FIELDS = `    refund: { type: string, format: decimal, currency: EUR, mini
       maxItems: 3
       items: { type: object, title: Part, properties: { name: { type: string, title: Name, maxLength: 20 }, isBack: { type: boolean, title: Is it here? } }, required: [name] }
     words: { type: array, title: Words, items: { type: string, title: Word } }
+    size: { type: string, enum: ["L ", XL], title: Size }
+    parcel: { type: integer, title: Number of the parcel }
+    sender:
+      type: object
+      title: Sender
+      properties: { street: { type: string, title: Street }, floor: { type: string, nullable: true, title: Floor }, notes: { type: array, title: Notes, items: { type: string, title: Note } } }
+      required: [street, floor, notes]
 `
 const FULL = { triggers: TRIGGERS, more: FIELDS, needs: 'order, customer, parts', testInput: { order: 'A-1', customer: { id: 'c-1' }, parts: [] }, about: 'Checks the order and pays the customer back. <b>Nobody</b> has to do anything.' }
 
@@ -94,13 +101,17 @@ test('an operator starts a run: what is wrong stands at its field, and the page 
   await page.getByLabel('Day').fill('2026-12-24')
   await page.getByRole('radio', { name: 'late' }).check()
   await customer.getByLabel('Email').fill('')
+  await page.getByRole('radio', { name: 'L', exact: true }).check()
+  await page.getByLabel('Number of the parcel').fill('1234567890123456')
+  // nobody writes about the sender, and what a sender needs is no reason to stop
+  await expect(page.getByRole('group', { name: 'Sender' })).toHaveAccessibleDescription('All of it can stay empty.')
   await startButton(page).dblclick()
   await expect(page).toHaveURL(/\/areas\/cellar\/runs\/[0-9a-f-]{36}$/)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('A-17')
   expect((await runsOf(page, bench, 'cellar')).map(({ caseKey }) => caseKey)).toEqual(['A-17'])
   const run = page.url().split('/').at(-1)!
   const { events } = await (await page.request.get(`${bench.address}/api/v1/areas/cellar/runs/${run}/events`)).json()
-  expect(events[0].event.input).toEqual({ order: 'A-17', pieces: 2, refund: '1250.50', day: '2026-12-24', reason: 'late', customer: { id: 'c-1' }, parts: [{ name: 'lid', isBack: false }], words: ['urgent'] })
+  expect(events[0].event.input).toEqual({ order: 'A-17', pieces: 2, refund: '1250.50', day: '2026-12-24', reason: 'late', customer: { id: 'c-1' }, parts: [{ name: 'lid', isBack: false }], words: ['urgent'], size: 'L ', parcel: 1234567890123456 })
 })
 
 test('a workflow that needs a person says so before anything is sent, and works in the name of whoever starts it', async ({ context, bench }) => {

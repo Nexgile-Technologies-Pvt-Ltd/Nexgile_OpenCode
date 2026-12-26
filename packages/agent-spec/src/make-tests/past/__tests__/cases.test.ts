@@ -208,6 +208,20 @@ describe('what a person says about the file', () => {
   })
 })
 
+test('an empty cell is null where the rule wants the field to be there and it may be null, and a choice is found without the space at its end', async () => {
+  const input: Rule['input'] = { type: 'object', properties: { ...rule.input.properties, manager: { type: 'string', nullable: true }, size: { type: 'string', enum: ['L ', 'l', 'XL'] } }, required: [...rule.input.required!, 'manager'] }
+  const from: AgentPackage = { ...pkg, rules: { 'refund-allowed': { ...rule, input } } }
+  const reading: PastReading = {
+    tests: RULE, input: { amount: { column: 'amount' }, status: { column: 'status' }, manager: { column: 'manager' }, size: { column: 'size' } }, decision: { allowed: { column: 'allowed' } }, writing: { decimal: '.', days: 'ymd' }, personal: {},
+  }
+  const found = await readPastCases(from, fileOf('amount,status,manager,size,allowed\n5.00,paid,Ada,L,yes\n6.00,paid,,xl,yes\n7.00,paid, ,l,yes\n8.00,,Ada,L,yes\n'), reading, { find, secret })
+  expect(found.cases.map(({ input }) => input)).toEqual([
+    { amount: '5.00', status: 'paid', manager: 'Ada', size: 'L ' }, { amount: '6.00', status: 'paid', size: 'XL', manager: null }, { amount: '7.00', status: 'paid', size: 'l', manager: null },
+  ])
+  // a field that is needed and may not be null is still a reason
+  expect(found.unusable.map(({ place, code }) => [place, code])).toEqual([[5, 'does_not_fit']])
+})
+
 describe('personal data in fields with a shape', () => {
   const withInput = (properties: Rule['input']['properties']): AgentPackage => ({ ...pkg, rules: { 'refund-allowed': { ...rule, input: { type: 'object', properties: { ...rule.input.properties, ...properties }, required: rule.input.required! } } } })
   const read = (from: AgentPackage, cell: string, name: string, kind: 'number' | 'other' | 'email') =>

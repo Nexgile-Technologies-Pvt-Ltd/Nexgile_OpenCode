@@ -54,6 +54,15 @@ test('what does not fit goes as it was written, and the Runtime says what is wro
   expect(answer).toEqual({ address: 'new', count: '1.5', amount: '1.250,50', at: 'tomorrow' })
 })
 
+test('a choice counts with the space at its end, and a whole number with sixteen digits is one', () => {
+  const [size, code, many] = fieldsOf({ properties: { size: { type: 'string', enum: ['A ', ' B', 'C'] }, code: { type: 'integer' }, many: { type: 'array', items: { type: 'string', enum: ['A ', 'B'] } } } })
+  const one = (written: Written) => answerOf([size!, code!, many!], written).answer
+  expect(one({ size: 'A ', code: ' 9007199254740991 ', many: ['A '] })).toEqual({ size: 'A ', code: 9007199254740991, many: ['A '] })
+  expect(one({ size: ' B', code: '-1234567890123456' })).toEqual({ size: ' B', code: -1234567890123456 })
+  // a longer one would lose its last digits without a word
+  expect(one({ code: '9007199254740993' })).toEqual({ code: '9007199254740993' })
+})
+
 test('an answer is read in the order of the form, with the name of a file and the time of the person', () => {
   const answer = { at: '2026-12-31T13:30:00.000Z', letter: 'file-1', address: 'file-1', ok: false, count: 7, gone: 'x' }
   const read = readAnswer(fields, answer, [{ id: 'file-1', name: 'letter.pdf' }], (at) => `at ${at.slice(0, 10)}`)

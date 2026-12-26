@@ -3,9 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { studioProjectPath } from '../../paths'
 import { canBeTest, idFrom, testOf } from '../as-test'
-import { asJson, draftOf, LONGEST_TYPED, readInput, type InputDraft } from '../input'
+import { asJson, draftOf, LONGEST_TYPED, mayStayEmpty, readInput, type InputDraft } from '../input'
 import { placeOf, queryOf } from '../place'
 import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../start'
 import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
@@ -114,6 +115,40 @@ describe('the input', () => {
     const long = { ...value, name: 'x'.repeat(LONGEST_TYPED) }
     expect(draftOf(FIELDS, long, 'before')).toEqual({ as: 'file', name: 'before', bytes: JSON.stringify(long, null, 2).length, value: long })
     expect(draftOf(FIELDS, undefined, 'before')).toEqual(typed({}))
+  })
+  test('has null in a field that has to be there, may be null and is empty, and the page says that it can stay empty', () => {
+    const text = { type: 'string' } as const
+    const country: ObjectData = { type: 'object', properties: { code: text, note: { ...text, nullable: true } }, required: ['code', 'note'] }
+    const schema: ObjectData = { type: 'object', properties: { id: text, manager: { ...text, nullable: true }, from: country, to: { ...country, nullable: true }, over: country }, required: ['id', 'manager', 'from', 'to'] }
+    const fields = fieldPlaces(schema)
+    const given = (all: Record<string, string>) => readInput(schema, fields, typed(all))
+    expect(given({ id: 'a', 'from.code': 'DE' })).toEqual({ ok: true, input: { id: 'a', manager: null, from: { code: 'DE', note: null }, to: null } })
+    expect(given({ id: 'a', manager: 'Ada', 'from.code': 'DE', 'to.code': 'FR', 'over.code': 'IT' })).toEqual({
+      ok: true, input: { id: 'a', manager: 'Ada', from: { code: 'DE', note: null }, to: { code: 'FR', note: null }, over: { code: 'IT', note: null } },
+    })
+    expect(given({ id: 'a' })).toEqual({ ok: false, fields: new Map([['from.code', { why: 'missing' }]]), other: [] })
+    expect(fields.filter(({ id }) => !mayStayEmpty(schema, id)).map(({ id }) => id)).toEqual(['id', 'from.code'])
+  })
+  test('of an earlier try goes out as it came in, whatever its form is', () => {
+    let inFields = 0
+    for (let seed = 1; seed <= 3_000; seed++) {
+      const random = randomFrom(seed)
+      const schema = groupOf(random, 3)
+      const value = valueOf(schema, random)
+      if (!isValid(schema, value)) continue
+      const fields = fieldPlaces(schema)
+      const draft = draftOf(fields, value, 'before')
+      if (draft.as === 'fields') inFields++
+      expect([seed, readInput(schema, fields, draft)]).toEqual([seed, { ok: true, input: value as never }])
+      expect([seed, JSON.parse(asJson(fields, draft))]).toEqual([seed, value])
+    }
+    expect(inFields).toBeGreaterThan(1_500)
+    // 1.234 can be two amounts for a person, and the fields say which one it is
+    const weight: ObjectData = { type: 'object', properties: { weight: { type: 'string', format: 'decimal' }, note: { type: 'string' } } }
+    const again = draftOf(fieldPlaces(weight), { weight: '1.234', note: '1.234' }, 'before')
+    expect([again, readInput(weight, fieldPlaces(weight), again)]).toEqual([typed({ weight: '1.2340', note: '1.234' }), { ok: true, input: { weight: '1.2340', note: '1.234' } }])
+    // a text of one space is a text, and an empty field would lose it
+    expect(draftOf(FIELDS, { name: ' ' }, 'before').as).toBe('json')
   })
   test('goes from the fields to JSON without what does not fit', () => {
     expect(JSON.parse(asJson(FIELDS, typed({ name: 'Lamp', count: 'three', 'customer.country': 'DE' })))).toEqual({ name: 'Lamp', customer: { country: 'DE' } })

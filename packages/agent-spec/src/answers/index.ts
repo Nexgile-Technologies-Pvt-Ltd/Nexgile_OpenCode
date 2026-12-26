@@ -84,7 +84,8 @@ export function answerOf(fields: readonly FormField[], written: Written): { answ
       answer[name] = options.filter((one) => value.includes(one))
       continue
     }
-    const text = kind === 'text' ? value : value.trim()
+    // a business system can have a choice with a space at its end, and it counts
+    const text = kind === 'text' || kind === 'choice' ? value : value.trim()
     if (text.trim() === '') continue
     if (kind === 'decimal' && isUnclear(text)) unclear.push(name)
     answer[name] = kind === 'choice' && isNumber ? Number(text) : valueOf(kind, text)
@@ -97,7 +98,7 @@ function valueOf(kind: FieldKind, text: string): unknown {
     case 'yes_no':
       return text === 'yes'
     case 'integer':
-      return /^[+-]?\d{1,15}$/.test(text) ? Number(text) : text
+      return /^[+-]?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : text
     case 'decimal':
       return decimalOf(text)
     case 'date-time': {

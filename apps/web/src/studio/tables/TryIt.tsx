@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { Json } from '@nexgile/agent-spec/expr'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { sidesOf, type RuleResult, type TableDraft } from '@nexgile/agent-spec/tables'
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -50,7 +51,7 @@ export function TryIt({ client, params, version, rule, draft, onDecided, onShow 
   const { columns } = draft
   const fields = useMemo(() => {
     const { input, output } = sidesOf(rule, { columns })
-    return { input: fieldPlaces(input), decision: fieldPlaces(output) }
+    return { shape: input, input: fieldPlaces(input), decision: fieldPlaces(output) }
   }, [rule, columns])
   const shared = { rule, draft, fields, onDecided, onShow }
   return (
@@ -70,7 +71,7 @@ export function TryIt({ client, params, version, rule, draft, onDecided, onShow 
 }
 
 interface Shared extends Pick<TryItProps, 'rule' | 'draft' | 'onDecided' | 'onShow'> {
-  fields: { input: readonly Field[]; decision: readonly Field[] }
+  fields: { shape: ObjectData; input: readonly Field[]; decision: readonly Field[] }
 }
 
 /** The same question as long as the table and the cases are the same. */
@@ -82,7 +83,7 @@ function Typed({ rule, draft, fields, onDecided, onShow }: Shared) {
   const { t } = useTranslation()
   const id = useId()
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
-  const { input, wrong } = useMemo(() => caseOf(fields.input, typed), [fields, typed])
+  const { input, wrong } = useMemo(() => caseOf(fields.shape, fields.input, typed), [fields, typed])
   const isAsked = Object.values(typed).some((text) => text.trim() !== '')
   const cases = useMemo(() => (isAsked && wrong.size === 0 ? [{ input: input as Json, at: new Date().toISOString() }] : NO_CASES), [isAsked, input, wrong])
   const question = useQuestion(rule, draft, cases)

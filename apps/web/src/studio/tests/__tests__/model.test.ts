@@ -73,6 +73,9 @@ describe('values', () => {
       [{ type: 'integer' }, '1.200', '1200'], [{ type: 'integer' }, '\u221212', '-12'], [{ type: 'date' }, '31.12.2026', '2026-12-31'],
     ]
     for (const [field, text, value] of cases) expect([text, understood(field, text), asTyped(typedValue(field, text)), whyNotTyped(field, text)]).toEqual([text, value, value, null])
+    // an amount of the package with three digits behind the point comes back as the same amount
+    for (const amount of ['1.234', '-12.500', '0.125', '1234.567', '12.50']) expect([amount, Number(typedValue(euro, asTyped(amount, 'decimal')))]).toEqual([amount, Number(amount)])
+    expect([asTyped('1.234', 'decimal'), asTyped('1.234', 'string'), asTyped('1.234')]).toEqual(['1.2340', '1.234', '1.234'])
     // what can mean two things, and what is no value: the text stays, with a sentence
     for (const [field, text, why] of [
       [euro, '5.000', '"5.000" can mean 5.0000 or 5000. Write one of the two.'], [euro, '5 USD', '"5 USD" is in USD, and this field is in EUR.'], [euro, '$5', '"$5" is in $, and this field is in EUR.'], [euro, 'five', null],

@@ -2,7 +2,7 @@
  * What a person gives a try (STU-10): in fields, as JSON, or as a file for an input of several megabytes. It is compared with the form of
  * the package before anything is sent. The Runtime does the same again.
  */
-import { checkData, type DataProblem, type ObjectData } from '@nexgile/agent-spec/schema'
+import { checkData, withNulls, type DataProblem, type Json, type ObjectData } from '@nexgile/agent-spec/schema'
 import { isGroup as isRecord, isText, isTyped } from '../unsent'
 import { asTyped, fromPlaces, placesIn, typedValue, whyNotTyped, type Field, type Fields } from '../tests/values'
 
@@ -31,7 +31,7 @@ function withGroups(schema: ObjectData, value: Fields): Fields {
   for (const [name, one] of Object.entries(schema.properties)) {
     if (one.type !== 'object') continue
     if (isGroup(all[name])) all[name] = withGroups(one, all[name])
-    else if (all[name] === undefined && schema.required?.includes(name) && Object.keys(one.properties).length > 0) all[name] = withGroups(one, {})
+    else if (all[name] === undefined && schema.required?.includes(name) && one.nullable !== true && Object.keys(one.properties).length > 0) all[name] = withGroups(one, {})
   }
   return all
 }
@@ -40,6 +40,14 @@ function withGroups(schema: ObjectData, value: Fields): Fields {
 const wrongAbout = (field: Field, text: string): Wrong => {
   const said = whyNotTyped(field, text)
   return said === null ? { why: 'kind' } : { text: said }
+}
+
+/** Whether a person can leave the field at this place empty: it, or a group around it, may be missing or null. */
+export function mayStayEmpty(schema: ObjectData, place: string): boolean {
+  const [name, ...inner] = place.split('.') as [string, ...string[]]
+  const one = Object.hasOwn(schema.properties, name) ? schema.properties[name]! : null
+  if (one === null || one.nullable === true || !schema.required?.includes(name)) return true
+  return one.type === 'object' && inner.length > 0 && mayStayEmpty(one, inner.join('.'))
 }
 
 function valueOf(schema: ObjectData, fields: readonly Field[], draft: InputDraft): { value: unknown } | { ok: false; fields: Map<string, Wrong>; other: Wrong[] } {
@@ -52,11 +60,11 @@ function valueOf(schema: ObjectData, fields: readonly Field[], draft: InputDraft
         return { ok: false, fields: new Map(), other: [{ why: 'not_json' }] }
       }
     case 'fields': {
-      // A field that nobody filled in is not there
+      // A field that nobody filled in is not there, or null where it has to be there and may be null
       const filled = fields.filter(({ id }) => (draft.typed[id] ?? '').trim() !== '').map((field) => [field.id, typedValue(field, draft.typed[field.id]!)] as const)
       const wrong = filled.filter(([, value]) => value === undefined)
       if (wrong.length > 0) return { ok: false, fields: new Map(wrong.map(([id]) => [id, wrongAbout(fields.find((field) => field.id === id)!, draft.typed[id]!)])), other: [] }
-      return { value: withGroups(schema, fromPlaces(filled)) }
+      return { value: withNulls(schema, withGroups(schema, fromPlaces(filled)) as { [name: string]: Json }) }
     }
   }
 }
@@ -89,8 +97,8 @@ export function draftOf(fields: readonly Field[], value: unknown, name: string):
   if (text.length > LONGEST_TYPED) return { as: 'file', name, bytes: new Blob([text]).size, value }
   const known = new Set(fields.map(({ id }) => id))
   const places = isGroup(value) ? placesIn(value) : []
-  const fits = isGroup(value) && places.every(([place, one]) => known.has(place) && one !== null && one !== '')
-  return fits ? { as: 'fields', typed: Object.fromEntries(places.map(([place, one]) => [place, asTyped(one)])) } : { as: 'json', text }
+  const fits = isGroup(value) && places.every(([place, one]) => known.has(place) && asTyped(one).trim() !== '')
+  return fits ? { as: 'fields', typed: Object.fromEntries(places.map(([place, one]) => [place, asTyped(one, fields.find(({ id }) => id === place)?.type)])) } : { as: 'json', text }
 }
 
 /** What stands in the fields, as JSON to go on with. What does not fit into its field stays out. */

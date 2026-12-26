@@ -45,18 +45,18 @@ const group = (value: unknown): Group => (typeof value === 'object' && value !==
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const among = <T extends string>(value: unknown, all: readonly T[], other: T): T => all.find((one) => one === value) ?? other
 
-const sourceOf = (from: unknown): FieldSource => {
+const sourceOf = ({ type }: StudioPastField, from: unknown): FieldSource => {
   const { column, words, always } = group(from)
   return {
     from: typeof column === 'string' ? 'column' : always !== undefined ? 'always' : 'nowhere',
-    column: text(column), always: asTyped(always), words: Object.fromEntries(Object.entries(group(words)).map(([word, value]) => [word, asTyped(value)])),
+    column: text(column), always: asTyped(always, type), words: Object.fromEntries(Object.entries(group(words)).map(([word, value]) => [word, asTyped(value, type)])),
   }
 }
 
 /** The proposal of the service, or what a person said about the last file. */
 export function formOf({ proposal, fields }: Pick<StudioPastLooked, 'proposal' | 'fields'>): ReadingForm {
   const { input, decision, start, day, same_since: sameSince, writing, personal } = proposal
-  const sources = (all: readonly StudioPastField[], from: unknown) => Object.fromEntries(all.map(({ id }) => [id, sourceOf(Object.hasOwn(group(from), id) ? group(from)[id] : undefined)]))
+  const sources = (all: readonly StudioPastField[], from: unknown) => Object.fromEntries(all.map((field) => [field.id, sourceOf(field, Object.hasOwn(group(from), field.id) ? group(from)[field.id] : undefined)]))
   return {
     input: sources(fields.input, input),
     decision: sources(fields.decision, decision),
@@ -112,7 +112,7 @@ export function readingOf(form: ReadingForm, fields: StudioPastLooked['fields'],
 /** Whether a word of a column needs a meaning: for a field that is yes or no, or one of a few values. A word that is such a value itself needs none. */
 export function wordsToExplain({ type, values }: Pick<StudioPastField, 'type' | 'values'>, words: readonly string[]): readonly string[] {
   if (type !== 'boolean' && values.length === 0) return []
-  const known = new Set(values.map((value) => value.toLowerCase()))
+  const known = new Set(values.map((value) => value.trim().toLowerCase()))
   return words.filter((word) => !known.has(word.toLowerCase()))
 }
 
