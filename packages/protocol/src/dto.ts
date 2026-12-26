@@ -811,7 +811,8 @@ export type SessionCommand =
   | { type: 'setSessionStatus'; state: SessionStatus }
   | { type: 'markRead' }
   | { type: 'markUnread' }
-  | { type: 'setActiveViewing'; workspaceId: string }
+  /** The window shows this chat; with `viewing: false` it has left it. */
+  | { type: 'setActiveViewing'; workspaceId: string; viewing?: boolean }
   | { type: 'setPermissionMode'; mode: PermissionMode }
   | { type: 'setThinkingLevel'; level: ThinkingLevel }
   | { type: 'setCodingMode'; enabled: boolean }

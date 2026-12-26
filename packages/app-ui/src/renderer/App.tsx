@@ -1456,12 +1456,25 @@ export default function App() {
    * Called when user navigates to a session. Main process uses this to determine
    * whether to mark new assistant messages as unread.
    */
+  const viewingRef = useRef<string | null>(null)
   const handleSetActiveViewingSession = useCallback((sessionId: string) => {
     // Optimistic UI update: clear hasUnread immediately
     updateSessionById(sessionId, { hasUnread: false })
     // Tell main process user is viewing this session (a cloud workspace refuses it from a viewer, who keeps no unread state)
+    viewingRef.current = sessionId
     window.electronAPI.sessionCommand(sessionId, { type: 'setActiveViewing', workspaceId: windowWorkspaceId ?? '' }).catch(() => {})
   }, [updateSessionById, windowWorkspaceId])
+
+  const handleEndActiveViewing = useCallback((sessionId: string) => {
+    if (viewingRef.current !== sessionId) return
+    viewingRef.current = null
+    window.electronAPI.sessionCommand(sessionId, { type: 'setActiveViewing', workspaceId: windowWorkspaceId ?? '', viewing: false }).catch(() => {})
+  }, [windowWorkspaceId])
+
+  // The server forgets what this window shows when the connection breaks off
+  useEffect(() => window.electronAPI.onReconnected(() => {
+    if (viewingRef.current) handleSetActiveViewingSession(viewingRef.current)
+  }), [handleSetActiveViewingSession])
 
   const handleMarkSessionRead = useCallback((sessionId: string) => {
     // Update hasUnread flag (primary source of truth for NEW badge)
@@ -2280,6 +2293,7 @@ export default function App() {
     onMarkSessionUnread: handleMarkSessionUnread,
     onMarkAllSessionsRead: handleMarkAllSessionsRead,
     onSetActiveViewingSession: handleSetActiveViewingSession,
+    onEndActiveViewing: handleEndActiveViewing,
     onSessionStatusChange: handleSessionStatusChange,
     onDeleteSession: handleDeleteSession,
     onRespondToPermission: handleRespondToPermission,
@@ -2327,6 +2341,7 @@ export default function App() {
     handleMarkSessionUnread,
     handleMarkAllSessionsRead,
     handleSetActiveViewingSession,
+    handleEndActiveViewing,
     handleSessionStatusChange,
     handleDeleteSession,
     handleRespondToPermission,

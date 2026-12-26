@@ -1,5 +1,5 @@
 /**
- * Read/unread tracking and the session each workspace is currently viewing.
+ * Read/unread tracking and the session each window is currently viewing.
  *
  * Part of SessionManager, split out of SessionManager.ts (issue #90). Functions that take
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
@@ -28,36 +28,32 @@ export function getLastFinalAssistantMessageId(this: SessionManager, messages: M
 }
 
 /**
- * Set which session the user is actively viewing.
- * Called when user navigates to a session. Used to determine whether to mark
- * new messages as unread - if user is viewing, don't mark unread.
+ * The window or tab `clientId` shows this chat now, and no other. Used to determine whether to mark
+ * new messages as unread - if somebody is viewing it, don't mark unread.
  */
-export function setActiveViewingSession(this: SessionManager, sessionId: string | null, workspaceId: string): void {
-  if (sessionId) {
-    this.activeViewingSession.set(workspaceId, sessionId)
-    // When user starts viewing a session that's not processing, clear unread
-    const managed = this.sessions.get(sessionId)
-    if (managed && !managed.isProcessing && managed.hasUnread) {
-      this.markSessionRead(sessionId)
-    }
-  } else {
-    this.activeViewingSession.delete(workspaceId)
+export function setActiveViewingSession(this: SessionManager, sessionId: string, clientId: string): void {
+  this.activeViewingSession.set(clientId, sessionId)
+  // When user starts viewing a session that's not processing, clear unread
+  const managed = this.sessions.get(sessionId)
+  if (managed && !managed.isProcessing && managed.hasUnread) {
+    this.markSessionRead(sessionId)
   }
 }
 
 /**
- * Clear active viewing session for a workspace.
- * Called when all windows leave a workspace to ensure read/unread state is correct.
+ * The window shows this chat no longer (another page, the app closed, the connection gone), or without
+ * `sessionId` none at all. A later word about a chat it shows since stays.
  */
-export function clearActiveViewingSession(this: SessionManager, workspaceId: string): void {
-  this.activeViewingSession.delete(workspaceId)
+export function endActiveViewing(this: SessionManager, clientId: string, sessionId?: string): void {
+  if (sessionId === undefined || this.activeViewingSession.get(clientId) === sessionId) this.activeViewingSession.delete(clientId)
 }
 
 /**
- * Check if a session is currently being viewed by the user
+ * Whether some window or tab shows this chat.
  */
-export function isSessionBeingViewed(this: SessionManager, sessionId: string, workspaceId: string): boolean {
-  return this.activeViewingSession.get(workspaceId) === sessionId
+export function isSessionBeingViewed(this: SessionManager, sessionId: string): boolean {
+  for (const viewed of this.activeViewingSession.values()) if (viewed === sessionId) return true
+  return false
 }
 
 /**

@@ -236,6 +236,7 @@ const playgroundAppShellContext = {
   onMarkSessionUnread: () => {},
   onMarkAllSessionsRead: () => {},
   onSetActiveViewingSession: () => {},
+  onEndActiveViewing: () => {},
   // The # menu's status picker reads these from the shell context
   sessionStatuses: inputContainerSampleStatuses,
   onSessionStatusChange: () => {},

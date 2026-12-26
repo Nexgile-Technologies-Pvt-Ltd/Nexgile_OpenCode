@@ -292,6 +292,7 @@ const mockAppShellContext = {
   onMarkSessionUnread: () => {},
   onMarkAllSessionsRead: () => {},
   onSetActiveViewingSession: () => {},
+  onEndActiveViewing: () => {},
   onSessionStatusChange: () => {},
   onDeleteSession: async () => true,
 }

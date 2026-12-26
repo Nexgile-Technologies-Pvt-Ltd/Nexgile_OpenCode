@@ -103,6 +103,8 @@ export interface AppShellContextType {
   onMarkAllSessionsRead: () => void
   /** Track which session user is viewing (for unread state machine) */
   onSetActiveViewingSession: (sessionId: string) => void
+  /** The page of a chat goes away or shows another one: an answer that arrives there now is unread */
+  onEndActiveViewing: (sessionId: string) => void
   onSessionStatusChange: (sessionId: string, state: SessionStatus) => void
   onDeleteSession: (sessionId: string, skipConfirmation?: boolean) => Promise<boolean>
 

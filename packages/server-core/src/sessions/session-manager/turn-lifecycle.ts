@@ -396,7 +396,7 @@ export async function onProcessingStopped(
     //    - If user is viewing: mark as read (they saw it complete)
     //    - If user is NOT viewing: mark as unread (they have new content)
     //    IMPORTANT: only apply this when the turn produced a NEW final assistant message.
-    const isViewing = this.isSessionBeingViewed(sessionId, managed.workspace.id)
+    const isViewing = this.isSessionBeingViewed(sessionId)
     // The text a Stop kept is in the chat but is no answer of the turn: completion listeners
     // (threads, tasks, sub-tasks) and the unread state see a stopped turn as before
     const keptOnStop = managed.interruptedText?.messageId

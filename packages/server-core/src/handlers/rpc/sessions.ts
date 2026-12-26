@@ -516,8 +516,9 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       case 'markUnread':
         return sessionManager.markSessionUnread(sessionId)
       case 'setActiveViewing':
-        // Track which session user is actively viewing (for unread state machine)
-        return sessionManager.setActiveViewingSession(sessionId, command.workspaceId)
+        // Track which session each window is viewing (for unread state machine)
+        if (command.viewing === false) return sessionManager.endActiveViewing(ctx.clientId, sessionId)
+        return sessionManager.setActiveViewingSession(sessionId, ctx.clientId)
       case 'setPermissionMode':
         // An unknown mode would fall through to Explore's checks in shouldAllowToolInMode.
         if (!isPermissionMode(command.mode)) {

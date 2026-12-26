@@ -93,6 +93,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     onRespondToPermission,
     onRespondToCredential,
     onSetActiveViewingSession,
+    onEndActiveViewing,
     getDraft,
     hydrateDraftAttachments,
     onInputChange,
@@ -508,6 +509,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.id, isWindowFocused, isFocusedPanel, onSetActiveViewingSession])
+  const viewedId = session?.id
+  React.useEffect(() => {
+    if (viewedId) return () => onEndActiveViewing(viewedId)
+  }, [viewedId, onEndActiveViewing])
 
   // Get pending permission and credential for this session
   const pendingPermission = usePendingPermission(sessionId)

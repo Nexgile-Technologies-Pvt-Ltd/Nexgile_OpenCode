@@ -143,8 +143,10 @@ export interface ISessionManager {
   markSessionRead(sessionId: string): Promise<void>
   markSessionUnread(sessionId: string): Promise<void>
   markAllSessionsRead(workspaceId: string): Promise<void>
-  setActiveViewingSession(sessionId: string | null, workspaceId: string): void
-  clearActiveViewingSession(workspaceId: string): void
+  /** The window or tab `clientId` shows this chat, and no other. */
+  setActiveViewingSession(sessionId: string, clientId: string): void
+  /** It shows the chat no longer; without a chat: none at all. */
+  endActiveViewing(clientId: string, sessionId?: string): void
 
   // ---------------------------------------------------------------------------
   // Session configuration

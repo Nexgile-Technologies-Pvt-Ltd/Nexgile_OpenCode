@@ -116,14 +116,8 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
         }
       }
 
-      // Clear activeViewingSession for old workspace if no other windows are viewing it
-      // This ensures read/unread state is correct after workspace switch
-      if (oldWorkspaceId && oldWorkspaceId !== workspaceId) {
-        const otherWindows = windowManager.getAllWindowsForWorkspace(oldWorkspaceId)
-        if (otherWindows.length === 0) {
-          sessionManager.clearActiveViewingSession(oldWorkspaceId)
-        }
-      }
+      // The window no longer shows a chat of the old workspace: what is answered there now is unread
+      if (oldWorkspaceId && oldWorkspaceId !== workspaceId) sessionManager.endActiveViewing(ctx.clientId)
     }
 
     // Set up ConfigWatcher for the new workspace

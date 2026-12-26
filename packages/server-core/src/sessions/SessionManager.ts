@@ -219,9 +219,8 @@ export class SessionManager implements ISessionManager {
   /** Set once the app or workspace begins to stop: a turn that is then still under way stays marked as such. */
   quitting = false
   /**
-   * Track which session the user is actively viewing (per workspace).
-   * Map of workspaceId -> sessionId. Used to determine if a session should be
-   * marked as unread when assistant completes - if user is viewing it, don't mark unread.
+   * The chat each window or tab shows: client id -> session id. An answer that arrives in a chat somebody looks at is
+   * not marked unread. Several windows and, in a cloud workspace, several people show different chats at once.
    */
   activeViewingSession: Map<string, string> = new Map()
   /** Coordinates fast-path startup waiters (auth, config watchers). Resolves
@@ -585,6 +584,7 @@ export class SessionManager implements ISessionManager {
   }
 
   onClientDisconnected(clientId: string): void {
+    this.endActiveViewing(clientId)
     return browserClients.onClientDisconnected.call(this, clientId)
   }
 
@@ -1016,16 +1016,16 @@ export class SessionManager implements ISessionManager {
     return readState.getLastFinalAssistantMessageId.call(this, messages)
   }
 
-  setActiveViewingSession(sessionId: string | null, workspaceId: string): void {
-    return readState.setActiveViewingSession.call(this, sessionId, workspaceId)
+  setActiveViewingSession(sessionId: string, clientId: string): void {
+    return readState.setActiveViewingSession.call(this, sessionId, clientId)
   }
 
-  clearActiveViewingSession(workspaceId: string): void {
-    return readState.clearActiveViewingSession.call(this, workspaceId)
+  endActiveViewing(clientId: string, sessionId?: string): void {
+    return readState.endActiveViewing.call(this, clientId, sessionId)
   }
 
-  isSessionBeingViewed(sessionId: string, workspaceId: string): boolean {
-    return readState.isSessionBeingViewed.call(this, sessionId, workspaceId)
+  isSessionBeingViewed(sessionId: string): boolean {
+    return readState.isSessionBeingViewed.call(this, sessionId)
   }
 
   markSessionRead(sessionId: string): Promise<void> {
