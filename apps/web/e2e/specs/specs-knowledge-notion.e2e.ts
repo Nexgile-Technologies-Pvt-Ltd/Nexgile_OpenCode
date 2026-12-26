@@ -148,7 +148,7 @@ test('an Owner connects Notion with the token of an internal connection, and rep
   await expect(card).toContainText(w('notion.nothingShared'))
 })
 
-test('a page is chosen by keyboard, somebody says who reads the copies, and what changes there comes with the next sync', async ({ page, browser, specsTeam }) => {
+test('a page is chosen by keyboard, somebody says who reads the copies, and what changes there comes with the next sync', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [
     { email: EDITOR, orgRole: 'editor' },
@@ -286,8 +286,10 @@ test('a page is chosen by keyboard, somebody says who reads the copies, and what
     await notion.page('Screws', { trash: true })
     await notion.table('Suppliers', { change: { row: `${named('Suppliers')} 1`, City: 'Lyon' } })
     await openShown(page, team, knowledge(team, project.key), mine)
+    // two syncs of a person are five minutes apart; the first came by itself. On a busy machine this one may take longer
+    // than the wait below, and pressed again it is refused
+    consoleGuard.allow(/\/knowledge-sources\/[0-9a-f-]+\/sync$/)
     await expect(async () => {
-      // two syncs of a person are five minutes apart; the first came by itself
       await mine.locator('[data-knowledge-sync-now]').click({ timeout: 2000 })
       await expect(mine.locator('[data-knowledge-connected-times]')).toContainText('1 no longer at the source', { timeout: 15_000 })
     }).toPass({ timeout: JOBS_MS })

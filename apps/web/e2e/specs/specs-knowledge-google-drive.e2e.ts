@@ -167,7 +167,7 @@ test('an Owner connects Google Drive with a key file, reads which drive is close
   await expect(card).toHaveAttribute('data-connection-state', 'ok')
 })
 
-test('a shared drive is chosen by keyboard, its Docs, Sheets and Slides are found, and what changes there comes with the next sync', async ({ page, browser, specsTeam }) => {
+test('a shared drive is chosen by keyboard, its Docs, Sheets and Slides are found, and what changes there comes with the next sync', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [
     { email: EDITOR, orgRole: 'editor' },
@@ -266,8 +266,10 @@ test('a shared drive is chosen by keyboard, its Docs, Sheets and Slides are foun
     await google.file('Rules/Limits', { rename: 'Limits of 2027' })
     await google.file('Rules/Refunds.md', { trash: true })
     await openShown(page, team, knowledge(team, project.key), mine)
+    // two syncs of a person are five minutes apart; the first came by itself. On a busy machine this one may take longer
+    // than the wait below, and pressed again it is refused
+    consoleGuard.allow(/\/knowledge-sources\/[0-9a-f-]+\/sync$/)
     await expect(async () => {
-      // two syncs of a person are five minutes apart; the first came by itself
       await mine.locator('[data-knowledge-sync-now]').click({ timeout: 2000 })
       await expect(mine.locator('[data-knowledge-connected-times]')).toContainText('1 no longer at the source', { timeout: 15_000 })
     }).toPass({ timeout: JOBS_MS })
