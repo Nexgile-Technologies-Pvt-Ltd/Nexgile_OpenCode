@@ -109,7 +109,7 @@ export const DateSchema = z
   })
   .meta({ format: 'date' })
 
-const TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]{1,9})?)?$/
+export const TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]{1,9})?)?$/
 const ZONE_PATTERN = /(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/
 
 /** What is wrong with a time of day, or null. */

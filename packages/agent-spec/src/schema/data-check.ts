@@ -10,7 +10,7 @@ import type { DataSchema, ObjectData, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
 import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
 import { characterCount, isBuiltInName } from './text.ts'
-import { DECIMAL_PATTERN, dateProblem, decimalProblem, decimalSuggestion, momentProblem, timeOfDayProblem, type Json } from './values.ts'
+import { DECIMAL_PATTERN, dateProblem, decimalProblem, decimalSuggestion, momentProblem, TIME_PATTERN, timeOfDayProblem, type Json } from './values.ts'
 
 export interface DataProblem {
   path: (string | number)[]
@@ -169,8 +169,10 @@ export function jsonSchemaOf(schema: DataSchema): { [key: string]: Json } {
   if (schema.type === 'string') {
     for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format']) delete result[ours]
     if (schema.format === 'decimal') result.pattern = DECIMAL_PATTERN.source
+    // the format "time" of JSON Schema wants a time zone, and a time of day in a package has none
+    else if (schema.format === 'time') result.pattern = TIME_PATTERN.source
     else if (schema.format !== undefined && schema.format !== 'file') result.format = schema.format
-    const notes = [schema.description, schema.format === 'decimal' ? `An exact amount as text, such as "120.00"${schema.currency ? `, in ${schema.currency}` : ''}${schema.minimum ? `, at least ${schema.minimum}` : ''}${schema.maximum ? `, at most ${schema.maximum}` : ''}.` : undefined].filter(Boolean)
+    const notes = [schema.description, schema.format === 'decimal' ? `An exact amount as text, such as "120.00"${schema.currency ? `, in ${schema.currency}` : ''}${schema.minimum ? `, at least ${schema.minimum}` : ''}${schema.maximum ? `, at most ${schema.maximum}` : ''}.` : undefined, schema.format === 'time' ? 'A time of day such as "14:30", without a time zone.' : undefined].filter(Boolean)
     if (notes.length > 0) result.description = notes.join(' ')
   }
   if ((schema.type === 'string' || schema.type === 'integer') && nullable && schema.enum) result.enum = [...schema.enum, null]

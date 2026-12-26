@@ -6,7 +6,7 @@
 
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
-import { checkData, type DataSchema } from '@nexgile/agent-spec/schema'
+import { checkData, type DataSchema, TEXT_FORMATS, type TextFormat } from '@nexgile/agent-spec/schema'
 import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
@@ -22,9 +22,11 @@ const MAX_ERRORS_SHOWN = 10
 
 const holdsSign = (value: unknown): boolean => typeof value === 'string' && signsIn(value).length > 0
 
+/** What a package takes in a text of this form, an answer may say: a moment without seconds, or an address with a letter that ASCII does not have. */
+const fitsPackage = (format: string, value: string): boolean => (TEXT_FORMATS as readonly string[]).includes(format) && checkData({ type: 'string', format: format as TextFormat }, value).length === 0
 /** A sign such as `[email 1 …]` stands for a value that the model must not see (SHP-3), so it cannot have its form. */
 const SIGN_FORMATS = Object.fromEntries(
-  Object.entries(formats).map(([name, check]) => [name, (value: string) => holdsSign(value) || check(value)]),
+  Object.entries(formats).map(([name, check]) => [name, (value: string) => holdsSign(value) || check(value) || fitsPackage(name, value)]),
 )
 /** What a sign cannot fulfil in the place of its value. The gateway checks the input of an action again, with the true value. */
 const FORM_OF_A_TEXT = new Set(['format', 'pattern', 'minLength', 'maxLength', 'enum', 'const'])

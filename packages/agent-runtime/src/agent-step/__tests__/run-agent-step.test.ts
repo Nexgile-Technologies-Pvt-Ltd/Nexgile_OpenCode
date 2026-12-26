@@ -1,3 +1,4 @@
+import { jsonSchemaOf, type ObjectData } from '@nexgile/agent-spec/schema'
 import { describe, expect, spyOn, test } from 'bun:test'
 import { type ActionResult, type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
 import { type AgentStepRequest, asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
@@ -83,6 +84,17 @@ describe('a step that works', () => {
         observationIds: ['seen-before', 'seen-R-1'],
       },
     ])
+  })
+
+  test('a time of day, and an address with a letter of its own language, go into a tool and into the answer as the package has them', async () => {
+    const data: ObjectData = { type: 'object', properties: { from: { type: 'string', format: 'time' }, mail: { type: 'string', format: 'email' } }, required: ['from', 'mail'] }
+    const said = { from: '14:30', mail: 'mia@münchen.example' }
+    const gateway = invoice()
+    const request = stepRequest()
+    const agent = { ...request.agent, tools: [{ ...readInvoice, input: jsonSchemaOf(data) }], outputSchema: jsonSchemaOf(data), output: data }
+    const { result } = await runOnce(new PlayedModel([says('', calls(['get-invoice', said])), says(JSON.stringify(said))]), gateway, { ...request, agent })
+    expect(result).toMatchObject({ kind: 'done', output: said, use: { modelCalls: 2 } })
+    expect(gateway.requests.map(({ input }) => input)).toEqual([said])
   })
 
   test('offers exactly the tools of the agent, and gives the vendor its own words back', async () => {

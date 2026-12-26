@@ -135,4 +135,8 @@ test('plain JSON Schema for a model', () => {
   })
   expect(jsonSchemaOf({ type: 'string', enum: ['a'], nullable: true })).toEqual({ type: ['string', 'null'], enum: ['a', null] })
   expect(jsonSchemaOf({ type: 'string', format: 'date' })).toEqual({ type: 'string', format: 'date' })
+  // "time" in JSON Schema has a zone: whoever keeps to it could never fill in such a field
+  const time = jsonSchemaOf({ type: 'string', format: 'time', description: 'When the shop opens.' })
+  expect(time).toEqual({ type: 'string', pattern: expect.any(String), description: 'When the shop opens. A time of day such as "14:30", without a time zone.' })
+  for (const value of ['14:30', '09:15:30', '09:15:30.5', '24:00', '9:15', '14:30:00Z', '']) expect([value, new RegExp(time.pattern as string).test(value)]).toEqual([value, checkData({ type: 'string', format: 'time' }, value).length === 0])
 })

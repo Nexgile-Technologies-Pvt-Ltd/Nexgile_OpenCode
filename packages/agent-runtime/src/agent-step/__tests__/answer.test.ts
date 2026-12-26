@@ -1,3 +1,5 @@
+import { checkData, type DataSchema, jsonSchemaOf, TEXT_FORMATS } from '@nexgile/agent-spec/schema'
+import { isValid, randomFrom, schemaOf, valueOf } from '@nexgile/agent-spec/testing'
 import { describe, expect, test } from 'bun:test'
 import { compileSchema, readAnswer, schemaErrors } from '../answer.ts'
 
@@ -104,4 +106,38 @@ describe('an answer that does not count', () => {
 
 test('an output schema with a reference that names nothing is an error of the package', () => {
   expect(() => compileSchema({ $ref: '#/$defs/missing' })).toThrow()
+})
+
+describe('what fits the schema of a package', () => {
+  /** Whether a text fits as an answer, and what the package says of it alone. */
+  const both = (schema: DataSchema, value: string) => [readAnswer(JSON.stringify(value), compileSchema(jsonSchemaOf(schema)), schema).ok, checkData(schema, value).length === 0]
+
+  test('is an answer, in every form that a text can have', () => {
+    const texts = [
+      '14:30', '14:30:05', '14:30:05.5', '24:00', '9:15', '14:30:00Z', '14:30+01:00', '2027-03-31', '2027-02-30', '0001-01-01', '2027-03-31T09:30Z', '2027-03-31T09:30:00+02:00', '2027-03-31T09:30:00.123456789Z', '2027-03-31T09:30:00',
+      'mia@example.com', 'mia@münchen.example', 'müller@example.com', 'mia@example', 'mia', 'https://acme.test/a', 'https://acme.test/größe', 'https://acme.test/a b', 'urn:isbn:1', '/a', '12.50', '-0.10', '1.', '1e3', 'file-1', '',
+    ]
+    let fitting = 0
+    for (const format of TEXT_FORMATS)
+      for (const text of texts) {
+        const [isAnswer, fits] = both({ type: 'string', format }, text)
+        expect([format, text, isAnswer]).toEqual([format, text, fits])
+        if (fits) fitting++
+      }
+    expect(fitting).toBeGreaterThan(30)
+    expect(both({ type: 'string', format: 'time' }, '14:30')).toEqual([true, true])
+  })
+
+  test('is an answer, for made-up schemas and values', () => {
+    let count = 0
+    for (let seed = 1; seed <= 2_000; seed++) {
+      const random = randomFrom(seed)
+      const schema = schemaOf(random, 2)
+      const value = valueOf(schema, random)
+      if (!isValid(schema, value)) continue
+      count++
+      expect([seed, readAnswer(JSON.stringify(value), compileSchema(jsonSchemaOf(schema)), schema)]).toEqual([seed, { ok: true, value }])
+    }
+    expect(count).toBeGreaterThan(1_000)
+  })
 })
