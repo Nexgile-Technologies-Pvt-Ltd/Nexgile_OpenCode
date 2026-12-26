@@ -36,7 +36,7 @@ export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | 
       return { key: 'specs.editor.status.offline', tone: 'warning', status }
     case 'read-only':
       return reason === 'feature_disabled'
-        ? { key: 'web.flags.disabled', tone: 'warning', status }
+        ? { key: 'specs.editor.status.off', tone: 'warning', status }
         : { key: 'specs.editor.status.readOnly', tone: 'neutral', status }
     case 'denied':
       return { key: 'specs.editor.status.noAccess', tone: 'danger', status }

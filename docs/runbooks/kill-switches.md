@@ -248,7 +248,8 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   the change reaches every instance at once). An edit sent before the read-only message reached the browser is not
   stored; the browser keeps it as unsent text and loads the stored copy.
 - **What people see**: documents open read-only; the editor gets the reason from the provider's `readOnlyReason()`
-  (`feature_disabled`) and says "This feature is turned off for now." (`web.flags.disabled`).
+  (`feature_disabled`) and says "Editing is turned off for now, so this document is read-only."
+  (`specs.editor.status.off`).
 - **What keeps working**: reading documents, which stay live; suggestions and comments (SPC-04, SPC-05), which go
   through their own routes, not the socket; everything else in Specs.
 - **Back on**: `bun run admin flags set specs.coediting --enabled true …`; open connections may write again within 30 s

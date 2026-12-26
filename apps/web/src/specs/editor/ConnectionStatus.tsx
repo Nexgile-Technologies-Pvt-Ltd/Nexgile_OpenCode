@@ -37,7 +37,7 @@ export function ConnectionStatus({ status, reason, pending, featureOff, contentE
   const line = contentError
     ? { key: 'specs.editor.status.contentError', tone: 'danger' as const, status: 'content-error' }
     : featureOff && (status === 'synced' || status === 'connected' || status === 'connecting' || status === 'read-only')
-      ? { key: 'web.flags.disabled', tone: 'warning' as const, status }
+      ? { key: 'specs.editor.status.off', tone: 'warning' as const, status }
       : statusLine(status, reason, pending, kind)
   const date = staleSince ? formatDateTime(staleSince, { locale: i18n.language || 'en' }) : ''
   return (

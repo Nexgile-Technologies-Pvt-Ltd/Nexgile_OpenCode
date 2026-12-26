@@ -41,7 +41,7 @@ describe('the status line', () => {
     expect(say('offline-stale')).toBe('You have changes from {{date}} that were never sent.')
     expect(say('unreadable')).toBe('This document cannot be opened.')
     // the kill switch is OPS-16's own sentence
-    expect(say('read-only', 'feature_disabled')).toBe('This feature is turned off for now.')
+    expect(say('read-only', 'feature_disabled')).toBe('Editing is turned off for now, so this document is read-only.')
   })
 
   test('tones: errors stand out, quiet states do not', () => {
