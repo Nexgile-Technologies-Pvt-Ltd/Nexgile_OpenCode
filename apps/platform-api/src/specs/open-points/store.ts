@@ -155,7 +155,7 @@ export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPoi
   const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
   const kinds = query.kind ? [query.kind] : query.view === 'oddities' ? [...ODDITY_KINDS] : [...OPEN_POINT_KINDS]
   const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId ?? query.chatId)
-  const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind in (select value from jsonb_array_elements_text((${{ v: kinds }}::jsonb) -> 'v'))
+  const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind = any(array(select value from jsonb_array_elements_text((${{ v: kinds }}::jsonb) -> 'v')))
     and (${isAskedFor}::boolean or ${onListOfAll(tx, now)}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
     and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}
     and (${query.chatId ?? null}::text is null or p.source_ref->>'agentChatId' = ${query.chatId ?? null})`
@@ -508,7 +508,7 @@ export async function openPointsOfSpec(tx: OrgTx, specId: string, kinds: readonl
   if (!spec) return { n: 0, items: [] }
   const rows = await tx.named('specs.open_points.of_spec')<{ number: number; title: string; n: number }>`
     select p.number, p.title, count(*) over ()::int as n from open_points p
-    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = 'open' and p.kind in (select value from jsonb_array_elements_text((${{ v: [...kinds] }}::jsonb) -> 'v')) and ${concernsCondition(tx, { specId })}
+    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = 'open' and p.kind = any(array(select value from jsonb_array_elements_text((${{ v: [...kinds] }}::jsonb) -> 'v'))) and ${concernsCondition(tx, { specId })}
     order by p.due_on asc nulls last, p.number desc limit ${limit}`
   return { n: rows[0]?.n ?? 0, items: rows.map((r) => ({ number: r.number, title: r.title })) }
 }

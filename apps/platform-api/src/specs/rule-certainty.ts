@@ -25,6 +25,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { FeatureRuleCertainty, RuleCertaintyCounts } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { countRules, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
+import { uuidArray } from '../modules/storage/lifecycle.ts'
 
 export const RULE_CERTAINTY_FLAG = 'specs.rule_certainty'
 
@@ -46,11 +47,12 @@ export interface RuleOfNow {
 /** Rules by their ids (their documents read up to the text by the caller). */
 export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise<Map<string, RuleOfNow>> {
   if (ruleIds.length === 0) return new Map()
-  const ids = tx.fragment`(select value::uuid from jsonb_array_elements_text((${{ v: [...new Set(ruleIds)] }}::jsonb) -> 'v'))`
+  const ids = tx.fragment`any(array(select value::uuid from jsonb_array_elements_text((${{ v: [...new Set(ruleIds)] }}::jsonb) -> 'v')))`
   const rows = await tx.named('specs.rule_certainty.now')<RuleOfNow>`
+    with placed as materialized (${RULES(tx, tx.fragment`f.document_id = any(array(select document_id from feature_rules where org_id = ${tx.orgId} and id = ${ids}))`)})
     select g.id, g.document_id as "documentId", g.ref, g.text, coalesce(g.text_key, '') as "textKey", g.gone_at is not null as gone, r.anchor
-    from feature_rules g left join (${RULES(tx, tx.fragment`f.document_id in (select document_id from feature_rules where org_id = ${tx.orgId} and id in ${ids})`)}) r on r.id = g.id
-    where g.org_id = ${tx.orgId} and g.id in ${ids}`
+    from feature_rules g left join placed r on r.id = g.id
+    where g.org_id = ${tx.orgId} and g.id = ${ids}`
   return new Map(rows.map((r) => [r.id, { ...r, textKey: r.textKey || wordingKey(r.text) }]))
 }
 
@@ -62,6 +64,20 @@ export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fra
            row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
   ) n`
+
+/**
+ * The code that is named for the rules of these documents, for a `with`: `sources` (one `requirement_sources` each) and `code` (its
+ * `requirement_source_code`). To be joined with `RULES`, by document and anchor. Each table is read once: joined directly, PostgreSQL
+ * goes through all code of the organisation again for each rule while its statistics do not know rows that were just written, and
+ * that takes more than a statement may.
+ */
+export const CODE_OF_RULES = (tx: OrgTx, documentIds: readonly string[]) => tx.fragment`
+  sources as materialized (
+    select s.id, s.document_id, s.anchor, s.wording_key, s.created_at, s.activated_at from requirement_sources s
+    where s.org_id = ${tx.orgId} and s.document_id = any(${uuidArray([...documentIds])}::uuid[]) and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+  ), code as materialized (
+    select x.* from requirement_source_code x where x.org_id = ${tx.orgId} and x.source_id = any(array(select id from sources))
+  )`
 
 /** The newest conclusion for the words of `r` (`c`), the lines of code named for it (`e`), and what was seen of it on a screen (`o`). */
 const BASIS = (tx: OrgTx) => tx.fragment`
@@ -165,7 +181,7 @@ export async function checkableRules(tx: OrgTx, projectId: string, documentIds: 
     from (${RULES(
       tx,
       tx.fragment`f.project_id = ${projectId}
-        and (${documentIds === null} or f.document_id in (select value::uuid from jsonb_array_elements_text((${{ v: [...(documentIds ?? [])] }}::jsonb) -> 'v')))
+        and (${documentIds === null} or f.document_id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: [...(documentIds ?? [])] }}::jsonb) -> 'v'))))
         and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`,
     )}) r ${BASIS(tx)}
     order by r.document_id, r.position, r.id`

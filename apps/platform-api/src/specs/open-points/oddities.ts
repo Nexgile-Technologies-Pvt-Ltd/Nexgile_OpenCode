@@ -131,7 +131,7 @@ export async function oddityThere(tx: OrgTx, projectId: string, title: string, p
   const key = openQuestionKey(title)
   const near = await tx.named('specs.oddities.near')<{ id: string }>`
     select distinct x.point_id as id from open_point_code x where x.org_id = ${tx.orgId} and x.project_id = ${projectId}
-      and x.path in (select v from jsonb_array_elements_text((${{ v: places.map((p) => p.path) }}::jsonb) -> 'v') as v)`
+      and x.path = any(array(select v from jsonb_array_elements_text((${{ v: places.map((p) => p.path) }}::jsonb) -> 'v') as v))`
   const theirs = await placesOfPoints(tx, near.map((n) => n.id))
   const found = rows.find((r) => openQuestionKey(r.title) === key || (theirs.get(r.id) ?? []).some((t) => places.some((p) => isSamePlace(p, t))))
   return found ? { number: found.number, state: found.state } : null

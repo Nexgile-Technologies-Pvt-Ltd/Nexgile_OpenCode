@@ -169,7 +169,7 @@ export async function stillSo(tx: OrgTx, ids: readonly string[], mainCommit: str
   if (ids.length === 0) return
   await tx.named('specs.release_fixes.still_so')`
     update release_fixes set main_commit = ${mainCommit}
-    where org_id = ${tx.orgId} and closed_at is null and id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))`
+    where org_id = ${tx.orgId} and closed_at is null and id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
 }
 
 export type Closing = { outcome: 'on_main'; commit: string } | { outcome: 'taken_back' } | { outcome: 'not_needed'; userId: string; reason: string }

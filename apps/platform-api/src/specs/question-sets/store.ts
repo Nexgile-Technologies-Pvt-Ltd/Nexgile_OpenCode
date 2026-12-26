@@ -77,7 +77,7 @@ async function countsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, 
       select p.id, p.ended_at, p.email, exists (select 1 from memberships m where m.org_id = p.org_id and m.user_id = p.user_id) as member, count(a.id)::int as asked, count(a.id) filter (where a.state <> 'waiting')::int as answered
       from question_set_people p left join question_asks a on a.org_id = p.org_id and a.person_id = p.id where p.org_id = s.org_id and p.set_id = s.id group by p.id
     ) p on true
-    where s.org_id = ${tx.orgId} and s.id in (select value::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v')) group by s.org_id, s.id`
+    where s.org_id = ${tx.orgId} and s.id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v'))) group by s.org_id, s.id`
   return new Map(rows.map((r) => [r.id, r]))
 }
 

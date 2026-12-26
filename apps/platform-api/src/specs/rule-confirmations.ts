@@ -203,7 +203,7 @@ export async function importConfirmations(tx: OrgTx, events: SpecsEventContext, 
   const people = [...new Set(plan.flatMap(({ entry }) => (entry.by ? [entry.by.toLowerCase()] : [])))]
   const members = new Set(
     (await tx.named('specs.rule_confirmations.people')<{ id: string }>`
-      select user_id as id from memberships where org_id = ${tx.orgId} and user_id in (select value::uuid from jsonb_array_elements_text((${{ v: people }}::jsonb) -> 'v'))`).map((m) => m.id),
+      select user_id as id from memberships where org_id = ${tx.orgId} and user_id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: people }}::jsonb) -> 'v')))`).map((m) => m.id),
   )
   for (const { rule, entry } of plan) {
     const by = entry.by && members.has(entry.by.toLowerCase()) ? entry.by.toLowerCase() : null

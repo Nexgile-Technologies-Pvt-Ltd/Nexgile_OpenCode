@@ -43,7 +43,7 @@ export async function placesOfPoints(tx: OrgTx, pointIds: readonly string[]): Pr
     from open_point_code x
       left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
       left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-    where x.org_id = ${tx.orgId} and x.point_id in (select v::uuid from jsonb_array_elements_text((${{ v: [...new Set(pointIds)] }}::jsonb) -> 'v') as v)
+    where x.org_id = ${tx.orgId} and x.point_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...new Set(pointIds)] }}::jsonb) -> 'v') as v))
     order by x.point_id, x.position`
   return Map.groupBy(rows, (r) => r.pointId)
 }
@@ -93,7 +93,7 @@ export async function testsOfPoints(tx: OrgTx, points: ReadonlyArray<{ id: strin
   if (itemIds.length > 0) {
     const rows = await tx.named('specs.oddities.test_items')<{ id: string; key: string; number: number; status: WorkItemStatus }>`
       select w.id, p.key, w.number, w.status from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
-      where w.org_id = ${tx.orgId} and w.status <> 'canceled' and w.id in (select v::uuid from jsonb_array_elements_text((${{ v: itemIds }}::jsonb) -> 'v') as v)`
+      where w.org_id = ${tx.orgId} and w.status <> 'canceled' and w.id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: itemIds }}::jsonb) -> 'v') as v))`
     const items = new Map(rows.map((r) => [r.id, { item: workItemKey(r.key, r.number), status: r.status }]))
     for (const p of points) if (p.testItemId && items.has(p.testItemId)) out.set(p.id, items.get(p.testItemId)!)
   }

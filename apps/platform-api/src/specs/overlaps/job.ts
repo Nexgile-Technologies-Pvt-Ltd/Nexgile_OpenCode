@@ -97,10 +97,10 @@ export async function lookAgain(tx: OrgTx, env: Pick<OverlapsEnv, 'notifier' | '
   if (raised.length + reworded.length + settled.length > 0) {
     await tx.named('specs.overlaps.note')`
       update spec_overlaps set
-        level = case when id in (select v::uuid from jsonb_array_elements_text((${{ ids: raised }}::jsonb) -> 'ids') v) then 'conflict' else level end,
-        reopened_at = case when id in (select v::uuid from jsonb_array_elements_text((${{ ids: reworded }}::jsonb) -> 'ids') v) then ${at}
-                           when id in (select v::uuid from jsonb_array_elements_text((${{ ids: settled }}::jsonb) -> 'ids') v) then null else reopened_at end
-      where org_id = ${tx.orgId} and id in (select v::uuid from jsonb_array_elements_text((${{ ids: [...raised, ...reworded, ...settled] }}::jsonb) -> 'ids') v)`
+        level = case when id = any(array(select v::uuid from jsonb_array_elements_text((${{ ids: raised }}::jsonb) -> 'ids') v)) then 'conflict' else level end,
+        reopened_at = case when id = any(array(select v::uuid from jsonb_array_elements_text((${{ ids: reworded }}::jsonb) -> 'ids') v)) then ${at}
+                           when id = any(array(select v::uuid from jsonb_array_elements_text((${{ ids: settled }}::jsonb) -> 'ids') v)) then null else reopened_at end
+      where org_id = ${tx.orgId} and id = any(array(select v::uuid from jsonb_array_elements_text((${{ ids: [...raised, ...reworded, ...settled] }}::jsonb) -> 'ids') v))`
   }
   await tellAuthors(tx, env.notifier, { spec, found, actorId, at })
   // the pages of both read again: one event for the project, and one for each spec of another project

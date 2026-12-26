@@ -154,7 +154,7 @@ export async function epicsAbove(tx: OrgTx, { trackerId, mapping }: Pick<GroupQu
 export async function groupTitles(tx: OrgTx, trackerId: string, ids: readonly string[]): Promise<Map<string, string>> {
   const rows = await tx.named('trackers.group_titles')<{ key: string; title: string }>`
     select key, title from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here'
-      and key in (select value from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))`
+      and key = any(array(select value from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
   return new Map(rows.map((r) => [r.key, r.title]))
 }
 
@@ -247,7 +247,7 @@ export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly str
       select upper(i.key) as key, upper(h->>'from') as before
       from tracker_projects t join tracker_items i on i.org_id = t.org_id and i.tracker_id = t.id and i.state = 'here', jsonb_array_elements(i.history) h
       where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.address = ${address} and i.history @> '[{"what":"key"}]'::jsonb and h->>'what' = 'key'
-        and upper(i.key) in (select value from jsonb_array_elements_text(${JSON.stringify([...keys.values()])}::text::jsonb))`
+        and upper(i.key) = any(array(select value from jsonb_array_elements_text(${JSON.stringify([...keys.values()])}::text::jsonb)))`
     for (const [url, key] of keys) {
       const item = linked.get(key) ?? former.flatMap((f) => (f.key === key && linked.has(f.before) ? [linked.get(f.before)!] : []))[0]
       out.set(url, { id: ticketAddress(address, key), workItem: item ?? null })
@@ -271,7 +271,7 @@ export async function ticketsNamed(tx: OrgTx, projectId: string, texts: readonly
   const rows = await tx.named('trackers.tickets_named')<{ key: string; address: string }>`
     select i.key, t.address from tracker_projects t join tracker_items i on i.org_id = t.org_id and i.tracker_id = t.id and i.state = 'here'
     where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.state <> 'removing'
-      and upper(i.key) in (select value from jsonb_array_elements_text(${JSON.stringify([...new Set(named.flat())].slice(0, 200))}::text::jsonb))`
+      and upper(i.key) = any(array(select value from jsonb_array_elements_text(${JSON.stringify([...new Set(named.flat())].slice(0, 200))}::text::jsonb)))`
   const known = new Map(rows.map((r) => [r.key.toUpperCase(), { key: r.key, url: ticketAddress(r.address, r.key) }]))
   for (const [n, keys] of named.entries()) {
     const key = keys.find((k) => known.has(k))

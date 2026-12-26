@@ -102,7 +102,7 @@ async function peopleOf(tx: OrgTx, tracker: TrackerRow, people: NonNullable<Trac
     (
       await tx.named('trackers.people.known')<{ accountId: string; name: string }>`
         select facts->>'assigneeId' as "accountId", max(facts->>'assignee') as name from tracker_items
-        where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and facts->>'assigneeId' in (select value from jsonb_array_elements_text(${JSON.stringify(people.map((p) => p.accountId))}::text::jsonb)) group by 1`
+        where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and facts->>'assigneeId' = any(array(select value from jsonb_array_elements_text(${JSON.stringify(people.map((p) => p.accountId))}::text::jsonb))) group by 1`
     ).map((p) => [p.accountId, p.name]),
   )
   const out = []

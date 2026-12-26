@@ -180,7 +180,7 @@ export const isRead = (item: { documentId: string | null }, s: Seen): boolean =>
 async function rulesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, FeatureRule[]>> {
   if (documentIds.length === 0) return new Map()
   const docs = await tx.named('specs.product_forks.rules')<{ id: string; markdown: string }>`
-    select id, markdown from spec_documents where org_id = ${tx.orgId} and id in (select value::uuid from jsonb_array_elements_text((${{ v: documentIds }}::jsonb) -> 'v')) and deleted_at is null`
+    select id, markdown from spec_documents where org_id = ${tx.orgId} and id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: documentIds }}::jsonb) -> 'v'))) and deleted_at is null`
   return new Map(docs.map((d) => [d.id, toldRules(d.markdown)]))
 }
 

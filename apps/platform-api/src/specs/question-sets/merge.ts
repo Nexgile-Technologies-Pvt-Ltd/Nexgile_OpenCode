@@ -111,7 +111,7 @@ export async function readMerged(tx: OrgTx, projectId: string, which: WhichQuest
     select q.same_key as key from question_set_questions q join question_sets s on s.org_id = q.org_id and s.id = q.set_id
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.sent_at is not null
       and (${setId}::uuid is null or q.same_key in (select x.same_key from question_set_questions x where x.org_id = ${tx.orgId} and x.set_id = ${setId}::uuid))
-      and (${!some}::boolean or q.same_key in (select value from jsonb_array_elements_text((${{ v: which.keys ?? [] }}::jsonb) -> 'v')))
+      and (${!some}::boolean or q.same_key = any(array(select value from jsonb_array_elements_text((${{ v: which.keys ?? [] }}::jsonb) -> 'v'))))
     group by q.same_key order by max(s.sent_at) desc, max(s.id::text) desc, min(q.position), q.same_key limit ${limit + 1}`
   const listed = keys.slice(0, limit).map((k) => k.key)
   if (listed.length === 0) return { items: [], more: false }
@@ -124,14 +124,14 @@ export async function readMerged(tx: OrgTx, projectId: string, which: WhichQuest
     from question_set_questions q join question_sets s on s.org_id = q.org_id and s.id = q.set_id and s.project_id = ${projectId} and s.sent_at is not null
       join question_asks a on a.org_id = q.org_id and a.question_id = q.id join question_set_people p on p.org_id = a.org_id and p.id = a.person_id left join users u on u.id = p.user_id
       left join spec_documents d on d.org_id = q.org_id and d.id = q.document_id and d.deleted_at is null left join open_points o on o.org_id = q.org_id and o.id = q.open_point_id
-    where q.org_id = ${tx.orgId} and q.same_key in (select value from jsonb_array_elements_text((${{ v: listed }}::jsonb) -> 'v'))
+    where q.org_id = ${tx.orgId} and q.same_key = any(array(select value from jsonb_array_elements_text((${{ v: listed }}::jsonb) -> 'v')))
       and (p.ended_at is null or a.state <> 'waiting')
     order by s.sent_at desc, s.id desc, q.position, p.created_at, p.id`
   const outcomes = await tx.named('specs.question_answers.outcomes')<OutcomeRow>`
     select distinct on (t.same_key) t.id, t.same_key as key, t.kind, t.answers_key as "answersKey", t.created_at as at, t.created_by as "byId", (select left(u.display_name, 200) from users u where u.id = t.created_by) as "byName", t.note,
       o.id as "openPointId", o.number as "openPoint", o.state as "openPointState", g.id as "suggestionId", g.status as "suggestionStatus", t.document_id as "documentId"
     from question_outcomes t left join open_points o on o.org_id = t.org_id and o.id = t.open_point_id left join spec_suggestions g on g.org_id = t.org_id and g.id = t.suggestion_id
-    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.same_key in (select value from jsonb_array_elements_text((${{ v: listed }}::jsonb) -> 'v')) order by t.same_key, t.created_at desc, t.id desc`
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.same_key = any(array(select value from jsonb_array_elements_text((${{ v: listed }}::jsonb) -> 'v'))) order by t.same_key, t.created_at desc, t.id desc`
   const byKey = new Map<string, AnswerRow[]>()
   for (const r of rows) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r])
   const outcomeOf = new Map(outcomes.map((o) => [o.key, o]))

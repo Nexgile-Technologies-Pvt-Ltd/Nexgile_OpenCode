@@ -169,7 +169,7 @@ export function whatToSay(markdown: string, variants: ProjectVariants, code: str
 /** What a person may do with the differences of a cell, and what became of those that were suggested. */
 export async function suggestedOf(tx: OrgTx, principal: Principal, projectId: string, on: boolean, cell: Pick<CellRow, 'documentId' | 'verdict' | 'findings' | 'suggestionId'>, fork: string): Promise<Pick<ForkCellDetail, 'suggest' | 'variant'> & { status: ReadonlyMap<string, SuggestionStatus> }> {
   const ids = [cell, ...cell.findings].flatMap((x) => x.suggestionId ?? [])
-  const rows = ids.length === 0 ? [] : await tx.named('specs.product_forks.suggestions')<{ id: string; status: SuggestionStatus }>`select id, status from spec_suggestions where org_id = ${tx.orgId} and id in (select value::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v'))`
+  const rows = ids.length === 0 ? [] : await tx.named('specs.product_forks.suggestions')<{ id: string; status: SuggestionStatus }>`select id, status from spec_suggestions where org_id = ${tx.orgId} and id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v')))`
   const status = new Map(rows.map((r) => [r.id, r.status]))
   const may = on && cell.documentId !== null && (isWithout(cell) || cell.findings.some(canBeSaid)) && (await documentActionsOf(tx, principal, cell.documentId))?.actions.has('specs.document.suggest') === true
   if (!may) return { suggest: 'no', variant: null, status }

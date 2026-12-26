@@ -42,8 +42,8 @@ async function byAccount(db: Db, logins: readonly string[], people: People): Pro
     'specs.code_owners',
     (tx) => tx.named('specs.code_owners.accounts')<{ login: string; userId: string }>`
       select lower(i.login) as login, i.user_id as "userId" from user_git_identities i
-      where i.provider = 'github' and i.user_id in (select id::uuid from jsonb_array_elements_text((${{ v: [...people.keys()] }}::jsonb) -> 'v') as p(id))
-        and lower(i.login) in (select login from jsonb_array_elements_text((${{ v: logins }}::jsonb) -> 'v') as l(login))
+      where i.provider = 'github' and i.user_id = any(array(select id::uuid from jsonb_array_elements_text((${{ v: [...people.keys()] }}::jsonb) -> 'v') as p(id)))
+        and lower(i.login) = any(array(select login from jsonb_array_elements_text((${{ v: logins }}::jsonb) -> 'v') as l(login)))
       order by i.updated_at, i.user_id`,
     { name: 'specs.code_owners.accounts' },
   )
@@ -56,7 +56,7 @@ async function byEmail(tx: OrgTx, emails: readonly string[], people: People): Pr
   if (emails.length === 0) return new Map()
   const rows = await tx.named('specs.code_owners.emails')<{ email: string; userId: string }>`
     select lower(u.primary_email::text) as email, u.id as "userId" from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and lower(u.primary_email::text) in (select email from jsonb_array_elements_text((${{ v: emails }}::jsonb) -> 'v') as e(email))`
+    where m.org_id = ${tx.orgId} and lower(u.primary_email::text) = any(array(select email from jsonb_array_elements_text((${{ v: emails }}::jsonb) -> 'v') as e(email)))`
   return new Map(rows.filter((r) => people.has(r.userId)).map((r) => [r.email, r.userId]))
 }
 
@@ -202,14 +202,17 @@ async function codeSpokenOf(tx: OrgTx, projectId: string): Promise<Pick<ProjectL
   const { repositories, links } = await readProject(tx, projectId)
   if (repositories.length === 0) return { repositories, links }
   const sources = await tx.named('specs.code_owners.rule_sources')<ProjectLinks['links'][number]>`
+    with code as materialized (
+      select source_id, path, repository_id from requirement_source_code where org_id = ${tx.orgId} and project_id = ${projectId} and repository_id is not null
+    ), sources as materialized (
+      select id, document_id from requirement_sources
+      where org_id = ${tx.orgId} and id = any(array(select source_id from code)) and activated_at is not null and removed_at is null and anchor_gone_at is null
+    )
     select s.document_id as "documentId", c.path as "targetPath", c.repository_id as "repositoryId"
-    from requirement_source_code c
-    join requirement_sources s on s.org_id = c.org_id and s.id = c.source_id
-    join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
+    from code c join sources s on s.id = c.source_id
+    join spec_documents d on d.org_id = ${tx.orgId} and d.id = s.document_id
     left join specs sp on sp.org_id = d.org_id and sp.id = d.spec_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.repository_id is not null
-      and s.activated_at is not null and s.removed_at is null and s.anchor_gone_at is null
-      and d.deleted_at is null and d.retired_at is null and d.code_release_id is null and (d.spec_id is null or sp.deleted_at is null)`
+    where d.deleted_at is null and d.retired_at is null and d.code_release_id is null and (d.spec_id is null or sp.deleted_at is null)`
   return { repositories, links: [...links, ...sources] }
 }
 

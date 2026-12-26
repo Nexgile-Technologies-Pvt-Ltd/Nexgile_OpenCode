@@ -162,7 +162,7 @@ const CELL = (tx: OrgTx) => tx.fragment`
 export async function readCells(tx: OrgTx, comparisonIds: readonly string[]): Promise<CellRow[]> {
   if (comparisonIds.length === 0) return []
   return tx.named('specs.product_forks.cells')<CellRow>`
-    select ${CELL(tx)} from fork_comparison_items i where i.org_id = ${tx.orgId} and i.comparison_id in (select value::uuid from jsonb_array_elements_text((${{ v: comparisonIds }}::jsonb) -> 'v')) order by i.comparison_id, i.position, i.id`
+    select ${CELL(tx)} from fork_comparison_items i where i.org_id = ${tx.orgId} and i.comparison_id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: comparisonIds }}::jsonb) -> 'v'))) order by i.comparison_id, i.position, i.id`
 }
 
 export async function readCell(tx: OrgTx, by: { id: string } | { jobId: string }): Promise<WholeCell | null> {

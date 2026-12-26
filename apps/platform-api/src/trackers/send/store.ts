@@ -60,7 +60,7 @@ const TURN_MS = 3 * 60_000
 
 /** A new ticket that did not get the item's values yet is a pair like others once nothing is sent. */
 const noneStarts = (tx: OrgTx, trackerIds: readonly string[]) => tx.named('trackers.sending.none_starts')`
-  update tracker_links set starts = false where org_id = ${tx.orgId} and starts and tracker_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(trackerIds)}::text::jsonb))`
+  update tracker_links set starts = false where org_id = ${tx.orgId} and starts and tracker_id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(trackerIds)}::text::jsonb)))`
 
 export async function setSending(tx: OrgTx, trackerId: string, on: boolean): Promise<void> {
   if (!on) await noneStarts(tx, [trackerId])
@@ -124,12 +124,12 @@ export async function pairsToSend(tx: OrgTx, trackerId: string, of: { limit: num
     ? due(tx, trackerId)
     : tx.fragment`
       from tracker_links l join work_items w on w.org_id = l.org_id and w.id = l.item_id join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
-      where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and l.id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(only)}::text::jsonb))
+      where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and l.id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(only)}::text::jsonb)))
         and exists (select 1 from work_item_links k where k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null)`
   const rows = await tx.named('trackers.sending.pairs')<Omit<PairToSend, 'ticket'> & { title: string; statusId: string; status: string; category: TrackerCategory | null; body: string; leftOut: string | null; dueOn: string | null; facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[] } }>`
     select l.id, l.tracker_id as "trackerId", l.item_id as "itemId", l.external_id::text as "externalId", i.key, w.version, encode(i.digest, 'hex') as digest, l.known, l.send_problems as problems, l.starts,
       i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts
-    ${from} and l.id not in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb))
+    ${from} and l.id <> all(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb)))
     order by w.updated_at, l.id limit ${'limit' in of ? of.limit : of.only.length}`
   return rows.map(({ title, statusId, status, category, body, leftOut, dueOn, facts, ...pair }) => ({
     ...pair,
@@ -155,7 +155,7 @@ export async function countToSend(tx: OrgTx, trackerId: string): Promise<number>
 }
 export async function moreToSend(tx: OrgTx, trackerId: string, except: readonly string[]): Promise<boolean> {
   const [row] = await tx.named('trackers.sending.more')<{ more: boolean }>`
-    select exists (select 1 ${due(tx, trackerId)} and l.id not in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb))) as more`
+    select exists (select 1 ${due(tx, trackerId)} and l.id <> all(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb)))) as more`
   return row!.more
 }
 

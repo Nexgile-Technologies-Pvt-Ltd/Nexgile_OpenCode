@@ -426,7 +426,7 @@ async function linkNamedPoints(env: AgentJobsEnv, job: AgentJobRow, markdown: st
     job.orgId,
     (tx) => tx.named('specs.agent_jobs.points_named')<{ number: number }>`
       select number from open_points where org_id = ${tx.orgId} and project_id = ${job.projectId} and state in ('proposed', 'open')
-        and number in (select n::int from jsonb_array_elements_text(${numbers}::jsonb) n) order by number`,
+        and number = any(array(select n::int from jsonb_array_elements_text(${numbers}::jsonb) n)) order by number`,
     { userId, name: 'specs.agent_jobs.points_named' },
   )
   for (const { number } of waiting) {

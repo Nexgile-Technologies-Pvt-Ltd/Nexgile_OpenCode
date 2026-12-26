@@ -91,13 +91,13 @@ async function writeContent(tx: OrgTx, projectId: string, setId: string, body: S
       await tx.named('specs.question_sets.targets')<{ id: string }>`
         select d.id from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
         where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'requirements' and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
-          and d.id in (select value::uuid from jsonb_array_elements_text((${{ v: documents }}::jsonb) -> 'v'))`
+          and d.id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: documents }}::jsonb) -> 'v')))`
     ).map((d) => d.id),
   )
   const pointIds = new Map(
     (
       await tx.named('specs.question_sets.points')<{ id: string; number: number }>`
-        select id, number from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number in (select value::int from jsonb_array_elements_text((${{ v: points }}::jsonb) -> 'v'))`
+        select id, number from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number = any(array(select value::int from jsonb_array_elements_text((${{ v: points }}::jsonb) -> 'v')))`
     ).map((p) => [p.number, p.id]),
   )
   for (const [i, q] of body.questions.entries()) {
@@ -189,7 +189,7 @@ async function ask(tx: OrgTx, setId: string, personIds: readonly string[], now: 
   const rows = await tx.named('specs.question_sets.ask')`
     insert into question_asks (id, org_id, set_id, question_id, person_id, created_at)
     select gen_random_uuid(), q.org_id, q.set_id, q.id, p.value::uuid, ${now} from question_set_questions q cross join jsonb_array_elements_text((${{ v: personIds }}::jsonb) -> 'v') p
-    where q.org_id = ${tx.orgId} and q.set_id = ${setId} and (${questionIds === undefined}::boolean or q.id in (select value::uuid from jsonb_array_elements_text((${{ v: questionIds ?? [] }}::jsonb) -> 'v')))
+    where q.org_id = ${tx.orgId} and q.set_id = ${setId} and (${questionIds === undefined}::boolean or q.id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: questionIds ?? [] }}::jsonb) -> 'v'))))
     on conflict (org_id, question_id, person_id) do nothing returning id`
   return rows.length
 }

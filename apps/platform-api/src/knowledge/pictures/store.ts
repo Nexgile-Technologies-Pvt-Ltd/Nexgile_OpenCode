@@ -38,7 +38,7 @@ export async function storePictures(tx: OrgTx, at: { fileId: string; version: nu
     update knowledge_versions set pictures = (${{ list }}::jsonb) -> 'list' where file_id = ${at.fileId} and org_id = ${tx.orgId} and version = ${at.version}`
   await tx.named('knowledge.pictures.forget_proposals')`
     delete from knowledge_picture_descriptions where file_id = ${at.fileId} and org_id = ${tx.orgId} and state = 'proposed'
-      and picture_key not in (select p ->> 'key' from jsonb_array_elements((${{ list }}::jsonb) -> 'list') p)`
+      and picture_key <> all(array(select p ->> 'key' from jsonb_array_elements((${{ list }}::jsonb) -> 'list') p))`
 }
 
 export async function confirmedDescriptions(tx: OrgTx, fileId: string): Promise<Map<string, ConfirmedDescription>> {

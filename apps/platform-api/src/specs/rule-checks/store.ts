@@ -78,7 +78,7 @@ export async function checksById(tx: OrgTx, checkIds: readonly string[]): Promis
   if (checkIds.length === 0) return new Map()
   const rows = await tx.named('specs.rule_checks.by_id')<CheckRow>`
     select ${COLUMNS(tx)} from rule_checks c ${JOINS(tx)}
-    where c.org_id = ${tx.orgId} and c.id in (select value::uuid from jsonb_array_elements_text((${ids(checkIds)}::jsonb) -> 'v'))`
+    where c.org_id = ${tx.orgId} and c.id = any(array(select value::uuid from jsonb_array_elements_text((${ids(checkIds)}::jsonb) -> 'v')))`
   return new Map(rows.map((r) => [r.id, r]))
 }
 
@@ -87,7 +87,7 @@ export async function checksOfRules(tx: OrgTx, ruleIds: readonly string[]): Prom
   if (ruleIds.length === 0) return []
   return tx.named('specs.rule_checks.of_rules')<CheckRow>`
     select ${COLUMNS(tx)} from rule_checks c ${JOINS(tx)}
-    where c.org_id = ${tx.orgId} and c.rule_id in (select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))
+    where c.org_id = ${tx.orgId} and c.rule_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v')))
     order by c.created_at, c.id`
 }
 
@@ -158,7 +158,7 @@ export async function waitingCounts(tx: OrgTx, userIds: readonly string[]): Prom
   const rows = await tx.named('specs.rule_checks.waiting_counts')<{ id: string; n: number }>`
     select c.expert_user_id as id, count(*)::int as n from rule_checks c ${LIVE(tx)} join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null
     where c.org_id = ${tx.orgId} and ${WAITS(tx)}
-      and c.expert_user_id in (select value::uuid from jsonb_array_elements_text((${ids(userIds)}::jsonb) -> 'v'))
+      and c.expert_user_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(userIds)}::jsonb) -> 'v')))
     group by 1`
   return new Map(rows.map((r) => [r.id, r.n]))
 }
@@ -185,7 +185,7 @@ export interface Asked {
 export async function ask(tx: OrgTx, asked: readonly Asked[], by: { sentBy: string; passedBy?: string | undefined }, now: Date): Promise<Array<{ ruleId: string; personId: string }>> {
   const out: Array<{ ruleId: string; personId: string }> = []
   await tx.named('specs.rule_checks.lock_asked')`
-    select 1 from rule_checks where org_id = ${tx.orgId} and rule_id in (select value::uuid from jsonb_array_elements_text((${ids(asked.map((a) => a.ruleId))}::jsonb) -> 'v')) order by id for update`
+    select 1 from rule_checks where org_id = ${tx.orgId} and rule_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(asked.map((a) => a.ruleId))}::jsonb) -> 'v'))) order by id for update`
   for (let i = 0; i < asked.length; i += WRITE_BATCH) {
     const rows = asked.slice(i, i + WRITE_BATCH).map((a) => ({ id: Bun.randomUUIDv7(), rule_id: a.ruleId, person_id: a.personId, needed: a.needed, evidence_key: a.evidenceKey }))
     const written = await tx.named('specs.rule_checks.ask')<{ ruleId: string; personId: string }>`
@@ -212,7 +212,7 @@ const WRITE_BATCH = 2_000
 export async function setNeeded(tx: OrgTx, ruleIds: readonly string[], needed: number, now: Date): Promise<void> {
   await tx.named('specs.rule_checks.needed')`
     update rule_checks set needed = ${needed}, updated_at = ${now}
-    where org_id = ${tx.orgId} and needed < ${needed} and rule_id in (select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))`
+    where org_id = ${tx.orgId} and needed < ${needed} and rule_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v')))`
 }
 
 export interface NewAnswer {
@@ -272,11 +272,11 @@ export async function confirmersOf(tx: OrgTx, ruleIds: readonly string[]): Promi
   return tx.named('specs.rule_checks.confirmers')<{ ruleId: string; personId: string; name: string | null; at: Date }>`
     select x.rule_id as "ruleId", x.person_id as "personId", left(u.display_name, 200) as name, max(x.at) as at from (
       select r.id as rule_id, r.confirmed_by as person_id, r.confirmed_at as at from feature_rules r
-        where r.org_id = ${tx.orgId} and r.confirmed_key = r.text_key and r.id in (select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))
+        where r.org_id = ${tx.orgId} and r.confirmed_key = r.text_key and r.id = any(array(select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v')))
       union all
       select r.id, c.expert_user_id, c.answered_at from rule_checks c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
         where c.org_id = ${tx.orgId} and ((c.state = 'confirmed' and c.wording_key = r.text_key) or (c.state = 'corrected' and c.right_key = r.text_key))
-          and r.id in (select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))
+          and r.id = any(array(select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v')))
     ) x join users u on u.id = x.person_id where x.at is not null
     group by 1, 2, 3 order by 1, 4, 2`
 }
@@ -304,7 +304,7 @@ export type Waiting = { from: string | null; documentId: string | null } | { che
 export async function release(tx: OrgTx, projectId: string, which: Waiting, now: Date): Promise<Array<{ ruleId: string; needed: number }>> {
   const whose =
     'checkIds' in which
-      ? tx.fragment`c.id in (select value::uuid from jsonb_array_elements_text((${ids(which.checkIds)}::jsonb) -> 'v'))`
+      ? tx.fragment`c.id = any(array(select value::uuid from jsonb_array_elements_text((${ids(which.checkIds)}::jsonb) -> 'v')))`
       : tx.fragment`c.expert_user_id is not distinct from ${which.from}::uuid and (${which.documentId}::uuid is null or c.document_id = ${which.documentId}::uuid)`
   const rows = await tx.named('specs.rule_checks.release')<{ id: string; ruleId: string; needed: number; answered: boolean }>`
     select c.id, c.rule_id as "ruleId", c.needed, exists (select 1 from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id) as answered
@@ -315,7 +315,7 @@ export async function release(tx: OrgTx, projectId: string, which: Waiting, now:
   const never = rows.filter((r) => !r.answered).map((r) => r.id)
   if (never.length > 0) {
     await tx.named('specs.rule_checks.release_never')`
-      delete from rule_checks where org_id = ${tx.orgId} and id in (select value::uuid from jsonb_array_elements_text((${ids(never)}::jsonb) -> 'v'))`
+      delete from rule_checks where org_id = ${tx.orgId} and id = any(array(select value::uuid from jsonb_array_elements_text((${ids(never)}::jsonb) -> 'v')))`
   }
   for (const id of again) {
     const [last] = await tx.named('specs.rule_checks.last_answer')<{ state: AnsweredState; wording: string; right: string | null; codeWrong: boolean | null; at: Date }>`
@@ -353,7 +353,7 @@ export async function answersOf(tx: OrgTx, checkIds: readonly string[], each: nu
   const rows = await tx.named('specs.rule_checks.answers')<AnswerRow>`
     select n.check_id as "checkId", n.state, n.wording, n.right_text as "right", n.code_wrong as "codeWrong", n.answered_at as at
     from (select a.*, row_number() over (partition by a.check_id order by a.answered_at desc, a.id desc) as nth from rule_check_answers a
-          where a.org_id = ${tx.orgId} and a.check_id in (select value::uuid from jsonb_array_elements_text((${ids(checkIds)}::jsonb) -> 'v'))) n
+          where a.org_id = ${tx.orgId} and a.check_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(checkIds)}::jsonb) -> 'v')))) n
     where n.nth <= ${each} order by n.check_id, n.nth`
   for (const r of rows) out.set(r.checkId, [...(out.get(r.checkId) ?? []), r])
   return out

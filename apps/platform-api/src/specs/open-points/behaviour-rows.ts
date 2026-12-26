@@ -51,8 +51,8 @@ export async function evidenceOf(tx: OrgTx, rules: readonly RuleOfNow[]): Promis
   const rows = await tx.named('specs.open_points.rule_evidence')<{ id: string; documentId: string; anchor: string }>`
     select id, document_id as "documentId", anchor from requirement_sources
     where org_id = ${tx.orgId} and kind = 'code' and removed_at is null and activated_at is not null and anchor_gone_at is null
-      and document_id in (select value::uuid from jsonb_array_elements_text((${ids(placed.map((r) => r.documentId))}::jsonb) -> 'v'))
-      and anchor in (select value from jsonb_array_elements_text((${ids(placed.map((r) => r.anchor!))}::jsonb) -> 'v'))
+      and document_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(placed.map((r) => r.documentId))}::jsonb) -> 'v')))
+      and anchor = any(array(select value from jsonb_array_elements_text((${ids(placed.map((r) => r.anchor!))}::jsonb) -> 'v')))
     order by created_at, id`
   const code = await codeOf(tx, rows.map((r) => r.id))
   for (const rule of placed) {
@@ -75,11 +75,11 @@ export async function bugsOf(tx: OrgTx, bugIds: readonly string[]): Promise<Map<
   if (bugIds.length === 0) return new Map()
   const rows = await tx.named('specs.open_points.bugs')<{ id: string; number: number; title: string; description: string; status: TestBugStatus }>`
     select id, number, title, left(description, 1000) as description, status from test_bugs
-    where org_id = ${tx.orgId} and deleted_at is null and id in (select value::uuid from jsonb_array_elements_text((${ids(bugIds)}::jsonb) -> 'v'))`
+    where org_id = ${tx.orgId} and deleted_at is null and id = any(array(select value::uuid from jsonb_array_elements_text((${ids(bugIds)}::jsonb) -> 'v')))`
   const items = await tx.named('specs.open_points.bug_items')<{ bugId: string; id: string; key: string }>`
     select l.bug_id as "bugId", w.id, p.key || '-' || w.number as key
     from test_bug_work_items l join work_items w on w.org_id = l.org_id and w.id = l.work_item_id join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
-    where l.org_id = ${tx.orgId} and l.bug_id in (select value::uuid from jsonb_array_elements_text((${ids(rows.map((r) => r.id))}::jsonb) -> 'v'))
+    where l.org_id = ${tx.orgId} and l.bug_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(rows.map((r) => r.id))}::jsonb) -> 'v')))
     order by l.linked_at, w.id`
   return new Map(
     rows.map((b) => [b.id, { id: b.id, number: b.number, key: testBugKey(b.number), title: testBugTitle(b), status: b.status, workItems: items.flatMap((i) => (i.bugId === b.id ? [{ id: i.id, key: i.key }] : [])).slice(0, 20) }]),

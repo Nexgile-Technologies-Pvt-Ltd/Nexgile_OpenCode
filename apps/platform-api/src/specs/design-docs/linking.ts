@@ -90,7 +90,7 @@ export interface LinkQuery {
 export const documentsOf = (tx: OrgTx, releaseIds: readonly string[] = []) =>
   releaseIds.length === 0
     ? tx.fragment`d.code_release_id is null and d.retired_at is null`
-    : tx.fragment`((d.code_release_id is null and d.retired_at is null) or d.code_release_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify([...releaseIds])}::text::jsonb)))`
+    : tx.fragment`((d.code_release_id is null and d.retired_at is null) or d.code_release_id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify([...releaseIds])}::text::jsonb))))`
 
 /**
  * The code links of the project's live documents that cover any of `paths` (normalised first; ones that are not
@@ -182,7 +182,7 @@ export async function documentsLinkingInto(tx: OrgTx, o: { projectId: string; ki
     select count(distinct linked.id)::int as documents
     from linked
     join spec_project_repositories r on r.org_id = ${tx.orgId} and r.project_id = ${o.projectId} and r.id = linked.connection_id
-    where r.git_repository_id in (select e::uuid from jsonb_array_elements_text((${{ ids: [...o.repositoryIds] }}::jsonb) -> 'ids') as e)`
+    where r.git_repository_id = any(array(select e::uuid from jsonb_array_elements_text((${{ ids: [...o.repositoryIds] }}::jsonb) -> 'ids') as e))`
   return rows[0]?.documents ?? 0
 }
 

@@ -123,7 +123,7 @@ async function withFirstCheck(tx: OrgTx, automationIds: readonly string[]): Prom
   const rows = await tx.named('automations.code_drift_first_checks')<{ id: string }>`
     select distinct automation_id as id from automation_runs
     where org_id = ${tx.orgId} and trigger_summary ->> 'type' = 'first_run' and status in ('queued', 'running', 'waiting', 'succeeded')
-      and automation_id in (select e::uuid from jsonb_array_elements_text((${{ ids: [...automationIds] }}::jsonb) -> 'ids') as e)`
+      and automation_id = any(array(select e::uuid from jsonb_array_elements_text((${{ ids: [...automationIds] }}::jsonb) -> 'ids') as e))`
   return new Set(rows.map((r) => r.id))
 }
 

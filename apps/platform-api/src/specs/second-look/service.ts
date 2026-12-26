@@ -110,7 +110,7 @@ async function readNow(tx: OrgTx, env: SecondLookEnv, asked: LookAsked): Promise
 async function pointStates(tx: OrgTx, projectId: string, numbers: readonly number[]): Promise<Map<number, OpenPointState>> {
   if (numbers.length === 0) return new Map()
   const rows = await tx.named('specs.second_look.points')<{ number: number; state: OpenPointState }>`
-    select number, state from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number in (select value::int from jsonb_array_elements_text((${{ v: [...numbers] }}::jsonb) -> 'v'))`
+    select number, state from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number = any(array(select value::int from jsonb_array_elements_text((${{ v: [...numbers] }}::jsonb) -> 'v')))`
   return new Map(rows.map((r) => [r.number, r.state]))
 }
 

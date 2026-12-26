@@ -92,7 +92,7 @@ async function waitingNotice(env: NoticesEnv, tx: OrgTx, p: DueProject, rule: { 
   if (due.length === 0) return 0
   await tx.named('specs.new_code.alerted')`
     update uncovered_code set alerted_at = ${now} where org_id = ${tx.orgId} and project_id = ${p.projectId}
-      and id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(due.map((f) => f.id))}::text::jsonb))`
+      and id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(due.map((f) => f.id))}::text::jsonb)))`
   const recipients = await adminsOf(tx, p.projectId)
   await env.notifier.notify(tx, {
     type: 'specs.new_code.waiting',

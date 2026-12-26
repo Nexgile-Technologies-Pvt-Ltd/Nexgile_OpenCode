@@ -28,7 +28,7 @@ async function pagesOf(tx: OrgTx, projectId: string): Promise<Map<string, Page>>
 async function namesOf(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map()
   const rows = await tx.named('specs.new_code.people')<{ id: string; name: string | null }>`
-    select id, display_name as name from users where id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify([...new Set(userIds)])}::text::jsonb))`
+    select id, display_name as name from users where id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify([...new Set(userIds)])}::text::jsonb)))`
   return new Map(rows.flatMap((r) => (r.name ? [[r.id, r.name.slice(0, 200)] as const] : [])))
 }
 

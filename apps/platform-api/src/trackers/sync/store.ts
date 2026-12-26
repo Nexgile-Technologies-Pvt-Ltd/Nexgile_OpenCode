@@ -276,7 +276,7 @@ export async function arrivals(tx: OrgTx, trackerId: string, rule: Pick<SyncRow,
     select i.external_id::text as "externalId", i.type_id as "typeId", i.type, i.status_id as "statusId", i.status, i.category, i.facts->>'resolution' as resolution
     from tracker_items i
     where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.state = 'here' and i.item_made_at is null and i.created_on >= ${rule.newSince}
-      and (${types.length === 0} or i.type_id in (select value from jsonb_array_elements_text(${JSON.stringify(types)}::text::jsonb)))
+      and (${types.length === 0} or i.type_id = any(array(select value from jsonb_array_elements_text(${JSON.stringify(types)}::text::jsonb))))
       and (${labels.length === 0} or exists (select 1 from jsonb_array_elements_text(coalesce(i.facts->'labels', '[]'::jsonb)) has join jsonb_array_elements_text(${JSON.stringify(labels)}::text::jsonb) wanted on regexp_replace(lower(wanted), '\\s+', '-', 'g') = regexp_replace(lower(has), '\\s+', '-', 'g')))
       and not exists (select 1 from tracker_links l where l.org_id = i.org_id and l.tracker_id = i.tracker_id and l.external_id = i.external_id)
     order by i.external_id`

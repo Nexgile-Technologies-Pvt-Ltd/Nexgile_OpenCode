@@ -43,7 +43,7 @@ export async function openRuleSpecsBySlug(tx: OrgTx, specs: ReadonlyArray<{ proj
   const rows = await tx.named('specs.feature_rules.specs_by_slug')<{ id: string; projectId: string; slug: string }>`
     select s.id, s.project_id as "projectId", s.slug from specs s
     where s.org_id = ${tx.orgId} and s.deleted_at is null and s.project_id = any(${uuidArray([...new Set(specs.map((s) => s.projectId))])}::uuid[])
-      and s.slug in (select value from jsonb_array_elements_text(${[...new Set(specs.map((s) => s.slug))]}::jsonb))`
+      and s.slug = any(array(select value from jsonb_array_elements_text(${[...new Set(specs.map((s) => s.slug))]}::jsonb)))`
   const open = await openRuleSpecs(tx, rows.map((r) => r.id))
   return new Map(rows.flatMap((r) => (open.has(r.id) ? [[`${r.projectId}/${r.slug}`, open.get(r.id)!] as const] : [])))
 }

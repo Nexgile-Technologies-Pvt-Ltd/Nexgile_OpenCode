@@ -134,7 +134,7 @@ export async function openDisagreement(env: OpenPointsEnv, actor: SpecsChangeAct
         }
         await tx.named('specs.rule_checks.disagree')`
           update rule_checks set open_point_id = ${pointId} where org_id = ${tx.orgId} and rule_id = ${ruleId}
-            and id in (select value::uuid from jsonb_array_elements_text((${{ v: involved.map((c) => c.id) }}::jsonb) -> 'v'))`
+            and id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: involved.map((c) => c.id) }}::jsonb) -> 'v')))`
       },
       { userId: actor.userId, name: 'specs.rule_checks.disagree' },
     )

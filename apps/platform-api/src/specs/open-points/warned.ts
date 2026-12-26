@@ -66,8 +66,8 @@ export async function warnedOf(tx: OrgTx, which: { ids: readonly string[]; ruleI
   const given = { ids: [...new Set(which.ids)], rules: [...new Set(which.ruleIds)], kinds: [...ODDITY_KINDS] }
   const rows = await pointRows(
     tx,
-    tx.fragment`p.state in ('open', 'decided') and p.kind in (select value from jsonb_array_elements_text((${given}::jsonb) -> 'kinds'))
-      and (p.id in (select value::uuid from jsonb_array_elements_text((${given}::jsonb) -> 'ids')) or p.rule_id in (select value::uuid from jsonb_array_elements_text((${given}::jsonb) -> 'rules')))
+    tx.fragment`p.state in ('open', 'decided') and p.kind = any(array(select value from jsonb_array_elements_text((${given}::jsonb) -> 'kinds')))
+      and (p.id = any(array(select value::uuid from jsonb_array_elements_text((${given}::jsonb) -> 'ids'))) or p.rule_id = any(array(select value::uuid from jsonb_array_elements_text((${given}::jsonb) -> 'rules'))))
       and (p.rule_id is null or not exists (select 1 from open_points n where n.org_id = p.org_id and n.rule_id = p.rule_id and n.number > p.number and n.project_id = p.project_id and n.state in ('open', 'decided')))`,
   )
   const about = await rulesFor(tx, rows)

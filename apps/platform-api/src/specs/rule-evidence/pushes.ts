@@ -530,7 +530,7 @@ async function tellPages(run: Run, tx: OrgTx, ids: readonly string[]): Promise<v
   const documents = await tx.named('specs.rule_evidence.tell')<Told>`
     with sources as (
       select r.id, r.document_id, false as read_better from requirement_sources r
-      where r.org_id = ${tx.orgId} and r.id in (select v::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v') as v)
+      where r.org_id = ${tx.orgId} and r.id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v') as v))
         and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
     )
     ${toldDocuments(tx)}`
@@ -544,7 +544,7 @@ async function keep(run: Run, base: string, pieces: readonly Piece[], renew: boo
   const commit = renew ? (tx: OrgTx) => tx.fragment`case when x.state = 'checked' then ${head.commitSha} else x.commit_sha end` : (tx: OrgTx) => tx.fragment`x.commit_sha`
   const rows = await inTx(run, 'keep', (tx) => tx.named('specs.rule_evidence.keep')`
     update requirement_source_code x set seen_commit_sha = ${head.commitSha}, commit_sha = ${commit(tx)}
-    where ${atBase(tx, repo.id, base)} and x.source_id in (select v::uuid from jsonb_array_elements_text((${{ v: pieces.map((p) => p.id) }}::jsonb) -> 'v') as v) returning 1`)
+    where ${atBase(tx, repo.id, base)} and x.source_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: pieces.map((p) => p.id) }}::jsonb) -> 'v') as v)) returning 1`)
   return rows.length === pieces.length
 }
 
@@ -559,7 +559,7 @@ async function markGoneCommits(run: Run): Promise<void> {
   if (gone.length === 0) return
   await inTx(run, 'commit_gone', (tx) => tx.named('specs.rule_evidence.commit_gone')`
     update requirement_source_code x set commit_gone = true
-    where ${followed(tx, repo.id)} and x.state <> 'checked' and x.commit_sha in (select v from jsonb_array_elements_text((${{ v: gone }}::jsonb) -> 'v') as v)`)
+    where ${followed(tx, repo.id)} and x.state <> 'checked' and x.commit_sha = any(array(select v from jsonb_array_elements_text((${{ v: gone }}::jsonb) -> 'v') as v))`)
 }
 
 /** Follows a project's evidence in a repository to the head of its default branch (see the file comment). */

@@ -126,7 +126,7 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
     from requirement_source_code x
       left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
       left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-    where x.org_id = ${tx.orgId} and x.source_id in (select v::uuid from jsonb_array_elements_text((${{ v: [...sourceIds] }}::jsonb) -> 'v') as v)`
+    where x.org_id = ${tx.orgId} and x.source_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...sourceIds] }}::jsonb) -> 'v') as v))`
   return new Map(
     rows.map((r) => [
       r.sourceId,

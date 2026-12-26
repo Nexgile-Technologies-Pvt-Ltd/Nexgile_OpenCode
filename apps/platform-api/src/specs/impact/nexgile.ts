@@ -31,19 +31,33 @@ const cut = (text: string) => (Array.from(text).length > IMPACT_LIMITS.textChars
 
 export type NearRules = Map<string, { row: RuleRow; steps: number; how: ImpactWay }>
 
-/** The rules the spec changes, and those that rest on lines of files that are touched, each by its nearest place. */
-export async function rulesTouched(tx: OrgTx, changedRules: ReadonlySet<string>, touched: TouchedFiles): Promise<NearRules> {
+/**
+ * The places in these files that the rules of the features rest on, for a `with`: `place`. Each table is read once, for the reason
+ * that `CODE_OF_RULES` gives.
+ */
+export const RULE_PLACES = (tx: OrgTx, touched: TouchedFiles) => {
   const files = [...touched].flatMap(([repository, paths]) => [...paths.keys()].map((path) => ({ repository, path })))
-  const rows = await tx.named('specs.impact.rules')<RuleRow>`
-    with given as (select * from jsonb_to_recordset((${{ files }}::jsonb) -> 'files') as g(repository uuid, path text)),
-    place as (
-      select s.document_id, s.anchor, c.git_repository_id, coalesce(x.now_path, x.path) as path, coalesce(x.now_line_from, x.line_from) as line_from, coalesce(x.now_line_to, x.line_to) as line_to
+  return tx.fragment`
+    given as (select * from jsonb_to_recordset((${{ files }}::jsonb) -> 'files') as g(repository uuid, path text)),
+    code as materialized (
+      select x.source_id, c.project_id, c.git_repository_id, coalesce(x.now_path, x.path) as path, coalesce(x.now_line_from, x.line_from) as line_from, coalesce(x.now_line_to, x.line_to) as line_to
       from given g
       join spec_project_repositories c on c.org_id = ${tx.orgId} and c.git_repository_id = g.repository
       join requirement_source_code x on x.org_id = c.org_id and x.repository_id = c.id and coalesce(x.now_path, x.path) = g.path and x.state in ('unchecked', 'checked', 'changed')
-      join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
-    )
+    ), sources as materialized (
+      select s.id, s.document_id, s.anchor from requirement_sources s
+      where s.org_id = ${tx.orgId} and s.id = any(array(select source_id from code)) and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+    ), place as materialized (
+      select d.project_id, x.project_id as project_of_repository, s.document_id, s.anchor, x.git_repository_id, x.path, x.line_from, x.line_to
+      from code x join sources s on s.id = x.source_id
+      join spec_documents d on d.org_id = ${tx.orgId} and d.id = s.document_id and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
+    )`
+}
+
+/** The rules the spec changes, and those that rest on lines of files that are touched, each by its nearest place. */
+export async function rulesTouched(tx: OrgTx, changedRules: ReadonlySet<string>, touched: TouchedFiles): Promise<NearRules> {
+  const rows = await tx.named('specs.impact.rules')<RuleRow>`
+    with ${RULE_PLACES(tx, touched)}
     select r.id, r.document_id as "documentId", r.ref, r.text, p.git_repository_id as "gitRepositoryId", p.path, p.line_from as "from", p.line_to as "to"
     from (${RULES(tx, tx.fragment`f.document_id in (select document_id from place) or f.id = any(${uuidArray([...changedRules])}::uuid[])`)}) r
     left join place p on p.document_id = r.document_id and p.anchor = r.anchor

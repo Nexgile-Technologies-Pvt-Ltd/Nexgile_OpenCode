@@ -1638,10 +1638,11 @@ await db.withOrg(orgId, async (tx) => {
 - A list that can be long and goes in as JSON is written `= any(array(select jsonb_array_elements_text(…)))`, as
   `studio/lists.ts` does. With `in (select jsonb_array_elements_text(…))` PostgreSQL can choose to unpack the list again
   for every row while its statistics do not know the rows yet: 10,000 ids took 17 seconds in place of half a second.
+  `apps/platform-api/src/__tests__/query-lists.test.ts` finds the second form.
 - The same minute after a large write is where a join of two large tables goes wrong: PostgreSQL takes each condition for one
   that finds a row or two, and reads the second table through again for each row of the first. Read each side once, with its
-  own condition, as `with … as materialized`, and join those (`usesFor` in `specs/shared-requirements/store.ts`: 1 second in
-  place of 16). `lateStatistics` in `packages/db/src/testing.ts` holds a test database in that minute, so that a test shows it
+  own condition, as `with … as materialized`, and join those (`CODE_OF_RULES` in `specs/rule-certainty.ts`: 1 second in place
+  of more than 60). `lateStatistics` in `packages/db/src/testing.ts` holds a test database in that minute, so that a test shows it
   every time and not now and then.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then

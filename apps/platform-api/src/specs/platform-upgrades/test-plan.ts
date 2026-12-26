@@ -10,7 +10,7 @@ import { PLATFORM_LIMITS as LIMITS, testCaseKey, type PlatformRisk, type Platfor
 import { linksCovering } from '../design-docs/linking.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import type { TouchedFiles } from '../impact/join.ts'
-import { rulesTouched, testCasesOf } from '../impact/nexgile.ts'
+import { RULE_PLACES, rulesTouched, testCasesOf } from '../impact/nexgile.ts'
 import { RULES } from '../rule-certainty.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import * as store from './store.ts'
@@ -116,12 +116,6 @@ export async function testPlanOf(tx: OrgTx, projectId: string, of: store.Objects
 }
 
 /** The files among `touched` that a rule of a feature of the project rests on. */
-const placesOf = (tx: OrgTx, projectId: string, touched: TouchedFiles) => {
-  const files = [...touched].flatMap(([repository, paths]) => [...paths.keys()].map((path) => ({ repository, path })))
-  return tx.named('specs.platform_upgrades.places')<{ repositoryId: string; path: string }>`
-    select distinct g.repository as "repositoryId", g.path from jsonb_to_recordset((${{ files }}::jsonb) -> 'files') as g(repository uuid, path text)
-    join spec_project_repositories c on c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.git_repository_id = g.repository
-    join requirement_source_code x on x.org_id = c.org_id and x.repository_id = c.id and coalesce(x.now_path, x.path) = g.path and x.state in ('unchecked', 'checked', 'changed')
-    join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-    join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.project_id = c.project_id and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null`
-}
+const placesOf = (tx: OrgTx, projectId: string, touched: TouchedFiles) => tx.named('specs.platform_upgrades.places')<{ repositoryId: string; path: string }>`
+  with ${RULE_PLACES(tx, touched)}
+  select distinct git_repository_id as "repositoryId", path from place where project_id = ${projectId} and project_of_repository = ${projectId}`
