@@ -43,6 +43,8 @@ export interface EnvironmentFacts {
   cloudHosts?: readonly string[];
   /** A cloud workspace: its home folder and the app's own folder, as commands and file tools see them. */
   cloudFolders?: { home: string; config: string };
+  /** A cloud workspace: the memory of the whole workspace, in MB. */
+  cloudMemoryMb?: number;
 }
 
 /**
@@ -103,7 +105,7 @@ const NAMED_HOSTS = 60;
  * packages from an unknown person's copy. In step with infra/Dockerfile.runner, `TOOL_FOLDERS` (apps/cloud-runner) and
  * infra/runner/etc/commands.sh.
  */
-function cloudWorkspaceLines(hosts: readonly string[], folders: EnvironmentFacts['cloudFolders']): string[] {
+function cloudWorkspaceLines(hosts: readonly string[], folders: EnvironmentFacts['cloudFolders'], memoryMb: number | undefined): string[] {
   const named = hosts.slice(0, NAMED_HOSTS).join(', ');
   const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
   return [
@@ -111,6 +113,10 @@ function cloudWorkspaceLines(hosts: readonly string[], folders: EnvironmentFacts
     '- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright. Not installed: Docker, Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into `~/.local/bin`, which is on the PATH.',
     // Asked for a service with tests against PostgreSQL, an agent wrote them for Testcontainers. All four were skipped, and it ended as blocked.
     '- Without Docker, Testcontainers and Docker Compose do not start here, and tests that need them are skipped or fail: say which ones did not run, and never count them as passed. Where the repository has no tests with a database yet, write them so that they run here too, also when a plan names Testcontainers: with a database that starts as a normal program, for PostgreSQL in Java and Kotlin `io.zonky.test:embedded-postgres`. Say so in your summary.',
+    // Four threads built with Gradle at once: the system ended their builds, `free` showed 16 GB of the host, and each started its build again as it was
+    ...(memoryMb ? [
+      `- All chats and threads of this workspace share its ${Math.max(1, Math.round(memoryMb / 1024))} GB of memory; \`free\` may show the memory of the machine around it, which is more. When a command ends with "Killed" or exit code 137, or a build says that its daemon or compiler disappeared, the memory was used up, mostly because other threads build at the same time. Do not run the same command again as it was: let it use less (one worker, a smaller heap, no second daemon, only the tests you need), or wait a few minutes. If it still does not fit, say so: a larger size of the workspace helps.`,
+    ] : []),
     `- Commands reach only these hosts: ${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started.`,
     // An agent asked to delete a source tried a dozen commands: `rm` in the shell met a read-only folder, and as a dev
     // server, which does not see the folder at all, it "succeeded" while the source was still there.
@@ -136,7 +142,7 @@ export function environmentPromptSection(facts: EnvironmentFacts): string {
   if (facts.sandboxEnabled && facts.platform !== 'darwin') {
     lines.push('- A command\'s processes end with it: what `&`, `nohup` or `setsid` starts is stopped as soon as the Bash/bash call returns. Start what has to go on with `dev_server`, also a job that ends by itself.');
   }
-  if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts.cloudHosts, facts.cloudFolders));
+  if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts.cloudHosts, facts.cloudFolders, facts.cloudMemoryMb));
   const shell = facts.profile ? `\n\n${shellProfileNote(facts.profile)}` : '';
   return `\n## Environment\n\n${lines.join('\n')}${shell}\n`;
 }

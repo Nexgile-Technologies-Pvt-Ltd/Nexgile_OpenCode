@@ -71,6 +71,16 @@ describe('## Environment', () => {
     expect(environmentPromptSection(facts(linux))).not.toContain('cloud workspace')
   })
 
+  it('says how much memory all chats of a cloud workspace share, and what a killed command means (#1111)', () => {
+    const cloud = { platform: 'linux' as const, release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'] }
+    const section = environmentPromptSection(facts({ ...cloud, cloudMemoryMb: 4096 }))
+    expect(section).toContain('All chats and threads of this workspace share its 4 GB of memory')
+    expect(section).toContain('Do not run the same command again as it was')
+    expect(environmentPromptSection(facts({ ...cloud, cloudMemoryMb: 7900 }))).toContain('share its 8 GB of memory')
+    expect(environmentPromptSection(facts(cloud))).not.toContain('GB of memory')
+    expect(environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', cloudMemoryMb: 4096 }))).not.toContain('GB of memory')
+  })
+
   it('says where the app keeps its files in a cloud workspace, and that a source is not deleted by a command (#1116)', () => {
     const section = environmentPromptSection(facts({
       platform: 'linux', release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'], cloudFolders: { home: '/data/home', config: '/data/config' },

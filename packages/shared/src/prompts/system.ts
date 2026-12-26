@@ -22,6 +22,7 @@ import { CONFIG_DIR } from '../config/paths.ts';
 import { APP_VERSION } from '../version/index.ts';
 import { readPluginName } from '../utils/workspace.ts';
 import { formatBytes } from '../utils/binary-detection.ts';
+import { cgroupLimitMb } from '../utils/cgroup-memory.ts';
 import os from 'os';
 import type { ProjectPromptContext } from '../projects/types.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
@@ -624,7 +625,7 @@ export function getSystemPrompt(
     version: os.version(),
     profile: shellProfile ?? null,
     sandboxEnabled: getSandboxSettings().enabled,
-    ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains, cloudFolders: { home: os.homedir(), config: CONFIG_DIR } } : {}),
+    ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains, cloudFolders: { home: os.homedir(), config: CONFIG_DIR }, cloudMemoryMb: cgroupLimitMb() ?? os.totalmem() / 1024 / 1024 } : {}),
     // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
     ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),
   });

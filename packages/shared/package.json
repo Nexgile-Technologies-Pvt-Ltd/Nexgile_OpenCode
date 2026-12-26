@@ -238,6 +238,7 @@
     "./workspaces": "./src/workspaces/index.ts",
     "./utils": "./src/utils/index.ts",
     "./utils/toolNames": "./src/utils/toolNames.ts",
+    "./utils/cgroup-memory": "./src/utils/cgroup-memory.ts",
     "./utils/written-address": "./src/utils/written-address.ts",
     "./utils/child-command-wrapper": "./src/utils/child-command-wrapper.ts",
     "./utils/new-work-guard": "./src/utils/new-work-guard.ts",
