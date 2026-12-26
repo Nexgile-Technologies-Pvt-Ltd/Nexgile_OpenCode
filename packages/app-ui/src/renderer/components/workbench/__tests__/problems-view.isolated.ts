@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { resetEditorStatus, setFileProblems, setProblemsRoot, type Problem } from '../../../lib/editor-status'
 
 // The client of the language servers brings Monaco, which only a browser loads
-mock.module('../language-client', () => ({ startLanguageServersAgain: () => {}, useLanguageServerStatuses: () => [] }))
+mock.module('../language-client', () => ({ restartLanguageServers: () => {}, startLanguageServersAgain: () => {}, useLanguageServerStatuses: () => [], useUnservedFiles: () => new Set() }))
 const { default: ProblemsView } = await import('../ProblemsView')
 
 const report = (files: number, each: number) => {

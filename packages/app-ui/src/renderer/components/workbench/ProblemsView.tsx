@@ -5,7 +5,7 @@
  *
  * Errors, warnings and infos can be shown or hidden, and a filter narrows by text or file.
  * Clicking a problem (or Enter on it) opens the file there. The view also says when a language
- * server is starting, missing or has failed.
+ * server is starting, missing or has failed, when none checks the file in front, and restarts them.
  */
 
 import * as React from 'react'
@@ -15,8 +15,11 @@ import { AlertTriangle, ChevronDown, ChevronRight, Info, XCircle } from 'lucide-
 import type { LspServerStatus } from '@nexgile/shared/protocol'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
-import { useEditorStatus, type Problem, type ProblemSeverity } from '@/lib/editor-status'
-import { startLanguageServersAgain, useLanguageServerStatuses } from './language-client'
+import { languageName } from '@/components/app-shell/status-bar-state'
+import { useEditorSettings } from '@/lib/editor-settings'
+import { useEditorStatus, type ActiveFileStatus, type Problem, type ProblemSeverity } from '@/lib/editor-status'
+import { navigate, routes } from '@/lib/navigate'
+import { restartLanguageServers, startLanguageServersAgain, useLanguageServerStatuses, useUnservedFiles } from './language-client'
 import { firstRows, groupProblems, type ProblemFileGroup } from './problem-groups'
 import type { SideViewProps } from './side-views'
 
@@ -51,6 +54,32 @@ function SeverityToggle({ severity, count, pressed, onToggle }: { severity: Prob
       <span className="sr-only">{label} </span>
       {count}
     </button>
+  )
+}
+
+/** Languages that the editor itself checks, and text that has no errors to find */
+const CHECKED_WITHOUT_A_SERVER: ReadonlySet<string> = new Set(['typescript', 'javascript', 'json', 'css', 'scss', 'less', 'plaintext', 'markdown'])
+
+/** Says that no server checks the file in front: an empty list would read as "no errors". */
+function UncheckedNotice({ file }: { file: ActiveFileStatus | null }) {
+  const { t } = useTranslation()
+  const { editable } = useEditorSettings()
+  const unserved = useUnservedFiles()
+  if (!file || !unserved.has(file.path) || CHECKED_WITHOUT_A_SERVER.has(file.languageId)) return null
+  return (
+    <div className="shrink-0 break-words px-3 pb-1.5 text-[0.6875rem] text-secondary" data-testid="problems-unchecked">
+      {t('problems.unchecked', { language: languageName(file.languageId) })}
+      {editable && (
+        <button
+          type="button"
+          data-testid="problems-add-server"
+          onClick={() => navigate(routes.view.settings('editor'))}
+          className="ml-1.5 rounded-sm text-foreground underline underline-offset-2 hover:text-accent"
+        >
+          {t('problems.addServer')}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -90,7 +119,19 @@ function ServerNotices({ statuses }: { statuses: LspServerStatus[] }) {
         </div>
       ))}
       {running.length > 0 && (
-        <div className="truncate text-tertiary" data-testid="problems-servers-running">{t('problems.serversRunning', { names: running.join(', ') })}</div>
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          <span id={`${id}-running`} className="truncate text-tertiary" data-testid="problems-servers-running">{t('problems.serversRunning', { names: running.join(', ') })}</span>
+          <button
+            type="button"
+            aria-describedby={`${id}-running`}
+            title={t('problems.serversRestartHint')}
+            data-testid="problems-servers-restart"
+            onClick={restartLanguageServers}
+            className="shrink-0 rounded-sm text-secondary underline underline-offset-2 hover:text-foreground"
+          >
+            {t('problems.serversRestart')}
+          </button>
+        </div>
       )}
     </div>
   )
@@ -229,6 +270,7 @@ export default function ProblemsView({ root }: SideViewProps) {
       </div>
 
       <ServerNotices statuses={servers} />
+      <UncheckedNotice file={status.activeFile} />
 
       <div role="status" aria-live="polite" data-testid="problems-status" className={cn("px-3 text-[0.75rem] text-secondary", shownCount === 0 ? "pane-empty py-2" : "shrink-0 pb-1.5")}>
         {summary}

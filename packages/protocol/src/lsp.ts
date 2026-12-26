@@ -45,6 +45,11 @@ export interface LspTextDocument {
   languageId: string
   version: number
   text: string
+  /**
+   * Ends the servers of this file and starts them again, although they run. Some read a project's packages only at
+   * their start, so what `dotnet restore` or a package manager brought is unknown to them until then.
+   */
+  restart?: boolean
 }
 
 /** An edit to an open document; without `range` the text replaces the whole document. */

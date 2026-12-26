@@ -49,5 +49,5 @@ export function setEditorSettingsSnapshot(next: EditorSettingsState): void {
 }
 
 export function useEditorSettings(): EditorSettingsState {
-  return useSyncExternalStore(subscribeEditorSettings, getEditorSettingsSnapshot)
+  return useSyncExternalStore(subscribeEditorSettings, getEditorSettingsSnapshot, getEditorSettingsSnapshot)
 }

@@ -3,11 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
+  LANGUAGE_SERVERS_EXAMPLE,
   applySaveTransforms,
   autoSaveFor,
   getEditorSetting,
   parseEditorSettingsJson,
   parseLanguageOverrideKey,
+  serializeEditorSettings,
   settingsForLanguage,
   terminalSettingsFor,
   validateEditorSetting,
@@ -150,6 +152,17 @@ describe('auto save and terminal settings', () => {
       'terminal.integrated.cursorBlinking': false,
     })).toEqual({ fontSize: 15, fontFamily: 'Menlo', cursorStyle: 'bar', cursorBlink: false })
     expect(terminalSettingsFor({ 'terminal.integrated.fontFamily': '' })).toEqual({})
+  })
+})
+
+describe('the head of the file', () => {
+  it('names a language server as the file takes it', () => {
+    const text = serializeEditorSettings({})
+    expect(text).toContain(LANGUAGE_SERVERS_EXAMPLE)
+    const line = text.split('\n').find(each => each.includes('languageServers.servers'))!
+    const { values, issues } = parseEditorSettingsJson(`{ ${line.replace(/^\/\/\s*/, '')} }`)
+    expect(issues).toEqual([])
+    expect(values['languageServers.servers']).toEqual([{ command: 'csharp-ls', languages: ['csharp'], extensions: ['.cs'] }])
   })
 })
 

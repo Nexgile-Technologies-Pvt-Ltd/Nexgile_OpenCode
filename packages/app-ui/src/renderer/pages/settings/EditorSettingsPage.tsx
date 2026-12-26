@@ -16,7 +16,7 @@ import { routes } from '@/lib/navigate'
 import { useTheme } from '@/context/ThemeContext'
 import { setEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
 import { actions } from '@/actions/definitions'
-import { EDITOR_SETTING_DEFAULTS, getEditorSetting } from '@nexgile/shared/editor-settings'
+import { EDITOR_SETTING_DEFAULTS, LANGUAGE_SERVERS_EXAMPLE, getEditorSetting } from '@nexgile/shared/editor-settings'
 import type { VsCodeImportPreview, VsCodeSourceStatus } from '@nexgile/shared/vscode-import/types'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -365,6 +365,13 @@ export default function EditorSettingsPage() {
               {t('settings.editor.openFile')}
             </Button>
           </SettingsRow>
+          <SettingsCardContent>
+            <div className="space-y-1.5" data-testid="settings-language-servers">
+              <p className="text-sm font-medium">{t('settings.editor.languageServers')}</p>
+              <p className="text-sm text-muted-foreground">{t('settings.editor.languageServersDesc')}</p>
+              <pre className="overflow-x-auto rounded bg-fill-hover px-2 py-1 font-mono text-label-sm select-text" tabIndex={0} aria-label={t('settings.editor.languageServers')}>{LANGUAGE_SERVERS_EXAMPLE}</pre>
+            </div>
+          </SettingsCardContent>
           {settings.issues.length > 0 && (
             <SettingsCardContent>
               <p className="text-sm font-medium text-destructive">{t('settings.editor.fileProblems')}</p>
