@@ -6,6 +6,7 @@
  */
 
 import { namesHttpStatus, saysUnknownModel } from '@nexgile/shared/agent'
+import { headerValueProblem } from '@nexgile/shared/sources'
 import type { ModelDefinition } from '@nexgile/shared/config/models'
 import {
   type LlmConnection,
@@ -175,7 +176,9 @@ export async function resolveSetupTestApiKey(
   if (!trimmed && !input.allowEmptyApiKey) {
     return { ok: false, error: 'API key is required' }
   }
-  return { ok: true, apiKey: trimmed, source: 'input' }
+  // Said here: the test would only answer "Header 'Authorization' has invalid value", which names no key
+  const problem = headerValueProblem(trimmed)
+  return problem ? { ok: false, error: problem } : { ok: true, apiKey: trimmed, source: 'input' }
 }
 
 /**

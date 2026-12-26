@@ -36505,7 +36505,7 @@
   "web.settings.ai.hostedTurnedOn": "Nexgile's model is on.",
   "web.settings.ai.keyEndingIn": "Key ending in {{last4}}",
   "web.settings.ai.keyHidden": "Key hidden",
-  "web.settings.ai.keyInvalid": "Paste the key without spaces, line breaks or other invisible characters.",
+  "web.settings.ai.keyInvalid": "Paste the key without spaces, line breaks, curly quotes or letters of other alphabets.",
   "web.settings.ai.keyReplaced": "The key of {{name}} was replaced. Workspaces use the new key within a minute.",
   "web.settings.ai.keyRequired": "Enter the API key.",
   "web.settings.ai.keyTooLong": "An API key has at most {{max}} characters.",

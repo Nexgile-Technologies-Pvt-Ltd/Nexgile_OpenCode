@@ -190,6 +190,13 @@ describe('resolveSetupTestApiKey', () => {
     expect(lookups).toEqual([])
   })
 
+  it('says which character of a pasted key cannot be sent, before any request is made', async () => {
+    for (const [apiKey, place] of [['“sk-new-key”', 1], ['sk-new-kеy', 9], ['sk-new\nkey', 7]] as const) {
+      const result = await resolveSetupTestApiKey({ apiKey, allowEmptyApiKey: true }, store)
+      expect(result).toEqual({ ok: false, error: expect.stringContaining(`Character ${place} of this key cannot be sent`) })
+    }
+  })
+
   it('resolves the masked placeholder to the stored key of the edited connection', async () => {
     lookups = []
     const result = await resolveSetupTestApiKey({ apiKey: maskApiKey(STORED), connectionSlug: 'anthropic', allowEmptyApiKey: false }, store)
