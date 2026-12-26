@@ -34,7 +34,7 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession'> {
 /** Opens the page and presses the button once, for which everything goes wrong. */
 async function pressed(button: PressedButton, fault: Fault, bench: Bench, context: BrowserContext): Promise<Wrong & { before: number }> {
   const opened = await button.open(bench, context)
-  const { page, made } = opened
+  const { page, made, carries } = opened
   let sent = 0
   let isWrong = false
   const passOn = (route: Route) => (made ? route.fulfill({ json: made() }) : route.fallback())
@@ -44,7 +44,7 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
     const isFirst = isIt && sent === 1
     if (isFirst) isWrong = fault !== 'slow'
     if (isFirst && fault === 'slow') await new Promise((done) => setTimeout(done, 1500))
-    if (isFirst && fault === 'lost') await (made ? made() : route.fetch())
+    if (isFirst && fault === 'lost') await (made ? made() : route.fetch(carries && { postData: carries }))
     // nothing else comes through either, so the page cannot know more than a person whose network is gone
     if (isWrong) return fault === 'signed out' ? route.fulfill(SIGNED_OUT) : route.abort()
     return isIt ? passOn(route) : route.fallback()

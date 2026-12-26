@@ -12,6 +12,8 @@ export interface Opened {
   /** What sends it. A file is sent as soon as it is chosen. */
   button(): Locator
   file?: { name: string; mimeType: string; buffer: Buffer }
+  /** The bytes of a file in the request. Playwright does not see them in WebKit, and would send the request on without them. */
+  carries?: Buffer
   /** How often it was done. */
   count(): Promise<number>
   /** What the page shows after it was done, whether the answer came or got lost. */
@@ -181,7 +183,8 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, view } = await question(bench, context, { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' }, why: { type: 'string', title: 'Why was it late?' } }, required: ['letter'] })
       const written = (): Locator => page.getByLabel(/^Why was it late\?/)
       await written().fill('The truck broke down.')
-      return { page, written, words: 'The truck broke down.', button: () => page.getByLabel('The letter'), file: { name: 'letter.txt', mimeType: 'text/plain', buffer: Buffer.from('Dear customer') }, shows: says(page, /^letter\.txt \(.*\) is here/), count: async () => (await view()).files.length }
+      const carries = Buffer.from('Dear customer')
+      return { page, written, words: 'The truck broke down.', button: () => page.getByLabel('The letter'), file: { name: 'letter.txt', mimeType: 'text/plain', buffer: carries }, carries, shows: says(page, /^letter\.txt \(.*\) is here/), count: async () => (await view()).files.length }
     },
   },
   'what became of a lost result': { route: 'unknown_results.answer', open: saw('It happened') },
@@ -291,11 +294,12 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'releases.install',
     async open(bench, context) {
       const { base64 } = await bench.tell('bookingRelease', { area: AREA, limit: LIMIT('8000.00'), asFile: true })
+      const carries = Buffer.from(base64, 'base64')
       const { page, get } = await at(bench, context, AREA, 'releases', ['operator'])
       const before = (await get('releases?limit=100')).releases.length
       const install = main(page).getByRole('region', { name: 'Install a release from a file' })
-      await install.getByLabel('A signed release, such as').setInputFiles({ name: 'bookings.release.tar.gz', mimeType: 'application/gzip', buffer: Buffer.from(base64, 'base64') })
-      return { page, button: () => install.getByRole('button', { name: 'Install' }), shows: says(page, /^bookings .* is installed$/), count: async () => (await get('releases?limit=100')).releases.length - before }
+      await install.getByLabel('A signed release, such as').setInputFiles({ name: 'bookings.release.tar.gz', mimeType: 'application/gzip', buffer: carries })
+      return { page, carries, button: () => install.getByRole('button', { name: 'Install' }), shows: says(page, /^bookings .* is installed$/), count: async () => (await get('releases?limit=100')).releases.length - before }
     },
   },
   // no Studio is here: what it has is made up, and `studio.integration.ts` holds the way of a file from the real one
