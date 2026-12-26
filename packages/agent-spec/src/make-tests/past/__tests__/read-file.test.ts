@@ -69,6 +69,12 @@ describe('CSV', () => {
 
   test('the line ends of old programs', () => {
     expect(rows(read('a,b\r1,2\r3,4\r'))).toEqual([[2, '1', '2'], [3, '3', '4']])
+    // Excel for the Mac ends a row with one sign and breaks a line inside a cell with the other
+    expect(rows(read('a,b\r"1\n1",2\r3,"4\n"\r'))).toEqual([[2, '1\n1', '2'], [4, '3', '4\n']])
+    expect(rows(read('sep=;\ra;"b\n"\r1;2\r'))).toEqual([[4, '1', '2']])
+    expect(read('a,b\r"1\n1",2\r"3,4\r5,6\r')).toMatchObject({ rows: [{ place: 2 }, { place: 5, cells: ['5', '6'] }], unusable: [{ place: 4, code: 'broken' }] })
+    // a program that writes the end of a line twice
+    expect(rows(read('a,b\r\r\n1,2\r\r\n'))).toEqual([[2, '1', '2\r']])
   })
 })
 
@@ -78,12 +84,13 @@ test('random tables, written and read again', () => {
   const signs = ['"', '""', '\t', '\n', '\r\n', '\r', ',', ';', '|', ' ', 'a', 'ä', '=', "'", '-', '1', '.', '\u00a0', 'sep=', '€', '[', '{', '#N/A', '漢']
   const cell = () => Array.from({ length: random(5) }, () => signs[random(signs.length)]!).join('')
   for (let round = 0; round < 5_000; round++) {
-    const [separator, end, width] = [SEPARATORS[random(4)]!, random(2) === 0 ? '\n' : '\r\n', 2 + random(3)]
+    const [separator, end, width] = [SEPARATORS[random(4)]!, ['\n', '\r\n', '\r'][random(3)]!, 2 + random(3)]
     const cells = Array.from({ length: 1 + random(4) }, () => Array.from({ length: width }, cell)).filter((row) => row.some((one) => one.trim() !== ''))
     if (cells.length === 0) continue
     const written = (one: string) => (/["\r\n]/.test(one) || one.includes(separator) || random(5) === 0 ? `"${one.replaceAll('"', '""')}"` : one)
     const text = [cells[0]!.map((_, index) => `c${index}`), ...cells].map((row) => row.map(written).join(separator)).join(end) + (random(2) === 0 ? end : '')
-    const file = read(random(2) === 0 ? text : utf16(text, random(2) === 0, true), { separator })
+    const sets = [() => text, () => Uint8Array.from([0xef, 0xbb, 0xbf, ...bytes(text)]), () => utf16(text, false, true), () => utf16(text, true, true)]
+    const file = read(sets[random(4)]!(), { separator })
     if (!isDeepStrictEqual(file.rows.map((row) => row.cells), cells)) expect({ text, cells: file.rows.map((row) => row.cells) }).toEqual({ text, cells })
     expect(file.unusable).toEqual([])
   }

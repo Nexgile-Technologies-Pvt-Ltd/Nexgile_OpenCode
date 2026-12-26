@@ -159,16 +159,28 @@ interface Line {
   isOpen: boolean
 }
 
-function readCsv(raw: string, characters: CharacterSet, wanted: Separator | undefined): ReadFile {
-  // the line ends of old programs
-  const text = raw.includes('\n') ? raw : raw.replaceAll('\r', '\n')
+/** What ends a line: `\n`, also behind a `\r`, or `\r` alone, as Excel writes "CSV (Macintosh)". There a line break in a cell is a `\n`. */
+type LineEnd = '\n' | '\r'
+
+/** The first one that stands in no quotation marks says it. */
+function lineEndOf(text: string): LineEnd {
+  let isInMarks = false
+  for (const { 0: found, index } of text.matchAll(/["\r\n]/g)) {
+    if (found === '"') isInMarks = !isInMarks
+    else if (!isInMarks) return found === '\n' || /^\r+\n/.test(text.slice(index, index + 10)) ? '\n' : '\r'
+  }
+  return text.includes('\n') ? '\n' : '\r'
+}
+
+function readCsv(text: string, characters: CharacterSet, wanted: Separator | undefined): ReadFile {
+  const end = lineEndOf(text)
   let from = 0
   let place = 1
   // a line that Excel writes and reads
-  const says = /^sep=(.)\r?\n/i.exec(text)
+  const says = /^sep=(.)(?:\r\n?|\n)/i.exec(text)
   if (says) [from, place] = [says[0].length, 2]
-  const separator = wanted ?? SEPARATORS.find((one) => one === says?.[1]) ?? separatorOf(text, from)
-  const lines = linesOf(text, from, place, separator)
+  const separator = wanted ?? SEPARATORS.find((one) => one === says?.[1]) ?? separatorOf(text, from, end)
+  const lines = linesOf(text, from, place, separator, end)
   let head: string[] | null = null
   const [rows, unusable] = [[] as PastRow[], [] as Unusable[]]
   for (const { place: at, cells, isOpen } of lines) {
@@ -206,11 +218,11 @@ function namesOf(cells: readonly string[]): string[] {
 }
 
 /** The one with which most of the first rows have as many cells as the head. */
-function separatorOf(text: string, from: number): Separator {
+function separatorOf(text: string, from: number, end: LineEnd): Separator {
   let [best, most]: [Separator, number] = [',', 0]
   for (const separator of SEPARATORS) {
     const first: Line[] = []
-    for (const line of linesOf(text, from, 1, separator)) if (first.push(line) === LOOKED_AT) break
+    for (const line of linesOf(text, from, 1, separator, end)) if (first.push(line) === LOOKED_AT) break
     const columns = first[0]?.cells.length ?? 0
     const score = columns < 2 ? 0 : (first.filter(({ cells }) => cells.length === columns).length / first.length) * (1 + Math.min(columns, 50) / 100)
     if (score > most) [best, most] = [separator, score]
@@ -219,13 +231,13 @@ function separatorOf(text: string, from: number): Separator {
 }
 
 /** The lines of a table. A quoted cell may hold separators, line breaks and doubled quotation marks. */
-function* linesOf(text: string, from: number, firstPlace: number, separator: Separator): Generator<Line> {
+function* linesOf(text: string, from: number, firstPlace: number, separator: Separator, lineEnd: LineEnd): Generator<Line> {
   let [at, place] = [from, firstPlace]
   while (at < text.length) {
-    const line = lineAt(text, at, place, separator)
+    const line = lineAt(text, at, place, separator, lineEnd)
     if (line.isOpen) {
       // the mark was meant as a mark: only this line is lost, and not all behind it
-      const end = text.indexOf('\n', at)
+      const end = text.indexOf(lineEnd, at)
       yield { place, cells: line.cells, isOpen: true }
       if (end < 0) return
       ;[at, place] = [end + 1, place + 1]
@@ -236,7 +248,7 @@ function* linesOf(text: string, from: number, firstPlace: number, separator: Sep
   }
 }
 
-function lineAt(text: string, from: number, place: number, separator: Separator): { cells: string[]; isOpen: boolean; next: number; nextPlace: number } {
+function lineAt(text: string, from: number, place: number, separator: Separator, lineEnd: LineEnd): { cells: string[]; isOpen: boolean; next: number; nextPlace: number } {
   const cells: string[] = []
   let at = from
   let nextPlace = place
@@ -257,10 +269,10 @@ function lineAt(text: string, from: number, place: number, separator: Separator)
     }
     // the rest of a cell without marks, or what somebody wrote behind the closing one
     const begin = at
-    while (at < text.length && text[at] !== separator && text[at] !== '\n') at++
+    while (at < text.length && text[at] !== separator && text[at] !== lineEnd) at++
     const isLast = text[at] !== separator
     // one that stands in quotation marks belongs to the cell
-    cell += text.slice(begin, isLast && at > begin && text[at - 1] === '\r' ? at - 1 : at)
+    cell += text.slice(begin, isLast && lineEnd === '\n' && at > begin && text[at - 1] === '\r' ? at - 1 : at)
     cells.push(cell)
     at++
     if (isLast) return { cells, isOpen: false, next: at, nextPlace: nextPlace + 1 }
