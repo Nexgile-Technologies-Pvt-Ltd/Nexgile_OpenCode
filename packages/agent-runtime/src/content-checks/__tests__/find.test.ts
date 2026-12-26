@@ -23,6 +23,11 @@ describe('cards', () => {
     ['in one cell of a table', `| Karte | Betrag |\n|---|---|\n| ${CARD} | 12,50 |`, CARD],
     ['in four cells of a row', '| Karte | 4006 | 7346 | 9252 | 3202 |', '4006 | 7346 | 9252 | 3202'],
     ['in a CSV', `name;card\nReed;${CARD};12`, CARD],
+    ['in a CSV with commas, behind a number', `id,card,amount\n1001,${CARD},12.50`, CARD],
+    ['in a CSV with commas, in groups and at the end of a row', '1001,4006 7346 9252 3202\n1002,', '4006 7346 9252 3202'],
+    ['in a list of JSON without blanks', `[[1001,${CARD}]]`, CARD],
+    ['in a list of JSON behind a zero', `[0,${CARD}]`, CARD],
+    ['among the values of an SQL command, behind a zero', `values (0,${CARD},'x')`, CARD],
     ['with its security code behind it', '4006 7346 9252 3202 123', '4006 7346 9252 3202'],
     ['after another number', 'order 2026 4006 7346 9252 3202', '4006 7346 9252 3202'],
     ['with no-break spaces', '4006\u00A07346\u00A09252\u00A03202', '4006\u00A07346\u00A09252\u00A03202'],
@@ -49,6 +54,7 @@ describe('cards', () => {
     ['a part of a word', 'x4006734692523202'],
     ['a decimal number', '0.4006734692523202 and 4006734692523202.55'],
     ['a decimal comma', '0,4006734692523202'],
+    ['a decimal comma in a sentence', 'Der Faktor ist -0,4006734692523202, gerundet 0,4.'],
     ['a placeholder', '4000 0000 0000 0000'],
     ['the 13 digits of a product', 'EAN 4006381333931, 4000000000006'],
     ['four numbers of a table', '| Stück | 4006 | 7346 | 9252 | 3202 |'],
@@ -87,6 +93,9 @@ describe('US social security numbers', () => {
     expect(found('id 125-17-7153')).toHaveLength(1)
     expect(found('Social Security: 125177153')).toEqual([['us_ssn', '125177153', '125-17-7153']])
     expect(found('ssn 125 17 7153')).toEqual([['us_ssn', '125 17 7153', '125-17-7153']])
+    // the cells of a row
+    expect(found('1001,125-17-7153')).toEqual([['us_ssn', '125-17-7153', '125-17-7153']])
+    expect(found('125-17-7153,42\n1002,126-17-7153,7')).toEqual([['us_ssn', '125-17-7153', '125-17-7153'], ['us_ssn', '126-17-7153', '126-17-7153']])
     expect(kinds('part 125177153, 000-17-7153, 666-17-7153, 912-17-7153, 125-00-7153, 2125-17-7153')).toEqual([])
   })
 })
@@ -105,6 +114,11 @@ describe('email addresses and phone numbers', () => {
 
   test.each(['+49 30 1234567', '0049 171 1234567', '(212) 555-0142', '+34 612 345 678', '+1 212 555 0142'])('%s', (phone) => {
     expect(found(`Ruf an: ${phone}, danke`)).toEqual([['phone', phone, phone]])
+  })
+
+  test('in a row of a CSV file, and no amount with a sign', () => {
+    expect(found('1001,+49 30 1234567,12.50\n1002,(212) 555-0142,7\n1003,212-555-0142')).toEqual([['phone', '+49 30 1234567', '+49 30 1234567'], ['phone', '(212) 555-0142', '(212) 555-0142'], ['phone', '212-555-0142', '212-555-0142']])
+    expect(kinds('+1234567,50 und +12.345.678,50 und +12 000 000,5')).toEqual([])
   })
 
   test('a number without its country only behind a word', () => {

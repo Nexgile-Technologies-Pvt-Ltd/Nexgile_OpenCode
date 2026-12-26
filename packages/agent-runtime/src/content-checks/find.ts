@@ -72,8 +72,14 @@ function findCards(text: string, out: Found): void {
 }
 
 /** Whether a number may begin or end here: not inside a word, a decimal number, a version or a longer code. */
-const opens = (text: string, start: number) => !/(?:[\p{LC}\p{N}_+]|\p{N}[.,]|[\p{LC}\p{N}]-)$/u.test(text.slice(Math.max(0, start - 3), start))
+const opens = (text: string, start: number) => !/(?:[\p{LC}\p{N}_+]|\p{N}\.|[\p{LC}\p{N}]-)$/u.test(text.slice(Math.max(0, start - 2), start))
 const closes = (text: string, end: number) => !/^(?:[\p{LC}\p{N}_]|[.-]\d)/u.test(text.slice(end, end + 2))
+
+/**
+ * Whether it is the end of a decimal number of a country that writes a comma: so many digits stand only behind a single zero. In a list (a
+ * row of a CSV file, of JSON, the values of an SQL command) more follows at once.
+ */
+const isDecimal = (text: string, start: number, end: number) => /(?<![\p{N}.,([])0,$/u.test(text.slice(Math.max(0, start - 3), start)) && !/^,\S/.test(text.slice(end, end + 2))
 
 function cardsIn(text: string, chain: readonly Group[], out: Found): void {
   for (let i = 0; i < chain.length; i++) {
@@ -111,7 +117,7 @@ function lastGroupOfCard(text: string, chain: readonly Group[], i: number): numb
     // digit by digit: all of them, or it is a row of small numbers
     const spelled = single && lines + cells === 0 && (j + 1 === chain.length || chain[j + 1]!.joined !== 'same')
     if (!(i === j || known || spelled)) continue
-    if (!cardValid(digits) || !closes(text, group.end)) continue
+    if (!cardValid(digits) || !closes(text, group.end) || isDecimal(text, chain[i]!.start, group.end)) continue
     // a row of four numbers, and a product's code with 13 digits, pass the check by chance too often
     if ((cells > 0 || digits.length === 13) && !CARD_WORDS.test(text.slice(Math.max(0, chain[i]!.start - 300), chain[i]!.start))) continue
     return j
@@ -157,7 +163,7 @@ function findIbans(text: string, out: Found): void {
 
 // ── US social security numbers ──────────────────────────────────────────────
 
-const SSN = /(?<![\p{LC}\p{N}_.+/-]|\p{N},)\d{3}(?:-\d{2}-|( ?)\d{2}\1)\d{4}(?![\p{LC}\p{N}_]|[.,/-]\p{N})/gu
+const SSN = /(?<![\p{LC}\p{N}_.+/-])\d{3}(?:-\d{2}-|( ?)\d{2}\1)\d{4}(?![\p{LC}\p{N}_]|[./-]\p{N})/gu
 const SSN_WORDS = /\bssn\b|social\s?security|seguro\s?social|sozialversicherungsnummer/i
 
 function findSocialSecurityNumbers(text: string, out: Found): void {
@@ -211,8 +217,9 @@ function findEmails(text: string, out: Found): void {
 
 // ── phone numbers ───────────────────────────────────────────────────────────
 
-const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
-const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
+/** Behind a comma one or two digits alone are the end of an amount (`+1234567,50`); other numbers are the next cell of a row. */
+const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.-]\p{N}|,\p{N}{1,2}(?!\p{N}|[.,]\S))/gu
+const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.-]\p{N})/gu
 /** Only behind a word that says so: a German number with its zero, an American one with ten digits, a Spanish one with nine. */
 const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}|[2-9]\d{2}[ .-]?\d{3}[ .-]?\d{4}|[6-9]\d{1,2}(?:[ .-]?\d{2,3}){2,3})(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
 const PHONE_WORDS = /(?<!\p{L})(?:tel|tlf|tfno|telefon|telefonnummer|tel[ée]fono|telephone|phone|phone number|mobile?|m[óo]vil|celular|mobilnummer|handy|handynummer|fax|cell|call|ll[áa]m[ae]n?(?:me|nos)?|rufnummer|durchwahl|whatsapp|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu

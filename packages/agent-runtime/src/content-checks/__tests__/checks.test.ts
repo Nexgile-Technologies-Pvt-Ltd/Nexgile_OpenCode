@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CONTENT_KINDS, CONTENT_PLACES, type ContentPlace, type ContentRequest, type Json } from '../../contracts/index.ts'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy, DEFAULT_CONTENT_POLICY, type ContentPolicy, type OutsideCheck, type OutsideCheckRequest } from '../index.ts'
+import { Maker, randomFrom } from './test-set.ts'
 
 const CARD = '4006734692523202'
 const OTHER_CARD = '5346139067881696'
@@ -18,6 +19,27 @@ function setUp(policy: Partial<Record<string, unknown>> | ContentPolicy = DEFAUL
 }
 const everywhere = (rules: Record<string, string>) => ({ places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, rules])) })
 
+// what programs write is found in each column, and an action gets back what stood there
+test('random rows of a table, with each separator: no value is left, and each comes back', async () => {
+  const m = new Maker(randomFrom(1627))
+  const { checks, at } = setUp(everywhere({ card: 'hide', iban: 'hide', us_ssn: 'hide', email: 'hide', phone: 'hide', secret: 'hide' }))
+  for (let round = 0; round < 1500; round++) {
+    const [separator, end, comma] = [m.pick([',', ',', ';', '\t', '|']), m.pick(['\n', '\r\n']), m.pick(['.', ','])]
+    const hidden: string[] = []
+    const secret = (value: string) => {
+      hidden.push(value)
+      return value
+    }
+    const plain = () => m.pick([() => String(m.int(0, 2000)), () => `${m.int(0, 900)}${separator === ',' ? '.' : comma}${m.digits(2)}`, () => m.pick(m.names), () => '2026-12-26', () => '', () => '"a, b"'])()
+    const cell = () => m.pick([plain, plain, () => secret(m.card()), () => secret(m.ssn()), () => secret(m.iban()), () => secret(m.email())])()
+    const rows = Array.from({ length: m.int(1, 4) }, () => Array.from({ length: m.int(2, 6) }, cell).join(separator))
+    const text = `${rows.join(end)}${end}`
+    const { value } = await checks.check({ ...at, place: 'to_model', value: text })
+    expect(hidden.filter((one) => (value as string).includes(one)).map((one) => ({ one, text }))).toEqual([])
+    expect((await checks.reveal({ ...at, value })).value as string).toBe(text)
+  }
+})
+
 describe('signs', () => {
   test('the same value has the same sign all through a case, however it is written', async () => {
     const { check } = setUp()
@@ -30,6 +52,15 @@ describe('signs', () => {
     await check(CARD)
     expect((await checks.check({ areaId: 'finance', caseId: 'refund-2', place: 'input', value: CARD })).value).toBe('[card 1 bbbbb]')
     expect((await checks.check({ areaId: 'sales', caseId: 'refund-1', place: 'input', value: CARD })).value).toBe('[card 1 ccccc]')
+  })
+
+  test('a backslash before a value belongs to the text, and one that Markdown puts before both brackets does not', async () => {
+    const { checks, check, at } = setUp()
+    const path = `C:\\accounts\\${IBAN}\\letter.pdf`
+    const { value } = await check(path)
+    expect(value).toBe('C:\\accounts\\[iban 1 kfzqt]\\letter.pdf')
+    expect((await checks.reveal({ ...at, value })).value).toBe(path as typeof value)
+    expect((await checks.reveal({ ...at, value: 'to \\[iban 1 kfzqt\\], and [iban 1 kfzqt\\]' })).value).toBe(`to ${IBAN}, and ${IBAN}` as never)
   })
 
   test('a sign of ours is not changed when its text is checked again', async () => {

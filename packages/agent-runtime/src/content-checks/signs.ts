@@ -13,8 +13,11 @@ const LABELS: Readonly<Record<ContentKind, string>> = { card: 'card', iban: 'iba
 const LETTERS = 'bcdfghjkmnpqrstvwxz'
 const TAG_LENGTH = 5
 
-/** Our own signs, also as a model may give them back: escaped in Markdown, in capitals, with another space. */
-const SIGN = new RegExp(String.raw`\\?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9})[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})\\?\]`, 'gi')
+/**
+ * Our own signs, also as a model may give them back: escaped in Markdown, in capitals, with another space. Markdown escapes both brackets:
+ * a backslash before the first one alone belongs to the text, as in the path of a file.
+ */
+const SIGN = new RegExp(String.raw`(?:\\(?=\[[^\]\\]{1,40}\\\]))?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9})[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})\\?\]`, 'gi')
 /** What a person or a program outside wrote to look like one. */
 const LIKE_A_SIGN = new RegExp(String.raw`\[\s{0,5}((?:${Object.values(LABELS).join('|')})\s{1,5}\d{1,9})(?:\s{1,5}[a-z]{${TAG_LENGTH}})?\s{0,5}\\?\]`, 'gi')
 
