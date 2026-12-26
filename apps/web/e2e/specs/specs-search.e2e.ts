@@ -137,6 +137,8 @@ test('AC1, AC7, AC14: a word typed in the editor is found within 5 s; the box op
   await expect(hits(page)).toHaveText(['lockout'])
   await expect(hits(page).first()).toBeInViewport()
   await expect(editorContent(page).locator('[data-search-block]')).toContainText('Acceptance Criteria')
+  // the keyboard goes on in the text, at that place
+  await expect(editorContent(page)).toBeFocused()
   // the marks go after 3 s
   await expect(hits(page)).toHaveCount(0, { timeout: 5_000 })
   await expect(editorContent(page).locator('[data-search-block]')).toHaveCount(0)

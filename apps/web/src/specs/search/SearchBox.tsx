@@ -224,10 +224,10 @@ export function SearchBox({ client = platform, shortcutBadge = false }: { client
     close()
     navigateShell(searchPath(org.slug, query))
   }
-  const openResult = (result: SpecsSearchResult) => {
+  const openResult = (result: SpecsSearchResult, byKey = false) => {
     close()
     input.current?.blur()
-    openSearchResult(result)
+    openSearchResult(result, undefined, byKey)
   }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
@@ -249,7 +249,7 @@ export function SearchBox({ client = platform, shortcutBadge = false }: { client
       if (query === '' || event.nativeEvent.isComposing) return
       event.preventDefault()
       const chosen = open && active >= 0 && active < results.length ? results[active] : undefined
-      if (chosen) openResult(chosen)
+      if (chosen) openResult(chosen, true)
       else seeAll()
     }
   }

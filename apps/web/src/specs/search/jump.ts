@@ -34,6 +34,8 @@ export interface SearchJump {
   block: number | null
   threadId: string | null
   words: string[]
+  /** Chosen with the keyboard: in the open document it goes on in the text, at the place that is shown. */
+  byKey?: boolean
 }
 
 type JumpListener = (jump: SearchJump) => void
@@ -51,8 +53,8 @@ export function jumpOf(result: SpecsSearchResult): SearchJump {
 }
 
 /** Goes to a result's address; the open document is told when the result is in it. */
-export function openSearchResult(result: SpecsSearchResult, navigate: (url: string) => void = navigateShell): void {
-  const jump = jumpOf(result)
+export function openSearchResult(result: SpecsSearchResult, navigate: (url: string) => void = navigateShell, byKey = false): void {
+  const jump: SearchJump = byKey ? { ...jumpOf(result), byKey } : jumpOf(result)
   remembered = { url: result.url, jump }
   navigate(result.url)
   for (const listener of [...listeners]) listener(jump)
@@ -257,7 +259,9 @@ export function followSearchBlock(editor: JumpEditor, options: { documentId: str
   if (block !== null) want(block, takeSearchWords(options.url))
   editor.on('update', attempt)
   const stopListening = onSearchJump(jump => {
-    if (jump.documentId === options.documentId && jump.block !== null) want(jump.block, jump.words)
+    if (jump.documentId !== options.documentId || jump.block === null) return
+    want(jump.block, jump.words)
+    if (jump.byKey) editor.view.focus()
   })
   return () => {
     stopListening()

@@ -74,6 +74,7 @@ function fakeTimers() {
 function fakeEditor(markdown: string | null, options: { own?: boolean } = {}) {
   let state = EditorState.create({ schema, doc: markdown === null ? undefined : docOf(markdown), plugins: options.own ? [searchHighlightPlugin()] : [] })
   let registered = 0
+  let focused = 0
   const listeners = new Set<() => void>()
   const scrolled: number[] = []
   const editor = {
@@ -89,6 +90,13 @@ function fakeEditor(markdown: string | null, options: { own?: boolean } = {}) {
       domAtPos() {
         throw new Error('no view in this test')
       },
+      focus() {
+        focused++
+      },
+    },
+    /** How often it got the focus. */
+    get focused() {
+      return focused
     },
     on(_event: string, fn: () => void) {
       listeners.add(fn)
@@ -212,6 +220,16 @@ describe('following ?block=', () => {
     openSearchResult(documentResult({ anchor: { block: 10 }, url: '/o/acme-dev/specs/NEX/s/sign-in/requirements?block=10', snippet: marked('A [[lockout]] is logged.') }), url => visited.push(url))
     expect(editor.highlight()).toEqual({ block: ['10'], words: ['lockout'] })
     expect(visited).toEqual(['/o/acme-dev/specs/NEX/s/sign-in/requirements?block=7', '/o/acme-dev/specs/NEX/s/sign-in/requirements?block=10'])
+  })
+
+  test('chosen with the keyboard, a result of the open document has the keyboard go on in the text; a press of the mouse does not', () => {
+    const editor = fakeEditor(DOC)
+    followSearchBlock(asEditor(editor), { documentId: DOC_ID, search: '', url: '/x' }, fakeTimers())
+    openSearchResult(documentResult({ anchor: { block: 7 } }), () => {})
+    openSearchResult(documentResult({ documentId: '00000000-0000-4000-8000-0000000000d2', anchor: { block: 2 } }), () => {}, true)
+    expect(editor.focused).toBe(0)
+    openSearchResult(documentResult({ anchor: { block: 10 } }), () => {}, true)
+    expect(editor.focused).toBe(1)
   })
 
   test("the page's editor: its own plugin, no plugin added; the highlight survives the co-editing binding drawing the whole document again", () => {
