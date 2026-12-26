@@ -3,7 +3,8 @@
  * when SPC-13 exports it:
  *
  * - SPC-13's safe path rules (`unsafePathReason`: at most 400 characters, relative, no `..`, `.` or empty segment, no
- *   backslash or control character, no `.git` segment, not under `.github/`), a name ending in `.md`, and not under
+ *   backslash or control character, no `.git` segment, not under `.github/`), no character that turns the text around
+ *   (SEC-013: `dm.\u202Egnp.md` reads as another file in every list), a name ending in `.md`, and not under
  *   the repository's specs folder nor the folders of the features and the skills (that is where those documents go: two
  *   would write one file). Otherwise 422 `path_not_allowed` naming the path and the reason.
  * - Unique per repository: another system design document (deleted ones too, for the 30 days they can come back)
@@ -15,7 +16,7 @@
  * default roots (`.nexgile/specs`, `.nexgile/steering`) apply.
  */
 import type { OrgTx } from '@nexgile/db'
-import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { BIDI_CONTROLS, REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { FEATURES_ROOT, featureFilePath } from '@nexgile/spec-model/features'
@@ -57,6 +58,7 @@ export interface DesignRoots {
 export function designExportPathProblem(path: string, roots: Pick<DesignRoots, 'specsRoot'>): string | null {
   const unsafe = unsafePathReason(path)
   if (unsafe) return unsafe
+  if (BIDI_CONTROLS.test(path)) return 'holds a character that makes it read differently'
   if (!path.endsWith('.md') || path.split('/').at(-1) === '.md') return 'does not name a .md file'
   const under = (root: string) => path.toLowerCase().startsWith(`${root.toLowerCase()}/`)
   if (under(roots.specsRoot)) return 'is under the specs folder'

@@ -26,6 +26,9 @@ describe('a system design export path', () => {
       ['docs/.md', 'does not name a .md file'],
       [`${'a/'.repeat(200)}x.md`, 'is not 1 to 400 characters'],
       ['.GitHub/x.md', 'is under .github/'],
+      // #1116, SEC-013: "docs/dm.\u202Egnp.md" reads as another file in every list
+      ['docs/dm.\u202Egnp.md', 'holds a character that makes it read differently'],
+      ['docs\u2066/x.md', 'holds a character that makes it read differently'],
     ]
     for (const [path, reason] of cases) {
       expect(designExportPathProblem(path, roots)).toBe(reason)

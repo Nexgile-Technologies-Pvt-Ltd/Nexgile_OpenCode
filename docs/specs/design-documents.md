@@ -195,7 +195,7 @@ picked; none while no repository is connected) and has an **export path**, the f
 `<steering folder>/design-<name>.md` unless another is given, such as `docs/architecture/overview.md`.
 
 An export path must be a relative path of at most 400 characters naming a `.md` file, without `..`, `.` or empty
-folders, a backslash or a control character, a `.git` folder, and not under `.github/`, the repository's specs folder
+folders, a backslash, a control character or one that turns the text around, a `.git` folder, and not under `.github/`, the repository's specs folder
 (that is where specs go) or the folders of the features and the skills. Any other path is refused when the document is
 made or changed (`path_not_allowed`, naming the path and the reason), so an export never meets it.
 
