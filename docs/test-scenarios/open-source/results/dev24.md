@@ -5,23 +5,23 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-49 pages pass, 45 were repaired, 0 are blocked, 80 are not checked yet.
+49 pages pass, 49 were repaired, 0 are blocked, 76 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 141 of 149 | 8 of 16 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 143 of 149 | 8 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 43 of 124 | 46 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 4 of 10 | 77 of 124 | 46 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 20 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 24 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 26 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 23 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 29 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -112,6 +112,15 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/design-documents](../../../../docs/specs/design-documents.md) | fixed (`e555a70a5`) | Categories, components, data models, mentions, links to code and to other repositories, decision log, coverage, export paths and roles; an export path that turns the text around was accepted and is refused now |
 | [specs/api-contracts](../../../../docs/specs/api-contracts.md) | pass | Contract by text and by the agent, wrong names, Swagger 2.0, five breaking changes, rename, JSON, delete, approval with a reason, comment and suggestion; the agent's contract compared with the requirements |
 | [specs/standards](../../../../docs/specs/standards.md) | pass | A note with numbered rules, one of them an instruction to the agent and one number twice, a file without rules, kinds of project, a daily amount refused, designs checked by a Commenter and an Editor, a design that told the checker to say kept, an exception asked, approved, ended, and what each role sees |
+
+## The agent: Ask the agent, drafting, skills, automations, MCP, questions for people
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/automations](../../../../docs/specs/automations.md) | fixed (`9ad821ef4`) | Every event kind and schedule, loops, a failing one paused, a person who left, limit, cost, pause all, webhooks refused; the page now says Take over starts it |
+| [specs/ai-features](../../../../docs/specs/ai-features.md) | fixed (`470367c67`) | Test sets for an AI's answers: import and versions, runs, comparisons, thresholds, the questions on AI behaviour and its draft by the agent, roles, a Viewer's downloads; the download gave the cases of an old version and is repaired |
+| [specs/mcp](../../../../docs/specs/mcp.md) | fixed (`9a5eb52ee`) | All 52 tools called, 50 calls at once, OAuth, viewer token refused five changes; an inserted sentence now keeps its space |
+| [specs/connect-coding-agents](../../../../docs/specs/connect-coding-agents.md) | fixed (`f319488ea`) | All ten clients in both forms, the skill download, a viewer's page; Claude Code took OPS-21 from item to pull request in 57 s; the link tool now answers the item's version |
 
 ## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
 
