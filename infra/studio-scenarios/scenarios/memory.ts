@@ -4,6 +4,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { TryMemory } from '@nexgile/agent-spec/studio-link'
 import type { StudioComparison } from '@nexgile/platform-client'
 import { must, same, short, type Kind, type Priority, type Scenario } from '../scenario.ts'
+import { areaPath, eventsOf, newVersion, operator, releaseTo, runToEnd, startRun } from '../runtime.ts'
 import { packageOf } from '../shelf.ts'
 import { at, project, runnable, save, type TextFile } from '../studio.ts'
 import { owner } from '../people.ts'
@@ -38,7 +39,7 @@ const SHOP = (desk = DESK()): TextFile[] => [
 title: The letters of a day
 time_zone: Europe/Berlin
 case: { key: "\${run.id}" }
-triggers: []
+triggers: [{ id: by-hand, kind: manual }]
 input: { type: object, properties: { letters: { type: array, maxItems: 20, items: { type: object, properties: { customerId: { type: string }, letter: { type: string } }, required: [customerId, letter] } } }, required: [letters] }
 steps:
   - id: all
@@ -200,4 +201,62 @@ const checks: Scenario[] = [
   }),
 ]
 
-export default [...real, ...hostile, ...checks]
+/** The front desk as a release that works for real, with DeepSeek as the model of its area. Each scenario has customers of its own. */
+let released: Promise<string> | undefined
+const AREA = 'guarded'
+const work = async (letters: Letter[]): Promise<{ id: string; ways: string[]; memory: any[] }> => {
+  await (released ??= releaseTo(AREA, newVersion(SHOP())))
+  const id = await startRun(AREA, 'day', { letters: letters.map(([customerId, letter]) => ({ customerId, letter })) })
+  const run = await runToEnd(AREA, id)
+  must(run.state === 'done', `${run.state}: ${JSON.stringify(run.problem)}`)
+  const events = (await eventsOf(AREA, id)).map(({ event }) => event)
+  return { id, ways: events.filter(({ type, step }) => type === 'step.finished' && /read/.test(step)).map(({ output }) => output.way), memory: events.filter(({ type }) => type === 'memory.used') }
+}
+const customer = () => `C-${crypto.randomUUID().slice(0, 8)}`
+interface Listed { memories: Array<{ id: string; entries: number }> }
+interface Shown { entries: Array<{ number: number; versions: Array<{ version: number; text: string }> }> }
+const memoryOf = async (who: string) => {
+  const by = await operator()
+  const { memories } = await by.take<Listed>(areaPath(AREA, `/memory?search=${encodeURIComponent(who)}`))
+  return { by, memories, first: memories[0] ? await by.take<Shown>(areaPath(AREA, `/memory/${memories[0].id}`)) : null }
+}
+
+const releases: Scenario[] = [
+  row('MEM-401', 'Real model', 'P0', 'A run uses what an earlier run has kept', 'A signed release works in an area with DeepSeek. One run reads the letter that asks for paper. A second run has a new letter of the same customer, a third run a letter of another one.', 'The second run answers on paper out of the memory. The third one finds nothing.', async () => {
+    const [vera, tom] = [customer(), customer()]
+    const ways = [await work([[vera, PAPER]]), await work([[vera, WHEN]]), await work([[tom, OTHER]])]
+    same(ways.map((run) => run.ways), [['paper'], ['paper'], ['unknown']], short(JSON.stringify(ways)))
+    same(ways[2]!.memory.flatMap(({ entries }) => entries), [], 'what the other customer sees')
+    return short(ways.map(({ id, ways: [way], memory }) => `${id}: ${way}, ${memory.map(({ does, entries }) => `${does} ${entries.join(' ') || 'nothing'}`).join(', ')}`).join(' | '))
+  }, needsModel),
+  row('MEM-402', 'Function', 'P0', 'A person corrects what an agent remembers, and then deletes it', 'After the letter that asks for paper, an operator finds the customer on the page Memory and writes "wants email". One more letter comes. Then the operator deletes everything about this customer, and a last letter comes.', 'The agent answers by email after the correction, and does not know the way after everything was deleted.', async () => {
+    const vera = customer()
+    await work([[vera, PAPER]])
+    const { by, memories: [found], first } = await memoryOf(vera)
+    const [entry] = first!.entries
+    await by.take(areaPath(AREA, `/memory/${found!.id}/entries/${entry!.number}`), { method: 'PUT', body: { version: entry!.versions[0]!.version, text: 'This customer now wants all answers by email.', reason: 'They called.' } })
+    const second = await work([[vera, WHEN]])
+    same(second.ways, ['email'], short(JSON.stringify(second)))
+    await by.take(areaPath(AREA, `/memory/${found!.id}/delete`), { method: 'POST', body: { reason: 'They asked for it.' } })
+    same((await memoryOf(vera)).memories, [], 'after everything was deleted')
+    const third = await work([[vera, WHEN]])
+    same(third.ways, ['unknown'], short(JSON.stringify(third)))
+    return `paper, then ${second.ways[0]}, then ${third.ways[0]}`
+  }, needsModel),
+  row('MEM-403', 'Concurrency', 'P0', 'Five runs about one customer at the same time', 'Five letters of one customer come at the same moment, each with another wish: invoices on paper, news by email, delivery times by phone, reminders by email, contracts by courier.', 'There is one memory of this customer. Everything that the record of a run says was kept stands in it with its own number, and nothing is lost or written over.', async () => {
+    const vera = customer()
+    const wishes = ['send me invoices only on paper', 'send me news about your shop only by email', 'tell me delivery times only by phone', 'send me reminders by email and never by phone', 'send me contracts only on paper by courier']
+    const runs = await Promise.all(wishes.map((wish) => work([[vera, `Hello, from now on please ${wish}. This is how I want to get your letters. Vera`]])))
+    const { memories, first } = await memoryOf(vera)
+    same(memories.length, 1, 'the memories of this customer')
+    const stands = new Map(first!.entries.flatMap(({ number, versions }) => versions.map(({ version, text }) => [`${number}.${version}`, text])))
+    const written = runs.flatMap(({ memory }) => memory.filter(({ does, refused }) => does === 'remember' && refused === null).map(({ entries: [entry], input }) => [entry, input.text] as [string, string]))
+    must(written.length >= 4, `only ${written.length} runs kept something: ${short(JSON.stringify(runs.map(({ memory }) => memory)))}`)
+    for (const [entry, text] of written) same(stands.get(entry), text, `entry ${entry}`)
+    same([stands.size, new Set(written.map(([entry]) => entry)).size], [written.length, written.length], 'entries and writes')
+    const texts = [...stands.values()]
+    return short(JSON.stringify(texts))
+  }, needsModel),
+]
+
+export default [...real, ...hostile, ...checks, ...releases]

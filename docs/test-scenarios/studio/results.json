@@ -1771,6 +1771,33 @@
    "expected": "Studio saves each version, and the comparison names each change as one that makes the agent riskier or safer."
   },
   {
+   "id": "MEM-401",
+   "area": "memory",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "A run uses what an earlier run has kept",
+   "steps": "A signed release works in an area with DeepSeek. One run reads the letter that asks for paper. A second run has a new letter of the same customer, a third run a letter of another one.",
+   "expected": "The second run answers on paper out of the memory. The third one finds nothing."
+  },
+  {
+   "id": "MEM-402",
+   "area": "memory",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "A person corrects what an agent remembers, and then deletes it",
+   "steps": "After the letter that asks for paper, an operator finds the customer on the page Memory and writes \"wants email\". One more letter comes. Then the operator deletes everything about this customer, and a last letter comes.",
+   "expected": "The agent answers by email after the correction, and does not know the way after everything was deleted."
+  },
+  {
+   "id": "MEM-403",
+   "area": "memory",
+   "kind": "Concurrency",
+   "priority": "P0",
+   "title": "Five runs about one customer at the same time",
+   "steps": "Five letters of one customer come at the same moment, each with another wish: invoices on paper, news by email, delivery times by phone, reminders by email, contracts by courier.",
+   "expected": "There is one memory of this customer. Everything that the record of a run says was kept stands in it with its own number, and nothing is lost or written over."
+  },
+  {
    "id": "PRJ-101",
    "area": "projects",
    "kind": "Boundary",
@@ -3884,6 +3911,27 @@
    "actual": "agent.memory.about removed riskier, agent.memory.keep changed riskier, agent.memory.what changed neutral",
    "ms": 176,
    "at": "2026-12-26T22:23:25.819Z"
+  },
+  {
+   "id": "MEM-401",
+   "status": "pass",
+   "actual": "01a2b47e-813b-757f-be14-3ce8a7c003f2: paper, recall nothing, remember 1.1 | 01a2b47e-963c-7417-b02b-985c462d59b3: paper, recall 1.1 | 01a2b47e-a27a-754c-b436-1da17156d634: unknown, recall nothing",
+   "ms": 12537,
+   "at": "2026-12-26T22:35:31.301Z"
+  },
+  {
+   "id": "MEM-402",
+   "status": "pass",
+   "actual": "paper, then email, then unknown",
+   "ms": 13889,
+   "at": "2026-12-26T22:35:32.653Z"
+  },
+  {
+   "id": "MEM-403",
+   "status": "pass",
+   "actual": "[\"Customer wants to get our letters by email and never by phone.\",\"Customer C-60f9151b wants to receive letters (invoices) on paper.\",\"Customer C-60f9151b (Vera) wants to be told delivery times and get our letters only by phone.\",\"Customer Vera (C-60f9151b) wants to get the shop's letters only by email.\",\"Vera (C-60f9151b) wants to receive contracts and letters on paper by courier; she stated this…",
+   "ms": 6658,
+   "at": "2026-12-26T22:35:25.422Z"
   },
   {
    "id": "PRJ-101",
