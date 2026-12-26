@@ -10,10 +10,11 @@ import { randomFrom } from '../../../testing/random.ts'
 import { createSqlConnector, type DatabaseLook } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
 import { ATTACKS } from './attacks.ts'
-import { expectFoundAgain } from './found-again.ts'
+import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { startProxy } from './proxy.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
+import { expectToldBefore, TEXTS } from './told-before.ts'
 import { BY_ID, callOf, rows } from './world.ts'
 
 const text = { type: 'string' }
@@ -59,8 +60,15 @@ describe('SQL Server', () => {
   let shop: SqlServerShop
   beforeAll(async () => {
     shop = await openSqlServerShop(server)
+    // types that somebody made of others
+    for (const type of ['own_flag from smallint', 'own_time from datetime', 'own_zoned from datetimeoffset', 'own_text from nvarchar(20)', 'own_amount from decimal(10,2)']) await shop.run(`create type dbo.${type}`)
   }, 20_000)
   afterAll(() => shop?.close(), 20_000)
+  /** A table with the columns `id`, from 0 on, and `v`. */
+  const makeTable = async (name: string, { type, values }: TableOfAType): Promise<void> => {
+    await shop.run(`create table ${name} (id int primary key, v ${type}); grant select on ${name} to ${shop.reader}`)
+    for (const [id, value] of values.entries()) await shop.run(`insert into ${name} select ${id}, ${type.startsWith('dbo.') ? '@p1' : `cast(@p1 as ${type})`}`, [value])
+  }
 
   const read = (...call: Parameters<typeof callOf>): Promise<ToolOutcome> => shop.connector.read(callOf(...call))
   const table = (more: JsonObject): JsonObject => ({ table: 'shop.orders', columns: { id: 'order_no' }, order: [{ column: 'order_no', direction: 'up' }], limit: 10, ...more })
@@ -426,11 +434,19 @@ describe('SQL Server', () => {
         float: ['0.1', '1e20', '1e-7', '-3.5'], real: ['0.1', '1.1', '16777216'], money: ['1234.5678', '-0.01'], 'decimal(38,10)': ['1234567890123456789012345678.0123456789'], bigint: ['9007199254740993', '-1'], bit: ['1', '0'],
         uniqueidentifier: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'], 'nvarchar(50)': ['Größe ', 'a%b_[c]', "it's", '你好 🧾', 'ẞ', 'ﬁn'], 'varchar(50)': ['Größe', 'x\ty', 'OPEN'], 'char(9)': ['ab', ' ab'], ntext: ['Text'], 'nvarchar(max)': ['long'],
         xml: ['<a b="1">x</a>'], sql_variant: ['x', 'y'],
+        'dbo.own_time': ['2027-07-01T12:00:00.003', '2027-07-01T12:00:00.007'], 'dbo.own_zoned': ['2027-07-01T12:00:00.1234567+05:30'], 'dbo.own_text': ['Größe', 'ok'], 'dbo.own_amount': ['1234.50'], 'dbo.own_flag': ['7'],
       }
-      await expectFoundAgain(shop.connector, ['warehouse', 'berlin'], types, async (table, { type, values }) => {
-        await shop.run(`create table ${table} (id int primary key, v ${type}); grant select on ${table} to ${shop.reader}`)
-        for (const [id, value] of values.entries()) await shop.run(`insert into ${table} select ${id}, cast(@p1 as ${type})`, [value])
-      })
+      await expectFoundAgain(shop.connector, ['warehouse', 'berlin'], types, makeTable)
+    }, 60_000)
+
+    test('what a read can never make of a column is told at the first look, for every form of a field', async () => {
+      const [day, moment] = ['2027-01-01', '2027-01-01T10:00:00']
+      const types = {
+        tinyint: ['1', '7'], bigint: ['0'], 'decimal(10,2)': ['1.5', '1'], 'numeric(12,0)': ['1'], float: ['1.5', '1'], smallmoney: ['1.5'], bit: ['1', '0'], 'varchar(40)': TEXTS, 'nvarchar(max)': TEXTS, 'char(40)': TEXTS, date: [day], 'time(0)': ['14:00'],
+        datetime: [day, moment], smalldatetime: [day, moment], datetime2: [day, moment], datetimeoffset: [day, moment], uniqueidentifier: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'], 'varbinary(10)': ['x'], xml: ['<a/>'], sql_variant: ['x'],
+        'dbo.own_flag': ['1', '7'], 'dbo.own_time': [day, moment], 'dbo.own_zoned': [day, moment], 'dbo.own_text': TEXTS.filter((one) => one.length <= 20), 'dbo.own_amount': ['1.5', '1'],
+      }
+      await expectToldBefore(shop.connector, types, ['smallmoney', 'uniqueidentifier', 'varbinary(10)', 'xml', 'sql_variant', 'dbo.own_text'], makeTable)
     }, 60_000)
 
     test('a time beside the old type "datetime" is compared as it is shown, also one between its steps', async () => {

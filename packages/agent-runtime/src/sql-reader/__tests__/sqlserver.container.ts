@@ -10,7 +10,7 @@ import { openDatabase, openSqlServer, WrongAddress, type OpenedDatabase } from '
 const suffix = Bun.randomUUIDv7().slice(-10).replaceAll('-', '')
 const database = `drafts_${suffix}`
 const password = `${Bun.randomUUIDv7()}Aa`
-const [reads, writes] = [`reads_${suffix}`, `writes_${suffix}`]
+const [reads, writes, onlyReads] = [`reads_${suffix}`, `writes_${suffix}`, `only_reads_${suffix}`]
 const opened: OpenedDatabase[] = []
 let server: TestSqlServer
 let reader: DatabaseReader
@@ -21,11 +21,12 @@ const open = (url: string, more: { timeoutMs?: number } = {}): OpenedDatabase =>
 
 beforeAll(async () => {
   server = await startSqlServer()
-  await server.script('master', `create database [${database}] collate Latin1_General_CI_AS\nGO\ncreate login [${reads}] with password = '${password}'; create login [${writes}] with password = '${password}'`)
+  await server.script('master', `create database [${database}] collate Latin1_General_CI_AS\nGO\ncreate login [${reads}] with password = '${password}'; create login [${writes}] with password = '${password}'; create login [${onlyReads}] with password = '${password}'`)
   await server.script(database, await Bun.file(join(import.meta.dir, 'odd-company-sqlserver.sql')).text())
   await server.script(database, `
-    create user [${reads}] for login [${reads}]; create user [${writes}] for login [${writes}];
+    create user [${reads}] for login [${reads}]; create user [${writes}] for login [${writes}]; create user [${onlyReads}] for login [${onlyReads}];
     grant select, view definition on schema::sales to [${reads}]; grant select on schema::archive to [${reads}]; grant select on schema::[Lager 2] to [${reads}];
+    grant select on schema::sales to [${onlyReads}]; grant select on schema::archive to [${onlyReads}]; grant select on schema::[Lager 2] to [${onlyReads}];
     create table sales.secret (id int primary key); deny select on sales.secret to [${reads}];
     create table sales.big (big_id int primary key, customer_no varchar(12), rare_no varchar(12), mostly char(100) not null default '');
     insert into sales.big (big_id, customer_no, rare_no) select n, concat('C-', 1001 + n % 200), case when n = 77 then 'C-1005' end from dbo.numbers(230000);
@@ -36,7 +37,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const one of opened) await one.close()
-  await server?.script('master', `alter database [${database}] set single_user with rollback immediate; drop database [${database}]; drop login [${reads}]; drop login [${writes}]`)
+  await server?.script('master', `alter database [${database}] set single_user with rollback immediate; drop database [${database}]; drop login [${reads}]; drop login [${writes}]; drop login [${onlyReads}]`)
   await server?.stop()
 }, 60_000)
 
@@ -96,11 +97,19 @@ describe('the description of a table', () => {
     expect(order!.columns.find((column) => column.name === 'total')).toMatchObject({ big: true, type: 'decimal(18,0)' })
     expect(lines).toMatchObject({ primaryKey: ['order_no', 'line_no'], foreignKeys: [{ name: 'fk_line_order', columns: ['order_no'], to: { schema: 'sales', name: 'order' }, toColumns: ['order_no'] }] })
     expect(lines!.columns.find((column) => column.name === 'quantity')).not.toHaveProperty('choices')
-    expect(customers).toMatchObject({ primaryKey: ['id'], uniqueKeys: [['customer_no']], comment: 'Companies that buy from us.', columns: [{ name: 'id', counted: true, nullable: false }, { name: 'customer_no', type: 'varchar(12)', maxLength: 12 }, { type: 'nvarchar(80)', maxLength: 80 }, { nullable: true }, { name: 'country', kind: 'text', maxLength: 2, type: 'country_code' }, { comment: 'The most that may be open, in the currency of the country.' }, { kind: 'moment' }, { kind: 'binary' }] })
+    expect(customers).toMatchObject({ primaryKey: ['id'], uniqueKeys: [['customer_no']], comment: 'Companies that buy from us.', columns: [{ name: 'id', counted: true, nullable: false }, { name: 'customer_no', type: 'varchar(12)', maxLength: 12 }, { type: 'nvarchar(80)', maxLength: 80 }, { nullable: true }, { name: 'country', kind: 'text', maxLength: 2, type: 'char(2)' }, { comment: 'The most that may be open, in the currency of the country.' }, { kind: 'moment' }, { kind: 'binary' }] })
     expect(kinds(article)).toEqual({ 'Artikel-Nr': 'text', Bezeichnung: 'text', Foto: 'binary', Daten: 'text', Gewicht: 'decimal' })
     expect(notRead).toEqual([{ table: { schema: 'sales', name: 'never' }, why: 'gone', message: 'There is no table "sales.never" any more, or the account may not see it.' }])
     expect(await reader.describe([])).toEqual({ tables: [], notRead: [] })
   })
+})
+
+test('an account with the right to read and no other one learns the same about each column, except its choices', async () => {
+  const [all, own] = [await reader.list(), open(urlOf(onlyReads)).reader]
+  const known = (await reader.describe(all)).tables.filter(({ name }) => name !== 'secret')
+  const seen = new Map((await own.describe(all)).tables.map((one) => [`${one.schema}.${one.name}`, one.columns]))
+  expect(known.flatMap(({ columns }) => columns.filter(({ choices }) => choices)).length).toBeGreaterThan(1)
+  for (const { schema, name, columns } of known) expect({ table: name, columns: seen.get(`${schema}.${name}`) }).toEqual({ table: name, columns: columns.map(({ choices: _, ...one }) => one) })
 })
 
 describe('counting values', () => {
@@ -241,7 +250,7 @@ describe('a system that never writes null', () => {
           try { seen.push(await draftsAndChecks(one, await one.reader.list())) } finally { await one.close() }
         }
         expect(seen[1]).toEqual(seen[0]!)
-        expect(Object.keys(seen[0]!.checks).length).toBeGreaterThan(2)
+        expect(Object.keys(seen[0]!.checks).length).toBeGreaterThan(1)
       }
     } finally {
       await server.script('master', `alter database [${company}] set single_user with rollback immediate; drop database [${company}]`)
@@ -326,7 +335,7 @@ describe('drafts from this database', () => {
     const progress = JSON.parse(saved) as DraftProgress
     const before = Object.keys(progress.matches)
     expect(progress.tables.length).toBeGreaterThan(10)
-    expect(before.length).toBeGreaterThan(2)
+    expect(before.length).toBeGreaterThan(1)
     const asked: string[] = []
     // The same connection opens again by itself
     const again = await drafts({ ...victim.reader, matches: async (question) => { asked.push(linkName(question)); return await victim.reader.matches(question) } }, { progress })

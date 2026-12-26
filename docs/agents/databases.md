@@ -54,6 +54,7 @@ The settings are the same, with `system: sqlserver`. Without `port` it is 1433.
 - An account with `INSERT`, `UPDATE`, `DELETE`, `ALTER` or `CONTROL` on anything, one in `db_owner` or `db_datawriter`, and an administrator are refused with the right that is too much.
 - A value for a table with columns finds only what is written with the same signs. With its usual settings SQL Server also takes "Ａ" (a wide letter) for "A". Whether capital letters matter is left to the database.
 - With its usual settings SQL Server takes "Open", "open" and "open " for one value, so a check for `status in ('open', 'paid')` lets all three in. When a field of the output has choices, such a value is given as the choice writes it, and the answer says in how many rows. A rule for `open` holds for all of them then. The collation of the column decides: with `CS` or `BIN` in its name capital letters count, and "Open" is another value, so the read is refused. With `AI`, "fermé" is "ferme" too. A letter of another width is never taken for the plain one here.
+- A column of a type that the company made itself (`create type dbo.Name from nvarchar(50)`) is a column of the type behind it. The account needs no right on the type.
 - An account sees the checks of a table only with `grant view definition on object::sales.orders to agent_reader`. Without it a draft of the business map has no choices for its columns. It gives no right to change anything.
 - In a query that a person wrote, the comparison is the server's own. For a `varchar` column write `where code = cast(:code as varchar(20))`, or its index is not used.
 - A list is JSON in a query: `where order_no in (select value from openjson(:orderNos))`. On PostgreSQL it is `where order_no = any(:orderNos)`.
@@ -132,6 +133,8 @@ The first one says what the account may do. The others read the way an agent rea
 - Each answer has the time when it was read.
 - Amounts and numbers with a point are texts with every digit, such as `"5000.01"`. Whole numbers are numbers as long as JSON holds them exactly.
 - An amount (`format: decimal`) has at most six digits behind the point. An exact number with more of them, such as a coordinate, is never rounded: leave the format out, and the field is a text with every digit, or round it in a query. A column with measured numbers (`double precision`, `real`, `float`) is never exact. There the amount is rounded to six digits, and a note says so.
+- Yes and no (`type: boolean`) come only from a column with yes and no. What means yes in a column of numbers or texts (`1`, `Y`, `X`), only you know: write it into a query, such as `select active = 1 as active` on PostgreSQL, and `cast(case when active = 1 then 1 else 0 end as bit)` on SQL Server.
+- A time of day is not dropped: a day (`format: date`) comes from a column with days, or from one without a zone that has midnight in every row. For any other time write a query, which says in which zone the day is: `(placed_at at time zone 'Europe/Berlin')::date`.
 - A column with JSON is what the output names: a group or a list with its fields, or, for `type: string`, the JSON as the database writes it.
 - A list of PostgreSQL is a list, also of choices (an enum) and of other types that somebody made. If it can hold empty places, say `nullable: true` for its items.
 - Times have a zone. The database keeps some without one: then the zone of the connection is taken, and an hour that comes twice in a year is said in a note.
@@ -144,5 +147,7 @@ A mistake never holds a value from the database or a password. A table that has 
 ## The look at the tables themselves
 
 Entries of the business map rest on tables, columns and queries. Once a day the Runtime asks the database whether they are still as they were ([map-watch.md](map-watch.md)). It does so with the account of the connection, over one of its connections, and reads only the catalogue: which tables there are, and the columns of those that an entry needs. For a query that a person wrote, the database says which columns would come out, and does not run it.
+
+At the first look it already says when a read can never make its output of a column: a day of a time with a zone, a text of yes and no, yes and no of a number, a list of a single value. Such a read fails at every row with a value, so its entry is stopped until the read is repaired. What nobody can know before is not said: a text can hold a number, and in one row it does not.
 
 When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. SQL Server hides a table that the account may not read, so there it counts as gone, and its entries are stopped.

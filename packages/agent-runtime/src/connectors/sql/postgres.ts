@@ -103,6 +103,13 @@ const OWN_LISTS = `
     union all select i.list, b.oid, b.typbasetype from item i join pg_type b on b.oid = i.behind
   ) select list::text, type::text from item where behind = 0`
 
+/** The type of each of these columns. For a type that somebody made of another one, it is the one behind it: a domain on `timestamp` has no zone either. */
+const TYPES_OF_COLUMNS = `
+  with recursive of(name, type) as (
+    select attname, atttypid from pg_attribute where attrelid = to_regclass($1) and attname = any($2)
+    union all select name, typbasetype from of join pg_type on oid = type where typtype = 'd'
+  ) select name::text, type::text from of join pg_type on oid = type where typtype <> 'd'`
+
 /** The longest time until a database has let the account in. */
 const CONNECT_MS = 5_000
 /** Every value as the text that the database writes. */
@@ -260,7 +267,7 @@ class PostgresSession implements Session {
     const isTime = (value: Scalar) => typeof value === 'string' && /^\d{4}-\d\d-\d\d/.test(value)
     const names = question.where.filter((condition) => ('value' in condition && condition.is !== 'begins_with' && isTime(condition.value)) || ('values' in condition && condition.values.some(isTime))).map(({ column }) => column)
     if (names.length === 0) return question
-    const types = new Map(await this.run('select attname, atttypid from pg_attribute where attrelid = to_regclass($1) and attname = any($2)', [question.table.map(quoted).join('.'), listText(names)]) as Array<[string, string]>)
+    const types = new Map(await this.run(TYPES_OF_COLUMNS, [question.table.map(quoted).join('.'), listText(names)]) as Array<[string, string]>)
     const inForm = (column: string, value: Scalar): Scalar => {
       const kind = kindOf(Number(types.get(column)))
       if (kind !== 'date' && kind !== 'moment' && kind !== 'local_moment') return value

@@ -169,6 +169,29 @@ describe('reads', () => {
     expect(told(read, null, with_('total', { kind: 'date', type: 'date' }))).toEqual(wrong)
     expect(told(needsFor({ reads: { one: { ...READ, output: READ.output.items } } }), null, with_('total', { kind: 'date', type: 'date' }))).toEqual(wrong)
   })
+  test('that make something of a column that never comes out of it are told, and an object may say it, because a query can turn it into that', () => {
+    const forms: Record<string, Record<string, unknown>> = { text: { type: 'string' }, date: { type: 'string', format: 'date' }, 'date-time': { type: 'string', format: 'date-time' }, 'true or false': { type: 'boolean' }, 'list of date': { type: 'array', items: { type: 'string', format: 'date' } } }
+    const never = (kind: Parameters<typeof withColumn>[2]) => Object.entries(forms).flatMap(([name, form]) => {
+      const table = with_('total', kind)
+      const output = { type: 'array', items: { type: 'object', properties: { number: { type: 'string' }, total: form } } }
+      const said = told(needsFor({ reads: { open: { ...READ, output } } }), null, table)
+      // one value for each row comes from the first column
+      const alone = told(needsFor({ reads: { open: { ...READ, call: { table: 'invoices', columns: { total: 'total' }, limit: 5 }, output: { type: 'array', items: form } } } }), null, table)
+      expect(alone).toEqual(said)
+      if (said.length > 0) expect(said).toEqual([expect.stringContaining(`broken: The entry has a ${name} for the column "total" of the table "public.invoices", and there it is `)])
+      const byObject = told(needsFor({ objects: { invoice: { ...INVOICE, fields: { id: { type: 'string' }, total: form } } } }), null, table)
+      return said.length === 0 ? [] : [byObject.length > 0 ? name : `${name}, by a read`]
+    })
+    expect(never({ kind: 'moment', type: 'timestamp with time zone' })).toEqual(['date, by a read', 'true or false', 'list of date'])
+    // midnight is a day where there is no zone
+    expect(never({ kind: 'moment', type: 'timestamp without time zone' })).toEqual(['true or false', 'list of date'])
+    expect(never({ kind: 'boolean', type: 'boolean' })).toEqual(['text, by a read', 'date, by a read', 'date-time, by a read', 'list of date'])
+    expect(never({ kind: 'integer', type: 'smallint' })).toEqual(['date, by a read', 'date-time, by a read', 'true or false, by a read', 'list of date'])
+    expect(never({ kind: 'text', type: 'text' })).toEqual(['true or false, by a read', 'list of date'])
+    expect(never({ kind: 'list', items: 'moment', type: 'timestamp without time zone[]' })).toEqual(['text', 'date', 'date-time', 'true or false', 'list of date, by a read'])
+    expect(never({ kind: 'json', type: 'jsonb' })).toEqual([])
+    expect(never({ kind: 'other', type: 'point' })).toEqual(['true or false, by a read', 'list of date, by a read'])
+  })
   test('that give the rows of a person rest on the column with the person', () => {
     const own = needsFor({ reads: { own: { ...READ, call: { ...READ.call, person: { column: 'note' } } } } })
     expect(told(own, both, with_('note', null))).toEqual(['broken: The column "note" of the table "public.invoices" is gone.'])

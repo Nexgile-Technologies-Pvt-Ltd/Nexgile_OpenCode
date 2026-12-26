@@ -108,9 +108,11 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     const WANTED = `${TABLES} and (${wanted.map((_, index) => `(s.name = @p${index * 2 + 1} and o.name = @p${index * 2 + 2})`).join(' or ')})`
     const heads = await connection.query(`select o.object_id as id, s.name as [schema], o.name as name, o.type as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, ${commentOf('0')} as comment ${WANTED}`, chosen)
     const ids = `(select o.object_id ${WANTED})`
+    // A type that somebody made of another one ("create type dbo.Name from nvarchar(50)") is only shown to an account with a right on it, which
+    // reads need not have: so it counts for nothing, and the type behind it is told
     const columns = await connection.query(
-      `select o.object_id as id, c.name, isnull(type_name(c.system_type_id), y.name) as base, y.name as type, y.is_assembly_type as made, c.max_length, c.precision, c.scale, c.is_nullable as nullable, c.is_identity as counted, d.definition as filled, ${commentOf('c.column_id')} as comment
-      from sys.columns c join sys.objects o on o.object_id = c.object_id join sys.types y on y.user_type_id = c.user_type_id left join sys.default_constraints d on d.object_id = c.default_object_id
+      `select o.object_id as id, c.name, isnull(type_name(c.system_type_id), y.name) as base, y.is_assembly_type as made, c.max_length, c.precision, c.scale, c.is_nullable as nullable, c.is_identity as counted, d.definition as filled, ${commentOf('c.column_id')} as comment
+      from sys.columns c join sys.objects o on o.object_id = c.object_id left join sys.types y on y.user_type_id = c.user_type_id left join sys.default_constraints d on d.object_id = c.default_object_id
       where c.object_id in ${ids} order by c.object_id, c.column_id`,
       chosen,
     )
@@ -263,7 +265,9 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
 }
 
 function columnFrom(row: Record<string, unknown>, choices: string[] | undefined): ColumnDescription {
-  const base = row.made === true ? 'other' : String(row.base)
+  // made by a program: a place on a map, or something of the company, of which an account without a right on it does not even see the name
+  const isMade = row.made === true || row.base === null
+  const base = isMade ? 'other' : String(row.base)
   const scale = asNumber(row.scale)
   const kind: ColumnKind = (base === 'decimal' || base === 'numeric') && scale === 0 ? 'integer' : (KINDS[base] ?? 'other')
   // In bytes, two for each sign of an n-type. -1 is without a limit
@@ -274,7 +278,7 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined)
   return {
     name: String(row.name),
     kind,
-    type: `${String(row.type)}${sized && row.type === row.base ? `(${length ?? 'max'})` : base === 'decimal' || base === 'numeric' ? `(${asNumber(row.precision)},${scale})` : ''}`,
+    type: isMade ? String(row.base ?? 'a type of the company') : `${base}${sized ? `(${length ?? 'max'})` : base === 'decimal' || base === 'numeric' ? `(${asNumber(row.precision)},${scale})` : ''}`,
     nullable: row.nullable !== false,
     ...(kind === 'text' && length !== null ? { maxLength: length } : {}),
     ...(base === 'bigint' || (kind === 'integer' && ['decimal', 'numeric'].includes(base)) ? { big: true } : {}),

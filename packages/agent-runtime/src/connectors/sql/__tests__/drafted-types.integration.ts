@@ -6,8 +6,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { Json, JsonObject } from '../../../contracts/index.ts'
 import { openDatabase, type OpenedDatabase } from '../../../sql-reader/index.ts'
-import { expectFoundAgain } from './found-again.ts'
+import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { startProxy } from './proxy.ts'
+import { expectToldBefore, TEXTS } from './told-before.ts'
 import { SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 
 let shop: Shop
@@ -17,7 +18,8 @@ beforeAll(async () => {
   shop = await openShop()
   await shop.admin.query(`
     create extension if not exists citext; create type shop.mood as enum ('ok', 'very bad', 'a,b "c"'); create domain shop.amount as numeric(10, 2) check (value >= 0);
-    create domain shop.code as citext; create domain shop.short_code as shop.code; create domain shop.codes as text[]; create domain shop.feeling as shop.mood; create domain shop.flag as boolean`)
+    create domain shop.code as citext; create domain shop.short_code as shop.code; create domain shop.codes as text[]; create domain shop.feeling as shop.mood; create domain shop.flag as boolean;
+    create domain shop.clock as timestamp; create domain shop.opened as shop.clock;`)
   const url = new URL(process.env.TEST_DATABASE_URL!)
   url.pathname = `/${shop.settings.database}`
   opened = openDatabase({ url: url.href, name: 'types' })!
@@ -26,6 +28,12 @@ afterAll(async () => {
   await opened?.close()
   await shop?.close()
 })
+
+/** A table with the columns `id`, from 0 on, and `v`. */
+const makeTable = async (table: string, { type, values }: TableOfAType): Promise<void> => {
+  await shop.admin.query(`create table ${table} (id int primary key, v ${type}); grant select on ${table} to ${shop.reader}`)
+  for (const [id, value] of values.entries()) await shop.admin.query(`insert into ${table} select ${id}, cast($1::text as ${type})`, [value])
+}
 
 /** The shape of the draft, and the value and the notes of the read for each written value. */
 async function drafted(type: string, written: string[], check = ''): Promise<{ shape: JsonObject | null; read: Json[]; notes: string[] }> {
@@ -162,13 +170,21 @@ describe('a table of a type, drafted and then read with the shape of the draft',
       timestamp: ['2027-07-01T12:00:00', '2027-07-01T12:00:00.003', '2027-07-01T12:00:00.123456', '2027-10-31T02:30:00', '0001-01-02'], 'timestamp(0)': ['2027-07-01T12:00:01'], timestamptz: ['2027-07-01T12:00:00.123456+05:30', '1890-01-01T00:00:00Z'],
       date: ['2027-07-01', '0001-01-01', '9999-12-31'], time: ['14:00:00.123456', '00:00'], timetz: ['14:00:00+02', '14:00:00.5-03:30'], float8: ['0.1', '1e20', '1e-7', '-3.5', '1e300'], real: ['0.1', '1.1', '16777216'], money: ['1234.56', '-0.01'],
       numeric: ['1234567890123456789012345678.0123456789', '1.500000000'], 'numeric(10,2)': ['5'], bigint: ['9007199254740993', '-1'], boolean: ['true', 'false'], uuid: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'], interval: ['1 day 2 hours', '-3 months'], inet: ['10.0.0.1/8'], oid: ['4711'],
-      text: ['Größe ', 'a%b_[c]', "it's", '你好 🧾', '\\x', 'a\nb', '{a,b}', 'NULL', '"q"'], 'varchar(50)': ['OPEN'], 'char(9)': ['ab', ' ab'], citext: ['Ab', 'b'], 'shop.mood': ['ok', 'very bad'], 'shop.amount': ['12.5', '3'],
+      text: ['Größe ', 'a%b_[c]', "it's", '你好 🧾', '\\x', 'a\nb', '{a,b}', 'NULL', '"q"'], 'varchar(50)': ['OPEN'], 'char(9)': ['ab', ' ab'], citext: ['Ab', 'b'], 'shop.mood': ['ok', 'very bad'], 'shop.amount': ['12.5', '3'], 'shop.opened': ['2027-07-01 14:00', '2027-07-01 15:00', '2027-07-01 16:00'],
     }
-    await expectFoundAgain(shop.connector, ['warehouse', 'berlin'], types, async (table, { type, values }) => {
-      await shop.admin.query(`create table ${table} (id int primary key, v ${type}); grant select on ${table} to ${shop.reader}`)
-      for (const [id, value] of values.entries()) await shop.admin.query(`insert into ${table} select ${id}, cast($1::text as ${type})`, [value])
-    })
+    await expectFoundAgain(shop.connector, ['warehouse', 'berlin'], types, makeTable)
   })
+
+  test('what a read can never make of a column is told at the first look, for every form of a field', async () => {
+    const [day, moment] = ['2027-01-01', '2027-01-01 10:00Z']
+    const types = {
+      smallint: ['1', '7'], bigint: ['0'], numeric: ['1.5', '0'], 'numeric(12,0)': ['1'], float8: ['1.5', '1'], money: ['1.5'], boolean: ['t', 'f'], text: TEXTS, citext: TEXTS, 'varchar(40)': TEXTS, date: [day], time: ['14:00'], timetz: ['14:00+02'],
+      timestamptz: [moment, day], timestamp: [day, moment], uuid: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'], bytea: ['\\x00'], point: ['(1,2)'], interval: ['1 day'], inet: ['192.0.2.4'], 'shop.mood': ['ok'], 'shop.amount': ['1.5', '1'], 'shop.flag': ['t'],
+      json: [...TEXTS.map((one) => JSON.stringify(one)), '1', 'true', '{"a": 1}', ...TEXTS.map((one) => JSON.stringify([one])), '[1]', '[true]', '[{"a": 1}]', '[[1]]'],
+      'text[]': [...TEXTS.map((one) => `{${one}}`), '{{1,2}}'], 'int[]': ['{1}', '{{1,2},{3,4}}'], 'numeric[]': ['{1.5}', '{1}', '{{1}}'], 'date[]': [`{${day}}`], 'timestamptz[]': [`{${moment}}`], 'timestamp[]': [`{${moment}}`], 'boolean[]': ['{t}'], 'jsonb[]': ['{1}', '{true}', '{"{\\"a\\": 1}"}', '{"[1]"}'], 'bytea[]': ['{"\\\\x00"}'],
+    }
+    await expectToldBefore(shop.connector, types, ['money', 'timetz', 'uuid', 'bytea', 'point', 'interval', 'inet', 'shop.mood', 'jsonb[]', 'bytea[]'], makeTable)
+  }, 30_000)
 
   test('24:00, a day that is none and a number that is none are left out with a note', async () => {
     expect(await drafted('time', ['08:00', '24:00'])).toMatchObject({ read: ['08:00:00', null], notes: ['In one row "v" is 24:00, the end of a day, which is no time of a clock. It is left out there.'] })

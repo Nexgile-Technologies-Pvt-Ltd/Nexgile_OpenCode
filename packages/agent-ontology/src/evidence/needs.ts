@@ -11,6 +11,8 @@ export interface ColumnNeed {
   name: string
   /** The shape that the entry gives it, when it gives one. */
   shape?: DataSchema
+  /** A read takes the column as it is and makes the shape of it. What an object says about a column can come from a query that changes it. */
+  isRead?: true
 }
 export interface TableNeed {
   /** As the entry writes it: `finance.invoices`. */
@@ -123,9 +125,13 @@ class Needs {
     if (this.isKind(connection, 'sql')) {
       if ('columns' in call) {
         const row = output.type === 'array' ? output.items : output
-        const shapes = row.type === 'object' ? row.properties : {}
+        // a list of single values comes from the first column
+        const shapeFor = (field: string, index: number): DataSchema | undefined => (row.type === 'object' ? row.properties[field] : index === 0 ? row : undefined)
         const others = [...(call.where ?? []).map(({ column }) => column), ...(call.order ?? []).map(({ column }) => column), ...(typeof call.person === 'object' ? [call.person.column] : [])]
-        const taken = Object.entries(call.columns).map(([field, name]): ColumnNeed => ({ name, ...(shapes[field] ? { shape: shapes[field] } : {}) }))
+        const taken = Object.entries(call.columns).map(([field, name], index): ColumnNeed => {
+          const shape = shapeFor(field, index)
+          return shape ? { name, shape, isRead: true } : { name }
+        })
         this.table(connection, { table: call.table, columns: [...taken, ...others.map((name) => ({ name }))] })
       } else if ('query' in call && !('method' in call)) this.database(connection).query = { output }
       return

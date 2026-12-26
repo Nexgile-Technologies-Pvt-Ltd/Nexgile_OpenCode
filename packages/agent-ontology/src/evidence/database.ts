@@ -85,7 +85,7 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
     ...(table.comment === undefined ? {} : { says: { words: kept(table.comment) } }),
     names: Object.fromEntries(table.columns.map((one) => [one.name, sortOfColumn(one)])),
   }
-  for (const { name, shape } of need.columns) {
+  for (const { name, shape, isRead } of need.columns) {
     const found = columnFor(name)
     const own = `${place}.${name}`
     const what = `the column "${name}" of the ${table.kind} "${place}"`
@@ -94,7 +94,7 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
       continue
     }
     facts[own] = { what, sort: sortOfColumn(found), says: saysOfColumn(found) }
-    if (shape && !canHold(shape, found.kind)) wrong.push(neverFits(own, shape, what, found))
+    if (shape && !(isRead ? canBeRead(shape, found) : canHold(shape, found.kind))) wrong.push(neverFits(own, shape, what, found))
   }
   const areThere = (names: readonly string[]) => names.every((name) => columnFor(name))
   if (need.key && areThere(need.key)) {
@@ -118,7 +118,7 @@ function addQuery({ facts, missing, wrong }: Evidence, output: DataSchema, colum
     // a field that need not be there, and never was, can be meant so
     if (!found) return void missing.push({ place, what, within: QUERY, isWhole: false, ...(isNeeded ? {} : { isUnproven: true }), ...(others.length > 1 ? { instead: `Several columns could be it now: ${others.map((name) => `"${name}"`).join(', ')}.` } : {}) })
     facts[place] = { what, sort: sortOfColumn(found), says: { type: found.type } }
-    if (!canHold(shape, found.kind)) wrong.push(neverFits(place, shape, what, found))
+    if (!canBeRead(shape, found)) wrong.push(neverFits(place, shape, what, found))
   }
   if (taken.kind === 'first') add(`${QUERY} value`, `the first column that the query of "${entry}" gives`, taken.shape, columns[0], true)
   else {
@@ -146,7 +146,36 @@ const saysOfColumn = ({ type, nullable, choices, comment }: ColumnDescription): 
   ...(comment === undefined ? {} : { words: kept(comment) }),
 })
 
-/** Whether a column of this kind could be read as this shape at all. Only what never fits is a no: a text can hold a number. */
+/** The kinds of columns of which a read can make each form of a single value (`rows.ts` of the Runtime). A text can hold a number or a day. What means yes in a column of texts or of numbers, only its people know. */
+const READ_AS: Record<string, readonly ColumnKind[]> = {
+  text: ['integer', 'decimal', 'date', 'moment', 'time', 'uuid', 'binary'],
+  file: ['integer', 'decimal', 'date', 'moment', 'time', 'uuid', 'binary'],
+  decimal: ['integer', 'decimal'],
+  integer: ['integer', 'decimal'],
+  boolean: ['boolean'],
+  date: ['date', 'moment'],
+  'date-time': ['moment'],
+  time: ['time'],
+}
+/** A time in some zone is never only a day, and neither is one in a list. A column without a zone can hold days, as midnight. */
+const NEVER_A_DAY = /^date-time$|^datetimeoffset|with time zone|^list of |\[\]$/
+
+/** Whether a read can make this shape of a column at all. A no is certain: each read that finds a value there fails. */
+function canBeRead(shape: DataSchema, { kind, items = 'other', type }: Pick<ColumnDescription, 'kind' | 'items' | 'type'>): boolean {
+  if (kind === 'json') return true
+  if (shape.type === 'array') {
+    // the database says of what a list of lists is in the end
+    let item = shape.items
+    while (item.type === 'array') item = item.items
+    return kind === 'list' && canBeRead(item, { kind: items, type })
+  }
+  if (shape.type === 'object' || kind === 'list') return false
+  if (kind === 'text' || kind === 'other') return shape.type !== 'boolean'
+  const form = shape.type === 'string' ? (shape.format ?? 'text') : shape.type
+  return (READ_AS[form] ?? []).includes(kind) && !(form === 'date' && kind === 'moment' && NEVER_A_DAY.test(type))
+}
+
+/** Whether a column of this kind could hold what an object says about it. A query can turn a time into a day, so only what is far off is a no. */
 function canHold(shape: DataSchema, kind: ColumnKind): boolean {
   if (kind === 'other' || kind === 'json' || kind === 'text') return shape.type !== 'array' || kind !== 'text'
   if (kind === 'list') return shape.type === 'array'
