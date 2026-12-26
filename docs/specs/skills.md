@@ -1565,7 +1565,7 @@ agent:
 
 ### Import from Jira or old documents
 
-`import-from-jira` (category General, BRN-6, issue #717; version 5 since #1116) brings a team's Jira project (or old documents
+`import-from-jira` (category General, BRN-6, issue #717; version 6 since #1116) brings a team's Jira project (or old documents
 such as a PRD) into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
 work items, each linked to its ticket. It has two sources: a file attached to the question, or, without a file, the
 tickets that are copied from the organisation's Jira or Azure DevOps ([below](#from-the-connection-to-jira)).
@@ -1587,7 +1587,7 @@ Jira. The agent:
    out a capability the project has a feature document for already;
 4. proposes one feature document per new capability (`propose_document`, type `feature`) with `## Overview`,
    `## Requirements` (what the done and open tickets say the product does, in product words; the open ones marked "not
-   built yet"), `## Out of scope` (the obsolete tickets) and `## Where it comes from` (every ticket's key), each
+   built yet"; a ticket that says nothing of it, such as an empty one or "Write the migration", gives none), `## Out of scope` (the obsolete tickets) and `## Where it comes from` (every ticket's key), each
    section a suggestion the person accepts once they press **Create**;
 5. ends that answer with the counts and one card: "Create work items for the N open tickets, once you have created the
    feature documents?" (**Create them**, recommended, or **Not now**) and, when the export holds no ticket addresses,

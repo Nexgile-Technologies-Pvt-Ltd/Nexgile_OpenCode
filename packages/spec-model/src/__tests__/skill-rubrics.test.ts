@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_CONNECTED, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, saysTicketNumbers, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall, type SkillRunTicketNumbers, questionRefs } from '../skills/rubric-checks.ts';
+import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_CONNECTED, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, saysTicketNumbers, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall, type SkillRunTicketNumbers, questionRefs, ticketRequirementsOf } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -196,7 +196,7 @@ describe('the shipped rubrics', () => {
 
   it("Import from Jira's rubric as written (BRN-6): 9 criteria, 20 points, 15 to pass, five Musts, one for the judge", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'import-from-jira.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 5, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 6, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8]);
     expect(RUBRIC_CHECKS['builtin/import-from-jira']!.judged).toEqual([9]);
@@ -220,6 +220,23 @@ describe('the shipped rubrics', () => {
     expect(jiraTicketOf({ title: "keep a guest's cart for 30 days", purpose: null })).toBe('SHOP-27');
     expect(jiraTicketOf({ title: 'Remember a guest cart', purpose: 'No key.', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: null } })).toBe('SHOP-27');
     expect(jiraTicketOf({ title: 'Improve things', purpose: null })).toBeNull();
+  });
+
+  it('#1116: ticketRequirementsOf finds the requirements that only say that a ticket exists', () => {
+    const feature = (requirements: string) => `# Rules\n\n## Overview\n\nRules.\n\n## Requirements\n\n${requirements}\n\n## Where it comes from\n\n- A ticket titled "Test"\n`;
+    expect(ticketRequirementsOf(feature([
+      '1. REQ-TRI-006: A ticket titled `夜 <b>` with no text (not built yet: 10).',
+      '2. REQ-TRI-007: A ticket titled "An empty one" with no text.',
+      '3. **REQ-TRI-010**: A task under #5: "Write the migration".',
+      '- An empty ticket called "Test".',
+    ].join('\n')))).toHaveLength(4);
+    expect(ticketRequirementsOf(feature([
+      '1. REQ-TRI-001: A rule in trial mode writes a trial and starts nothing.',
+      '2. A ticket is closed when its work item is done (not built yet: SHOP-27).',
+      '3. The task list shows ten tasks under each heading.',
+      '4. A bug report names the release.',
+    ].join('\n')))).toEqual([]);
+    expect(ticketRequirementsOf('# Rules\n')).toEqual([]);
   });
 
   it('the numbers an import from the connection says: of its group, all of them, on one line (JSY-1.2)', () => {

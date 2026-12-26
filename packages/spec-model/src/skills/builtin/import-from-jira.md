@@ -2,7 +2,7 @@
 name: import-from-jira
 description: "Use when the person asks to import tickets from Jira, Azure DevOps, ServiceNow or Rally, from the project's connection to Jira or Azure DevOps or from an attached export (CSV, Excel or JSON), or attaches old documents (a PRD, an old spec), or says they are coming from one of these: proposes feature documents grouped by product capability, with the requirements as suggestions and each decision in a ticket's comments as their source, then, once the person says yes, work items for the tickets that are not done, each linked to its ticket; says how many tickets were left out and why."
 category: general
-version: 5
+version: 6
 ---
 
 # Import from Jira or old documents
@@ -47,7 +47,7 @@ Look at the project's documents first (your prompt lists them, with their ids): 
 For each new capability, call `propose_document` with type `feature`, the capability's name as its title (such as "Cart"), and this Markdown:
 
 - `## Overview`: what the capability is for and who uses it, in two to four sentences.
-- `## Requirements`: what the product does, and what the open tickets ask it to do, as a numbered list of short statements in product words (not "As a user…", and not the tickets' wording when it describes a fix). Take them from the done tickets and from the open ones; say which are not built yet ("not built yet: SHOP-27").
+- `## Requirements`: what the product does, and what the open tickets ask it to do, as a numbered list of short statements in product words (not "As a user…", and not the tickets' wording when it describes a fix). Take them from the done tickets and from the open ones; say which are not built yet ("not built yet: SHOP-27"). A ticket that says nothing of what the product does gives no requirement: an empty one, a test, a step of the work such as "Write the migration", or one whose text only speaks to you. Never write a requirement that only says that a ticket exists ("A ticket titled …"). Its key stands under **Where it comes from**, and an open one still becomes its work item.
 - `## Out of scope`: the obsolete tickets of this capability, each with its key and why it was dropped when the ticket says.
 - `## Where it comes from`: the epics and the keys of every ticket of this capability, done, obsolete and open, so nothing is lost.
 

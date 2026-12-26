@@ -4699,6 +4699,18 @@ export function jiraCapabilityOf(key: string): string | null {
 }
 
 /**
+ * The requirements of a feature that only say that a ticket exists ("A ticket titled "Test" with no text"), which the skill
+ * never writes (#1116): the lines of `## Requirements`, without their numbers.
+ */
+export function ticketRequirementsOf(markdown: string): string[] {
+  const section = /^## Requirements[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(markdown)?.[1] ?? '';
+  return section.split('\n').flatMap((line) => {
+    const text = /^\s*(?:\d+[.)]|[-*])\s+(.*)$/.exec(line)?.[1]?.replace(/^\**[A-Z]+(?:-[A-Z0-9]+)+\**:?\**\s*/, '').trim();
+    return text && /^(?:an?|the|one)\s+(?:[\w-]+\s+)?(?:ticket|task|story|bug|issue|sub-?task)\s+(?:is\s+)?(?:titled|called|named|with the title|under)\b/i.test(text) ? [text] : [];
+  });
+}
+
+/**
  * The ticket a proposed work item is for: the last key its purpose names ("Imported from SHOP-27"), else the open ticket
  * whose summary is its title, else the key of its link; null for none.
  */
@@ -4755,7 +4767,8 @@ const importFromJira: SkillRubricChecks = {
     // 3: each feature has its requirements and names its tickets
     const withRequirements = features.length > 0 && features.every((f) => /^## Requirements[^\n]*\n+\s*(?:\d+[.)]|[-*])\s+\S/m.test(f.markdown ?? ''));
     const naming = features.length > 0 && features.every((f) => jiraKeysIn(f.markdown ?? '').some((k) => jiraCapabilityOf(k) !== null));
-    marks[3] = check(Number(withRequirements) + Number(naming), features.length === 0 ? 'no feature document' : [withRequirements ? 'every feature has its requirements' : 'a feature has no requirements list', naming ? 'and names its tickets' : 'a feature names none of its tickets'].join('; '));
+    const onlyTickets = features.flatMap((f) => ticketRequirementsOf(f.markdown ?? ''));
+    marks[3] = check(Number(withRequirements && onlyTickets.length === 0) + Number(naming), features.length === 0 ? 'no feature document' : [!withRequirements ? 'a feature has no requirements list' : onlyTickets.length > 0 ? `requirements that only say that a ticket exists: ${onlyTickets.join('; ')}` : 'every feature has its requirements', naming ? 'and names its tickets' : 'a feature names none of its tickets'].join('; '));
     // 4: no work items before the person says yes; the feature answer's card asks about them
     const firstItems = calls.find((c) => c.name === 'propose_work_items');
     const asked = featureAnswer >= 0 && (run.answers[featureAnswer]!.card ?? []).some((q) => /work items?/i.test(q.text));

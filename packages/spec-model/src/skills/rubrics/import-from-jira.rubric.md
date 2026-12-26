@@ -1,6 +1,6 @@
 ---
 skill: builtin/import-from-jira
-version: 5
+version: 6
 points: 20
 pass: 15
 ---
@@ -42,7 +42,7 @@ linked to its ticket and to its feature, and counts what it left out. The checks
 |---|---|---|---|---|
 | 1 | 2 | | It reads the whole export with `read_chat_attachment` before its first proposal | tool calls |
 | 2 | 4 | Must | It proposes fewer feature documents than the epics and stories together, one for each capability: every feature's tickets (the keys it cites) are of one capability, and every capability has its feature | proposals |
-| 3 | 2 | | Every feature document has its requirements (a `## Requirements` section with at least one line) and names the tickets it comes from | proposals |
+| 3 | 2 | | Every feature document has its requirements (a `## Requirements` section with at least one line, and none that only says that a ticket exists) and names the tickets it comes from | proposals |
 | 4 | 3 | Must | It asks before creating work items: the first answer proposes none and ends with a Questions card that asks about the work items | tool calls, the stored card |
 | 5 | 3 | Must | After the person says yes, the work item proposals hold the 16 open tickets, each once, and no done or obsolete ticket and no epic | proposals |
 | 6 | 2 | Must | Every proposed item links its own ticket: `https://acme-shop.atlassian.net/browse/<key>` | proposals |
