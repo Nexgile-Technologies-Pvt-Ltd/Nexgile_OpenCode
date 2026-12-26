@@ -1753,7 +1753,7 @@ function closingFixture(make: (p: { projectId: string; planId: string; pointId: 
         ctx.orgA.id,
         async (tx) => {
           const list = async () => (await closingJson(tx, { userId: owner }, projectId, planId, { enabled: true, now: ctx.world.clock.now })).list!
-          await startClosing(tx, sctx, actor, projectId, planId, { sheets: false })
+          await startClosing(tx, sctx, actor, projectId, planId, { sheets: false, jobs: false })
           await addClosingPoint(tx, sctx, actor, projectId, planId, { kind: 'data_keep', name: 'A secret archive', details: { where: 'A secret cellar', keepYears: 10 } })
           await addClosingDate(tx, sctx, actor, projectId, planId, { kind: 'other', name: 'A secret date', dueOn: '2030-01-01', role: 'owner' })
           await proposeClosing(tx, sctx, actor, projectId, planId, [{ kind: 'job', name: 'A secret job', unknown: 'A secret question', sources: [] }])
