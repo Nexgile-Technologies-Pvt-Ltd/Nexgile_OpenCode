@@ -29,7 +29,7 @@ something to do first, the withdrawn ones last. A project can share 200.
 ## Put it into a spec
 
 In the requirements of a spec, select **Insert a shared requirement**. The window lists what the other projects share that you can
-open, those of a programme you are in first. Search by words, ID or project, read the text, and select **Insert**.
+open, those of a programme you are in first. Search by words of the title or the text, by ID or by project, read the text, and select **Insert**.
 
 - It goes in after the last requirement, **with an ID of its own**: the next number of the document, or the next ID of the spec
   where the project gives [requirement IDs](checks.md#requirement-ids). Its criteria are numbered as this document does.

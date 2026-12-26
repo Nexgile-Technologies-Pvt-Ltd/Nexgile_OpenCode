@@ -554,6 +554,7 @@ describe('rights over projects', () => {
     // the commenter is not in the other programme
     expect((await available(undefined, P.commenter)).items.map((i) => i.id)).not.toContain(other.id)
     expect((await available(`${own.key} timeout`)).items.map((i) => i.id)).toEqual([own.id])
+    expect((await available(`${own.key} activity password`)).items.map((i) => i.id)).toEqual([own.id])
     expect(await available('100%_\\ no such words')).toMatchObject({ items: [], total: 0 })
     good(await insert(documentId, own), 201)
     expect((await available(own.key)).items[0]!.usedAt).toBe('2')

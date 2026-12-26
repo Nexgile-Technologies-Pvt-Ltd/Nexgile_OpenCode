@@ -376,7 +376,7 @@ const likePattern = (words: string) => `%${words.replace(/[\\%_]/g, '\\$&')}%`
 export async function availableFor(tx: OrgTx, userId: string, input: { projectId: string; documentId: string; query: string; limit: number }): Promise<{ items: AvailableRow[]; total: number }> {
   const orgRole = await orgRoleOf(tx, userId)
   const words = input.query.split(/\s+/).filter(Boolean).slice(0, 8).map(likePattern)
-  const matches = words.reduce((all, word) => tx.fragment`${all} and (p.key || ' ' || p.name || ' ' || q.requirement_id || ' ' || q.title) ilike ${word}`, tx.fragment`true`)
+  const matches = words.reduce((all, word) => tx.fragment`${all} and (p.key || ' ' || p.name || ' ' || q.requirement_id || ' ' || q.title || ' ' || v.markdown) ilike ${word}`, tx.fragment`true`)
   const rows = await tx.named('specs.shared.available')<AvailableRow & { total: number }>`
     select q.id, p.id as "projectId", p.key, left(p.name, 200) as name, q.requirement_id as "requirementId", q.title, q.version, v.published_at as "publishedAt", v.markdown as text,
       (select r.anchor from requirement_source_shared w join requirement_sources r on r.org_id = w.org_id and r.id = w.source_id and r.removed_at is null and r.anchor_gone_at is null
