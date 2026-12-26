@@ -55,6 +55,10 @@ describe('the topics', () => {
         expect(t.words[language].length, `${t.id} ${language}`).toBeGreaterThanOrEqual(5);
         for (const word of t.words[language]) expect(word, t.id).toBe(word.trim().toLowerCase());
         expect(new Set(t.words[language]).size, `${t.id} ${language}`).toBe(t.words[language].length);
+        const proved = t.provedBy?.[language] ?? [];
+        for (const word of proved) expect(word, t.id).toBe(word.trim().toLowerCase());
+        expect(new Set(proved).size, `${t.id} ${language}`).toBe(proved.length);
+        if (t.provedBy) expect(proved.length, `${t.id} ${language}`).toBeGreaterThanOrEqual(5);
       }
     }
   });

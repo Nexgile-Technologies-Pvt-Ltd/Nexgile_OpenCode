@@ -24,6 +24,11 @@ export interface ProjectTopic {
   /** The kinds of system it matters for. */
   systems: readonly QualitySystem[];
   words: Readonly<Record<SpecLanguage, readonly string[]>>;
+  /**
+   * Words that speak of the case itself. One of them has to stand in the passages that prove the topic, or it is partly covered at
+   * most: "the sum of the durations" reads like an answer, and does not say what two at the same time give.
+   */
+  provedBy?: Readonly<Record<SpecLanguage, readonly string[]>>;
   /** Where the project holds the answers beside its documents' text: the quality targets (SCP-5) or the Integrations of its designs (DSI-3). */
   seeAlso?: 'quality' | 'integrations';
 }
@@ -284,6 +289,11 @@ export const PROJECT_TOPICS: readonly ProjectTopic[] = [
       en: ['overlap', 'at the same time', 'side by side', 'in parallel', 'simultaneous', 'concurrent', 'counted once', 'counted twice', 'sum of', 'added up', 'adds up', 'total'],
       de: ['überschneid', 'überlapp', 'gleichzeitig', 'nebeneinander', 'parallel', 'einmal gezählt', 'doppelt', 'summe', 'addier', 'zusammengezähl', 'insgesamt', 'gesamt'],
       fr: ['chevauch', 'en même temps', 'en parallèle', 'simultané', 'une seule fois', 'deux fois', 'somme de', 'additionn', 'au total', 'cumul'],
+    },
+    provedBy: {
+      en: ['overlap', 'same time', 'same moment', 'same hour', 'side by side', 'parallel', 'simultaneous', 'concurrent', 'once', 'twice', 'double', 'on its own', 'independent'],
+      de: ['überschneid', 'überlapp', 'gleichzeitig', 'selben zeit', 'gleichen zeit', 'nebeneinander', 'parallel', 'einmal', 'zweimal', 'doppelt', 'mehrfach', 'für sich', 'unabhängig'],
+      fr: ['chevauch', 'même temps', 'même moment', 'même heure', 'côte à côte', 'parallèle', 'simultané', 'une fois', 'une seule fois', 'deux fois', 'double', 'séparément', 'indépend'],
     },
   },
   {

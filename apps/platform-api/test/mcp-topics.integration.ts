@@ -172,6 +172,7 @@ describe('record_topics', () => {
         { topic: 'export', state: 'covered', proofs: [{ document: p.document, quote: 'exports every order' }] },
         { topic: 'support', state: 'covered', proofs: [{ document: elsewhere.other, quote: 'charge the card once' }] },
         { topic: 'reports', state: 'covered', proofs: [{ document: elsewhere.inB, quote: 'charge the card once' }] },
+        { topic: 'counting_overlaps', state: 'covered', proofs: [{ document: p.document, quote: 'take at most 60 bottles in one order' }] },
       ],
       requestId,
     }
@@ -184,10 +185,12 @@ describe('record_topics', () => {
           { topic: 'export', why: 'proof_not_found', proof: 1 },
           { topic: 'support', why: 'document_not_found', proof: 1 },
           { topic: 'reports', why: 'document_not_found', proof: 1 },
+          { topic: 'counting_overlaps', why: 'beside_the_question', proof: null },
         ],
       })
       expect(res.structuredContent.left).toHaveLength(PROJECT_TOPICS.length - 4)
       expect(textOf(res)).toContain('export is refused: proof 1: its words are not in that document')
+      expect(textOf(res)).toContain('counting_overlaps is refused: none of its proofs speaks of the case that the question asks about')
       // the same request again changes nothing
       expect((await call(c, 'record_topics', args)).structuredContent).toEqual(res.structuredContent)
     })

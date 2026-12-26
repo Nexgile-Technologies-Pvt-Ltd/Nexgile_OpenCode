@@ -88,6 +88,11 @@ interface Word {
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const folded = (text: string) => text.toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ');
+/** Whether a text has one of these words, read as the passages are: small letters, one blank between two words. */
+export const saysOneOf = (text: string, words: readonly string[]): boolean => {
+  const read = folded(text);
+  return words.some((w) => read.includes(w));
+};
 const keyAt = (text: string, at: number) => text.charCodeAt(at) * 65_536 + text.charCodeAt(at + 1);
 
 /**

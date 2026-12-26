@@ -1924,11 +1924,13 @@ Input: `systems` (as for `list_topics`), `topics` (1 to 40, each a `topic`, its 
 `not_relevant`, a `note` of up to 500 characters, and up to 3 `proofs` with `document` and `quote`) and `requestId`.
 
 Output: `recorded` (how many of each state), `refused` (`topic`, `why`: `unknown_topic`, `other_system`, `excluded`,
-`twice`, `no_proof`, `proof_not_found`, `document_not_found` or `no_note`, and which `proof`), `left` (topics nobody looked
-at yet) and `url`.
+`twice`, `no_proof`, `proof_not_found`, `document_not_found`, `no_note` or `beside_the_question`, and which `proof`), `left`
+(topics nobody looked at yet) and `url`.
 
 - `covered` and `partly` need a proof. The server looks its words up in the document and refuses what is not there; the
   others of the call are kept.
+- A topic with words of its own that have to be in a proof (`provedBy` in `topic-catalogue.ts`) is `covered` only when one of
+  the proofs has such a word (`beside_the_question`); it can still be recorded as `partly`.
 - `partly` and `not_relevant` need a note. What the agent calls not relevant waits for a person, who says so with a reason.
 - A topic a person took out is refused (`excluded`).
 - It needs the scope `specs.document.suggest` and a person whose role may edit the project's documents; anyone else gets

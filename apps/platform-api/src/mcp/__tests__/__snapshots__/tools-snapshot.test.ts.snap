@@ -24820,6 +24820,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "proof_not_found",
                       "document_not_found",
                       "no_note",
+                      "beside_the_question",
                     ],
                     "type": "string",
                   },

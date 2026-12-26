@@ -55,6 +55,11 @@ in that document and refuses a topic without them, so nothing is called covered 
 round, the server gives the agent the passages that have a word of the topic in English, German or French, and the agent
 searches with other words before it calls a topic missing.
 
+A sentence can stand in the document and still leave the question open. "The service gives the sum of the durations" reads
+like an answer to **Totals of things at the same time** and does not say whether an hour in which two of them ran is one
+hour or two. For this topic the server also wants words that speak of the case itself, such as "overlap", "at the same
+time" or "once"; without them the topic is partly covered at most.
+
 It reads the project's product and steering documents (the constraints among them), its designs and feature documents,
 and the requirements and design of every spec: at most 300 documents or 4 MB, the ones changed last first. The agent says
 when some were left out. Plans and tasks do not count, and neither does what stands under Knowledge: a tender that asks for

@@ -3491,7 +3491,7 @@ const ListTopicsOutput = z.strictObject({
 })
 
 /** Why a topic is not taken (`record_topics`). */
-export const SPECS_MCP_TOPIC_WHYS = ['unknown_topic', 'other_system', 'excluded', 'twice', 'no_proof', 'proof_not_found', 'document_not_found', 'no_note'] as const
+export const SPECS_MCP_TOPIC_WHYS = ['unknown_topic', 'other_system', 'excluded', 'twice', 'no_proof', 'proof_not_found', 'document_not_found', 'no_note', 'beside_the_question'] as const
 export type SpecsMcpTopicWhy = (typeof SPECS_MCP_TOPIC_WHYS)[number]
 const RecordTopicsOutput = z.strictObject({
   recorded: z.strictObject(Object.fromEntries(TOPIC_FINDINGS.map((s) => [s, z.number().int().min(0)])) as Record<(typeof TOPIC_FINDINGS)[number], z.ZodNumber>),

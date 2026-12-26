@@ -7,7 +7,7 @@ import { TOPIC_FINDINGS, TOPIC_LIMITS, type TopicFinding } from '@nexgile/platfo
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { topicsFor } from '@nexgile/spec-model/topic-catalogue'
-import { hasText, topicPassages, topicPlaces, type TopicDocument, type TopicPassage } from '@nexgile/spec-model/topic-passages'
+import { hasText, saysOneOf, topicPassages, topicPlaces, type TopicDocument, type TopicPassage } from '@nexgile/spec-model/topic-passages'
 import type { KnownTopic } from './own.ts'
 
 /** The kinds of document that say something about the product. Tasks repeat them; skills and contracts are for others. */
@@ -61,7 +61,7 @@ export function finder<D extends TopicDocument>(documents: readonly D[]) {
 }
 
 /** Why a topic is not taken. */
-export const TOPIC_PROBLEMS = ['unknown_topic', 'other_system', 'excluded', 'twice', 'no_proof', 'proof_not_found', 'document_not_found', 'no_note'] as const
+export const TOPIC_PROBLEMS = ['unknown_topic', 'other_system', 'excluded', 'twice', 'no_proof', 'proof_not_found', 'document_not_found', 'no_note', 'beside_the_question'] as const
 export type TopicProblem = (typeof TOPIC_PROBLEMS)[number]
 
 export interface FoundTopic {
@@ -93,7 +93,7 @@ export function judgeTopics(
   found: readonly FoundTopic[],
   { known, systems, excluded, documents }: { known: readonly KnownTopic[]; systems: readonly QualitySystem[]; excluded: ReadonlySet<string>; documents: readonly TopicDocument[] },
 ): { problems: RecordedTopics['problems']; counts: RecordedTopics['counts']; taken: TakenTopic[] } {
-  const mine = new Set(topicsFor(systems, known).map((t) => t.id))
+  const mine = new Map(topicsFor(systems, known).map((t) => [t.id, t]))
   const { document, find } = finder(documents)
   const seen = new Set<string>()
   const taken: TakenTopic[] = []
@@ -115,6 +115,9 @@ export function judgeTopics(
         if (!place) return { problem: 'proof_not_found', proof: i + 1 }
         if (!places.some((p) => p.documentId === at && p.quote === place.quote)) places.push({ documentId: at, quote: place.quote })
       }
+      // the words are in the document, and none of them speaks of the case that the topic asks about
+      const { provedBy } = mine.get(f.topic)!
+      if (f.finding === 'covered' && provedBy && !places.some((p) => saysOneOf(p.quote, Object.values(provedBy).flat()))) return { problem: 'beside_the_question' }
     }
     seen.add(f.topic)
     taken.push({ topic: f.topic, finding: f.finding, note, places })

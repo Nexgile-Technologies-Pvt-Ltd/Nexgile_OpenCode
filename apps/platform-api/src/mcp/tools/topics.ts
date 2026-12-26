@@ -112,6 +112,7 @@ const WHY: Readonly<Record<SpecsMcpTopicWhy, string>> = {
   proof_not_found: 'its words are not in that document: copy them exactly, from one paragraph, criterion or row',
   document_not_found: 'the project has no such document that says something about the product: name one with requirements, a design, a feature, product or steering document',
   no_note: 'say in note what is still open, or why it cannot matter',
+  beside_the_question: 'none of its proofs speaks of the case that the question asks about: quote the words that do, or record it as partly and say in note what is open',
 }
 
 /** What `record_topics` answers; `named` are the topics of the call, in their order. */
