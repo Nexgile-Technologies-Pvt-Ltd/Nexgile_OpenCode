@@ -157,6 +157,11 @@ Message: "Above 10,000 a cost center is needed. Ask (e-mail address)."
       `When: a record of Purchase request (${T}) is assigned to nobody yet, and Amount (u_amount) < 500`,
       'Then: it goes to the group "Buyers" and to a named person',
     ])
+    const told = (ids: string[], shown: string) => said(record('sysevent_email_action', 'nt', { name: 'Tell the desk', collection: T, action_insert: 'true', recipient_groups: { value: ids.map(idOf).join(','), shown }, recipient_users: { value: idOf('mara'), shown: 'Mara Lindqvist' } }))[2]
+    expect(told(['desk'], 'Desk South')).toBe('Then: an e-mail goes to the group "Desk South", named persons')
+    expect(told(['desk', 'buyers'], 'Desk South, Buyers')).toBe('Then: an e-mail goes to the group "Desk South", the group "Buyers", named persons')
+    // which part is whose name cannot be said
+    expect(told(['desk'], 'Desk, South')).toBe(`Then: an e-mail goes to the group ${idOf('desk')}, named persons`)
   })
 
   it('the program of a rule stands below it, and is no part of what the rule says', () => {

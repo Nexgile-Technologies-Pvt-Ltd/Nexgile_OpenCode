@@ -113,6 +113,9 @@ export class NowRecords implements FieldNames {
     for (const name of ['group', 'assignment_group', 'sys_user_group', 'sys_user_role']) {
       if (SYS_ID_RE.test(field(record, name)) && shown(record, name)) this.named.set(field(record, name), shown(record, name))
     }
+    // a list shows its names in the order of its ids; a name with a comma in it leaves the ids as they are
+    const [groups, names] = [field(record, 'recipient_groups').split(','), shown(record, 'recipient_groups').split(/, ?/)]
+    if (names.length === groups.length) groups.forEach((id, n) => SYS_ID_RE.test(id.trim()) && names[n] && this.named.set(id.trim(), names[n]))
   }
 
   // ── names ──
