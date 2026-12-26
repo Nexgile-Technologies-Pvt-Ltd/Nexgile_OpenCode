@@ -5,22 +5,22 @@
 The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinnaker) at `26f6fa2ab56b` (Java, Kotlin, Groovy, TypeScript), which replaces
 [Netflix/asgard](https://github.com/Netflix/asgard) (Groovy, GSP). How it is done: [README](../README.md).
 
-65 pages pass, 45 were repaired, 0 are blocked, 65 are not checked yet.
+75 pages pass, 50 were repaired, 0 are blocked, 50 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 135 of 149 | 10 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 260 of 313 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 51 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 123 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 89 of 209 | 45 of 152 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 54 of 60 | 9 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 124 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 91 of 124 | 45 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 71 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 10 of 17 | 105 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 1 of 15 | 25 of 110 | 2 of 10 |
-| Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 67 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 1 of 15 | 27 of 110 | 2 of 10 |
+| Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 71 of 80 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 107 of 110 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 3 of 9 | 47 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 27 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 46 of 122 |
 
@@ -183,6 +183,31 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | [specs/measurements](../../../../docs/specs/measurements.md) | pass | Two months of made-up values and 11 refused files; delete, import with an API token, a token that may only read, the same file twice, measured again and beyond the limit, Still right; the agent asked for each margin and suggested two targets with the right numbers |
 | [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | The catalogue's questions by hand with units, limits and what is already set; targets out of measured values; the agent's cards |
 | [specs/open-points](../../../../docs/specs/open-points.md) | pass | A rule that looks wrong with a dated decision behind it, given to Mia; the contradiction of two people as a point with the rule, its lines and the other words, decided as Fix the code, which filed a bug with the rule, the reason and the day; filters and counts right; the point that the second look asked. |
+
+## Replacing an old system: batch jobs, lost programs, parity, data, switch-over
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/batch-jobs](../../../../docs/specs/batch-jobs.md) | pass | A plan of 8 jobs read from a scheduler's file and one from the code, a map of the release night, the agent's documents for a chain checked against the code, changes after a new file. |
+| [specs/lost-programs](../../../../docs/specs/lost-programs.md) | fixed (`48267f9ac`) | A program without source rebuilt from screens and tries. Repaired: the rules seen on a screen. |
+| [specs/parity](../../../../docs/specs/parity.md) | pass | 17 of 17 features compared by the agent, 176 rows. Pairs accepted and undone, rules paired by hand, dropped with a second person, refused with a reason, CSV checked. |
+| [specs/parallel-runs](../../../../docs/specs/parallel-runs.md) | pass | Results of both systems compared from files and sent through the API with a token, reasons for the differences by kind, a rule changed, compared again. |
+| [specs/data-migration](../../../../docs/specs/data-migration.md) | pass | The agent's mapping of the application registry from both structures, checks and counts, a rehearsal with a report, the points it asked about answered. |
+| [specs/transition](../../../../docs/specs/transition.md) | pass | Interim architectures and steps of the way from Asgard to Spinnaker, with costs, order and what each step switches off. |
+| [specs/switch-over](../../../../docs/specs/switch-over.md) | fixed (`e266edb7e`) | Rehearsal by three people, one gone back, the real run and its record. Repaired: proposed steps come after steps of the plan, a run that went back says Undone. |
+| [specs/close-old-system](../../../../docs/specs/close-old-system.md) | pass | The agent's 31 points checked against the documents, 28 work items, closed with open points and a reason, read-only for all, later dates with a second person, reopened. |
+| [specs/compare-systems](../../../../docs/specs/compare-systems.md) | pass | Asgard and Spinnaker held against each other: the agent's table of 51 rows, sampled rows right with their code places, filters, Markdown, view-only for a viewer. |
+| [specs/platform-upgrades](../../../../docs/specs/platform-upgrades.md) | fixed (`0357b844e`) | Made-up Salesforce and SAP files and two release notes: what is touched, own verdicts, the agent's 2 findings right, a next upgrade says what is new. Repaired: a changed risk shows at once. |
+| [cloud/database-export](../../../../docs/cloud/database-export.md) | fixed (`5344b008e`) | A PostgreSQL export of the release database twice, a refused one, a hidden password, compared with the repositories. Repaired: a silent Git server stopped the comparison. |
+| [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | pass | ServiceNow, Power Platform, SAP and Salesforce exports: the agent named the freeze rule in both places, what is switched off, and no person. |
+
+## Several projects and products: programmes, requests, forks, variants, places, goals
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/programmes](../../../../docs/specs/programmes.md) | pass | Programme 'Move to Spinnaker' with two projects: release frozen after a refusal with its reasons, a project left out, the numbers and the CSV, a weekly page written by the agent and one by hand |
+| [specs/project-requests](../../../../docs/specs/project-requests.md) | pass | A request from one project to another: accepted later than needed with its warning, dates moved, done and reopened with the work item, circle refused, refused with a reason, withdrawn, settings off, viewer refused |
+| [specs/shared-requirements](../../../../docs/specs/shared-requirements.md) | fixed (`d84f492c5`) | A rule shared from a project and from a programme, inserted in two projects, a new version as a suggestion, kept different on purpose, withdrawn, taken out; the search now reads the text of the rule too |
 
 ## Not reachable on a local stack
 
