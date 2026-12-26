@@ -86,6 +86,7 @@ function cutUnits(s: string, max: number): string | null {
 export const TEST_EXECUTION_DEFAULT_RULES: readonly string[] = [
   '1. Read the case: its preconditions, then each step and its expected result.',
   '2. Set up the preconditions through the app\'s own pages only (sign in, create the data the case needs). Never change anything outside the app under test.',
+  '   The browser keeps its sign-ins from the case before: when a case needs nobody signed in, or somebody else, sign out in the app first, or use a new browser session (`session`) where the app has no way to sign out.',
   '3. Follow the steps one at a time, in order. After each step, compare what the page shows with the step\'s expected result before you go on.',
   '4. Judge the result:',
   '   - **pass** only when you observed every expected result;',

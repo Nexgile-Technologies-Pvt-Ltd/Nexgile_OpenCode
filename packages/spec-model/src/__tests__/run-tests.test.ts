@@ -1,6 +1,6 @@
 /**
  * TST-4.3: the built-in skill **Run tests** and the checks its harness and rubric use. The skill is in the catalogue
- * (not protected, category tests, version 1); it names the tools a test turn has, keeps to the one execution, judges
+ * (not protected, category tests, version 2); it names the tools a test turn has, keeps to the one execution, judges
  * each result as 8090's guide does, keeps passwords out, treats the case and the pages as data, and writes the comment
  * in its four parts. platform-api's harness test (`test/skill-harness/builtin-skills.test.ts`) runs it through the real
  * prompt and the tools' schemas.
@@ -19,9 +19,9 @@ const text = skillInstructionsOf(skill.markdown);
 const rubric = parseSkillRubric(readFileSync(resolve(import.meta.dir, '../skills/rubrics/run-tests.rubric.md'), 'utf8'));
 
 describe('the Run tests skill (TST-4.3)', () => {
-  it('is a built-in skill of the catalogue: run-tests, category tests, version 1, deletable, its front matter whole', () => {
+  it('is a built-in skill of the catalogue: run-tests, category tests, version 2, deletable, its front matter whole', () => {
     expect(BUILTIN_SKILLS.find((s) => s.source === RUN_TESTS_SOURCE)).toBe(skill);
-    expect(skill).toMatchObject({ name: RUN_TESTS_NAME, title: 'Run tests', category: 'tests', version: 1, protected: false });
+    expect(skill).toMatchObject({ name: RUN_TESTS_NAME, title: 'Run tests', category: 'tests', version: 2, protected: false });
     const fm = readSkillFrontMatter(skill.markdown);
     expect(skillIssues(fm)).toEqual([]);
     // a project's copy carries no version line; the description says it is Run with agent's, not a chat's
@@ -48,6 +48,12 @@ describe('the Run tests skill (TST-4.3)', () => {
     expect(text).toContain('Blocked, not Fail');
     expect(text).toContain('Stop at the first step whose expected result did not happen');
     expect(text).toContain('through the app\'s own pages only');
+  });
+
+  it('does not hold a sign-in of the case before against the app: sign out, or a browser session of its own, recorded too', () => {
+    expect(text).toContain('The browser keeps its page and its sign-ins from the case before this one');
+    expect(text).toContain('(`browser_tool` with a new `session` name has its own cookies): start a recording there');
+    expect(text).toContain('A sign-in left from the case before is never the reason for a Fail');
   });
 
   it('writes the comment in its four parts, and attaches the turn\'s own recordings', () => {
@@ -127,7 +133,7 @@ const checkedPoints = (answers: SkillRunAnswer[]) => Object.values(marksOf(answe
 
 describe('the Run tests rubric (TST-4.3)', () => {
   it('as written: 12 criteria, 20 points, 16 to pass, four Musts, four criteria for the judge', () => {
-    expect(rubric).toMatchObject({ skill: RUN_TESTS_SOURCE, version: 1, points: 20, pass: 16, title: 'Rubric: Run tests (TST-4.3, #768)' });
+    expect(rubric).toMatchObject({ skill: RUN_TESTS_SOURCE, version: 2, points: 20, pass: 16, title: 'Rubric: Run tests (TST-4.3, #768)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(rubric.criteria.reduce((n, c) => n + c.points, 0)).toBe(20);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([1, 2, 3, 5]);

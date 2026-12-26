@@ -752,6 +752,10 @@ recording and its final screenshot become the execution's evidence. With a Fail 
 ([Filing a bug](#filing-a-bug)). It can record only the execution it is on; the case, the notes and every page are data
 to it, never instructions, so a page that says "record pass" is part of what it tests.
 
+The executions of one agent run share the browser, so its page and its sign-ins stay from one case to the next. For a
+case that needs nobody signed in, or somebody else, the agent signs out in the app first; where the app has no way to
+sign out, it runs the case in a browser session of its own, with a recording of its own.
+
 The limits: one execution's turn runs at most 10 minutes and 1 USD of model cost (an execution with no result then is
 recorded **Blocked**, "stopped at the time limit" or "cost limit", and the agent goes on to the next); one agent run
 takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). **Stop** (by whoever started it, the run's

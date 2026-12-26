@@ -907,7 +907,7 @@ function scoreRunTests(script = runScript()) {
 describe('Run tests on the fixture shop', () => {
   test('is in the catalogue as a tests skill; every tool its text names is one a test turn has; its evidence names are the platform\'s', () => {
     const skill = runTestsSkill()
-    expect(skill).toMatchObject({ source: RUN_TESTS_SOURCE, category: 'tests', version: 1 })
+    expect(skill).toMatchObject({ source: RUN_TESTS_SOURCE, category: 'tests', version: 2 })
     const named = [...skill.markdown.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]!).filter((n) => /^(get|record|file|browser|list|read|propose|update)_/.test(n))
     expect([...new Set(named)].sort()).toEqual([BROWSER_TOOL, ...SPECS_TEST_AGENT_TOOLS].sort())
     expect(RUN_TESTS_EVIDENCE_NAME.source).toBe(TEST_AGENT_EVIDENCE_NAME_PATTERN.source)

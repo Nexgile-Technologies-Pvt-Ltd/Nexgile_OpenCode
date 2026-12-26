@@ -2,7 +2,7 @@
 name: run-tests
 description: "Used by Run with agent on a test run: how the test agent runs one acceptance test case in its browser, judges the result against each step's expected result, and records it with the evidence. Not for a chat: to write test cases, use Draft test cases."
 category: tests
-version: 1
+version: 2
 ---
 
 # Run tests
@@ -21,6 +21,7 @@ This skill is the project's own copy: edit it to add the team's own rules for ru
 
 - The browser is already open at the test environment's address, and it is **recording** since the turn began: the recording is the evidence. Do not stop it. When a case needs a second recording (a flow in two parts), start one, and stop it before you record the result.
 - Set up the preconditions **through the app's own pages only**: sign in, create the data the case needs, open the page the first step starts on. Never change anything outside the app under test, and never use another site to get there.
+- **Who is signed in.** The browser keeps its page and its sign-ins from the case before this one. When a case needs nobody signed in, or somebody else, sign out in the app first. When the app has no way to sign out, run the case in a browser session of its own (`browser_tool` with a new `session` name has its own cookies): start a recording there, and stop it before you record the result. A sign-in left from the case before is never the reason for a Fail.
 - **Test accounts.** Sign in only with the accounts the turn's message names: type an account's **fill name** (such as `STAGING_ADMIN_PASSWORD`) where the value goes, and the browser puts the value in. You never see a password or a code, and you never type, read out, write or guess one: not in a field, not in a comment, not in a bug. When a sign-in needs a value no fill name gives (no account was chosen, a code sent to a phone, a captcha), the case is **Blocked** with that reason.
 
 ## 3. Follow the steps
