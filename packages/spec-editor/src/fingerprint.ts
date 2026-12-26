@@ -9,6 +9,7 @@ import type { JSONContent } from '@tiptap/core'
 import { specHash } from './hash.ts'
 import { attrsKey, inlineForm } from './inline.ts'
 import { N, NODE_ATTRS } from './nodes.ts'
+import { isPendingBlock } from './tables.ts'
 
 /** Nodes whose content is inline (text, images, hard breaks). */
 export const INLINE_CONTENT: ReadonlySet<string> = new Set([N.paragraph, N.heading, N.specTaskItem, N.specListLine, N.specTableHeader, N.specTableCell])
@@ -38,8 +39,10 @@ export function nodeForm(node: JSONContent, cache?: FormCache): string {
     const text = plainTextOf(node)
     form += `${text.length}:${text}`
   } else if (node.content?.length) {
+    // a row that a suggestion adds is not in the text yet (`tableLines`), so the table is still the one that was read
+    const children = node.type === N.specTable ? node.content.filter((row) => !isPendingBlock(row)) : node.content
     form += '['
-    for (let k = 0; k < node.content.length; k++) form += (k ? ',' : '') + nodeHash(node.content[k]!, cache)
+    for (let k = 0; k < children.length; k++) form += (k ? ',' : '') + nodeHash(children[k]!, cache)
     form += ']'
   }
   return form

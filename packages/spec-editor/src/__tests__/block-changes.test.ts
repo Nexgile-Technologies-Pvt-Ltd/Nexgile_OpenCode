@@ -240,6 +240,14 @@ describe('proposeBlocksChange', () => {
       expect(change(table(late), table(late, early, '| | x |'))).toMatchObject({ parts: 2, inserted: 'EARLY | before the day\n | x', accepted: table(late, early, '|  | x |'), rejected: table(late) })
     })
 
+    test('a table written in another style keeps it while a row waits, and when the row is declined', () => {
+      for (const written of ['|Code|When|\n|---|:-:|\n|`LATE`|after 90 days|\n|`TWICE`|paid already|\n', 'Code    | When\n--------|--------------\n`LATE`  | after 90 days\n`TWICE` | paid already\n']) {
+        const line = (words: string) => written.split('\n').find((l) => l.includes(words))! + '\n'
+        expect(change(written, written + line('TWICE').replace('TWICE', 'NONE'))).toMatchObject({ parts: 1, pending: written, rejected: written })
+        expect(change(written, written.replace(line('LATE'), ''))).toMatchObject({ parts: 1, pending: written, rejected: written })
+      }
+    })
+
     test('rows that come and go beside a cell that changes are one suggestion', () => {
       const now = table(late.replace('90', '60'), twice, '| `NONE` | no train |')
       const c = change(table(late, early, twice), now)
