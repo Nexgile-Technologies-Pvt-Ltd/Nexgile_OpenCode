@@ -23,6 +23,12 @@ describe('session header preview', () => {
     expect(header.preview).toBe('Please also add a test');
   });
 
+  it('skips what the app, a coordinator or GitHub sent: nobody wrote it to this chat', () => {
+    const sent = (['app', 'coordinator', 'thread', 'github'] as const).map((sender, i) => ({ id: `s${i}`, type: 'user' as const, content: `For the model: call done_when_progress (${sender})`, sender }));
+    expect(createSessionHeader(session(sent)).preview).toBeUndefined();
+    expect(createSessionHeader(session([...sent, { id: 'm1', type: 'user', content: 'Please also add a test' }])).preview).toBe('Please also add a test');
+  });
+
   it('has no preview when every user message is hidden', () => {
     const header = createSessionHeader(session([
       { id: 'm1', type: 'user', content: 'internal brief', hidden: true },

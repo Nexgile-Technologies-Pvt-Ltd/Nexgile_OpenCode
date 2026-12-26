@@ -29,6 +29,11 @@ function normalizeTitleCasing(title: string): string {
   return title.replace(/^(https?|mailto|file|ftp):/i, (m) => m.toLowerCase())
 }
 
+/** A message that a person wrote and sees: not a hidden one, nor one that the app, a coordinator or GitHub sent */
+function isPersonsMessage(m: Message): boolean {
+  return m.role === 'user' && !m.hidden && !m.sender
+}
+
 /**
  * Get display title for a session.
  * Priority: custom name > first user message > preview (from metadata) > "New chat"
@@ -41,7 +46,7 @@ export function getSessionTitle(session: SessionLike | SessionMeta): string {
 
   // Check loaded messages first (only available on full Session)
   if ('messages' in session && session.messages) {
-    const firstUserMessage = session.messages.find(m => m.role === 'user' && !m.hidden)
+    const firstUserMessage = session.messages.find(isPersonsMessage)
     if (firstUserMessage?.content) {
       const sanitized = sanitizePreview(firstUserMessage.content)
       if (sanitized) {
@@ -72,7 +77,7 @@ export function getSessionTitle(session: SessionLike | SessionMeta): string {
 export function getSessionPreviewText(session: SessionLike | SessionMeta, maxLength = 88): string | null {
   const source = session.preview
     || (('messages' in session && session.messages)
-      ? session.messages.find(m => m.role === 'user' && !m.hidden)?.content
+      ? session.messages.find(isPersonsMessage)?.content
       : undefined)
 
   if (!source) return null

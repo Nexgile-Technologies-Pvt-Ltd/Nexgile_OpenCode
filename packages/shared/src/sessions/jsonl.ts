@@ -486,8 +486,9 @@ function extractLastFinalMessageId(messages: StoredMessage[]): string | undefine
  * Returns first 150 chars.
  */
 function extractPreview(messages: StoredMessage[]): string | undefined {
-  // A hidden message (a thread's brief, a background nudge) reaches the model only: never the preview
-  const firstUserMessage = messages.find(m => m.type === 'user' && !m.hidden);
+  // A hidden message (a thread's brief, a background nudge) reaches the model only, and one with a sender (the app's
+  // reminder to a thread, its coordinator, GitHub's news) is nobody's own words: never the preview
+  const firstUserMessage = messages.find(m => m.type === 'user' && !m.hidden && !m.sender);
   if (!firstUserMessage?.content) return undefined;
 
   // Sanitize: strip special blocks, tags, and bracket mentions, normalize whitespace
