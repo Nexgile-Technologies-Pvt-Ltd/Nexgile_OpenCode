@@ -128,38 +128,40 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
     }
   }
   return (
-    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={closed} className="m-auto w-full max-w-xl rounded-xl bg-floating p-6 text-foreground shadow-elev-3">
-      <form onSubmit={(event) => void submit(event)} className="space-y-4">
-        <h2 id={`${id}-title`} className="text-title break-words">
+    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={closed} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
+      <form onSubmit={(event) => void submit(event)} className="flex max-h-[calc(100dvh-3rem-2px)] flex-col">
+        <h2 id={`${id}-title`} className="shrink-0 border-b border-subtle px-4 py-4 text-title break-words sm:px-6">
           {title}
         </h2>
-        {children}
-        <div>
-          <label htmlFor={`${id}-reason`} className="mb-1 block text-label font-medium">
-            {reasonLabel}
-          </label>
-          <textarea
-            ref={field}
-            id={`${id}-reason`}
-            rows={2}
-            maxLength={2000}
-            value={reason}
-            aria-invalid={isMissing}
-            // what is about to be done: Orca leaves the name of the dialog out in Firefox
-            aria-describedby={isMissing ? `${id}-missing ${id}-title` : `${id}-title`}
-            onChange={(event) => setReason(event.target.value)}
-            className={FIELD}
-          />
-          {isMissing && (
-            <p id={`${id}-missing`} role="alert" className="text-label font-medium text-destructive">
-              {t('reason.missing')}
-            </p>
-          )}
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">
+          {children}
+          <div>
+            <label htmlFor={`${id}-reason`} className="mb-1 block text-label font-medium">
+              {reasonLabel}
+            </label>
+            <textarea
+              ref={field}
+              id={`${id}-reason`}
+              rows={2}
+              maxLength={2000}
+              value={reason}
+              aria-invalid={isMissing}
+              // what is about to be done: Orca leaves the name of the dialog out in Firefox
+              aria-describedby={isMissing ? `${id}-missing ${id}-title` : `${id}-title`}
+              onChange={(event) => setReason(event.target.value)}
+              className={FIELD}
+            />
+            {isMissing && (
+              <p id={`${id}-missing`} role="alert" className="text-label font-medium text-destructive">
+                {t('reason.missing')}
+              </p>
+            )}
+          </div>
+          <div role="alert" className="empty:hidden">
+            {failure && !isThere && !isSending && failed(failure)}
+          </div>
         </div>
-        <div role="alert" className="empty:hidden">
-          {failure && !isThere && !isSending && failed(failure)}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-subtle bg-paper px-4 py-3 sm:px-6">
           <Button type="submit" look={look} disabled={isSending}>
             {confirm}
           </Button>

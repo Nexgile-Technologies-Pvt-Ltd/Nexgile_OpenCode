@@ -4,13 +4,15 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingRows } from '../../shell/LoadingState'
+import { PAGE_STACK } from '../layout'
 import { roleAllows } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
+import { LINK, Problem, SCROLLS } from '../changes/parts'
 import { useOlder } from '../changes/use-pages'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -58,7 +60,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   const shared = { client, params, hrefOf, onMove, heading }
   return (
     <div className={SCROLLS} data-keeps-place="page" data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
-      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label has-[div[data-side-by-side]]:max-w-[120rem]">
+      <div className={PAGE_STACK}>
         {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
         {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />
         : <Start key={`${place.again} ${place.step}`} {...shared} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
@@ -106,7 +108,7 @@ function Start({ client, params, place, read, version, mayEdit, orgSlug, mayMana
           {runtimes.error !== null && <Problem error={runtimes.error} onRetry={runtimes.again} />}
           {before.state === 'failed' && <Problem error={before.error} onRetry={before.again} />}
           {before.state === 'reading' && <ReadBefore onLeave={() => navigateShell(hrefOf({}))} />}
-          {before.state === 'there' && !runtimes.value && runtimes.error === null && <Reading text={t('studio.try.reading')} />}
+          {before.state === 'there' && !runtimes.value && runtimes.error === null && <LoadingRows label={t('studio.try.reading')} />}
           {before.state === 'there' && runtimes.value && (
             <StartForm client={client} params={params} orgSlug={orgSlug} model={read.package.model} version={version} runtimes={runtimes.value} before={before.value} mayManageRuntimes={mayManageRuntimes} heading={heading} onStarted={onStarted} onRefused={runtimes.again} />
           )}

@@ -6,7 +6,7 @@ import type { StudioChatDocument, StudioDocumentReading } from '@nexgile/platfor
 import { formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
 import { ProgressBar } from '../../specs/rule-checks/ProgressBar'
-import { FOCUS } from '../changes/parts'
+import { FOCUS, Reading } from '../changes/parts'
 import type { Attached } from './attached'
 
 /** How long a document is, and what of it nobody can read. */
@@ -29,7 +29,8 @@ export function AttachedDocuments({ documents, isLocked, onRemove }: { documents
               {name !== '' && <p className="font-medium wrap-anywhere"><bdi>{name}</bdi></p>}
               {problem
                 ? <p role="alert" className="text-destructive">{t(problem.key, problem.values)}</p>
-                : <p role="status" className="text-secondary">{document ? documentWords(t, document) : t('studio.assistant.documents.reading')}</p>}
+                : document ? <p role="status" className="text-secondary">{documentWords(t, document)}</p>
+                : <Reading text={t('studio.assistant.documents.reading')} />}
             </div>
             <button type="button" disabled={isLocked} onClick={() => onRemove(key)} aria-label={name === '' ? t('studio.assistant.documents.removeNotice') : t('studio.assistant.documents.remove', { name: nameProps(name).children })} className={`-me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-fill-hover disabled:opacity-50 ${FOCUS}`} data-document-remove="">
               <X aria-hidden="true" className="size-4" />

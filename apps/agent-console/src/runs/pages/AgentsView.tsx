@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { Waiting } from '../../ui/Page.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { OVER } from '../follow.ts'
@@ -20,7 +21,7 @@ export function AgentsView({ area, run }: { area: string; run: Run }) {
   const { data, error, refresh } = useAnswer('runs.agents', { params: { area, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
   // the last answer can be older than the end
   useEffect(() => void refresh(), [run.state])
-  if (!data) return error ? <ErrorNotice error={error} /> : <p className="text-secondary">{t('shell.loading')}</p>
+  if (!data) return error ? <ErrorNotice error={error} /> : <Waiting />
   const { asked } = data
   if (!asked.some(({ kind }) => kind !== 'workflow')) return <Notice>{t('runs.agents.none')}</Notice>
 

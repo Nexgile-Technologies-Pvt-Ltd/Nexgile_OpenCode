@@ -156,7 +156,7 @@ export function Draft({ draft, before, place, pathOf, mapPath, isWriting, doing,
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4" data-assistant-draft={draft.revision} data-draft-files={files.length}>
+    <div className="flex w-full max-w-full min-w-0 flex-col gap-4" data-assistant-draft={draft.revision} data-draft-files={files.length}>
       <header className="flex min-w-0 flex-col gap-1">
         <h2 id={id} className="text-label-lg font-semibold">{t('studio.assistant.draft.title')}</h2>
         <p className="text-label-sm text-secondary">{t('studio.assistant.draft.about', { version })}</p>

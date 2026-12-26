@@ -1,7 +1,7 @@
 /** The projects of the organisation on Studio's start page (STU-4, with the routes of STU-2), and the search in them (#1663). */
 import { useDeferredValue, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot } from 'lucide-react'
+import { Bot, ChevronRight } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import { formatNumber, formatRelative } from '../../format'
 import { holdsWords } from '../../shell/find-words'
@@ -31,25 +31,26 @@ export function ProjectList({ projects, orgSlug, search, onSearch }: ProjectList
   return (
     <>
       {(projects.length >= FEW || isSearching || words !== '') && (
-        <div role="search" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div role="search" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-sunken p-3">
           <label htmlFor={id} className="text-label-sm font-medium">{t('studio.projects.find')}</label>
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm sm:max-w-80`} data-find-project="" />
+          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-find-project="" />
           <p role="status" className="text-label-sm text-secondary" data-found={isSearching ? found.length : undefined}>
             {isSearching ? t('studio.projects.found', { count: found.length, number: formatNumber(found.length), all: formatNumber(projects.length) }) : t('studio.projects.count', { count: projects.length, number: formatNumber(projects.length) })}
           </p>
         </div>
       )}
       {isSearching && found.length === 0 && <p className="py-4 text-label" data-found-none="">{t('studio.projects.foundNone')}</p>}
-      <ul role="list" className="flex flex-col gap-2" data-studio-projects={found.length}>
+      <ul role="list" className="flex flex-col divide-y divide-border rounded-lg border border-border empty:hidden" data-studio-projects={found.length}>
         {found.map(({ id, title, description, updatedAt, updatedBy }) => (
-          <li key={id} className="relative flex min-w-0 items-start gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:bg-sunken" data-studio-project-row={id}>
-            <Bot aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent" />
-            <div className="min-w-0">
+          <li key={id} className="group relative flex min-w-0 items-center gap-3 px-3 py-3 first:rounded-t-lg last:rounded-b-lg focus-within:bg-accent-tint hover:bg-sunken sm:px-4" data-studio-project-row={id}>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Bot aria-hidden="true" className="size-5" /></span>
+            <div className="min-w-0 flex-1 space-y-0.5">
               {/* The whole row is the link, and its name is the title alone */}
-              <ShellLink href={studioProjectPath(orgSlug, id)} dir="auto" className="block text-label font-semibold wrap-anywhere after:absolute after:inset-0 after:rounded-xl">{title}</ShellLink>
+              <ShellLink href={studioProjectPath(orgSlug, id)} dir="auto" className="block text-label font-semibold wrap-anywhere after:absolute after:inset-0 group-hover:text-accent">{title}</ShellLink>
               {description && <p dir="auto" className="line-clamp-2 text-label-sm text-secondary wrap-anywhere">{description}</p>}
               <p className="text-label-sm text-secondary wrap-anywhere">{updatedBy?.name ? t('studio.projects.changedBy', { when: formatRelative(updatedAt), name: updatedBy.name }) : t('studio.projects.changed', { when: formatRelative(updatedAt) })}</p>
             </div>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-secondary group-hover:text-accent rtl:rotate-180" />
           </li>
         ))}
       </ul>

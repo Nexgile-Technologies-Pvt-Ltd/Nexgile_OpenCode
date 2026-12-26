@@ -4,6 +4,7 @@ import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { SUMMARY } from '../layout'
 import { SecondaryButton } from '../../pages/page-parts'
 import { MoreButton } from '../changes/parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -60,7 +61,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
   }
   const chosen = filterCount(filters)
   return (
-    <div role="search" aria-label={t('studio.map.filter.title')} className="flex min-w-0 flex-col gap-2 border-b border-border bg-background px-3 py-3 sm:px-4" data-map-filters="">
+    <div role="search" aria-label={t('studio.map.filter.title')} className="flex min-w-0 flex-col gap-2 border-b border-border bg-sunken px-3 py-3 sm:px-4" data-map-filters="">
       <div className="grid min-w-0 grid-cols-1 gap-2 min-[22rem]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-state`} className="text-label-sm font-medium">{t('studio.map.filter.state')}</label>
@@ -74,7 +75,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
         </div>
       </div>
       <details open={chosen > 0 || undefined} className="min-w-0">
-        <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{chosen > 0 ? t('studio.map.filter.moreCount', { count: chosen }) : t('studio.map.filter.more')}</summary>
+        <summary className={SUMMARY}>{chosen > 0 ? t('studio.map.filter.moreCount', { count: chosen }) : t('studio.map.filter.more')}</summary>
         <div className="mt-2 grid min-w-0 grid-cols-1 gap-2 min-[22rem]:grid-cols-2">
           <Filter label={t('studio.map.filter.kind')} none={t('studio.map.filter.any')} value={filters.kind} onChange={(kind) => onFilters({ ...filters, kind })} options={STUDIO_MAP_KINDS.map((kind) => ({ value: kind, label: count(kindWord(t, kind), facets && (facets.kinds.find(({ value }) => value === kind)?.count ?? 0)) }))} />
           <Filter label={t('studio.map.filter.risk')} none={t('studio.map.filter.any')} value={filters.risk} onChange={(risk) => onFilters({ ...filters, risk })} options={STUDIO_MAP_RISKS.map((risk) => ({ value: risk, label: count(t(`studio.map.risk.${risk}`), facets && (facets.risks.find(({ value }) => value === risk)?.count ?? 0)) }))} />
@@ -104,7 +105,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
           <p role="status" data-aside="" className="px-3 pt-3 text-label-sm text-secondary sm:px-4" data-map-total={about.total}>{t('studio.map.total', { count: about.total, number: formatNumber(about.total) })}</p>
           <div className="min-w-0 flex-1 px-3 py-2 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" aria-busy={reading} data-keeps-place="list">
             {entries.length === 0 && !reading && (
-              <p className="py-6 text-label" data-map-empty="">{t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>
+              <p className="rounded-lg border border-dashed border-border bg-sunken p-4 text-label-sm text-secondary" data-map-empty="">{t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>
             )}
             <ul role="list" aria-label={t('studio.map.listLabel')} className="flex min-w-0 flex-col gap-1.5">
               {entries.map((item) => {
@@ -112,7 +113,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
                 const isOpen = sameKey(open, item)
                 const name = entryName(item)
                 return (
-                  <li key={key} className={`flex min-w-0 items-start gap-2 rounded-lg border p-2.5 ${isOpen ? 'border-accent bg-fill-selected' : 'border-border bg-raised hover:bg-sunken'}`} data-map-row={key}>
+                  <li key={key} className={`flex min-w-0 items-start gap-2 rounded-lg border p-2.5 ${isOpen ? 'border-accent bg-accent-tint' : 'border-border bg-raised hover:border-accent hover:bg-sunken'}`} data-map-row={key}>
                     {onChoose && (mayGoTogether(item) ? (
                       // The whole edge of the row, so that a finger beside the box does not open the entry
                       <label className="-my-2.5 -ms-2.5 -me-2 flex shrink-0 items-start self-stretch py-2.5 ps-2.5 pe-2">

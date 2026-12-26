@@ -18,9 +18,9 @@ import { at, commandFor, edges, type Area, type Command, type Mode, type Place }
 import { columnWords } from './table-words'
 
 export const ROW_HEIGHT = 36
-const HEADER_HEIGHT = 52
+const HEADER_HEIGHT = 72
 const HEAD_WIDTH = 132
-const [NARROWEST, WIDEST] = [112, 320]
+const [NARROWEST, WIDEST] = [186, 320]
 /** Rows that say how wide a column has to be. */
 const LOOKED_AT = 100
 
@@ -302,8 +302,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
             <div role="columnheader" className={`${CELL} sticky start-0 z-[2] bg-navigator font-medium text-secondary`}>{t('studio.tables.column.row')}</div>
             {columns.map((column, index) => (
               <div key={`${column.kind} ${column.name}`} role="columnheader" className={`${CELL} flex-col !items-start justify-center ${isFirstResult(columns, index) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''}`} data-column={column.name} data-column-head={index}>
-                <span dir="auto" className="max-w-full truncate font-medium" title={column.schema.description ?? column.title}><span className="font-normal text-secondary">{t(column.kind === 'input' ? 'studio.tables.column.when' : 'studio.tables.column.then')}</span> {column.title}</span>
-                <span className="max-w-full truncate text-secondary" title={columnWords(t, column.schema)}>{columnWords(t, column.schema)}</span>
+                <span dir="auto" className="line-clamp-2 max-w-full font-medium leading-[18px] wrap-anywhere" title={column.schema.description ? `${column.title} - ${column.schema.description}` : column.title}><span className="font-normal text-secondary">{t(column.kind === 'input' ? 'studio.tables.column.when' : 'studio.tables.column.then')}</span> {column.title}</span>
+                <span className="max-w-full truncate text-[0.75rem] leading-5 text-secondary" title={columnWords(t, column.schema)}>{columnWords(t, column.schema)}</span>
               </div>
             ))}
             <div role="columnheader" className={`${CELL} font-medium text-secondary`}>{t('studio.tables.column.note')}</div>
@@ -372,7 +372,7 @@ const Line = memo(function Line({ index, start, template, columns, row, otherwis
         return (
           <div
             key={column} role="gridcell" aria-colindex={column + 2} aria-selected={column >= from && column <= to} aria-readonly={!mayEdit || isClosed || undefined}
-            className={`${CELL} ${isFirstResult(columns, column) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''} ${column === activeColumn ? '!overflow-visible' : ''} ${column >= from && column <= to ? 'bg-fill-selected' : mark === 'error' ? 'bg-destructive/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dashed' : mark === 'warning' ? 'bg-info/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dotted' : ''}`}
+            className={`${CELL} ${isFirstResult(columns, column) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''} ${column === activeColumn ? '!overflow-visible' : ''} ${column >= from && column <= to ? 'bg-accent-tint' : mark === 'error' ? 'bg-destructive/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dashed' : mark === 'warning' ? 'bg-info/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dotted' : ''}`}
             data-cell={`${index}:${column}`} data-cell-mark={mark}
           >
             <span dir="auto" aria-hidden={column === activeColumn && field !== null ? true : undefined} className={`min-w-0 flex-1 truncate ${input && text === 'any' ? 'text-secondary' : ''}`}>

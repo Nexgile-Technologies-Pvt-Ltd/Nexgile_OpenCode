@@ -46,6 +46,32 @@
     contain: paint;
   }
 
+  :where(button, summary, a[href], select, input[type="checkbox"], input[type="radio"]):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :where(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--accent-solid);
+  }
+
+  :where(main table) {
+    width: 100%;
+    text-align: start;
+  }
+
+  :where(main thead) {
+    background: var(--surface-sunken);
+  }
+
+  :where(main th, main td) {
+    padding: 0.625rem 0.75rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  :where(main tbody tr:hover) {
+    background: var(--fill-hover);
+  }
+
   dialog::backdrop {
     background: var(--scrim);
   }

@@ -3,17 +3,18 @@ import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 're
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { StudioMadeBy, StudioVersion } from '@nexgile/platform-client'
+import { LoadingStatus } from '../../shell/LoadingState'
 import { formatDateTime } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { focusLater, useShown, type TakeFocus } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
 
-export const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
+export const LINK = 'text-label-sm font-medium text-accent rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent'
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'
 /** For the lines of a list that scrolls: it cuts off a ring that lies outside them. */
 export const FOCUS_INSIDE = `${FOCUS} focus-visible:ring-inset`
 /** What scrolls in the window of a project. On a phone the whole page does. */
-export const SCROLLS = 'min-w-0 flex-1 bg-navigator p-3 sm:p-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto'
+export const SCROLLS = 'min-w-0 flex-1 bg-background p-3 sm:p-6 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto'
 
 const MADE_BY: Readonly<Record<StudioMadeBy, string>> = {
   person: 'studio.changes.maker.person', assistant: 'studio.changes.maker.assistant', git: 'studio.changes.maker.git', review: 'studio.changes.maker.review',
@@ -42,7 +43,7 @@ export function Problem({ error, onRetry, reading = false }: { error: unknown; o
  */
 export const SaidHere = ({ children }: { children: ReactNode }) => <div role="status" className="min-w-0 empty:sr-only">{children}</div>
 
-export const Reading = ({ text }: { text: string }) => <p role="status" className="text-label text-secondary">{text}</p>
+export const Reading = ({ text }: { text: string }) => <LoadingStatus>{text}</LoadingStatus>
 
 /**
  * The way to the next part of a list, right after the list. It keeps the focus while the part is read. Then whoever pressed it goes on at the

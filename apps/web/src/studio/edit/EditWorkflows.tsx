@@ -6,26 +6,27 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Boxes, Plus, X } from 'lucide-react'
+import { Boxes, Plus, Workflow, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { filePath, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { contextOf } from '../canvas/facts'
+import { EmptyState } from '../EmptyState'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { useNotThere } from '../canvas/linked-place'
 import { nameOfStep, pictureOf, workflowsOf, type PictureStep } from '../canvas/picture'
 import type { Pulling } from '../canvas/pull'
 import { Aside, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
-import { FOCUS, LINK, SaidHere } from '../changes/parts'
+import { FOCUS, SaidHere } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
@@ -363,7 +364,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   )
   const tools = (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {shown && <button type="button" onClick={() => openPanel({ kind: 'step', at: placeAfter(step) })} disabled={isLocked} className={PANEL_BUTTON} data-new-step-open=""><Plus aria-hidden="true" className="size-4" />{t('studio.edit.newStep.open')}</button>}
+      {shown && <button type="button" onClick={() => openPanel({ kind: 'step', at: placeAfter(step) })} disabled={isLocked} className={`${PRIMARY_BUTTON_CLASS} gap-1.5`} data-new-step-open=""><Plus aria-hidden="true" className="size-4" />{t('studio.edit.newStep.open')}</button>}
       <button type="button" onClick={() => openPanel({ kind: 'parts' })} className={PANEL_BUTTON} data-parts-open=""><Boxes aria-hidden="true" className="size-4" />{t('studio.edit.parts.open')}</button>
       <EditTools editing={editing} />
     </div>
@@ -410,13 +411,15 @@ export default function EditWorkflows({ project, version, files: saved, findings
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-3 py-2 sm:px-4">{tools}</div>
               {notes}
               <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
-                <div className="flex flex-1 flex-col items-center gap-2 px-4 py-12 text-center" data-no-workflow="">
+                <EmptyState icon={Workflow} data-no-workflow="">
                   <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.canvas.noWorkflowTitle')}</h2>
                   <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
-                  <PrimaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} className="my-1" data-first-workflow="">{t('studio.edit.firstWorkflow')}</PrimaryButton>
-                  <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={LINK} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <PrimaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} className="gap-1.5" data-first-workflow=""><Plus aria-hidden="true" className="size-4" />{t('studio.edit.firstWorkflow')}</PrimaryButton>
+                    <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={SECONDARY_BUTTON_CLASS} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>
+                  </div>
                   <Findings findings={findings} />
-                </div>
+                </EmptyState>
                 {aside && <Aside label={t('studio.edit.aside')} isAbove>{aside}</Aside>}
               </div>
             </div>

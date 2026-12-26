@@ -2,6 +2,8 @@
 import { useId, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_TESTED_KINDS, STUDIO_TESTS_LIMITS, type StudioTested, type StudioTests, type StudioTestSet } from '@nexgile/platform-client'
+import { ListChecks } from 'lucide-react'
+import { ICON_TILE } from '../layout'
 import { PrimaryButton, TextField } from '../../pages/page-parts'
 import { useSession } from '../../shell/session'
 import type { StudioClient } from '../home-store'
@@ -83,17 +85,24 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
   }
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} aria-labelledby={`${id}-heading`} className="flex min-w-0 max-w-2xl flex-col gap-4 rounded-lg border border-border bg-background p-3 sm:p-4" data-set-form={set?.id ?? 'new'}>
-      <h2 id={`${id}-heading`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{name}</h2>
-      {!set && <p>{t('studio.tests.form.about')}</p>}
-      {!set && tests.tested.length === 0 && <p data-nothing-to-test="">{t('studio.tests.form.nothing')}</p>}
+    <form noValidate onSubmit={(event) => void submit(event)} aria-labelledby={`${id}-heading`} className="grid w-full min-w-0 grid-cols-1 items-start gap-4 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5 lg:grid-cols-2" data-set-form={set?.id ?? 'new'}>
+      <div className="col-span-full flex items-center gap-3 border-b border-border pb-4">
+        <span className={ICON_TILE}><ListChecks aria-hidden="true" className="size-5" /></span>
+        <div className="min-w-0">
+          <h2 id={`${id}-heading`} ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{name}</h2>
+          {!set && <p className="mt-1 text-label-sm text-secondary">{t('studio.tests.form.about')}</p>}
+        </div>
+      </div>
+      {!set && tests.tested.length === 0 && <p className="col-span-full" data-nothing-to-test="">{t('studio.tests.form.nothing')}</p>}
       {(set !== null || tests.tested.length > 0) && (
         <>
-          <TextField id={`${id}-title`} label={t('studio.tests.form.title')} hint={t('studio.tests.form.titleHint')} error={noTitle ? t('studio.tests.form.noTitle') : null} value={title} maxLength={STUDIO_TESTS_LIMITS.title} autoComplete="off" onChange={(event) => write({ title: event.target.value })} data-set-title="" />
+          <div className={set ? 'min-w-0' : 'col-span-full min-w-0'}>
+            <TextField id={`${id}-title`} label={t('studio.tests.form.title')} hint={t('studio.tests.form.titleHint')} error={noTitle ? t('studio.tests.form.noTitle') : null} value={title} maxLength={STUDIO_TESTS_LIMITS.title} autoComplete="off" onChange={(event) => write({ title: event.target.value })} data-set-title="" />
+          </div>
           {!set && (
             <div className="flex min-w-0 flex-col gap-1.5">
               <label htmlFor={`${id}-tested`} className={LABEL}>{t('studio.tests.form.tested')}</label>
-              <select id={`${id}-tested`} value={tested} onChange={(event) => write({ tested: event.target.value })} aria-describedby={`${id}-tested-hint`} className={`${FIELD} h-9`} data-set-tested="">
+              <select id={`${id}-tested`} value={tested} onChange={(event) => write({ tested: event.target.value })} aria-describedby={`${id}-tested-hint`} className={`${FIELD} h-9 w-full`} data-set-tested="">
                 {STUDIO_TESTED_KINDS.map((kind) => {
                   const some = tests.tested.filter((one) => one.kind === kind)
                   return some.length > 0 && <optgroup key={kind} label={t(`studio.tests.kinds.${kind}`)}>{some.map((one) => <option key={one.id} value={nameOf(one)}>{one.title}</option>)}</optgroup>
@@ -104,14 +113,16 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
           )}
           <div className="flex min-w-0 flex-col gap-1.5">
             <label htmlFor={`${id}-owner`} className={LABEL}>{t('studio.tests.form.owner')}</label>
-            <select id={`${id}-owner`} value={owner} onChange={(event) => write({ owner: event.target.value })} aria-invalid={noOwner || undefined} aria-describedby={`${id}-owner-hint`} className={`${FIELD} h-9`} data-set-owner="">
+            <select id={`${id}-owner`} value={owner} onChange={(event) => write({ owner: event.target.value })} aria-invalid={noOwner || undefined} aria-describedby={`${id}-owner-hint`} className={`${FIELD} h-9 w-full`} data-set-owner="">
               <option value="">{t('studio.tests.value.choose')}</option>
               {tests.owners.map((one) => <option key={one.id} value={one.id}>{one.name ?? t('studio.tests.somebody')}</option>)}
             </select>
             <p id={`${id}-owner-hint`} className={`text-label-sm ${noOwner ? 'text-destructive' : 'text-secondary'}`}>{t('studio.tests.form.ownerHint')}</p>
           </div>
-          <Refused error={error} />
-          <PrimaryButton type="submit" disabled={busy} className="w-fit" data-save-set="">{t(set ? 'studio.tests.form.save' : 'studio.tests.form.create')}</PrimaryButton>
+          <div className="col-span-full flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+            <Refused error={error} />
+            <PrimaryButton type="submit" disabled={busy} className="w-full sm:w-fit" data-save-set="">{t(set ? 'studio.tests.form.save' : 'studio.tests.form.create')}</PrimaryButton>
+          </div>
         </>
       )}
     </form>

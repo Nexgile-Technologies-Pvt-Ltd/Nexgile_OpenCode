@@ -4,12 +4,14 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingRows } from '../../shell/LoadingState'
+import { CARD } from '../layout'
 import { roleAllows } from '@nexgile/platform-client'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { Findings } from '../canvas/Findings'
-import { Problem, Reading, SCROLLS } from '../changes/parts'
+import { Problem, SCROLLS } from '../changes/parts'
 import type { ProjectViewProps } from '../project/views'
 import { usePress } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
@@ -56,10 +58,10 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
 
   return (
     <div className={SCROLLS} data-keeps-place="page" data-git-view="" data-ready={git ? '' : undefined}>
-      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
+      <div className={CARD}>
         <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.git.title')}</h2>
         {error !== null && <Problem error={error} onRetry={() => void store.read()} />}
-        {!git && error === null && <Reading text={t('studio.git.reading')} />}
+        {!git && error === null && <LoadingRows label={t('studio.git.reading')} />}
         {git && !connection && (
           <>
             <p className="text-label">{t('studio.git.intro')}</p>

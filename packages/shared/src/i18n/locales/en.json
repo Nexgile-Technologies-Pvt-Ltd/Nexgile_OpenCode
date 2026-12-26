@@ -32339,7 +32339,7 @@
   "studio.releases.need.isMissing": "Missing:",
   "studio.releases.need.isThere": "Done:",
   "studio.releases.need.key.link": "Open the signing key",
-  "studio.releases.need.key.missing": "There is no key to sign with yet. An Owner or Admin can add one.",
+  "studio.releases.need.key.missing": "There is no key to sign with yet. You can request the release before an Owner or Admin adds the key.",
   "studio.releases.need.key.missing_personalSpace": "There is no key to sign with yet. Add one first.",
   "studio.releases.need.key.ok": "There is a key to sign with.",
   "studio.releases.need.key.title": "Signing key",

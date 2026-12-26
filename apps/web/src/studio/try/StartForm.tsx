@@ -12,7 +12,7 @@ import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK } from '../changes/parts'
+import { LINK, Reading } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
@@ -265,7 +265,7 @@ export function ReadBefore({ onLeave }: { onLeave(): void }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <p role="status" className="text-secondary">{t('studio.try.start.reading')}</p>
+      <Reading text={t('studio.try.start.reading')} />
       <SecondaryButton onClick={onLeave}>{t('studio.try.start.anew')}</SecondaryButton>
     </div>
   )

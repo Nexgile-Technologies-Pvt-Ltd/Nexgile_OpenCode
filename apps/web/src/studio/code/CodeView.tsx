@@ -6,10 +6,11 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { EmptyState } from '../EmptyState'
+import { FileCode, Plus } from 'lucide-react'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { statusOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -311,7 +312,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     navigateShell(pictureOf(stepAtLine(store.getSnapshot().files, path!, place.line)))
   }
   const newButton = mayEdit && (
-    <button type="button" onClick={() => setAsks('new')} className={`flex h-8 shrink-0 items-center gap-1.5 self-start rounded-md px-1.5 text-label-sm font-medium text-accent hover:bg-fill-hover ${FOCUS}`} data-new-file="">
+    <button type="button" onClick={() => setAsks('new')} className={groups.length === 0 ? `${PRIMARY_BUTTON_CLASS} gap-1.5` : `inline-flex min-h-8 items-center gap-1.5 self-start rounded-lg border border-border bg-raised px-2.5 text-label-sm font-medium text-accent hover:border-accent hover:bg-accent-tint ${FOCUS}`} data-new-file="">
       <Plus aria-hidden="true" className="size-4" />{t('studio.code.newFile.open')}
     </button>
   )
@@ -344,13 +345,16 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
         {toDecide.size > 0 && <ToDecideNote toDecide={toDecide} onOpen={toPlace} comparePath={code.brought && code.brought.from < code.brought.to ? versionsPath(code.brought.from, code.brought.to) : null} />}
         <Refused code={code} versionsPath={versionsPath(base.version, code.newer ?? base.version)} onOpen={open} />
       </div>
-      {groups.length === 0 && <div className="flex flex-col items-center gap-2 px-4 py-12 *:self-center" data-no-files=""><p className="text-center text-label text-secondary">{t('studio.code.noFiles')}</p>{newButton}</div>}
+      {groups.length === 0 && <EmptyState icon={FileCode} data-no-files=""><p className="text-label-lg font-semibold">{t('studio.code.noFiles')}</p>{newButton}</EmptyState>}
       {groups.length > 0 && (
         <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
           {hasRoom
             ? (
-                <div className="flex min-h-0 w-64 shrink-0 flex-col gap-2 border-e border-border bg-navigator p-2">
-                  {newButton}
+                <div className="flex min-h-0 w-64 shrink-0 flex-col gap-2.5 border-e border-border bg-sunken p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-label-lg font-semibold">{t('studio.code.files')}</h2>
+                    {newButton}
+                  </div>
                   <FindInFiles {...inFiles}><FileList groups={groups} toRepair={toRepair} toDecide={toDecide} open={path} hrefOf={hrefOf} onOpen={show} /></FindInFiles>
                 </div>
               )

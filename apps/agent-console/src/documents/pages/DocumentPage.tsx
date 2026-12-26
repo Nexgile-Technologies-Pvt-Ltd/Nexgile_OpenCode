@@ -15,7 +15,7 @@ import { Link } from '../../ui/Link.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Page } from '../../ui/Page.tsx'
+import { Page, Waiting } from '../../ui/Page.tsx'
 import { Question } from '../../ui/Question.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -75,7 +75,7 @@ export function DocumentPage(name: Name) {
       {!mayRead && !approved && <Notice>{t('documents.notForYou')}</Notice>}
       {mayRead && (
         <>
-          {reading.is === 'busy' && <p className="text-secondary">{t('documents.reads')}</p>}
+          {reading.is === 'busy' && <Waiting label={t('documents.reads')} />}
           {reading.is === 'refused' && (
             <div className="max-w-3xl space-y-3">
               <Refused error={reading.error} area={area} connection={connection} />

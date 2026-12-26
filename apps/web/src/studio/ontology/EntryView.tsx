@@ -1,6 +1,8 @@
 /** Everything about one entry of the map (ONT-6): what it says, where that comes from, what is open, what changed, and who uses it. */
 import { forwardRef, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FileText, ListChecks, ShieldCheck, Workflow } from 'lucide-react'
+import { SUMMARY } from '../layout'
 import { usesOf, type Use } from '@nexgile/agent-spec/changes'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
@@ -28,8 +30,8 @@ export function Says({ entry }: { entry: Pick<StudioMapEntry, 'kind' | 'content'
     <>
       <Rows rows={rows.filter((row) => !row.technical)} />
       {technical.length > 0 && (
-        <details className="min-w-0 rounded-md border border-border p-3" data-entry-technical="">
-          <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('studio.map.part.technical')}</summary>
+        <details className="min-w-0" data-entry-technical="">
+          <summary className={SUMMARY}>{t('studio.map.part.technical')}</summary>
           <div className="mt-3"><Rows rows={technical} /></div>
         </details>
       )}
@@ -39,7 +41,7 @@ export function Says({ entry }: { entry: Pick<StudioMapEntry, 'kind' | 'content'
 
 function Rows({ rows }: { rows: readonly EntryRow[] }) {
   return (
-    <dl className="flex min-w-0 flex-col gap-3">
+    <dl className="@container flex min-w-0 flex-col divide-y divide-border text-label-sm">
       {rows.map((row) => <Row key={row.field} row={row} />)}
     </dl>
   )
@@ -53,8 +55,8 @@ function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
   const shown = isWhole || lines.length <= MOST_LINES ? lines : lines.slice(0, MOST_LINES)
   const List = ordered ? 'ol' : 'ul'
   return (
-    <div className="min-w-0" data-entry-field={field}>
-      <dt className={LABEL}>{label}</dt>
+    <div className="grid min-w-0 gap-1 py-3 first:pt-0 last:pb-0 @[32rem]:grid-cols-[minmax(9rem,24%)_minmax(0,1fr)] @[32rem]:gap-4" data-entry-field={field}>
+      <dt className="font-semibold wrap-anywhere">{label}</dt>
       <dd className="min-w-0">
         {lines.length === 1 ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{lines[0]}</p> : (
           <List role="list" className="flex min-w-0 flex-col gap-1">
@@ -129,12 +131,16 @@ function Uses({ model, entry }: { model: PackageModel; entry: StudioMapEntry }) 
   const name = ({ part, id, title }: Pick<Use, 'part' | 'id' | 'title'>) => t(`studio.changes.part.${part}`, { name: title ?? id })
   if (uses.length === 0) return <p className="text-secondary" data-entry-uses="0">{t('studio.map.uses.none')}</p>
   return (
-    <ul role="list" className="flex min-w-0 flex-col gap-1" data-entry-uses={uses.length}>
-      {uses.map((use) => (
-        <li key={`${use.part}/${use.id}`} dir="auto" className="min-w-0 wrap-anywhere">
-          {use.through.length === 0 ? name(use) : t('studio.map.uses.through', { user: name(use), through: use.through.map(name).join(', ') })}
-        </li>
-      ))}
+    <ul role="list" className="grid min-w-0 gap-2 text-label-sm @[54rem]:grid-cols-2" data-entry-uses={uses.length}>
+      {uses.map((use) => {
+        const Icon = use.part === 'workflows' ? Workflow : use.part === 'policies' ? ShieldCheck : use.part === 'tests' ? ListChecks : FileText
+        return (
+          <li key={`${use.part}/${use.id}`} className="flex min-w-0 items-start gap-2 rounded-lg border border-border bg-sunken px-3 py-2.5">
+            <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+            <span dir="auto" className="min-w-0 wrap-anywhere">{use.through.length === 0 ? name(use) : t('studio.map.uses.through', { user: name(use), through: use.through.map(name).join(', ') })}</span>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -180,11 +186,11 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   const hasFailed = failedChecks(entry).length > 0
   return (
     <article aria-label={name} className="flex min-w-0 flex-col" data-map-entry={`${entry.kind}/${entry.id}`} data-entry-revision={entry.revision}>
-      <div className="flex min-w-0 flex-col gap-5 p-4 text-label">
-        <header className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-4 p-3 text-label sm:p-5">
+        <header className="flex min-w-0 flex-col gap-1.5">
           <Marks item={entry} />
-          <h2 ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{name}</h2>
-          <p className="text-secondary">{t(`studio.map.about.${entry.kind}`)}</p>
+          <h2 ref={heading} tabIndex={-1} dir="auto" className="text-title font-semibold outline-none wrap-anywhere">{name}</h2>
+          <p className="text-label-sm text-secondary">{t(`studio.map.about.${entry.kind}`)}</p>
         </header>
 
         {(was || refused !== null) && (
@@ -271,7 +277,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {!hasFailed && checks}
         <Section title={t('studio.map.part.uses')} name="uses"><Uses model={model} entry={entry} /></Section>
         <EntryHistory key={keyText(entry)} client={client} params={params} entry={entry} />
-        <p className="text-label-sm text-secondary wrap-anywhere">{t(entry.inPackage ? 'studio.map.inFile' : 'studio.map.willBeInFile')} <span dir="ltr" className="font-mono">{entry.file}</span></p>
+        <p className="text-label-sm text-secondary wrap-anywhere">{t(entry.inPackage ? 'studio.map.inFile' : 'studio.map.willBeInFile')} <span dir="ltr" className="rounded-md bg-sunken px-1.5 py-0.5 font-mono">{entry.file}</span></p>
         {!mayDecide && <p className="text-secondary" data-entry-read-only="">{t('studio.map.refused.no_right')}</p>}
       </div>
       {children}

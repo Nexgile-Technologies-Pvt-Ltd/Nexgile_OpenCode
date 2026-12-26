@@ -50,14 +50,18 @@ export function SignedOutDialog() {
   }, [signedOut])
   return (
     // Escape would leave a page on which nothing works any more
-    <dialog ref={dialog} aria-labelledby="signed-out" onCancel={(event) => event.preventDefault()} className="m-auto max-w-md rounded-xl bg-floating p-6 text-foreground shadow-elev-3">
-      <h2 id="signed-out" className="mb-2 text-title">
-        {t('shell.signedOut')}
-      </h2>
-      <p className="mb-4">{t('shell.signedOut.more')}</p>
-      <ButtonLink look="main" href={`${address.base}sign-in?to=/signed-in`} target="_blank" rel="noopener">
-        {t('shell.signInAgain')}
-      </ButtonLink>
+    <dialog ref={dialog} aria-labelledby="signed-out" onCancel={(event) => event.preventDefault()} className="m-auto w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
+      <div className="flex max-h-[calc(100dvh-3rem-2px)] flex-col">
+        <h2 id="signed-out" className="shrink-0 border-b border-subtle px-4 py-4 text-title sm:px-6">
+          {t('shell.signedOut')}
+        </h2>
+        <p className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">{t('shell.signedOut.more')}</p>
+        <div className="flex shrink-0 justify-end border-t border-subtle bg-paper px-4 py-3 sm:px-6">
+          <ButtonLink look="main" href={`${address.base}sign-in?to=/signed-in`} target="_blank" rel="noopener">
+            {t('shell.signInAgain')}
+          </ButtonLink>
+        </div>
+      </div>
     </dialog>
   )
 }

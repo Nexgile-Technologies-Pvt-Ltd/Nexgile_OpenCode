@@ -1,5 +1,6 @@
 /** What the check of a package found: folded in, and each entry leads to its step in the workflow that is shown. */
 import { useTranslation } from 'react-i18next'
+import { SUMMARY } from '../layout'
 import { PlaceInCode } from './in-code'
 import { isError, type Finding, type Picture } from './picture'
 
@@ -41,15 +42,15 @@ function FoldedFindings({ findings, areWarnings = false, picture, onOpen }: Find
   const here = findings.filter((finding) => picture?.findings.includes(finding) || stepOf(finding))
   const sorted = [...here, ...findings.filter((finding) => !here.includes(finding))]
   return (
-    <details className="min-w-0 border-b border-border bg-background px-3 py-2 text-start text-label-sm sm:px-4" {...{ [areWarnings ? 'data-package-warnings' : 'data-package-findings']: findings.length }}>
-      <summary className={`w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${areWarnings ? '' : 'text-destructive'}`}>{t(areWarnings ? 'studio.canvas.warnings' : 'studio.canvas.findings', { count: findings.length })}</summary>
-      <ul role="list" tabIndex={0} aria-label={t(areWarnings ? 'studio.canvas.warningsList' : 'studio.canvas.findingsList')} className="mt-2 flex max-h-60 min-w-0 flex-col gap-2 overflow-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
+    <details className="w-full min-w-0 bg-background px-3 py-2 text-start text-label-sm sm:px-4 [[data-no-workflow]_&]:max-w-3xl [[data-no-workflow]_&]:px-0" {...{ [areWarnings ? 'data-package-warnings' : 'data-package-findings']: findings.length }}>
+      <summary className={`${SUMMARY} ${areWarnings ? '' : 'text-destructive'}`}>{t(areWarnings ? 'studio.canvas.warnings' : 'studio.canvas.findings', { count: findings.length })}</summary>
+      <ul role="list" tabIndex={0} aria-label={t(areWarnings ? 'studio.canvas.warningsList' : 'studio.canvas.findingsList')} className="mt-2 flex max-h-60 min-w-0 flex-col divide-y divide-border overflow-auto rounded-lg border border-border [[data-no-workflow]_&]:max-h-none outline-none focus-visible:ring-2 focus-visible:ring-accent">
         {sorted.map((finding, index) => {
           const step = stepOf(finding)
           return (
-            <li key={index} className="min-w-0">
+            <li key={index} className="min-w-0 px-3 py-2.5">
               {step && onOpen
-                ? <button type="button" onClick={() => onOpen(step.key)} className="max-w-full rounded-sm text-start hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset" data-finding-step={step.id}><FindingLine finding={finding} /></button>
+                ? <button type="button" onClick={() => onOpen(step.key)} className="max-w-full rounded-sm text-start hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset" data-finding-step={step.id}><FindingLine finding={finding} /></button>
                 : <FindingLine finding={finding} leadsToCode />}
             </li>
           )

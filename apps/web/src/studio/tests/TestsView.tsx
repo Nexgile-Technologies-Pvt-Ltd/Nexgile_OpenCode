@@ -4,12 +4,15 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingRows } from '../../shell/LoadingState'
+import { ArrowLeft } from 'lucide-react'
+import { PAGE_STACK } from '../layout'
 import type { StudioTestSet } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
+import { LINK, Problem, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
@@ -65,13 +68,13 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
   const shared = { client, params, hrefOf, onMove, heading }
   return (
     <div className={SCROLLS} data-keeps-place="page" data-tests-view={place.page ?? (place.set ? 'set' : 'all')} data-ready={tests ? '' : undefined}>
-      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
+      <div className={PAGE_STACK}>
         {(place.set !== null || place.page !== null) && (
-          <p><ShellLink href={place.set !== null && place.page !== null ? hrefOf({ set: place.set }) : hrefOf({})} onClick={onMove} className={LINK} data-tests-back="">{place.set !== null && place.page !== null ? t('studio.tests.backToSet') : t('studio.tests.back')}</ShellLink></p>
+          <p><ShellLink href={place.set !== null && place.page !== null ? hrefOf({ set: place.set }) : hrefOf({})} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-tests-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{place.set !== null && place.page !== null ? t('studio.tests.backToSet') : t('studio.tests.back')}</ShellLink></p>
         )}
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
         {error !== null && <Problem error={error} onRetry={again} />}
-        {!tests && error === null && <Reading text={t('studio.tests.reading')} />}
+        {!tests && error === null && <LoadingRows label={t('studio.tests.reading')} />}
         {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} onChanged={again} onReload={onReload} />}
         {tests && place.page === 'new' && (mayEdit
           ? <SetForm {...shared} tests={tests} set={null} onDone={(made, focus) => { again(); go({ set: made.id, page: 'file' }, t('studio.tests.done.created', { title: made.title }), focus) }} />

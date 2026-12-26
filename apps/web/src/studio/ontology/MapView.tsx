@@ -4,6 +4,8 @@
  */
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { EmptyState } from '../EmptyState'
+import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -177,7 +179,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
           onChoose={mayDecide ? choose : null}
           onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
         />
-        <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-3 py-2 sm:px-4">
+        <p className="flex flex-wrap gap-2 border-t border-border px-3 py-3 sm:px-4 [&>a]:rounded-lg [&>a]:border [&>a]:border-border [&>a]:px-3 [&>a]:py-1.5 [&>a:hover]:bg-accent-tint">
           {mayEdit && <ShellLink href={path({ page: 'drafts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="drafts">{t('studio.map.file.title')}</ShellLink>}
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
         </p>
@@ -228,12 +230,12 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
         {page === 'drafts' && mayEdit && <FilePage client={client} params={params} roles={roles} onDone={() => void list.read(filters)} />}
         {page === 'people' && <PeoplePage client={client} params={params} settings={listed.about?.settings} mayDecide={mayDecide} onSettings={() => void list.read(filters)} />}
         {openKey === null && page === null && listed.about && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center" data-map-start={waiting}>
+          <EmptyState icon={MapIcon} data-map-start={waiting}>
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('studio.map.start.title')}</h2>
             <p className="max-w-md text-label text-secondary">{waiting > 0 ? t(mayDecide ? 'studio.map.start.waiting' : 'studio.map.start.waitingView', { count: waiting, number: formatNumber(waiting) }) : t('studio.map.start.nothing')}</p>
             {first && waiting > 0 && filters.state === 'open' && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && <p className="min-[50rem]:hidden">{back}</p>}
-          </div>
+          </EmptyState>
         )}
       </div>
     </div>

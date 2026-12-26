@@ -4,13 +4,15 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingRows } from '../../shell/LoadingState'
+import { PAGE_STACK } from '../layout'
 import type { StudioReleaseState } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
+import { LINK, Problem, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
@@ -51,7 +53,7 @@ function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; 
   return (
     <>
       {error !== null && <Problem error={error} onRetry={again} />}
-      {!value && error === null && <Reading text={t('studio.releases.reading')} />}
+      {!value && error === null && <LoadingRows label={t('studio.releases.reading')} />}
       {value && <Overview {...shared} {...value} onChanged={again} onAsked={({ id, forTests }, focus) => (forTests ? onOpen(id, t('studio.releases.done.askedForTests'), 'approved', focus) : onOpen(id, t('studio.releases.done.asked'), 'asked', focus))} />}
     </>
   )
@@ -87,7 +89,7 @@ export default function ReleasesView({ project, version, read, client = platform
   const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, heading, hrefOf, onMove, onArrived, onSay }
   return (
     <div className={SCROLLS} data-keeps-place="page" data-releases-view={place.release ? 'release' : where}>
-      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
+      <div className={PAGE_STACK}>
         {where !== 'all' && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-releases-back="">{t('studio.releases.back')}</ShellLink></p>}
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-release-done="">{done?.words}</p>
         {place.release !== null ? <ReleasePage key={place.release} {...shared} id={place.release} newest={newest} onState={onState} />

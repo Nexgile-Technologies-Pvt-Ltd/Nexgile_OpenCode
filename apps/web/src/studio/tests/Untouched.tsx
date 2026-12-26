@@ -23,11 +23,11 @@ export function Untouched({ untouched, mayDecide, hasLocked }: { untouched: Stud
       {groups.filter(({ items }) => items.length > 0).map(({ name, items, count }) => (
         <details key={name} open={items.length <= 5 || undefined} data-untouched={name}>
           <summary className={SUMMARY}>{count}</summary>
-          <ul className="mt-1 flex flex-col gap-1">
+          <ul className="mt-2 flex flex-col gap-2 px-3 text-label-sm">
             {items.map(({ id, title, isTouched, parts }) => (
               <li key={id} dir="auto" className="min-w-0 wrap-anywhere" data-untouched-one={id}>
                 <span className="font-medium">{title}</span>{!isTouched && ` ${t('studio.tests.untouched.atAll')}`}
-                {isTouched && parts.length > 0 && <ul className="flex list-disc flex-col ps-5">{parts.map((part, index) => <li key={index}>{part}</li>)}</ul>}
+                {isTouched && parts.length > 0 && <ul className="mt-1 flex list-disc flex-col gap-1 ps-5 text-secondary marker:text-accent">{parts.map((part, index) => <li key={index}>{part}</li>)}</ul>}
               </li>
             ))}
           </ul>

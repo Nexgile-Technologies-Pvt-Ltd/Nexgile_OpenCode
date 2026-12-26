@@ -31,8 +31,8 @@ export function Page({ title, known, actions, children }: PageProps) {
   }, [address])
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 ref={heading} tabIndex={-1} className="min-w-0 text-title break-words">
+      <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 sm:mb-7">
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere">
           {title}
         </h1>
         {actions}
@@ -66,8 +66,13 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
 }
 
 /** Nothing for the first moment, so that a quick answer does not flash. */
-function Waiting() {
+export function Waiting({ label }: { label?: string }) {
   const { t } = useTexts()
   const { awaySince } = useConnection()
-  return <p className={awaySince === null ? 'animate-[appear_1ms_400ms_both] text-secondary' : 'text-secondary'}>{t(awaySince === null ? 'shell.loading' : 'shell.nothingYet')}</p>
+  return (
+    <p className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${awaySince === null ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
+      {awaySince === null && <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />}
+      {awaySince === null ? label ?? t('shell.loading') : t('shell.nothingYet')}
+    </p>
+  )
 }

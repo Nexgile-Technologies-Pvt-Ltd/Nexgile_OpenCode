@@ -13,7 +13,7 @@ import { PRODUCT } from '../ui/product.ts'
 import { AfterRestore } from './AfterRestore.tsx'
 import { Notices } from './Notices.tsx'
 
-const SELECT = 'min-h-8 pointer-coarse:min-h-11 max-w-full min-w-0 truncate rounded-md border border-control bg-paper px-2 text-label'
+const SELECT = 'min-h-9 pointer-coarse:min-h-11 max-w-full min-w-0 truncate rounded-lg border border-control bg-paper px-3 text-label-sm'
 
 export function LanguageChoice() {
   const { texts, setLanguage } = useConsole()
@@ -85,8 +85,8 @@ export function Frame({ me, area, page, children }: FrameProps) {
       <button type="button" onClick={() => main.current?.focus()} className="sr-only focus:not-sr-only focus:absolute focus:z-floating-menu focus:m-2 focus:rounded-md focus:bg-floating focus:px-3 focus:py-2">
         {t('shell.skip')}
       </button>
-      <header className="flex print:hidden flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle px-4 py-2">
-        <Link to="" className="font-semibold">
+      <header className="flex min-h-12 w-full flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle bg-paper px-2 py-2 sm:min-h-14 sm:px-8 print:hidden">
+        <Link to="" className="rounded-md text-label-lg font-semibold hover:text-accent">
           {PRODUCT}
         </Link>
         {me.areas.length > 0 && <AreaChoice areas={me.areas} area={area} page={page} />}
@@ -102,14 +102,14 @@ export function Frame({ me, area, page, children }: FrameProps) {
       {area && <AfterRestore key={area.id} area={area} />}
       <div className="flex flex-1 flex-col md:flex-row">
         {area && (
-          <nav aria-label={t('shell.pages')} className="px-2 py-2 print:hidden md:w-52 md:shrink-0 md:py-4">
+          <nav aria-label={t('shell.pages')} className="border-b border-subtle bg-sunken p-3 print:hidden md:w-56 md:shrink-0 md:border-e md:border-b-0 md:py-5">
             <ul className="flex flex-wrap gap-1 md:flex-col">
               {PAGES.filter((one) => isInNavigation(one, area)).map(({ path, title }) => (
                 <li key={path}>
                   <Link
                     to={areaPath(area.id, path)}
                     aria-current={path === page ? 'page' : undefined}
-                    className="flex min-h-8 pointer-coarse:min-h-11 items-center rounded-md px-3 text-label hover:bg-fill-hover aria-[current=page]:bg-fill-selected aria-[current=page]:font-semibold"
+                    className="flex min-h-9 pointer-coarse:min-h-11 items-center rounded-lg px-3 py-2 text-label-sm font-medium text-secondary break-words hover:bg-fill-hover hover:text-foreground aria-[current=page]:bg-accent-tint aria-[current=page]:font-semibold aria-[current=page]:text-accent"
                   >
                     {t(title)}
                   </Link>
@@ -118,7 +118,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
             </ul>
           </nav>
         )}
-        <main ref={main} tabIndex={-1} className="min-w-0 flex-1 bg-paper px-4 py-6 md:rounded-ss-lg md:px-8">
+        <main ref={main} tabIndex={-1} className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
           {children}
         </main>
       </div>

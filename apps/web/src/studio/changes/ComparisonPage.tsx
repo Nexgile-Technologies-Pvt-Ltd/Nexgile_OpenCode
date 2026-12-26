@@ -1,6 +1,7 @@
 /** What is different between two versions (STU-7): in words, in the picture and in the files, each with an address of its own. */
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingRows } from '../../shell/LoadingState'
 import { ArrowLeftRight, FileCode, Text, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioVersion } from '@nexgile/platform-client'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
@@ -14,7 +15,7 @@ import { comparisonPath, FORMS, stepTitles, type Form, type Pair, type Place } f
 import { InFiles } from './InFiles'
 import { InPicture } from './InPicture'
 import { InWords, talkOf } from './InWords'
-import { LINK, makerWords, Problem, Reading, SCROLLS } from './parts'
+import { LINK, makerWords, Problem, SCROLLS } from './parts'
 import { useRead } from './use-read'
 
 const VIEWS: Readonly<Record<Form, { label: string; icon: LucideIcon }>> = {
@@ -71,7 +72,7 @@ export function ComparisonPage({ client, orgId, orgSlug, projectId, pair: { from
             {FORMS.map((name) => {
               const { label, icon: Icon } = VIEWS[name]
               return (
-                <ShellLink key={name} href={pathOf({ form: name })} aria-current={name === form ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === form ? 'bg-fill-selected' : ''}`} data-comparison-view={name}>
+                <ShellLink key={name} href={pathOf({ form: name })} aria-current={name === form ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === form ? 'bg-accent-tint text-accent' : ''}`} data-comparison-view={name}>
                   <Icon aria-hidden="true" className="size-4" />{t(label)}
                 </ShellLink>
               )
@@ -89,7 +90,7 @@ export function ComparisonPage({ client, orgId, orgSlug, projectId, pair: { from
       </div>
       {form === 'files' ? <div className={SCROLLS} data-keeps-place="page">{files}</div>
       : error !== null ? <div className={SCROLLS}>{isTooLarge ? <p className="text-label" data-too-large="">{t('studio.changes.note.tooLarge')} <ShellLink href={pathOf({ form: 'files' })} className={LINK}>{t('studio.changes.note.toFiles')}</ShellLink></p> : <Problem error={error} onRetry={again} />}</div>
-      : !comparison || !talk ? <div className={SCROLLS}><Reading text={t('studio.changes.reading')} /></div>
+      : !comparison || !talk ? <div className={SCROLLS}><LoadingRows label={t('studio.changes.reading')} /></div>
       : form === 'words' ? <div className={SCROLLS} data-keeps-place="page"><InWords comparison={comparison} talk={talk} titles={titles} /></div>
       : <InPicture client={client} orgId={orgId} projectId={projectId} comparison={comparison} newest={newest} talk={talk} titles={titles} place={{ workflow: query.get('workflow'), step: query.get('step'), side }} pathOf={pathOf} />}
     </div>

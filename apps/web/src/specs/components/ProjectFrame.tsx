@@ -29,6 +29,7 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { PROJECT_NAME_MAX } from '../project-form'
+import { PROJECT_BACK, PROJECT_TITLE } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, programmePath, questionSetsPath, releasesPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, topicsPath, workItemsPath } from '../paths'
 import { lastDay } from '../../guest/model'
@@ -178,7 +179,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, specD
         <nav aria-label={t('specs.project.breadcrumb')}>
           <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm font-medium text-muted-foreground">
             <li className="flex">
-              <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 hover:text-accent">
+              <ShellLink href={specsHomePath(orgSlug)} className={PROJECT_BACK}>
                 <ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />
                 {t('specs.project.home.title')}
               </ShellLink>
@@ -197,7 +198,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, specD
           <div className="flex min-w-0 flex-col gap-2">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">
               <SpecsIcon large><PageIcon className="size-5" /></SpecsIcon>
-              <h1 ref={loading ? null : heading} tabIndex={-1} className="mx-1 min-w-0 text-[1.625rem] leading-tight font-semibold wrap-anywhere tracking-tight outline-none" data-project-name={title === undefined ? '' : undefined}>
+              <h1 ref={loading ? null : heading} tabIndex={-1} className={PROJECT_TITLE} data-project-name={title === undefined ? '' : undefined}>
                 {title ?? <span {...nameProps(project.name, PROJECT_NAME_MAX)} />}
               </h1>
               <KeyBadge projectKey={project.key} />

@@ -1,0 +1,7 @@
+/** Shared surfaces for Studio pages. Editor panes keep their own scrolling and sizing. */
+export const STUDIO_PAGE = 'flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-4 font-sans text-foreground sm:gap-7 sm:px-8 sm:pt-6 sm:pb-10'
+export const PAGE_STACK = 'flex w-full min-w-0 max-w-full flex-col gap-4 text-label'
+export const CARD = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5'
+export const SECTION_TITLE = 'text-label-lg font-semibold outline-none wrap-anywhere'
+export const SUMMARY = 'flex w-full cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-border bg-sunken px-3 py-2 text-label-sm font-medium hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent after:size-2 after:shrink-0 after:-translate-y-0.5 after:rotate-45 after:border-r-2 after:border-b-2 after:border-current [details[open]>&]:after:translate-y-0.5 [details[open]>&]:after:rotate-225 [&::-webkit-details-marker]:hidden'
+export const ICON_TILE = 'grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent'

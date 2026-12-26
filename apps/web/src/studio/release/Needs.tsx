@@ -1,7 +1,7 @@
 /** What a release still needs (STU-8): each thing with what to do about it, and the way to where it is done. */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, CircleDashed } from 'lucide-react'
+import { CircleCheck, CircleDashed, KeyRound } from 'lucide-react'
 import type { StudioReleaseNeed } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
@@ -32,7 +32,7 @@ export interface NeedsProps {
 /** Where something is done, and what stands there besides the sentence. */
 function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed } & Pick<NeedsProps, 'orgSlug' | 'projectId' | 'keyHref'>): ReactNode {
   const { t } = useTranslation()
-  const link = (href: string, words: string, name: string) => <ShellLink href={href} className={`${LINK} w-fit`} data-need-link={name}>{words}</ShellLink>
+  const link = (href: string, words: string, name: string) => <ShellLink href={href} className={`${LINK} mt-auto w-fit pt-1`} data-need-link={name}>{words}</ShellLink>
   switch (need.code) {
     case 'check':
       return (
@@ -97,13 +97,13 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, w
     }
   }
   return (
-    <ul role="list" className="flex min-w-0 flex-col gap-3" data-release-needs={needs.filter(({ ok }) => !ok).length}>
+    <ul role="list" className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-release-needs={needs.filter(({ ok }) => !ok).length}>
       {needs.map((need) => (
-        <li key={need.code} className="flex min-w-0 gap-2" data-need={need.code} data-ok={need.ok}>
-          {need.ok ? <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[color:var(--success-text)]" /> : <CircleDashed aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />}
+        <li key={need.code} className="flex min-w-0 gap-2.5 rounded-lg border border-border bg-sunken p-3.5" data-need={need.code} data-ok={need.ok}>
+          {need.ok ? <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[color:var(--success-text)]" /> : need.code === 'key' ? <KeyRound aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" /> : <CircleDashed aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className="font-medium wrap-anywhere"><span className="sr-only">{t(need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
-            <p dir="auto" className={`wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
+            <p className="font-semibold wrap-anywhere"><span className="sr-only">{t(need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
+            <p dir="auto" className={`text-label-sm wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
             {need.code === 'number' && elsewhere !== null && <p dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</p>}
             {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} />}
             {need.code === 'check' && warnings}

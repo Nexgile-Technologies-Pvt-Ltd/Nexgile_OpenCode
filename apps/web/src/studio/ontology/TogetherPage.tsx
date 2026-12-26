@@ -3,6 +3,7 @@
  * them or none: when one cannot be approved, the page says which one and why.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { LoadingStatus } from '../../shell/LoadingState'
 import { useTranslation } from 'react-i18next'
 import { type StudioMapApproved, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -137,7 +138,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
                   <Says entry={entry} />
                   <ul role="list" className="flex min-w-0 flex-col gap-2">{entry.origins.map((source, at) => <Origin key={at} source={source} />)}</ul>
                 </>
-              ) : <p className="text-secondary">{t('studio.map.loading')}</p>}
+              ) : <LoadingStatus>{t('studio.map.loading')}</LoadingStatus>}
             </li>
           )
         })}

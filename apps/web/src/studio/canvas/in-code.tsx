@@ -3,6 +3,7 @@
  * comparison of two versions, or in a draft of the assistant, a line of the file may be another one.
  */
 import { createContext, useContext, type ReactNode } from 'react'
+import { FileCode } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
@@ -22,9 +23,12 @@ export function PlaceInCode({ file, line }: { file: string; line?: number }) {
   return hrefOf ? <ShellLink href={hrefOf(file, line)} className="text-accent underline-offset-2 hover:underline" data-in-code={file}>{words}</ShellLink> : words
 }
 
-export function ShowInCode({ file, line }: { file: string; line: number }) {
+export function ShowInCode({ file, line, buttonClass }: { file: string; line: number; buttonClass?: string }) {
   const { t } = useTranslation()
   const hrefOf = useContext(InCodeContext)
   if (!hrefOf) return null
-  return <ShellLink href={hrefOf(file, line)} aria-label={t('studio.canvas.showInCodeOf', { file, line })} className={`shrink-0 ${LINK}`} data-show-in-code={file}>{t('studio.canvas.showInCode')}</ShellLink>
+  return <ShellLink href={hrefOf(file, line)} aria-label={t('studio.canvas.showInCodeOf', { file, line })} className={buttonClass ?? `shrink-0 ${LINK}`} data-show-in-code={file}>
+    {buttonClass && <FileCode aria-hidden="true" className="size-4 shrink-0" />}
+    {t('studio.canvas.showInCode')}
+  </ShellLink>
 }

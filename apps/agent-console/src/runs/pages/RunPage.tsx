@@ -12,7 +12,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Page } from '../../ui/Page.tsx'
+import { Page, Waiting } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { OVER, RunFollower, type Followed } from '../follow.ts'
@@ -267,7 +267,7 @@ function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run;
     // the time goes on for steps that are open only
   }, [area, depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null
-  if (!followed.isComplete && events.length === 0) return <p className="text-secondary">{texts.t('shell.loading')}</p>
+  if (!followed.isComplete && events.length === 0) return <Waiting />
   if (events.length === 0) return <Notice>{texts.t('runs.noEvents')}</Notice>
   return <div className="mt-4">{shown}</div>
 }

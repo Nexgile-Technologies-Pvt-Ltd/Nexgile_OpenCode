@@ -52,11 +52,11 @@ export function RuntimeCard({ runtime, client, orgId, mayManage, now, onAction }
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-runtime={id} data-state={state}>
       <div className="flex min-w-0 items-start gap-3">
-        <Server aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent" />
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent"><Server aria-hidden="true" className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-            <h2 dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere">{name}</h2>
-            <span className={`rounded border px-1.5 text-label-sm ${TONES[state]}`} data-runtime-state="">{t(STATES[state])}</span>
+            <h2 dir="auto" className="min-w-0 text-label-lg font-semibold wrap-anywhere">{name}</h2>
+            <span className={`rounded-full border px-2 py-0.5 text-label-sm ${TONES[state]}`} data-runtime-state="">{t(STATES[state])}</span>
           </div>
           <p className="text-label-sm text-secondary wrap-anywhere" data-runtime-line="">{stateLine(t, runtime, now)}</p>
           {isPaired && codeExpiresAt && <p className="text-label-sm text-secondary">{t('studio.runtimes.line.replaced')}</p>}

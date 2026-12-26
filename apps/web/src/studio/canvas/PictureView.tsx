@@ -101,7 +101,7 @@ const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpe
         <path d={outline} strokeDasharray={isHeld ? '1 5' : step.known ? undefined : '6 4'} strokeLinecap={isHeld ? 'round' : undefined} className={isHeld ? 'fill-[var(--surface-sunken)]' : isFound ? 'fill-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'fill-[var(--surface-raised)] group-hover:fill-[var(--surface-sunken)]'} />
         {more && <path d={more} fill="none" />}
       </svg>
-      <span className="relative flex w-full min-w-0 items-center gap-1.5 text-[0.75rem] font-medium text-secondary" style={{ height: rem(CARD.head) }}>
+      <span className="relative flex w-full min-w-0 items-center gap-1.5 text-[0.75rem] font-medium text-accent" style={{ height: rem(CARD.head) }}>
         <Icon aria-hidden="true" className="size-4 shrink-0" />
         <span className="min-w-0 truncate">{kindWord(context.t, step)}</span>
         {(word || wrong) && <span className="ms-auto flex shrink-0 items-center gap-1.5">{word && <Mark word={word} />}{wrong && <TriangleAlert aria-hidden="true" className="size-4 text-destructive" />}</span>}
@@ -318,7 +318,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      className="relative min-h-0 min-w-0 flex-1 cursor-grab touch-pan-x touch-pan-y overflow-auto overscroll-contain bg-navigator active:cursor-grabbing"
+      className="relative min-h-0 min-w-0 flex-1 cursor-grab touch-pan-x touch-pan-y overflow-auto overscroll-contain bg-sunken [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:1.25rem_1.25rem] active:cursor-grabbing"
       data-canvas-picture=""
       data-zoom={zoom}
     >
@@ -343,7 +343,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
             ))}
           </svg>
           <StartPill onClick={onStart} style={at(start)}>
-            <span className="flex items-center justify-center gap-1.5 text-[0.75rem] font-medium text-secondary"><START_ICON aria-hidden="true" className="size-4" />{t('studio.canvas.start.word')}</span>
+            <span className="flex items-center justify-center gap-1.5 text-[0.75rem] font-medium text-accent"><START_ICON aria-hidden="true" className="size-4" />{t('studio.canvas.start.word')}</span>
             <span dir="auto" className="text-[0.8125rem] whitespace-pre-line text-foreground" style={{ ...clamp(2), lineHeight: rem(17) }} title={starts.join('\n')}>{starts.length > 2 ? t('studio.canvas.start.more', { first: starts[0], count: starts.length - 1 }) : starts.join('\n')}</span>
           </StartPill>
           {steps.map((placed) => (

@@ -9,7 +9,7 @@ import { ShowInCode } from '../canvas/in-code'
 import type { Picture, PictureStep } from '../canvas/picture'
 import { iconOf } from '../canvas/shapes'
 import { StepFindings, StepInWords } from '../canvas/StepDetails'
-import { FOCUS } from '../changes/parts'
+import { SUMMARY } from '../layout'
 import { AllowIt } from './AllowIt'
 import { ASKED_OF_STEP, FourQuestions } from './FourQuestions'
 import { Panel, PANEL_BUTTON } from './panel'
@@ -56,10 +56,10 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
   return (
     <Panel ref={heading} kind={<><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, step)}</>} title={title} onClose={onClose} data-step-details={step.id} data-step-form="">
       <p className="text-secondary">{kindAbout(t, step)}</p>
-      <div role="group" aria-label={t('studio.edit.step.label', { title })} className="flex min-w-0 flex-wrap gap-1.5">
+      <div role="group" aria-label={t('studio.edit.step.label', { title })} className="grid min-w-0 grid-cols-2 gap-2 rounded-xl border border-border bg-sunken p-2">
         {does.map(({ name, Icon: Sign, act, disabled }) => (
           // Where it cannot go it stays in the order of Tab, and says why
-          <button key={name} type="button" aria-disabled={disabled || undefined} disabled={isLocked} onClick={() => { if (!disabled) act(); else if (name === 'up' || name === 'down') setAsked({ id: step.id, name }) }} title={disabled ? t(name === 'up' ? 'studio.edit.step.upNot' : 'studio.edit.step.downNot') : undefined} className={`${PANEL_BUTTON} aria-disabled:opacity-50`} data-step-do={name}>
+          <button key={name} type="button" aria-disabled={disabled || undefined} disabled={isLocked} onClick={() => { if (!disabled) act(); else if (name === 'up' || name === 'down') setAsked({ id: step.id, name }) }} title={disabled ? t(name === 'up' ? 'studio.edit.step.upNot' : 'studio.edit.step.downNot') : undefined} className={`${PANEL_BUTTON} aria-disabled:opacity-50 ${name === 'moveTo' ? 'col-span-2' : name === 'remove' ? 'text-destructive' : ''}`} data-step-do={name}>
             <Sign aria-hidden="true" className={`size-4 shrink-0 ${name === 'moveTo' ? 'rtl:rotate-180' : ''}`} />{t(`studio.edit.step.${name}`)}
           </button>
         ))}
@@ -71,7 +71,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action')} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
       {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
       <details className="min-w-0" data-in-words="">
-        <summary className={`w-fit cursor-pointer rounded-sm text-label-sm font-medium ${FOCUS}`}>{t('studio.edit.step.inWords')}</summary>
+        <summary className={SUMMARY}>{t('studio.edit.step.inWords')}</summary>
         <div className="mt-3 flex min-w-0 flex-col gap-4"><StepInWords step={step} context={context} files={editing.files} path={path} hasLink={false} /></div>
       </details>
     </Panel>

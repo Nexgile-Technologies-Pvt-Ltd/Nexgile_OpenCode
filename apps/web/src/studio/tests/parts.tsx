@@ -1,6 +1,7 @@
 /** Small pieces of the pages about tests (EVL-4). */
 import { useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CARD, SECTION_TITLE } from '../layout'
 import type { StudioTestResults } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -10,7 +11,7 @@ import { placesIn, understood, valueWords, whyNotTyped, type Field, type Fields 
 
 export const FIELD = 'min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
 export const LABEL = 'text-label-sm font-medium text-secondary'
-export const SUMMARY = 'w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+export { SUMMARY } from '../layout'
 
 /** A refusal as a notice in the page, and a lost connection as everywhere else. */
 export function Refused({ error }: { error: unknown }) {
@@ -25,8 +26,8 @@ export function Refused({ error }: { error: unknown }) {
 export function Section({ title, name, heading, children }: { title: string; name: string; heading?: RefObject<HTMLHeadingElement>; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3 text-label sm:p-4" data-tests-part={name}>
-      <h3 id={id} ref={heading} tabIndex={heading && -1} className="font-semibold outline-none">{title}</h3>
+    <section aria-labelledby={id} className={CARD} data-tests-part={name}>
+      <h3 id={id} ref={heading} tabIndex={heading && -1} className={SECTION_TITLE}>{title}</h3>
       {children}
     </section>
   )

@@ -1,7 +1,7 @@
 /** The side page of anything else than a step: an agent, an action, a rule, a business system, the workflow itself. */
 import { forwardRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Trash2 } from 'lucide-react'
+import { ArrowRight, Info, Trash2 } from 'lucide-react'
 import type { PartName, StepPath } from '@nexgile/agent-spec/schema'
 import { ShellLink } from '../../shell/ShellLink'
 import { ShowInCode } from '../canvas/in-code'
@@ -11,6 +11,7 @@ import { Repairs } from '../canvas/StepDetails'
 import { TextInput } from '../form/inputs'
 import { AllowIt, toolsOfAgent } from './AllowIt'
 import { Panel, PANEL_BUTTON, PANEL_LABEL } from './panel'
+import { PART_ICON } from './part-icons'
 import { ThingForm } from './ThingForm'
 import { partWord, placeOfThing, titleOfThing, valueOfThing, type Thing } from './things'
 import type { Editing } from './use-editing'
@@ -54,24 +55,31 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
   const { file, path } = placeOfThing(thing)
   const title = titleOfThing(files, thing) || partWord(t, thing.part)
   const isThere = valueOfThing(files, thing) !== undefined || (path.length === 0 && files.has(file))
-  const kind = partWord(t, thing.part)
-  if (!isThere) return <Panel ref={heading} kind={kind} title={title} back={back} onClose={onClose} data-thing-missing={file}><p>{t('studio.edit.thing.gone', { title })}</p></Panel>
+  const Icon = PART_ICON[thing.part]
+  const kind = <><Icon aria-hidden="true" className="size-4 shrink-0" />{partWord(t, thing.part)}</>
+  if (!isThere) return <Panel ref={heading} stickyHeader kind={kind} title={title} back={back} onClose={onClose} data-thing-missing={file}><p>{t('studio.edit.thing.gone', { title })}</p></Panel>
   const isEntry = path.length > 0
   const own = findings.filter((finding) => finding.file === file && isError(finding) && path.every((name, index) => finding.path[index] === name) && !(thing.part === 'workflows' && /^(steps|on_failure\.steps)\.\d/.test(finding.path.join('.'))))
   return (
-    <Panel ref={heading} kind={kind} title={title} back={back} onClose={onClose} data-thing={`${thing.part}/${thing.id}`}>
+    <Panel ref={heading} stickyHeader kind={kind} title={title} back={back} onClose={onClose} data-thing={`${thing.part}/${thing.id}`}>
       {thing.part !== 'manifest' && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <button type="button" disabled={isLocked} onClick={() => onRemove(thing)} className={PANEL_BUTTON} data-remove-thing=""><Trash2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.edit.step.remove')}</button>
-          {!isEntry && <ShowInCode file={file} line={1} />}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {!isEntry && <ShowInCode file={file} line={1} buttonClass={PANEL_BUTTON} />}
+          <button type="button" disabled={isLocked} onClick={() => onRemove(thing)} className={`${PANEL_BUTTON} ms-auto text-destructive enabled:hover:bg-destructive/10`} data-remove-thing=""><Trash2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.edit.step.remove')}</button>
         </div>
       )}
       {own.length > 0 && <Repairs count={own.length} data-thing-findings={own.length}>{own.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}</Repairs>}
       {thing.part === 'agents' && <AllowIt editing={editing} who={{ part: 'agents', id: thing.id }} tools={toolsOfAgent(files, thing.id)} />}
       {mapHref && (
-        <p className="text-label-sm text-secondary" data-approval="">
-          {t('studio.edit.thing.approval')} <ShellLink href={mapHref} className="text-accent underline underline-offset-2" data-to-map="">{t('studio.edit.thing.toMap')}</ShellLink>
-        </p>
+        <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border bg-sunken p-3 text-label-sm" data-approval="">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+          <div className="flex min-w-0 flex-col items-start gap-1.5 wrap-anywhere">
+            <p className="text-secondary">{t('studio.edit.thing.approval')}</p>
+            <ShellLink href={mapHref} className="inline-flex items-center gap-1.5 rounded-sm font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent" data-to-map="">
+              {t('studio.edit.thing.toMap')}<ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+            </ShellLink>
+          </div>
+        </div>
       )}
       <ThingForm key={`${thing.part}/${file}`} editing={editing} file={file} path={path} title={title} isHidden={mapHref ? isDecidedInMap : undefined} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />
       {isEntry && <EntryName editing={editing} thing={thing} title={title} onRenamed={onRenamed} />}

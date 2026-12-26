@@ -30,10 +30,10 @@ export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEd
   const { t } = useTranslation()
   return (
     <>
-      <h2 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.tests.title')}</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tests.title')}</h2>
       <Section title={t('studio.tests.sets.title')} name="sets">
         <p className="text-secondary">{t('studio.tests.sets.about')}</p>
-        {tests.sets.length === 0 && <p data-no-sets="">{t('studio.tests.sets.none')}</p>}
+        {tests.sets.length === 0 && <p className="text-label-sm text-secondary" data-no-sets="">{t('studio.tests.sets.none')}</p>}
         {tests.sets.length > 0 && (
           <ul role="list" className="flex min-w-0 flex-col gap-2">
             {tests.sets.map((set) => <SetLine key={set.id} set={set} title={tests.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id} href={hrefOf({ set: set.id })} onMove={onMove} />)}
@@ -41,10 +41,12 @@ export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEd
         )}
         {mayEdit && <ShellLink href={hrefOf({ page: 'new' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-new-set="">{t('studio.tests.sets.new')}</ShellLink>}
       </Section>
-      <OfPackage client={client} params={params} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />
-      <Section title={t('studio.tests.untouched.title')} name="untouched">
-        {tests.untouched ? <Untouched untouched={tests.untouched} mayDecide={tests.mayDecide} hasLocked={tests.sets.some(({ locked }) => locked > 0)} /> : <p>{t('studio.tests.untouched.tooLarge')}</p>}
-      </Section>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <OfPackage client={client} params={params} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />
+        <Section title={t('studio.tests.untouched.title')} name="untouched">
+          {tests.untouched ? <Untouched untouched={tests.untouched} mayDecide={tests.mayDecide} hasLocked={tests.sets.some(({ locked }) => locked > 0)} /> : <p>{t('studio.tests.untouched.tooLarge')}</p>}
+        </Section>
+      </div>
     </>
   )
 }
@@ -98,21 +100,21 @@ function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick
   const isWaiting = old.length > 0 || without.length > 0
   return (
     <Section title={t('studio.tests.package.title')} name="package">
-      <p>{t('studio.tests.package.count', { byHand: formatNumber(byHand), made: formatNumber(byProgram) })}</p>
+      <p className="text-label-sm text-secondary tabular-nums">{t('studio.tests.package.count', { byHand: formatNumber(byHand), made: formatNumber(byProgram) })}</p>
       {unreadable > 0 && <p>{t('studio.tests.package.unreadable', { count: unreadable })}</p>}
       {old.length > 0 && (
         <details open={old.length <= 5 || undefined} data-old-tests={old.length}>
           <summary className={SUMMARY}>{t('studio.tests.package.old', { count: old.length })}</summary>
-          <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">{old.map(({ entry, title, why }) => <li key={entry} dir="auto" className="wrap-anywhere">{t(`studio.tests.package.why.${why}`, { title })}</li>)}</ul>
+          <ul className="mt-2 flex list-disc flex-col gap-1 ps-7 text-label-sm marker:text-accent">{old.map(({ entry, title, why }) => <li key={entry} dir="auto" className="wrap-anywhere">{t(`studio.tests.package.why.${why}`, { title })}</li>)}</ul>
         </details>
       )}
       {without.length > 0 && (
         <details open={without.length <= 5 || undefined} data-without-tests={without.length}>
           <summary className={SUMMARY}>{t('studio.tests.package.without', { count: without.length })}</summary>
-          <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">{without.map(({ entry, title }) => <li key={entry} dir="auto" className="wrap-anywhere">{title}</li>)}</ul>
+          <ul className="mt-2 flex list-disc flex-col gap-1 ps-7 text-label-sm marker:text-accent">{without.map(({ entry, title }) => <li key={entry} dir="auto" className="wrap-anywhere">{title}</li>)}</ul>
         </details>
       )}
-      <p className="text-secondary">{t('studio.tests.package.about')}</p>
+      <p className="text-label-sm text-secondary">{t('studio.tests.package.about')}</p>
       {mayEdit && isWaiting && <PrimaryButton onClick={() => void make()} disabled={busy} className="w-fit" data-make-tests="">{t(busy ? 'studio.tests.package.making' : 'studio.tests.package.make')}</PrimaryButton>}
       <Refused error={error} />
       <SaidHere>

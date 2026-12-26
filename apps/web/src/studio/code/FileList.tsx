@@ -1,7 +1,7 @@
 /** The files of the project beside the editor, grouped by kind. Where there is no room for a list, a choice above the text (STU-6). */
 import { memo, useId, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, FileCode } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, FOCUS_INSIDE } from '../changes/parts'
@@ -32,26 +32,27 @@ export const FileList = memo(function FileList({ groups, toRepair, toDecide, ope
     onOpen(path)
   }
   return (
-    <nav aria-label={t('studio.code.files')} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" data-code-files="" data-keeps-place="files">
+    <nav aria-label={t('studio.code.files')} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pe-1" data-code-files="" data-keeps-place="files">
       {groups.map(({ name, files }) => {
         const isOpen = chosen.get(name) ?? (isShort || files.some(({ path }) => path === open))
         return (
-          <section key={name} data-file-group={name}>
-            <h2>
-              <button type="button" aria-expanded={isOpen} onClick={() => setChosen((all) => new Map(all).set(name, !isOpen))} className={`flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-start text-label-sm font-medium text-secondary hover:bg-fill-hover ${FOCUS_INSIDE}`}>
-                <ChevronRight aria-hidden="true" className={`size-3.5 shrink-0 ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />
+          <section key={name} data-file-group={name} className="shrink-0 border-b border-border pb-1 last:border-0">
+            <h3>
+              <button type="button" aria-expanded={isOpen} onClick={() => setChosen((all) => new Map(all).set(name, !isOpen))} className={`flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-label-sm font-semibold hover:bg-fill-hover ${FOCUS_INSIDE}`}>
+                <ChevronRight aria-hidden="true" className={`size-4 shrink-0 text-secondary ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />
                 <span className="min-w-0 flex-1 truncate">{t(`studio.code.kinds.${name}`)}</span>
-                <span className="text-caption tabular-nums">{formatNumber(files.length)}</span>
+                <span className="min-w-5 rounded-full border border-border bg-raised px-1.5 text-center text-caption font-medium text-secondary tabular-nums">{formatNumber(files.length)}</span>
               </button>
-            </h2>
+            </h3>
             {isOpen && (
               <ul role="list" className="flex flex-col">
                 {files.map(({ path, name: title, mark }) => (
                   <li key={path}>
                     <ShellLink
                       href={hrefOf(path)} onClick={(event) => click(event, path)} aria-current={path === open ? 'true' : undefined} title={path} data-code-file={path} data-mark={mark ?? undefined}
-                      className={`flex min-w-0 items-center gap-1.5 py-1 ps-6 pe-2 text-label-sm ${FOCUS_INSIDE} ${path === open ? 'bg-fill-selected font-medium' : 'hover:bg-fill-hover'}`}
+                      className={`flex min-h-8 min-w-0 items-center gap-2 rounded-md py-1.5 ps-5 pe-2 text-label-sm ${FOCUS_INSIDE} ${path === open ? 'bg-accent-tint text-accent font-semibold' : 'hover:bg-fill-hover'}`}
                     >
+                      <FileCode aria-hidden="true" className={`size-3.5 shrink-0 ${path === open ? 'text-accent' : 'text-secondary'}`} />
                       <span dir="auto" className={`min-w-0 flex-1 truncate ${mark === 'deleted' ? 'line-through' : ''}`}>{title}</span>
                       {toRepair.has(path) && <><span aria-hidden="true" className="text-caption font-semibold tabular-nums text-destructive" data-to-repair={toRepair.get(path)}>{formatNumber(toRepair.get(path)!)}</span><span className="sr-only">{t('studio.code.findings.errors', { count: toRepair.get(path)! })}</span></>}
                       {toDecide.has(path) && <><span aria-hidden="true" className="font-semibold text-info" data-decide-mark="">?</span><span className="sr-only">{t('studio.code.decide.mark')}</span></>}

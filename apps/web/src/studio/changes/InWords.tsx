@@ -242,7 +242,7 @@ export function InWords({ comparison, talk, titles }: { comparison: StudioCompar
   const { from, form, changes, unreadable } = comparison
   const isEqual = changes.length === 0 && form.length === 0 && unreadable.length === 0
   return (
-    <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-5" data-in-words={changes.length}>
+    <div className="flex w-full max-w-full min-w-0 flex-col gap-5" data-in-words={changes.length}>
       <Notes comparison={comparison} talk={talk} />
       {from === null && !isEqual && <p className="text-label">{t('studio.changes.note.allNew')}</p>}
       {isEqual && <p className="text-label" data-equal="">{from === comparison.to ? t('studio.changes.note.sameVersion') : from === null ? t('studio.changes.note.empty') : t('studio.changes.note.equal')}</p>}

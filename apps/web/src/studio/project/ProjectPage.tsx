@@ -6,6 +6,7 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowLeft, FolderOpen } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { roleAllows } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -15,6 +16,8 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import { flagsStore } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { PROJECT_BACK, PROJECT_TITLE } from '../../pages/page-headings'
+import { ICON_TILE } from '../layout'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
@@ -31,7 +34,7 @@ import { ProjectStore, type OpenProject } from './project-store'
 import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
 
-const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
+const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
 
 export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history, menu }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void>; history: UndoHistory; menu?: ReactNode }) {
   const { t } = useTranslation()
@@ -45,23 +48,28 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
   const by = project.updatedBy?.name
   return (
     <>
-      <header className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-2 border-b border-border bg-background px-3 py-3 sm:px-4">
-        <div className="min-w-0 flex-1 basis-60">
-          <ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink>
-          <h1 ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{project.title}</h1>
-          <p className="text-label-sm text-secondary wrap-anywhere" data-project-version={version}>
+      <header className="flex min-w-0 shrink-0 flex-col gap-3 border-b border-border bg-background px-4 py-3 sm:px-8 sm:pt-6">
+        <ShellLink href={studioPath(orgSlug)} className={`${PROJECT_BACK} self-start`}>
+          <ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.project.back')}
+        </ShellLink>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className={ICON_TILE}><FolderOpen aria-hidden="true" className="size-5" /></span>
+            <h1 ref={heading} tabIndex={-1} dir="auto" className={PROJECT_TITLE}>{project.title}</h1>
+          </div>
+          <p className="min-w-0 text-label-sm text-secondary wrap-anywhere max-sm:order-last max-sm:basis-full" data-project-version={version}>
             {by ? t('studio.project.versionBy', { version, name: by, time: formatDateTime(project.updatedAt) }) : t('studio.project.version', { version, time: formatDateTime(project.updatedAt) })}
           </p>
+          {menu && <div className="ms-auto rounded-lg border border-border bg-raised">{menu}</div>}
         </div>
-        {menu}
         {PROJECT_VIEWS.length > 1 && (
-          <nav aria-label={t('studio.project.views.label')} className="flex min-w-0 flex-wrap gap-1">
+          <nav aria-label={t('studio.project.views.label')} data-specs-segments="standard" className="flex min-w-0 flex-wrap gap-0.5 border border-border bg-sunken min-[50rem]:max-[64rem]:grid min-[50rem]:max-[64rem]:grid-cols-5">
             {PROJECT_VIEWS.map((name) => {
               const { label, icon: Icon, forEditors } = VIEWS[name]
               if (forEditors && !mayEdit) return null
               return (
-                <ShellLink key={name} href={studioProjectPath(orgSlug, project.id, name)} aria-current={name === view ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === view ? 'bg-fill-selected' : ''}`} data-project-view={name}>
-                  <Icon aria-hidden="true" className="size-4" />{t(label)}
+                <ShellLink key={name} href={studioProjectPath(orgSlug, project.id, name)} aria-current={name === view ? 'page' : undefined} className={`inline-flex min-h-9 min-w-0 grow items-center justify-center gap-1.5 px-2.5 py-1.5 text-center text-label-sm font-medium wrap-anywhere no-underline transition-colors focus-visible:ring-inset ${name === view ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-project-view={name}>
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0" />{t(label)}
                 </ShellLink>
               )
             })}

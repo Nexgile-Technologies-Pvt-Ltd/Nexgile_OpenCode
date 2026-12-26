@@ -253,9 +253,9 @@ function Name({ field: { value, isRequired }, input, onCommit, ...control }: Con
   const of = input.of.find(({ before }) => name.startsWith(before) && name !== '')
   if (input.names.length === 0 && input.of.length === 0) return <TextInput {...control} form="line" value={name} onCommit={(text) => onCommit(text)} />
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex min-w-0 items-center gap-2">
       <select
-        {...(({ id, label: own, disabled, describedBy, isWrong }) => ({ id, disabled, 'aria-label': own, 'aria-describedby': describedBy, 'aria-invalid': isWrong || undefined }))(control)} value={name} className={`${CONTROL} h-9 truncate`}
+        {...(({ id, label: own, disabled, describedBy, isWrong }) => ({ id, disabled, 'aria-label': own, 'aria-describedby': describedBy, 'aria-invalid': isWrong || undefined }))(control)} value={name} className={`${CONTROL} select-long-label h-9 truncate`}
         onChange={({ target }) => (target.value.startsWith(NEW) ? onNew!(input.of[Number(target.value.slice(NEW.length))]!.part, (id) => onCommit(input.of[Number(target.value.slice(NEW.length))]!.before + id)) : onCommit(target.value || undefined))}
       >
         {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}
@@ -264,7 +264,7 @@ function Name({ field: { value, isRequired }, input, onCommit, ...control }: Con
         {makes.map(({ part }, index) => <option key={part} value={`${NEW}${index}`}>{makes.length === 1 ? t('studio.form.new') : t('studio.form.newOf', { what: partWord(t, part) })}</option>)}
       </select>
       {of && isThere && onOpen && (
-        <button type="button" aria-label={t('studio.form.open', { name: input.names.find((one) => one.name === name)?.title ?? name })} title={t('common.open')} onClick={() => onOpen(of.part, name.slice(of.before.length))} className={SMALL} data-open-thing={name}>
+        <button type="button" aria-label={t('studio.form.open', { name: input.names.find((one) => one.name === name)?.title ?? name })} title={t('common.open')} onClick={() => onOpen(of.part, name.slice(of.before.length))} className={`grid size-9 shrink-0 place-items-center rounded-md border border-border bg-raised text-accent hover:border-accent hover:bg-accent-tint ${FOCUS}`} data-open-thing={name}>
           <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
         </button>
       )}

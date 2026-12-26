@@ -10,9 +10,9 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, Minus } from 'lucide-react'
+import { Bot, Check, Info, Minus, Plus, Server } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
-import { Notice, PrimaryButton } from '../pages/page-parts'
+import { PrimaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { flagsStore } from '../shell/flags'
@@ -21,6 +21,8 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { navigateShell, useShellSearch } from '../shell/router'
 import { ShellLink } from '../shell/ShellLink'
+import { STUDIO_PAGE } from './layout'
+import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE } from '../pages/page-headings'
 import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
@@ -59,7 +61,7 @@ function Rights({ home }: { home: StudioHome }) {
   return (
     <section aria-labelledby="studio-rights-heading" className="rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5" data-studio-rights="">
       <h2 id="studio-rights-heading" className="text-label-lg font-semibold">{t('studio.home.rights.title')}</h2>
-      <ul className="mt-3 flex flex-col gap-2">
+      <ul className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
         {RIGHTS.map(([action, key]) => {
           const has = home.actions.includes(action)
           const Icon = has ? Check : Minus
@@ -83,13 +85,14 @@ function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug:
   const { t } = useTranslation()
   if (home.releaseApproval === 'possible') return null
   return (
-    <div data-studio-approval={home.releaseApproval}>
-      <Notice tone="info">
+    <div data-studio-approval={home.releaseApproval} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm sm:px-5">
+      <Info className="size-4 shrink-0 text-accent" aria-hidden="true" />
+      <p className="min-w-0 flex-1 basis-64">
         {home.releaseApproval === 'personal_space' ? t('studio.home.approval.personalSpace') : t('studio.home.approval.oneApprover')}
-        {home.releaseApproval === 'one_approver' && mayInvite && (
-          <> <ShellLink href={settingsPath(orgSlug, 'members')} className="font-medium text-accent underline">{t('studio.home.approval.invite')}</ShellLink></>
-        )}
-      </Notice>
+      </p>
+      {home.releaseApproval === 'one_approver' && mayInvite && (
+        <ShellLink href={settingsPath(orgSlug, 'members')} className="rounded-lg border border-border bg-raised px-3 py-2 font-medium text-accent hover:bg-accent-tint">{t('studio.home.approval.invite')}</ShellLink>
+      )}
     </div>
   )
 }
@@ -99,23 +102,33 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
   const mayCreate = home?.actions.includes('studio.project.create') === true
+  const newProject = mayCreate && (
+    <PrimaryButton onClick={onNew} className={HEADER_ACTION} data-studio-new="">
+      <Plus className="size-4 shrink-0" aria-hidden="true" />{t('studio.projects.new')}
+    </PrimaryButton>
+  )
   return (
-    <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-studio-home="" data-ready={home ? '' : undefined}>
-      <header className="flex min-w-0 flex-col gap-1.5">
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.home.title')}</h1>
-        <p className="max-w-2xl text-label text-muted-foreground">{t('studio.home.intro')}</p>
-        <p><ShellLink href={studioRuntimesPath(orgSlug)} className="text-label-sm font-medium text-accent underline-offset-2 hover:underline" data-studio-runtimes-link="">{t('studio.home.runtimes')}</ShellLink></p>
+    <div className={STUDIO_PAGE} data-studio-home="" data-ready={home ? '' : undefined}>
+      <header className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.home.title')}</h1>
+          <p className={PAGE_DESCRIPTION}>{t('studio.home.intro')}</p>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 lg:max-w-[50%] lg:justify-end">
+          <div className="relative inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-2 text-label-sm font-medium wrap-anywhere hover:bg-accent-tint hover:text-accent focus-within:ring-2 focus-within:ring-accent">
+            <Server aria-hidden="true" className="size-4 shrink-0 text-accent" />
+            <ShellLink href={studioRuntimesPath(orgSlug)} className="after:absolute after:inset-0" data-studio-runtimes-link="">{t('studio.home.runtimes')}</ShellLink>
+          </div>
+          {projects.length > 0 && newProject}
+        </div>
       </header>
       {error !== null && <Problem error={error} reading={reading} onRetry={onRetry} />}
       {!home && error === null && <LoadingRows label={t('studio.home.loading')} />}
       {home && (
         <>
           {projects.length > 0 ? (
-            <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
-                {mayCreate && <PrimaryButton onClick={onNew} data-studio-new="">{t('studio.projects.new')}</PrimaryButton>}
-              </div>
+            <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5">
+              <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
               <ProjectList projects={projects} orgSlug={orgSlug} search={search} onSearch={onSearch} />
             </section>
           ) : (
@@ -127,7 +140,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
                 <h2 id="studio-empty-heading" className="text-label-lg font-semibold">{t('studio.home.emptyTitle')}</h2>
                 <p className="text-label text-muted-foreground">{mayCreate ? t('studio.home.emptyCreate') : t('studio.home.emptyView')}</p>
               </div>
-              {mayCreate && <PrimaryButton onClick={onNew} data-studio-new="">{t('studio.projects.new')}</PrimaryButton>}
+              {newProject}
             </section>
           )}
           {mayCreate && deleted}

@@ -1,6 +1,7 @@
 /** Small pieces of the page of a try (STU-10). */
 import { useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CARD, SECTION_TITLE } from '../layout'
 import type { TryValue } from '@nexgile/agent-spec/studio-link'
 import { formatBytes } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -22,8 +23,8 @@ export function Refused({ error }: { error: unknown }) {
 export function Section({ title, name, heading, children }: { title: string; name: string; heading?: RefObject<HTMLHeadingElement>; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3 text-label sm:p-4" data-try-part={name}>
-      <h2 id={id} ref={heading} tabIndex={heading && -1} className="text-label-lg font-semibold outline-none">{title}</h2>
+    <section aria-labelledby={id} className={CARD} data-try-part={name}>
+      <h2 id={id} ref={heading} tabIndex={heading && -1} className={SECTION_TITLE}>{title}</h2>
       {children}
     </section>
   )

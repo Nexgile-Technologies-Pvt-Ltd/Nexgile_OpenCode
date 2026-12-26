@@ -3,10 +3,11 @@
  * They are looked for in what stands in the editor, saved or not.
  */
 import { forwardRef, useDeferredValue, useId, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { ShellLink } from '../../shell/ShellLink'
-import { FOCUS, FOCUS_INSIDE } from '../changes/parts'
+import { FOCUS_INSIDE } from '../changes/parts'
 import { findWords, type Found } from './find'
 
 export interface FindInFilesProps {
@@ -55,12 +56,15 @@ export const FindInFiles = forwardRef<HTMLInputElement, FindInFilesProps>(functi
   return (
     <>
       <div role="search" className="flex min-w-0 flex-col gap-1">
-        <label htmlFor={id} className="sr-only">{t('studio.code.find.label')}</label>
-        <input
-          ref={ref} id={id} type="search" dir="auto" value={words} placeholder={t('studio.code.find.label')} autoComplete="off" spellCheck={false} aria-keyshortcuts="Control+Shift+F" aria-describedby={`${id}-count`} data-find-in-files=""
-          onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && words !== '') { event.preventDefault(); setWords('') } }}
-          className={`h-8 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm placeholder:text-tertiary ${FOCUS}`}
-        />
+        <label htmlFor={id} className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-border bg-raised px-2.5 focus-within:ring-2 focus-within:ring-accent">
+          <span className="sr-only">{t('studio.code.find.label')}</span>
+          <Search aria-hidden="true" className="size-4 shrink-0 text-secondary" />
+          <input
+            ref={ref} id={id} type="search" dir="auto" value={words} placeholder={t('studio.code.find.label')} autoComplete="off" spellCheck={false} aria-keyshortcuts="Control+Shift+F" aria-describedby={`${id}-count`} data-find-in-files=""
+            onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && words !== '') { event.preventDefault(); setWords('') } }}
+            className="h-full min-w-0 flex-1 bg-transparent text-label-sm outline-none placeholder:text-tertiary"
+          />
+        </label>
         {words !== '' && (
           <label className="flex items-center gap-1.5 text-label-sm text-secondary">
             <input type="checkbox" checked={sameCase} onChange={(event) => setSameCase(event.target.checked)} className="size-4 accent-[var(--accent-solid)]" />
@@ -77,7 +81,7 @@ export const FindInFiles = forwardRef<HTMLInputElement, FindInFilesProps>(functi
         <nav aria-label={t('studio.code.find.places')} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto max-[49.99rem]:max-h-[40dvh] min-[50rem]:flex-1">
           {byFile.map(([file, places]) => (
             <section key={file} data-found-file={file}>
-              <h2 dir="ltr" className="px-1.5 text-label-sm font-medium text-secondary wrap-anywhere">{file}</h2>
+              <h3 dir="ltr" className="rounded-md bg-raised px-2 py-1.5 text-label-sm font-semibold wrap-anywhere">{file}</h3>
               <ul role="list" className="flex flex-col">
                 {places.map((place) => <FoundPlace key={`${place.line}:${place.at}`} place={place} hrefOf={hrefOf} onOpen={onOpen} />)}
               </ul>

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import { Problem, SaidHere } from '../changes/parts'
+import { Problem, Reading, SaidHere } from '../changes/parts'
 import { dollars } from '../runtimes/runtime-words'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
@@ -77,7 +77,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
     store.now()
     setBusy(false)
   }
-  if (!seen) return <div className="min-w-0" data-try-column={tryId}>{error === null ? <p role="status" className="text-secondary">{t('studio.try.page.reading')}</p> : <Problem error={error} onRetry={store.now} />}</div>
+  if (!seen) return <div className="min-w-0" data-try-column={tryId}>{error === null ? <Reading text={t('studio.try.page.reading')} /> : <Problem error={error} onRetry={store.now} />}</div>
 
   const { try: one, said, result, failure } = seen
   const isRunning = one.state === 'waiting' || one.state === 'running'

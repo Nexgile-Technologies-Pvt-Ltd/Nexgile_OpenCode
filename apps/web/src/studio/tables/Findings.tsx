@@ -41,7 +41,7 @@ export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, on
   const isRight = mistakes.length === 0 && problem === null && check.overlaps.length === 0 && check.gaps.length === 0 && check.never.length === 0 && check.spellings.length === 0
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {isRight && <p className="flex items-center gap-1.5 text-secondary" data-table-right=""><CircleCheck aria-hidden="true" className="size-4 shrink-0" />{t(check.unknown.length > 0 || !check.isFinished ? 'studio.tables.findings.noneFound' : draft.fits === 'one' && !draft.otherwise ? 'studio.tables.findings.none' : 'studio.tables.findings.noneFirst')}</p>}
+      {isRight && <p className="flex items-start gap-2 rounded-lg bg-sunken px-3 py-2 text-secondary [&>svg]:mt-0.5 [&>svg]:text-[color:var(--success-text)]" data-table-right=""><CircleCheck aria-hidden="true" className="size-4 shrink-0" />{t(check.unknown.length > 0 || !check.isFinished ? 'studio.tables.findings.noneFound' : draft.fits === 'one' && !draft.otherwise ? 'studio.tables.findings.none' : 'studio.tables.findings.noneFirst')}</p>}
       {problem !== null && <p className="font-medium text-destructive" data-table-problem={problem}>{t(`studio.tables.problem.${problem}`)}</p>}
       {mistakes.length > 0 && (
         <Group title={t('studio.tables.findings.mistakes', { count: mistakes.filter(({ severity }) => severity === 'error').length || mistakes.length })} name="mistakes">

@@ -2,6 +2,7 @@
 import { Component, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { ConsolePage, ConsolePageProps } from '../pages/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
+import { Waiting } from '../ui/Page.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 
@@ -27,7 +28,7 @@ export function OpenPage({ page, ...props }: ConsolePageProps & { page: ConsoleP
     }
   }, [page, Loaded])
   if (hasFailed) return <NotLoaded />
-  if (!Loaded) return null
+  if (!Loaded) return <Waiting />
   return (
     <PageGuard fallback={<Broken />}>
       <Loaded {...props} />

@@ -86,7 +86,7 @@ export function Composer({ text, onText, isFirst, isWriting, isSending, isStoppi
         event.preventDefault()
         if (!isSending) onDocuments([...event.dataTransfer.files])
       }}
-      className={`flex min-w-0 flex-col gap-2 rounded-md ${isOver ? 'outline-2 outline-offset-4 outline-dashed outline-accent' : ''}`}
+      className={`flex min-w-0 flex-col gap-3 ${isFirst ? 'rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5' : 'rounded-md'} ${isOver ? 'outline-2 outline-offset-4 outline-dashed outline-accent' : ''}`}
       data-assistant-form=""
     >
       <label htmlFor={id} className={isFirst ? 'text-label font-semibold' : 'text-label-sm font-medium'}>{t(isFirst ? 'studio.assistant.write.first' : 'studio.assistant.write.next')}</label>
@@ -141,10 +141,10 @@ export function Composer({ text, onText, isFirst, isWriting, isSending, isStoppi
       {isFirst && isEmpty && documents.length === 0 && (
         <section aria-labelledby={`${id}-examples`} className="mt-1 flex min-w-0 flex-col gap-1.5" data-assistant-examples="">
           <h3 id={`${id}-examples`} className="text-label-sm text-secondary">{t('studio.assistant.examples.title')}</h3>
-          <ul role="list" className="flex min-w-0 flex-col gap-1.5">
+          <ul role="list" className="grid min-w-0 gap-3 lg:grid-cols-3">
             {EXAMPLES.map((key) => (
               <li key={key} className="min-w-0">
-                <button type="button" onClick={() => { onText(t(key)); box.current?.focus() }} className={`w-full rounded-md border border-border bg-raised px-3 py-2 text-start text-label-sm wrap-anywhere hover:bg-fill-hover ${FOCUS}`} data-assistant-example="">{t(key)}</button>
+                <button type="button" onClick={() => { onText(t(key)); box.current?.focus() }} className={`h-full w-full rounded-lg border border-border bg-sunken px-4 py-3 text-start text-label-sm wrap-anywhere hover:border-accent hover:bg-accent-tint ${FOCUS}`} data-assistant-example="">{t(key)}</button>
               </li>
             ))}
           </ul>

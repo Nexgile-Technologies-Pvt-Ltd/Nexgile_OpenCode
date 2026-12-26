@@ -15,6 +15,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -233,10 +234,10 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
       <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-5 sm:gap-8 sm:px-8 sm:pt-6 sm:pb-12">
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div className="flex min-w-0 flex-col gap-2">
-            <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">
+            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>
               {t('cloud.agents.title')}
             </h1>
-            <p className="text-label text-muted-foreground sm:text-copy">{t('cloud.agents.description')}</p>
+            <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
           </div>
           {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
         </div>

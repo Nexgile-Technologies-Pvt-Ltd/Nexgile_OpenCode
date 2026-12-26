@@ -59,7 +59,7 @@ export function TestRuns({ client, params, orgSlug, page: { version, tests, repo
         ? mayRun && <SecondaryButton onClick={() => void stop(last.id)} disabled={busy !== null} className="w-fit" data-stop-tests="">{t(busy ? 'studio.releases.run.busy' : 'studio.releases.run.stop')}</SecondaryButton>
         : mayRun && (places.length > 0
           ? <Start places={places} last={last} version={version} isBusy={busy !== null} onStart={(place) => void start(place)} />
-          : <p className="text-label-sm text-secondary" data-no-test-places="">{t('studio.releases.run.noPlaces')} <ShellLink href={studioRuntimesPath(orgSlug)} className={LINK}>{t('studio.releases.run.toRuntimes')}</ShellLink></p>)}
+          : <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sunken px-3 py-2 text-label-sm text-secondary" data-no-test-places="">{t('studio.releases.run.noPlaces')} <ShellLink href={studioRuntimesPath(orgSlug)} className={`${LINK} rounded-lg border border-border bg-raised px-3 py-1.5 hover:bg-accent-tint`}>{t('studio.releases.run.toRuntimes')}</ShellLink></p>)}
     </div>
   )
 }

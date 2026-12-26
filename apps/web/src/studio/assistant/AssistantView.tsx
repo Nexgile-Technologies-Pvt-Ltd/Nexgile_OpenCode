@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PAGE_STACK } from '../layout'
 import { FileCode, MessageSquareText } from 'lucide-react'
 import type { StudioVersion } from '@nexgile/platform-client'
 import { formatList } from '../../format'
@@ -186,10 +187,10 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   if (chatId === null) {
     return (
       <div className={SCROLLS} data-keeps-place="page" data-studio-assistant="" data-ready={about ? '' : undefined}>
-        <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
+        <div className={PAGE_STACK}>
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.assistant.title')}</h2>
-            <p className="text-label">{t('studio.assistant.intro')}</p>
+            <h2 tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.assistant.title')}</h2>
+            <p className="text-label text-secondary">{t('studio.assistant.intro')}</p>
           </div>
           {aboutError !== null && <Problem error={aboutError} onRetry={() => void store.readAbout()} />}
           {!about && aboutError === null && <Reading text={t('studio.assistant.reading')} />}
@@ -239,7 +240,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
           onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => { readingAlong.current = scrollHeight - scrollTop - clientHeight < NEAR }}
           className="flex min-w-0 flex-1 flex-col gap-4 px-3 py-4 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto"
         >
-          <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
+          <div className="flex w-full max-w-full min-w-0 flex-col gap-4">
             {chatError !== null && <Problem error={chatError} onRetry={() => void store.readChat()} />}
             {!chat && chatError === null && <Reading text={t('studio.assistant.readingChat')} />}
             {chat && <Conversation messages={messages} isSending={doing === 'send'} versionPath={(to) => comparisonPath(org.slug, project.id, { from: to > 1 ? to - 1 : null, to })} onAnswer={(answers) => void send({ answers })} onGoOn={() => void send({ text: t('studio.assistant.goOnText') })} />}
@@ -255,7 +256,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
             <p className="sr-only" aria-live="polite" data-assistant-live="">{liveWords(t, messages, hasDraft)}</p>
           </div>
         </div>
-        {chat && <div className="border-t border-border bg-background px-3 py-3 sm:px-4"><div className="mx-auto w-full max-w-3xl min-w-0">{composer ?? <Reading text={t('studio.assistant.reading')} />}</div></div>}
+        {chat && <div className="border-t border-border bg-background px-3 py-3 sm:px-4"><div className="w-full min-w-0">{composer ?? <Reading text={t('studio.assistant.reading')} />}</div></div>}
       </section>
       {hasDraft && (
         <section aria-label={t('studio.assistant.draft.title')} className={`${SCROLLS} min-[70rem]:block ${pane === 'draft' ? '' : 'hidden'}`}>

@@ -5,7 +5,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Ellipsis, Pencil, Trash2 } from 'lucide-react'
-import { DropdownMenuItem } from '@radix-ui/react-dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
 import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -134,7 +134,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   const [action, setAction] = useState<ProjectAction | null>(null)
   const entry = (name: ProjectAction, Icon: typeof Copy, label: string, colour = '') => (
     <DropdownMenuItem className={`${menuRow} ${colour}`} data-project-action={name} onSelect={(event) => { focusMenuButton(event); setAction(name) }}>
-      <Icon aria-hidden="true" className="size-4" />{label}
+      <Icon aria-hidden="true" className="size-4 shrink-0" />{label}
     </DropdownMenuItem>
   )
   return (
@@ -142,7 +142,8 @@ export function ProjectMenu(props: ProjectMenuProps) {
       <SpecMenu label={t('studio.project.menu')} icon={Ellipsis} align="end">
         {entry('describe', Pencil, t('studio.project.about.heading'))}
         {entry('copy', Copy, t('studio.project.copy.heading'))}
-        {entry('delete', Trash2, t('studio.project.delete.menu'), 'text-destructive')}
+        <DropdownMenuSeparator className="mx-2 my-1 h-px bg-border" />
+        {entry('delete', Trash2, t('studio.project.delete.menu'), 'text-destructive! data-[highlighted]:bg-destructive/10!')}
       </SpecMenu>
       {action && <ProjectDialog {...props} action={action} onClose={() => setAction(null)} />}
     </>

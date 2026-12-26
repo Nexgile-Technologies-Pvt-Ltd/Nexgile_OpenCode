@@ -1,0 +1,7 @@
+import { Bot, Box, BrainCircuit, Eye, Gavel, Link2, ListChecks, Package, Plug, ShieldCheck, Sparkles, Workflow, Zap, type LucideIcon } from 'lucide-react'
+import type { PartName } from '@nexgile/agent-spec/schema'
+
+export const PART_ICON: Record<PartName, LucideIcon> = {
+  manifest: Package, agents: Bot, workflows: Workflow, objects: Box, links: Link2, reads: Eye, rules: Gavel,
+  actions: Zap, policies: ShieldCheck, connections: Plug, models: BrainCircuit, skills: Sparkles, tests: ListChecks,
+}

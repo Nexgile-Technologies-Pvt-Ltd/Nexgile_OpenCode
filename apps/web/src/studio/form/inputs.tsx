@@ -166,7 +166,7 @@ export interface Option {
 export function ChoiceInput({ id, label, value, options, isRequired, describedBy, isWrong, disabled, onCommit }: ControlProps & { value: string | null; options: readonly Option[]; isRequired: boolean; onCommit(value: string | null): void }) {
   const { t } = useTranslation()
   return (
-    <select id={id} aria-label={label} value={value ?? ''} disabled={disabled} aria-describedby={describedBy} aria-invalid={isWrong || undefined} onChange={(event) => onCommit(event.target.value || null)} className={`${CONTROL} h-9 truncate`}>
+    <select id={id} aria-label={label} value={value ?? ''} disabled={disabled} aria-describedby={describedBy} aria-invalid={isWrong || undefined} onChange={(event) => onCommit(event.target.value || null)} className={`${CONTROL} select-long-label h-9 truncate`}>
       {(value === null || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}
       {options.map((one) => <option key={one.value} value={one.value}>{one.label}</option>)}
     </select>

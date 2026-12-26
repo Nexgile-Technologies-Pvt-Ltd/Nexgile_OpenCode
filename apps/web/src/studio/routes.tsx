@@ -6,6 +6,9 @@
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
 import { lazy, Suspense, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
+import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import { watchForms } from './first-wrong'
@@ -17,13 +20,14 @@ const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
 
 function StudioPage({ route }: { route: StudioRoute }) {
+  const { t } = useTranslation()
   switch (route.page) {
     case 'home':
       return <StudioHomePage />
     case 'runtimes':
-      return <Suspense fallback={null}><RuntimesPage /></Suspense>
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.runtimes.loading')} />}><RuntimesPage /></Suspense>
     case 'project':
-      return <Suspense fallback={null}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-6" label={t('studio.project.loading')} />}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':
       return <NotFoundPage />
   }
@@ -36,7 +40,9 @@ export function StudioArea({ params }: ShellPageProps) {
   return (
     // A project fills the window, and what is in it scrolls by itself
     <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="">
-      <StudioPage route={route} />
+      <ScrollDialogBodyContext.Provider value={true}>
+        <StudioPage route={route} />
+      </ScrollDialogBodyContext.Provider>
     </div>
   )
 }

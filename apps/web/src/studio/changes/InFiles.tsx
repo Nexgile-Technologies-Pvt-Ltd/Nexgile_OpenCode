@@ -134,7 +134,7 @@ export function FileChooser({ files, file, pathOf, children }: Pick<FilesProps, 
         <ul role="list" className="flex max-h-60 min-w-0 flex-col overflow-y-auto min-[60rem]:max-h-[70dvh]">
           {shown.map(({ path, what }) => (
             <li key={path} className="min-w-0">
-              <ShellLink href={pathOf({ form: 'files', file: path })} aria-current={path === open?.path ? 'true' : undefined} className={`flex min-w-0 flex-col rounded-md px-2 py-1 text-label-sm hover:bg-fill-hover focus-visible:ring-inset ${path === open?.path ? 'bg-fill-selected' : ''}`} data-changed-file={path}>
+              <ShellLink href={pathOf({ form: 'files', file: path })} aria-current={path === open?.path ? 'true' : undefined} className={`flex min-w-0 flex-col rounded-md px-2 py-1 text-label-sm hover:bg-fill-hover focus-visible:ring-inset ${path === open?.path ? 'bg-accent-tint text-accent' : ''}`} data-changed-file={path}>
                 <span dir="ltr" className="font-mono text-[0.75rem] wrap-anywhere">{path}</span>
                 <span className="text-secondary">{t(WHAT[what])}</span>
               </ShellLink>

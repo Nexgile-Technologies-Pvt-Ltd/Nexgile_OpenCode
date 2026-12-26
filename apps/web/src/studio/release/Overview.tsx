@@ -78,8 +78,8 @@ function AddReport({ client, params, onAdded }: Pick<ReleasesProps, 'client' | '
     })
   }
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-add-report="">
-      <p className="text-label-sm text-secondary">{t('studio.releases.report.addAbout', { max: formatBytes(STUDIO_RELEASE_LIMITS.reportBytes) })}</p>
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-sunken p-3" data-add-report="">
+      <p className="min-w-0 flex-1 basis-64 text-label-sm text-secondary">{t('studio.releases.report.addAbout', { max: formatBytes(STUDIO_RELEASE_LIMITS.reportBytes) })}</p>
       <input
         ref={input} type="file" accept=".json,application/json" className="hidden" aria-hidden="true" tabIndex={-1} data-report-file=""
         onChange={(event) => {
@@ -147,9 +147,9 @@ export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf,
   const shared = { orgSlug, projectId: params.projectId, isPersonal, keyHref: hrefOf({ page: 'key' }), named }
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.releases.title')}</h2>
-        <ShellLink href={hrefOf({ page: 'key' })} onClick={onMove} className={LINK} data-open-key="">{t('studio.releases.key.link')}</ShellLink>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.releases.title')}</h2>
+        <ShellLink href={hrefOf({ page: 'key' })} onClick={onMove} className={`${LINK} rounded-lg border border-border bg-raised px-3 py-2 hover:bg-accent-tint`} data-open-key="">{t('studio.releases.key.link')}</ShellLink>
       </div>
       <p className="text-secondary">{t('studio.releases.intro')}</p>
       {open.map((one) => (
@@ -164,7 +164,7 @@ export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf,
         <Needs needs={needs} {...shared} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
         {!waits(false) && may.ask && (missing.length === 0
           ? <AskForm client={client} params={params} page={page} forTests={false} onAsked={onAsked} onChanged={onChanged} />
-          : <p data-not-yet={missing.length}>{t('studio.releases.ask.notYet', { count: missing.length })}</p>)}
+          : <p className="border-t border-border pt-3 text-label-sm font-medium" data-not-yet={missing.length}>{t('studio.releases.ask.notYet', { count: missing.length })}</p>)}
         {!may.ask && <p className="text-secondary" data-may-not-ask="">{t('studio.releases.ask.notForRole')}</p>}
       </Part>
       <Part title={t('studio.releases.report.title')} name="report">

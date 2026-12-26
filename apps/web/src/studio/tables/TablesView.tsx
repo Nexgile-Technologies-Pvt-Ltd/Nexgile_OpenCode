@@ -1,7 +1,9 @@
 /** The decision tables of a project (STU-9): a list of the rules that decide with one, and the table that the address names. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, TriangleAlert } from 'lucide-react'
+import { EmptyState } from '../EmptyState'
+import { PAGE_STACK } from '../layout'
+import { ArrowLeft, Plus, Table2, TriangleAlert } from 'lucide-react'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -42,7 +44,7 @@ export default function TablesView({ project, version, files, read, findings, ma
   }
   const goOnWith = (kept: KeptTable, options?: { replace: boolean }) => { if (kept.table?.head) openNew({ file: { rule: kept.table.head, text: '' }, begun: kept }, options) }
   const hrefOf = (rule: string | null) => studioProjectPath(org.slug, project.id, 'tables', { rule })
-  const back = <p><ShellLink href={hrefOf(null)} className={LINK} data-tables-back="">{t('studio.tables.back')}</ShellLink></p>
+  const back = <p><ShellLink href={hrefOf(null)} className={`${LINK} inline-flex items-center gap-1.5 py-1`} data-tables-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('studio.tables.back')}</ShellLink></p>
   if (shown) {
     return (
       <TableEditor
@@ -51,31 +53,37 @@ export default function TablesView({ project, version, files, read, findings, ma
       />
     )
   }
+  const createButton = mayEdit && <PrimaryButton onClick={() => setMaking(true)} className="gap-1.5" data-new-table=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.new.open')}</PrimaryButton>
   /** Rules that nobody can read are not in the package, and one of them may have the table that is looked for. */
   const broken = [...read.package.broken].filter((path) => path.startsWith(pathOfRule('').replace(/\.yaml$/, '')))
   return (
     <div className={SCROLLS} data-keeps-place="page" data-tables={tables.length} data-ready="">
-      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
+      <div className={PAGE_STACK}>
         <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
-            <h2 tabIndex={-1} className="font-semibold outline-none">{t('studio.tables.title')}</h2>
+            <h2 tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tables.title')}</h2>
             <p className="text-secondary">{t('studio.tables.about')}</p>
           </div>
-          {mayEdit && <PrimaryButton onClick={() => setMaking(true)} data-new-table=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.new.open')}</PrimaryButton>}
+          {tables.length > 0 && createButton}
         </div>
         {open !== null && <p role="alert" className="wrap-anywhere" data-table-missing="">{t('studio.tables.missing', { rule: open })}</p>}
         {mayEdit && <KeptTables project={project.id} rules={rules} keeper={keeper} onGoOn={goOnWith} />}
-        {tables.length === 0 && <p data-no-tables="">{t(mayEdit ? 'studio.tables.none' : 'studio.tables.noneToRead')}</p>}
-        <ul role="list" className="flex min-w-0 flex-col gap-2">
+        {tables.length === 0 && (
+          <EmptyState inset={false} icon={Table2} data-no-tables="">
+            <p className="max-w-md text-label text-secondary">{t(mayEdit ? 'studio.tables.none' : 'studio.tables.noneToRead')}</p>
+            {createButton}
+          </EmptyState>
+        )}
+        <ul role="list" className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {tables.map(({ id, title, description, table, state }) => {
             const wrong = findings.filter((one) => one.file === pathOfRule(id)).length
             return (
-              <li key={id} className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-background p-3 sm:p-4" data-table={id}>
-                <h3 className="font-semibold"><ShellLink href={hrefOf(id)} className="text-accent underline-offset-2 hover:underline"><span dir="auto" className="wrap-anywhere">{title}</span></ShellLink></h3>
+              <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-accent sm:p-5" data-table={id}>
+                <h3 className="font-semibold"><ShellLink href={hrefOf(id)} className="text-label-lg text-accent after:absolute after:inset-0 after:rounded-xl"><span dir="auto" className="wrap-anywhere">{title}</span></ShellLink></h3>
                 {description && <p dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{description}</p>}
                 <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-secondary">
                   <span>{t('studio.tables.rows', { count: table.rows.length })}</span>
-                  <span>{t(`studio.map.state.${state}`)}</span>
+                  <span className="rounded-full bg-sunken px-2 py-0.5 font-medium">{t(`studio.map.state.${state}`)}</span>
                   {wrong > 0 && <span className="inline-flex items-center gap-1 font-medium text-foreground" data-table-findings-count={wrong}><TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-info" />{t('studio.tables.wrong', { count: wrong })}</span>}
                 </p>
               </li>
@@ -136,8 +144,8 @@ function KeptTables({ project, rules, keeper, onGoOn }: { project: string; rules
   if (news.length === 0) return null
   return (
     <section aria-labelledby="kept-new-tables" className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-fill-selected p-3 sm:p-4" data-kept-tables={news.length}>
-      <h3 ref={title} tabIndex={-1} id="kept-new-tables" className="font-semibold outline-none">{t('studio.tables.new.kept')}</h3>
-      <ul role="list" className="flex min-w-0 flex-col gap-2">
+      <h3 ref={title} tabIndex={-1} id="kept-new-tables" className="text-title font-semibold outline-none">{t('studio.tables.new.kept')}</h3>
+      <ul role="list" className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {news.map((draft) => (
           <li key={draft.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-kept-table={draft.table!.rule}>
             <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.keptOne', { title: draft.table!.head!.title, time: formatDateTime(new Date(draft.at).toISOString()) })}</p>

@@ -4,20 +4,22 @@
  */
 import { useCallback, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingRows } from '../../shell/LoadingState'
+import { PAGE_STACK } from '../layout'
 import { ChevronRight } from 'lucide-react'
 import type { StudioSitting, StudioVersion, StudioVersionMark } from '@nexgile/platform-client'
 import { formatDateTime, formatDateTimeRange } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { useKeptOpen } from '../kept-place'
 import { comparisonPath, type Pair } from './comparison'
-import { FOCUS, LINK, makerWords, MoreButton, Problem, Reading, SCROLLS } from './parts'
+import { FOCUS, LINK, makerWords, MoreButton, Problem, SCROLLS } from './parts'
 import { usePages, type Pages } from './use-pages'
 
-const ROW = 'flex min-w-0 flex-col gap-0.5 border-t border-border p-3 text-label first:border-t-0'
-const LABEL = 'rounded border border-border px-1.5 text-label-sm text-secondary'
+const ROW = 'grid min-w-0 grid-cols-1 gap-x-4 gap-y-1.5 border-t border-border p-4 text-label first:border-t-0 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,auto)] lg:[&>p]:col-start-1'
+const LABEL = 'rounded-full bg-accent-tint px-2 py-0.5 text-label-sm font-medium text-accent'
 
 const MARKS: Readonly<Record<StudioVersionMark, string>> = {
   release: 'studio.changes.versions.mark.release', tests: 'studio.changes.versions.mark.tests', git: 'studio.changes.versions.mark.git', comparison: 'studio.changes.versions.mark.comparison',
@@ -33,7 +35,7 @@ function Head({ id, title, isNewest, marks, time }: { id?: string; title: string
   // That somebody looked at it says little beside the others
   const shown = marks.length > 1 ? marks.filter((mark) => mark !== 'comparison') : marks
   return (
-    <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+    <p className="flex min-w-0 flex-wrap items-center gap-2">
       <span id={id} className="font-semibold">{title}</span>
       {isNewest && <span className={LABEL}>{t('studio.changes.versions.newest')}</span>}
       {shown.map((mark) => <span key={mark} className={LABEL} data-named-by={mark}>{t(MARKS[mark])}</span>)}
@@ -51,11 +53,11 @@ const Maker = ({ version }: { version: StudioVersion }) => {
 function Ways({ of, before, last, words, newest, pathOf, children }: RowContext & { of: string; before: number | null; last: number; words: { what: string; since: string }; children: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <p className="flex flex-wrap gap-x-4 text-label-sm text-secondary">
-      <span>{children}</span>
-      <ShellLink href={pathOf({ from: before, to: last })} className={LINK} aria-label={words.what} data-what-changed={of}>{t('studio.changes.versions.what')}</ShellLink>
-      {last < newest - 1 && <ShellLink href={pathOf({ from: last, to: newest })} className={LINK} aria-label={words.since} data-changed-since={of}>{t('studio.changes.versions.since')}</ShellLink>}
-    </p>
+    <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm text-secondary lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-end">
+      <span className="w-full lg:text-end">{children}</span>
+      <ShellLink href={pathOf({ from: before, to: last })} className={`${LINK} inline-flex min-h-8 items-center rounded-lg border border-border bg-raised px-3 py-1 hover:bg-accent-tint`} aria-label={words.what} data-what-changed={of}>{t('studio.changes.versions.what')}</ShellLink>
+      {last < newest - 1 && <ShellLink href={pathOf({ from: last, to: newest })} className={`${LINK} inline-flex min-h-8 items-center rounded-lg border border-border bg-raised px-3 py-1 hover:bg-accent-tint`} aria-label={words.since} data-changed-since={of}>{t('studio.changes.versions.since')}</ShellLink>}
+    </div>
   )
 }
 
@@ -79,7 +81,7 @@ function VersionRow({ one, marks = [], ...context }: RowContext & { one: StudioV
 
 export function VersionRows({ versions, ...context }: RowContext & { versions: readonly StudioVersion[] }) {
   return (
-    <ol role="list" className="flex min-w-0 flex-col rounded-lg border border-border bg-raised" data-versions={versions.length}>
+    <ol role="list" className="flex min-w-0 flex-col rounded-xl border border-border bg-raised shadow-lift-1" data-versions={versions.length}>
       {versions.map((one) => <VersionRow key={one.version} one={one} {...context} />)}
     </ol>
   )
@@ -100,17 +102,17 @@ function SittingRow({ sitting, openWith, ...context }: RowContext & { sitting: S
       <Ways {...context} of={`${first}-${last.version}`} before={before} last={last.version} words={{ what: t('studio.changes.versions.whatOfRange', range), since: t('studio.changes.versions.sinceOf', { version: last.version }) }}>
         {t('studio.changes.versions.sitting', { count: changes })}
       </Ways>
-      <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-each` : undefined} aria-describedby={`${id}-title`} onClick={() => setIsOpen(!isOpen)} className={`-mx-1.5 mt-1 flex items-center gap-1 self-start rounded-md px-1.5 py-1 text-label-sm font-medium hover:bg-fill-hover ${FOCUS}`} data-open-sitting="">
+      <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-each` : undefined} aria-describedby={`${id}-title`} onClick={() => setIsOpen(!isOpen)} className={`mt-1 flex min-h-8 items-center gap-1 justify-self-start rounded-lg bg-sunken px-2.5 py-1 lg:col-start-1 text-label-sm font-medium hover:bg-fill-hover ${FOCUS}`} data-open-sitting="">
         <ChevronRight aria-hidden="true" className={`size-4 shrink-0 ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />{t('studio.changes.versions.each', { count: versions })}
       </button>
-      {isOpen && <div id={`${id}-each`} className="mt-1 flex min-w-0 flex-col gap-3">{openWith(sitting)}</div>}
+      {isOpen && <div id={`${id}-each`} className="col-span-full mt-1 flex min-w-0 flex-col gap-3 rounded-xl bg-sunken p-2">{openWith(sitting)}</div>}
     </li>
   )
 }
 
 export function SittingRows({ sittings, openWith, ...context }: RowContext & { sittings: readonly StudioSitting[]; openWith(sitting: StudioSitting): ReactNode }) {
   return (
-    <ol role="list" className="flex min-w-0 flex-col rounded-lg border border-border bg-raised" data-sittings={sittings.length}>
+    <ol role="list" className="flex min-w-0 flex-col rounded-xl border border-border bg-raised shadow-lift-1" data-sittings={sittings.length}>
       {/* The first one stays the same while the sitting goes on, so an open one stays open */}
       {sittings.map((sitting) => (sitting.versions === 1
         ? <VersionRow key={sitting.first} one={sitting.last} marks={sitting.marks} {...context} />
@@ -126,7 +128,7 @@ export function ChoosePair({ newest, pair, onCompare }: { newest: number; pair: 
   const [typed, setTyped] = useState({ from: String(pair.from), to: String(pair.to) })
   return (
     <form
-      className="flex min-w-0 flex-wrap items-end gap-3"
+      className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap rounded-xl border border-border bg-sunken p-3 sm:p-4"
       onSubmit={(event) => {
         event.preventDefault()
         onCompare({ from: Number(typed.from), to: Number(typed.to) })
@@ -134,12 +136,12 @@ export function ChoosePair({ newest, pair, onCompare }: { newest: number; pair: 
       data-choose-versions=""
     >
       {(['from', 'to'] as const).map((end) => (
-        <div key={end} className="flex flex-col gap-1">
+        <div key={end} className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-${end}`} className="text-label-sm font-medium">{end === 'from' ? t('studio.changes.versions.from') : t('studio.changes.versions.to')}</label>
-          <input id={`${id}-${end}`} type="number" inputMode="numeric" min={1} max={newest} step={1} required value={typed[end]} onChange={(event) => setTyped({ ...typed, [end]: event.target.value })} className={`h-9 w-28 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-version={end} />
+          <input id={`${id}-${end}`} type="number" inputMode="numeric" min={1} max={newest} step={1} required value={typed[end]} onChange={(event) => setTyped({ ...typed, [end]: event.target.value })} className={`h-9 w-full min-w-0 rounded-lg sm:w-32 border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-version={end} />
         </div>
       ))}
-      <SecondaryButton type="submit" className="h-9" data-compare="">{t('studio.changes.versions.compare')}</SecondaryButton>
+      <PrimaryButton type="submit" className="col-span-full h-9" data-compare="">{t('studio.changes.versions.compare')}</PrimaryButton>
     </form>
   )
 }
@@ -151,7 +153,7 @@ function Paged<T>({ pages, children }: { pages: Pages<T>; children(items: readon
   return (
     <>
       {items && children(items)}
-      {!items && reading && <Reading text={t('studio.changes.versions.reading')} />}
+      {!items && reading && <LoadingRows label={t('studio.changes.versions.reading')} />}
       {error !== null && <Problem error={error} onRetry={again} />}
       {more && error === null && <MoreButton onMore={readMore} reading={reading} className="self-start" data-more-versions="">{t('studio.changes.versions.more')}</MoreButton>}
     </>
@@ -190,8 +192,8 @@ export function VersionList({ client, orgId, orgSlug, projectId, newest }: ListP
   const pages = usePages('versions', read, firstOf)
   return (
     <div className={SCROLLS} data-keeps-place="page" data-version-list="">
-      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
-        <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.changes.versions.title')}</h2>
+      <div className={PAGE_STACK}>
+        <h2 tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.changes.versions.title')}</h2>
         {newest > 1 && <ChoosePair key={newest} newest={newest} pair={{ from: newest - 1, to: newest }} onCompare={(pair) => navigateShell(context.pathOf(pair))} />}
         <Paged pages={pages}>
           {(sittings) => <SittingRows sittings={sittings} {...context} openWith={({ first, last }) => <EachVersion {...list} {...context} first={first} last={last.version} />} />}

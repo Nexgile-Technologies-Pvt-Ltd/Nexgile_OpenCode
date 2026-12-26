@@ -12,19 +12,19 @@ import { mapProblem } from './map-words'
 export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, link: Link2, read: Eye, object: Box }
 
 export const LABEL = 'text-label-sm font-medium text-secondary'
-export const FIELD = 'min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
-export const LINK = 'font-medium text-accent underline underline-offset-2'
+export const FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
+export const LINK = 'font-medium text-accent hover:text-foreground'
 
 /** The kind, the risk when there is one to look at, and the state when the list holds more than one. */
 export function Marks({ item, withState = true }: { item: StudioMapItem; withState?: boolean }) {
   const { t } = useTranslation()
   const Icon = KIND_ICON[item.kind]
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-label-sm text-secondary">
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary">
       <span className="inline-flex items-center gap-1 font-medium"><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, item.kind)}</span>
-      {item.risk === 'high' && <span className="inline-flex items-center gap-1 font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.risk.high')}</span>}
+      {item.risk === 'high' && <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.risk.high')}</span>}
       {item.alone === 'guess' && <span className="inline-flex items-center gap-1"><CircleHelp aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.guess')}</span>}
-      {withState && <span data-map-state={item.state}>{t(`studio.map.state.${item.state}`)}</span>}
+      {withState && <span className="rounded-full border border-border bg-sunken px-2 py-0.5 font-medium" data-map-state={item.state}>{t(`studio.map.state.${item.state}`)}</span>}
     </span>
   )
 }
@@ -32,8 +32,8 @@ export function Marks({ item, withState = true }: { item: StudioMapItem; withSta
 export function Section({ title, name, children }: { title: string; name: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-entry-part={name}>
-      <h3 id={id} className="text-label font-semibold">{title}</h3>
+    <section aria-labelledby={id} className="@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-entry-part={name}>
+      <h3 id={id} className="border-b border-border pb-2.5 text-label font-semibold">{title}</h3>
       {children}
     </section>
   )

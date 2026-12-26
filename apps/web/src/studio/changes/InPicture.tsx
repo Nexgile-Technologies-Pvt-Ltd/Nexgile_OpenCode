@@ -100,7 +100,7 @@ export function PictureOfBoth({ sides, changes, before, names, talk, titles, pla
       {pair.before !== null && pair.after !== null && (
         <div role="group" aria-label={t('studio.changes.picture.side')} className="flex shrink-0 rounded-md border border-border p-0.5">
           {(['before', 'after'] as const).map((one) => (
-            <button key={one} type="button" aria-pressed={side === one} onClick={() => go({ workflow: pair.id, side: one === 'before' ? 'before' : null })} className={`h-7 rounded-md px-2 text-label-sm font-medium hover:bg-fill-hover ${FOCUS} ${side === one ? 'bg-fill-selected' : ''}`} data-choose-side={one}>{names[one]}</button>
+            <button key={one} type="button" aria-pressed={side === one} onClick={() => go({ workflow: pair.id, side: one === 'before' ? 'before' : null })} className={`h-7 rounded-md px-2 text-label-sm font-medium hover:bg-fill-hover ${FOCUS} ${side === one ? 'bg-accent-tint text-accent' : ''}`} data-choose-side={one}>{names[one]}</button>
           ))}
         </div>
       )}

@@ -4,18 +4,21 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Server } from 'lucide-react'
+import { LoadingRows } from '../../shell/LoadingState'
+import { STUDIO_PAGE } from '../layout'
+import { ArrowLeft, Cable } from 'lucide-react'
 import { roleAllows, type StudioRuntime, type StudioRuntimeList } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
-import { LINK, Problem, Reading } from '../changes/parts'
+import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { studioPath } from '../paths'
@@ -43,29 +46,33 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, n
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.runtimes.title')
-  const connect = mayManage && <PrimaryButton onClick={onConnect} data-connect-runtime="">{t('studio.runtimes.connect')}</PrimaryButton>
+  const connect = mayManage && <PrimaryButton onClick={onConnect} className={HEADER_ACTION} data-connect-runtime=""><Cable className="size-4" aria-hidden="true" />{t('studio.runtimes.connect')}</PrimaryButton>
   return (
-    <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>
-      <header className="flex min-w-0 flex-col gap-1.5">
-        <p><ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink></p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.runtimes.title')}</h1>
+    <div className={STUDIO_PAGE} data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>
+      <header className="flex min-w-0 flex-col items-start gap-3">
+        <ShellLink href={studioPath(orgSlug)} className={PROJECT_BACK}>
+          <ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.project.back')}
+        </ShellLink>
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-6">
+          <div className="flex min-w-0 max-w-5xl flex-1 basis-96 flex-col gap-1">
+            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.runtimes.title')}</h1>
+            <p className={PAGE_DESCRIPTION}>{t('studio.runtimes.intro')}</p>
+          </div>
           {list && list.runtimes.length > 0 && connect}
         </div>
-        <p className="max-w-2xl text-label text-muted-foreground">{t('studio.runtimes.intro')}</p>
       </header>
       {error !== null && <Problem error={error} onRetry={onRetry} />}
-      {!list && error === null && <Reading text={t('studio.runtimes.loading')} />}
+      {!list && error === null && <LoadingRows label={t('studio.runtimes.loading')} />}
       {list && list.runtimes.length === 0 && (
         <section aria-labelledby="studio-no-runtimes" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10">
-          <Server aria-hidden="true" className="size-8 text-accent" strokeWidth={1.75} />
+          <span className="grid size-14 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent"><Cable aria-hidden="true" className="size-7" strokeWidth={1.75} /></span>
           <h2 id="studio-no-runtimes" className="text-label-lg font-semibold">{t('studio.runtimes.emptyTitle')}</h2>
           <p className="max-w-md text-label text-muted-foreground">{mayManage ? t('studio.runtimes.emptyManage') : t('studio.runtimes.emptyView')}</p>
           {connect}
         </section>
       )}
       {list && list.runtimes.length > 0 && (
-        <ul role="list" className="flex min-w-0 flex-col gap-3" aria-label={t('studio.runtimes.title')}>
+        <ul role="list" className="grid min-w-0 items-start gap-4 xl:grid-cols-2" aria-label={t('studio.runtimes.title')}>
           {list.runtimes.map((runtime) => <RuntimeCard key={runtime.id} runtime={runtime} client={client} orgId={orgId} mayManage={mayManage} now={now} onAction={(action) => onAction(runtime, action)} />)}
         </ul>
       )}

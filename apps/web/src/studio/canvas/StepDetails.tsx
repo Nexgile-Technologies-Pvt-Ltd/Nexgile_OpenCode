@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { TriangleAlert, X } from 'lucide-react'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { kindAbout, kindWord, rowsOf, type Context } from './facts'
+import { SUMMARY } from '../layout'
 import { FindingLine } from './Findings'
 import { ShowInCode } from './in-code'
 import { filesOfStep, isError, isWrong, type PictureStep } from './picture'
@@ -37,11 +38,11 @@ function InFile({ files, file, at, hasLink = true }: { files: PackageFiles; file
       </div>
       {lines && (
         // A long line scrolls inside, with the keyboard too
-        <pre dir="ltr" tabIndex={0} aria-labelledby={id} className="max-h-96 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <pre dir="ltr" tabIndex={0} aria-labelledby={id} className="max-h-96 min-w-0 overflow-auto rounded-lg border border-border bg-sunken p-3 font-mono text-[0.75rem] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-accent">
           <code className="grid w-max min-w-full grid-cols-[auto_1fr] gap-x-3">
             {lines.text.split('\n').map((line, index) => (
               <span key={index} className="contents">
-                <span aria-hidden="true" className="text-end text-secondary select-none">{lines.from + index}</span>
+                <span aria-hidden="true" className="border-e border-border pe-2 text-end tabular-nums text-secondary select-none">{lines.from + index}</span>
                 <span>{`${line}\n`}</span>
               </span>
             ))}
@@ -59,7 +60,7 @@ export function Repairs({ count, children, ...rest }: { count: number; children:
   const { t } = useTranslation()
   return (
     <details open={count <= 2} className="min-w-0 rounded-md border border-destructive p-3" {...rest}>
-      <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('studio.canvas.toRepairCount', { count })}</summary>
+      <summary className={`${SUMMARY} text-destructive`}>{t('studio.canvas.toRepairCount', { count })}</summary>
       <ul role="list" className="mt-2 flex min-w-0 flex-col gap-2">{children}</ul>
     </details>
   )
@@ -103,16 +104,16 @@ export function StepInWords({ step, context, files, path, hasLink }: Pick<StepDe
   const rows = useMemo(() => rowsOf(context, step), [context, step])
   return (
     <>
-      <dl className="flex min-w-0 flex-col gap-3">
+      <dl className="@container flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border bg-raised text-label-sm [&>div]:grid [&>div]:gap-1 [&>div]:px-3 [&>div]:py-2.5">
         {rows.map(({ label, text }) => (
-          <div key={label} className="min-w-0">
-            <dt className={LABEL}>{label}</dt>
-            {(typeof text === 'string' ? [text] : text).map((line, index) => <dd key={index} dir="auto" className="whitespace-pre-line wrap-anywhere">{line}</dd>)}
+          <div key={label} className="min-w-0 @[32rem]:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+            <dt className="font-semibold text-secondary wrap-anywhere">{label}</dt>
+            {(typeof text === 'string' ? [text] : text).map((line, index) => <dd key={index} dir="auto" className="whitespace-pre-line wrap-anywhere @[32rem]:col-start-2">{line}</dd>)}
           </div>
         ))}
         {step.id && (
-          <div className="min-w-0">
-            <dt className={LABEL}>{t('studio.canvas.row.id')}</dt>
+          <div className="min-w-0 @[32rem]:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+            <dt className="font-semibold text-secondary wrap-anywhere">{t('studio.canvas.row.id')}</dt>
             <dd dir="ltr" className="font-mono text-label-sm wrap-anywhere">{step.id}</dd>
           </div>
         )}

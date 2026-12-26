@@ -27,6 +27,7 @@ import { formatDate, formatShortDateTime } from '../../settings/format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -192,7 +193,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
   const projects = sortProjects(snapshot.items)
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const newButton = (
-    <PrimaryButton className="min-h-10 max-w-full shrink-0 gap-2 rounded-lg font-semibold [overflow-wrap:anywhere] transition-[filter] enabled:hover:brightness-95 max-[30rem]:min-h-11" onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
+    <PrimaryButton className={HEADER_ACTION} onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
       <Plus aria-hidden="true" className="size-4 shrink-0" />
       {t('specs.project.home.newProject')}
     </PrimaryButton>
@@ -203,8 +204,8 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
         <div className="flex flex-col gap-3 sm:gap-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-6">
             <div className="flex min-w-0 flex-col gap-1 lg:max-w-[50%]">
-              <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('specs.project.home.title')}</h1>
-              <p className="text-label text-muted-foreground [overflow-wrap:anywhere] sm:text-copy">{t('specs.project.home.description', { org: orgName })}</p>
+              <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('specs.project.home.title')}</h1>
+              <p className={PAGE_DESCRIPTION}>{t('specs.project.home.description', { org: orgName })}</p>
             </div>
             <div className="flex min-w-0 flex-col gap-2 min-[30rem]:flex-row min-[30rem]:items-center sm:gap-3 lg:flex-1 lg:justify-end">
               {search && <div className="min-w-0 max-w-md min-[30rem]:flex-1">{search}</div>}
