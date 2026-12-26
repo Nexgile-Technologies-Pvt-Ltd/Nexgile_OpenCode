@@ -3,7 +3,7 @@ import { readFile, writeFile, stat } from 'fs/promises'
 import { join } from 'path'
 import { RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { anyoneDrafts, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { perf } from '@nexgile/shared/utils'
 import { isValidThinkingLevel, THINKING_LEVEL_IDS } from '@nexgile/shared/agent/thinking-levels'
 import { isPermissionMode, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/modes'
@@ -384,8 +384,13 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     })
   })
 
-  // Delete a session
-  server.handle(RPC_CHANNELS.sessions.DELETE, async (_ctx, sessionId: string) => {
+  // Delete a session. With `ifUnused` a window drops the empty chat it leaves: not when somebody has written in it, which
+  // that window may not know (a colleague's box, the person's other tab, a message that was sent this moment)
+  server.handle(RPC_CHANNELS.sessions.DELETE, async (_ctx, sessionId: string, options?: { ifUnused?: boolean }): Promise<{ kept: true } | void> => {
+    if (options?.ifUnused === true) {
+      const session = await sessionManager.getSession(sessionId)
+      if ((session?.messages.length ?? 0) > 0 || session?.isProcessing || anyoneDrafts(sessionId)) return { kept: true }
+    }
     return sessionManager.deleteSession(sessionId)
   })
 

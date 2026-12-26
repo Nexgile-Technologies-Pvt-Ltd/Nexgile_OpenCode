@@ -199,6 +199,18 @@ export function deleteSessionDraft(sessionId: string, member?: string): void {
 }
 
 /**
+ * Whether somebody has words or files in the box of this chat that were not sent: the person at the computer or any
+ * member. Says only that, not who or what.
+ */
+export function anyoneDrafts(sessionId: string): boolean {
+  const data = loadDraftsData();
+  return [data.drafts, ...Object.values(data.members ?? {})].some((drafts) => {
+    const draft = drafts[sessionId];
+    return draft !== undefined && !isEmptyDraft({ ...draft, text: draft.text.trim() });
+  });
+}
+
+/**
  * Get all drafts as a record keyed by sessionId.
  */
 export function getAllSessionDrafts(member?: string): Record<string, SessionDraft> {

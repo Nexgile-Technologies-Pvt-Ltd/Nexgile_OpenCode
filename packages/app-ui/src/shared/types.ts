@@ -409,7 +409,8 @@ export interface ElectronAPI {
   /** One session without its messages (servers before `sessions:getMetadata` reject it). */
   getSessionMetadata(sessionId: string): Promise<Session | null>
   createSession(workspaceId: string, options?: CreateSessionOptions): Promise<Session>
-  deleteSession(sessionId: string): Promise<void>
+  /** `ifUnused`: only when nobody has written in it; `kept` says that somebody has (servers before it delete the chat). */
+  deleteSession(sessionId: string, options?: { ifUnused?: boolean }): Promise<{ kept: true } | void>
   sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<void>
   cancelProcessing(sessionId: string, silent?: boolean): Promise<void>
   /** A background task's output so far (shell tail, or an agent's latest message + steps); null when there is none */

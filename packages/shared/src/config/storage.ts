@@ -176,7 +176,7 @@ export {
   clearWorkspacePlan,
 } from './storage/workspace-data.ts';
 export type { WorkspaceConversation } from './storage/workspace-data.ts';
-export { appendToSessionDraft, getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from './storage/drafts.ts';
+export { anyoneDrafts, appendToSessionDraft, getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from './storage/drafts.ts';
 export type { DraftAttachmentContent, DraftAttachmentRef, SessionDraft } from './storage/drafts.ts';
 export {
   getAppThemePath,

@@ -14,7 +14,7 @@ function runEval(configDir: string, code: string): string {
   const run = Bun.spawnSync([
     process.execPath,
     '--eval',
-    `import { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from '${STORAGE_MODULE_PATH}'; ${code}`,
+    `import { anyoneDrafts, getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from '${STORAGE_MODULE_PATH}'; ${code}`,
   ], {
     env: { ...process.env, NEXGILE_CONFIG_DIR: configDir },
     stdout: 'pipe',
@@ -73,6 +73,16 @@ describe('session draft storage', () => {
     runEval(configDir, "setSessionDraft('s1', { text: '' })")
     const output = runEval(configDir, "console.log(JSON.stringify(getSessionDraft('s1')))")
     expect(output).toBe('null')
+  })
+
+  it('says whether anybody has something unsent in a chat: the person at the computer, or any member', () => {
+    const configDir = makeConfigDir()
+    const asked = (sessionId: string) => runEval(configDir, `console.log(anyoneDrafts('${sessionId}'))`)
+    expect(asked('s1')).toBe('false')
+    runEval(configDir, "setSessionDraft('s1', { text: 'half a question' }, 'adam'); setSessionDraft('s2', { text: 'of the desktop' }); setSessionDraft('s3', { text: ' \\n ' }, 'adam'); setSessionDraft('s4', { text: '', attachments: [{ path: '/tmp/a.png', name: 'a.png' }] }, 'adam')")
+    expect(['s1', 's2', 's3', 's4'].map(asked)).toEqual(['true', 'true', 'false', 'true'])
+    runEval(configDir, "deleteSessionDraft('s1', 'adam')")
+    expect(asked('s1')).toBe('false')
   })
 
   it('strips extra FileAttachment fields when persisting path-only attachments', () => {

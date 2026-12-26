@@ -209,6 +209,13 @@ describe('sessionReaperOverride', () => {
     expect(logged).toEqual([['261129-young-dune', { ...none, signals: 1, processes: 3, passes: 1 }]])
   })
 
+  it('ends nothing in a chat that was kept because somebody has written in it', async () => {
+    const reaped: string[] = []
+    const handler = sessionReaperOverride({ workspaceRoot: () => ROOT, log: () => {}, reap: async marker => (reaped.push(marker), none) })(async () => ({ kept: true }))
+    expect(await handler(ctx('ws'), 's1', { ifUnused: true })).toEqual({ kept: true })
+    expect(reaped).toEqual([])
+  })
+
   it('logs nothing when nothing was left', async () => {
     const logged: string[] = []
     const handler = sessionReaperOverride({ workspaceRoot: () => ROOT, log: id => logged.push(id), reap: async () => none })(async () => true)

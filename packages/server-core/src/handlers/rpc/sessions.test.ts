@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { deleteSessionDraft, setSessionDraft } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '../../transport/types'
 import type { HandlerDeps } from '../handler-deps'
@@ -35,6 +36,11 @@ function harness() {
       record('restoreCheckpoint')(...args)
       return { ok: true }
     },
+    async getSession(sessionId: string) {
+      const messages = sessionId === 'written-in' ? [{ id: 'm1' }] : []
+      return sessionId === 'gone' ? null : { id: sessionId, workspaceId: 'ws', messages, isProcessing: sessionId === 'at-work' }
+    },
+    async deleteSession(sessionId: string) { record('deleteSession')(sessionId) },
     async runUtilityCompletion(workspaceId: string, prompt: string, options: unknown) {
       record('runUtilityCompletion')(workspaceId, prompt, options)
       return 'done'
@@ -75,6 +81,28 @@ describe('sessions:getMetadata', () => {
     const { call } = harness()
     expect(await call(RPC_CHANNELS.sessions.GET_METADATA, {}, 'known')).toMatchObject({ id: 'known' })
     expect(await call(RPC_CHANNELS.sessions.GET_METADATA, {}, 'missing')).toBeNull()
+  })
+})
+
+describe('sessions:delete', () => {
+  it('deletes the empty chat that a window leaves', async () => {
+    const { call, calls } = harness()
+    expect(await call(RPC_CHANNELS.sessions.DELETE, {}, 'empty', { ifUnused: true })).toBeUndefined()
+    expect(calls).toEqual([{ method: 'deleteSession', args: ['empty'] }])
+  })
+
+  it('keeps it when somebody has written in it meanwhile: a message, one that is being answered, or words in a box', async () => {
+    const { call, calls } = harness()
+    setSessionDraft('in-a-box', { text: 'Half a question' }, 'user-adam')
+    try {
+      for (const id of ['written-in', 'at-work', 'in-a-box']) expect(await call(RPC_CHANNELS.sessions.DELETE, {}, id, { ifUnused: true })).toEqual({ kept: true })
+      expect(calls).toEqual([])
+      // a person who asks for it deletes it all the same
+      await call(RPC_CHANNELS.sessions.DELETE, {}, 'in-a-box')
+      expect(calls).toEqual([{ method: 'deleteSession', args: ['in-a-box'] }])
+    } finally {
+      deleteSessionDraft('in-a-box', 'user-adam')
+    }
   })
 })
 

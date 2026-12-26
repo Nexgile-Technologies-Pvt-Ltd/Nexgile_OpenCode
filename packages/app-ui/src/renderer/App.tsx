@@ -1422,8 +1422,11 @@ export default function App() {
   // Auto-delete handler for empty sessions (fire-and-forget, no confirmation)
   const handleAutoDeleteEmptySession = useCallback((sessionId: string) => {
     if (!discardsWhenLeft(sessionId, { shared: sharedWorkspace, createdHere })) return
-    window.electronAPI.deleteSession(sessionId)
-    removeSession(sessionId)
+    // What was just taken out of the box counts too: the server looks at the kept drafts
+    draftSavesRef.current.get(sessionId)?.flush()
+    window.electronAPI.deleteSession(sessionId, { ifUnused: true })
+      .then(answer => { if (!answer?.kept) removeSession(sessionId) })
+      .catch(error => console.warn('[App] An empty chat was not deleted:', error))
   }, [createdHere, removeSession, sharedWorkspace])
 
   /** Shows a change to a chat at once and sends it; a refused one (a viewer's) is taken back. */

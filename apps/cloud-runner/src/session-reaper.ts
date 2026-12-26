@@ -179,6 +179,8 @@ export function sessionReaperOverride(opts: SessionReaperOptions): ChannelOverri
   const reap = opts.reap ?? ((marker: string) => reapSession(marker))
   return core => async (ctx, ...args: unknown[]) => {
     const result = await core(ctx, ...args)
+    // the chat was not deleted, because somebody has written in it: what runs there goes on
+    if (typeof result === 'object' && result !== null && 'kept' in result) return result
     const sessionId = args[0]
     const root = ctx.workspaceId ? opts.workspaceRoot(ctx.workspaceId) : null
     if (typeof sessionId === 'string' && /^[\w.-]+$/.test(sessionId) && root) {
