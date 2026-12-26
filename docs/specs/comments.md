@@ -47,7 +47,8 @@ text, and works on an approved document too.
   to read the document; a comment can mention at most 10 people.
 - **Edit** your own comment for 7 days after you wrote it ("(edited)" shows after a change). **Delete** your own comment
   at any time: it shows as "Comment deleted" and its text is removed for good. Project Editors, Admins and Owners can
-  delete anyone's comment (`comment.moderate` in [roles](roles.md)); nobody edits another person's comment.
+  delete anyone's comment (`comment.moderate` in [roles](roles.md)); nobody edits another person's comment. Someone
+  who was made a Viewer since can neither edit nor delete their own comments: they ask an Editor, Admin or Owner.
 - **Resolve** closes the thread when it is settled; **Reopen** opens it again. The person who started the thread and
   project Editors, Admins and Owners can do both. A reply to a resolved thread keeps it resolved unless you tick
   **Reopen the thread with this reply**, which only someone who may reopen it can do.
@@ -65,7 +66,8 @@ text, and works on an approved document too.
 - A thread that says "A question about a source, to …" was made with **Ask the owner**
   ([sources.md](sources.md#ask-who-keeps-the-file)). **Use as source** at a reply makes its words a source of the requirement.
 - **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
-  the document opens it on that thread, scrolled to its text; anyone else gets the not-found page.
+  the document opens it on that thread, scrolled to its text; anyone else gets the not-found page (a guest of the
+  organisation the document is not shared with: the list of what is shared with them).
 - Comments are Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, code blocks and links. A link opens only when its
   target is a web or email address; anything else shows as text. Images are not shown (their description is). HTML
   shows as the text it is.

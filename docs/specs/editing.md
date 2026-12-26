@@ -14,8 +14,8 @@ editor is SPC-03's (`apps/web/src/specs/editor/`); the service behind it (SPC-02
 - A role change applies to an open document within a few seconds: a demoted person's editor turns read-only, and a
   person who lost access to the project is disconnected.
 - When operators turn co-editing off (the kill switch `specs.coediting`, [runbook](../runbooks/kill-switches.md#specscoediting)),
-  every document turns read-only within 30 seconds and the editor says "This feature is turned off for now."; once
-  it is back on, people can type again without reloading. Suggestions and comments keep working meanwhile.
+  every document turns read-only within 30 seconds and the editor says "Editing is turned off for now, so this
+  document is read-only."; once it is back on, people can type again without reloading. Suggestions and comments keep working meanwhile.
 - Edits are saved on the server within a moment. The Markdown copy of the document (what export, agents and
   `GET …/documents/:id/markdown` read) follows within 2 to 10 seconds.
 
@@ -218,7 +218,7 @@ Type `@` at the start of a line, or after a space or an opening bracket, to ment
 design documents, skills), work items (by title, by key such as `NEX-41`, or by its number), knowledge files (the project's and the
 organisation's), feedback items and themes, at most eight of each, grouped by kind. Arrow keys move, Enter chooses,
 Escape closes the picker and keeps the `@` as typed. An `@` inside a word (an email address such as
-`ana@example.com`) or in code never opens it. **Mention** in the document toolbar opens the same picker, and puts the
+`ana@example.com`) or in code never opens it. **Mention** in the document toolbar, under **Share**, opens the same picker, and puts the
 mention at the cursor.
 
 Choosing a document offers its headings next: **Whole document**, then each heading in order (Backspace or **Back**
@@ -278,8 +278,8 @@ this version keeps it as it is for everyone, stops editing, and asks to reload. 
 ## Working offline
 
 When the connection drops, people keep typing: the edits stay in the browser and go out when it is back, merged
-with what others typed meanwhile, without losing either side. The editor says "Not saved yet" until then. The
-browser tries again after 1 second, then waits longer each time, up to 30 seconds.
+with what others typed meanwhile, without losing either side. Until then the editor says "Offline. Your changes are
+kept on this device and sent when you are back." The browser tries again after 1 second, then waits longer each time, up to 30 seconds.
 
 Words that someone typed offline in a part that somebody else removed meanwhile (deleted it, made a list of it, or
 restored an older version without it) have no place in the document any more. The editor then says "While you were

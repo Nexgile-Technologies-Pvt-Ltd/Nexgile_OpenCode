@@ -520,7 +520,7 @@ other type (a gantt, a pie) says it has no preview. While the text has an error,
 is shown under it. A fence over 50 KB is not drawn. The drawing is cleaned before it is shown (no script,
 `foreignObject`, event attribute or `javascript:` address), and the fence is stored exactly as typed.
 
-**Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or Link to code in the toolbar or on a selection,
+**Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or Link to code in the toolbar (under **Share**) or on a selection,
 opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a
 relative link from the document's own file, as the repository and GitHub read it (from the repository root while the
 document has no file). RPO-1: in a project with more than one repository it first asks **Repository**, the document's
