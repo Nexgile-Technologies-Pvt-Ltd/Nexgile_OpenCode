@@ -266,7 +266,7 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | pass | 8 desktop tests passed: managed settings, single sign-on and the audit log against local stand-ins. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual). |
 | [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | pass | 13 desktop tests passed, 9 skipped (they need an installed package or Windows). Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual). |
 | [desktop/E14-quality](../../../../docs/test-scenarios/E14-quality.md) | pass | 7 desktop tests passed: accessibility, speed and the choice of the mode. |
-| [desktop/E15-artifacts](../../../../docs/test-scenarios/E15-artifacts.md) | fixed (`d9bf01ad6`) | Artifacts with the real model: a brief, a sheet, a deck, four apps and pages from the right templates (the habit app 3 of 3 after the repair), versions, comments, export. 'Open in chat' goes to its message now, and the agent can read the types its app guide names (e2be3be0a3). |
+| [desktop/E15-artifacts](../../../../docs/test-scenarios/E15-artifacts.md) | fixed (`d9bf01ad6`) | Artifacts with the real model: a brief, a sheet, a deck, apps and pages from the right templates, versions, comments, export. After the repair the habit app came once and without asking to save in 5 of 5 runs; the test judged one of them by the wrong template and is corrected. 'Open in chat' goes to its message now, and the agent can read the types its app guide names (e2be3be0a3). |
 
 ## Not reachable on a local stack
 

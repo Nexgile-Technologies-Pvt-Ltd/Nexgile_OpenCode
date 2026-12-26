@@ -924,9 +924,9 @@
     },
     "desktop/E15-artifacts": {
       "outcome": "fixed",
-      "checked": "Artifacts with the real model: a brief, a sheet, a deck, four apps and pages from the right templates (the habit app 3 of 3 after the repair), versions, comments, export. 'Open in chat' goes to its message now, and the agent can read the types its app guide names (e2be3be0a3).",
+      "checked": "Artifacts with the real model: a brief, a sheet, a deck, apps and pages from the right templates, versions, comments, export. After the repair the habit app came once and without asking to save in 5 of 5 runs; the test judged one of them by the wrong template and is corrected. 'Open in chat' goes to its message now, and the agent can read the types its app guide names (e2be3be0a3).",
       "commit": "d9bf01ad69",
-      "at": "2026-12-26T06:00:10.239Z"
+      "at": "2026-12-26T07:09:08.905Z"
     }
   },
   "unreachable": {
