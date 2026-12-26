@@ -5,6 +5,7 @@
  *   time, named after the repository), with the item on its record, its first 10 criteria as "Done when" lines, the
  *   rest in its task, a `work_item_run` line under its card, and the PR title rule in its first message.
  * - The same run again answers the first thread; another item of the same checkout runs in the same project.
+ * - A long task is a file of the thread's chat too, so it is there word for word after the chat was shortened.
  * - DSI-1: the spec's API contracts are files in its checkout that git does not see, also after its worktree came back.
  * - Every refusal is a code, and nothing is made for one.
  * - `WorkItemThreadEvents`: at most one change per thread every 2 s, the latest state wins, a change the platform
@@ -20,6 +21,7 @@ import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import { newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { getSessionPath } from '@nexgile/shared/sessions'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { NO_PULL_REQUEST_RULE, workItemReadOnlyDoneWhen, type StartWorkItemThreadRequest, type WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
@@ -224,6 +226,30 @@ describe('startWorkItemThread: the thread', () => {
     expect(first.text).toContain('Work item: [NEX-3](https://app.example.test/o/acme/specs/items/NEX-3)')
     expect(first.text).toContain('Never merge your pull request on your own')
     expect(first.text).toContain('Criterion 10 holds')
+  })
+
+  it('#1730: a long task is in a file of the thread\'s chat too, word for word, and its first message names it', async () => {
+    const design = `# Design\n\n${'The hold is one conditional update. '.repeat(400)}THE LAST WORD`
+    await start({ input: input({ specDocuments: [{ kind: 'design', markdown: design }] }) })
+    const { sessionId, text } = sessions.sent[0]!
+    const file = join(getSessionPath(root, sessionId), 'long_responses', 'task.md')
+    expect(text).toContain(`This whole message is also in the file ${file}.`)
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(text).toContain(design)
+    // not in the checkout: nothing of it can get into the pull request
+    expect(git(allThreads()[0]!.worktree!, ['status', '--short', '--ignored'])).toBe('')
+  })
+
+  it('#1730: a short task needs no file, and one that cannot be written is not named', async () => {
+    await start()
+    expect(sessions.sent[0]!.text).not.toContain('This whole message is also in the file')
+    expect(existsSync(getSessionPath(root, sessions.sent[0]!.sessionId))).toBe(false)
+    // a file stands where the second chat's folder would be
+    mkdirSync(join(getSessionPath(root, 's2'), '..'), { recursive: true })
+    writeFileSync(getSessionPath(root, 's2'), '')
+    await start({ input: input({ item: { ...ITEM, id: 'wi_4', key: 'NEX-4', runId: 'run_2' }, specDocuments: [{ kind: 'design', markdown: 'Long. '.repeat(1_000) }] }) })
+    expect(sessions.sent[1]!.text).toContain('Long. Long.')
+    expect(sessions.sent[1]!.text).not.toContain('This whole message is also in the file')
   })
 
   it('the same run again answers the first thread and starts no second one', async () => {

@@ -160,6 +160,10 @@ The thread's title is `<KEY>: <title>`. Its task says who asked and from which i
   rules and the "Done when" lines are about its answer instead: what the code has of each criterion, with the file and
   line, the files the work would change, and what is open. Such a line gets its tick once the answer says it, though nothing ran.
 
+A long thread is shortened as it works: a summary takes the place of its older messages. The summary has a length that
+leaves room to work, however often that happens. The task itself is kept word for word in a file of the thread's chat
+(from 4,000 characters on), and the thread is told to read the criteria and the documents there again.
+
 The thread runs under the project's thread approvals in your workspace, as any thread there does.
 
 ## Limits

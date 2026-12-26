@@ -56,7 +56,15 @@ export interface ThreadFirstMessageInput {
   startedFrom?: readonly string[]
   /** THR-10: its budget in USD. */
   budgetUsd?: number
+  /** #1730: the file that holds this message too, for a long task. */
+  taskFile?: string
 }
+
+/**
+ * #1730: a thread with a task of this many characters has its first message as a file as well. A long chat is shortened
+ * as it goes on: a summary takes the place of its first message, and so of the item's criteria and the spec's documents.
+ */
+export const THREAD_TASK_FILE_MIN = 4_000
 
 /** THR-10: another thread as a thread's first message names it. */
 export interface ThreadWaitPeer {
@@ -215,6 +223,9 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
     '',
     tagged('task', input.task),
   ]
+  if (input.taskFile) {
+    sections.push('', `This whole message is also in the file ${input.taskFile}. When this chat gets long, a summary takes the place of its older part, and the exact words of your task are not in it. From then on read again in that file what you need of your task (the criteria, the documents, the rules) before you go on: do not go by the summary, and do not look for the documents elsewhere.`)
+  }
   if (input.personMessage?.trim()) {
     sections.push('', input.personMessageIn
       ? `The person's message it was started for, word for word (they wrote it in the chat of the thread "${input.personMessageIn}", which asked the coordinator for this thread):`

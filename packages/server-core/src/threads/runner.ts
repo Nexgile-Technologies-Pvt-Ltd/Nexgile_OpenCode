@@ -44,10 +44,10 @@
 
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve as resolvePath } from 'node:path'
-import { expandPath } from '@nexgile/shared/utils'
+import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -66,6 +66,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
   appendProjectChatEntry,
   buildThreadFirstMessage,
+  THREAD_TASK_FILE_MIN,
   personMessageText,
   cutText,
   keepPersonSaid,
@@ -2009,7 +2010,7 @@ export class ThreadRunner {
     // the branch its work lands from: its worktree's, or the first one of a repository without a commit
     const own = place.kind === 'worktree' ? place : place.first
     const requests = own ? await requestsByOf(this.github, place.dir) : 'agent'
-    const message = [buildThreadFirstMessage({
+    const firstMessage = (taskFile?: string): string => [buildThreadFirstMessage({
       projectName: config.name,
       title: thread.title,
       task: goal ? buildGoalDirective(goal) : thread.task,
@@ -2029,7 +2030,9 @@ export class ThreadRunner {
       waitedOnBy,
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
+      ...(taskFile ? { taskFile } : {}),
     }), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
+    const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
     await this.markTurnStart(workspaceId, project, thread.id)
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
     // The first thread started for a message in the project chat shows that message in its place.
@@ -2042,6 +2045,24 @@ export class ThreadRunner {
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
       })
     return true
+  }
+
+  /**
+   * The first message of a thread with a long task: written to a file of its chat's folder too, which the message names, so
+   * the thread has its task word for word after its chat was shortened (#1730). When the file cannot be written, the
+   * message is sent without it.
+   */
+  private keptAsFile(sessionFolder: string, firstMessage: (taskFile?: string) => string): string {
+    const file = join(sessionFolder, LONG_RESPONSES_DIR, 'task.md')
+    const message = firstMessage(file)
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, message)
+      return message
+    } catch (error) {
+      this.host.log?.info(`[threads] the task was not written to ${file}: ${error instanceof Error ? error.message : String(error)}`)
+      return firstMessage()
+    }
   }
 
   /**

@@ -337,6 +337,8 @@ describe('workItemSyncFor (the status table, row by row)', () => {
 
   it('stop reasons in words', () => {
     expect(workItemStopReasonWords('cost_limit')).toBe('Stopped at its budget.')
+    // on an item "the project" is the project of its specs
+    for (const code of ['coordinator', 'paused', 'archived']) expect(workItemStopReasonWords(code)).toMatch(/^The workstream(?!.*project)/)
     expect(workItemStopReasonWords('something else')).toBe('something else')
     expect(workItemStopReasonWords(undefined)).toBe('')
   })

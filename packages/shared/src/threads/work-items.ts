@@ -384,16 +384,16 @@ export interface WorkItemThreadNow {
   readOnly?: boolean
 }
 
-/** How a stop reason reads on the item. */
+/** How a stop reason reads on the item. "Workstream", as the workspace's screens say: on an item, "the project" is the project of its specs. */
 const STOP_REASON_WORDS: Record<ThreadStopReason, string> = {
   person: 'A person stopped it.',
-  coordinator: 'The project\'s coordinator stopped it.',
+  coordinator: 'The workstream\'s coordinator stopped it.',
   app_closed: 'The workspace stopped while it worked.',
   cost_limit: 'Stopped at its budget.',
   error: 'It stopped on an error.',
-  paused: 'The project was paused.',
+  paused: 'The workstream was paused.',
   rewound: 'A person rewound it.',
-  archived: 'The project was archived.',
+  archived: 'The workstream was archived.',
 }
 
 /** A stop reason in words: a known code's sentence, else the text as it is. */
