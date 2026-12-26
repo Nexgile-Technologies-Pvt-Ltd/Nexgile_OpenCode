@@ -405,7 +405,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       }
     }
 
-    const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@nexgile/shared/workspaces')
+    const { CHOSEN_CYCLE_VERSION, loadWorkspaceConfig, saveWorkspaceConfig } = await import('@nexgile/shared/workspaces')
     const config = loadWorkspaceConfig(workspace.rootPath)
     if (!config) {
       throw new Error(`Failed to load workspace config: ${workspaceId}`)
@@ -443,6 +443,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       // Update the setting in defaults
       config.defaults = config.defaults || {}
       ;(config.defaults as Record<string, unknown>)[key] = normalizedValue
+      if (key === 'cyclablePermissionModes') config.permissionDefaultsVersion = CHOSEN_CYCLE_VERSION
     }
 
     // Save the config

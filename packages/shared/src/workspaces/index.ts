@@ -22,6 +22,7 @@ export {
   getWorkspaceSessionsPath,
   getWorkspaceSkillsPath,
   // Config operations
+  CHOSEN_CYCLE_VERSION,
   loadWorkspaceConfig,
   areWorkflowsEnabled,
   saveWorkspaceConfig,

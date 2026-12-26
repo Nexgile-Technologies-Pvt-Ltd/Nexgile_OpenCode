@@ -78,8 +78,7 @@ describe('the five modes', () => {
 
   it("cycle with Shift+Tab in Claude Code's order, Bypass only when the workspace adds it", () => {
     expect(permissionModeCycle()).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
-    // A list saved before Edit automatically existed is read as the default cycle
-    expect(permissionModeCycle(['safe', 'ask', 'guarded', 'allow-all'])).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
+    expect(permissionModeCycle(['safe', 'ask', 'guarded', 'allow-all'])).toEqual(['ask', 'safe', 'allow-all', 'guarded']);
     expect(permissionModeCycle(['ask', 'accept-edits', 'safe', 'guarded', 'allow-all'])).toEqual(['ask', 'accept-edits', 'safe', 'allow-all', 'guarded']);
   });
 

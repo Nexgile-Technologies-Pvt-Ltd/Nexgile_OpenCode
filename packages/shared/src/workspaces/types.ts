@@ -77,6 +77,8 @@ export interface WorkspaceConfig {
   /**
    * Version of the one-time permission-default migrations applied to this workspace.
    * 1: Guarded became the default mode and joined the SHIFT+TAB cycle (issue #14).
+   * 2: the SHIFT+TAB list was chosen in Settings, so it stands also when it equals the default from before
+   *    Edit automatically existed.
    */
   permissionDefaultsVersion?: number;
 

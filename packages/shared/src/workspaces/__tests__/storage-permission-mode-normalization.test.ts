@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadWorkspaceConfig } from '../storage.ts';
+import type { PermissionMode } from '../../agent/mode-types.ts';
+import { CHOSEN_CYCLE_VERSION, loadWorkspaceConfig } from '../storage.ts';
 
 const tempDirs: string[] = [];
 
@@ -64,6 +65,22 @@ describe('workspace storage: config normalization', () => {
     expect(loaded?.defaults?.permissionMode).toBe('allow-all');
     // The default Shift+Tab cycle (Claude Code's order)
     expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
+  });
+
+  it('reads the Shift+Tab list from before Edit automatically existed as the default, unless somebody chose it', () => {
+    const workspaceRoot = mkdtempSync(join(tmpdir(), 'ws-mode-old-list-'));
+    tempDirs.push(workspaceRoot);
+    const cycleOf = (cyclablePermissionModes: PermissionMode[], permissionDefaultsVersion?: number) => {
+      const config = { id: 'ws_457', name: 'Depot', slug: 'depot', defaults: { cyclablePermissionModes }, permissionDefaultsVersion, createdAt: 1, updatedAt: 1 };
+      writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify(config), 'utf-8');
+      return loadWorkspaceConfig(workspaceRoot)?.defaults?.cyclablePermissionModes;
+    };
+
+    const oldList: PermissionMode[] = ['safe', 'ask', 'guarded', 'allow-all'];
+    expect(cycleOf(oldList)).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
+    expect(cycleOf(oldList, 1)).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
+    expect(cycleOf(oldList, CHOSEN_CYCLE_VERSION)).toEqual(oldList);
+    expect(cycleOf(['ask', 'allow-all'])).toEqual(['ask', 'allow-all']);
   });
 
   it('normalizes legacy defaults.thinkingLevel=think on read', () => {

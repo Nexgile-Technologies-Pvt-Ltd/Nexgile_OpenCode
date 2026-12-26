@@ -15,7 +15,7 @@
   "workspaceDefaults": {
     "thinkingLevel": "think",
     "permissionMode": "guarded",
-    "cyclablePermissionModes": ["safe", "ask", "guarded", "allow-all"],
+    "cyclablePermissionModes": ["ask", "accept-edits", "safe", "guarded"],
     "localMcpServers": {
       "enabled": true
     }

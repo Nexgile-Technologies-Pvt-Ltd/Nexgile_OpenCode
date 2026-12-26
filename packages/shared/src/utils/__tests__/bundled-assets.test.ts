@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENT_RESOURCE_FOLDERS, AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
+import { DEFAULT_NEW_SESSION_PERMISSION_MODE, DEFAULT_PERMISSION_MODES } from '../../agent/mode-types';
 import { getBundledAssetsDir, setBundledAssetsRoot } from '../paths';
 
 const RESOURCES = join(AGENT_RESOURCES_ROOT, 'resources');
@@ -39,6 +40,12 @@ describe('getBundledAssetsDir with AGENT_RESOURCES_ROOT as the root', () => {
     const dir = getBundledAssetsDir('.');
     expect(dir).toBe(join(RESOURCES, '.'));
     expect(Bun.file(join(dir!, 'config-defaults.json')).size).toBeGreaterThan(0);
+  });
+
+  it("gives a new workspace today's permission defaults", async () => {
+    const { workspaceDefaults } = await Bun.file(join(RESOURCES, 'config-defaults.json')).json();
+    expect(workspaceDefaults.permissionMode).toBe(DEFAULT_NEW_SESSION_PERMISSION_MODE);
+    expect(workspaceDefaults.cyclablePermissionModes).toEqual(DEFAULT_PERMISSION_MODES);
   });
 
   it('finds every folder the package lists', () => {

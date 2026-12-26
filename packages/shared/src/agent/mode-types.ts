@@ -67,13 +67,16 @@ export function availablePermissionModes(): PermissionMode[] {
 }
 
 /**
- * The modes a SHIFT+TAB cycle goes through, in Claude Code's order. A workspace list saved before
- * Edit automatically existed (all four older modes) is read as the default cycle.
+ * Whether a workspace's SHIFT+TAB list is the one every workspace got before Edit automatically existed
+ * (all four older modes). Nobody chose it, so it stands for the default cycle.
  */
+export function isOldDefaultCycle(modes: readonly PermissionMode[]): boolean {
+  return modes.length === 4 && !modes.includes('accept-edits');
+}
+
+/** The modes a SHIFT+TAB cycle goes through, in Claude Code's order. */
 export function permissionModeCycle(enabledModes?: readonly PermissionMode[]): PermissionMode[] {
-  const legacyFullList = !!enabledModes && enabledModes.length === 4 && !enabledModes.includes('accept-edits')
-    && ['safe', 'ask', 'guarded', 'allow-all'].every(mode => enabledModes.includes(mode as PermissionMode));
-  const listed = enabledModes && enabledModes.length >= 2 && !legacyFullList ? enabledModes : DEFAULT_PERMISSION_MODES;
+  const listed = enabledModes && enabledModes.length >= 2 ? enabledModes : DEFAULT_PERMISSION_MODES;
   const cycle = ['ask', 'accept-edits', 'safe', 'allow-all', 'guarded'] as PermissionMode[];
   return cycle.filter(mode => listed.includes(mode));
 }

@@ -26,7 +26,7 @@ import { CONFIG_DIR, PREVIOUS_CONFIG_DIR_NAME } from '../config/paths.ts';
 import { getDefaultStatusConfig, saveStatusConfig, ensureDefaultIconFiles } from '../statuses/storage.ts';
 import { getDefaultLabelConfig, saveLabelConfig } from '../labels/storage.ts';
 import { loadConfigDefaults } from '../config/storage.ts';
-import { parsePermissionMode, DEFAULT_PERMISSION_MODES, DEFAULT_NEW_SESSION_PERMISSION_MODE, PERMISSION_MODE_ORDER, type PermissionMode } from '../agent/mode-types.ts';
+import { parsePermissionMode, DEFAULT_PERMISSION_MODES, DEFAULT_NEW_SESSION_PERMISSION_MODE, isOldDefaultCycle, PERMISSION_MODE_ORDER, type PermissionMode } from '../agent/mode-types.ts';
 import { normalizeThinkingLevel } from '../agent/thinking-levels.ts';
 import type {
   WorkspaceConfig,
@@ -111,6 +111,9 @@ export function getWorkspaceSkillsPath(rootPath: string): string {
 // Config Operations
 // ============================================================
 
+/** `permissionDefaultsVersion` of a workspace whose SHIFT+TAB list somebody chose in Settings. */
+export const CHOSEN_CYCLE_VERSION = 2;
+
 /**
  * Load workspace config.json from a workspace folder
  * @param rootPath - Absolute path to workspace root folder
@@ -139,7 +142,8 @@ export function loadWorkspaceConfig(rootPath: string): WorkspaceConfig | null {
         .filter((mode): mode is NonNullable<typeof mode> => !!mode)
         .filter((mode, index, arr) => arr.indexOf(mode) === index);
 
-      config.defaults.cyclablePermissionModes = normalized.length >= 2
+      const nobodyChoseIt = (config.permissionDefaultsVersion ?? 0) < CHOSEN_CYCLE_VERSION && isOldDefaultCycle(normalized);
+      config.defaults.cyclablePermissionModes = normalized.length >= 2 && !nobodyChoseIt
         ? normalized
         : [...DEFAULT_PERMISSION_MODES];
     }

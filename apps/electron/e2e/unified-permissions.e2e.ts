@@ -7,6 +7,14 @@ import { closeSettings, openSettingsPage } from './support/settings-dialog'
 test('Permissions unifies workspace controls, preserves saves and keeps workspace and chat scope', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await enterWithoutConnection(window)
+  // A new workspace: the switches under Permissions Cycling say what Shift+Tab goes through
+  await openSettingsPage(window, 'Permissions')
+  const cycling = window.getByTestId('workspace-permission-defaults')
+  for (const label of ['Manual', 'Edit automatically', 'Plan', 'Auto']) {
+    await expect(cycling.getByRole('switch', { name: new RegExp(`^${label} `) })).toBeChecked()
+  }
+  await expect(cycling.getByRole('switch', { name: /^Bypass permissions / })).not.toBeChecked()
+  await closeSettings(window)
   const seeded = await window.evaluate(async secondRoot => {
     const api = (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI
     const [workspace] = await api.getWorkspaces()
