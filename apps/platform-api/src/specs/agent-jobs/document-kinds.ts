@@ -87,8 +87,10 @@ import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome,
 import { readerOfJob, type AgentJobRow } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
+import { shippedSkillOf } from '../builtin-skills.ts'
 import { readableSkill } from '../agent-chat/skills.ts'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
+import { houseRulesOf } from '@nexgile/spec-model/skills/house-rules'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
 
@@ -559,7 +561,10 @@ async function jobWritingRules(tx: OrgTx, projectId: string, userId: string, tar
   const out: SpecAgentWritingRule[] = []
   for (const k of await ruleSkillsOf(tx, projectId, action)) {
     const skill = await readableSkill(tx, { userId, projectId }, k.id)
-    if (skill) out.push({ name: skill.name, title: skill.title, instructions: skillInstructionsOf(skill.markdown) })
+    if (!skill) continue
+    const instructions = skillInstructionsOf(skill.markdown)
+    const shipped = shippedSkillOf(k.source)
+    out.push({ name: skill.name, title: skill.title, instructions, houseRules: shipped ? houseRulesOf(instructions, skillInstructionsOf(shipped.markdown)) : null })
   }
   return out
 }

@@ -765,6 +765,9 @@ describe("SSK-2.2: the team's writing rules in a job's prompt", () => {
     // the text without its front matter, and the requirements rules only
     expect(section).not.toContain('rules: [')
     expect(section).not.toContain('design-writing-rules')
+    // what the team wrote below the shipped text, and nothing of that text, stands again right before the answer
+    const added = prompt.slice(prompt.indexOf('## What the team added to its writing rules'), prompt.indexOf('## Answer'))
+    expect(added.slice(added.indexOf('<skill>'))).toBe(`<skill>\n## Terminology\n\n${TERMINOLOGY}\n</skill>\n\n`)
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded' })
   })
 
@@ -784,6 +787,8 @@ describe("SSK-2.2: the team's writing rules in a job's prompt", () => {
     }
     const designPrompt = await promptOf({ target: 'design', specId: design.specId })
     expect(rulesSection(designPrompt)).toContain('<skill name="design-writing-rules" title="Design writing rules">')
+    // nobody added anything to the design rules
+    expect(designPrompt).not.toContain('## What the team added to its writing rules')
     expect(designPrompt).not.toContain('<skill name="requirements-writing-rules"')
     const tasksPrompt = await promptOf({ target: 'tasks', specId: tasks.specId })
     expect(rulesSection(tasksPrompt)).toContain('<skill name="work-item-writing-rules"')

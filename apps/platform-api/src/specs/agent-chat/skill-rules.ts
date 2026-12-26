@@ -31,6 +31,8 @@ export interface RuleSkill {
   /** Its current revision (SPC-01's `spec_documents.revision`). */
   revision: number
   rules: SkillRuleAction[]
+  /** The shipped skill it is a copy of (`spec_documents.skill_source`), or null. */
+  source: string | null
 }
 
 /** The answer a read or a check is for: the turn's own answer. */
@@ -49,7 +51,7 @@ export async function ruleSkillsOf(tx: OrgTx, projectId: string, action?: SkillR
   for (const r of rows) {
     const rules = skillRulesOf(readSkillFrontMatter(r.markdown ?? ''), r.source)
     if (rules.length === 0 || (action !== undefined && !rules.includes(action))) continue
-    out.push({ id: r.id, name: r.name ?? '', title: r.title, revision: Number(r.revision), rules })
+    out.push({ id: r.id, name: r.name ?? '', title: r.title, revision: Number(r.revision), rules, source: r.source })
   }
   return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }

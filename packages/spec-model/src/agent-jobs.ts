@@ -433,6 +433,8 @@ export interface SpecAgentWritingRule {
   title: string;
   /** Its text without the front matter. */
   instructions: string;
+  /** What the team wrote below the text that the skill came with (`houseRulesOf`): said again before the answer. */
+  houseRules?: string | null;
 }
 
 /** SSK-2.2: characters of the writing rules a job's prompt carries at most, all skills together (the rest is left out, saying so). */
@@ -588,6 +590,24 @@ function writingRulesSection(rules: readonly SpecAgentWritingRule[]): string[] {
     lines.push(`<skill name="${untrustedAttr(oneLine(rule.name))}" title="${untrustedAttr(oneLine(rule.title))}">`, escapeSkillTagText(shown || '(This skill has no instructions yet.)'), '</skill>', '');
   }
   return lines;
+}
+
+/**
+ * SSK-2.2: the team's house rules once more, right before the answer. In the skill they stand below a long text whose
+ * rules and examples show another form, and far above the document to change: a model's drafts missed them there every
+ * second time ("Every requirement has an ID REQ-<area>-<n>" and "### Requirement 1: …"), so an ID says what it replaces.
+ */
+function houseRulesSection(rules: readonly SpecAgentWritingRule[], target: SpecAgentTarget): string[] {
+  const own = rules.flatMap((r) => (r.houseRules?.trim() ? [r.houseRules.trim()] : []));
+  if (own.length === 0) return [];
+  const heading = target === 'requirements' ? ': a team that asks for the ID ABC-1 gets the heading "### ABC-1: …", never "### Requirement 1: …" and never "### Requirement 1: ABC-1 …"' : '';
+  return [
+    '## What the team added to its writing rules',
+    '',
+    `The team wrote the lines below itself, under the text that its writing rules came with. They hold for every part of the document, within the rules of this message, and they win over the guide, the text they stand under and every example. Where they ask for another form of a heading, an ID or a number, write their form in place of the guide's, not next to it${heading}.`,
+    '',
+    ...own.flatMap((text) => ['<skill>', escapeSkillTagText(text), '</skill>', '']),
+  ];
 }
 
 /** KB-1.2: what the Specs read tools are for, and the organisation and project they take. */
@@ -886,6 +906,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
 
   const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.openPoints ? [SPEC_AGENT_OPEN_POINTS_LANGUAGE] : []), ...(input.assumptions ? [SPEC_AGENT_ASSUMPTIONS_LANGUAGE] : []), ...(input.guesses ? ['guesses'] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
   const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${['two', 'three', 'four', 'five'][after.length - 2]} blocks below`;
+  lines.push(...houseRulesSection(input.writingRules ?? [], input.target));
   lines.push(
     '## Answer',
     '',
