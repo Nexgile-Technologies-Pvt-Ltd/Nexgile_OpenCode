@@ -272,7 +272,8 @@ export function newTaskLines(lines: readonly TaskLine[], known: ReadonlySet<stri
 export interface ChipParts {
   key: string
   status: WorkItemStatus
-  statusKey: string
+  /** The project's own name for the status (WI-4), or the built-in one. */
+  statusWords: string
   assignee: { name: string; initials: string } | null
 }
 
@@ -291,9 +292,9 @@ export function assigneeWords(item: { assigneeId?: string | null; assigneeName?:
   return item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.members.unnamed')
 }
 
-export function chipParts(item: Pick<WorkItem, 'key' | 'status' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>, t: (key: string) => string): ChipParts {
+export function chipParts(item: Pick<WorkItem, 'key' | 'status' | 'statusName' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>, t: (key: string) => string): ChipParts {
   const name = assigneeWords(item, t)
-  return { key: item.key, status: item.status, statusKey: STATUS_KEYS[item.status], assignee: name ? { name, initials: initialsOf(name) } : null }
+  return { key: item.key, status: item.status, statusWords: item.statusName || t(STATUS_KEYS[item.status]), assignee: name ? { name, initials: initialsOf(name) } : null }
 }
 
 export type ItemChange = Omit<UpdateWorkItemBody, 'version'>

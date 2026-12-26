@@ -27,6 +27,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { workItemProblem } from '../items/errors'
+import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
 import { seesLess } from '../permissions'
@@ -145,6 +146,14 @@ function implicitView(state: ViewState, kind: ViewKind, myWork: boolean): string
   if (myWork) return sameQuery(state, MY_WORK_DEFAULT) ? 'open' : ''
   const bare = sameQuery(state, EMPTY_VIEW_STATE) && !state.group && !state.lanes && !state.zoom
   return bare ? DEFAULT_BUILT_IN[kind] : ''
+}
+
+/** Why a change was refused; one of many items at once also says which item it was, because none of them was changed. */
+export function refusalWords(error: unknown, t: (key: string, values?: Record<string, unknown>) => string): string {
+  const p = workItemProblem(error)
+  const problem = t(p.key, p.values)
+  const key = detailString(error, 'item')
+  return key ? t('specs.views.errors.bulkItem', { key, problem }) : problem
 }
 
 export function ViewsWorkspace(props: ViewsWorkspaceProps) {
@@ -469,8 +478,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     if (!failure) return ''
     if (failure.kind === 'notSaved') return t('specs.views.errors.notSaved')
     if (failure.kind === 'conflict') return failure.keys.length > 1 || snap.bulkBusy ? t('specs.views.errors.bulkStale', { keys: failure.keys.join(', ') }) : t('specs.views.errors.conflict', { key: failure.keys[0] ?? '' })
-    const p = workItemProblem(failure.error)
-    return t(p.key, p.values)
+    return refusalWords(failure.error, t)
   }
   const choices = myWork ? MY_WORK_CHOICES : TABLE_COLUMNS
   const itemCount = kind === 'table' ? baseRows.filter((r) => r.kind === 'item').length : snap.sections.reduce((n, s) => n + s.items.length, 0)

@@ -208,6 +208,8 @@ describe('acceptance', () => {
     const groups = (await api(P.viewer, 'GET', `${org()}/spec-projects/${projectP}/work-items/groups?groupBy=status`)).body
     expect(groups.groups.find((g: { value: string }) => g.value === qa)).toMatchObject({ name: 'QA' })
     expect((await itemNow(waiting.key)).waitsFor[0]).toMatchObject({ key: reviewed.key, statusName: 'QA' })
+    const waits = (await api(P.viewer, 'GET', `${org()}/spec-projects/${projectP}/work-items?q=${waiting.key}&fields=waitsFor`)).body.items[0].waitsFor
+    expect(waits).toEqual([{ key: reviewed.key, status: 'in_review', statusName: 'QA', dueDate: null }])
     const brief = (await api(P.viewer, 'GET', `${item(reviewed.key)}?include=brief`)).body.brief as string
     expect(brief).toContain('Status: QA (in review)')
 

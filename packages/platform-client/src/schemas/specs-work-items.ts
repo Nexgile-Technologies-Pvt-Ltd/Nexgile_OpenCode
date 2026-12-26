@@ -855,7 +855,13 @@ export const WorkItemListQuery = WorkItemQuery
 export type WorkItemListQuery = WorkItemQueryInput
 
 /** An item that waits for another, as `fields=waitsFor` lists it. */
-export const WorkItemWaitsFor = z.strictObject({ key: WorkItemKey, status: z.enum(WORK_ITEM_STATUSES), dueDate: WorkItemDate.nullable() })
+export const WorkItemWaitsFor = z.strictObject({
+  key: WorkItemKey,
+  status: z.enum(WORK_ITEM_STATUSES),
+  /** WI-4: the item's own status name; absent for the category's built-in name. */
+  statusName: z.string().max(WORK_ITEM_STATUS_LIMITS.nameChars * 4).optional(),
+  dueDate: WorkItemDate.nullable(),
+})
 
 /**
  * An item as a list answers it: every column without `fields`, else the columns asked for and the ones every item

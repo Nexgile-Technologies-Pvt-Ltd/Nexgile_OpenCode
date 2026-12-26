@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { ConfirmDone, OpenWaits } from './done-waits'
-import { STATUS_KEYS } from './model'
+import { statusLabel } from './statuses'
 
 /** The most lines the dialog shows; the rest is a number. */
 const SHOWN = 10
@@ -16,7 +16,7 @@ export function DoneWaitsList({ waits }: { waits: readonly OpenWaits[] }) {
   const { t } = useTranslation()
   const one = waits.length === 1
   const lines = waits.flatMap((w) => [
-    ...w.items.map((i) => ({ id: `${w.key}:${i.key}`, by: w.key, words: t('specs.workItems.doneWaits.item', { key: i.key, status: t(STATUS_KEYS[i.status]) }) })),
+    ...w.items.map((i) => ({ id: `${w.key}:${i.key}`, by: w.key, words: t('specs.workItems.doneWaits.item', { key: i.key, status: statusLabel(t, i) }) })),
     ...(w.requests > 0 ? [{ id: `${w.key}:requests`, by: w.key, words: t('specs.workItems.doneWaits.requests', { count: w.requests }) }] : []),
   ])
   return (

@@ -5,16 +5,19 @@
  */
 import { WORK_ITEM_QUERY_LIMITS, type PlatformClient, type WorkItemListItem, type WorkItemStatus } from '@nexgile/platform-client'
 
+/** An item that somebody waits for; `statusName` is the project's own name for its status (WI-4). */
+type OpenItem = { key: string; status: WorkItemStatus; statusName?: string | null }
+
 /** An item with what it still waits for. */
 export interface OpenWaits {
   key: string
   /** Items it waits for that are neither Done nor Canceled. */
-  items: Array<{ key: string; status: WorkItemStatus }>
+  items: OpenItem[]
   /** SGN-5: open requests to other projects. */
   requests: number
 }
 
-type WithWaits = { key: string; waitsFor?: ReadonlyArray<{ key: string; status: WorkItemStatus }>; openRequests?: number }
+type WithWaits = { key: string; waitsFor?: readonly OpenItem[]; openRequests?: number }
 
 /** Asks the person; resolves whether the items are set to Done anyway. */
 export type ConfirmDone = (waits: readonly OpenWaits[]) => Promise<boolean>
@@ -22,7 +25,7 @@ export type ConfirmDone = (waits: readonly OpenWaits[]) => Promise<boolean>
 /** The items that still wait for something. `together`: set to Done in the same change, so nothing waits for them. */
 export function openWaitsOf(items: readonly WithWaits[], together: ReadonlySet<string> = new Set()): OpenWaits[] {
   return items.flatMap((item) => {
-    const open = (item.waitsFor ?? []).filter((w) => w.status !== 'done' && w.status !== 'canceled' && !together.has(w.key)).map(({ key, status }) => ({ key, status }))
+    const open = (item.waitsFor ?? []).filter((w) => w.status !== 'done' && w.status !== 'canceled' && !together.has(w.key)).map(({ key, status, statusName }) => ({ key, status, ...(statusName ? { statusName } : {}) }))
     const requests = item.openRequests ?? 0
     return open.length > 0 || requests > 0 ? [{ key: item.key, items: open, requests }] : []
   })

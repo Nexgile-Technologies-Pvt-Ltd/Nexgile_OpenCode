@@ -23,7 +23,7 @@ import { TableStore, type TableClient, type TableQuery, type TableStoreOptions }
 import { valueName } from '../BoardView'
 import { RoadmapView } from '../RoadmapView'
 import { groupName, TableView } from '../TableView'
-import { initialViewState, ViewsWorkspace } from '../ViewsWorkspace'
+import { initialViewState, refusalWords, ViewsWorkspace } from '../ViewsWorkspace'
 
 const ME = '00000000-0000-4000-8000-0000000000e1'
 const OTHER = '00000000-0000-4000-8000-0000000000e2'
@@ -235,6 +235,17 @@ describe('saved views', () => {
 })
 
 describe('the bulk bar', () => {
+  test('a refused change of many items says which item it was refused for and what is wrong with it', () => {
+    const t = (key: string, values: Record<string, unknown> = {}) => en(key).replace(/{{(\w+)}}/g, (_, name: string) => String(values[name]))
+    const refused = (code: string, status: number, details: unknown) => refusalWords(new PlatformApiError({ status, code, message: 'x', details } as never), t)
+    // the server names the item beside the list of what is wrong
+    expect(refused('validation_failed', 400, { errors: [{ path: 'body.dueDate', message: 'must not be before the start date' }], item: 'NEX-4' })).toBe("Nothing was changed because of NEX-4: The due date can't be before the start date.")
+    expect(refused('validation_failed', 400, { errors: [{ path: 'body.set.labelsAdd', message: 'would give the item more than 50 labels' }], item: 'NEX-5' })).toStartWith('Nothing was changed because of NEX-5: ')
+    expect(refused('conflict', 409, { reason: 'has_children', children: ['NEX-7'], item: 'NEX-6' })).toContain('NEX-7')
+    // one item, or a body that no item takes: only what is wrong
+    expect(refused('validation_failed', 400, [{ path: 'body.dueDate', message: 'must not be before the start date' }])).toBe("The due date can't be before the start date.")
+  })
+
   test('only the fields chosen are sent; Blocked needs a reason; nothing chosen sends nothing', () => {
     expect(bulkSetOf(EMPTY_BULK)).toBeNull()
     expect(bulkSetOf({ ...EMPTY_BULK, assignee: ME, priority: 'high' })).toEqual({ assignee: ME, priority: 'high' })

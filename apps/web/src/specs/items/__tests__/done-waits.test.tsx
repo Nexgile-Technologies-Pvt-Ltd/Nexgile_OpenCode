@@ -51,6 +51,11 @@ describe('readOpenWaits', () => {
 })
 
 describe('the dialog', () => {
+  test("names a status of the project's own as the board does", () => {
+    const waits = openWaitsOf([{ key: 'NEX-1', waitsFor: [{ key: 'NEX-2', status: 'in_review', statusName: 'Ready for release' }] }])
+    expect(render(<DoneWaitsList waits={waits} />)).toContain('<li>NEX-2 (Ready for release)</li>')
+  })
+
   test('one item: what it waits for; several: which one waits for what; a long list is cut with the number left', () => {
     const one = render(<DoneWaitsList waits={[{ key: 'NEX-1', items: [{ key: 'NEX-2', status: 'in_progress' }], requests: 1 }]} />)
     expect(one).toContain('<li>NEX-2 (In progress)</li>')

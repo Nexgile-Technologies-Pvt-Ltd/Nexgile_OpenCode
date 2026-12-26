@@ -377,16 +377,17 @@ async function pullRequestsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
 }
 
 async function waitsForOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<WorkItemListItem['waitsFor']>>> {
-  const rows = await tx.named('specs.work_items.query_waits')<{ itemId: string; projectKey: string; number: number; status: WorkItemStatus; dueDate: string | null }>`
-    select d.item_id as "itemId", p.key as "projectKey", o.number, o.status, o.due_date::text as "dueDate"
+  const rows = await tx.named('specs.work_items.query_waits')<{ itemId: string; projectKey: string; number: number; status: WorkItemStatus; statusName: string | null; dueDate: string | null }>`
+    select d.item_id as "itemId", p.key as "projectKey", o.number, o.status, st.name as "statusName", o.due_date::text as "dueDate"
     from work_item_dependencies d join work_items o on o.id = d.waits_for_id and o.org_id = d.org_id
     join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
+    left join spec_work_item_statuses st on st.id = o.status_id and st.org_id = o.org_id
     where d.org_id = ${tx.orgId} and d.item_id = any(${uuidArray(ids)}::uuid[])
     order by o.number`
   const out = new Map<string, NonNullable<WorkItemListItem['waitsFor']>>()
   for (const r of rows) {
     const list = out.get(r.itemId) ?? []
-    if (list.length < 50) list.push({ key: `${r.projectKey}-${r.number}`, status: r.status, dueDate: r.dueDate })
+    if (list.length < 50) list.push({ key: `${r.projectKey}-${r.number}`, status: r.status, ...(r.statusName ? { statusName: r.statusName } : {}), dueDate: r.dueDate })
     out.set(r.itemId, list)
   }
   return out

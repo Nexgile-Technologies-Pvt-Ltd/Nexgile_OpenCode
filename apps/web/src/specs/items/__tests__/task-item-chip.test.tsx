@@ -35,6 +35,13 @@ describe('TaskItemChip', () => {
     expect(textOf(html)).toContain('NEX-3')
   })
 
+  test("a project's own status is said by its name, as on the board; the dot follows the category", () => {
+    const html = render(<TaskItemChip item={workItem({ status: 'in_review', statusName: 'QA' })} href="/x" />)
+    expect(html).toContain('data-item-status="in_review"')
+    expect(html).toContain('<span class="sr-only">QA</span>')
+    expect(html).not.toContain('In review')
+  })
+
   test('an unassigned item has no avatar; a former member is named so', () => {
     expect(render(<TaskItemChip item={workItem()} href="/x" />)).not.toContain('data-task-item-avatar')
     expect(chipParts(workItem({ assigneeId: ME, assigneeName: 'Gone', assigneeFormer: true }), en).assignee).toEqual({ name: 'Former member', initials: 'FM' })

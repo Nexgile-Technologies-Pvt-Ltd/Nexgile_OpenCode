@@ -83,10 +83,7 @@ export function invalidFields(error: unknown): string[] {
  * Only the schema's own words hold the number: zod's for `.max()`, ours for a limit counted in whole characters.
  */
 export function tooLongLimit(error: unknown): number | undefined {
-  if (codeOf(error) !== 'validation_failed') return undefined
-  const details = asError(error).details
-  if (!Array.isArray(details)) return undefined
-  const limits = details.flatMap(issue => {
+  const limits = issuesOf(error).flatMap(issue => {
     const message = issue && typeof issue === 'object' ? (issue as { message?: unknown }).message : undefined
     const found = typeof message === 'string' ? /(?:to have <=|at most )(\d+) characters/.exec(message) : null
     return found ? [Number(found[1])] : []
@@ -94,12 +91,18 @@ export function tooLongLimit(error: unknown): number | undefined {
   return limits.length > 0 ? Math.min(...limits) : undefined
 }
 
+/** What a `validation_failed` says is wrong: a plain list, or `errors` beside the `item` that a change of many items was refused for. */
+function issuesOf(error: unknown): unknown[] {
+  if (codeOf(error) !== 'validation_failed') return []
+  const { details } = asError(error)
+  if (Array.isArray(details)) return details
+  const { errors } = detailsOf(error)
+  return Array.isArray(errors) ? errors : []
+}
+
 /** The whole paths of those fields, without `body.`: a change of many items names `set.assigneeId`. */
 export function invalidPaths(error: unknown): string[] {
-  if (codeOf(error) !== 'validation_failed') return []
-  const details = asError(error).details
-  if (!Array.isArray(details)) return []
-  return details
+  return issuesOf(error)
     .map(issue => (issue && typeof issue === 'object' ? (issue as { path?: unknown }).path : undefined))
     .filter((path): path is string => typeof path === 'string')
     .map(path => path.replace(/^body\./, ''))

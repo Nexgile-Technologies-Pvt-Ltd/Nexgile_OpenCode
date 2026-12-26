@@ -168,7 +168,7 @@ differences:
 | What you see | Why |
 | --- | --- |
 | This file is larger than 10 MB. | The file is over the size limit. |
-| This file can't be attached: it isn't an image, PDF or text file of the type it says it is. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment, a work item or a test case, or the bytes are not what the name says. An execution's evidence also takes MP4 and WebM videos, checked the same way (a program renamed to `.webm` is refused). |
+| This file can't be attached here. Use an image (PNG, JPEG, GIF or WebP), a PDF or a text file, and check that the file is what its name says. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment, a work item or a test case, or the bytes are not what the name says. An execution's evidence also takes MP4 and WebM videos, checked the same way (a program renamed to `.webm` is refused). |
 | A document takes images, HTML prototypes and MP4 or WebM videos of the type they say they are. | A document was given another kind of file (a PDF, a QuickTime film), or a file whose bytes are not what its name says (an HTML file that is binary or UTF-16, a video that is not MP4 or WebM inside). |
 | This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video (of a document or of an execution's evidence) is over its size limit. |
 | This image is too large to show (at most 20,000 pixels a side). | The image's header says it is too wide, too tall or has too many pixels. |

@@ -1,6 +1,6 @@
 /**
  * The work item chip on a task line of `tasks.md` (SPC-10 step 7, in SPC-03's task node view slot): the item's key,
- * its status and the assignee's avatar. A click opens the item page. It sits in the line's gutter
+ * its status (by the project's own name for it, WI-4) and the assignee's avatar. A click opens the item page. It sits in the line's gutter
  * (`contenteditable="false"`), so typing never edits it.
  */
 import { useTranslation } from 'react-i18next'
@@ -8,7 +8,7 @@ import type { WorkItem } from '@nexgile/platform-client'
 import { ShellLink } from '../components/parts'
 import { chipParts } from './model'
 
-export type ChipItem = Pick<WorkItem, 'key' | 'title' | 'status' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>
+export type ChipItem = Pick<WorkItem, 'key' | 'title' | 'status' | 'statusName' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>
 
 const DOT: Readonly<Record<WorkItem['status'], string>> = {
   backlog: 'bg-foreground/30',
@@ -23,7 +23,7 @@ const DOT: Readonly<Record<WorkItem['status'], string>> = {
 export function TaskItemChip({ item, href }: { item: ChipItem; href: string }) {
   const { t } = useTranslation()
   const parts = chipParts(item, t)
-  const status = t(parts.statusKey)
+  const status = parts.statusWords
   const label = parts.assignee
     ? t('specs.workItems.chip.labelAssigned', { key: parts.key, title: item.title, status, name: parts.assignee.name })
     : t('specs.workItems.chip.label', { key: parts.key, title: item.title, status })
