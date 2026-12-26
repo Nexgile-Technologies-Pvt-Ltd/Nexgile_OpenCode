@@ -71,7 +71,8 @@ Everyone else in the project sees the list read-only.
   by status makes one group per status, the Status filter lists them, and sorting by status follows the categories,
   then the order you set.
 - **Removing a status** moves its items to the first status left in its category; the screen says how many items move
-  and where before you save. A category always keeps at least one status, and the default cannot be removed.
+  and where before you save. The project's activity names the change; the history of each item does not repeat it. A
+  category always keeps at least one status, and the default cannot be removed.
 - **Limits.** At most 20 statuses, names of 1 to 40 characters (an emoji counts as one), and no two with the same name
   (ignoring case).
 - **Saving** sends the whole list. If someone else changed the statuses since you opened the tab, nothing is saved and
