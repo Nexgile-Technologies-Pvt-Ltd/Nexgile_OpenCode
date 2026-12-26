@@ -84,6 +84,13 @@ describe('compareItem', () => {
     expect(await compare(base, fork, { before: { 'src/a.ts': 'a', ...OLD } })).toMatchObject({ verdict: 'missing', cause: 'base' })
   })
 
+  test('a folder that the fork does not have is missing with its empty files too', async () => {
+    const base = { 'src/refunds/refund.ts': REFUND, 'src/refunds/__init__.py': '', 'src/a.ts': 'a' }
+    const gone = await compare(base, { 'src/a.ts': 'a' }, { before: { ...base } })
+    expect(gone).toMatchObject({ verdict: 'missing', cause: 'fork', files: { same: 0, changed: 0, missing: 2, only: 0 } })
+    expect(gone.places.map((p) => p.kind)).toEqual(['missing', 'missing'])
+  })
+
   test('one file less or one more of a feature is a difference of the feature', async () => {
     const base = { 'src/refunds/refund.ts': REFUND, 'src/refunds/report.ts': REPORT }
     expect(await compare(base, { 'src/refunds/refund.ts': REFUND })).toMatchObject({ verdict: 'different', files: { same: 1, missing: 1 }, places: [{ kind: 'missing', fork: { folder: 'src/refunds' } }] })

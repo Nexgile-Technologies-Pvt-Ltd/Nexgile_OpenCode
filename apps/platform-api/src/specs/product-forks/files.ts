@@ -249,7 +249,8 @@ export function namesakes(files: readonly ForkFile[], isCode: (file: ForkFile) =
   }
   return files
     .filter((f) => f.fork === null && isCode(f))
-    .flatMap((base) => [...(byName.get(nameOf(base.base!)) ?? [])].sort((a, b) => near(b.fork!, base.base!) - near(a.fork!, base.base!) || (a.fork! < b.fork! ? -1 : 1)).slice(0, NAMESAKES).map((fork) => ({ base, fork })))
+    // of two files that both sides had when they parted, each side took one away: they are two files
+    .flatMap((base) => (byName.get(nameOf(base.base!)) ?? []).filter((fork) => base.cause !== 'fork' || fork.cause !== 'base').sort((a, b) => near(b.fork!, base.base!) - near(a.fork!, base.base!) || (a.fork! < b.fork! ? -1 : 1)).slice(0, NAMESAKES).map((fork) => ({ base, fork })))
     .slice(0, max)
 }
 

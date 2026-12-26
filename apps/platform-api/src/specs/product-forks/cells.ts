@@ -183,14 +183,15 @@ export async function compareItem(item: Item, sides: Sides, differing: readonly 
   }
   // what is left of a file of others is that file's own matter
   const left = found.changed.filter((c) => !c.pair.file.other)
-  const different = [...left.map((c) => c.pair.file), ...unread.map((p) => p.file)]
+  // one side has none of the files, and no line of them stands elsewhere: so it is with the empty ones among them too
+  const isOneSided = oneSided !== null && found.used.length === 0
+  const different = isOneSided ? own.map(pairOf) : [...left.map((c) => c.pair.file), ...unread.map((p) => p.file)]
   count(different)
   const isLeft = new Set(different.map((p) => JSON.stringify([p.base, p.fork])))
   const rewritten = own.filter((f) => !isLeft.has(JSON.stringify([f.base, f.fork])))
   if (different.length === 0) return seen('same', { ...same(), rewritten })
   const kept = [...left.map((c) => c.pair.file), ...found.used.map((p) => p.file)]
-  const places = [...left.flatMap(({ pair, difference }) => (kindOf(pair.file) === 'different' ? linesOf(pair.file, difference) : whole([pair.file]))), ...whole(unread.map((p) => p.file))]
+  const places = isOneSided ? whole(different) : [...left.flatMap(({ pair, difference }) => (kindOf(pair.file) === 'different' ? linesOf(pair.file, difference) : whole([pair.file]))), ...whole(unread.map((p) => p.file))]
   // when some of its lines stand elsewhere, somebody has to read what became of the rest
-  const verdict = oneSided && different.length === item.files.length && found.used.length === 0 ? oneSided : 'different'
-  return seen(verdict, { cause: causeOf(different), pairs: kept, ...placed(places), readable: left.length > 0, digest: digestOf(sides, kept), rewritten })
+  return seen(isOneSided ? oneSided : 'different', { cause: causeOf(different), pairs: kept, ...placed(places), readable: left.length > 0, digest: digestOf(sides, kept), rewritten })
 }

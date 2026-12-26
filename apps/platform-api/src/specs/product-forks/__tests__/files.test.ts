@@ -116,6 +116,14 @@ describe('files that moved and changed', () => {
     expect(namesakes(files, (f) => f.fork !== 'lib/pay/index.ts', 10)).toHaveLength(3)
   })
 
+  test('are two files when both sides had them and each took another one away', () => {
+    // src/media: the fork took it away; src/hotel: the base took it away since they parted
+    expect(namesakes([missing('src/media/zap.sh', 'fork'), only('src/hotel/zap.sh', 'base')], () => true, 10)).toEqual([])
+    expect(namesakes([missing('src/media/zap.sh', 'fork'), only('src/hotel/zap.sh', 'fork')], () => true, 10)).toHaveLength(1)
+    expect(namesakes([missing('src/media/zap.sh', 'base'), only('src/hotel/zap.sh', 'base')], () => true, 10)).toHaveLength(1)
+    expect(namesakes([missing('src/media/zap.sh', null), only('src/hotel/zap.sh', null)], () => true, 10)).toHaveLength(1)
+  })
+
   test('are one file when their text says so, each used once', () => {
     const [a, b, x, y] = [missing('src/a/index.ts'), missing('src/b/index.ts'), only('lib/a/index.ts'), only('lib/b/index.ts', null)]
     const said = joined([a, b, x, y], [{ base: a, fork: x, alike: 0.6 }, { base: a, fork: y, alike: 0.9 }, { base: b, fork: y, alike: 0.8 }, { base: b, fork: x, alike: 0.2 }])
