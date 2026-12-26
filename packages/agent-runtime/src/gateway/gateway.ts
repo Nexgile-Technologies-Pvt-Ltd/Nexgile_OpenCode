@@ -39,7 +39,7 @@ import { SecretUnreadable } from '../secrets/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
-import { isDown, NO_WORKER } from '../store/index.ts'
+import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
@@ -312,6 +312,10 @@ export class Gateway implements ActionGateway {
     await this.state(p, who, tool) // 4
     const input = await this.input(p, tool) // 5
     if (input.needsPerson) throw new Refused('content', 'A person has to allow that this leaves, and nobody is asked for a read.')
+    // What was asked is kept beside what was seen, and the database takes no such text. The same read would fail in the same way each time, so
+    // the system is not asked at all, and the asker hears that the input is wrong and not that it should try again later
+    const unkept = unsaveableIn(input.shown)
+    if (unkept) throw new Refused('bad_input', `The input does not fit. ${unkept.join('.') || 'The input'}: This text holds a character that cannot be kept, the character 0 or half of a character.`)
     const allowedBy = await this.policy(p, who, tool, input) // 6
     await this.personAccess(p, tool)
     await this.worker(p, tool, input.value)
