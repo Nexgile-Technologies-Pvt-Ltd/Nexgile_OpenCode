@@ -47,9 +47,11 @@ if [ -z "${GRADLE_USER_HOME:-}" ] && [ -w "$HOME/.gradle" ] && [[ "${BASH_EXECUT
     # What the command starts keeps this open too, so the home is in use until the last of it has ended
     exec 9> "$nexgile_dir/.command" || break
     # Two seconds for ~/.gradle itself: another command may only have asked for Gradle's version
-    if [ "$nexgile_dir" = "$HOME/.gradle" ]; then flock -w 2 9 && break; continue; fi
-    flock -n 9 || continue
+    if [ "$nexgile_dir" = "$HOME/.gradle" ]; then flock -w 2 9 || continue; else flock -n 9 || continue; fi
+    # Said for ~/.gradle too: a command starts in a shell inside a shell (its sandbox), and the inner one reads this file
+    # again and must not take the lock of the outer one for another build
     export GRADLE_USER_HOME="$nexgile_dir"
+    [ "$nexgile_dir" = "$HOME/.gradle" ] && break
     for nexgile_part in wrapper gradle.properties init.gradle init.gradle.kts init.d; do
       [ -e "$HOME/.gradle/$nexgile_part" ] && [ ! -e "$nexgile_dir/$nexgile_part" ] && ln -s "../../$nexgile_part" "$nexgile_dir/$nexgile_part"
     done

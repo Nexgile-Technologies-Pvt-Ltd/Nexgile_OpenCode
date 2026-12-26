@@ -123,13 +123,17 @@ describe('makeToolFolders', () => {
       writeFileSync(join(shared, 'caches/modules-2/files-2.1/g/a.jar'), 'jar')
       writeFileSync(join(shared, 'caches/modules-2/metadata-2.107/index.bin'), 'index')
       writeFileSync(join(shared, 'gradle.properties'), 'token=1')
-      expect(await says(homeOf)).toEqual(['shared', ''])
+      expect(await says(homeOf)).toEqual([shared, ''])
+      // a command runs in a shell inside a shell: the inner one does not take the lock of its own command for another build
+      expect(await says(`bash -c '${homeOf}'; true`)).toEqual([shared, ''])
+      expect(existsSync(join(shared, 'beside'))).toBe(false)
 
       // `exec`: the lock stays with the program that takes the place of the shell
       const build = run('echo started; exec sleep 60 # ./gradlew build')
       const reader = build.stdout.getReader()
       await reader.read()
       expect(await says(homeOf)).toEqual([beside, ''])
+      expect(await says(`bash -c '${homeOf}'; true`)).toEqual([beside, ''])
       expect(readFileSync(join(beside, 'gradle.properties'), 'utf8')).toBe('token=1')
       expect(existsSync(join(beside, 'wrapper/dists'))).toBe(true)
       const inode = (path: string) => statSync(join(path, 'caches/modules-2/files-2.1/g/a.jar')).ino
@@ -143,7 +147,7 @@ describe('makeToolFolders', () => {
 
       build.kill()
       await build.exited
-      expect(await says(homeOf)).toEqual(['shared', ''])
+      expect(await says(homeOf)).toEqual([shared, ''])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
