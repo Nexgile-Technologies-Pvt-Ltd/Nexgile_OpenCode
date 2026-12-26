@@ -199,6 +199,8 @@ describe('createWorktree', () => {
     expect(result).toMatchObject({ path: join(workspace, 'app-test-one'), branch: 'craft/test-one', base: 'origin/main', cloned: false })
     expect(git(result.path, 'symbolic-ref', '--short', 'HEAD')).toBe('craft/test-one')
     expect(existsSync(join(result.path, 'a.txt'))).toBe(true)
+    // No upstream: Push publishes the branch under its own name. With origin/main as upstream Git refuses the push.
+    expect(git(result.path, 'for-each-ref', '--format=%(upstream)', 'refs/heads/craft/test-one').trim()).toBe('')
   })
 
   it('goes into a given folder when one is named (/batch keeps its worktrees in the app folder)', async () => {

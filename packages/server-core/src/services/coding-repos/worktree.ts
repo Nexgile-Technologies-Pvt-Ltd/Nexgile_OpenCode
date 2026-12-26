@@ -188,7 +188,10 @@ export async function createWorktree(
   const base = await resolveBase(dir)
   const path = parent ? worktreePathIn(parent, `${namePrefix}${basename(dir)}-${branchSlug(branch)}`) : worktreePath(gitDir, branch)
   if (parent) mkdirSync(parent, { recursive: true })
-  const added = await runGitResult(dir, ['worktree', 'add', '-b', branch, path, base], FETCH_TIMEOUT_MS)
+  // --no-track: from a remote base Git would set `origin/main` as the new branch's upstream, and then Push in
+  // Source Control is refused ("The upstream branch of your current branch does not match …") instead of
+  // publishing the branch under its own name.
+  const added = await runGitResult(dir, ['worktree', 'add', '--no-track', '-b', branch, path, base], FETCH_TIMEOUT_MS)
   if (!added.ok) throw new WorktreeError(gitReason(added.stderr) || 'git worktree add failed', 'git-failed')
   await fillWorktreeSubmodules(path)
   return { path, branch, base, cloned }
