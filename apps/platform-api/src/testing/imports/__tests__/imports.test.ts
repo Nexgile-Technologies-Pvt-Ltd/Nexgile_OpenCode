@@ -186,6 +186,8 @@ describe('the headings of a table that is of none of the three tools', () => {
     // A column called as the field is here is that field, also in a file of a tool that says it otherwise
     expect(proposeMapping(['Id', 'Name', 'Folder', 'Test Step Description'], 'qTest').columns).toMatchObject({ key: 'Id', title: 'Name', folder: 'Folder' })
     // docs of TestRail, "Exporting test cases": one cell with all steps, or a row for each
+    // qTest and ALM have no name of their own for the test data: a column of that name is still not left out in silence
+    for (const tool of ['qTest', 'ALM', null]) expect(proposeMapping(['Id', 'Name', 'Test Step', 'Test Data', 'Expected Result'], tool).columns).toMatchObject({ data: 'Test Data' })
     expect(proposeMapping(['ID', 'Title', 'Preconditions', 'References', 'Section', 'Steps', 'Expected Result'], null)).toMatchObject({
       columns: { key: 'ID', title: 'Title', preconditions: 'Preconditions', refs: 'References', folder: 'Section', action: 'Steps', expected: 'Expected Result' }, steps: 'cell',
     })

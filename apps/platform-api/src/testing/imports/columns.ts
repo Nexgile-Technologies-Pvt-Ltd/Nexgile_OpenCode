@@ -57,6 +57,7 @@ const EVERYDAY: Names = {
   folder: ['folder', 'folderpath', 'section', 'suite', 'testsuite'],
   preconditions: ['prerequisites'],
   action: ['stepsstep', 'steps', 'step', 'action'],
+  data: ['testdata', 'steptestdata', 'stepdata'],
   expected: ['stepsexpectedresult', 'expectedresult', 'expectedresults', 'expected'],
   refs: ['references', 'requirements', 'requirement'],
 }
