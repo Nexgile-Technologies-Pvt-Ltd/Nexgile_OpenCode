@@ -11,6 +11,8 @@ export interface Story {
   open(bench: Bench, context: BrowserContext): Promise<{ page: Page; act(listened: () => Promise<unknown>): Promise<void> }>
   /** Each of these is heard once, in this order. */
   hears: RegExp[]
+  /** One of them that Orca may read once more in Chromium: a box with `role="alert"` is new to it when a dialog over the page closes (#1712). */
+  again?: RegExp
   /** And none of these. */
   not?: RegExp
 }
@@ -161,6 +163,8 @@ export const STORIES: Record<string, Story> = {
       const act = async (listened: () => Promise<unknown>): Promise<void> => {
         await install.getByRole('button', { name: 'Install' }).press('Enter')
         await expect(install.getByRole('alert').filter({ hasText: 'This file is no signed release.' })).toBeVisible()
+        // whoever presses the next button in the same moment does not hear the alert to its end
+        await listened()
         // what still waits to be said comes with the next sentence
         await button(page, 'Stop').press('Enter')
         await expect(page.getByRole('dialog')).toBeVisible()
@@ -171,6 +175,7 @@ export const STORIES: Record<string, Story> = {
       return { page, act }
     },
     hears: [/This file is no signed release\./, /^Nothing was done\./],
+    again: /This file is no signed release\./,
     not: /being checked/,
   },
   'an approval that somebody else gives': {

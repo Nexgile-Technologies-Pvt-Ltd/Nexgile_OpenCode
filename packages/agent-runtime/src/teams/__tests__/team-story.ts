@@ -308,6 +308,12 @@ export class TeamStory {
     }
     run.retries++
     this.count('tried again')
+    // The stop of a run ends itself when the run is over (docs/agents/stops.md). One that nobody has ended yet still holds
+    for (const [id, { covers, id: stopped }] of this.stops) {
+      if (covers !== 'run' || stopped !== run.runId) continue
+      const [stop] = (await w.sql`select ended_at is not null as over from stops where id = ${id}`) as [{ over: boolean }]
+      if (stop.over) this.stops.delete(id)
+    }
     // the budgets of the case and of the step are whole again
     for (const [id, one] of this.playing) if (one === run) for (const name of this.purses.keys()) if (name.startsWith(id)) this.purses.delete(name)
     expect(await w.engine.retryStep({ runId: run.runId, step: ended.step, by: 'otto', reason: 'Once more.' })).toBe('started')
