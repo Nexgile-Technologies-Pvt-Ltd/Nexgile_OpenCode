@@ -433,8 +433,11 @@ class Copies {
       }
     }
     const addition = this.addition(other);
-    if (addition) this.add('added', null, other, { addition });
-    else this.add('other', null, other);
+    if (!addition) return this.add('other', null, other);
+    // sections of one name with other rules in them are not the same difference
+    const { line, endLine } = this.copy.units[other]!;
+    const inside = this.copy.children.has(other) ? this.copy.lines.slice(line, endLine).join('\n').trim() : null;
+    this.add('added', null, other, { addition, ...(inside === null ? {} : { id: this.id(null, inside) }) });
   }
 
   private with(mark: VariantMark): VariantMark | null {

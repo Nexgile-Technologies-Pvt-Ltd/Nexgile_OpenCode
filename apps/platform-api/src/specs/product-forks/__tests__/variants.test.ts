@@ -81,6 +81,21 @@ describe('one difference in the text of the feature', () => {
     expect(marks('# Refunds\n', 'SUED', only)[0]).toMatchObject({ kind: 'added', addition: expect.stringContaining('_Variants: SUED_') })
   })
 
+  test('a new feature has the section already, without a rule in it: the rule goes there', () => {
+    const only = finding({ rule: null, fork: 'Refunds are exported for DATEV.' })
+    const fresh = '# Refunds\n\n## Requirements\n\n*What the feature does today.*\n\n## Behaviour and rules\n\n*How it behaves.*\n'
+    expect(forkText(fresh, only)).toEqual({ text: fresh.replace('today.*\n', 'today.*\n\n- Refunds are exported for DATEV.\n') })
+    expect(marks(fresh, 'SUED', only)).toEqual([{ kind: 'added', rule: null, values: [], marks: [], addition: expect.stringMatching(/^- Refunds are exported for DATEV\.\n+ *_Variants: SUED_\n$/) }])
+    expect(forkText('# Refunds\n\n## Requirements\n', only)).toEqual({ text: '# Refunds\n\n## Requirements\n\n- Refunds are exported for DATEV.\n' })
+  })
+
+  test('two rules that only the fork has are two differences, also where each brings the section', () => {
+    const ids = (text: string) => whatToSay('# Refunds\n', VARIANTS, 'SUED', finding({ rule: null, fork: text })).wanted
+    expect(ids('Refunds are exported for DATEV.')).toHaveLength(1)
+    expect(ids('Refunds are exported for DATEV.')).toEqual(ids('Refunds are exported for DATEV.'))
+    expect(ids('Refunds are exported for DATEV.')).not.toEqual(ids('A refund can be split.'))
+  })
+
   test('a feature that the fork does not have at all: one mark at its title', () => {
     expect(marks(DOC, 'NORD', null)).toEqual([{ kind: 'missing', rule: 'Refunds', values: [], marks: [{ kind: 'not', codes: ['NORD'] }], addition: null }])
   })

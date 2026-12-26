@@ -6,7 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ForkCellDetail, ForkSuggestRefusal, SuggestionStatus } from '@nexgile/platform-client'
-import { parseFeatureRules, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { featureRuleSectionOf, parseFeatureRules, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { isValueName } from '@nexgile/spec-model/variant-copies'
 import { variantKey, type ProjectVariants, type Variant } from '@nexgile/spec-model/variant-marks'
 import { variantUnits } from '@nexgile/spec-model/variant-view'
@@ -56,7 +56,15 @@ export function forkText(now: string, f: Said): { text: string } | 'said' | 'gon
     const listed = new Set(rules.flatMap((r) => (r.section === 'requirements' ? [r.line] : [])))
     const last = units.findLast((u) => u.kind === 'item' && listed.has(u.line) && (u.parent === null || units[u.parent]!.kind !== 'item'))
     const item = `${last ? LIST_ITEM.exec(lines[last.line]!)![0] : '- '}${words}`
-    if (!last) return { text: `${now.trimEnd()}\n\n## Requirements\n\n${item}\n` }
+    if (!last) {
+      // the section is there and holds no rule yet: a new feature has it from the start
+      const section = units.find((u) => u.kind === 'heading' && featureRuleSectionOf(lines[u.line]!) === 'requirements')
+      if (!section) return { text: `${now.trimEnd()}\n\n## Requirements\n\n${item}\n` }
+      const next = units.find((u) => u.kind === 'heading' && u.line > section.line)?.line ?? lines.length
+      const own = lines.slice(0, next).findLastIndex((l) => l.trim() !== '') + 1
+      lines.splice(own, next - own, '', item, '')
+      return { text: lines.join('\n') }
+    }
     lines.splice(lines.slice(0, last.endLine).findLastIndex((l) => l.trim() !== '') + 1, 0, item)
     return { text: lines.join('\n') }
   }
