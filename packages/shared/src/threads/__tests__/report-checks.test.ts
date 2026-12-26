@@ -75,6 +75,19 @@ describe('withUnansweredLines (#344)', () => {
     expect(withUnansweredLines(LINES, [{ line: LINES[0]!, met: false, how: 'broke it' }], before)[0]!.met).toBe(false)
     expect(withUnansweredLines(LINES, merged, { ...before, verification: { state: 'failed', rounds: 1, at: AT } }).slice(1).map(d => d.met)).toEqual([false, false, false])
   })
+
+  it('keeps a line that was met when the turn began, though the report before it answers none (a turn in words only)', () => {
+    const inWords = thread({ doneWhen: LINES, lastReport: { at: AT, report: report({ doneWhen: [] }) } })
+    expect(withUnansweredLines(LINES, [], inWords, [LINES[0]!])).toEqual([
+      { line: LINES[0]!, met: true, how: DONE_WHEN_EARLIER },
+      { line: LINES[1]!, met: false, how: DONE_WHEN_UNANSWERED },
+      { line: LINES[2]!, met: false, how: DONE_WHEN_UNANSWERED },
+    ])
+    // Not after Verify threads sent the work back, nor against what the report before says itself.
+    expect(withUnansweredLines(LINES, [], { ...inWords, verification: { state: 'failed', rounds: 1, at: AT } }, LINES).some(d => d.met)).toBe(false)
+    const notMet = thread({ doneWhen: LINES, lastReport: { at: AT, report: report({ doneWhen: [{ line: LINES[0]!, met: false, how: 'broke it' }] }) } })
+    expect(withUnansweredLines(LINES, [], notMet, [LINES[0]!])[0]!.met).toBe(false)
+  })
 })
 
 describe('withAppCheck', () => {

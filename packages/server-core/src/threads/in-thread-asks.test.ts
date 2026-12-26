@@ -277,6 +277,17 @@ describe("the person's words in a thread's pane", () => {
     const rec = get(project.slug, th.id)
     expect(rec.lastReport?.report.doneWhen ?? []).toEqual([])
     expect(rec.doneWhenProgress?.met).toEqual(['Converts km to miles'])
+
+    // Asked once more, it reports only that: the line met before the turn in words stays met on its report, not 0/2.
+    await runner.sendFromPerson('ws', project.id, th.id, 'Merge the pull request.')
+    await runner.settled()
+    await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: 'Merged it.', did: '' } as never)
+    sessions.end(sessionId)
+    await runner.settled()
+    expect(get(project.slug, th.id).lastReport?.report.doneWhen).toEqual([
+      { line: 'Converts km to miles', met: true, how: 'Met in an earlier report' },
+      { line: 'Has a swap button', met: false, how: 'Not answered in its report.' },
+    ])
   })
 
   it("go to the coordinator word for word with with_person_message, never the thread's account of them", async () => {

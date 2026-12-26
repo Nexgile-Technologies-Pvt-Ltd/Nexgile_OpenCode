@@ -314,6 +314,8 @@ interface ThreadSession {
    * (`done_when_progress`) and whether it was reminded to.
    */
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
+  /** Its "Done when" lines that were met when this turn began. */
+  metBefore?: readonly string[]
 }
 
 /**
@@ -1601,7 +1603,10 @@ export class ThreadRunner {
       }
       this.patch(project, threadId, th => noteDoneWhenTurn(th, new Date().toISOString()))
       const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
-      if (live) live.checklist = undefined
+      if (live) {
+        live.checklist = undefined
+        live.metBefore = carried
+      }
       const dir = thread.worktree && !thread.worktreeRemovedAt
         ? thread.worktree
         : expandPath((thread.folder || project.config.workingDirectory || '').trim())
@@ -3329,7 +3334,7 @@ export class ThreadRunner {
     // #344: its own report answers each of its "Done when" lines; one it left out is on it, not met
     // unless its report before this one said it is.
     const report = live.report && !stoppedByPerson
-      ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen, thread) }
+      ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen, thread, live.metBefore) }
       : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.stopping = undefined

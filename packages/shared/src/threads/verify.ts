@@ -128,15 +128,20 @@ export const DONE_WHEN_EARLIER = 'Met in an earlier report'
  * so a line the report leaves out is never taken as met and its "Done when n/m" counts every line.
  * A thread that ran again for something else (merging its pull request, a question) often reports
  * only that: a line its report before (`earlier`) says is met stays met, and says where that is from.
+ * So does a line of `metBefore`, the ones met when this turn began: the report before may be of a turn
+ * that ended in words only (it answered a review comment) and answer none of them.
  */
 export function withUnansweredLines(
   lines: readonly string[],
   reported: ThreadReport['doneWhen'],
   earlier?: Pick<ThreadRecord, 'doneWhen' | 'lastReport' | 'doneWhenSetAt' | 'verification'>,
+  metBefore: readonly string[] = [],
 ): ThreadReport['doneWhen'] {
   const missing = lines.flatMap((line, index) => {
     if (!line.trim() || reportedDoneWhen(lines, index, reported)) return []
-    const before = earlier && earlier.verification?.state !== 'failed' ? threadLineAnswer(earlier, index) : undefined
+    const sentBack = earlier?.verification?.state === 'failed'
+    const before = !earlier || sentBack ? undefined
+      : threadLineAnswer(earlier, index) ?? (metBefore.includes(line) ? { line, met: true, how: '' } : undefined)
     if (!before?.met) return [{ line: line.trim(), met: false, how: DONE_WHEN_UNANSWERED }]
     const how = before.how.trim()
     return [{ line: line.trim(), met: true, how: how.startsWith(DONE_WHEN_EARLIER) ? how : [DONE_WHEN_EARLIER, how].filter(Boolean).join(': ') }]
