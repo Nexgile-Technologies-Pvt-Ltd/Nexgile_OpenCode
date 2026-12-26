@@ -97,7 +97,7 @@ The access is taken back here, and not in the business system. Its own page usua
 - No route shows them, and no log has them. The record of the area says who connected what and when it was taken back (`access.connected`, `access.taken_back`, `access.deleted`).
 - A call with the account of a person is written down with that person. What it read is shown to them, whatever their role, and to auditors, and **not to operators** ([the rule](database.md#who-reads-what-was-read)). Two others see a part of it, because they could not decide without it: whoever approves an action or looks what became of it sees what the action is called with, and whoever [reviews a decision](telemetry.md#the-decision-record) about a person sees the values on which it rests.
 - How it ended stands in the `message` of the step of the kind `end`. Write it without a value of another step (`The rules do not allow it.`), or with values of the input (`Your ${input.kind} is ordered.`). Then whoever started the run in their own name reads it in any case, and not only when everything in it was read with their own access.
-- The way through the service is remembered in an encrypted cookie for 15 minutes. What comes back counts once, for the same browser and the same person: a link with somebody else's account does nothing.
+- A person has 15 minutes for the way through the service. It is remembered in an encrypted cookie, which stays for a day: whoever comes back later begins again by a link on the page, and still ends where they came from. What comes back counts once, for the same browser and the same person: a link with somebody else's account does nothing.
 
 ## In a test of a package
 

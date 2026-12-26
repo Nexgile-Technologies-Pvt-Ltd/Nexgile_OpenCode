@@ -12,8 +12,15 @@ import { cookie, cookieName, cookiesFrom, readCookie } from './session.ts'
 
 /** How long somebody may take at the page of the other service. */
 export const ATTEMPT_MS = 15 * 60_000
-/** More attempts than this in one browser are given up: a page that sends it here again and again would fill its cookies. */
-const MOST_ATTEMPTS = 5
+/** So long the browser knows where the person wanted to go. Whoever comes back too late has to begin again, and still gets there. */
+const KEPT_SECONDS = 24 * 60 * 60
+/**
+ * With more signs than this in one browser, the oldest attempts are given up: a page that sends it here again and again would fill its
+ * cookies. nginx refuses a request with 8,192 signs of them, and there are two kinds of attempts and the session.
+ */
+const MOST_SIGNS = 3500
+/** A longer address stays behind without its question, such as the search of a list. */
+const LONGEST_WAY = 2000
 
 export type Context = Pick<RouteContext, 'runtime' | 'request' | 'requestId'>
 
@@ -30,10 +37,11 @@ export const redirect = (to: string, cookies: string[], status: 302 | 303 = 302)
 /** `to` as a path below this Runtime, or its first page: nobody is sent to another site after it. */
 export function pathAfter({ origin, path }: Settings['address'], to: string | undefined): string {
   const home = `${path}/`
-  if (!to || !to.startsWith('/') || to.length > 2000) return home
-  const url = URL.parse(`${origin}${path}${to}`)
+  const url = to?.startsWith('/') ? URL.parse(`${origin}${path}${to}`) : null
   // two slashes at the start would be the name of another host
-  return url && url.origin === origin && url.pathname.startsWith(home) && !url.pathname.startsWith('//') ? `${url.pathname}${url.search}${url.hash}` : home
+  if (!url || url.origin !== origin || !url.pathname.startsWith(home) || url.pathname.startsWith('//')) return home
+  // as the browser writes it: a letter of another script has nine signs there
+  return [`${url.pathname}${url.search}${url.hash}`, url.pathname].find((way) => way.length <= LONGEST_WAY) ?? home
 }
 
 export class Attempts<T extends { state: string; at: number }> {
@@ -47,9 +55,11 @@ export class Attempts<T extends { state: string; at: number }> {
   keep({ runtime: { settings }, request }: Context, attempt: T): string[] {
     const { address, encryptionKeys } = settings
     const value = Buffer.from(seal(encryptionKeys, this.kind.place, JSON.stringify(attempt))).toString('base64url')
+    // a browser sends the oldest first
     const old = cookiesFrom(request, this.start(address))
-    const givenUp = old.length < MOST_ATTEMPTS ? [] : old.map((name) => cookie(address, name, '', 0))
-    return [...givenUp, cookie(address, this.nameOf(address, attempt.state), value, ATTEMPT_MS / 1000)]
+    const givenUp: string[] = []
+    while (old.length > 0 && old.reduce((sum, { signs }) => sum + signs, value.length) > MOST_SIGNS) givenUp.push(cookie(address, old.shift()!.name, '', 0))
+    return [...givenUp, cookie(address, this.nameOf(address, attempt.state), value, KEPT_SECONDS)]
   }
 
   /** What was kept for the state that came back, and the cookies that forget it. `isOver`: it is not of this browser, or too old. */

@@ -23,7 +23,11 @@ export function Page({ title, known, actions, children }: PageProps) {
   }, [title])
   useEffect(() => {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
-    if (address.hasMoved && !document.activeElement?.matches('select, input, textarea')) heading.current?.focus()
+    if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return
+    // After "back", the browser shows the place where the person was. The keyboard goes on there too, and not at the start of a long list
+    const link = address.cameBackFrom === null ? null : document.querySelector<HTMLElement>(`main a[href="${CSS.escape(address.cameBackFrom)}"]`)
+    if (link) link.focus({ preventScroll: true })
+    else heading.current?.focus()
   }, [address])
   return (
     <>
@@ -56,7 +60,7 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
   return (
     <>
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
-      {error ? <ErrorNotice error={error} /> : data !== undefined ? children : isSaid ? null : <Waiting />}
+      {error ? <ErrorNotice error={error} isPage /> : data !== undefined ? children : isSaid ? null : <Waiting />}
     </>
   )
 }

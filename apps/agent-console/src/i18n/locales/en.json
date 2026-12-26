@@ -1655,6 +1655,7 @@
   "shell.away": "The Runtime has not answered since {{time}}",
   "shell.away.more": "What you see stays, and may be old. The page asks again by itself and goes on when the Runtime is back.",
   "shell.chooseArea": "Choose an area",
+  "shell.error.badAddress": "The Runtime cannot read this address. If you came by a link, a part of it may be missing: open the link once more where you have it from.",
   "shell.error.conflict": "Somebody else was faster, or it is over already.",
   "shell.error.forbidden": "Your role does not allow this.",
   "shell.error.notFound": "This does not exist, or you may not see it.",

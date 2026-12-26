@@ -1,4 +1,4 @@
-/** What a route answers when it cannot do what was asked: always `{ "error": { "code", "message" } }`. */
+/** What a route answers when it cannot do what was asked: `{ "error": { "code", "message" } }`, or a page for whoever has opened the address in a browser (error-page.ts). */
 import { StoreError } from '@nexgile/agent-runtime/store'
 
 /** The status of each code. A program reads the code; the message is for a person. */

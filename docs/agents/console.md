@@ -16,7 +16,9 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 
 | When | Then |
 | --- | --- |
-| Nobody is signed in | A page with **Sign in**. After it, the person is at the address that they opened, such as that of a link in an email |
+| Nobody is signed in | A page with **Sign in**. After it, the person is at the address that they opened, such as that of a link in an email, also when the first try [took too long](runtime.md#signing-in) |
+| A mail program took the full stop or the bracket after a link into it, or a chat has added something behind the id | The entry opens all the same: an id is read without such signs, and in capital letters too. When a part of the address of a list is missing, the page says so |
+| The person goes back to a list with the button of the browser | It is at the place where they were, and the keyboard is at the link through which they went |
 | The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |
 | The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
 | No answer comes to a click that changes something | The page says that nobody knows whether it was done, asks the Runtime, and says it as soon as it knows. What was written stays until it was done ([how a new button does it](#a-new-button-that-changes-something)) |
@@ -260,7 +262,7 @@ When two administrators change the same agent, the second is told and sees what 
 | `useAnswer(id, input, { every })` | `src/state/console.tsx` | What a `GET` route answers: `data`, `at` (when it came), `error`, `isLoading`, `refresh()`. It asks every 30 seconds while somebody looks at the page, and again when the Runtime is back |
 | `useConsole().client(id, input)` | `src/state/console.tsx` | One request, for what changes something. It throws `ApiError` when the Runtime says no, and `Unreachable` when no answer came. With `mayHaveHappened` in it, nobody knows whether the change was done: read what holds before you send it again |
 | `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
-| `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page |
+| `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page. An entry of a list needs a real link (`Link`), so that the keyboard finds it again after "back" |
 | `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page |
 | `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice`, `NoAnswer` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
 

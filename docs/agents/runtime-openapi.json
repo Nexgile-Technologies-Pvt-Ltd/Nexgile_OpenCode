@@ -199,8 +199,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "maxLength": 2000
+              "type": "string"
             }
           }
         ],
@@ -1663,8 +1662,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "maxLength": 2000
+              "type": "string"
             }
           }
         ],
@@ -1871,8 +1869,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "maxLength": 2000
+              "type": "string"
             }
           }
         ],

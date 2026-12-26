@@ -17,7 +17,7 @@ const attempts = new Attempts(
   z.object({ state: z.string(), verifier: z.string(), area: z.string(), connection: z.string(), person: z.string(), to: z.string().nullable(), at: z.number() }),
 )
 /** A page of the console to come back to: a path below this Runtime. */
-const To = z.object({ to: z.string().max(2000).optional() })
+const To = z.object({ to: z.string().optional() })
 const params = z.object({ area: z.string(), connection: z.string().max(200) })
 
 interface About {
@@ -126,19 +126,21 @@ export const myConnectionRoutes = [
     async handle(ctx) {
       const { runtime, request, query: { state = '', code, error } } = ctx
       const { attempt, isOver, cookies } = attempts.take(ctx, state)
-      if (!attempt || isOver) return page('ended', ctx, attempt, { cookies })
+      // the attempt has the whole path, and the page that begins it wants what stands below the address of this Runtime
+      const again = attempt && { ...attempt, to: attempt.to?.slice(runtime.settings.address.path.length) }
+      if (!attempt || isOver) return page('ended', ctx, again, { cookies })
       const { area, connection, person, verifier, to } = attempt
       const caller = await sessionCaller(runtime, request)
       // somebody else has signed in to this browser meanwhile, or the person has no role any more
-      if (caller?.id !== person || !caller.areas.get(area)?.size) return page('ended', ctx, attempt, { cookies })
+      if (caller?.id !== person || !caller.areas.get(area)?.size) return page('ended', ctx, again, { cookies })
       if (error !== undefined || code === undefined) {
         const isDown = error === 'temporarily_unavailable' || error === 'server_error'
         const isDenied = error === undefined || error === 'access_denied'
-        return page(isDown ? 'down' : isDenied ? 'denied' : 'wrong', ctx, attempt, { cookies, ...(isDenied ? {} : { reason: `The service sent the browser back with ${/^[a-z_]{1,60}$/.test(error!) ? error : 'an error'}.` }) })
+        return page(isDown ? 'down' : isDenied ? 'denied' : 'wrong', ctx, again, { cookies, ...(isDenied ? {} : { reason: `The service sent the browser back with ${/^[a-z_]{1,60}$/.test(error!) ? error : 'an error'}.` }) })
       }
       const result = await runtime.personAccess.complete(area, connection, person, { code, verifier })
       if (result.kind === 'gone') return page('unknown', ctx, null, { cookies })
-      if (result.kind !== 'connected') return page(result.kind, ctx, attempt, { cookies, reason: result.message })
+      if (result.kind !== 'connected') return page(result.kind, ctx, again, { cookies, reason: result.message })
       runtime.log.info('access_connected', { area, connection, person })
       return to === null ? page('done', ctx, attempt, { cookies }) : redirect(to, cookies)
     },

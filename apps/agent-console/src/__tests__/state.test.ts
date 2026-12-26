@@ -151,6 +151,20 @@ describe('the address', () => {
     for (const parts of [['finance', 'inbox', 'a/b?c#d'], ['ä ö', 'runs', '100%']]) expect(placeOf(`/agents/${areaPath(parts[0]!, ...parts.slice(1))}`, '/agents/')).toEqual({ kind: 'area', area: parts[0]!, page: parts[1]!, rest: parts.slice(2) })
   })
 
+  test('a link with a sign too many, or in capital letters, still names its entry; every other part stays as it is', () => {
+    const id = '0199a3c1-7f2e-7abc-8def-0123456789ab'
+    const restOf = (...parts: string[]) => {
+      const place = placeOf(`/areas/finance/inbox/${parts.join('/')}`, '/')
+      return place.kind === 'area' ? place.rest : place
+    }
+    for (const more of ['.', ',', ')', '%3E', '%3E.', '%20', '%0D%0A', '%22', '%E2%80%9C', '%E2%80%9D.', '%C2%BB', '*', '_', ']', '%3Futm_source=chat', '&utm=1', '%23part', '%3Cbr%3E', '...']) expect([more, restOf(id + more)]).toEqual([more, [id]])
+    expect(restOf(id.toUpperCase())).toEqual([id])
+    expect(restOf('unknown', `${id.toUpperCase()}.`)).toEqual(['unknown', id])
+    expect(restOf(id, 'actions', `${id})`)).toEqual([id, 'actions', id])
+    // these are other names, also when an id is their beginning
+    for (const other of [`${id}-2`, `${id}a`, `${id}%2Fbook`, `${id}:letter`, `${id}.letter`, `x${id}`, id.slice(1), 'approval%20of%20x.', 'REFUND.', '%2E']) expect([other, restOf(other)]).toEqual([other, [decodeURIComponent(other)]])
+  })
+
   /** As much of a window as the address needs. */
   function windowAt(url: string) {
     const steps = [new URL(url)]
@@ -160,6 +174,10 @@ describe('the address', () => {
       steps: () => steps.map(({ pathname, search }) => pathname + search),
       back() {
         at--
+        popped()
+      },
+      on() {
+        at++
         popped()
       },
       get location() {
@@ -187,6 +205,25 @@ describe('the address', () => {
     window.back()
     expect(address.get()).toMatchObject({ page: 'overview' })
     expect(changes).toBe(4)
+  })
+  test('after "back", it knows to which page the person had gone from there, also over several pages', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/runs?state=done')
+    const address = new Address({ base: '/agents/', window })
+    address.go('areas/finance/runs/a')
+    expect(address.cameBackFrom).toBeNull()
+    address.go('areas/finance/runs/b')
+    window.back()
+    expect(address.cameBackFrom).toBe('/agents/areas/finance/runs/b')
+    window.back()
+    expect(address.cameBackFrom).toBe('/agents/areas/finance/runs/a')
+    // forward again, to a page from which they had gone on, and to the last one
+    window.on()
+    expect(address.cameBackFrom).toBe('/agents/areas/finance/runs/b')
+    window.on()
+    expect(address.cameBackFrom).toBeNull()
+    window.back()
+    address.go('areas/finance/access')
+    expect(address.cameBackFrom).toBeNull()
   })
   test('where a sign-in comes back to', () => {
     expect(new Address({ base: '/agents/', window: windowAt('https://tools.example.com/agents') }).here()).toBe('/')

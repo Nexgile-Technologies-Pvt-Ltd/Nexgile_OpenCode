@@ -14,21 +14,22 @@ const WORDS: Record<string, TextKey> = {
 
 type Said = Pick<ApiError, 'code' | 'requestId'>
 
-/** Why the Runtime said no, read out as soon as it stands there. */
-export function ErrorNotice({ error }: { error: Said }) {
+/** Why the Runtime said no, read out as soon as it stands there. `isPage`: to what the address of a page asks for, and not to something that a person sent. */
+export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: boolean }) {
   return (
     <div role="alert">
-      <ErrorWords error={error} />
+      <ErrorWords error={error} isPage={isPage} />
     </div>
   )
 }
 
 /** The same for a place that is read out itself, because it has other sentences too. The number is the one under which the log of the Runtime has more. */
-export function ErrorWords({ error }: { error: Said }) {
+export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: boolean }) {
   const { t } = useTexts()
   const wasSignedOut = useWasSignedOut(error)
+  const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : (WORDS[error.code] ?? 'shell.error.other')
   return (
-    <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : (WORDS[error.code] ?? 'shell.error.other'))}>
+    <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
       {!wasSignedOut && error.requestId && <p className="break-all text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
     </Notice>
   )

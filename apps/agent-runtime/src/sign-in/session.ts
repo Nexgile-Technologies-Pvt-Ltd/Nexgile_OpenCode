@@ -36,10 +36,10 @@ export function readCookie(request: Request, name: string): string | null {
   return null
 }
 
-/** The names of the cookies of the request that begin with `start`. */
-export function cookiesFrom(request: Request, start: string): string[] {
-  const names = (request.headers.get('cookie') ?? '').split(';').map((part) => part.split('=')[0]!.trim())
-  return names.filter((name) => name.startsWith(start))
+/** The cookies of the request whose names begin with `start`, and how long each is with its name. */
+export function cookiesFrom(request: Request, start: string): Array<{ name: string; signs: number }> {
+  const all = (request.headers.get('cookie') ?? '').split(';').map((part) => part.trim())
+  return all.filter((one) => one.startsWith(start)).map((one) => ({ name: one.split('=')[0]!, signs: one.length }))
 }
 
 export const newSessionToken = (): string => randomBytes(32).toString('base64url')

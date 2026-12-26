@@ -65,7 +65,7 @@ export const signInRoutes = [
     path: '/sign-in',
     who: { kind: 'anyone', why: 'it sends the browser to the sign-in service and does nothing else' },
     summary: 'Sends the browser to the sign-in service. `to` is the page to come back to, a path below this Runtime.',
-    query: z.object({ to: z.string().max(2000).optional() }),
+    query: z.object({ to: z.string().optional() }),
     answer: { own: 'The way to the sign-in service', status: 302, or: { 403: 'A page: nobody signs in here', 503: 'A page: the sign-in service does not answer' } },
     handle: async (ctx) => {
       const { settings, clock, signIn } = ctx.runtime

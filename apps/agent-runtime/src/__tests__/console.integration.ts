@@ -76,8 +76,12 @@ describe('its pages', () => {
 describe('what is not a page', () => {
   test('code that is not there any more, a source map and an unknown route say 404, and never with the document', async () => {
     for (const path of ['/assets/a-0.js', '/assets/a-1.js.map', '/assets', '/api/v1/nothing', '/api', '/health/nothing']) {
-      const response = await get(path, { headers: { accept: 'text/html' } })
+      // a browser that loads code for a page does not ask for a page
+      const response = await get(path, { headers: { accept: '*/*' } })
       expect([path, response.status, response.headers.get('content-type')]).toEqual([path, 404, 'application/json;charset=utf-8'])
+      const opened = await get(path, { headers: { accept: 'text/html' } })
+      const page = await opened.text()
+      expect([path, opened.status, page.includes('<h1>There is no such page</h1>'), page.includes('<base')]).toEqual([path, 404, true, false])
     }
   })
 

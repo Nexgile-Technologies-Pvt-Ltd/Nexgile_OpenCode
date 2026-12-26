@@ -1655,6 +1655,7 @@
   "shell.away": "Die Runtime antwortet seit {{time}} Uhr nicht",
   "shell.away.more": "Was Sie sehen, bleibt stehen und kann alt sein. Die Seite fragt von selbst wieder und geht weiter, wenn die Runtime zurück ist.",
   "shell.chooseArea": "Bereich wählen",
+  "shell.error.badAddress": "Die Runtime kann diese Adresse nicht lesen. Wenn Sie über einen Link gekommen sind, fehlt vielleicht ein Teil davon: Öffnen Sie den Link noch einmal dort, wo Sie ihn herhaben.",
   "shell.error.conflict": "Jemand anderes war schneller, oder es ist schon vorbei.",
   "shell.error.forbidden": "Ihre Rolle erlaubt das nicht.",
   "shell.error.notFound": "Das gibt es nicht, oder Sie dürfen es nicht sehen.",

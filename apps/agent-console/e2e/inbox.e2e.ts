@@ -879,9 +879,10 @@ test('a result that nobody knows: where to look, three answers, and a sentence',
   await page.getByRole('button', { name: 'I have taken note' }).click()
   await expect(page.getByText('Somebody has taken note of it.')).toBeVisible()
   await page.getByRole('link', { name: 'To all results that nobody knows' }).click()
-  await expect(main(page).getByRole('link', { name: 'LOST-2' })).toBeVisible()
-  await expect(main(page).getByRole('link', { name: 'LOST-1' })).toHaveCount(0)
-  await expect(main(page).getByRole('link', { name: 'LOST-3' })).toHaveCount(0)
+  // others may have a case whose name begins like one of these
+  await expect(main(page).getByRole('link', { name: /LOST-2$/ })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: /LOST-1$/ })).toHaveCount(0)
+  await expect(main(page).getByRole('link', { name: /LOST-3$/ })).toHaveCount(0)
 
   // an auditor reads it, and an approver is not told about it
   const reads = await browser.newContext({ locale: 'de-DE' })

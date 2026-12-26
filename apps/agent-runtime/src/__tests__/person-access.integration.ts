@@ -299,6 +299,14 @@ test('whoever does not agree, and a service that is down or set up wrongly: each
   expect(denied).toMatchObject({ status: 403 })
   expect(denied.text).toContain('Your account is not connected')
   expect(denied.text).toContain(`href="${escaped(connectPage)}"`)
+  // and from a page of the console, with the way back to it
+  const wanted = `${connectPage}&${new URLSearchParams({ to: '/areas/finance/inbox/7?tab=mine' })}`
+  const from = await openAs(users['mia.member'].email, wanted)
+  const refused = await from.browser.open(`${(await press(from.browser, from.visit)).to}&user=`)
+  const again = new URL(/href="([^"]*connect[^"]*)"/.exec(refused.text)![1]!.replaceAll('&#38;', '&'), address).href
+  expect(again).toBe(`${address}${wanted}`)
+  expect((await connect(from.browser, await from.browser.open(again), 'mia.member')).url).toBe(`${address}/areas/finance/inbox/7?tab=mine`)
+  await ask(from.browser, 'DELETE', MINE)
 
   for (const [answer, status, title] of [
     [() => new Response('down', { status: 503 }), 503, 'The sign-in service does not answer'],

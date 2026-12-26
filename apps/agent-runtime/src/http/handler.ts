@@ -6,6 +6,7 @@ import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, readFile, readJson } from './body.ts'
 import { authorize, type Caller } from './caller.ts'
+import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import type { Route, RouteTable } from './routes.ts'
 
@@ -121,10 +122,13 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     let caller: Caller = { kind: 'nobody' }
     let response: Response
     let asked: Route | null = null
+    const base = runtime.settings.address.path
+    let wanted = '/'
     try {
       const url = new URL(request.url)
+      const path = pathBelow(url.pathname, base)
+      wanted = `${path}${url.search}`
       const method = request.method === 'HEAD' ? 'GET' : request.method
-      const path = pathBelow(url.pathname, runtime.settings.address.path)
       const found = table.find(method, path)
       const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? null) : null
       if (page) return finish(page, runtime, requestId, null)
@@ -138,7 +142,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     } catch (err) {
       const error = httpError(err)
       if (error.code === 'internal' || error.code === 'unavailable') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
-      response = asked?.errorsAs === 'json-rpc' ? rpcErrorResponse(error, requestId) : errorResponse(error, requestId)
+      if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
+      else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)
     }
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {

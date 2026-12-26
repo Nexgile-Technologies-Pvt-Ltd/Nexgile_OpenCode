@@ -7,6 +7,13 @@ export type Place =
   | { kind: 'signed_in' }
   | { kind: 'unknown' }
 
+/**
+ * An id with signs behind it that no id has, or in capital letters. Mail programs take the full stop or the bracket after a link into it, and
+ * what a chat adds to an address comes in with a question mark that is written as `%3F`.
+ */
+const ID_AND_MORE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
+const idIn = (part: string): string => ID_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
+
 /** `path` as the browser has it, `base` the path of the Runtime with a slash at its end. */
 export function placeOf(path: string, base: string): Place {
   // `/agents` without its slash is the start too
@@ -20,7 +27,7 @@ export function placeOf(path: string, base: string): Place {
   }
   const [first, area, page = '', ...rest] = parts
   if (first === undefined) return { kind: 'start' }
-  if (first === 'areas' && area !== undefined) return { kind: 'area', area, page, rest }
+  if (first === 'areas' && area !== undefined) return { kind: 'area', area, page, rest: rest.map(idIn) }
   if (parts.length === 1 && first === 'signed-in') return { kind: 'signed_in' }
   return { kind: 'unknown' }
 }
@@ -41,9 +48,17 @@ export class Address {
   private place: Place
   /** The person went from one page to another here. Before that, the focus is where the browser has it, as on every page that opens. */
   hasMoved = false
+  /** Where the person went from each address the last time. */
+  private readonly wentTo = new Map<string, string>()
+  /** After the button "back": the address to which they had gone from this page. The link to it is where they were. */
+  cameBackFrom: string | null = null
   private readonly moved = (): void => {
     this.hasMoved = true
     this.show()
+  }
+  private readonly popped = (): void => {
+    this.cameBackFrom = this.wentTo.get(this.full()) ?? null
+    this.moved()
   }
   private readonly show = (): void => {
     this.place = this.read()
@@ -54,7 +69,7 @@ export class Address {
     this.base = base
     this.window = window
     this.place = this.read()
-    window.addEventListener('popstate', this.moved)
+    window.addEventListener('popstate', this.popped)
   }
 
   readonly get = (): Place => this.place
@@ -78,17 +93,25 @@ export class Address {
   /** Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. */
   go(path: string, options: { replace?: boolean } = {}): void {
     const url = this.base + path
+    this.cameBackFrom = null
     if (options.replace) {
       this.window.history.replaceState(null, '', url)
       return this.show()
     }
-    if (url !== this.window.location.pathname + this.window.location.search) this.window.history.pushState(null, '', url)
+    if (url !== this.full()) {
+      this.wentTo.set(this.full(), url)
+      this.window.history.pushState(null, '', url)
+    }
     this.moved()
   }
 
   close(): void {
-    this.window.removeEventListener('popstate', this.moved)
+    this.window.removeEventListener('popstate', this.popped)
     this.listeners.clear()
+  }
+
+  private full(): string {
+    return this.window.location.pathname + this.window.location.search
   }
 
   private read(): Place {
