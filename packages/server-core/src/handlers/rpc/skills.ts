@@ -274,15 +274,12 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
   // a skill of the workspace as the library's tar for a person publishing it, and a sync after a change
   server.handle(RPC_CHANNELS.skills.EXPORT_BUNDLE, async (_ctx, workspaceId: string, request: SkillExportBundleRequest): Promise<SkillExportedBundle> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
-    const { exportSkillBundle } = await import('../../cloud/cloud-library-publish')
+    const { exportSkillBundle, skillExportFolders } = await import('../../cloud/cloud-library-publish')
     if (!workspace) {
       const { CodedError } = await import('@nexgile/shared/protocol')
       throw new CodedError('HANDLER_ERROR', 'skill_not_found: There is no such workspace.', { reason: 'skill_not_found' })
     }
-    // A project's folder (a repository's checkout on a runner) is outside the workspace's own folder
-    const { loadWorkspaceProjects } = await import('@nexgile/shared/projects')
-    const projectFolders = loadWorkspaceProjects(workspace.rootPath).flatMap(p => (p.config.workingDirectory ? [p.config.workingDirectory] : []))
-    return exportSkillBundle(workspace.rootPath, request, projectFolders)
+    return exportSkillBundle(workspace.rootPath, request, await skillExportFolders(workspace.rootPath))
   })
 
   server.handle(RPC_CHANNELS.skills.SYNC_LIBRARY, async (): Promise<{ revision: string | null }> => {

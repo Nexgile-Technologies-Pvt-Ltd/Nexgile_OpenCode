@@ -100,22 +100,40 @@ function isInside(root: string, child: string): boolean {
 }
 
 /**
+ * The folders beside the workspace's own that a skill may be sent from: each project's (a repository's checkout on a
+ * runner), and the folder the workspace's chats start in. A cloud workspace's chats work in that one, so a skill the
+ * agent saved to "this folder" lies there; its page offers Publish.
+ */
+export async function skillExportFolders(workspaceRoot: string): Promise<string[]> {
+  const [{ loadWorkspaceProjects }, { loadWorkspaceConfig }, { expandPath }] = await Promise.all([
+    import('@nexgile/shared/projects'),
+    import('@nexgile/shared/workspaces'),
+    import('@nexgile/shared/utils'),
+  ])
+  const start = loadWorkspaceConfig(workspaceRoot)?.defaults?.workingDirectory
+  return [
+    ...loadWorkspaceProjects(workspaceRoot).flatMap(p => (p.config.workingDirectory ? [p.config.workingDirectory] : [])),
+    ...(start ? [expandPath(start)] : []),
+  ]
+}
+
+/**
  * `skills:exportBundle` on a cloud runner (SAG-03 step 4): a global, workspace or project skill as the library's tar, for
  * platform-api's `skills` service. Refuses with `skill_not_found` (no such skill, or a project folder that is neither
- * in the workspace's folder nor one of `projectFolders`), `bundle_too_large` (over 10 MB: nothing is sent) or
+ * in the workspace's folder nor in one of `folders`), `bundle_too_large` (over 10 MB: nothing is sent) or
  * `bundle_invalid` (a bundle rule), before anything is sent.
  *
- * `projectFolders` are the folders of the workspace's projects: on a cloud runner a repository's checkout, a project's
- * folder, is outside the workspace's own folder.
+ * `folders` are the others it may come from (`skillExportFolders`): on a cloud runner a repository's checkout is outside
+ * the workspace's own folder.
  */
-export async function exportSkillBundle(workspaceRoot: string, request: SkillExportBundleRequest, projectFolders: readonly string[] = []): Promise<SkillExportedBundle> {
+export async function exportSkillBundle(workspaceRoot: string, request: SkillExportBundleRequest, folders: readonly string[] = []): Promise<SkillExportedBundle> {
   const { slug, source, workingDirectory } = (request ?? {}) as Partial<SkillExportBundleRequest>
   if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug) || typeof source !== 'string' || !SOURCES.has(source)) {
     throw exportRefusal('skill_not_found', 'There is no such skill here.')
   }
   if (workingDirectory !== undefined) {
     const folder = typeof workingDirectory === 'string' ? resolve(workspaceRoot, workingDirectory) : null
-    if (!folder || ![workspaceRoot, ...projectFolders].some(root => isInside(root, folder))) {
+    if (!folder || ![workspaceRoot, ...folders].some(root => isInside(root, folder))) {
       throw exportRefusal('skill_not_found', 'The project folder is not in this workspace.')
     }
   }

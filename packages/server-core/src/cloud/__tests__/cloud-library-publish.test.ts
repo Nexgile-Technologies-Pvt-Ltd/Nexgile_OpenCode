@@ -18,7 +18,8 @@ import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config/tr
 import { invalidateSkillsCache, setBuiltinSkillsDirForTests, setOrgSkillsEnvironmentForTests } from '@nexgile/shared/skills'
 import { readLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import type { SkillPublishRequest } from '@nexgile/shared/skills/library-publish-types'
-import { exportSkillBundle, publishSkillToLibrary, type PublishAccount } from '../cloud-library-publish'
+import { loadWorkspaceConfig, saveWorkspaceConfig } from '@nexgile/shared/workspaces'
+import { exportSkillBundle, publishSkillToLibrary, skillExportFolders, type PublishAccount } from '../cloud-library-publish'
 
 const ORG = '01936f3c-7a2b-7c4d-8e5f-60718293a4b1'
 const OTHER = '01936f3c-7a2b-7c4d-8e5f-60718293a4b9'
@@ -236,6 +237,17 @@ describe('A cloud runner\'s skills:exportBundle', () => {
     expect(exported.name).toBe('deploy-checklist')
     const bundle = readLibraryBundle(new Uint8Array(Buffer.from(exported.tarBase64, 'base64')))
     expect(bundle.files.map(f => f.path)).toEqual(['SKILL.md'])
+  })
+
+  it('packs a folder skill of the folder the workspace\'s chats start in', async () => {
+    const start = checkoutWithSkill('operator-guide')
+    expect(await skillExportFolders(workspaceRoot)).toEqual([])
+    const config = loadWorkspaceConfig(workspaceRoot) ?? { id: 'w', name: 'W', slug: 'w', createdAt: 0, updatedAt: 0 }
+    saveWorkspaceConfig(workspaceRoot, { ...config, defaults: { ...config.defaults, workingDirectory: start } })
+    const folders = await skillExportFolders(workspaceRoot)
+    expect(folders).toEqual([start])
+    const exported = await exportSkillBundle(workspaceRoot, { slug: 'operator-guide', source: 'project', workingDirectory: start }, folders)
+    expect(exported.name).toBe('operator-guide')
   })
 
   it('refuses a folder that is neither in the workspace\'s folder nor a project\'s (skill_not_found), and a project skill without its folder', async () => {
