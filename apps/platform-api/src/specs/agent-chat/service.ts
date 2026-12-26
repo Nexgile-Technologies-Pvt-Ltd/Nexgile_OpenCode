@@ -100,6 +100,7 @@ import { resolveCitations } from './citations.ts'
 import { fitText } from '../fit-text.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
+import { withLinksThatOpen } from './own-links.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
 import { decideTurnCaps, longRunRead, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
@@ -986,6 +987,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   }
   // a link as a document writes it (`#[[file:…]]`) is a citation in an answer: its inner part would read as an attachment
   text = codeReferencesAsCitations(text)
+  text = await withLinksThatOpen(tx, chat.projectId, text)
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(withoutProposalIds(removeAgentChatMarkers(text, resolved.dropped)), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations

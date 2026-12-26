@@ -563,6 +563,17 @@ describe('AGT-1: the context of a chat and of a question', () => {
   })
 })
 
+describe('the links of an answer to comments', () => {
+  test('a link whose id lost some characters opens the comment it names, and one to nothing leads to the document', async () => {
+    const [thread] = (await w.t.admin`
+      insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by)
+      select ${Bun.randomUUIDv7()}, org_id, project_id, id, '{"type":"document"}'::jsonb, ${P.editor.userId} from spec_documents where id = ${docId} returning id`) as Array<{ id: string }>
+    const page = 'http://localhost:5180/o/acme/specs/AGC/s/sign-in/requirements'
+    const { message } = await answered(P.viewer, `See [one](${page}?thread=${thread!.id.slice(0, 15) + thread!.id.slice(17)}), [two](${page}?thread=${thread!.id}) and [three](${page}?thread=${Bun.randomUUIDv7()}).`)
+    expect(message.text).toBe(`See [one](${page}?thread=${thread!.id}), [two](${page}?thread=${thread!.id}) and [three](${page}).`)
+  })
+})
+
 // ── AGT-4: what a question points the agent at ──────────────────────────────
 
 describe('AGT-4: the references of a question', () => {
