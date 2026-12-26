@@ -69,6 +69,12 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
   const [place, setPlace] = useState<Place | null>(null)
   const [dialog, setDialog] = useState<DialogName | null>(null)
   const [said, setSaid] = useState<string | null>(null)
+  // what was done is said until the person goes on: to another view or another action
+  useEffect(() => setSaid(null), [view, contract.id])
+  const open = (name: DialogName) => {
+    setSaid(null)
+    setDialog(name)
+  }
   const { orgId, projectId } = editorProps
   // the same result chosen again changes no address, and is shown again
   const [turn, setTurn] = useState(0)
@@ -110,10 +116,10 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
         </nav>
         {(mayEdit || mayChooseFile) && (
           <div className="flex flex-wrap gap-2" data-contract-actions="">
-            {mayEdit && <SecondaryButton onClick={() => setDialog('replace')} data-contract-action="replace">{t('specs.contracts.replace.action')}</SecondaryButton>}
-            {mayChooseFile && <SecondaryButton onClick={() => setDialog('repository')} data-contract-action="repository">{t('specs.contracts.path.action')}</SecondaryButton>}
-            {mayEdit && <SecondaryButton onClick={() => setDialog('rename')} data-contract-action="rename">{t('specs.contracts.rename.action')}</SecondaryButton>}
-            {mayEdit && <SecondaryButton onClick={() => setDialog('delete')} data-contract-action="delete">{t('specs.contracts.delete.action')}</SecondaryButton>}
+            {mayEdit && <SecondaryButton onClick={() => open('replace')} data-contract-action="replace">{t('specs.contracts.replace.action')}</SecondaryButton>}
+            {mayChooseFile && <SecondaryButton onClick={() => open('repository')} data-contract-action="repository">{t('specs.contracts.path.action')}</SecondaryButton>}
+            {mayEdit && <SecondaryButton onClick={() => open('rename')} data-contract-action="rename">{t('specs.contracts.rename.action')}</SecondaryButton>}
+            {mayEdit && <SecondaryButton onClick={() => open('delete')} data-contract-action="delete">{t('specs.contracts.delete.action')}</SecondaryButton>}
           </div>
         )}
       </div>
@@ -126,7 +132,7 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
     ) : view === 'callers' ? (
       <ApiCallersView client={client} orgId={orgId} contract={contract} />
     ) : (
-      <ContractChanges client={client} orgId={orgId} contract={contract} callersOn={callersOn} mayPlan={mayChooseFile} callersHref={pathOf('callers')} onShowLine={(line) => showLine(parts.ctx.editor, line)} onChooseFile={mayChooseFile ? () => setDialog('repository') : null} />
+      <ContractChanges client={client} orgId={orgId} contract={contract} callersOn={callersOn} mayPlan={mayChooseFile} callersHref={pathOf('callers')} onShowLine={(line) => showLine(parts.ctx.editor, line)} onChooseFile={mayChooseFile ? () => open('repository') : null} />
     )
 
   const close = () => setDialog(null)

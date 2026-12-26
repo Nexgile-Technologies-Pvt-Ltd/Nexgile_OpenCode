@@ -426,7 +426,8 @@ describe('a retired feature', () => {
     // its name is still taken
     expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/documents`, { kind: 'feature', name: 'till', title: 'Till' })).status).toBe(409)
     // a new spec cannot change it, one that did keeps it
-    expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/specs`, { name: 'Faster till', type: 'feature', features: [till] })).status).toBe(404)
+    const refused = await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/specs`, { name: 'Faster till', type: 'feature', features: [till] })
+    expect([refused.status, refused.body.error.message, refused.body.error.details]).toEqual([409, 'The feature "Till" is retired, so no spec can change it. Bring it back first.', { reason: 'feature_retired' }])
   })
 
   test('says so to an agent that reads it or finds it', async () => {

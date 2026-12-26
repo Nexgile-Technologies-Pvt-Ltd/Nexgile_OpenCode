@@ -1427,7 +1427,8 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
   const policy = patchedPolicy(spec.approvalPolicy, patch)
   if (patch.requireRehearsal && !spec.approvalPolicy.requireRehearsal && (await rehearsalState(tx, specId)) === null) throw new ApiError('rehearsal_no_checks')
   const people = await approversOf(tx, spec)
-  await requireOrgMembers(tx, namedInPolicy(patch), new Set(people.filter((p) => p.guest).map((p) => p.userId)))
+  // the settings are sent whole: a guest they name already stays there after the guest's access is over, without an approval
+  await requireOrgMembers(tx, namedInPolicy(patch), new Set([...people.filter((p) => p.guest).map((p) => p.userId), ...namedInPolicy(spec.approvalPolicy)]))
   const phases = (isGatedFlow(spec.workflow.flow) ? flowPhases(spec.workflow.flow) : []) as SpecPhase[]
   requireEnoughPeople(policy, phases, people)
   const at = new Date(env.now())

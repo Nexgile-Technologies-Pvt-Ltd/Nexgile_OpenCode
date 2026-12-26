@@ -796,6 +796,12 @@ describe('approving', () => {
     const after = await candidates()
     expect(after.items.some((p) => p.userId === guest.userId)).toBe(false)
     expect(after.gone).toEqual([{ userId: guest.userId, displayName: 'Gone Customer', guestDomain: 'client.test' }])
+    // the settings can still be changed: the guest stays named, counts for nobody, and cannot be named anywhere else
+    const both = (required: number) => stepsFor({ ...step('customer', 'Customer', 1, guest, P.lead), required })
+    expect((await policy(s, both(1))).status).toBe(200)
+    expect(errorOf(await policy(s, both(2)))).toMatchObject({ status: 422, code: 'not_enough_approvers' })
+    expect((await policy(s, stepsFor(step('product', 'Product', 1, P.lead)))).status).toBe(200)
+    expect(errorOf(await policy(s, both(1)))).toMatchObject({ status: 422, code: 'not_org_member' })
   })
 
   test('named in a step: only that step, only on this spec, in its turn; a step nobody named them in is not theirs; sending back', async () => {

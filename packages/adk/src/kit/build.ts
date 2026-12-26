@@ -174,14 +174,15 @@ function write(description: PackageDescription): { result: BuildResult; places: 
     try {
       model[entry.part][entry.id] = sameLineEnds(entry[ENTRY].compile(compiler))
     } catch (error) {
-      const isSaid = error instanceof DescriptionError || error instanceof ExpressionError || error instanceof ShapeError
       if (!(error instanceof Error)) throw error
+      const { message } = error
+      const isSaid = error instanceof DescriptionError || error instanceof ExpressionError || error instanceof ShapeError
       // the line of the function of the project that was running, such as the line of a step; else the line that made the entry
       const place = (error instanceof ExpressionError ? error.place : null) ?? placeIn(error.stack)
       const inside = place && !samePlace(place, outside) ? place : null
       // an error of the project itself, with its own line. Without one, a value was given that the kit cannot use, and nothing said so before
       if (!isSaid && inside) throw error
-      problems.push({ file, path: [], code: 'code', message: `The ${PART_WORDS[entry.part]} "${entry.id}": ${isSaid ? error.message : `one of its fields has a value that cannot stand there. ${error.message}`}`, source: inside ?? entry[ENTRY].place })
+      problems.push({ file, path: [], code: 'code', message: `The ${PART_WORDS[entry.part]} "${entry.id}": ${isSaid ? message : `one of its fields has a value that cannot stand there. ${message}`}`, source: inside ?? entry[ENTRY].place })
     }
   }
 

@@ -33,6 +33,7 @@ import { retiredFeatures } from './retirement/store.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const featureNotFound = () => new ApiError('not_found', 'A feature document was not found in this project.')
+const featureRetired = (title: string) => new ApiError('conflict', `The feature "${title}" is retired, so no spec can change it. Bring it back first.`, { details: { reason: 'feature_retired' } })
 const notFeature = () => new ApiError('conflict', 'Only a feature document has changes.', { details: { reason: 'not_feature' } })
 
 interface SpecFeatureRow {
@@ -59,8 +60,8 @@ export async function specFeatures(tx: OrgTx, specId: string): Promise<SpecFeatu
 
 /**
  * Replace the features a spec changes with `documentIds` (the same id twice counts once). The spec's row is locked
- * first. 404 for a spec that is gone or a document that is not a live feature of its project; 422 `limit_reached`
- * over `MAX_FEATURES_PER_SPEC`. Records `specs.spec.features_changed` when the set changed.
+ * first. 404 for a spec that is gone or a document that is not a feature of its project; 409 for a retired feature it did
+ * not have; 422 `limit_reached` over `MAX_FEATURES_PER_SPEC`. Records `specs.spec.features_changed` when the set changed.
  */
 export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, documentIds: readonly string[], expected?: readonly string[]): Promise<{ spec: SpecRow; features: SpecFeature[] }> {
   const ids = [...new Set(documentIds.map((id) => id.toLowerCase()))]
@@ -74,7 +75,16 @@ export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: Specs
       where org_id = ${tx.orgId} and project_id = ${spec.projectId} and spec_id is null and kind = 'feature' and deleted_at is null
         and (retired_at is null or exists (select 1 from spec_feature_links l where l.org_id = ${tx.orgId} and l.spec_id = ${spec.id} and l.document_id = spec_documents.id))
         and id = any(${`{${ids.join(',')}}`}::uuid[])`
-    if (found.length !== ids.length) throw featureNotFound()
+    if (found.length !== ids.length) {
+      const left = ids.filter((id) => !found.some((f) => f.id === id))
+      const [retired] = await tx.named('specs.features.retired_of')<{ title: string }>`
+        select title from spec_documents
+        where org_id = ${tx.orgId} and project_id = ${spec.projectId} and spec_id is null and kind = 'feature' and deleted_at is null
+          and retired_at is not null and id = any(${`{${left.join(',')}}`}::uuid[])
+        order by lower(title), id
+        limit 1`
+      throw retired ? featureRetired(retired.title) : featureNotFound()
+    }
   }
   const removed = await tx.named('specs.features.unlink')<{ documentId: string }>`
     delete from spec_feature_links
