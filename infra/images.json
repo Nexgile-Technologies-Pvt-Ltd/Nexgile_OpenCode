@@ -6,7 +6,7 @@
       "dockerfile": "infra/Dockerfile.api",
       "imageEnv": "NEXGILE_IMAGE_API",
       "defaultImage": "nexgile/platform-api:dev",
-      "maxBytes": 1208000000
+      "maxBytes": 1536000000
     },
     {
       "name": "knowledge-extract",

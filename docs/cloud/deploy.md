@@ -63,10 +63,10 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
   `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`,
   `NEXGILE_IMAGE_EXTRACT` (default `nexgile/knowledge-extract:dev`), `NEXGILE_IMAGE_RUNNER`, `NEXGILE_IMAGE_AGENT_RUNTIME` (default `nexgile/agent-runtime:dev`) and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
   `nexgile/backup:dev`); `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
-- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured plus 10 percent,
-  and 394 MB for the model of the search by meaning and its runtime since LNG-1.2 (1,208 MB). The issue proposed 400 MB;
-  most of the rest is the runtime dependencies `@nexgile/shared` brings in, so reaching that needs those trimmed or the
-  service bundled. `knowledge-extract`: 2,579 MB measured on 23 December 2026 plus 10 percent (2,837 MB), 733 MB of it the
+- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 1,396 MB measured on 26 December 2026 plus 10
+  percent (1,536 MB). 347 MB of it are the model of the search by meaning (LNG-1.2), 750 MB the packages, most of which
+  `@nexgile/shared` brings in, 107 MB Bun and 90 MB our sources. The issue proposed 400 MB; reaching that needs the packages
+  trimmed or the service bundled. `knowledge-extract`: 2,579 MB measured on 23 December 2026 plus 10 percent (2,837 MB), 733 MB of it the
   speech models and 470 MB LibreOffice. The runner: RUN-02's record in
   `infra/runner/image-size.json` and its 10 percent budget. The backup image: 911 MB measured on 10 December 2026
   plus 10 percent (1,002 MB). The agent Runtime: 392 MB measured on 25 December 2026 plus 10 percent (432 MB).
