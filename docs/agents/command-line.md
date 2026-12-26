@@ -116,8 +116,9 @@ A description of a service is read from a file, never from the network: [Drafts 
 **Written procedures** become rules, each with the sentence that it comes from. A model reads them, and code checks every sentence and every number: [Drafts from written procedures](drafts-from-documents.md) says what becomes what, and how to make text out of a PDF or a Word file.
 
 - **The model is yours.** `--model-service` is the address of any service that speaks like the API of OpenAI (`/chat/completions`), with its `/v1`: a vendor, a gateway of your company, or a server on your machine such as `http://127.0.0.1:11434/v1`. `--model-key` is the name of a variable with the key. The words of your documents go there and nowhere else.
+- **Take a model that answers at once.** One that thinks before each answer can need minutes for a page, and have no room left for the answer. DeepSeek's models are asked not to think: on 26 December 2026 two procedures took 12 seconds and 9,500 tokens, and more than seven minutes and 190,000 tokens when nothing was said. No other service is told anything.
 - **Nothing is sent before you say yes.** Without `--model`, the command says how long the documents are and what stands beside their text, such as open changes. With it, it says how much the model would read, and asks. In a build, `--yes` says it.
-- **No answer is paid for twice.** The answers are kept in `.nexgile/documents.json` in the folder of the package, which is not for Git. When the connection breaks, the same command goes on from there. The same documents with the same model give the same drafts, without asking. Delete the file to ask again.
+- **No answer is paid for twice.** The answers are kept in `.nexgile/documents.json` in the folder of the package, which is not for Git. When the connection breaks, the same command goes on from there. The same documents with the same model give the same drafts: nothing is sent, so no yes is needed. Delete the file to ask again.
 
 ## Check the business map
 

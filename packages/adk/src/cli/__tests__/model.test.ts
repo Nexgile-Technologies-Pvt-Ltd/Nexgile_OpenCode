@@ -1,7 +1,7 @@
 /** The client for the model, with answers that a service gives now and then. With whole commands: `command-line-documents.test.ts` of apps/agent-runtime. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from 'node:http'
-import { openModel } from '../model.ts'
+import { noThinking, openModel } from '../model.ts'
 import { listen } from './runtime-double.ts'
 
 let server: Server
@@ -66,6 +66,14 @@ test('room to think is beside the answer, and a model that cannot write so much 
   answers.push(json(400, { error: { message: 'no such model' } }))
   await expect(ask()).rejects.toMatchObject({ message: `127.0.0.1:${port} answers with the status 400: no such model` })
   expect(answers).toEqual([])
+})
+
+test('only the models of DeepSeek are told not to think first: any other service may refuse the word', async () => {
+  expect(['api.deepseek.com', 'API.DeepSeek.com'].map(noThinking)).toEqual([{ thinking: { type: 'disabled' } }, { thinking: { type: 'disabled' } }])
+  expect(['api.openai.com', 'deepseek.com.example', 'notdeepseek.com', '127.0.0.1'].map(noThinking)).toEqual([{}, {}, {}, {}])
+  answers.push(good)
+  await ask()
+  expect(Object.keys(seen[0]!.body as object).sort()).toEqual(['max_tokens', 'messages', 'model', 'stream', 'stream_options'])
 })
 
 test('the end of the key, as some services show it, is not repeated', async () => {

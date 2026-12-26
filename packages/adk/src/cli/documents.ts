@@ -3,8 +3,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
   draftFromDocuments, emptyDocumentProgress, estimateDocuments, placeDocumentDrafts, readDocuments, TooMuchText,
-  type DocumentDrafts, type DocumentProgress, type DocumentStep, type WrittenDocument,
+  type DocumentDrafts, type DocumentOptions, type DocumentProgress, type DocumentStep, type WrittenDocument,
 } from '@nexgile/agent-ontology/from-documents'
+import type { DraftModel } from '@nexgile/agent-ontology/from-sql'
 import type { Said } from '../map/state.ts'
 import type { Call, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
@@ -36,6 +37,10 @@ function readText(word: string, around: Surroundings): WrittenDocument {
   return { name: basename(name), text }
 }
 
+const ASKED = new Error('a question without a kept answer')
+/** With this model, only kept answers count: whoever has them all sends nothing, so nobody has to be asked. */
+const NOBODY: DraftModel = { ask: () => Promise.reject(ASKED) }
+
 export function fromDocuments(words: readonly string[], call: Call, around: Surroundings): Source {
   const { options, lists, switches } = call
   if (lists.choose !== undefined) throw wrongUse('--choose is for a service or a database. Of a document, everything is read.')
@@ -52,18 +57,20 @@ export function fromDocuments(words: readonly string[], call: Call, around: Surr
         const { modelQuestions, inputTokens, outputTokens } = estimateDocuments(documents, null)
         if (modelQuestions === 0) return { list, next: 'There is no sentence in them. Nothing was sent and nothing was written.' }
         const cost = `The model "${opened.name}" would get ${count(modelQuestions, 'question')}, with about ${inputTokens.toLocaleString('en-US')} tokens in and ${outputTokens.toLocaleString('en-US')} out. Its service has a price for them.`
-        if (!switches.has('yes')) {
+        const answers = answersIn(join(folder.folder, '.nexgile', 'documents.json'), folder.show('.nexgile/documents.json'), opened)
+        const readWith = (model: DraftModel, more: Partial<DocumentOptions> = {}) => draftFromDocuments({ documents, model, readAt, progress: answers.progress, ...more })
+        const hasAll = await readWith(NOBODY).then(() => true, (err) => { if (err === ASKED) return false; throw err })
+        if (!hasAll && !switches.has('yes')) {
           if (!around.ask) throw wrongUse(`${cost} Nothing was sent. To send the words of the documents to ${opened.at}, add --yes.`)
           const answer = await around.ask(`Send the words of ${documents.length === 1 ? 'this document' : 'these documents'} to ${opened.at}? Type yes: `, [...list.map(({ place, says }) => `${place}  ${says}`), cost])
           if (answer.trim().toLowerCase() !== 'yes') return { list: [], next: 'Nothing was sent and nothing was written.' }
         }
-        const answers = answersIn(join(folder.folder, '.nexgile', 'documents.json'), folder.show('.nexgile/documents.json'), opened)
         let drafts: DocumentDrafts
         try {
-          drafts = await draftFromDocuments({ documents, model: opened.model, readAt, progress: answers.progress, save: answers.save, report: saySteps(STEPS, around, { everyMs: 10_000, eachStep: true }) })
+          drafts = await readWith(opened.model, { save: answers.save, report: saySteps(STEPS, around, { everyMs: 10_000, eachStep: true }) })
         } catch (err) {
           await answers.write()
-          if (err instanceof CommandError) throw new CommandError(err.exit, err.code, `${err.message} No entry was written. What was answered so far is in ${answers.name}: the same command goes on from there.`)
+          if (err instanceof CommandError) throw new CommandError(err.exit, err.code, `${err.message.replace(/[^.!?…]$/, '$&.')} No entry was written.${Object.keys(answers.progress.answers).length > 0 ? ` What was answered so far is in ${answers.name}: the same command goes on from there.` : ''}`)
           throw err
         }
         await answers.write()

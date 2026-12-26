@@ -26,6 +26,12 @@ const MAY_COME_BACK = new Set(['ECONNRESET', 'EPIPE', 'EAI_AGAIN'])
 const ROOM_TO_THINK = 16_384
 /** OpenAI's newer models refuse the old name, and other services do not know the new one: they take it for nothing, and the answer has no end. */
 const mostTokens = (host: string, most: number) => ({ [/(^|\.)(openai|azure)\.com$/i.test(host) ? 'max_completion_tokens' : 'max_tokens']: most })
+/**
+ * DeepSeek's models think before every answer unless they are told not to: seven minutes and 190,000 tokens for two procedures, and twelve
+ * seconds and 9,500 tokens without it. Code checks every sentence anyway, and the Runtime asks them the same way.
+ * No other service is told anything: each has its own word for it, and some refuse a word that they do not know.
+ */
+export const noThinking = (host: string): { thinking?: { type: 'disabled' } } => (/(^|\.)deepseek\.com$/i.test(host) ? { thinking: { type: 'disabled' } } : {})
 /** More than any answer has. */
 const MOST_CHARACTERS = 2_000_000
 
@@ -104,6 +110,7 @@ export function openModel({ options }: Call, { env }: Surroundings, pause = (ms:
       model: name,
       messages: [{ role: 'system', content: `${instructions}\n\nThe JSON Schema of your answer:\n${JSON.stringify(schema)}` }, { role: 'user', content: text }],
       ...mostTokens(base.hostname, most),
+      ...noThinking(base.hostname),
       stream: true,
       stream_options: { include_usage: true },
     })
