@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'bun:test';
 import { buildSpecAgentJobPrompt, SPEC_AGENT_TARGETS, SPEC_AGENT_WRITING_RULES_MAX_CHARS, specAgentRuleActionOf, type SpecAgentJobPromptInput } from '../agent-jobs.ts';
 import { runSpecChecks } from '../checks.ts';
+import { TASKS_PROMPT_GUIDE } from '../flows.ts';
 import {
   isSkillRuleAction,
   readSkillFrontMatter,
@@ -99,8 +100,17 @@ describe('the rules a skill holds', () => {
       expect(fm.rules).toEqual([WRITING_RULES_DEFAULT_RULES[s.source]!]);
       expect(skillIssues(fm)).toEqual([]);
     }
-    // requirements 5 since German and French (LNG-3), work items 4 since each sub-task names its requirements
-    expect(WRITING_RULES.map((s) => s.version)).toEqual([5, 2, 4]);
+    // requirements 5 since German and French (LNG-3), work items 5 since something starts what the tasks build
+    expect(WRITING_RULES.map((s) => s.version)).toEqual([5, 2, 5]);
+  });
+
+  it('asks of a task list, in the guide of the writer and in the rules of the project, for the task that starts what the others build', () => {
+    // All 19 tasks of a service were built, tested and merged, and nothing in the product started it
+    const rules = WRITING_RULES.find((s) => s.source === 'writing-rules/work-items')!.markdown;
+    for (const text of [TASKS_PROMPT_GUIDE, rules]) {
+      expect(text).toContain('Parts that nothing starts are not finished.');
+      expect(text).toContain('Its test starts it that way and uses it, instead of calling the parts.');
+    }
   });
 });
 

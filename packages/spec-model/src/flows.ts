@@ -247,6 +247,7 @@ export const TASKS_PROMPT_GUIDE = [
   '- Write the "_Requirements: …_" and "_Depends: …_" lines exactly like that, as a bullet of their own without backticks, quotes or bold: anything else is read as plain text and the link is lost.',
   '- Mark tasks that are nice-to-have (extra tests, docs) as optional with "- [ ]*".',
   '- Each task is a coding step an agent can finish and verify on its own, so it includes its tests: never write a task or sub-task that only adds the tests of another one. Do not include deployment or user acceptance testing.',
+  '- Parts that nothing starts are not finished. When the design adds something that runs or is opened (a service, a scheduled job, a route, a page, a command), one task connects it to what starts it in the product: the entry point, its registration and configuration beside those of its neighbours. Its test starts it that way and uses it, instead of calling the parts.',
 ].join('\n');
 
 /**

@@ -3,7 +3,7 @@ name: work-item-writing-rules
 description: "How this project writes work items and task lists: titles, types, priorities, each item's purpose, acceptance and out of scope, links to requirements, dependencies, and how big an item may be. Read it before creating or changing work items or a tasks.md."
 category: work_items
 rules: [work_items.write]
-version: 4
+version: 5
 ---
 
 # Work item writing rules
@@ -56,6 +56,7 @@ Work items are made from the tasks of a spec, so every task follows the rules ab
 - When a task has sub-tasks, each sub-task has its own `_Requirements:_` line with the criteria it meets, and the task itself has none: each sub-task becomes a work item of its own, and whoever builds it sees only its own line.
 - Mark a task that is nice to have (extra tests, extra docs) as optional with `- [ ]*`.
 - Every task and sub-task is a step that can be finished and checked on its own, and includes its tests: none only writes the tests of another. Every acceptance criterion is covered by at least one task.
+- Parts that nothing starts are not finished. When the design adds something that runs or is opened (a service, a scheduled job, a route, a page, a command), one task connects it to what starts it in the product: the entry point, its registration and its configuration, beside those of its neighbours. Its test starts it that way and uses it, instead of calling the parts.
 - A bug's tasks start with a test that reproduces the bug and fails, then the fix, then the tests that guard its Unchanged Behaviour.
 
 ## What does not belong in a work item
@@ -71,3 +72,4 @@ Work items are made from the tasks of a spec, so every task follows the rules ab
 - Every item has a purpose, acceptance checks that can be tested, and its out of scope, and cites the criteria it meets.
 - No item needs more than one pull request, no dependency is declared that is not real, and there are no cycles.
 - Every acceptance criterion of the spec is covered by at least one item or task.
+- Something starts whatever the items build: with all of them done, a person can use it without another change.

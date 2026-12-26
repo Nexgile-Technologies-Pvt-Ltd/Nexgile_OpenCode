@@ -44,7 +44,7 @@ writes, consistent with EARS and the project's templates:
 |---|---|---|
 | Requirements writing rules (`requirements-writing-rules`) | Requirements | The sections of `requirements.md`, user stories, how to write an EARS criterion (one behaviour, testable, SHALL), the unwanted paths to cover, a bug report's Expected and Unchanged Behaviour, and what belongs elsewhere |
 | Design writing rules (`design-writing-rules`) | Design | The sections of each design layout (design, high-level, low-level, fix design) and of a system design document, tracing every decision to criterion ids, building on what exists, and what belongs elsewhere |
-| Work item writing rules (`work-item-writing-rules`) | Work items | Titles, types, priorities and statuses, an item's purpose, acceptance and out of scope, how big an item may be, dependencies, and the layout of `tasks.md` |
+| Work item writing rules (`work-item-writing-rules`) | Work items | Titles, types, priorities and statuses, an item's purpose, acceptance and out of scope, how big an item may be, dependencies, that something starts what they build, and the layout of `tasks.md` |
 
 - They are the project's own copies: Editors and above edit them like any skill (to add a house rule such as "every
   requirements document has a Terminology section") and may rename them. Nobody deletes them: their row has no
