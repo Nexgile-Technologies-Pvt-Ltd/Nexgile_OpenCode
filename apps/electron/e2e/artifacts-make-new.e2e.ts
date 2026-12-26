@@ -351,16 +351,28 @@ test('ART-29: a real model (DeepSeek) reads the slides guide first, then makes t
     // The guide says to ask what the deck is about when nothing says: answer in words. A suggested answer may hold
     // nothing yet ("Paste a short description here"), and the question then comes again
     const about = 'It is Nexgile Code, a desktop AI coding assistant for developers and small product teams. Make the deck now.'
-    const deckMade = async () => (await listArtifactsViaRpc(window, ws)).some(a => a.type === 'slides')
-    for (let round = 0; round < 3 && !(await deckMade()); round++) {
-      await expect.poll(deckMade, { timeout: 150_000 }).toBe(true).catch(() => {})
-      if (await deckMade()) break
-      // A long deck can still be on its way: the turn that writes it is not a question
-      if (await window.getByRole('button', { name: 'Stop response' }).isVisible() && (await window.locator('[data-user-question-send]').count()) === 0) continue
-      const own = window.getByRole('textbox', { name: 'Type your own answer' })
-      if ((await own.count()) > 0) {
-        await own.first().fill(about)
-        await window.locator('[data-user-question-send]').first().click()
+    // One question, or a set of them with a box for each
+    const own = window.getByRole('textbox', { name: 'Type your own answer' })
+    // Where the chat stands: a long deck can take minutes to write, and that is not a question
+    const standing = async () => {
+      if ((await listArtifactsViaRpc(window, ws)).some(a => a.type === 'slides')) return 'deck'
+      if ((await own.count()) > 0) return 'question'
+      return (await window.getByRole('button', { name: 'Stop response' }).isVisible()) ? 'working' : 'words'
+    }
+    for (let round = 0; round < 4; round++) {
+      // Seen twice in a row, so the moment between an answer and the next turn does not count as an end
+      let last = ''
+      const settled = async () => {
+        const now = await standing()
+        const twice = now === last
+        last = now
+        return twice ? now : 'changing'
+      }
+      await expect.poll(settled, { timeout: 400_000, intervals: [2_000] }).toMatch(/^(deck|question|words)$/)
+      if (last === 'deck') break
+      if (last === 'question') {
+        for (const box of await own.all()) await box.fill(about)
+        await window.locator('[data-user-question-send], [data-user-question-submit]').filter({ visible: true }).click()
       } else await sendPrompt(window, about)
     }
     const deck = await waitForArtifact(window, ws, a => a.type === 'slides', 300_000)
