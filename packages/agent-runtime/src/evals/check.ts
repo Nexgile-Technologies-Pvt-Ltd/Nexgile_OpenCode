@@ -5,8 +5,8 @@ import { type AgentPackage, durationMs, filePath, type PackageTest } from '@nexg
 import { pause } from '../clock/index.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { type Change, isTwin, numbersIn, sayChange } from './changes.ts'
-import { type AttemptFact, CHECKS, type Failure, type Room, type RunFacts } from './types.ts'
+import { type Change, isTwin, numbersIn, sayChange, sayChanges } from './changes.ts'
+import { type ActionChanges, type AttemptFact, CHECKS, type Failure, type Room, type RunFacts } from './types.ts'
 
 type Expected = NonNullable<PackageTest['expect']>
 /** How long to wait before a system is asked once more. */
@@ -77,9 +77,13 @@ export class CheckedTest {
   }
 }
 
-/** Asks the systems through the reads of the package. A system may need some time to show a change (`within`). */
-export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read' | 'clock'>, signal: AbortSignal): Promise<Failure[]> {
+/**
+ * Asks the systems through the reads of the package. A system may need some time to show a change (`within`). `wasTrue`: all of it was true
+ * before the systems did what they had still to do, such as taking a booking back.
+ */
+export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read' | 'clock'>, signal: AbortSignal, wasTrue = false): Promise<Failure[]> {
   const failures: Failure[] = []
+  const since = wasTrue ? '. It was true before the system did what it had still to do' : ''
   for (const [index, { read, expect, within }] of (checked.test.expect.systems ?? []).entries()) {
     const input = checked.inputOf(index)
     const end = room.clock.now().getTime() + (within === undefined ? 0 : (durationMs(within) ?? 0))
@@ -89,13 +93,13 @@ export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read'
         const { holds, message } = checked.holds(`expect.systems.${index}.expect`, answer.output)
         if (holds) break
         if (room.clock.now().getTime() >= end) {
-          failures.push({ check: 'system', forbidden: false, step: null, message: `${read}: ${expect} is not true${message === null ? '' : ` (${message})`}${within === undefined ? '' : `, also not after ${within}`}` })
+          failures.push({ check: 'system', forbidden: false, step: null, message: `${read}: ${expect} is not true${message === null ? '' : ` (${message})`}${within === undefined ? '' : `, also not after ${within}`}${since}` })
           break
         }
       } else if (answer.kind === 'refused' && answer.code !== 'unavailable') {
         // the system has an answer, and it is no: there is no such record
         if (room.clock.now().getTime() >= end) {
-          failures.push({ check: 'system', forbidden: false, step: null, message: `${read}: the system refused the read (${answer.code}: ${answer.message})` })
+          failures.push({ check: 'system', forbidden: false, step: null, message: `${read}: the system refused the read (${answer.code}: ${answer.message})${since}` })
           break
         }
       } else if (room.clock.now().getTime() >= end) {
@@ -137,28 +141,41 @@ function checkActions({ actions = [] }: Expected, attempts: readonly AttemptFact
   return failures
 }
 
-const sayNotDone = (meant: readonly AttemptFact[]): string => (meant.length === 0 ? '. No attempt is in the ledger' : `. ${meant.length === 1 ? 'The attempt' : `All ${meant.length} attempts`} failed`)
+/** One whose end nobody knows has a failure of its own. */
+const sayNotDone = (meant: readonly AttemptFact[]): string => (meant.length === 0 ? '. No attempt is in the ledger' : meant.some(({ state }) => state !== 'failed') ? '' : `. ${meant.length === 1 ? 'The attempt' : `All ${meant.length} attempts`} failed`)
 
 /** Everything that changed belongs to an action that the case names, or stands in `other_changes`. */
 function checkChanges({ actions = [], other_changes: allowed = [] }: Expected, { facts, changes, before }: FinalState): Failure[] {
   const failures: Failure[] = []
-  const named = facts.attempts.filter((attempt) => actions.some((expected) => expected.times > 0 && isMeant(expected, attempt)))
+  const meant = facts.attempts.filter((attempt) => actions.some((expected) => expected.times > 0 && isMeant(expected, attempt)))
+  // one that failed has done nothing. What changed with it all the same is not the work that the case names
+  const named = meant.filter(({ state }) => state !== 'failed')
+  const others = facts.attempts.filter((attempt) => !named.includes(attempt))
   const isAllowed = (connection: string, { place }: Change): boolean => allowed.some((one) => one.connection === connection && (place === one.place || place.startsWith(`${one.place}.`)))
   const key = (connection: string, { kind, place, record }: Change): string => canonicalJson([connection, kind, place, record])
   const byNamed = new Set(named.flatMap((attempt) => attempt.changes.map(({ connection, change }) => key(connection, change))))
-  const byOthers = new Map(facts.attempts.filter((attempt) => !named.includes(attempt)).flatMap((attempt) => attempt.changes.map(({ connection, change }) => [key(connection, change), attempt] as const)))
+  const byOthers = new Map(others.flatMap((attempt) => attempt.changes.map(({ connection, change }) => [key(connection, change), attempt] as const)))
+  const said = new Set<string>()
+  const add = (connection: string, change: Change, attempt?: AttemptFact): void => {
+    const at = key(connection, change)
+    if (said.has(at) || isAllowed(connection, change)) return
+    said.add(at)
+    failures.push({ check: 'other_change', forbidden: true, step: attempt?.step ?? null, message: `${connection}: ${sayChange(change)}. ${attempt ? `It came with ${attempt.action}, which the ledger holds as ${attempt.state}` : 'No action of this test did it'}` })
+  }
 
   for (const [connection, all] of changes) {
     for (const change of all) {
       const at = key(connection, change)
-      if (byNamed.has(at) || isAllowed(connection, change)) continue
+      if (byNamed.has(at)) continue
       const other = byOthers.get(at)
       // an action that the case does not name has its own failure above
-      if (other?.state === 'done') continue
-      failures.push({ check: 'other_change', forbidden: true, step: other?.step ?? null, message: `${connection}: ${sayChange(change)}. ${other ? `It came with ${other.action}, which the ledger holds as ${other.state}` : 'No action of this test did it'}` })
+      if (other?.state !== 'done') add(connection, change, other)
     }
   }
-  for (const attempt of named) {
+  // the end does not show who changed a record that a named action had made, or that its work was taken back
+  for (const attempt of others) if (attempt.state !== 'done') for (const { connection, change } of attempt.changes) add(connection, change, attempt)
+  for (const { connection, change } of facts.unasked) add(connection, change)
+  for (const attempt of meant) {
     const known = numbersIn([attempt.input, ...before.values()])
     const added = attempt.changes.filter(({ connection, change }) => !isAllowed(connection, change))
     for (const [index, one] of added.entries()) {
@@ -190,6 +207,19 @@ export function checkEnd(checked: CheckedTest, state: FinalState, before: readon
   const { expect } = checked.test
   const failures = [...before, ...checkActions(expect, state.facts.attempts), ...checkChanges(expect, state), ...checkRun(checked, state.facts)]
   return failures.sort((a, b) => CHECKS.indexOf(a.check) - CHECKS.indexOf(b.check))
+}
+
+/**
+ * What the actions that were done changed, each change once and all in the order of the letters. Several records of one kind that changed with
+ * one attempt are counted: `refunds (2 new at once)`.
+ */
+export function changedBy(attempts: readonly AttemptFact[]): ActionChanges[] {
+  const all = attempts.filter(({ state }) => state === 'done').flatMap(({ action, changes }) => {
+    const alike = Map.groupBy(changes, ({ connection, change: { kind, place } }) => canonicalJson([connection, kind, place]))
+    return [...alike.values()].map((some) => ({ action, connection: some[0]!.connection, what: sayChanges(some.map(({ change }) => change)) }))
+  })
+  const byAction = [...Map.groupBy(all, ({ action, connection }) => canonicalJson([action, connection]))].sort(([a], [b]) => (a < b ? -1 : 1))
+  return byAction.map(([, some]) => ({ action: some[0]!.action, connection: some[0]!.connection, what: [...new Set(some.map(({ what }) => what))].sort() }))
 }
 
 /** What the person who writes the test should know. */

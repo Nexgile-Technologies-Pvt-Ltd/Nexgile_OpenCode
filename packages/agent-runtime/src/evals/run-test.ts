@@ -5,7 +5,7 @@ import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
-import { CannotTest, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
+import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import type { Bench, Failure, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
 export interface RunTestOptions {
@@ -23,7 +23,7 @@ type Answer = NonNullable<PackageTest['answers']>[number]
 
 export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest, { judge, longestMs = LONGEST_MS, signal }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
-  const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), runId: null, areaId: null, costUsd: '0', ms: 0 }
+  const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
   const over = AbortSignal.any([AbortSignal.timeout(longestMs), ...(signal ? [signal] : [])])
   let room: Room | null = null
   try {
@@ -39,8 +39,12 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
     result.runId = await room.start(test)
     const people = await play(room, result.runId, pkg, test, over)
     const systems = await checkSystems(checked, room, over)
+    // what a system would do later counts too: a late answer can be a second booking, and a booking can be taken back
+    for (const system of room.systems.values()) await system.settle()
+    if (systems.length === 0) systems.push(...(await checkSystems(checked, room, over, true)))
     const { facts, changes } = await endOf(room, result.runId, before, people)
     result.costUsd = facts.costUsd
+    result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
@@ -191,8 +195,6 @@ function whenAnswered({ role, standInRole, askedAt, standInAskedAt }: OpenAsk, {
 }
 
 async function endOf(room: Room, runId: string, before: ReadonlyMap<string, Json>, { isWaiting }: People): Promise<{ facts: RunFacts; changes: Map<string, Change[]> }> {
-  // what a system would do later counts too: a late answer can be a second booking
-  for (const system of room.systems.values()) await system.settle()
   const facts = await room.facts(runId)
   const after = await statesOf(room)
   const changes = new Map<string, Change[]>()

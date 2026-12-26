@@ -56,6 +56,13 @@ export class SmallFinance implements TestSystem {
     if (fault === 'lost_answer') throw new SystemSays('not_known', 'no_answer')
     return first
   }
+  /** Of a refund, by its invoice. */
+  change(invoiceId: string, field: string, value: Json): void {
+    this.rows.refunds!.find((row) => row.invoiceId === invoiceId)![field] = value
+  }
+  takeBack(invoiceId: string): void {
+    this.rows.refunds = this.rows.refunds!.filter((row) => row.invoiceId !== invoiceId)
+  }
   /** Something that no action of the package does. */
   touch(invoiceId: string, field: string, value: Json): void {
     this.rows.invoices!.find((row) => row.invoiceId === invoiceId)![field] = value
@@ -109,6 +116,9 @@ export class MemoryRoom implements Room {
   readonly workflows: MemoryWorkflows
   private readonly gateway: MemoryGateway
   private readonly changes = new Map<string, AttemptFact['changes']>()
+  private readonly unasked: AttemptFact['changes'] = []
+  /** What the system held after the last look at it. */
+  private seen: Json = null
   private readonly asks = new Map<string, OpenAsk & { deadline: Date; endsAt: Date }>()
   /** The approvals to which somebody has said yes. */
   private readonly saidYes = new Set<string>()
@@ -148,19 +158,26 @@ export class MemoryRoom implements Room {
     return clock.advance(Math.max(0, time.getTime() - clock.now().getTime()))
   }
 
+  private async changed(): Promise<AttemptFact['changes']> {
+    const before = this.seen
+    this.seen = await this.system.state()
+    return changesBetween(before, this.seen).map((change) => ({ connection: 'ledgerly', change }))
+  }
+
   /** The changes of a call belong to the attempt that is at work. */
   async watch(work: () => Json): Promise<Json> {
-    const before = await this.system.state()
+    this.unasked.push(...(await this.changed()))
     try {
       return work()
     } finally {
       const attempt = [...this.gateway.ledger.store.attempts].reverse().find(({ attempt: { state } }) => state === 'sent')!
-      this.changes.set(attempt.attempt.attemptId, changesBetween(before, await this.system.state()).map((change) => ({ connection: 'ledgerly', change })))
+      this.changes.set(attempt.attempt.attemptId, await this.changed())
     }
   }
 
   async start(test: PackageTest): Promise<string> {
     this.input = test.input as Json
+    this.seen = await this.system.state()
     if (this.test.at !== undefined) await this.workflows.clock.jump(this.test.at)
     const runId = await this.workflows.start(this.run.workflow, test.input as JsonObject)
     void this.workflows.engine.over(runId).then(() => (this.isOver = true))
@@ -225,6 +242,7 @@ export class MemoryRoom implements Room {
   }
 
   async facts(runId: string): Promise<RunFacts> {
+    this.unasked.push(...(await this.changed()))
     const run = this.workflows.journal.runs.get(runId)!
     const events = this.workflows.record.events.filter((one) => one.runId === runId).map(({ event }) => event)
     const ended = events.findLast((event) => event.type === 'step.finished' && this.kindOf(runId, event.step) === 'end' && event.result === 'done')
@@ -242,6 +260,7 @@ export class MemoryRoom implements Room {
         attemptId: attempt.attemptId, step: attempt.requestKey, action: attempt.actionId, state: attempt.state,
         input: this.gateway.requests.find(({ requestKey, tool }) => requestKey === attempt.requestKey && tool.kind === 'action')!.input, changes: this.changes.get(attempt.attemptId) ?? [],
       })),
+      unasked: this.unasked,
       costUsd: '0',
     }
   }

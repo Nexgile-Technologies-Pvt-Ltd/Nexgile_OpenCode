@@ -65,7 +65,30 @@ test('a write without an answer that did its work already gets nothing more', as
   await writes.around('books', 'lost', async () => (add('done'), LOST))
   add('by somebody else')
   await writes.end()
-  expect(ids('lost')).toEqual(['books done'])
+  expect([ids('lost'), writes.unasked.map(({ change }) => change.record)]).toEqual([['books done'], ['by somebody else']])
+})
+
+test('a change while no call is on its way belongs to nobody, and stays known', async () => {
+  const { add, writes, ids } = world({ names: ['books', 'tickets'] })
+  await writes.begin()
+  add('a read did it')
+  await writes.around('books', 'one', async () => (add('own'), DONE))
+  add('after its answer')
+  add('t', 'tickets')
+  await writes.end()
+  await writes.end()
+  expect(ids('one')).toEqual(['books own'])
+  expect(writes.unasked.map(({ connection, change }) => `${connection} ${change.record}`)).toEqual(['books a read did it', 'books after its answer', 'tickets t'])
+})
+
+test('a write that was sent again and has its answer gets nothing of what comes later', async () => {
+  const { add, writes, ids } = world()
+  await writes.begin()
+  await writes.around('books', 'one', async () => LOST)
+  await writes.around('books', 'one', async () => (add('own'), DONE))
+  add('later')
+  await writes.end()
+  expect([ids('one'), writes.unasked.map(({ change }) => change.record)]).toEqual([['books own'], ['later']])
 })
 
 test('a system that shows nothing, and one that nobody watches, are called all the same', async () => {

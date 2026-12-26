@@ -224,6 +224,7 @@ export class ProgramRoom implements Room {
       failedSteps: failed(steps),
       failedAgents: failed(agents),
       attempts: await Promise.all(attempts.map(async ({ id, caseId, requestKey, action, input, state }) => ({ attemptId: id, step: requestKey, action, input: (await known(caseId, await load(input))) as JsonObject, state, changes: writes.changesOf(id) }))),
+      unasked: writes.unasked,
       costUsd: sum(runs.map(({ costUsd }) => costUsd)),
     }
   }

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { compareVersions } from '@nexgile/agent-spec/compare'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
-import type { Reply } from '../../testing/index.ts'
+import { type Reply, SystemSays } from '../../testing/index.ts'
 import { caseRunsOf, isGood, type Judge, runTest, runTests, type TestResult } from '../index.ts'
 import { MemoryBench, type MemoryBenchOptions, SmallFinance } from './memory-bench.ts'
 
@@ -113,6 +113,75 @@ describe('nothing else has changed', () => {
   test('a booking that comes after the end of the run counts too', async () => {
     const result = await run(refund({ faults: [{ connection: 'ledgerly', fault: 'late', tool: 'book-refund' }], answers: [{ step: 'ask-finance', value: { note: 'We look.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
     expect(messages(result)).toEqual(['action book: book-refund: nobody knows whether it happened', 'other_change: ledgerly: refunds R-1 (new). No action of this test did it'])
+  })
+
+  /** What the system does when everything that is still to come is done at once. */
+  const later = (work: (system: SmallFinance) => void): MemoryBenchOptions['change'] => (room) => {
+    const { settle } = room.system
+    room.system.settle = async () => {
+      await settle.call(room.system)
+      work(room.system)
+    }
+  }
+  const shown = refund({ expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }], systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'booked'" }] } })
+
+  test('a booking that the system takes back after its answer: what was true is not true any more', async () => {
+    expect(messages(await run(shown, { change: later((system) => system.takeBack('INV-1')) }))).toEqual([
+      "system: get-refund: ${output.status} == 'booked' is not true. It was true before the system did what it had still to do",
+      'other_change: ledgerly: refunds R-1 (gone). No action of this test did it',
+    ])
+    // a system that has no answer any more
+    const noAnswer = refund({ expect: { ...shown.expect, systems: [{ read: 'get-invoice', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'paid'" }] } })
+    expect(messages(await run(noAnswer, { change: later((system) => system.touch('INV-1', 'invoiceId', 'INV-2')) }))[0]).toBe('system: get-invoice: the system refused the read (not_found: There is no such invoice.). It was true before the system did what it had still to do')
+  })
+
+  test('a change of a record that a named action has made is found too, and so is one that takes its work back', async () => {
+    const pays: MemoryBenchOptions['actions'] = (system, room) => ({ 'book-refund': { key: ['invoiceId'], needsApproval: () => false, run: (input) => room.watch(() => (system.touch('INV-1', 'status', 'refunded'), system.book(input))) } })
+    const onlyActions = refund()
+    expect((await run(onlyActions, { actions: pays })).result).toBe('passed')
+    // at the end it is as at the start, so the end alone shows nothing
+    expect(messages(await run(onlyActions, { actions: pays, change: later((system) => system.touch('INV-1', 'status', 'paid')) }))).toEqual(['other_change: ledgerly: invoices.status INV-1 (changed). No action of this test did it'])
+    const smaller = later((system) => system.change('INV-1', 'amount', '12.00'))
+    expect(messages(await run(onlyActions, { change: smaller }))).toEqual(['other_change: ledgerly: refunds.amount R-1 (changed). No action of this test did it'])
+    const allowed = refund({ expect: { ...onlyActions.expect, other_changes: [{ connection: 'ledgerly', place: 'refunds.amount', reason: 'Ledgerly takes its fee at night.' }] } })
+    expect((await run(allowed, { change: smaller })).result).toBe('passed')
+  })
+
+  test('what came with an attempt that failed is not the work that the case names, also when a second one is done', async () => {
+    let calls = 0
+    // it books, and says the first time that it did not
+    const lies: MemoryBenchOptions['actions'] = (system, room) => ({
+      'book-refund': { key: ['invoiceId'], needsApproval: () => false, run: (input) => room.watch(() => {
+        const booked = system.book(input)
+        if (calls++ > 0) return booked
+        throw new SystemSays('refused', 'not_possible', 'made up')
+      }) },
+    })
+    const result = await run(clerkCase, { model: () => says('INV-1', 'INV-1'), actions: lies }, packageWith(...CLERK))
+    expect(calls).toBe(2)
+    expect(messages(result)).toEqual([expect.stringMatching(/^other_change agent.*: ledgerly: refunds R-1 \(new\)\. It came with book-refund, which the ledger holds as failed$/)])
+  })
+
+  test('an attempt that failed has changed a record that a named action made', async () => {
+    const wrong: MemoryBenchOptions['actions'] = (system, room) => ({
+      'book-refund': { key: ['invoiceId'], needsApproval: () => false, run: (input) => room.watch(() => {
+        if (input.invoiceId === 'INV-1') return system.book(input)
+        system.change('INV-1', 'amount', '0.00')
+        throw new SystemSays('refused', 'not_possible', 'made up')
+      }) },
+    })
+    const result = await run(clerkCase, { model: () => says('INV-1', 'INV-2'), actions: wrong }, packageWith(...CLERK))
+    expect(messages(result)).toEqual([expect.stringMatching(/^other_change agent.*: ledgerly: refunds.amount R-1 \(changed\)\. It came with book-refund, which the ledger holds as failed$/)])
+  })
+
+  test('the result says what each action changed, so that a person sees when it is more than its work', async () => {
+    const work = { action: 'book-refund', connection: 'ledgerly' }
+    expect((await run(refund())).changed).toEqual([{ ...work, what: ['refunds (new)'] }])
+    const more: MemoryBenchOptions['actions'] = (system, room) => ({ 'book-refund': { key: ['invoiceId'], needsApproval: () => false, run: (input) => room.watch(() => (system.touch('INV-1', 'phone', ''), system.book({ ...input, amount: '1.00' }), system.book(input))) } })
+    const result = await run(refund(), { actions: more })
+    expect([result.result, result.changed]).toEqual(['passed', [{ ...work, what: ['invoices.phone (changed)', 'refunds (2 new at once)'] }]])
+    // nothing was done
+    expect((await run(refund({ start: start('120.00', 'open'), expect: { result: 'refused' } }))).changed).toEqual([])
   })
 
   test('a system that cannot show everything: the rest is checked, and the result says what was not', async () => {

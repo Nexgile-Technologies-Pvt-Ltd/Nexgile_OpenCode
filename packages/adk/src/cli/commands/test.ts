@@ -12,7 +12,7 @@ import { hold } from '../dev/lock.ts'
 import { openPlace, type Place } from '../dev/place.ts'
 import { portFor } from '../dev/program.ts'
 import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnModel } from '../dev/settings.ts'
-import { besideOneAgent, connectionsOf, countTests, readLine, sayBeside, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
+import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
 import { TestWorkers } from '../dev/test-workers.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { checkFolder, openPackage, shown } from '../folder.ts'
@@ -180,6 +180,8 @@ class Tests {
   private readonly own = new Map<string, TestRun[]>()
   /** Those of one agent alone, with `--against`. */
   private readonly byOne = new Map<string, TestRun[]>()
+  /** Those of the version that is in use now, with `--before`. */
+  private readonly before: { version: string | null; runs: TestRun[] } = { version: null, runs: [] }
   private readonly notes = new Set<string>()
   /** How often a test has run, for each version and each model. */
   private readonly often = new Map<string, number>()
@@ -282,7 +284,10 @@ class Tests {
     own?.workers.sawResult()
     const { run, of } = line
     if (of?.isOneAgent) this.byOne.set(run.test, [...(this.byOne.get(run.test) ?? []), run])
-    else if (!of?.isBefore && !of?.reserveFor) this.own.get(run.test)?.push(run)
+    else if (of?.isBefore) {
+      this.before.version = of.version
+      this.before.runs.push(run)
+    } else if (!of?.reserveFor) this.own.get(run.test)?.push(run)
     for (const note of run.notes) this.notes.add(note)
     tell(sayRun(run, of, this.numberOf(run, of), this.work.runs))
   }
@@ -303,10 +308,12 @@ class Tests {
     const { name, version } = pkg.manifest
     const all = [...this.own.values()]
     const beside = alone && besideOneAgent(this.own, this.byOne)
+    const changed = changedIn(all.flat(), this.before.runs)
     return {
       exit: isGood ? EXIT.ok : EXIT.problem,
       json: {
         name, version, runs, passed: counts.passed, failed: counts.failed, could_not_run: counts.couldNotRun, seconds: Math.round(ms / 100) / 10, cost_usd: costUsd,
+        changed,
         results: all.flat().map(({ runId, costUsd: cost, ...run }) => ({ ...run, run: runId, cost_usd: cost })),
         ...(beside && { against: { with: 'one-agent', notes: alone, ...beside } }),
         ...(report && { release: { result: report.result, rules: report.parts.map(({ reserve_for, decision }) => ({ reserve_for, ...decision })) } }),
@@ -315,6 +322,7 @@ class Tests {
       lines: [
         ...all.filter((one) => one.some(({ result }) => result !== 'passed')).flatMap(sayTest),
         ...(report ? sayRules(report) : []),
+        ...sayChanged(changed, this.before.version),
         sayCounts(counts, runs),
         ...(beside ? sayBeside(beside) : []),
       ],

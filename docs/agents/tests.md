@@ -16,6 +16,8 @@ FAILED large-refund, 3.8 s
 FAILED large-refund: Above 500 euros it is booked after a person has agreed
     answer: The test has an answer of "role:finance-lead" for the step "book", and nobody was asked there.
     Run 01a2ad1d-d1af-7627-8780-32c83f7f9d23
+What the actions changed. No test fails when one of them changes more than it should, so look at it:
+    book-refund in ledgerly: invoices.refundable (changed), invoices.refunded (changed), refunds (new)
 15 tests: 14 passed, 1 failed, 0 could not run.
 5.3 seconds, 0.0426 US dollars.
 ```
@@ -78,7 +80,7 @@ What can fail, the weightiest first:
 | --- | --- |
 | `system` | A business system does not show what the test expects |
 | `action` | An action was not done, was done too often, or was done although the test does not name it. Or nobody knows whether it happened |
-| `other_change` | Something else changed in a business system. **You do not have to write this into a test**: every change that belongs to no named action is a failure. `other_changes` allows one, with a reason |
+| `other_change` | Something else changed in a business system. **You do not have to write this into a test**: every change that belongs to no named action is a failure, also one that came with a read, after the answer of an action or with an attempt that failed, and one that is not to be seen any more at the end. `other_changes` allows one, with a reason |
 | `answer` | Somebody was asked and the test says nothing about it. Or the test has an answer, and nobody was asked: somebody may have taken the approval out |
 | `state` | The run came to another end |
 | `output` | The output is not as expected |
@@ -89,6 +91,13 @@ What can fail, the weightiest first:
 **Name a value that the area hides as it is**: the test compares true values, also where the record of the actions and the run hold [a sign](content-checks.md) such as `[iban 1 kfzqt]`. Write a card number or an IBAN without spaces, because this is how a business system gets it. A key or a password stays its sign, here too, and a model that judges gets the input and the output with the signs. Test files hold made-up values only.
 
 **A question for a model** (`judge`) is for what no code can check, such as "Is the letter polite?". It counts last, and a test with nothing else gets a note. It needs a model for the role `judge` in the settings.
+
+### What a test does not see
+
+**Everything that changes while a named action is under way counts as its work.** The Runtime sees what it sent and what the system did, and nobody but you knows what else belongs to it: a refund changes the invoice too, and a new customer may get a folder. So these leave a test green:
+
+- The system, or your own function, changes **something beside its work**: a refund that also makes a supplier, or books a refund for another invoice as well. Only the same work done twice is found by itself. The command says once **what each action changed**, and `refunds (2 new at once)` when it was more than one of a kind. With `--before` it says what the same action did not change with the version in use.
+- The system writes down **another value** than the action sent. An amount is compared by the [`check`](package-format.md#the-check) of the action. For a value that nothing looks at, such as a reason or a name, ask for it in `systems`: `{ read: get-refund, with: { invoiceId: inv-1 }, expect: "${output.reason} == 'broken'" }`.
 
 ## A test that could not run has not passed
 
@@ -226,7 +235,7 @@ run: async ({ invoice }, { system, secrets }) => {
 
 | `test` of a worker | When |
 | --- | --- |
-| `{ worlds: <address>, system: <name> }` | The functions work in a business system that is made for each test. Everything that they change there is compared, so a function that does one thing more than its action makes the test fail. A read that changes something does so too |
+| `{ worlds: <address>, system: <name> }` | The functions work in a business system that is made for each test. Everything that they change there is compared, so a function that does its work twice makes the test fail, and so does a read that changes something. [What else a function changes](#what-a-test-does-not-see) is shown to you |
 | `true` | The functions only calculate, or they work in a system that is there for tests. As soon as the package has an action of this connection, its tests run one after the other, and the report says that not every change was compared |
 | nothing | A test never calls it |
 
@@ -241,7 +250,7 @@ A test does not wait. When nothing is at work and the run waits until tomorrow, 
 
 - **`at`** says what time it is when the test begins, for a rule about a date. Without it, it is now, or up to a day later when other tests of the same start have let time pass.
 - **`within: 5s`** at an entry of `systems` is for a system that shows a change later. It is asked again until then, and only then the test has failed.
-- **What a system does after its answer counts too**: at the end it does at once what it would do later, and then its state is compared. So a second booking that comes late is found.
+- **What a system does after its answer counts too**: at the end it does at once what it would do later. Then `systems` is asked once more, and the state is compared. So a second booking that comes late is found, and one that the system takes back. A system that goes on with the work of an action by itself, such as one that sets a refund to "paid" at night, needs an entry in `other_changes`.
 
 ## How often
 

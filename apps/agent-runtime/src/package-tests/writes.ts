@@ -3,7 +3,7 @@
  * to the action that was on its way. Writes to one system go one after the other for that: two at the same moment could not be told apart.
  *
  * A system can do its work after it has answered, or without an answer. Such a change comes while no call is on its way, and belongs to the
- * first write whose end nobody knew at that moment. Without one, nobody of the test did it.
+ * first write whose end nobody knew at that moment. Without one, nobody of the test did it (`unasked`).
  */
 import type { Json, ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { type AttemptFact, type Change, changesBetween, type TestSystem } from '@nexgile/agent-runtime/evals'
@@ -20,6 +20,8 @@ interface Watched {
 export class Writes {
   private readonly watched = new Map<string, Watched>()
   private readonly byAttempt = new Map<string, AttemptFact['changes']>()
+  /** What changed while no call was on its way, and belongs to no write. */
+  readonly unasked: AttemptFact['changes'] = []
 
   constructor(
     systems: ReadonlyMap<string, TestSystem>,
@@ -48,6 +50,8 @@ export class Writes {
         const isKnown = outcome !== null && outcome.kind !== 'not_known'
         const changes = await this.changed(one)
         this.add(name, attemptId, changes)
+        // a call that was sent again has an answer now, and nothing of it is still to come
+        one.open = one.open.filter((other) => other !== attemptId)
         if (!isKnown && changes.length === 0) one.open.push(attemptId)
       }
     })
@@ -64,8 +68,10 @@ export class Writes {
 
   private async lookBetween(name: string, one: Watched): Promise<void> {
     const changes = await this.changed(one)
-    const attemptId = changes.length > 0 ? one.open.shift() : undefined
-    if (attemptId !== undefined) this.add(name, attemptId, changes)
+    if (changes.length === 0) return
+    const attemptId = one.open.shift()
+    if (attemptId === undefined) this.unasked.push(...changes.map((change) => ({ connection: name, change })))
+    else this.add(name, attemptId, changes)
   }
 
   private async changed(one: Watched): Promise<Change[]> {

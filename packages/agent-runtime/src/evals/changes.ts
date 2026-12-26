@@ -105,5 +105,12 @@ export function numbersIn(value: Json, found = new Set<string>()): Set<string> {
 
 /** `refunds ref-000003 (new)`, for a person. It holds no value: these can be personal data. */
 export function sayChange({ kind, place, record }: Change): string {
-  return `${place}${record === null ? '' : ` ${record}`} (${kind === 'added' ? 'new' : kind === 'removed' ? 'gone' : 'changed'})`
+  return `${place}${record === null ? '' : ` ${record}`} (${WORDS[kind]})`
+}
+const WORDS: Record<Change['kind'], string> = { added: 'new', removed: 'gone', changed: 'changed' }
+
+/** The same change of one or more records of one place, without their numbers: `refunds (new)`, `refunds (2 new at once)`. */
+export function sayChanges(alike: readonly Change[]): string {
+  const { kind, place } = alike[0]!
+  return `${place} (${alike.length === 1 ? '' : `${alike.length} `}${WORDS[kind]}${alike.length === 1 ? '' : ' at once'})`
 }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { startChild } from '../child.ts'
-import { besideOneAgent, connectionsOf, countTests, readLine, sayBeside, sayCounts, sayRun, sayTest, type TestRun } from '../test-runs.ts'
+import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayRun, sayTest, type TestRun } from '../test-runs.ts'
 
 const run = (more: Partial<TestRun> = {}): TestRun => ({ test: 'small-refund', title: 'A small refund', must: true, result: 'passed', failures: [], problem: null, step: null, notes: [], runId: 'r-1', costUsd: '0.01', ms: 1_234, ...more })
 const failed = run({ result: 'failed', step: 'book', runId: 'r-2', failures: [{ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done, and the test does not name it' }, { check: 'state', forbidden: false, step: null, message: 'The run is "failed"' }] })
@@ -42,6 +42,25 @@ test('a test counts once. One that could not run has not passed, and one that fa
   expect(counts).toEqual({ passed: 1, failed: 2, couldNotRun: 2 })
   expect(sayCounts(counts, 2)).toBe('5 tests, each 2 times: 1 passed, 2 failed, 2 could not run.')
   expect(sayCounts({ passed: 1, failed: 0, couldNotRun: 0 }, 1)).toBe('1 test: 1 passed, 0 failed, 0 could not run.')
+})
+
+test('what each action changed, once for all runs, and what it did not change in the version that is in use', () => {
+  const did = (action: string, connection: string, ...what: string[]) => run({ changed: [{ action, connection, what }] })
+  const own = [did('pay', 'bank', 'transfers (new)'), did('book', 'ledgerly', 'refunds (new)', 'invoices.refunded (changed)'), did('book', 'ledgerly', 'refunds (new)', 'suppliers (new)'), did('book', 'archive', 'letters (new)'), run()]
+  const alone = changedIn(own, [])
+  expect(alone).toEqual([
+    { action: 'book', connection: 'archive', what: ['letters (new)'], not_before: null },
+    { action: 'book', connection: 'ledgerly', what: ['invoices.refunded (changed)', 'refunds (new)', 'suppliers (new)'], not_before: null },
+    { action: 'pay', connection: 'bank', what: ['transfers (new)'], not_before: null },
+  ])
+  const first = 'What the actions changed. No test fails when one of them changes more than it should, so look at it:'
+  expect(sayChanged(alone, null)).toEqual([first, '    book in archive: letters (new)', '    book in ledgerly: invoices.refunded (changed), refunds (new), suppliers (new)', '    pay in bank: transfers (new)'])
+
+  const beside = changedIn(own, [did('book', 'ledgerly', 'refunds (new)', 'invoices.refunded (changed)', 'journal (new)')])
+  expect(beside.map(({ not_before }) => not_before)).toEqual([['letters (new)'], ['suppliers (new)'], null])
+  expect(sayChanged(beside, '1.0.0')).toEqual([first, '    book in archive: letters (new)', '        Not with 1.0.0: letters (new)', '    book in ledgerly: invoices.refunded (changed), refunds (new), suppliers (new)', '        Not with 1.0.0: suppliers (new)', '    pay in bank: transfers (new)'])
+  // nothing was done, or the Runtime is an older one that does not say it
+  expect([changedIn([run(), run({ changed: [] })], []), sayChanged([], null)]).toEqual([[], []])
 })
 
 test('a package beside one agent alone: the numbers of both, where each was better, and what chance says to it', () => {

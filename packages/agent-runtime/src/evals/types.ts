@@ -75,6 +75,8 @@ export interface RunFacts {
   /** Those of the kind `agent`, also in the runs that this one started. */
   failedAgents: Array<{ step: string; problem: Problem | null }>
   attempts: AttemptFact[]
+  /** What the systems changed while no action was under way, also when their end does not show it any more. */
+  unasked: AttemptFact['changes']
   costUsd: Decimal
 }
 
@@ -125,6 +127,13 @@ export interface Failure {
   step: string | null
 }
 
+export interface ActionChanges {
+  action: string
+  connection: string
+  /** Without the numbers of the records, such as `refunds (new)`, `refunds (2 new at once)` and `invoices.refunded (changed)`. */
+  what: string[]
+}
+
 export interface TestResult {
   test: string
   title: string
@@ -139,6 +148,8 @@ export interface TestResult {
   step: string | null
   /** What was not looked at, and what the person who writes the test should know. */
   notes: string[]
+  /** What each action that was done changed, for a person to look at: nothing says what an action may change beside its own work. */
+  changed: ActionChanges[]
   runId: string | null
   areaId: string | null
   costUsd: Decimal

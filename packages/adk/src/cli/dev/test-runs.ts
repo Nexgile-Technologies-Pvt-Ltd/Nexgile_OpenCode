@@ -2,7 +2,7 @@
 import { compareVersions, type Verdict } from '@nexgile/agent-spec/compare'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { dollars, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
-import { columns, count } from '../text.ts'
+import { columns, compareText, count } from '../text.ts'
 
 /** One run of one test, as `test` of the Runtime prints it. */
 export interface TestRun {
@@ -14,6 +14,8 @@ export interface TestRun {
   problem: { code: string; message: string } | null
   step: string | null
   notes: string[]
+  /** What each action that was done changed, without the numbers of the records. An older Runtime does not say it. */
+  changed?: Array<{ action: string; connection: string; what: string[] }>
   runId: string | null
   costUsd: string
   ms: number
@@ -86,6 +88,37 @@ export function countTests(byTest: ReadonlyMap<string, readonly TestRun[]>): Cou
 
 export const sayCounts = ({ passed, failed, couldNotRun }: Counts, runs: number): string =>
   `${count(passed + failed + couldNotRun, 'test')}${runs === 1 ? '' : `, each ${runs} times`}: ${passed} passed, ${failed} failed, ${couldNotRun} could not run.`
+
+export interface Changed {
+  action: string
+  connection: string
+  what: string[]
+  /** With another version beside it: which of them the same action did not change there. Null: it was not done there. */
+  not_before: string[] | null
+}
+
+/** What the actions changed in all runs together. A test says nothing about what an action does beside its work, so a person looks at it. */
+export function changedIn(runs: readonly TestRun[], before: readonly TestRun[]): Changed[] {
+  const each = (some: readonly TestRun[]) => some.flatMap(({ changed = [] }) => changed.flatMap(({ action, connection, what }) => what.map((one) => ({ action, connection, one }))))
+  const key = (...parts: string[]): string => JSON.stringify(parts)
+  const old = each(before)
+  const known = { actions: new Set(old.map(({ action }) => action)), changes: new Set(old.map(({ action, connection, one }) => key(action, connection, one))) }
+  return [...Map.groupBy(each(runs), ({ action, connection }) => key(action, connection)).values()]
+    .map((some): Changed => {
+      const { action, connection } = some[0]!
+      const what = [...new Set(some.map(({ one }) => one))].sort(compareText)
+      return { action, connection, what, not_before: known.actions.has(action) ? what.filter((one) => !known.changes.has(key(action, connection, one))) : null }
+    })
+    .sort((a, b) => compareText(a.action, b.action) || compareText(a.connection, b.connection))
+}
+
+export function sayChanged(changed: readonly Changed[], before: string | null): string[] {
+  if (changed.length === 0) return []
+  return [
+    'What the actions changed. No test fails when one of them changes more than it should, so look at it:',
+    ...changed.flatMap(({ action, connection, what, not_before: more }) => [`    ${action} in ${connection}: ${what.join(', ')}`, ...(more && more.length > 0 ? [`        Not with ${before}: ${more.join(', ')}`] : [])]),
+  ]
+}
 
 const OUTCOMES: Record<RuleResult['outcome'], string> = { held: 'yes', broken: 'NO', excused: 'no, with an exception', not_checked: 'not checked' }
 /** What each rule of the gate says to it: docs/agents/test-report.md. */
