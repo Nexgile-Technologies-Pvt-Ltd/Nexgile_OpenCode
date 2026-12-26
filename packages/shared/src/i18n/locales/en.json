@@ -36549,7 +36549,7 @@
   "web.settings.billing.pricePerYear": "{{price}} a year",
   "web.settings.billing.provider": "Payment provider",
   "web.settings.billing.renewsOn": "Renews on",
-  "web.settings.billing.settled": "Updated: the subscription is now {{status}}.",
+  "web.settings.billing.settled": "Updated. The subscription's status is now “{{status}}”.",
   "web.settings.billing.status.active": "Active",
   "web.settings.billing.status.canceled": "Cancelled",
   "web.settings.billing.status.incomplete": "Incomplete",

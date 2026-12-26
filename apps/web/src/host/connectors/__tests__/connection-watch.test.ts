@@ -433,6 +433,30 @@ describe('ConnectionWatch: 4102 asks the platform', () => {
     expect(client.holds).toBe(0)
   })
 
+  test('a start refused by a limit of the plan (402): stopped with the refusal, held; it never says that the workspace wakes, and Retry starts it again (dev177, #1121)', async () => {
+    const stopped = workspace({ state: 'stopped', stateReason: 'idle' })
+    const starting = workspace({ id: stopped.id, state: 'starting', desiredState: 'running' })
+    const refusal = apiError(402, 'quota_exceeded')
+    const { client, screen, platform, watch } = setup({
+      'workspaces.get': [got(stopped)],
+      'workspaces.start': [refusal, got(starting)],
+    })
+    client.connected()
+    client.closed(4102)
+    await settle()
+    expect(screen()).toBe('stopped')
+    expect(watch.getSnapshot().refusedStart).toBe(refusal)
+    expect(client.holds).toBe(1)
+    expect(client.count('reconnectNow')).toBe(0)
+
+    watch.retry()
+    expect(watch.getSnapshot().refusedStart).toBeNull()
+    client.closed(4102)
+    await settle()
+    expect(platform.calls.filter(c => c === 'workspaces.start')).toHaveLength(2)
+    expect(screen()).toBe('waking')
+  })
+
   test('404: deleted, the Agents home (no reconnect)', async () => {
     const { client, screen } = setup({ 'workspaces.get': [apiError(404, 'not_found')] })
     client.closed(4102)

@@ -25,7 +25,8 @@ export const CONNECT_FAILED_POLL_MS = 5_000
 export type CloudConnectStatus =
   /** Shows WEB-04's start-up view. */
   | { kind: 'starting'; state: WorkspaceState }
-  | { kind: 'failed'; code: string; message?: string }
+  /** `refusedStart`: the platform refused to start the stopped workspace. It is told as long as the workspace stays stopped. */
+  | { kind: 'failed'; code: string; message?: string; refusedStart?: PlatformApiError }
   | { kind: 'ready' }
 
 /** The connection of a running cloud workspace, with the workspace as the platform last answered it. */
@@ -109,6 +110,7 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
   const aborted = () => new CloudConnectError('aborted')
   const params = { orgId, workspaceId }
   let started = false
+  let refused: CloudConnectStatus | null = null
   let lastStatus = ''
   const tell = (status: CloudConnectStatus) => {
     const key = JSON.stringify(status)
@@ -145,7 +147,9 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
         await sleep(failedPollMs, signal)
         continue
       }
-      tell({ kind: 'starting', state: ws.state })
+      // a refused start stays told while the workspace is stopped: the next read does not take the reason away
+      if (ws.state !== 'stopped') refused = null
+      tell(refused ?? { kind: 'starting', state: ws.state })
       if (ws.state === 'stopped' && !started) {
         started = true
         try {
@@ -156,7 +160,10 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
           if (signal.aborted) throw aborted()
           if (notFound(error)) throw new CloudConnectError('not_found', 'workspaces.start answered 404')
           // feature_disabled (OPS-16's cloud.runner.wake), a quota or a viewer the platform refuses: the page says so
-          if (error instanceof PlatformApiError) tell({ kind: 'failed', code: error.code, message: error.message })
+          if (error instanceof PlatformApiError) {
+            refused = { kind: 'failed', code: error.code, message: error.message, refusedStart: error }
+            tell(refused)
+          }
         }
       }
     }

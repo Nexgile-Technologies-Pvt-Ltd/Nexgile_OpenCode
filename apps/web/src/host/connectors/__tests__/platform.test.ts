@@ -133,6 +133,23 @@ describe('connectToCloudWorkspace', () => {
     expect(statuses.at(-1)).toEqual({ kind: 'ready' })
   })
 
+  test('the reason of a refused start stays told while the workspace is stopped, and goes once it starts (dev177, #1121)', async () => {
+    const id = workspace().id
+    const stopped = workspace({ id, state: 'stopped' })
+    const starting = workspace({ id, state: 'starting', desiredState: 'running' })
+    const running = workspace({ id, state: 'running', desiredState: 'running' })
+    const refusal = apiError(402, 'quota_exceeded')
+    const platform = fakePlatform([stopped, stopped, stopped, starting, running], [refusal])
+    const { result, statuses } = await connect(platform, stopped)
+    await result
+    expect(statuses).toEqual([
+      { kind: 'starting', state: 'stopped' },
+      { kind: 'failed', code: 'quota_exceeded', message: refusal.message, refusedStart: refusal },
+      { kind: 'starting', state: 'starting' },
+      { kind: 'ready' },
+    ])
+  })
+
   test('failed: told with its reason and read every 5 s, until another tab’s Try again moves it on', async () => {
     const id = workspace().id
     const failed = workspace({ id, state: 'failed', stateReason: 'clone_failed' })

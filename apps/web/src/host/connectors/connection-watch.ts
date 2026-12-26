@@ -15,6 +15,8 @@
  * - `stopped`: somebody stopped the workspace, or the platform may not run it (`waitsForAStart`): nothing starts it but a
  *   person, here or elsewhere;
  * - `failed`: the workspace failed (WEB-04's failed view, with Try again);
+ * - `stopped` with `refusedStart`: its start was refused with 402 `quota_exceeded` (PLT-11: a limit of the plan is reached):
+ *   the start-up view says which limit, with Start;
  * - `capacity`: the workspace is stopped and its start was refused with 503 `capacity_full` (OPS-13: the environment
  *   runs as many runners as it may): `cloud.capacity.full` with Retry, which starts it again;
  * - `notFound`: no such workspace for this person (the not-found page), also once the owner took their access away;
@@ -56,6 +58,8 @@ export interface WatchSnapshot {
   closesInRow: number
   /** Why a waking workspace had stopped: nobody used it, or its runner ended by itself; null while not known. */
   wakingAfter: WakingAfter | null
+  /** On `stopped`: what the platform answered to the start of this tab, for the words; null when it was not refused. */
+  refusedStart: PlatformApiError | null
 }
 
 export type WakingAfter = 'sleep' | 'crash'
@@ -103,13 +107,18 @@ function statusOf(error: unknown): number | null {
   return error instanceof PlatformApiError ? error.status : null
 }
 
+/** A limit of the plan is reached: waiting does not change it, so the page says so. */
+function overTheLimit(error: unknown): error is PlatformApiError {
+  return error instanceof PlatformApiError && error.code === 'quota_exceeded'
+}
+
 /** OPS-13: every runner the environment may run is running (503 `capacity_full`, `Retry-After: 60`). */
 function capacityFull(error: unknown): boolean {
   return error instanceof PlatformApiError && error.code === 'capacity_full'
 }
 
 export class ConnectionWatch {
-  private snapshot: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0, wakingAfter: null }
+  private snapshot: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0, wakingAfter: null, refusedStart: null }
   private readonly listeners = new Set<() => void>()
   private readonly unsubscribe: () => void
   private previous: TransportConnectionState | null = null
@@ -357,9 +366,14 @@ export class ConnectionWatch {
       }
       if (ws.state === 'stopped' || ws.state === 'stopping') {
         this.learnWhy(ws)
-        if ((await this.startOnce(ws)) === 'capacity') {
-          // Nothing will wake it: say so, and Retry starts it again
-          this.holdOn('capacity')
+        const refusal = await this.startOnce(ws)
+        if (refusal) {
+          // Nothing will wake it: say so, and Retry or Start starts it again
+          if (refusal === 'capacity') this.holdOn('capacity')
+          else {
+            this.set({ refusedStart: refusal })
+            this.holdOn('stopped')
+          }
           next = 'stop'
           return
         }
@@ -399,9 +413,9 @@ export class ConnectionWatch {
 
   /**
    * `workspaces.start`, at most once per `START_AT_MOST_EVERY_MS` from this tab. `capacity` when the platform refused it
-   * with 503 `capacity_full`; that start does not count, so Retry can start it again.
+   * with 503 `capacity_full`, the answer itself when a limit of the plan is reached; that start does not count, so Retry can start it again.
    */
-  private async startOnce(ws: Workspace): Promise<'capacity' | void> {
+  private async startOnce(ws: Workspace): Promise<'capacity' | PlatformApiError | void> {
     if (ws.state !== 'stopped') return
     const now = this.now()
     if (this.lastStartAt !== null && now - this.lastStartAt < START_AT_MOST_EVERY_MS) return
@@ -416,6 +430,10 @@ export class ConnectionWatch {
         this.lastStartAt = null
         return 'capacity'
       }
+      if (overTheLimit(error)) {
+        this.lastStartAt = null
+        return error
+      }
     }
   }
 
@@ -424,7 +442,7 @@ export class ConnectionWatch {
     if (this.disposed) return
     this.run = { kind: null, count: 0 }
     const screen = this.snapshot.screen
-    this.set({ screen: screen === 'wakingSlow' ? 'waking' : 'none', closesInRow: 0 })
+    this.set({ screen: screen === 'wakingSlow' ? 'waking' : 'none', closesInRow: 0, refusedStart: null })
     if (screen === 'wakingSlow') {
       this.stopWaking()
       this.startWaking()

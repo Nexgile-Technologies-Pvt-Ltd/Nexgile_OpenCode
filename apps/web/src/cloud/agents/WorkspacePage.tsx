@@ -37,7 +37,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
-import { roleAllows, type Workspace } from '@nexgile/platform-client'
+import { roleAllows, type PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
@@ -60,7 +60,7 @@ import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
 import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
-import type { AgentsProblem } from './agents-errors'
+import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -71,14 +71,21 @@ import { createWorkspaceMenu } from './workspace-menu'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
 
-/** OPS-13: the start the page asked for was refused with 503 `capacity_full`; the startup view says so (an alert). */
-const CAPACITY_PROBLEM: AgentsProblem = { key: 'cloud.capacity.full' }
+/**
+ * The start the page asked for was refused: the environment runs as many runners as it may (OPS-13), or a limit of the plan
+ * is reached. The start-up view says which (an alert). Starts that are turned off have a notice of their own.
+ */
+function refusedStartProblem(error: PlatformApiError | null | undefined): AgentsProblem | null {
+  if (!error || error.code === 'feature_disabled') return null
+  const problem = agentsProblem(error, { onWorkspace: true })
+  return problem.silent ? null : problem
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Phase = 'loading' | 'notFound' | 'startup' | 'app'
 
-const IDLE_WATCH: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0, wakingAfter: null }
+const IDLE_WATCH: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0, wakingAfter: null, refusedStart: null }
 const noWatch = () => () => {}
 
 const log = (message: string, detail?: unknown) => (detail === undefined ? webLogger.info(message) : webLogger.info(message, detail))
@@ -362,8 +369,6 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   const startupRunner = connected ? host?.client ?? null : null
   const disabled = status?.kind === 'failed' && status.code === 'feature_disabled'
-  // OPS-13: the start this page asked for was refused because the environment runs as many runners as it may
-  const atCapacity = status?.kind === 'failed' && status.code === 'capacity_full'
 
   const wakingTitle = t(watchSnap.wakingAfter === 'sleep' ? 'cloud.connect.waking' : 'cloud.connect.starting')
   const overlay = (() => {
@@ -393,7 +398,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         return (
           <Overlay kind={screen}>
             <div className="max-h-full w-full max-w-3xl overflow-y-auto py-4">
-              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} onOpen={retry} onRunning={retry} />
+              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} onOpen={retry} onRunning={retry} startProblem={watchSnap.refusedStart && agentsProblem(watchSnap.refusedStart, { onWorkspace: true })} />
             </div>
           </Overlay>
         )
@@ -441,7 +446,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               {t('cloud.workspace.startup.allWorkspaces')}
             </a>
             {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={atCapacity ? CAPACITY_PROBLEM : null} seen={workspace} />
+            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={refusedStartProblem(status?.kind === 'failed' ? status.refusedStart : null)} seen={workspace} />
           </div>
         )}
       </ShellFrame>

@@ -149,6 +149,9 @@ test.describe('with a workspace', () => {
     // The workspace page starts a stopped workspace when it opens: the start-up view says the same, once
     await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
     await expect(page.getByRole('alert').filter({ hasText: en('cloud.capacity.full') })).toHaveCount(1, { timeout: 30_000 })
+    // the page goes on reading the stopped workspace, and the reason stays
+    for (let read = 0; read < 2; read++) await page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/workspaces/${ws.id}`))
+    await expect(page.getByRole('alert').filter({ hasText: en('cloud.capacity.full') })).toHaveCount(1)
     await expect(page.getByRole('button', { name: en('cloud.agents.action.start') })).toBeVisible()
     await expectNoSeriousViolations(page)
     expect(refused).toBe(2)

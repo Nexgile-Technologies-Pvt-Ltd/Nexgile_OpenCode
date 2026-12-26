@@ -292,6 +292,7 @@ function BillingEmail({ view, onSaved }: { view: BillingViewData; onSaved(email:
         onChange={event => {
           setEmail(event.target.value)
           setSaved(false)
+          setProblem(null)
         }}
         error={problem?.key === 'web.settings.billing.emailInvalid' ? t(problem.key) : null}
       />
