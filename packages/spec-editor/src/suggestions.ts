@@ -303,24 +303,38 @@ export function overtakenBy(marks: ReadonlyMap<string, SuggestionInDoc>, ids: Re
 
 /**
  * Those of `ids` that write other words for the same text as another one of them: accepted together, all of their words
- * would stand there. Two that only delete the same text are none.
+ * would stand there. Two that only delete the same text are none. Words that one writes inside text which another one
+ * takes away are: they would go with it, or stand alone where it was. A deletion of nothing but such words is none, since
+ * it is about them.
  */
 export function rivalsAmong(marks: ReadonlyMap<string, SuggestionInDoc>, ids: Iterable<string>): Set<string> {
   const taken = [...ids]
     .flatMap((id) => {
       const s = marks.get(id)
-      return s ? s.parts.filter((p) => p.kind === 'delete').map((p) => ({ id, from: p.from, to: p.to, writes: s.kind === 'replace' })) : []
+      // `behind`: whose struck text the words stand behind, and `run`: the words that stand there one after the other
+      return s ? s.parts.map((p) => ({ ...p, id, writes: s.kind === 'replace', behind: new Set<string>(), run: new Set([id]) })) : []
     })
-    .sort((x, y) => x.from - y.from)
+    .sort((x, y) => x.from - y.from || y.to - x.to)
+  type Taken = (typeof taken)[number]
   const out = new Set<string>()
-  // those that may still reach into the next part
-  let open: typeof taken = []
+  const compete = (...them: string[]) => them.forEach((id) => out.add(id))
+  const isInside = (words: Taken, gone: Taken) => within(words, [gone]) && !within(gone, [words])
+  // those that may still reach into the next part, or end where it begins
+  let open: Taken[] = []
   for (const part of taken) {
-    open = open.filter((o) => o.to > part.from)
+    open = open.filter((o) => o.to >= part.from)
     for (const o of open) {
-      if (o.id === part.id || !(o.writes || part.writes)) continue
-      out.add(o.id)
-      out.add(part.id)
+      if (o.to === part.from) {
+        if (o.block || part.block || o.kind === part.kind && o.kind === 'delete') continue
+        if (part.kind === 'delete') {
+          if (o.behind.has(part.id)) compete(part.id, ...[...o.run].filter((id) => id !== part.id))
+        } else if (o.kind === 'delete') part.behind.add(o.id)
+        else {
+          o.behind.forEach((id) => part.behind.add(id))
+          o.run.forEach((id) => part.run.add(id))
+        }
+      } else if (o.id === part.id || (o.kind === 'insert' && part.kind === 'insert')) continue
+      else if (o.kind === part.kind ? o.writes || part.writes : o.kind === 'insert' ? isInside(o, part) : isInside(part, o)) compete(o.id, part.id)
     }
     open.push(part)
   }
