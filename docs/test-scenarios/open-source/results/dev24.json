@@ -940,6 +940,12 @@
       "outcome": "pass",
       "checked": "Suite 7 passed. By hand with the keyboard only: new chat, typing, sending, 32 stops of Tab with a visible ring, Ctrl+1 and the arrow keys.",
       "at": "2026-12-26T15:59:50.629Z"
+    },
+    "desktop/E15-artifacts": {
+      "outcome": "fixed",
+      "checked": "All 238 tests passed, two of them after their text was brought up to date and two real-model ones on a second run. By hand: a page, sheet, deck, board and app about the 33 operators of st2, a rota of my own, comments, exports; Edit and Comment did nothing on a page without scripts, now they work.",
+      "commit": "d5f15996e2",
+      "at": "2026-12-26T16:15:44.511Z"
     }
   },
   "unreachable": {

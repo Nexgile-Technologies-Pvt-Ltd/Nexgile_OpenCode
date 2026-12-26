@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-106 pages pass, 68 were repaired, 0 are blocked, 1 are not checked yet.
+106 pages pass, 69 were repaired, 0 are blocked, 0 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 8 of 8 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 15 of 16 | 0 of 0 | 120 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 16 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -267,6 +267,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | fixed (`56cbbaae0`) | Suite 8 passed. By hand: a policy file with permissions, one model, servers and steering is obeyed; a misspelled key had no effect and nobody was told, now it is named; the telemetry status stays inside its card. |
 | [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | pass | Suite 14 passed, 9 need another system. By hand: dark and light, a window of 820 by 640, all 27 settings pages with odd values and nothing outside the dialog. |
 | [desktop/E14-quality](../../../../docs/test-scenarios/E14-quality.md) | pass | Suite 7 passed. By hand with the keyboard only: new chat, typing, sending, 32 stops of Tab with a visible ring, Ctrl+1 and the arrow keys. |
+| [desktop/E15-artifacts](../../../../docs/test-scenarios/E15-artifacts.md) | fixed (`d5f15996e`) | All 238 tests passed, two of them after their text was brought up to date and two real-model ones on a second run. By hand: a page, sheet, deck, board and app about the 33 operators of st2, a rota of my own, comments, exports; Edit and Comment did nothing on a page without scripts, now they work. |
 
 ## Not reachable on a local stack
 
