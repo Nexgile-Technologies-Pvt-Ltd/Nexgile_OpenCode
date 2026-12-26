@@ -110,6 +110,8 @@ export interface Session {
   prMonitors?: Record<string, PrMonitorState>
   lastMessageRole?: 'user' | 'assistant' | 'plan' | 'tool' | 'error'
   lastFinalMessageId?: string
+  /** The last turn was stopped by a person and nothing came after it */
+  lastTurnStopped?: boolean
   isAsyncOperationOngoing?: boolean
   /** @deprecated Use isAsyncOperationOngoing instead */
   isRegeneratingTitle?: boolean

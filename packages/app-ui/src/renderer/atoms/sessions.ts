@@ -11,6 +11,7 @@
 import { atom } from 'jotai'
 import type { Getter, Setter } from 'jotai/vanilla'
 import { atomFamily } from 'jotai-family'
+import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
 import type { Session, Message } from '../../shared/types'
 
 /**
@@ -61,6 +62,8 @@ export interface SessionMeta {
   sessionStatus?: string
   /** Role/type of the last message (for badge display without loading messages) */
   lastMessageRole?: 'user' | 'assistant' | 'plan' | 'tool' | 'error'
+  /** The last turn was stopped by a person and nothing came after it: a task's step is to do again */
+  lastTurnStopped?: boolean
   /** Whether an async operation is ongoing (sharing, updating share, revoking, title regeneration) */
   isAsyncOperationOngoing?: boolean
   /** @deprecated Use isAsyncOperationOngoing instead */
@@ -132,7 +135,7 @@ export function extractSessionMeta(session: Session): SessionMeta {
     messages: _msgs, sessionFolderPath: _sf, supportsBranching: _sb,
     workspaceName: _wn, thinkingLevel: _tl, currentStatus: _cs,
     isAsyncOperationOngoing, isRegeneratingTitle,
-    messageCount, lastFinalMessageId: sessionLastFinal,
+    messageCount, lastFinalMessageId: sessionLastFinal, lastTurnStopped,
     ...sessionFields
   } = session
 
@@ -144,6 +147,8 @@ export function extractSessionMeta(session: Session): SessionMeta {
     // load/creation) must never shadow the live length. Meta-only sessions
     // (empty `messages`) keep the server/header count.
     messageCount: Math.max(messageCount ?? 0, messages.length),
+    // What the server said of a chat is older than the messages that came since
+    lastTurnStopped: messages.length ? endsStopped(messages) : lastTurnStopped,
     isAsyncOperationOngoing: isAsyncOperationOngoing ?? isRegeneratingTitle,
     isRegeneratingTitle,
   } as SessionMeta

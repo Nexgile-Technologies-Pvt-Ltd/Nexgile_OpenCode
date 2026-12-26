@@ -20,6 +20,7 @@ import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
 import type { SpecReviewRecord } from '@nexgile/shared/sessions'
+import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
 import type { TurnInFlight } from './unfinished-turn'
 import { tokenUsageNow } from './turn-usage-count'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
@@ -271,6 +272,8 @@ export interface ManagedSession {
   lastMessageRole?: 'user' | 'assistant' | 'plan' | 'tool' | 'error'
   // ID of the last final (non-intermediate) assistant message - pre-computed for unread detection
   lastFinalMessageId?: string
+  // The last turn was stopped by a person, as the file's header says it: while the messages are loaded, they say it
+  lastTurnStopped?: boolean
   // Turn baseline: last final assistant message ID at turn start (runtime-only, not persisted)
   turnStartFinalMessageId?: string
   // External session metadata updates seen while processing (applied after turn stop)
@@ -592,6 +595,7 @@ export function managedToSession(m: ManagedSession, overrides?: Partial<Session>
     tokenUsage: tokenUsageNow(m),
     messageCount: messageCountOf(m),
     lastFinalMessageId: m.lastFinalMessageId,
+    lastTurnStopped: (m.messages.length ? endsStopped(m.messages) : m.lastTurnStopped) || undefined,
     // Runtime-only fields
     workspaceId: m.workspace.id,
     workspaceName: m.workspace.name,

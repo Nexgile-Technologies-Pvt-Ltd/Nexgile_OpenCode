@@ -8,6 +8,7 @@
 import { AbortReason } from '@nexgile/shared/agent'
 import { appendToSessionDraft } from '@nexgile/shared/config'
 import { updateSessionMetadata } from '@nexgile/shared/sessions'
+import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
@@ -161,7 +162,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
     const interruptedMessage: Message = {
       id: generateMessageId(),
       role: 'info',
-      content: 'Response interrupted',
+      content: RESPONSE_INTERRUPTED,
       timestamp: this.monotonic(),
     }
     managed.messages.push(interruptedMessage)

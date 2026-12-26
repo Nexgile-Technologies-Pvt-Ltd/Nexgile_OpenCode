@@ -14,6 +14,7 @@ import {
   shouldAttemptMidStreamSteer,
   canSteerTextPayload,
 } from './SessionManager.ts'
+import { managedToSession } from './session-manager/managed-session'
 
 describe('mid-stream queue runtime invariants', () => {
   let tmpRoot: string
@@ -396,6 +397,11 @@ describe('mid-stream queue runtime invariants', () => {
     const kept = managed.messages[1]!
     expect(kept.turnId).toBe('t1')
     expect(kept.isIntermediate).toBeUndefined()
+    // The chat lists know that it was stopped, though its last answer reads as any other
+    expect(managedToSession(managed).lastTurnStopped).toBe(true)
+    expect(managedToSession({ ...managed, messages: [...managed.messages, { id: 'u2', role: 'user', content: 'Go on', timestamp: 9 }] }).lastTurnStopped).toBeUndefined()
+    // ...and from the file's header, before the messages are loaded
+    expect(managedToSession({ ...managed, messages: [], lastTurnStopped: true }).lastTurnStopped).toBe(true)
     expect(managed.streamingText).toBe('')
     expect(persisted.length).toBeGreaterThan(0)
     // The renderer gets every delta, then the message that ends them (with its stored id), then the Stop

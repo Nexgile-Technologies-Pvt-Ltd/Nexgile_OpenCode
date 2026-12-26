@@ -113,6 +113,7 @@
     "./projects/usage": "./src/projects/usage.ts",
     "./sessions/spinner-verbs": "./src/sessions/spinner-verbs.ts",
     "./sessions/reply-to": "./src/sessions/reply-to.ts",
+    "./sessions/turn-stopped": "./src/sessions/turn-stopped.ts",
     "./projects/deliverables": "./src/projects/deliverables.ts",
     "./projects/library-limits": "./src/projects/library-limits.ts",
     "./threads": "./src/threads/index.ts",

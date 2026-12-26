@@ -483,6 +483,8 @@ export interface SessionHeader {
   tokenUsage: SessionTokenUsage;
   /** ID of the last final (non-intermediate) assistant message - for unread detection without loading messages */
   lastFinalMessageId?: string;
+  /** The last turn was stopped by a person and nothing came after it (for a task's step: it is to do again) */
+  lastTurnStopped?: boolean;
 }
 
 /**
@@ -560,6 +562,8 @@ export interface SessionMetadata {
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */
   lastFinalMessageId?: string;
+  /** The last turn was stopped by a person and nothing came after it */
+  lastTurnStopped?: boolean;
   /**
    * Explicit unread flag - single source of truth for NEW badge.
    * Set to true when assistant message completes while user is NOT viewing.

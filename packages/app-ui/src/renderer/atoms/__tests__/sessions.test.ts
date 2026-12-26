@@ -7,6 +7,7 @@ import {
   sessionIdsAtom,
   loadedSessionsAtom,
   ensureSessionMessagesLoadedAtom,
+  extractSessionMeta,
   forceSessionMessagesReloadAtom,
   refreshSessionsMetadataAtom,
   initializeSessionsAtom,
@@ -324,5 +325,16 @@ describe('refreshSessionsMetadataAtom', () => {
 
     // IDs are set
     expect(store.get(sessionIdsAtom)).toHaveLength(2)
+  })
+})
+
+describe('what a list knows of a chat whose turn was stopped', () => {
+  const stopped: Message = { ...msg('i1', 'info'), content: 'Response interrupted' }
+
+  it('comes from its messages once the window has some, else from the server', () => {
+    expect(extractSessionMeta(makeSession({ lastTurnStopped: true })).lastTurnStopped).toBe(true)
+    expect(extractSessionMeta(makeSession({ messages: [msg('u1'), msg('a1', 'assistant'), stopped] })).lastTurnStopped).toBe(true)
+    // Somebody went on since the server said it
+    expect(extractSessionMeta(makeSession({ lastTurnStopped: true, messages: [msg('u2')] })).lastTurnStopped).toBe(false)
   })
 })

@@ -6,8 +6,9 @@ import type { SubtaskRunState } from './types'
  * Subtask run-state from the child session. A closed status wins (done), then an
  * in-flight turn (running). A subtask that has exchanged at least one message has
  * been dispatched — in the create-then-run flow these are one-shot, so a finished
- * turn reads as done. Only a created-but-never-run child (no messages) is pending —
- * and that is exactly what the tile's Play button dispatches. `lastMessageAt` can't
+ * turn reads as done, one that ended with an error as failed. A created-but-never-run
+ * child (no messages) is pending, and so is one whose turn a person stopped: that is
+ * exactly what the tile's Play button dispatches. `lastMessageAt` can't
  * carry this distinction: the server stamps it at creation time as a sort key.
  */
 export function deriveRunState(child: SessionMeta, statusesById: Map<string, SessionStatus>): SubtaskRunState {
@@ -17,8 +18,10 @@ export function deriveRunState(child: SessionMeta, statusesById: Map<string, Ses
   // the precise source is the run-log node-state (P1 inspector wires the live run snapshot).
   if (child.sessionStatus === 'needs-review') return 'failed'
   if (child.isProcessing) return 'running'
-  if ((child.messageCount ?? 0) > 0) return 'done'
-  return 'pending'
+  // A step of a run that was stopped: the Conductor gave it back to To do, whatever it had said by then
+  if (child.taskRunId && child.sessionStatus === 'todo') return 'pending'
+  if (!child.messageCount || child.lastTurnStopped) return 'pending'
+  return child.lastMessageRole === 'error' ? 'failed' : 'done'
 }
 
 /** How far a task's run is, from its sub-sessions; null while none of them works (before a run, and after it). */

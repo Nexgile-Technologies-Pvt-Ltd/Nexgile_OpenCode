@@ -18,6 +18,7 @@ import { debug } from '../utils/debug.ts';
 import { safeJsonParse } from '../utils/files.ts';
 import { withTimeout } from '../utils/async.ts';
 import { pickSessionFields } from './utils.ts';
+import { endsStopped } from './turn-stopped.ts';
 
 /**
  * Per-file backstop timeout for an async session-header read. Resident 8 KiB
@@ -447,6 +448,7 @@ export function createSessionHeader(session: StoredSession): SessionHeader {
     preview: extractPreview(session.messages),
     tokenUsage: session.tokenUsage,
     lastFinalMessageId: extractLastFinalMessageId(session.messages),
+    lastTurnStopped: endsStopped(session.messages) || undefined,
   } as SessionHeader;
 }
 
