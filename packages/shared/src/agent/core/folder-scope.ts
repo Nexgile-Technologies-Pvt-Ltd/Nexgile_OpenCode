@@ -249,7 +249,8 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       if (scripts?.has(index)) continue;
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
       const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3)
-        : word.startsWith('--target-directory=') ? word.slice('--target-directory='.length) : word;
+        : word.startsWith('--target-directory=') ? word.slice('--target-directory='.length)
+          : MSBUILD_COMMANDS.has(name) ? pathOfMsbuildWord(word) : word;
       if (!/^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || /\s/.test(candidate)) continue;
       // Escape sequences (`tr ':' '\n'`, `'\t'`) are no paths: `\n` read as C:\n on Windows
       if (/^(?:\\.)+$/.test(candidate)) continue;
@@ -261,6 +262,26 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     }
   }
   return found;
+}
+
+const MSBUILD_COMMANDS = new Set(['dotnet', 'msbuild', 'vstest.console']);
+
+/** MSBuild's switches that need no value: `/m`, `/nologo`. */
+const MSBUILD_BARE_SWITCH = /^\/(?:[?h]|help|nologo|m|maxcpucount|r|restore|ds|detailedsummary|bl|binarylogger|fl[1-9]?|filelogger[1-9]?|noconlog|noconsolelogger|err|warnaserror|low|lowpriority|graph|graphbuild|isolate|isolateprojects|q|question|ver|version|tl|terminallogger|noautorsp|noautoresponse|interactive|ts|targets|pp|preprocess|dl|orc|irc)$/i;
+
+/**
+ * What a word of a `dotnet`, `msbuild` or `vstest.console` line names in the file system. Their switches may start
+ * with a slash: `dotnet test a.csproj /p:UseSharedCompilation=false` asked as "Writes outside the connected folders
+ * (/p:UseSharedCompilation=false)", so a cloud run of a .NET team waited on the person for each build. A switch
+ * names a file only in its value: `/bl:/var/x.binlog`, `/p:OutDir=/var/x`.
+ */
+function pathOfMsbuildWord(word: string): string {
+  if (MSBUILD_BARE_SWITCH.test(word)) return '';
+  const value = /^\/[A-Za-z][A-Za-z0-9]*:(.*)$/.exec(word)?.[1];
+  if (value === undefined) return word;
+  const file = /^[A-Za-z_][\w.-]*=(.*)$/.exec(value)?.[1] ?? value;
+  // a value such as `/logger:trx` or `/p:Configuration=Release` is looked at as every other word
+  return file.replace(/^"(.*)"$/, '$1');
 }
 
 /**

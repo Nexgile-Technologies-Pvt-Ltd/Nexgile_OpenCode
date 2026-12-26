@@ -531,3 +531,29 @@ describe('folder roots (found in the app: `df -h /c` asked "Reads outside the co
     expect(isPathInside(normalizeFolderPath(root), normalizeFolderPath(homedir()))).toBe(true);
   });
 });
+
+describe('switches of MSBuild that start with a slash (a cloud run asked before each build of a .NET service)', () => {
+  const ctx = { workingDirectory: '/data/worktrees/shop', workspaceRootPath: '/data/workspaces/w' };
+  const paths = (command: string) => getFolderScopeViolation('Bash', { command }, ctx)?.paths ?? null;
+
+  it.skipIf(process.platform === 'win32')('are no folders', () => {
+    for (const command of [
+      'dotnet test tests/Service.Tests/Service.Tests.csproj -m:1 /p:UseSharedCompilation=false --nologo',
+      'dotnet build /m /nologo /warnaserror',
+      'dotnet msbuild Shop.proj /t:Build /v:m',
+      'msbuild Shop.sln "/t:Clean;Build" /p:Configuration=Release /clp:ErrorsOnly',
+      'vstest.console Shop.Tests.dll /logger:trx /TestCaseFilter:Name~Cart',
+      'dotnet build src/Shop.csproj /bl:logs/build.binlog',
+    ]) expect({ command, paths: paths(command) }).toEqual({ command, paths: null });
+  });
+
+  it.skipIf(process.platform === 'win32')('name a file outside the folders only in their value', () => {
+    expect(paths('dotnet build /p:OutDir=/srv/out')).toEqual(['/srv/out']);
+    expect(paths('dotnet build /bl:/srv/build.binlog')).toEqual(['/srv/build.binlog']);
+    expect(paths('msbuild Shop.sln /p:OutDir=../../elsewhere/')).toEqual(['/data/elsewhere']);
+    // what is no switch is still a path, and so is the same word for another program
+    expect(paths('dotnet new console -o /srv')).toEqual(['/srv']);
+    expect(paths('dotnet build /srv/shop/Shop.csproj')).toEqual(['/srv/shop/Shop.csproj']);
+    expect(paths('dotnet build && rm /p:x')).toEqual(['/p:x']);
+  });
+});
