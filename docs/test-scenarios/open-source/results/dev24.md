@@ -5,19 +5,19 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-60 pages pass, 51 were repaired, 0 are blocked, 63 are not checked yet.
+62 pages pass, 55 were repaired, 0 are blocked, 57 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 146 of 149 | 8 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 148 of 149 | 10 of 16 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 6 of 10 | 112 of 124 | 82 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 10 of 10 | 123 of 124 | 134 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 32 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 2 of 15 | 80 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
@@ -117,12 +117,16 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 
 | Page | Result | What was checked |
 | --- | --- | --- |
+| [specs/ask-the-agent](../../../../docs/specs/ask-the-agent.md) | fixed (`c2189d958`) | Forty questions checked with their sources, injections, broken models, proposals accepted, changed, refused, two people, phone, guests; browser tests |
+| [specs/agent-jobs](../../../../docs/specs/agent-jobs.md) | fixed (`4dab5fd80`) | All jobs by hand and on two screens: queue, cancel, order, cost, who may start, the Agent tab of a second person, limits; browser tests |
+| [specs/skills](../../../../docs/specs/skills.md) | fixed (`88ad7cb61`) | Every built-in skill used, own ones made, uploaded, renamed, broken files, versions, viewer and guest, tool servers of a skill; browser tests |
+| [specs/skills-library](../../../../docs/specs/skills-library.md) | pass | Publish, review, approve, deprecate, update, keep, dangerous text blocked, settings, several projects, other organisation; browser tests |
 | [specs/automations](../../../../docs/specs/automations.md) | fixed (`9ad821ef4`) | Every event kind and schedule, loops, a failing one paused, a person who left, limit, cost, pause all, webhooks refused; the page now says Take over starts it |
 | [specs/ai-features](../../../../docs/specs/ai-features.md) | fixed (`470367c67`) | Test sets for an AI's answers: import and versions, runs, comparisons, thresholds, the questions on AI behaviour and its draft by the agent, roles, a Viewer's downloads; the download gave the cases of an old version and is repaired |
 | [specs/mcp](../../../../docs/specs/mcp.md) | fixed (`9a5eb52ee`) | All 52 tools called, 50 calls at once, OAuth, viewer token refused five changes; an inserted sentence now keeps its space |
 | [specs/connect-coding-agents](../../../../docs/specs/connect-coding-agents.md) | fixed (`f319488ea`) | All ten clients in both forms, the skill download, a viewer's page; Claude Code took OPS-21 from item to pull request in 57 s; the link tool now answers the item's version |
 | [specs/question-sets](../../../../docs/specs/question-sets.md) | fixed (`1b60f5364`) | Set of four kinds of questions sent to a member, the viewer, two outsiders and passed on: odd addresses, the same answer twice, empty, negative and huge numbers, half answered on a second device, answers against each other (open point made by itself), an answer while a requirement is suggested, remind, close, reopen, person taken out; outsiders and strangers get 404, viewer and commenter 403. An address the server refuses is now said at its field and a person who cannot be asked is named. |
-| [specs/expert-interviews](../../../../docs/specs/expert-interviews.md) | pass | Interview about zOS-Tools-and-Toys/editmacs with the expert who retires on a phone: six questions of the agent, one removed, one of ours; choice, own words, later, I do not know, a German answer and a trap; one follow-up; nine sentences, one refused, the rest suggested in documents; the question passed on; all eight claims about the code right; other people get 404. |
+| [specs/expert-interviews](../../../../docs/specs/expert-interviews.md) | fixed (`c19eb1c92`) | Two interviews by voice and text, answers corrected and refused, sentences confirmed, another person, page left and opened again; browser tests |
 
 ## Approval and rules: signatures, publishing, labels, personal data, controls, audit
 
@@ -161,6 +165,13 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/connect-sharepoint](../../../../docs/specs/connect-sharepoint.md) | pass | Libraries, a list, site pages, wrong sites, 52 of 60 files gone at once answered by two owners, content approval, columns with days and the owner, wrong column names, only the text, files left out later. |
 | [specs/connect-slack](../../../../docs/specs/connect-slack.md) | pass | Threads saved by the message action with files and edits, channels without the app, tokens refused, readers, a message with markup, unknown people. |
 | [specs/connect-teams](../../../../docs/specs/connect-teams.md) | pass | Threads saved from a channel, replies later, people without an account, the app's package, wrong tenant, readers of the team. |
+
+## From spec to merged code: work items, trackers, cloud runs, pull requests, releases
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/impact](../../../../docs/specs/impact.md) | pass | Look again, names not found, direct uses compared with the code, looked at, not affected with a reason and with 501 characters, take back, viewer without buttons |
+| [specs/overlaps](../../../../docs/specs/overlaps.md) | pass | Two designs naming one file, agreement written, changed, 1100 characters, taken back, viewer without buttons, notices to both authors, contradictions by the browser tests |
 
 ## Reading existing code: reverse engineering, features, rules and their evidence
 
@@ -204,23 +215,42 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | `chatgpt:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
 | `chatgpt:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
 | `chatgpt:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `cloud-workspace:list-sources` | platform-api asks the runner itself, which the runner does not count: sourceSignIns.listSources answered 200 for the owner and 404 for a stranger |
+| `cloud-workspace:untrust-repository` | The screens take trust away with trust:remove, which was used |
 | `copilot:cancelOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
 | `copilot:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
 | `copilot:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
 | `copilot:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `decisions:getSettings` | No screen calls it: the AI page reads these settings with decisions:getUsage and the app's settings |
 | `drafts:delete` | No screen of the web app calls it: an empty draft is saved with drafts:set instead |
 | `drafts:get` | No screen of the web app calls it: the drafts are read all at once by drafts:getAll |
 | `file:exists` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `file:openDialog` | The web app answers it itself with the browser's own file chooser and uploads the files; Add files was used in chats and in the Library |
 | `file:readAttachment` | No screen of the web app calls it: attachments are read with file:readUserAttachment |
 | `file:readUserAttachment` | A draft asks for it only when a file has a path on the person's computer; the web app never gets one and keeps the file's content in the draft |
+| `git:createWorktree` | Only the design playground names it: no screen of the app calls it |
+| `git:listRepos` | Only the design playground names it: no screen of the app calls it |
+| `mcpConfig:install` | Only a nexgilecode://mcp/install link opens it, which the web app cannot get (desktop app) |
+| `mcpConfig:marketplaceUpdate` | Offered only when a live registry has a newer version: neither registry can be reached from here |
+| `mcpConfig:previewInstall` | Only a nexgilecode://mcp/install link opens it, which the web app cannot get (desktop app) |
+| `me.objects.downloadUrl` | No screen calls it: Account, Privacy takes the address of a personal export from me.export.get |
+| `modes:rulesHasContent` | No screen calls it: the modes page reads the rules themselves |
 | `oauth:complete` | In the cloud a sign-in ends at the service's own address (oauth:completeHosted), used with the fake sign-in of a tool server |
+| `onboarding:deferSetup` | Skip for now of a cloud workspace is kept by the web app itself; the channel is for the desktop app |
+| `onboarding:exchangeClaudeCode` | The cloud says that this sign-in is only in the desktop app, and it needs a real Claude account (#1104) |
+| `onboarding:hasClaudeOAuthState` | The cloud says that this sign-in is only in the desktop app, and it needs a real Claude account (#1104) |
+| `onboarding:startClaudeOAuth` | The cloud says that this sign-in is only in the desktop app, and it needs a real Claude account (#1104) |
 | `pi:getApiKeyProviders` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `plugins:get` | No screen calls it: the plugins page reads the whole list with plugins:list |
+| `plugins:resolveInvocation` | No screen calls it: a message with a plugin's command is planned by the runner itself |
+| `plugins:validate` | No screen calls it: installing checks the plugin, and its problems come with the list |
 | `projects:deleteAsset` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `projects:listAssets` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `projects:uploadAsset` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `resources:export` | Send to workspace shows only with a second workspace in the same app; a cloud workspace holds exactly one |
 | `resources:import` | Send to workspace shows only with a second workspace in the same app; a cloud workspace holds exactly one |
+| `rtk:getGain` | The runner has no rtk program, and the AI page says so, also after Check again |
+| `rtk:setEnabled` | The runner has no rtk program, so the AI page offers no switch for it |
 | `server:getActiveSessions` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
 | `server:getHealth` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
 | `server:getStatus` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
@@ -238,12 +268,15 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | `shell:openFile` | The web app answers it itself with a download of the file, used from the editor and from chats |
 | `shell:openUrl` | The web app opens the link in a new browser tab itself, used from chats and from the Browser panel |
 | `shell:showInFolder` | The web app answers it itself with the file's path and the buttons Copy path and Download |
+| `skills:getFiles` | No screen calls it: a skill's page reads its files with the file channels |
 | `sources:create` | No screen of the web app calls it: the agent and the MCP page add sources by other functions |
 | `sources:test` | No screen of the web app calls it: sources are tested by the agent's tool source_test |
 | `specs.collab.socket` | A WebSocket that every editor keeps open; the service writes no request line for it. Used in every document edited by two people at a time |
 | `system:versions` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `tasks:list` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `tasks:validate` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `tools:getBrowserToolEnabled` | No screen calls it: the Browser page of the settings has its own switches |
+| `tools:setBrowserToolEnabled` | No screen calls it: the Browser page of the settings has its own switches |
 | `window:getMode` | The web app answers it itself: there is one window, the browser tab |
 | `window:getWorkspace` | The web app answers it itself: the workspace is the one in the page's address |
 | `workspaces.rpc` | This is the WebSocket itself; it carried every chat of this test, but a socket upgrade is not written as a request line, so the count stays 0 |
