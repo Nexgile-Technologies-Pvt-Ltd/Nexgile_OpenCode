@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-91 pages pass, 61 were repaired, 0 are blocked, 22 are not checked yet.
+96 pages pass, 62 were repaired, 0 are blocked, 17 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -20,8 +20,8 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 9 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 3 of 9 | 82 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 8 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -227,7 +227,13 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | --- | --- | --- |
 | [specs/programmes](../../../../docs/specs/programmes.md) | pass | By hand and with specs-programme: wrong and taken keys, six projects of three kinds of access in one programme, a private one that others read as a name only, numbers published and held against each project's lists and their sum, a release refused while projects are not ready and then frozen for three projects in 1.6 seconds, readiness taken back by a change, the CSV file, the weekly page written by two people at once, a sentence without a number refused, the agent's page exact, sent, left and taken out. |
 | [specs/project-requests](../../../../docs/specs/project-requests.md) | pass | By hand and with specs-project-requests: an empty form and a day in the past refused, accepted with a date, moved later with a warning on both sides, following its work item through its due date, done and open again, an answer with an item of another project and a circle refused with the projects' names, refused with a reason, withdrawn, the settings that take a project off the list, and a viewer. |
+| [specs/merge-products](../../../../docs/specs/merge-products.md) | pass | Three products of 14, 12 and 5 features side by side as Nora: join, split, wrong numbers, choices for 12 rows, the agent's differences checked, features added with rows left open, two people at one row, second person for a drop, delete; browser tests |
+| [specs/product-forks](../../../../docs/specs/product-forks.md) | fixed (`56c1692a7`) | Two forks of st2 with my own changes compared in under 9 s, read by the agent, stopped, compared again, suggested for the bank's variant; other quote marks in Python no longer count, and the agent sees what a value counts |
+| [specs/variants](../../../../docs/specs/variants.md) | pass | Two lists in OPS, refused codes, two people changing the list, another code and back, Show for, files and API for one variant, the harbour's copy brought together by the agent with two questions; browser tests |
+| [specs/places](../../../../docs/specs/places.md) | pass | Five sites with odd names in OPS, states by keyboard, a day in the future refused, undo beside another person's change, export with and without names, Show for in a feature, the agent's answer for two sites checked with the code; browser tests |
+| [specs/areas](../../../../docs/specs/areas.md) | pass | Walter as Editor of one feature in a private project: pages, 21 API reads, search, agent and an open document lost within a second after Remove; a guest with everything under a feature; browser tests |
 | [specs/shared-requirements](../../../../docs/specs/shared-requirements.md) | pass | By hand and with specs-shared-requirements: a rule of a private programme shared, one with a link refused before it is sent, inserted into a spec with other numbers and into a German one with IDs of its own, not offered to somebody who cannot open the programme, a second version suggested in both, rejected and asked for again, accepted, kept different with a reason that the sharing side reads, withdrawn, kept in one project and taken out by suggestion in the other. |
+| [specs/goals](../../../../docs/specs/goals.md) | pass | Goals in ALR as Amal: IDs and links proposed by the agent, a goal changed and one deleted, kept, marked, dropped, a reason, taken back, old words again; two people at once, viewer and guest, browser tests |
 
 ## Test cases, test runs and bugs; plans, limits, operation of the cloud
 

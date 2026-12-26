@@ -823,6 +823,37 @@
       "outcome": "pass",
       "checked": "By hand and with specs-shared-requirements: a rule of a private programme shared, one with a link refused before it is sent, inserted into a spec with other numbers and into a German one with IDs of its own, not offered to somebody who cannot open the programme, a second version suggested in both, rejected and asked for again, accepted, kept different with a reason that the sharing side reads, withdrawn, kept in one project and taken out by suggestion in the other.",
       "at": "2026-12-26T12:22:03.243Z"
+    },
+    "specs/goals": {
+      "outcome": "pass",
+      "checked": "Goals in ALR as Amal: IDs and links proposed by the agent, a goal changed and one deleted, kept, marked, dropped, a reason, taken back, old words again; two people at once, viewer and guest, browser tests",
+      "at": "2026-12-26T12:45:56.558Z"
+    },
+    "specs/product-forks": {
+      "outcome": "fixed",
+      "checked": "Two forks of st2 with my own changes compared in under 9 s, read by the agent, stopped, compared again, suggested for the bank's variant; other quote marks in Python no longer count, and the agent sees what a value counts",
+      "commit": "56c1692a7d",
+      "at": "2026-12-26T12:51:43.607Z"
+    },
+    "specs/variants": {
+      "outcome": "pass",
+      "checked": "Two lists in OPS, refused codes, two people changing the list, another code and back, Show for, files and API for one variant, the harbour's copy brought together by the agent with two questions; browser tests",
+      "at": "2026-12-26T12:51:44.249Z"
+    },
+    "specs/places": {
+      "outcome": "pass",
+      "checked": "Five sites with odd names in OPS, states by keyboard, a day in the future refused, undo beside another person's change, export with and without names, Show for in a feature, the agent's answer for two sites checked with the code; browser tests",
+      "at": "2026-12-26T12:57:29.954Z"
+    },
+    "specs/areas": {
+      "outcome": "pass",
+      "checked": "Walter as Editor of one feature in a private project: pages, 21 API reads, search, agent and an open document lost within a second after Remove; a guest with everything under a feature; browser tests",
+      "at": "2026-12-26T12:57:30.599Z"
+    },
+    "specs/merge-products": {
+      "outcome": "pass",
+      "checked": "Three products of 14, 12 and 5 features side by side as Nora: join, split, wrong numbers, choices for 12 rows, the agent's differences checked, features added with rows left open, two people at one row, second person for a drop, delete; browser tests",
+      "at": "2026-12-26T13:02:02.557Z"
     }
   },
   "unreachable": {
@@ -1441,6 +1472,7 @@
       "specs.forks.get",
       "specs.forks.set",
       "specs.forks.start",
+      "specs.forks.stop",
       "specs.forks.suggest",
       "specs.goals.decide",
       "specs.goals.decideWork",
@@ -1708,6 +1740,7 @@
       "specs.platform.upgrades.say",
       "specs.platform.upgrades.testPlan",
       "specs.platform.upgrades.update",
+      "specs.productMerges.answer",
       "specs.productMerges.choose",
       "specs.productMerges.create",
       "specs.productMerges.delete",
@@ -1716,7 +1749,9 @@
       "specs.productMerges.list",
       "specs.productMerges.make",
       "specs.productMerges.rows",
+      "specs.productMerges.split",
       "specs.productMerges.tree",
+      "specs.productMerges.update",
       "specs.productMerges.updateRow",
       "specs.programmeReleases.create",
       "specs.programmeReleases.delete",
