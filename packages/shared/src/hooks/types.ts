@@ -204,6 +204,13 @@ export const HOOK_FILE_VERSION = 1;
 export const DEFAULT_HOOK_TIMEOUT_SECONDS = 60;
 export const MIN_HOOK_TIMEOUT_SECONDS = 1;
 export const MAX_HOOK_TIMEOUT_SECONDS = 900;
+/** The longest a hook of hooks.json may take: a project's file arrives with a clone, the global one is the person's own. */
+export const HOOK_TIMEOUT_MAX_PROJECT_MS = 120_000;
+export const HOOK_TIMEOUT_MAX_GLOBAL_MS = 600_000;
+
+export function maxHookTimeoutMs(scope: HookFileScope): number {
+  return scope === 'global' ? HOOK_TIMEOUT_MAX_GLOBAL_MS : HOOK_TIMEOUT_MAX_PROJECT_MS;
+}
 
 /** The part of a hooks.json `matcher` that the form writes for this trigger; undefined when its field is hidden. */
 export function hookFormMatcherPart(trigger: HookTrigger): 'paths' | 'tools' | 'subjects' | undefined {

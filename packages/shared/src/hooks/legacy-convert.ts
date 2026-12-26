@@ -16,7 +16,7 @@
  */
 
 import { PI_TOOL_NAME_MAP } from '../agent/backend/pi/constants.ts';
-import { AGENT_HOOK_EVENTS, HOOK_TIMEOUT_MAX_GLOBAL_MS, HOOK_TIMEOUT_MAX_PROJECT_MS, type HooksJsonHook, type HooksJsonScope } from './hooks-file.ts';
+import { AGENT_HOOK_EVENTS, maxHookTimeoutMs, type HooksJsonHook, type HooksJsonScope } from './hooks-file.ts';
 import { resolveHookEventName, type HookEventName } from './events.ts';
 import { CATEGORY_TOOLS } from './matcher.ts';
 import { clampHookTimeout, hookMatcherList } from './schema.ts';
@@ -281,7 +281,7 @@ export interface ConvertOptions {
 
 /** The scope's timeout ceiling in seconds. */
 function maxSeconds(scope: HooksJsonScope): number {
-  return (scope === 'global' ? HOOK_TIMEOUT_MAX_GLOBAL_MS : HOOK_TIMEOUT_MAX_PROJECT_MS) / 1000;
+  return maxHookTimeoutMs(scope) / 1000;
 }
 
 /** Fields the form writes; everything else of an existing entry is kept as it was. */

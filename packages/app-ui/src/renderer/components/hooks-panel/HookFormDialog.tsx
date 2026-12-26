@@ -28,6 +28,7 @@ import {
   HOOK_TRIGGERS,
   canHookTriggerBlock,
   canHookTriggerConfirm,
+  maxHookTimeoutMs,
   type HookActionType,
   type HookConfirm,
   type HookDefinitionInput,
@@ -271,7 +272,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           <div className="flex items-end gap-4">
             <div className="w-40">
               <Field id="hook-timeout" label={t('hooks.form.timeout')}>
-                <Input id="hook-timeout" type="number" min={1} max={900} value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
+                <Input id="hook-timeout" type="number" min={1} max={maxHookTimeoutMs(scope) / 1000} value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
               </Field>
             </div>
             <label className="flex h-control-lg items-center gap-2 text-label text-foreground">

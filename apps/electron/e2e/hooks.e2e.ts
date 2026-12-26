@@ -114,6 +114,8 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   await window.getByRole('option', { name: 'manual', exact: true }).click()
   await expect(dialog.getByRole('combobox', { name: 'Action' })).toHaveText('command · Run a command')
   await dialog.getByLabel('Command').fill('echo hook-ran')
+  // A hook of a workspace may take two minutes: a longer time is refused, not cut without a word
+  await expect(dialog.getByLabel('Timeout (seconds)')).toHaveAttribute('max', '120')
   await dialog.getByLabel('Timeout (seconds)').fill('30')
   await dialog.getByRole('button', { name: 'Create hook' }).click()
   await expect(dialog).toBeHidden()

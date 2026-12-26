@@ -40,6 +40,9 @@ import { getProjectNexgileDir } from '../nexgile-project/paths.ts';
 import { FILE_HOOK_EVENTS, POST_TOOL_HOOK_EVENTS, resolveHookEventName, type HookEventName } from './events.ts';
 import { isReservedHookEnvKey } from './contract.ts';
 import { httpHookFieldProblem } from './network-actions.ts';
+import { maxHookTimeoutMs } from './types.ts';
+
+export { HOOK_TIMEOUT_MAX_GLOBAL_MS, HOOK_TIMEOUT_MAX_PROJECT_MS, maxHookTimeoutMs } from './types.ts';
 
 /** Events the Coding Agent's agent hook (an instruction to the running agent) runs on. */
 export const AGENT_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set([...FILE_HOOK_EVENTS, ...POST_TOOL_HOOK_EVENTS]);
@@ -60,8 +63,6 @@ export const HOOKS_JSON_VERSION = 1;
 export const HOOKS_JSON_MAX_BYTES = 1_048_576;
 export const HOOKS_JSON_MAX_HOOKS = 64;
 export const HOOK_TIMEOUT_DEFAULT_MS = 10_000;
-export const HOOK_TIMEOUT_MAX_PROJECT_MS = 120_000;
-export const HOOK_TIMEOUT_MAX_GLOBAL_MS = 600_000;
 
 export type HookFailureMode = 'block' | 'warn' | 'ignore';
 export type HookEnforcement = 'advisory' | 'security';
@@ -248,10 +249,6 @@ export function getGlobalHooksJsonPath(): string {
 /** `<projectRoot>/.nexgile/hooks.json` */
 export function getProjectHooksJsonPath(projectRoot: string): string {
   return join(getProjectNexgileDir(projectRoot), HOOKS_JSON_FILE_NAME);
-}
-
-export function maxHookTimeoutMs(scope: HooksJsonScope): number {
-  return scope === 'global' ? HOOK_TIMEOUT_MAX_GLOBAL_MS : HOOK_TIMEOUT_MAX_PROJECT_MS;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
