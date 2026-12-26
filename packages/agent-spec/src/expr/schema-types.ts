@@ -67,7 +67,8 @@ export function commonType(types: readonly ExprType[]): ExprType {
   }
   if (types.every((type) => isNumber(type) || type.kind === 'money')) {
     const currencies = new Set(types.flatMap((type) => (type.kind === 'money' ? [type.currency] : [])))
-    return currencies.size > 1 ? { kind: 'unknown' } : types.reduce(wider)
+    const lost = types.find((type) => type.kind === 'money' && type.lost !== undefined)
+    return currencies.size > 1 ? { kind: 'unknown' } : (lost ?? types.reduce(wider))
   }
   if (types.every(({ kind }) => kind === first.kind)) return first
   return { kind: types.every(({ kind }) => IS_TEXT_IN_JSON.has(kind)) ? 'text' : 'unknown' }

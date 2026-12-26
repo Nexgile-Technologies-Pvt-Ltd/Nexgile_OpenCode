@@ -12,6 +12,8 @@ import { notationWarnings } from './notation.ts'
 import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { commonType, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
+import { writeReference } from './tree.ts'
+import type { Reference } from './tree.ts'
 import { sayType } from './types.ts'
 import type { ExprType, ExprTypes } from './types.ts'
 import type { Json } from './values.ts'
@@ -140,7 +142,7 @@ export function evaluateTemplate(template: CheckedTemplate, values: ExprValues):
 export type CheckedValue =
   | { kind: 'fixed'; json: Json }
   | { kind: 'template'; template: CheckedTemplate }
-  | { kind: 'list'; items: readonly CheckedValue[] }
+  | { kind: 'list'; items: readonly CheckedValue[]; of: ExprType }
   | { kind: 'object'; fields: ReadonlyArray<readonly [name: string, value: CheckedValue]> }
 
 export interface ValueProblem extends ExprProblem {
@@ -181,7 +183,8 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
     if (Array.isArray(value)) {
       if (schema && schema.type !== 'array') complain('wrong_type', checkData(schema, [])[0]?.message ?? 'A list does not fit here.')
       const items = value.map((item, index) => look(item, schema?.type === 'array' ? schema.items : undefined, [...path, index], false))
-      return { checked: { kind: 'list', items: items.map(({ checked }) => checked) }, type: { kind: 'list', of: commonType(items.map(({ type }) => type)), ...(items.length > 0 && { least: items.length }) } }
+      const of = commonType(items.map((item) => handedOn(item, [])))
+      return { checked: { kind: 'list', items: items.map(({ checked }) => checked), of }, type: { kind: 'list', of, ...(items.length > 0 && { least: items.length }) } }
     }
     if (typeof value === 'object' && value !== null) {
       if (schema && schema.type !== 'object') complain('wrong_type', checkData(schema, {})[0]?.message ?? 'A group of fields does not fit here.')
@@ -199,7 +202,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       })
       return {
         checked: { kind: 'object', fields: fields.map(([name, { checked }]) => [name, checked] as const) },
-        type: { kind: 'object', fields: Object.fromEntries(fields.map(([name, { type, mayBeMissing }]) => [name, { type, ...((mayBeMissing || value[name] === null) && { optional: true }) }])) },
+        type: { kind: 'object', fields: Object.fromEntries(fields.map(([name, { type, checked, mayBeMissing }]) => [name, { type: handedOn({ type, checked }, fields), ...((mayBeMissing || value[name] === null) && { optional: true }) }])) },
       }
     }
     if (schema) for (const problem of checkData(schema, value)) complain(problem.code === 'wrong_value' ? 'wrong_value' : 'wrong_type', problem.message, [...path, ...problem.path])
@@ -209,6 +212,38 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
   }
   const { checked, type } = look(json, into, [], false)
   return { ...found, type, value: found.errors.length === 0 ? checked : null }
+}
+
+/** What stands in this field of a written value, when it is one reference and nothing else. */
+function referenceIn(value: CheckedValue): Reference | null {
+  const [only] = value.kind === 'template' ? value.template.parts : []
+  return value.kind === 'template' && isAlone(value.template) && typeof only === 'object' && only.expr.kind === 'reference' ? only.expr.reference : null
+}
+
+interface Looked {
+  type: ExprType
+  checked: CheckedValue
+}
+
+/**
+ * The type of a part of a written value for whoever gets it. An amount whose currency stood in the field beside it needs that field here too,
+ * under any name: `{ total: "${input.sum}", money: "${input.currency}" }`.
+ */
+function handedOn({ type, checked }: Looked, beside: ReadonlyArray<readonly [name: string, field: Looked]>): ExprType {
+  if (type.kind !== 'money' || type.currencyField === undefined) return type
+  const amount = referenceIn(checked)
+  if (!amount || !('path' in amount)) return type
+  const says = writeReference({ ...amount, path: [...amount.path.slice(0, -1), type.currencyField] })
+  const field = beside.find(([, other]) => { const one = referenceIn(other.checked); return one !== null && writeReference(one) === says }) ?? beside.find(([name, other]) => name === type.currencyField && other.type.kind === 'text')
+  return { kind: 'money', currency: null, ...(field ? { currencyField: field[0] } : { lost: says }) }
+}
+
+/** An exact number is a text in JSON. A whole one that stands beside it in a written list becomes one too, so that all items are read in one way. */
+function asWritten(json: Json, type: ExprType): Json {
+  if (typeof json === 'number') return type.kind === 'decimal' || type.kind === 'money' ? String(json) : json
+  if (Array.isArray(json)) return type.kind === 'list' ? json.map((item) => asWritten(item, type.of)) : json
+  if (typeof json !== 'object' || json === null || type.kind !== 'object') return json
+  return Object.fromEntries(Object.entries(json).map(([name, item]) => [name, Object.hasOwn(type.fields, name) ? asWritten(item, type.fields[name]!.type) : item]))
 }
 
 export type ValueResult = { ok: true; value: Json } | { ok: false; problem: ValueProblem }
@@ -231,7 +266,7 @@ export function evaluateValue(value: CheckedValue, values: ExprValues): ValueRes
         if (!result.ok) return below(index, result.problem)
         items.push(result.value)
       }
-      return { ok: true, value: items }
+      return { ok: true, value: items.map((item) => asWritten(item, value.of)) }
     }
     case 'object': {
       const fields: Array<[string, Json]> = []

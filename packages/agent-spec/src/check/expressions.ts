@@ -120,6 +120,8 @@ function textAt({ pkg }: Known, file: string, path: readonly (string | number)[]
 function whatIsAlways(message: string): string | null {
   const list = /^(\$\{[^}]*\}) may be empty/.exec(message)?.[1]
   if (list !== undefined) return `begin the expression with "len(${list}) > 0 and", or write "minItems: 1" in the schema that the list comes from`
+  const currency = /has to hand on (\$\{[^}]*\}) in a field beside it/.exec(message)?.[1]
+  if (currency !== undefined) return `write a field with "${currency}" beside the amount in the "output" that it comes from`
   if (/^An item of|: an item of/.test(message)) return 'take "nullable" out of the items in the schema that the list comes from, when no item of it is ever null'
   const field = /[Tt]he field "([^"]+)" may be missing/.exec(message)?.[1]
   return field === undefined ? null : `name "${field}" under "required" in the schema that it comes from, or take it out of "required" in the schema that takes it`

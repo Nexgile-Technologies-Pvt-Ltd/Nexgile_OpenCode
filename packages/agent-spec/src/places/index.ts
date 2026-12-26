@@ -277,16 +277,16 @@ class WorkflowPlaces {
   }
 
   /**
-   * What the steps give when the run is over, for the output of the workflow. The run can end in the middle, in a branch: then the steps of
-   * this branch have a result, and those that come later have none.
+   * What the steps give when the run is over, for the output of the workflow. The run can end in the middle, in a branch or in a loop: then
+   * the steps of this branch have a result, and only those are surely done that this one had to wait for.
    */
   private givenAtEnd(list: readonly Step[], isMaybe: boolean): Record<string, ExprField> {
+    const before = stepsBefore(list)
+    const ending = list.filter(canEnd).map(({ id }) => allBefore(id, before))
     const given: Record<string, ExprField> = {}
     for (const step of list) {
-      Object.assign(given, this.given([step], isMaybe))
-      if (!canEnd(step)) continue
-      for (const { steps } of listsInside(step)) if (step.kind !== 'each' && step.kind !== 'repeat') Object.assign(given, maybe(this.givenAtEnd(steps, true)))
-      isMaybe = true
+      Object.assign(given, this.given([step], isMaybe || !ending.every((done) => done.has(step.id))))
+      if (canEnd(step)) for (const { steps } of listsInside(step)) if (step.kind !== 'each' && step.kind !== 'repeat') Object.assign(given, maybe(this.givenAtEnd(steps, true)))
     }
     return given
   }

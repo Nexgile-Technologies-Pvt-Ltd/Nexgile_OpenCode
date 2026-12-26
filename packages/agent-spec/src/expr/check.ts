@@ -221,6 +221,8 @@ class Checker {
     }
     const type = known.check(args, (code, message, arg) => this.complain(code, message, arg?.expr ?? expr))
     if (expr.name === 'min' || expr.name === 'max') this.extreme(expr.name, args, there)
+    const [list] = args
+    if (list?.type?.kind === 'list' && list.expr.kind === 'reference' && expr.name !== 'len') this.withoutCurrency(`An item of ${writeReference(list.expr.reference)}`, list.type.of, expr)
     // a list that holds something is not empty
     if (expr.name === 'contains' && args[0]?.type?.kind === 'list') return { type, known: { whenTrue: filled(args[0].expr), whenFalse: NOTHING } }
     if (!asked) return this.plain(type)
@@ -266,11 +268,17 @@ class Checker {
 
   /** An amount whose currency stands in the field beside it cannot be read without that field. */
   private currency(text: string, reference: Reference, { type, holder }: Found, at: Spot, there: ReadonlySet<string>): void {
+    this.withoutCurrency(text, type, at)
     if (type.kind !== 'money' || type.currency !== null || type.currencyField === undefined || !holder || !('path' in reference)) return
     if (!fieldIn(holder, type.currencyField)?.optional) return
     const name = writeReference({ ...reference, path: [...reference.path.slice(0, -1), type.currencyField] })
     if (there.has(name) || this.missing.has(name)) return
     this.missing.set(name, this.mayBeMissing(at, `${name} may be missing, and without it ${text} is no amount: then this stops the run. ${this.howToAsk(name)}`))
+  }
+
+  private withoutCurrency(what: string, type: ExprType, at: Spot): void {
+    if (type.kind !== 'money' || type.lost === undefined || this.missing.has(type.lost)) return
+    this.missing.set(type.lost, this.mayBeMissing(at, `${what} is an amount without its currency, and then this stops the run. The step that gives it has to hand on ${type.lost} in a field beside it.`))
   }
 
   private find(reference: Reference, at: Spot): Found | null {

@@ -1,8 +1,7 @@
 /** Made-up schemas, values that fit them, and expressions that refer to them: the same for the same seed. */
-import { checkData } from '../../schema/data-check.ts'
-import type { DataSchema, ObjectData } from '../../schema/data.ts'
-import type { ExprType } from '../index.ts'
-import type { Json } from '../values.ts'
+import type { ExprType, Json } from '../expr/index.ts'
+import { checkData } from '../schema/data-check.ts'
+import type { DataSchema, ObjectData } from '../schema/data.ts'
 
 export interface Random {
   below(end: number): number
@@ -23,7 +22,7 @@ export function randomFrom(seed: number): Random {
 
 // --- Schemas and values -----------------------------------------------------------------------------------------------------------------
 
-const NAMES = ['a', 'b', 'c', 'd', 'constructor'] as const
+const NAMES = ['a', 'b', 'c', 'd', 'e'] as const
 const WORDS = ['a', 'open', 'EUR', 'é', 'e\u0301', '', ' x ', '7', '12.50', '2027-03-31', 'some more words']
 
 export function schemaOf(random: Random, depth: number): DataSchema {

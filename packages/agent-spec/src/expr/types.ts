@@ -6,8 +6,11 @@ export type ExprType =
   | { kind: 'whole' }
   /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, never a number. */
   | { kind: 'decimal' }
-  /** The same with a currency. `currency: null` when only the run knows it: then `currencyField` is the field beside it that says it. */
-  | { kind: 'money'; currency: string | null; currencyField?: string }
+  /**
+   * The same with a currency. `currency: null` when only the run knows it: then `currencyField` is the field beside it that says it. `lost`: a
+   * step handed the amount on without its currency, which is this reference there.
+   */
+  | { kind: 'money'; currency: string | null; currencyField?: string; lost?: string }
   | { kind: 'boolean' }
   | { kind: 'date' }
   | { kind: 'time' }

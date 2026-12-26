@@ -98,7 +98,7 @@ The check warns about a value that may be missing and that nobody asked about. W
 - The result of a step that may be skipped or may fail, and the result of a read that finds nothing: one row of a database, one record of ServiceNow, or an `output` with `nullable: true`. Ask `is_missing(${steps.look.output})`. In the `check` of an action, ask `not is_missing(${output}) and …`: without it nobody can say that the action did not happen.
 - An item of a list whose items have `nullable: true`: `is_missing(${item})` inside `each`. `contains` passes over such an item. `min` and `max` have no result then.
 - The smallest and the largest of an empty list. Ask `len(${input.prices}) > 0 and max(${input.prices}) > 500`, or write `minItems: 1` into the schema.
-- The currency of an amount with `currency_field`. The amount cannot be read without it.
+- The currency of an amount with `currency_field`. The amount cannot be read without it, also when a step has handed it on. Hand the field with the currency on beside it, under any name: `output: { total: "${item.sum}", money: "${item.currency}" }`.
 - A field inside a group or a list that a step hands on as a whole, when the one who gets it needs that field.
 
 A question in a `when` counts for the whole step or branch behind it: with `when: not is_missing(${steps.look.output.address})`, the step may use the address in its `with`. When the run ends where the value is missing, the steps behind need no question: a branch with `is_missing(${steps.look.output})` and a step `end` in it, or a step `end` with this `when`. An empty text is not missing.
@@ -118,6 +118,7 @@ A `question`, a `message`, the `key` of an action and the values of `with` are n
 - `"Refund for ${input.invoiceId}"` is a text with the value in it. A list or an object cannot stand in a text.
 - A text that is only one reference is that value, with its type: `amount: ${steps.read-letter.output.amount}` is an amount.
 - A field that is only one reference is left out when the value is missing, and so is a `null` inside a group that is handed on as a whole. It is `null` where the field is needed and may be null (`nullable: true`). In a longer text, in a list, and where the field is needed and may not be null, a missing value stops the run.
+- In a list that is written with exact and whole numbers, such as `["${input.price}", 2]`, the whole ones become texts too, as an amount is one in JSON: `["12.50", "2"]`.
 - When the schema of a value says a larger `maxLength` or `maxItems` than the schema of the one who takes it, the check warns (`may_be_too_long`): short values fit, and the first long one stops the run. It says so too for a list with more items than the `max` of its `each`. When the value comes from an agent, write the smaller number into the `output` of the agent, because then its model has to keep to it.
 - What stands in a value is never read as a reference again, so a letter of a customer with `${input.amount}` in it changes nothing.
 - Only `${…}` is a reference. `{{input.letter}}`, `{input.letter}`, `$input.letter` and a bare `input.letter`, as other tools write it, stay in the text as they are. The check warns about them and shows the reference (`other_notation`).
@@ -143,6 +144,7 @@ A step knows the input of the workflow and the results of the steps that are alw
 - The branches of `parallel` do not know each other. After it, the steps of all branches are known.
 - What happens inside `each` and `repeat` is known outside only through the `output` of that step.
 - The steps of `on_failure` do not know the step that failed. In the `on_failure` of the whole workflow every step may be missing.
+- The `output` of the workflow is written when the run is over, also when an `end` ended it in the middle. Then only the steps are sure that this `end` had to wait for. An `each` or a `repeat` with an `end` inside has no result then. The workflow that started this one hears the same: the field may be missing.
 
 ## Limits
 

@@ -7,7 +7,7 @@ import { checkData } from '../../schema/data-check.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import { checkExpression, checkValue, evaluate, evaluateValue, fieldOfData, typeOfData, writeInto } from '../index.ts'
 import type { ExprTypes, ExprValues, Json } from '../index.ts'
-import { groupOf, isValid, near, randomFrom, referencesTo, schemaOf, valueOf, whyOther, Writer, type Random } from './made-up.ts'
+import { groupOf, isValid, near, randomFrom, referencesTo, schemaOf, valueOf, whyOther, Writer, type Random } from '../../testing/index.ts'
 
 const run = { id: 'run-1', caseId: 'case-1', startedAt: '2027-03-27T23:30:00Z', timeZone: 'Europe/Berlin' }
 
