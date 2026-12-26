@@ -11132,7 +11132,7 @@
   "specs.cloudRun.panel.deletedUser": "Deleted user",
   "specs.cloudRun.panel.history": "Earlier runs ({{count}})",
   "specs.cloudRun.panel.needsYou": "The agent stopped to ask you something and goes on once you answer in its thread.",
-  "specs.cloudRun.panel.noPullRequest": "Finished without a pull request: {{summary}}",
+  "specs.cloudRun.panel.noPullRequest": "Finished without a pull request. The agent reported:",
   "specs.cloudRun.panel.none": "None yet",
   "specs.cloudRun.panel.openThread": "Open thread",
   "specs.cloudRun.panel.openWorkspace": "Open the workspace",

@@ -846,7 +846,11 @@
     "specs.collab.socket": "A WebSocket that every open document keeps; the service writes no request line for it, so the recorder cannot count it. Used in every document that two people edited here.",
     "specs.automations.updateRecommended": "Every recommended automation is still at its first version, so no screen can offer a newer one; its integration and component tests cover it.",
     "rtk:getGain": "The switch shows only where the program rtk is installed; the runner image does not carry it, and there is nothing to install it with in a workspace.",
-    "rtk:setEnabled": "The switch shows only where the program rtk is installed; the runner image does not carry it, and there is nothing to install it with in a workspace."
+    "rtk:setEnabled": "The switch shows only where the program rtk is installed; the runner image does not carry it, and there is nothing to install it with in a workspace.",
+    "specs.workItems.pullRequests": "No screen calls it (searched in apps/web). Called from the signed-in page as an editor and a viewer: 200 with the item's pull requests; as another organisation and for an unknown item: 404",
+    "prWatch:bind": "No screen calls it: the agent pins a pull request with its tool pr_bind. Tried in a coding chat with pull request 14: it stood in the card, and Unpin took it away",
+    "review:apply": "No screen of the web app calls it (searched in packages/app-ui, packages/ui and apps/web): the Changes panel undoes a file through another channel",
+    "review:getTurn": "No screen of the web app asks for the review of one turn (searched in packages/app-ui, packages/ui and apps/web)"
   },
   "used": {
     "routes": [
@@ -1891,6 +1895,7 @@
       "specs.workItems.makeTicket",
       "specs.workItems.move",
       "specs.workItems.myWork",
+      "specs.workItems.pullRequests",
       "specs.workItems.removeContext",
       "specs.workItems.removeDependency",
       "specs.workItems.removeLink",
@@ -2174,8 +2179,11 @@
       "plugins:updateCustomization",
       "prWatch:getDetails",
       "prWatch:refresh",
+      "prWatch:setAutoFix",
       "prWatch:setAutoMerge",
       "prWatch:subscribe",
+      "prWatch:unbind",
+      "prWatch:unsubscribe",
       "preferences:read",
       "privacy:getCredentialStorage",
       "projects:addUrl",

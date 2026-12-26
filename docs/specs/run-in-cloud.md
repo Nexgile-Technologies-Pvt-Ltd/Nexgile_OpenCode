@@ -99,7 +99,7 @@ workspace reports the cost every 15 seconds.
   status alone but still links the pull request and comments.
 - **Pull request** says "Looking for it…" for the first minute after the run finished: the workspace reports the pull
   request a few seconds after the thread's own report.
-- "Finished without a pull request: …" shows the thread's summary when it ended with nothing to review.
+- "Finished without a pull request. The agent reported:" shows the thread's last words when it ended with nothing to review.
 
 ## What the item gets from its run
 

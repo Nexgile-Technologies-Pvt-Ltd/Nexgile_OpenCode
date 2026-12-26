@@ -484,8 +484,12 @@ describe('the run panel', () => {
     expect(withPr).toContain('href="https://github.com/acme-dev/specs-demo/pull/12"')
     expect(withPr).toContain('rel="noopener noreferrer"')
     expect(textOf(withPr)).toContain('#12')
-    const noPr = panel([run({ status: 'finished', errorMessage: 'Nothing to change.', finishedAt: '2026-12-03T11:58:00.000Z' })])
-    expect(textOf(noPr)).toContain(en('specs.cloudRun.panel.noPullRequest', { summary: 'Nothing to change.' }))
+    const noPr = panel([run({ status: 'finished', errorMessage: '**Nothing** to change in `src/a.ts`.\n\n| File | Line |\n|---|---|\n| a.ts | 3 |', finishedAt: '2026-12-03T11:58:00.000Z' })])
+    expect(textOf(noPr)).toContain(en('specs.cloudRun.panel.noPullRequest'))
+    // the agent writes Markdown: drawn as in the chat, not with its marks
+    expect(textOf(noPr)).toContain('Nothing to change in src/a.ts')
+    expect(noPr).toContain('<td')
+    expect(textOf(noPr)).not.toContain('|')
     expect(noPr).not.toContain('data-run-pr-pending')
   })
 
