@@ -206,7 +206,7 @@ async function withoutScripts(browser: Browser, run: (page: Page) => Promise<voi
 test.describe('the fallback notice', () => {
   test('shows after 15 s in a browser that never runs the app, not before; the app removes it', async ({ page, browser }) => {
     test.setTimeout(90_000)
-    const words = 'Nexgile Code is taking a long time to start. If nothing appears, this browser may not be able to run it: use a current version of Chrome, Microsoft Edge, Firefox or Safari.'
+    const words = 'Nexgile Code is taking a long time to start. If nothing appears, reload the page. If that does not help, this browser may not be able to run it: use a current version of Chrome, Microsoft Edge, Firefox or Safari.'
     await withoutScripts(browser, async notRunning => {
       const loaded = Date.now()
       await notRunning.goto('/sign-in')
