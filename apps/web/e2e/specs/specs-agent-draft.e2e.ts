@@ -433,6 +433,8 @@ test.describe('agent drafting with runner containers', () => {
     await expect(panel(editor).locator('#spec-agent-instruction')).toBeFocused()
     await expect(panel(editor).locator('[data-agent-submit]')).toHaveText(en('specs.agent.instruction.submitDraft'))
     await panel(editor).locator('[data-agent-submit]').click()
+    // the notices of the other three jobs come over this corner of the page, and stay for as long as the pointer rests on them
+    await editor.mouse.move(0, 0)
     await expect(status(editor)).toHaveText(statusLine('Draft', en('specs.agent.status.queued')))
     await expect(status(editor)).toHaveAttribute('role', 'status')
     await expect(status(editor)).toHaveAttribute('aria-live', 'polite')
