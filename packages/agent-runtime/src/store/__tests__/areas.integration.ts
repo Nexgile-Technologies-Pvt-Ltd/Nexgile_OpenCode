@@ -127,6 +127,14 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
   // asked.ts
   listAsked: { call: (tx, ids) => store.listAsked(tx, ids.runId), answer: [] },
+  // held.ts
+  listRunsByCase: { call: (tx, ids) => store.listRunsByCase(tx, { caseId: ids.caseId }), answer: [] },
+  countRuns: { call: (tx) => store.countRuns(tx), answer: 0 },
+  listHeldValues: { call: (tx, ids) => store.listHeldValues(tx, ids.runId), answer: [] },
+  listHeldEvents: { call: (tx) => store.listHeldEvents(tx), answer: [] },
+  listHeldNotes: { call: (tx) => store.listHeldNotes(tx), answer: [] },
+  listHiddenValues: { call: (tx) => store.listHiddenValues(tx, 'case-of-sales'), answer: [] },
+  listFilesOfCase: { call: (tx, ids) => store.listFilesOfCase(tx, ids.caseId), answer: [] },
   // teams.ts
   holdRights: { call: (tx, ids) => store.holdRights(tx, ids.caseId, 'invoice'), answer: [] },
   openStepAround: { call: (tx, ids) => store.openStepAround(tx, ids.runId, 'read/get/1'), answer: 'read/get/1' },
@@ -817,6 +825,9 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAreaEvents(tx)).toHaveLength(3)
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(4)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
+      expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId])
+      expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([2, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'wait']), 1, 1])
+      expect([(await store.listHiddenValues(tx, 'case-of-sales')).length, (await store.listFilesOfCase(tx, ids.caseId)).length]).toEqual([1, 1])
       expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
         runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
       })
@@ -969,6 +980,7 @@ const READS_MANY: Record<string, string> = {
   listRunsOfEngine: 'as countOpenWork, page by page',
   listNamedObjects: 'as countOpenWork',
   countByKey: 'an administrator asks whether an old key is still needed',
+  countRuns: 'an administrator looks for the cases of a person, and hears how far it is',
   listInbox: 'puts everything that is open for a person in its order',
   countInbox: 'as listInbox',
   listOpenAsked: 'looks at everything that is open, once after somebody got a role or lost one',
