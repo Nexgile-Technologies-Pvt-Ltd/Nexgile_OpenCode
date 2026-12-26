@@ -5,15 +5,15 @@
 The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinnaker) at `26f6fa2ab56b` (Java, Kotlin, Groovy, TypeScript), which replaces
 [Netflix/asgard](https://github.com/Netflix/asgard) (Groovy, GSP). How it is done: [README](../README.md).
 
-105 pages pass, 67 were repaired, 0 are blocked, 3 are not checked yet.
+106 pages pass, 69 were repaired, 0 are blocked, 0 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 13 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 260 of 315 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 262 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 140 | 10 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 140 of 141 | 10 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 124 of 124 | 152 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
@@ -22,7 +22,7 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 13 of 16 | 0 of 0 | 120 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 16 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -253,6 +253,7 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | Page | Result | What was checked |
 | --- | --- | --- |
 | [desktop/E0-independence](../../../../docs/test-scenarios/E0-independence.md) | pass | All 10 test files of the desktop suite run (desktop app built from main 713a17bacd, Linux under Xvfb): 31 pass. Not run: the 9 tests of an installed .deb/AppImage and its updates (they need a built installer) and one that only Windows has |
+| [desktop/E1-safety](../../../../docs/test-scenarios/E1-safety.md) | fixed (`d3e1df30f`) | All 13 test files run on Linux under Xvfb: hooks, always ask, site policy, the Chrome extension, credentials, folder trust, guarded mode, the environment of MCP servers, permission rules, hardening of the window, the sandbox, the status bar, steering. A draft in the temp folder waited for a person in Auto mode: it goes to the reviewer now, and the five tests of guarded mode, always ask, permission rules and folder trust passed again on the app built with that repair |
 | [desktop/E2-ide-shell](../../../../docs/test-scenarios/E2-ide-shell.md) | pass | All 12 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): editor, explorer, search, problems, source control, multi-root, language features, debugging of a Node.js program and of a Python script with debugpy |
 | [desktop/E3-terminal](../../../../docs/test-scenarios/E3-terminal.md) | pass | All 4 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): terminal, profiles, development servers, time limit of a command |
 | [desktop/E4-review](../../../../docs/test-scenarios/E4-review.md) | pass | All 3 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): checkpoints, review of changes, supervised mode |
@@ -265,6 +266,8 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | [desktop/E11-background](../../../../docs/test-scenarios/E11-background.md) | pass | Both test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
 | [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | pass | Both test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
 | [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | pass | All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): 11 pass. Not run: the 9 tests of an installed .deb/AppImage (they need a built installer) |
+| [desktop/E14-quality](../../../../docs/test-scenarios/E14-quality.md) | pass | All 4 test files run on Linux under Xvfb: accessibility, chat, intent, and the budgets of start, memory and speed, which were measured alone on a quiet machine (beside two Gradle builds they are exceeded, as expected) |
+| [desktop/E15-artifacts](../../../../docs/test-scenarios/E15-artifacts.md) | fixed (`d3e1df30f`) | All 69 test files run on Linux under Xvfb (artifacts, design systems, sheets, slides, documents, sharing, app data, safety, the outputs beside a chat). One waited for a person because the agent wrote its draft into the temp folder: repaired. The others that failed in the long run beside Gradle builds passed again by themselves on the newest build. Not run: the tests that need an installed package |
 
 ## Not reachable on a local stack
 

@@ -941,6 +941,23 @@
       "outcome": "pass",
       "checked": "All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): 11 pass. Not run: the 9 tests of an installed .deb/AppImage (they need a built installer)",
       "at": "2026-12-26T06:47:41.511Z"
+    },
+    "desktop/E1-safety": {
+      "outcome": "fixed",
+      "checked": "All 13 test files run on Linux under Xvfb: hooks, always ask, site policy, the Chrome extension, credentials, folder trust, guarded mode, the environment of MCP servers, permission rules, hardening of the window, the sandbox, the status bar, steering. A draft in the temp folder waited for a person in Auto mode: it goes to the reviewer now, and the five tests of guarded mode, always ask, permission rules and folder trust passed again on the app built with that repair",
+      "commit": "d3e1df30f1",
+      "at": "2026-12-26T11:40:42.209Z"
+    },
+    "desktop/E14-quality": {
+      "outcome": "pass",
+      "checked": "All 4 test files run on Linux under Xvfb: accessibility, chat, intent, and the budgets of start, memory and speed, which were measured alone on a quiet machine (beside two Gradle builds they are exceeded, as expected)",
+      "at": "2026-12-26T11:45:24.517Z"
+    },
+    "desktop/E15-artifacts": {
+      "outcome": "fixed",
+      "checked": "All 69 test files run on Linux under Xvfb (artifacts, design systems, sheets, slides, documents, sharing, app data, safety, the outputs beside a chat). One waited for a person because the agent wrote its draft into the temp folder: repaired. The others that failed in the long run beside Gradle builds passed again by themselves on the newest build. Not run: the tests that need an installed package",
+      "commit": "d3e1df30f1",
+      "at": "2026-12-26T11:45:25.256Z"
     }
   },
   "unreachable": {
@@ -2073,6 +2090,7 @@
       "specs.suggestions.register",
       "specs.suggestions.reject",
       "specs.suggestions.withdraw",
+      "specs.suggestions.write",
       "specs.templates.get",
       "specs.templates.list",
       "specs.templates.put",
@@ -2506,9 +2524,11 @@
       "labels:delete",
       "labels:list",
       "logo:getUrl",
+      "lsp:ask",
       "lsp:didChange",
       "lsp:didClose",
       "lsp:didOpen",
+      "lsp:didSave",
       "lsp:getState",
       "managedSettings:get",
       "managedSettings:refresh",
