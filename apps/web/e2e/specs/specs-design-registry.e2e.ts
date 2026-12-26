@@ -299,6 +299,8 @@ test('categories with starting text, the decision log in date order; editors, vi
     await page.locator('[data-new-design-doc-field="title"]').fill('Adopt Yjs')
     await page.locator('[data-create-design-doc]').click()
     await expect(page).toHaveURL(/\/design\/adopt-yjs$/)
+    // The editor is there before the page is left: Firefox says "Error" about a part of the app that it no longer loads
+    await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
     await page.goto(designPage(team))
     const log = page.locator('[data-design-scope="decision"] [data-decision]')
     await expect(log).toHaveCount(4)

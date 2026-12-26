@@ -227,11 +227,13 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
       <div
         ref={region}
         role="grid"
+        // One cell takes the Tab key; without this Firefox stops at the box that scrolls, too
+        tabIndex={-1}
         aria-label={t('specs.places.matrix.label')}
         aria-rowcount={rows.length + before}
         aria-colcount={columns.length + 1}
         aria-multiselectable={mayEdit || undefined}
-        className="relative max-h-[70vh] min-h-40 overflow-auto rounded-md border border-border"
+        className="relative max-h-[70vh] min-h-40 overflow-auto rounded-md border border-border outline-none"
         style={{ '--places-head': 'clamp(8rem, 38cqi, 17rem)', scrollPaddingLeft: HEAD, scrollPaddingTop: head } as CSSProperties}
         onKeyDown={onKeyDown}
         {...pointer}

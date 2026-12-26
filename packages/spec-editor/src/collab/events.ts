@@ -55,6 +55,18 @@ export interface PageVisibility {
 /** How long a tab may be hidden before its stream is closed: a look at another tab and back changes nothing. */
 export const HIDDEN_CLOSE_MS = 5_000
 
+/** When the page may have begun a download, which it stays open for (the browser's window; tests pass a fake). */
+export interface PageDownloads {
+  onStart(listener: () => void): () => void
+}
+
+/**
+ * A download by a link is a navigation until its answer says that it is a file. For it Firefox and Safari end every
+ * connection of the page, and an `EventSource` hears nothing of that: no error, and Safari goes on calling it open. So
+ * the stream is opened again this long after the start: once for an answer that comes at once, once for a slow one.
+ */
+export const AFTER_DOWNLOAD_MS: readonly number[] = [1_000, 8_000]
+
 export interface SubscribeProjectEventsOptions {
   /** The API's origin (default: the page's own, a relative URL). */
   baseUrl?: string
@@ -75,6 +87,10 @@ export interface SubscribeProjectEventsOptions {
   visibility?: PageVisibility
   /** Default `HIDDEN_CLOSE_MS`. */
   hiddenCloseMs?: number
+  /** Default: the links of `globalThis.document` that lead to a file, and a page that is left. */
+  downloads?: PageDownloads
+  /** Default `AFTER_DOWNLOAD_MS`. */
+  afterDownloadMs?: readonly number[]
 }
 
 function documentVisibility(): PageVisibility {
@@ -84,6 +100,29 @@ function documentVisibility(): PageVisibility {
     onChange(listener) {
       doc?.addEventListener('visibilitychange', listener)
       return () => doc?.removeEventListener('visibilitychange', listener)
+    },
+  }
+}
+
+interface EventsOf {
+  addEventListener(type: string, listener: (e: { target?: unknown }) => void): void
+  removeEventListener(type: string, listener: (e: { target?: unknown }) => void): void
+}
+
+function documentDownloads(): PageDownloads {
+  const { document: doc, window: win } = globalThis as { document?: EventsOf; window?: Partial<EventsOf> }
+  return {
+    onStart(listener) {
+      const onClick = ({ target }: { target?: unknown }) => {
+        const link = (target as { closest?(selector: string): unknown } | null)?.closest?.('a[download], a[href*="/api/"]')
+        if (link) listener()
+      }
+      doc?.addEventListener('click', onClick)
+      win?.addEventListener?.('beforeunload', listener)
+      return () => {
+        doc?.removeEventListener('click', onClick)
+        win?.removeEventListener?.('beforeunload', listener)
+      }
     },
   }
 }
@@ -141,6 +180,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
   let asleep = visibility.hidden()
   /** Events may have been missed since the page read what it shows. */
   let missed = asleep
+  let reopening: ReturnType<typeof setTimeout>[] = []
 
   const connect = () => {
     timer = null
@@ -182,6 +222,18 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     source?.close()
     source = null
   }
+
+  /** A new stream in place of one that the browser may have ended without a word. */
+  const reopen = () => {
+    if (stopped || !source) return
+    source.close()
+    missed = true
+    connect()
+  }
+  const offDownloads = (opts.downloads ?? documentDownloads()).onStart(() => {
+    for (const one of reopening) clearTimeout(one)
+    reopening = (opts.afterDownloadMs ?? AFTER_DOWNLOAD_MS).map((ms) => setTimeout(reopen, ms))
+  })
   const offVisibility = visibility.onChange(() => {
     if (visibility.hidden()) {
       if (!asleep && !hiding) hiding = setTimeout(sleep, opts.hiddenCloseMs ?? HIDDEN_CLOSE_MS)
@@ -201,6 +253,8 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       if (stopped) return
       stopped = true
       offVisibility()
+      offDownloads()
+      for (const one of reopening) clearTimeout(one)
       if (hiding) clearTimeout(hiding)
       if (timer) clearTimeout(timer)
       source?.close()

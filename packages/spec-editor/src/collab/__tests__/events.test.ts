@@ -323,6 +323,90 @@ describe('a tab nobody sees holds no stream (six open tabs took all six connecti
   })
 })
 
+describe('a download from the page (Firefox and Safari end its connections and say nothing)', () => {
+  const starts = () => {
+    const listeners = new Set<() => void>()
+    return { listeners, onStart: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)), start: () => { for (const l of [...listeners]) l() } }
+  }
+
+  test('the stream is opened again twice, from the last event, and its pages read again', async () => {
+    FakeEventSource.made = []
+    const statuses: ProjectEventsStatus[] = []
+    const downloads = starts()
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, downloads, afterDownloadMs: [10, 40], onStatus: (s) => statuses.push(s) })
+    const [first] = FakeEventSource.made as [FakeEventSource]
+    first.open()
+    first.send(JSON.stringify(event('41')))
+    downloads.start()
+    expect(FakeEventSource.made).toHaveLength(1)
+    await tick(25)
+    expect(FakeEventSource.made.map((e) => e.closed)).toEqual([true, false])
+    const second = FakeEventSource.made[1] as FakeEventSource
+    expect(second.url).toEndWith('?lastEventId=41')
+    second.open()
+    // the old one is not heard any more
+    first.fail()
+    expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
+    await tick(40)
+    expect(FakeEventSource.made.map((e) => e.closed)).toEqual([true, true, false])
+    await tick(60)
+    expect(FakeEventSource.made).toHaveLength(3)
+    sub.close()
+    expect(downloads.listeners.size).toBe(0)
+  })
+
+  test('a closed stream stays closed, a hidden tab sleeps on, and one that waits after an error answer keeps its turn', async () => {
+    for (const how of ['close', 'hide', 'fail'] as const) {
+      FakeEventSource.made = []
+      const downloads = starts()
+      let hidden = false
+      const changed = new Set<() => void>()
+      const visibility = { hidden: () => hidden, onChange: (l: () => void) => (changed.add(l), () => void changed.delete(l)) }
+      const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, downloads, visibility, hiddenCloseMs: 1, afterDownloadMs: [15, 25], backoff: { minMs: 60_000, maxMs: 60_000 } })
+      downloads.start()
+      if (how === 'close') sub.close()
+      if (how === 'hide') {
+        hidden = true
+        for (const l of changed) l()
+      }
+      if (how === 'fail') (FakeEventSource.made[0] as FakeEventSource).fail()
+      await tick(50)
+      expect([how, FakeEventSource.made.length]).toEqual([how, 1])
+      sub.close()
+    }
+  })
+
+  test('in the browser: a click on a link to a file, or a page that is left and stays; no other click', async () => {
+    const at = { document: new EventTarget(), window: new EventTarget() }
+    const before = { document: Object.getOwnPropertyDescriptor(globalThis, 'document'), window: Object.getOwnPropertyDescriptor(globalThis, 'window') }
+    const click = (selectorOf: string | null) => {
+      const e = new Event('click')
+      Object.defineProperty(e, 'target', { value: { closest: (selector: string) => (selectorOf !== null && selector.split(', ').includes(selectorOf) ? {} : null) } })
+      at.document.dispatchEvent(e)
+    }
+    for (const name of ['document', 'window'] as const) Object.defineProperty(globalThis, name, { value: at[name], configurable: true, writable: true })
+    try {
+      for (const [start, streams] of [[() => click('a[download]'), 2], [() => click('a[href*="/api/"]'), 2], [() => at.window.dispatchEvent(new Event('beforeunload')), 2], [() => click(null), 1]] as const) {
+        FakeEventSource.made = []
+        const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, afterDownloadMs: [5] })
+        start()
+        await tick(20)
+        expect(FakeEventSource.made).toHaveLength(streams)
+        sub.close()
+        click('a[download]')
+        await tick(20)
+        expect(FakeEventSource.made).toHaveLength(streams)
+      }
+    } finally {
+      for (const name of ['document', 'window'] as const) {
+        const was = before[name]
+        if (was) Object.defineProperty(globalThis, name, was)
+        else delete (globalThis as Record<string, unknown>)[name]
+      }
+    }
+  })
+})
+
 describe('parseProjectEvent and projectEventsUrl', () => {
   test('an event has string fields and a decimal id; documentId is optional', () => {
     expect(parseProjectEvent(JSON.stringify(event('1')))).toEqual(event('1'))

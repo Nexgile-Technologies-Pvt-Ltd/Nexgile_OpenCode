@@ -390,7 +390,10 @@ test('DBR-10: customer data is covered before a picture leaves the computer, by 
     await ana.evaluate((data) => {
       const files = new DataTransfer()
       files.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'pasted.jpg', { type: 'image/jpeg' }))
-      document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true }))
+      // Firefox's ClipboardEvent drops the clipboardData it is given: set it on the event
+      const event = new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true })
+      if (event.clipboardData !== files) Object.defineProperty(event, 'clipboardData', { value: files })
+      document.activeElement!.dispatchEvent(event)
     }, jpeg.toString('base64'))
     await expect(dialog(ana).getByRole('img', { name: 'pasted.jpg' })).toBeVisible()
     await dialog(ana).locator('[data-lost-looked]').check()
