@@ -570,7 +570,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'Read ~/.nexgile-opencode/docs/automations.md for full format reference. ' +
         'After editing, call config_validate with target "automations", and confirm clearly what was added.',
     },
-    example: 'Every weekday at 9, list the pull requests that wait for me',
+    example: 'Every weekday at 9, list my open pull requests',
     overridePlaceholder: 'What should happen, and when?',
     displayLabelKey: 'editPopover.label.addAutomation',
     exampleKey: 'editPopover.example.addAutomation',
@@ -784,14 +784,15 @@ export function EditPopover({
   const { onOpenFile, onOpenUrl } = usePlatform()
   const workspace = useActiveWorkspace()
 
-  // Build placeholder: for inline execution use rotating array, otherwise build descriptive string
-  // overridePlaceholder allows contexts like add-source/add-skill to say "add" instead of "change", here and above the input
-  const placeholder = inlineExecution && !overridePlaceholder
-    ? COMPACT_PLACEHOLDER_KEYS.map(key => t(key))
-    : (() => {
-        const basePlaceholder = overridePlaceholder ?? t("editPopover.describePlaceholder")
-        return example ? t('editPopover.withExample', { text: basePlaceholder.replace(/\.{3}$/, '.'), example }) : basePlaceholder
-      })()
+  // A window that adds something (overridePlaceholder) asks its question above the input, which then only gives the example.
+  // The others ask what to change: with rotating words when the edit runs in this window, else with the example.
+  const placeholder = overridePlaceholder
+    ? (example ? t('editPopover.forExample', { example }) : overridePlaceholder)
+    : inlineExecution
+      ? COMPACT_PLACEHOLDER_KEYS.map(key => t(key))
+      : example
+        ? t('editPopover.withExample', { text: t('editPopover.describePlaceholder').replace(/\.{3}$/, '.'), example })
+        : t('editPopover.describePlaceholder')
 
   // Support both controlled and uncontrolled modes:
   // - Uncontrolled (default): internal state manages open/close
