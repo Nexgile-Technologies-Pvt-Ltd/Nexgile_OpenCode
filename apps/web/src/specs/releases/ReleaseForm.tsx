@@ -21,7 +21,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
-import { branchMissing, emptyRelease, releaseBody, releaseFaults, releaseProblem, releaseValues, scopeOf, taggedCode, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
+import { branchMissing, emptyRelease, releaseBody, releaseFaults, problemAfterChange, releaseProblem, releaseValues, scopeOf, taggedCode, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
 
 const LABEL = 'text-label-sm font-medium'
 const FIELD = 'rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -400,7 +400,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
         </>
       }
     >
-      <TextField id={`${id}-name`} label={t('specs.releases.form.name')} hint={t('specs.releases.form.nameHint')} value={values.name} error={nameError} disabled={running} maxLength={RELEASE_LIMITS.nameChars + 20} autoComplete="off" autoFocus onChange={(event) => setValues((v) => ({ ...v, name: event.target.value }))} data-release-name-input="" />
+      <TextField id={`${id}-name`} label={t('specs.releases.form.name')} hint={t('specs.releases.form.nameHint')} value={values.name} error={nameError} disabled={running} maxLength={RELEASE_LIMITS.nameChars + 20} autoComplete="off" autoFocus onChange={(event) => { setValues((v) => ({ ...v, name: event.target.value })); setProblem((was) => problemAfterChange(was, 'name')) }} data-release-name-input="" />
       <fieldset className="flex flex-col gap-2">
         <legend className={`${LABEL} mb-1`}>{t('specs.releases.form.kind')}</legend>
         {RELEASE_KINDS.map((kind) => <div key={kind}>{radio('kind', values.kind === kind, t(KIND_CHOICES[kind].label), () => setValues((v) => ({ ...v, kind })), { 'data-release-kind-input': kind }, t(KIND_CHOICES[kind].hint))}</div>)}

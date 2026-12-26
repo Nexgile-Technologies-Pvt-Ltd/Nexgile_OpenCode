@@ -1742,3 +1742,14 @@ export function testProblem(error: unknown): SpecsProblem & { recordGone?: true 
   const { draftField: _ignored, ...rest } = automationProblem(error)
   return rest
 }
+
+/** After this long a webhook's three quick tries are over: a run that is still going waits for a later one. */
+const WEBHOOK_QUICK_TRIES_MS = 60_000
+
+/**
+ * Whether a webhook's run waits to send again: its address gave no answer or an error of its own, and the next tries
+ * are 5, 30 and 60 minutes away. The run itself only says that it is running.
+ */
+export function webhookWaits(run: Pick<AutomationRun, 'status' | 'startedAt'>, action: Pick<Automation['action'], 'type'>, now: number): boolean {
+  return action.type === 'webhook' && run.status === 'running' && run.startedAt !== null && now - Date.parse(run.startedAt) > WEBHOOK_QUICK_TRIES_MS
+}

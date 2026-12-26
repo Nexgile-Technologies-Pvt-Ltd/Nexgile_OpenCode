@@ -111,6 +111,8 @@ export const canBeRead = (r: Pick<CodeOwnerRepository, 'provider'>): boolean => 
 export function fileText(r: CodeOwnerRepository, mayRead: boolean): { key: string; values: Record<string, string | number> } {
   if (r.state === 'none') return { key: 'specs.codeOwners.file.none', values: {} }
   if (r.state === 'not_read' && !canBeRead(r)) return { key: UNREAD_KEYS.not_supported, values: {} }
+  // nobody pushes to an uploaded copy: its next version is a new upload
+  if (r.state === 'not_read' && r.provider === 'import') return { key: mayRead ? 'specs.codeOwners.file.notReadCopy' : 'specs.codeOwners.file.notReadCopyYet', values: {} }
   if (r.state === 'not_read') return { key: mayRead ? 'specs.codeOwners.file.notRead' : 'specs.codeOwners.file.notReadYet', values: {} }
   if (r.state === 'too_large') return { key: 'specs.codeOwners.file.tooLarge', values: { path: r.path ?? '' } }
   return { key: 'specs.codeOwners.file.read', values: { path: r.path ?? '', count: r.rules } }

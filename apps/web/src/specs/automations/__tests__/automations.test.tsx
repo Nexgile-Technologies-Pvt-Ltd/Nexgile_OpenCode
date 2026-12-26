@@ -934,6 +934,20 @@ describe('the run detail', () => {
     expect(hook).not.toContain('token=abc')
   })
 
+  test('says that a webhook waits to be sent again, and not only that the run is going', () => {
+    const hook = automation({ action: { type: 'webhook', url: 'https://hooks.example.com/x', method: 'POST', headers: {}, bodyTemplate: '{}' } })
+    const again = 'It is sent again after 5 minutes, then after 30 and 60 more.'
+    const at = (ms: number) => new Date(Date.now() - ms).toISOString()
+    const waits = textOf(detail(run({ status: 'running', startedAt: at(120_000), finishedAt: null, webhookStatus: 503 }), hook))
+    expect(waits).toContain('The endpoint answered 503.')
+    expect(waits).toContain(again)
+    // no answer at all
+    expect(textOf(detail(run({ status: 'running', startedAt: at(120_000), finishedAt: null }), hook))).toContain(again)
+    // the first tries are still going, or it is over
+    expect(textOf(detail(run({ status: 'running', startedAt: at(5_000), finishedAt: null }), hook))).not.toContain(again)
+    expect(textOf(detail(run({ status: 'failed', errorCode: 'webhook_unreachable' }), hook))).not.toContain(again)
+  })
+
   test('TST-6: a bug reported names the bug and links its page', () => {
     const html = detail(run({ triggerSummary: { type: 'bug_reported', bugId: RUN, bug: 'BUG-3', bugNumber: 3 } }), automation({ trigger: { type: 'bug_reported' } }))
     expect(textOf(html)).toContain('BUG-3 was reported Open BUG-3')

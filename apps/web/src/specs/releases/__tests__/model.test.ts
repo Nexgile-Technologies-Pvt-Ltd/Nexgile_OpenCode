@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CreateReleaseBody, PlatformApiError, RELEASE_LIMITS, RELEASE_WARNINGS, Release, ReleaseCompare, ReleaseContents } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { branchMissing, changeKeys, compareSides, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, taggedCode, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
+import { branchMissing, changeKeys, compareSides, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, problemAfterChange, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, taggedCode, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
 import { check, compare, contents, documentChange, documents, held, release, requirementChange, specs, uid } from './fixtures'
 
 const failed = (status: number, code: string, details?: Record<string, unknown>) => new PlatformApiError({ status, code, message: 'no', ...(details ? { details } : {}) } as ConstructorParameters<typeof PlatformApiError>[0])
@@ -44,6 +44,10 @@ test('the test data is what the API answers', () => {
 
 describe('problems', () => {
   test('each refusal of the release routes has words of its own', () => {
+    // "This name is taken" stood under the field while the person typed another name
+    const taken = releaseProblem(failed(409, 'release_name_taken'))
+    expect(problemAfterChange(taken, 'name')).toBeNull()
+    expect(problemAfterChange(taken, 'date')).toBe(taken)
     expect(releaseProblem(failed(409, 'release_name_taken'))).toEqual({ key: 'specs.releases.errors.nameTaken', field: 'name' })
     expect(releaseProblem(failed(409, 'version_conflict'))).toEqual({ key: 'specs.releases.errors.versionConflict', stale: true })
     expect(releaseProblem(failed(409, 'release_frozen')).stale).toBe(true)

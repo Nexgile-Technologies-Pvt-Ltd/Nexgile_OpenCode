@@ -25,7 +25,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
-import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedTestsLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, triggersOf, triggerWords, usdWords } from './model'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedTestsLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, triggersOf, triggerWords, usdWords, webhookWaits } from './model'
 import { PauseBanner, RunReason, RunStatusBadge, TestRunBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
@@ -81,6 +81,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
   const jobHref = work.job ? jobDocumentHref(orgSlug, projectKey, work.job, work.specSlug) : null
+  const waitsToSend = webhookWaits(run, automation.action, Date.now())
   return (
     <section className="flex flex-col gap-4" data-automation-run-page={run.id}>
       <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm text-accent hover:text-foreground" data-run-back="">
@@ -162,9 +163,10 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
             <span className="whitespace-pre-line">{work.cloudRun.errorMessage}</span>
           </Line>
         )}
-        {automation.action.type === 'webhook' && run.webhookStatus !== null && (
+        {automation.action.type === 'webhook' && (run.webhookStatus !== null || waitsToSend) && (
           <Line label={t('specs.automations.run.webhook')} field="webhook">
-            {t('specs.automations.run.webhookAnswered', { status: run.webhookStatus })}
+            {run.webhookStatus !== null && <span className="block">{t('specs.automations.run.webhookAnswered', { status: run.webhookStatus })}</span>}
+            {waitsToSend && <span className="block" data-run-webhook-waits="">{t('specs.automations.run.webhookWaits')}</span>}
           </Line>
         )}
       </dl>

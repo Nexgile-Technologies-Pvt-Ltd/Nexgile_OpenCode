@@ -83,7 +83,7 @@ project. Everyone with a role on the project may ask, Viewers included.
 | Jobs at once in the organisation | 3 | Others stay **Queued** and start in order. |
 | Jobs one person starts in an hour | 30 | "You started many agent jobs in the last hour." |
 | Selected passage for Ask agent | 2,000 characters | "Select at most 2,000 characters for Ask agent" |
-| One answer in Ask the agent | 0.50 USD and 3 minutes | "The answer stopped at its cost limit." or "The answer took too long and was stopped." |
+| One answer in Ask the agent | 0.50 USD and 3 minutes | "The answer stopped at its cost limit." or "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." |
 
 ## When something goes wrong
 

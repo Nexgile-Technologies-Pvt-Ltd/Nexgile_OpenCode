@@ -149,6 +149,10 @@ describe('words', () => {
     expect(said(unread)).toBe('Not read yet. This happens with the next push, or now with the button.')
     // whoever may only read the page has no button
     expect(said(unread, false)).toBe('Not read yet. This happens with the next push.')
+    // nobody pushes to an uploaded copy
+    const copy = file({ state: 'not_read', path: null, readAt: null, commitSha: null, provider: 'import' })
+    expect(said(copy)).toBe('Not read yet. This happens when a new copy is uploaded, or now with the button.')
+    expect(said(copy, false)).toBe('Not read yet. This happens when a new copy is uploaded.')
     // such a server has no way to read a file, so there is nothing to wait for or to press
     const other = file({ state: 'not_read', path: null, readAt: null, commitSha: null, provider: 'generic' })
     expect(said(other)).toBe('Files of a repository on another Git server are not read, so it has no code owners here.')

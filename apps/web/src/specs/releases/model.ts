@@ -67,6 +67,9 @@ export interface ReleaseProblem extends SpecsProblem {
   stale?: boolean
 }
 
+/** The refusal once `field` of the form is changed: one about that field was about its old value. */
+export const problemAfterChange = (problem: ReleaseProblem | null, field: string): ReleaseProblem | null => (problem?.field === field ? null : problem)
+
 export function releaseProblem(error: unknown): ReleaseProblem {
   const code = codeOf(error)
   const details = (error as { details?: unknown } | null)?.details as Record<string, unknown> | undefined
