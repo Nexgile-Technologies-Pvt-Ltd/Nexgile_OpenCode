@@ -364,7 +364,10 @@ describe('resolveShell', () => {
     expect(env).toMatchObject({ PATH: '/bin', TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'NexgileCode', TERM_PROGRAM_VERSION: '1.2.3', NEXGILE_SESSION_ID: 's1', LANG: 'de_DE.UTF-8' })
     expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined()
     expect(env.NODE_OPTIONS).toBeUndefined()
-    expect(buildShellEnv({}).LANG).toBe('en_US.UTF-8')
+    // A locale the system has: with one that is not installed bash takes a typed "ä" for a key command (#1110)
+    expect(buildShellEnv({}, { platform: 'darwin' }).LANG).toBe('en_US.UTF-8')
+    expect(buildShellEnv({}, { platform: 'linux' }).LANG).toBe('C.UTF-8')
+    expect(buildShellEnv({ LC_CTYPE: 'sv_SE.UTF-8' }, { platform: 'linux' }).LANG).toBeUndefined()
   })
 
   // QA 2026-11-10 item 17: PowerShell wrote Microsoft\Windows\PowerShell\ModuleAnalysisCache into the

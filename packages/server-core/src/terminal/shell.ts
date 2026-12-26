@@ -85,10 +85,12 @@ export function buildShellEnv(
   env.TERM_PROGRAM = 'NexgileCode'
   if (extra.appVersion) env.TERM_PROGRAM_VERSION = extra.appVersion
   if (extra.sessionId) env.NEXGILE_SESSION_ID = extra.sessionId
-  // A UTF-8 locale so prompts and tools print non-ASCII text correctly (macOS apps launched from
-  // Finder get none).
-  if (!env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = 'en_US.UTF-8'
-  if ((extra.platform ?? process.platform) === 'win32') {
+  const platform = extra.platform ?? process.platform
+  // A UTF-8 locale so prompts and tools print non-ASCII text correctly, and a shell takes it as typed (macOS apps
+  // launched from Finder get none). Linux often has no en_US.UTF-8: with a locale that is not there bash falls back
+  // to C, where a typed "ä" is a key command (#1110).
+  if (!env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = platform === 'linux' ? 'C.UTF-8' : 'en_US.UTF-8'
+  if (platform === 'win32') {
     const cachePath = powerShellModuleAnalysisCachePath(env)
     if (cachePath) env.PSModuleAnalysisCachePath = cachePath
   }

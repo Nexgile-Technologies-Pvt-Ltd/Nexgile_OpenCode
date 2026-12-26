@@ -173,7 +173,7 @@ export function terminalEnv(
   })
   env.HOME = options.homeDir
   env.SHELL = TERMINAL_SHELL.file
-  // en_US.UTF-8 (buildShellEnv's default) may not be installed in the image; C.UTF-8 always is
+  // en_US.UTF-8 (buildShellEnv's default off Linux) may not be installed in the image; C.UTF-8 always is
   if (!base.LANG && !base.LC_ALL && !base.LC_CTYPE) env.LANG = 'C.UTF-8'
   env.HISTFILE = join(historyFolder(options.homeDir), 'bash_history')
   env.HISTSIZE = String(HISTORY_LINES)
