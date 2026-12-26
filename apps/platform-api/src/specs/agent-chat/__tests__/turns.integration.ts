@@ -890,6 +890,10 @@ describe('AGT-2: with specs.agent_writes on', () => {
         { type: 'steering', title: 'Users and journeys', name: 'users' },
         { type: 'product', title: 'Product', name: 'product' },
         { type: 'steering', title: 'House rules', name: 'house-rules' },
+        // #1112: and it is the one there, also without its name or under the one made from its title
+        { type: 'steering', title: 'Problem and goals' },
+        { type: 'steering', title: 'Limits', name: 'constraints-and-non-goals' },
+        { type: 'steering', title: 'Problems of the shop' },
       ]) {
         const made = (await client.callTool({ name: 'propose_document', arguments: { ...asked, markdown: '## Kinds of users\n\nCitizens.\n', summary: 'From the answers' } })) as { structuredContent?: unknown }
         expect(made.structuredContent).toMatchObject({ proposal: { kind: 'document' } })
@@ -903,6 +907,9 @@ describe('AGT-2: with specs.agent_writes on', () => {
       ['users', 'product'],
       ['product', 'steering'],
       ['house-rules', 'steering'],
+      ['problem', 'product'],
+      ['constraints', 'product'],
+      ['problems-of-the-shop', 'steering'],
     ])
   })
 

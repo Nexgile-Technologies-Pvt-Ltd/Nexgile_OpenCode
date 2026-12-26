@@ -86,7 +86,7 @@ import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-clie
 import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
-import { projectDocNameOf, starterProjectDoc } from '@nexgile/spec-model/project-docs'
+import { projectDocNameOf, starterProjectDocCalled } from '@nexgile/spec-model/project-docs'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
@@ -409,7 +409,10 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
       const specType = input.specType ?? 'feature'
       return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null }
     }
-    const name = input.name ?? docNameOf(input.title)
+    // a document of the starter set is the one there, whatever it is called here: "Problem and goals" without its name
+    // `problem` would stand beside it under a second one
+    const starter = input.type === 'product' || input.type === 'steering' ? starterProjectDocCalled(input.name ?? input.title) : undefined
+    const name = starter?.name ?? input.name ?? docNameOf(input.title)
     if (!name) throw new McpToolFailure('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
     // GRN-1.2: a feature's name is unique among the project's features only (0012's index, deleted ones included)
     const feature = input.type === 'feature'
@@ -425,9 +428,9 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     }
     return {
       ...base,
-      // a document of the starter set is what it is there, whichever of the two the agent took it for: `users` as a
-      // steering document would go with every chat, and `product` as a product document with none
-      documentType: input.type === 'product' || input.type === 'steering' ? (starterProjectDoc(name)?.kind ?? input.type) : input.type,
+      // and it is what it is there, whichever of the two the agent took it for: `users` as a steering document would go
+      // with every chat, and `product` as a product document with none
+      documentType: starter?.kind ?? input.type,
       name,
       specType: null,
       flow: null,

@@ -1568,7 +1568,8 @@ under the document's lock, so two calls at once make one thread. A comment witho
 Write, Ask the agent turns only (AGT-2.2; an automation's turn, see below). Adds a proposal for a new document to the turn's answer and answers its id
 (`proposal.id`, `p1`, `p2`, …); nothing is created until the person presses **Create** under the answer. `type`: `spec`
 (with `specType` `feature` or `bugfix` and `flow` `requirements-first`, `design-first` or `quick`), `product`,
-`steering`, `system_design` or `feature` (with `name`, the file name, made from the title without it, and for
+`steering`, `system_design` or `feature` (with `name`, the file name, made from the title without it: a document of the
+[starter set](product-documents.md#the-starter-set) gets the name and the kind it has there, so "Problem and goals" is `problem`; and for
 `system_design` a `scope`; a `feature` is a living feature document of the Features tab, whose name must differ from the
 project's other features' only, with an optional `parent`: the name of the feature it goes under in the feature tree),
 or `note` (a knowledge note named `title`). A feature whose `parent` is not a feature of the project when the person

@@ -15,8 +15,10 @@ import {
   newDesignDocMarkdown,
   newProjectDocMarkdown,
   PROJECT_DOC_KINDS,
+  projectDocNameOf,
   STARTER_PROJECT_DOCS,
   starterProjectDoc,
+  starterProjectDocCalled,
   type DesignScope,
 } from '../project-docs.ts';
 import { MAX_STEERING_FILE_BYTES, parseSteeringContent } from '../steering/front-matter.ts';
@@ -85,6 +87,13 @@ describe('the starter set', () => {
     expect(starterProjectDoc('design')).toBeUndefined();
     expect(starterProjectDoc('')).toBeUndefined();
     expect(starterProjectDoc('Product')).toBeUndefined();
+  });
+
+  it('finds one by its name, its title or the name made from its title', () => {
+    for (const doc of STARTER_PROJECT_DOCS) {
+      for (const text of [doc.name, doc.title, doc.title.toUpperCase(), projectDocNameOf(doc.title)!]) expect(starterProjectDocCalled(text)?.name).toBe(doc.name);
+    }
+    for (const text of ['', '登录', 'Problem and goals of the shop']) expect(starterProjectDocCalled(text)).toBeUndefined();
   });
 });
 

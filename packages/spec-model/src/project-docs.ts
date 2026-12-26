@@ -138,6 +138,12 @@ export function starterProjectDoc(name: string): StarterProjectDoc | undefined {
   return STARTER_PROJECT_DOCS.find((d) => d.name === name);
 }
 
+/** The starter document that `text`, a name or a title, stands for: `problem`, "Problem and goals" and `problem-and-goals` are one. */
+export function starterProjectDocCalled(text: string): StarterProjectDoc | undefined {
+  const name = projectDocNameOf(text);
+  return name === null ? undefined : STARTER_PROJECT_DOCS.find((d) => d.name === name || projectDocNameOf(d.title) === name);
+}
+
 /**
  * The Markdown a new project document starts with: the starter text of `template` when it names one of the starter
  * set (whatever its own name), else steering front matter (`always` for steering, `manual` for product) and its title.
