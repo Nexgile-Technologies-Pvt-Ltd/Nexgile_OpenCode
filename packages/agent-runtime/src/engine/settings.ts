@@ -38,6 +38,8 @@ export interface EngineSettings {
   beatEveryMs?: number
   /** A worker that said nothing for this long is gone, and others take its runs. */
   deadAfterMs?: number
+  /** After this time without an answer on a connection, the server is asked whether it is at work for it (`connections.ts`). */
+  silentAfterMs?: number
   /** A run that did nothing but wait for this long leaves the memory, unless its time is over within as long again. Any worker goes on with it. */
   putAsideAfterMs?: number
   /** A step whose process was stopped this often in the middle of it fails: it may be the step that stops the process. */
@@ -70,6 +72,7 @@ export function completeSettings(settings: EngineSettings): CompleteSettings {
     lookEveryMs: settings.lookEveryMs ?? 1000,
     beatEveryMs: settings.beatEveryMs ?? 2000,
     deadAfterMs: settings.deadAfterMs ?? 10_000,
+    silentAfterMs: settings.silentAfterMs ?? 10_000,
     putAsideAfterMs: settings.putAsideAfterMs ?? 60_000,
     maxInterruptions: settings.maxInterruptions ?? 50,
     onNotice: settings.onNotice ?? (() => {}),
@@ -78,7 +81,7 @@ export function completeSettings(settings: EngineSettings): CompleteSettings {
   const problems: string[] = []
   if (!ROLE.test(complete.role)) problems.push('role: only a-z, 0-9 and _, at most 63 characters')
   if (complete.workerId.length === 0) problems.push('workerId: is empty')
-  for (const name of ['poolSize', 'inlineBytes', 'lookEveryMs', 'beatEveryMs', 'deadAfterMs', 'putAsideAfterMs', 'maxInterruptions'] as const) {
+  for (const name of ['poolSize', 'inlineBytes', 'lookEveryMs', 'beatEveryMs', 'deadAfterMs', 'silentAfterMs', 'putAsideAfterMs', 'maxInterruptions'] as const) {
     if (!Number.isInteger(complete[name]) || complete[name] < 1) problems.push(`${name}: must be a whole number of at least 1`)
   }
   if (complete.poolSize < 3) problems.push('poolSize: must be at least 3')

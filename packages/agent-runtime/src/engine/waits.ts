@@ -2,8 +2,8 @@
  * The waits of all runs in the memory of this process behind one timer and one connection: a thousand waiting runs cost one small query
  * a second, and no query and no timer of their own. A run that waits for long is held here for a moment, and then leaves (aside.ts).
  */
-import { Client } from 'pg'
 import type { Clock } from '../contracts/index.ts'
+import { Ear } from '../store/ear.ts'
 import type { EngineTables, WaitDecision } from './tables.ts'
 import { SIGNAL_CHANNEL } from './tables.ts'
 
@@ -31,17 +31,27 @@ export class Waits {
   private readonly held = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerAt = Infinity
-  private listener: Client | undefined
+  /** Hears of signals, so that a run goes on at once. Behind a pooler that cannot do it, the looks are enough. */
+  readonly ear: Ear
   private looking = false
   private stopped = false
 
   constructor(
     private readonly tables: EngineTables,
     private readonly clock: Clock,
-    private readonly databaseUrl: string,
+    databaseUrl: string,
     private readonly lookEveryMs: number,
     private readonly workerId: string,
-  ) {}
+  ) {
+    this.ear = new Ear({
+      databaseUrl,
+      name: 'agent-engine-signals',
+      channel: SIGNAL_CHANNEL,
+      heard: (runId) => {
+        for (const waiter of this.waiters.get(runId ?? '') ?? []) this.wake(waiter)
+      },
+    })
+  }
 
   /** Waits for the signal or the deadline. A canceled run ends it with the reason of `canceled`. */
   async wait(input: { runId: string; waitKey: string; signalName: string | null; hadBy: readonly string[] | null; until: Date | null }, canceled: AbortSignal): Promise<WaitDecision> {
@@ -168,7 +178,7 @@ export class Waits {
         const there = new Set((await this.tables.runsWithSignals([...new Set(named.map((w) => w.runId))])).map((s) => `${s.runId}\n${s.name}`))
         for (const waiter of named) if (there.has(`${waiter.runId}\n${waiter.signalName}`)) this.wake(waiter)
       }
-      if (!this.listener) await this.listen()
+      await this.ear.listen()
     } catch {
       // The database is away: the next look tries again
     } finally {
@@ -177,30 +187,10 @@ export class Waits {
     }
   }
 
-  /** Listens for signals, so that a run goes on at once. Behind a pooler that cannot do it, the looks are enough. */
-  async listen(): Promise<void> {
-    const client = new Client({ connectionString: this.databaseUrl, application_name: 'agent-engine-signals' })
-    const lost = () => {
-      if (this.listener === client) this.listener = undefined
-      void client.end().catch(() => {})
-    }
-    client.on('error', lost)
-    client.on('end', lost)
-    client.on('notification', ({ payload }) => {
-      for (const waiter of this.waiters.get(payload ?? '') ?? []) this.wake(waiter)
-    })
-    await client.connect()
-    await client.query(`listen ${SIGNAL_CHANNEL}`)
-    if (this.stopped) return lost()
-    this.listener = client
-  }
-
   async stop(): Promise<void> {
     this.stopped = true
     clearTimeout(this.timer)
     this.waiters.clear()
-    const client = this.listener
-    this.listener = undefined
-    await client?.end().catch(() => {})
+    await this.ear.close()
   }
 }

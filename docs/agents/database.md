@@ -182,7 +182,27 @@ Errors of the store have a code. Their text holds no address, no password and no
 
 Work that holds a connection never asks for a second one: enough of it at the same moment would take all connections, and each would wait for the others until the 5 seconds are over. What it needs from elsewhere, such as a secret, it reads before. In tests the store refuses the second one with the names of both. The program does it, and writes `store_call_inside_another` with the names into its log: that is a fault of the program, so please report it.
 
-The settings of your server, of the database and of the login may be your own. The program sets for its own connections what it depends on: the form of texts, bytes, dates and times, the time zone, that no statement is compiled first (`jit`), and that a transaction sees what others have finished (`read committed`). It also waits until what it writes is on the server's disk, where you have set `synchronous_commit = off`: otherwise a crash of the server in the wrong moment takes away the note that a payment has left, and the payment is made again. A stricter setting, such as `remote_apply`, stays. Your limits, such as `idle_in_transaction_session_timeout` or the number of connections of a login, hold for it too.
+The settings of your server, of the database and of the login may be your own. The program sets for its own connections what it depends on: the form of texts, bytes, dates and times, the time zone, that no statement is compiled first (`jit`), and that a transaction sees what others have finished (`read committed`). It also waits until what it writes is on the server's disk, where you have set `synchronous_commit = off`: otherwise a crash of the server in the wrong moment takes away the note that a payment has left, and the payment is made again. A stricter setting, such as `remote_apply`, stays. Your limits, such as the number of connections of a login, hold for it too.
+
+**A connection that dies without a word.** A firewall or a load balancer forgets a connection, a machine loses its power, or the server has moved to its other machine: nobody closes the connection, and by itself Linux notices after about 15 minutes, PostgreSQL after two hours. You have nothing to set for it. The program does this for each of its connections, and `migrate` the first:
+
+| What died | What happens by itself |
+| --- | --- |
+| A program, in the middle of a transaction | The server hears nothing from it for 20 seconds and ends its sessions, so its rows are free after 20 to 40 seconds. Where a pooler stands between them, after 30. The other programs take over its cases after 10 seconds. The settings are `tcp_keepalives_idle`, `tcp_keepalives_interval`, `tcp_keepalives_count`, `tcp_user_timeout`, `client_connection_check_interval` and `idle_in_transaction_session_timeout` |
+| A connection on which the durable engine waits for an answer | After 10 seconds the engine asks the server, on a new connection, whether it still works on the question. If not, it ends the old connection on both sides and asks again. Where the server cannot be asked either, after 30 seconds. A question that is only slow is waited for |
+| A connection on which other work waits for an answer | The work gives up 5 seconds after the time that a question may take, which is 15 seconds, and is done again |
+| A connection that only listens | It gives a sign of life every 30 seconds, and is made again when 10 seconds bring no answer. What was said meanwhile is found by looking, every one to two seconds |
+
+Where your server is stricter, for example with an `idle_in_transaction_session_timeout` of 10 seconds, your setting stays. Do not set it below 5 seconds, because then a program that is short of breath for a moment loses its transaction. While the program waits, `/health/ready` answers 503, and a start of a case is answered with 503 and can be sent again with the same key.
+
+Tried on 26 December 2026 with the real program and 6 new cases a second, by letting the kernel throw the packets away. In each of the four, 540 of 540 cases had the right end, and each payment was made once:
+
+| What happened | How it went on |
+| --- | --- |
+| One of two machines lost its power | The other one went on without a pause. No case was open for longer than 20 seconds |
+| All 21 connections of a program were forgotten | The first cases ended after 25 seconds, and as many as before after 40 |
+| The same behind PgBouncer in session mode | The same |
+| The line was dead for a minute | The first cases ended 5 seconds after it was back, and all that had come meanwhile after half a minute |
 
 **A pooler in front of the database**, such as PgBouncer, has to give the program connections of its own: that is its session mode. In transaction mode each transaction gets any connection that is free. The lock that keeps two programs from changing the tables at once, and the settings of the paragraph above, belong to a connection: there they would be lost without a word. So the program looks at the start, for each of its two logins, and ends with `shared_connections` before it changes anything. On Azure take port 5432: the pooler at port 6432 [works in transaction mode](https://learn.microsoft.com/azure/postgresql/connectivity/concepts-pgbouncer) until somebody sets it otherwise. The program has a pool of its own and needs no other one.
 

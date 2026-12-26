@@ -9,10 +9,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DBOS, type DBOSConfig } from '@dbos-inc/dbos-sdk'
 import { DBOSExecutor } from '@dbos-inc/dbos-sdk/internal/dbos-executor'
-import { Client, Pool } from 'pg'
+import { letGoSql } from '@nexgile/db/src/let-go.ts'
+import { Client, type Pool } from 'pg'
 import { notJson, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type Json, type RunState } from '../contracts/index.ts'
 import { Aside } from './aside.ts'
 import { AtWork } from './at-work.ts'
+import { Connections } from './connections.ts'
 import { type Activity, Execution, LeftTheMemory, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
 import { History, undoneBy, type HistoryRecord, type Kept } from './history.ts'
 import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
@@ -55,6 +57,7 @@ export async function migrateEngine(options: { databaseUrl: string }): Promise<v
   let lost: Error | undefined
   lock.on('error', (err) => (lost ??= err))
   await lock.connect()
+  await lock.query(letGoSql())
   // The library works on a connection of its own, for minutes where the tables are large. Servers, poolers and firewalls cut one on which nothing
   // happens meanwhile, and with it the lock would be gone
   const beat = setInterval(() => void lock.query('select 1').catch(() => {}), LOCK_BEAT_MS)
@@ -102,6 +105,7 @@ export class PostgresEngine implements DurableEngine {
   private readonly atHome = new Map<string, object>()
   private readonly starting = new Map<string, Promise<unknown>>()
   private readonly closing = new AbortController()
+  private readonly connections: Connections
   private readonly pool: Pool
   private readonly beatPool: Pool
   /** Tells that the database or the object store is away, once in ten seconds. */
@@ -122,28 +126,12 @@ export class PostgresEngine implements DurableEngine {
 
   constructor(settings: EngineSettings) {
     this.settings = completeSettings(settings)
-    const { databaseUrl, role, poolSize, clock, lookEveryMs, workerId } = this.settings
-    const connect = (max: number): Pool => {
-      const pool = new Pool({ connectionString: databaseUrl, max, application_name: 'agent-engine', connectionTimeoutMillis: 10_000 })
-      pool.on('error', () => {})
-      pool.on('connect', (client) => {
-        // Whoever holds a connection that breaks hears of it from their query. Without a listener the event itself would end the process
-        client.on('error', () => {})
-        // Before the first statement of each connection: also a login that owns the tables works with the rights of the program
-        // And with its own settings, whatever those of the customer's server are: who waited for a row goes on with what is in it now instead
-        // of failing, and times come in the one form that the driver reads. Of every other form it makes null. And what is confirmed is on the
-        // disk, so that a crash of the server takes back nothing that a run has done. And no statement is compiled first: that takes longer than
-        // each of them, a second for one with many parts
-        void client
-          .query(`set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'; set jit to off; select set_config('synchronous_commit', 'on', false) where current_setting('synchronous_commit') = 'off'`)
-          .catch(() => {})
-      })
-      return pool
-    }
+    const { databaseUrl, poolSize, clock, lookEveryMs, workerId } = this.settings
     // One of the connections belongs to the beat. In a line behind thousands of runs that were just taken over, it would come so late that the
     // others take this worker for gone, and they would take the same runs from each other for ever
-    this.pool = connect(Math.max(3, poolSize - 1))
-    this.beatPool = connect(1)
+    this.connections = new Connections(this.settings)
+    this.pool = this.connections.pool(Math.max(3, poolSize - 1))
+    this.beatPool = this.connections.pool(1)
     const told = { database_away: { at: -Infinity, code: '' }, object_store_away: { at: -Infinity, code: '' } }
     const onAway = (this.onAway = (err: unknown, code: string) => {
       const why = err instanceof StoreError ? err.objectStore : undefined
@@ -257,7 +245,7 @@ export class PostgresEngine implements DurableEngine {
     }
     DBOS.setConfig(config)
     await this.workers.start()
-    await this.waits.listen().catch(() => {})
+    await this.waits.ear.listen().catch(() => {})
     await DBOS.launch()
     for (const name of this.programs.keys()) await DBOS.registerQueue(queueOf(name), { onConflict: 'never_update' })
     this.aside.start()
@@ -273,7 +261,7 @@ export class PostgresEngine implements DurableEngine {
   async close(options: { graceMs: number } = { graceMs: 0 }): Promise<void> {
     if (this.state !== 'open') {
       this.state = 'closed'
-      await this.endPools()
+      await this.connections.end()
       return
     }
     this.state = 'closed'
@@ -289,11 +277,7 @@ export class PostgresEngine implements DurableEngine {
     }
     await this.waits.stop()
     await DBOS.shutdown({ deregister: true })
-    await this.endPools()
-  }
-
-  private async endPools(): Promise<void> {
-    await Promise.all([this.pool, this.beatPool].map((pool) => pool.end().catch(() => {})))
+    await this.connections.end()
   }
 
   async start(input: { runId: string; program: string; input: Json }): Promise<'started' | 'exists'> {

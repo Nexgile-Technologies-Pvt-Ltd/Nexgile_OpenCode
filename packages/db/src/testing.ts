@@ -226,8 +226,11 @@ export interface TcpProxy {
   down(): void
   /** Listen again on the same port. */
   up(): void
-  /** From now on nothing passes on the connections that are open, and they are not closed; new ones work. */
-  silence(): void
+  /**
+   * From now on nothing passes on the connections that are open, and neither side hears when the other one closes; new ones work.
+   * `answers`: what is asked still arrives, and only the answers are lost.
+   */
+  silence(lost?: 'all' | 'answers'): void
   stop(): void
 }
 
@@ -237,7 +240,7 @@ interface ProxyPair {
   toUpstream: Uint8Array[]
   toClient: Uint8Array[]
   closed: boolean
-  silent: boolean
+  lost: 'all' | 'answers' | null
 }
 
 function writeAll(socket: import('bun').Socket<never> | import('bun').Socket<unknown>, queue: Uint8Array[], chunk?: Uint8Array): void {
@@ -263,7 +266,7 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
   let listener: import('bun').TCPSocketListener<ProxyPair> | null = null
   let boundPort = port
   const closePair = (pair: ProxyPair) => {
-    if (pair.closed) return
+    if (pair.closed || pair.lost) return
     pair.closed = true
     pairs.delete(pair)
     pair.client.end()
@@ -275,14 +278,14 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
       port: boundPort,
       socket: {
         open(client) {
-          const pair: ProxyPair = { client, upstream: null, toUpstream: [], toClient: [], closed: false, silent: false }
+          const pair: ProxyPair = { client, upstream: null, toUpstream: [], toClient: [], closed: false, lost: null }
           client.data = pair
           pairs.add(pair)
           Bun.connect<unknown>({
             hostname: target.host,
             port: target.port,
             socket: {
-              data: (_s, d) => void (pair.silent || writeAll(client, pair.toClient, new Uint8Array(d))),
+              data: (_s, d) => void (pair.lost || writeAll(client, pair.toClient, new Uint8Array(d))),
               drain: (s) => writeAll(s, pair.toUpstream),
               close: () => closePair(pair),
               error: () => closePair(pair),
@@ -298,7 +301,7 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
         },
         data(client, d) {
           const pair = client.data
-          if (pair.silent) return
+          if (pair.lost === 'all') return
           if (pair.upstream) writeAll(pair.upstream, pair.toUpstream, new Uint8Array(d))
           else pair.toUpstream.push(new Uint8Array(d))
         },
@@ -329,8 +332,8 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
     up() {
       if (!listener) open()
     },
-    silence() {
-      for (const p of pairs) p.silent = true
+    silence(lost = 'all') {
+      for (const p of pairs) p.lost = lost
     },
     stop() {
       this.down()

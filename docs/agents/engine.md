@@ -11,6 +11,7 @@ The interface is `DurableEngine` in `packages/agent-runtime/src/contracts/engine
 | The process stops in the middle of a step | Another process, or the same one after its start, does **this step** again. A step that ended is never done again |
 | The process stops while the run waits | The run waits on. A deadline that passed meanwhile counts at once |
 | The database is away, has no connection left, has a full disk, or became a read-only copy | Steps that are at work end, and their results are written once it lets the engine write again. Nothing fails because of it. The same holds for the object store |
+| A connection to the database dies and nobody says so, for example because a firewall forgot it | The engine asks the server about it after 10 seconds, gives it up and goes on with another one. [More](database.md#when-something-is-wrong) |
 | A step cannot do its work now, because something that it needs is away: the object store, a key service, the database for a question of its own | The attempt does not count. The step tries again after half a second, then 1, 2, 4 and so on up to 30 seconds, for as long as it takes. A cancel ends that, and an operator sees the run with `step_fails` |
 | Two processes hold the same run, because one was taken for dead | Only one of them can write. The other one begins no step any more, and stops |
 | A signal comes twice, too early, or after the run ended | It counts once (by its id), waits for the run, or is answered with `run_over` |

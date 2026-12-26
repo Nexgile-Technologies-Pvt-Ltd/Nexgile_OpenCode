@@ -74,6 +74,16 @@ export class SilenceWatch {
     else this.stop()
   }
 
+  /** One question, from its first word to its answer. */
+  async ask<T>(query: PromiseLike<T>): Promise<T> {
+    this.asked()
+    try {
+      return await query
+    } finally {
+      this.answered()
+    }
+  }
+
   stop(): void {
     this.turn++
     if (this.timer) clearTimeout(this.timer)

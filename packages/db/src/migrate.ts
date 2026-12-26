@@ -23,6 +23,7 @@ import { join, resolve } from 'node:path'
 import type { Db } from './db.ts'
 import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
 import { isConnectionError, sqlState } from './errors.ts'
+import { tellToLetGo } from './let-go.ts'
 import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
 import { ensureVectorIndexes, readVectorSupport, vectorAdvice, type VectorSupport } from './vector.ts'
 import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProductionReleases, readBaseFiles, splitStatements } from './migration-rules.ts'
@@ -262,6 +263,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
   let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
   try {
     conn = await sql.reserve()
+    await tellToLetGo(conn)
     await takeMigrationLock(conn)
     await conn.unsafe(BOOTSTRAP)
     const rows = (await conn`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]

@@ -12,6 +12,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { resolve } from 'node:path'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
+import { tellToLetGo } from '@nexgile/db/src/let-go.ts'
+import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from '@nexgile/db/src/pool.ts'
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { createFragmentTag, createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
@@ -26,6 +28,8 @@ export const STORE_MIGRATIONS_DIR = resolve(import.meta.dir, '../../migrations')
 export const PROGRAM_ROLE = 'nexgile_agents'
 /** How long work waits for a free connection before it fails with `busy`. */
 export const ACQUIRE_TIMEOUT_MS = 5000
+/** The health check gives up before. */
+const PING_SILENCE_MS = 3000
 
 const AREA_ID = /^[a-z][a-z0-9-]{0,62}$/
 
@@ -162,6 +166,10 @@ export interface OpenStoreOptions {
   acquireTimeoutMs?: number
   /** A statement that runs longer is canceled (default 15 s). */
   statementTimeoutMs?: number
+  /** After this time without an answer a connection counts as dead (default: 5 s more than a statement may run). */
+  silenceMs?: number
+  /** After this time the server ends a transaction whose program says nothing any more (default 30 s). */
+  letGoMs?: number
   /** Accept a login that owns the tables or is a superuser: a developer's machine and tests. */
   allowOwner?: boolean
   migrationsDir?: string
@@ -245,15 +253,41 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
   await assertOwnConnections(options.url)
   await checkTables(options.url, options)
   const connections = options.connections ?? 10
-  const statementTimeout = String(options.statementTimeoutMs ?? 15_000)
-  const pool = new SQL(options.url, { max: connections, idleTimeout: 60, connectionTimeout: 5, maxLifetime: 1800 })
-  const pingSql = new SQL(options.url, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
+  const { statementTimeoutMs = 15_000, silenceMs = statementTimeoutMs + ANSWER_GRACE_MS } = options
+  const pool = new ReplaceablePool(options.url, { max: connections, idleTimeout: 60, connectionTimeout: 5, maxLifetime: 1800 })
+  const pingPool = new ReplaceablePool(options.url, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
   const gate = new PoolGate(connections, options.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS, (inUse, waiting) => options.observer?.onPool?.(inUse, waiting))
   const { objects } = options
   const storeId = crypto.randomUUID()
   /** The transaction in which work asks for something here. */
   const holding = new AsyncLocalStorage<{ name: string; isOpen: boolean }>()
   let closed = false
+
+  /** Asks for the health check, on a connection of its own. */
+  async function ping<T>(name: string, question: (sql: SQL) => PromiseLike<unknown>): Promise<T> {
+    if (closed) throw new StoreError('closed', 'The store is closed.')
+    try {
+      return (await orSilent(pingPool, PING_SILENCE_MS, name, (sql, watch) => watch.ask(question(sql)))) as T
+    } catch (err) {
+      throw storeError(err, name)
+    }
+  }
+
+  /** Before the first statement of a transaction. */
+  async function makeReady(raw: SQL, area: string, watch: SilenceWatch): Promise<void> {
+    const [here] = (await watch.ask(raw`select set_config('agent_runtime.area_id', ${area}, true), current_setting('agent_runtime.made_ready', true) as "madeReady"`)) as [{ madeReady: string | null }]
+    // Once for each connection: the rights of the program, and what the server, the database or the login may have set in another way, such as
+    // the old form for bytes, which Bun does not read. Where a server confirms before it writes to its disk, a crash would take the claim of
+    // an action that has left. When this transaction fails, all of it is undone together with the word that it was done
+    if (here.madeReady !== storeId) {
+      await watch.ask(raw`
+        select set_config('role', ${PROGRAM_ROLE}, false), set_config('statement_timeout', ${String(statementTimeoutMs)}, false), set_config('jit', 'off', false),
+          set_config('bytea_output', 'hex', false), set_config('TimeZone', 'UTC', false), set_config('DateStyle', 'ISO, YMD', false), set_config('IntervalStyle', 'postgres', false), set_config('extra_float_digits', '1', false),
+          set_config('standard_conforming_strings', 'on', false), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, false),
+          set_config('agent_runtime.made_ready', ${storeId}, false)`)
+      await watch.ask(tellToLetGo(raw, options.letGoMs))
+    }
+  }
 
   async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>): Promise<T> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
@@ -267,27 +301,23 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     let release: (() => void) | undefined
     try {
       release = await gate.acquire(name)
-      // boxed: Bun's begin() takes an array that its function returns for queries to wait for
-      const box = (await pool.begin('isolation level read committed', async (raw) => {
-        const [here] = (await raw`select set_config('agent_runtime.area_id', ${tx.area}, true), current_setting('agent_runtime.made_ready', true) as "madeReady"`) as [{ madeReady: string | null }]
-        // Once for each connection: the rights of the program, and what the server, the database or the login may have set in another way, such as
-        // the old form for bytes, which Bun does not read. Where a server confirms before it writes to its disk, a crash would take the claim of
-        // an action that has left. When this transaction fails, all of it is undone together with the word that it was done
-        if (here.madeReady !== storeId) {
-          await raw`
-            select set_config('role', ${PROGRAM_ROLE}, false), set_config('statement_timeout', ${statementTimeout}, false), set_config('jit', 'off', false),
-              set_config('bytea_output', 'hex', false), set_config('TimeZone', 'UTC', false), set_config('DateStyle', 'ISO, YMD', false), set_config('IntervalStyle', 'postgres', false), set_config('extra_float_digits', '1', false),
-              set_config('standard_conforming_strings', 'on', false), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, false),
-              set_config('agent_runtime.made_ready', ${storeId}, false)`
-        }
-        bindSql(tx, { sql: createSqlTag(raw, name, options.observer), part: createFragmentTag(raw), setBy: options.setConnections ?? null })
-        try {
-          return { value: await holding.run(mine, () => work(tx)) }
-        } finally {
-          mine.isOpen = false
-          unbindSql(tx)
-        }
-      })) as { value: T }
+      const box = await orSilent(pool, silenceMs, name, async (connections, watch) => {
+        // to begin and to commit are questions too
+        watch.asked()
+        // boxed: Bun's begin() takes an array that its function returns for queries to wait for
+        return (await connections.begin('isolation level read committed', async (raw) => {
+          watch.answered()
+          try {
+            await makeReady(raw, tx.area, watch)
+            bindSql(tx, { sql: createSqlTag(raw, name, options.observer, watch), part: createFragmentTag(raw), setBy: options.setConnections ?? null })
+            return { value: await holding.run(mine, () => work(tx)) }
+          } finally {
+            mine.isOpen = false
+            unbindSql(tx)
+            watch.asked()
+          }
+        })) as { value: T }
+      })
       return box.value
     } catch (err) {
       throw storeError(err, name)
@@ -311,26 +341,16 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
       return loadValue(objects, assertAreaId(area), kept)
     },
     async ping() {
-      if (closed) throw new StoreError('closed', 'The store is closed.')
-      try {
-        await pingSql`select 1`
-      } catch (err) {
-        throw storeError(err, 'ping')
-      }
+      await ping('ping', (sql) => sql`select 1`)
     },
     async time() {
-      if (closed) throw new StoreError('closed', 'The store is closed.')
-      try {
-        const [row] = (await pingSql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as at`) as [{ at: number }]
-        return new Date(row.at)
-      } catch (err) {
-        throw storeError(err, 'time')
-      }
+      const [row] = await ping<[{ at: number }]>('time', (sql) => sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as at`)
+      return new Date(row.at)
     },
     async close() {
       if (closed) return
       closed = true
-      await Promise.allSettled([pool.close({ timeout: 5 }), pingSql.close({ timeout: 1 })])
+      await Promise.allSettled([pool.close(5), pingPool.close(1)])
     },
   }
 }

@@ -125,23 +125,13 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     fragment: createFragmentTag(raw),
   })
 
-  /** A setting of the transaction, which the watch must know of like every other question. */
-  const ask = async (watch: SilenceWatch, query: PromiseLike<unknown>): Promise<void> => {
-    watch.asked()
-    try {
-      await query
-    } finally {
-      watch.answered()
-    }
-  }
-
   const orgTx = (raw: SQL, name: string, watch: SilenceWatch, orgId: string, reader?: FileReader, areasOf?: string, model: ModelReader | null = null, leftOut: readonly string[] = []): OrgTx => {
     let current = reader ?? 'nobody'
     let currentlyFor = model
     // `nobody` that was named stays: a service token's transaction opens no file for the person who made the token
     let held = reader === 'nobody'
     const readAs = async (next: FileReader) => {
-      await ask(watch, raw`select set_config('app.file_reader', ${readerSetting(next)}, true)`)
+      await watch.ask(raw`select set_config('app.file_reader', ${readerSetting(next)}, true)`)
       current = next
     }
     return {
@@ -175,7 +165,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         const before = currentlyFor
         if (next === before) return fn()
         const readFor = async (to: ModelReader | null) => {
-          await ask(watch, raw`select set_config('app.model', ${modelSetting(to)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, to)}, true)`)
+          await watch.ask(raw`select set_config('app.model', ${modelSetting(to)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, to)}, true)`)
           currentlyFor = to
         }
         await readFor(next)
@@ -217,9 +207,9 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         return (await sql.begin(async (raw) => {
           watch.answered()
           try {
-            await ask(watch, raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`)
-            if (guest) await ask(watch, raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
-            if (isServiceToken) await ask(watch, raw`select set_config('app.service_token', 'on', true)`)
+            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`)
+            if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
+            if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
             return { value: await inTransaction(name, () => fn(raw, watch)) }
           } finally {
             watch.asked()
@@ -272,7 +262,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
     async notify(channel, payload) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: notify channel must match ${NOTIFY_CHANNEL}`)
-      await run(appPool, appGate, 'notify', {}, (raw, watch) => ask(watch, raw`select pg_notify(${channel}, ${payload})`))
+      await run(appPool, appGate, 'notify', {}, (raw, watch) => watch.ask(raw`select pg_notify(${channel}, ${payload})`))
     },
     async listen(channel, onPayload, opts: ListenOptions = {}) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: listen channel must match ${NOTIFY_CHANNEL}`)
@@ -284,7 +274,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
     async ping() {
       try {
-        await orSilent(pingPool, PING_SILENCE_MS, 'ping', async (sql, watch) => ask(watch, sql`select 1`))
+        await orSilent(pingPool, PING_SILENCE_MS, 'ping', async (sql, watch) => watch.ask(sql`select 1`))
       } catch (err) {
         throw mapDbError(err, 'ping')
       }
