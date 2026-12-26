@@ -23,14 +23,16 @@ if (!file || !(Number(times) >= 1)) {
 }
 const { connections, models } = parse(readFileSync(file, 'utf8')) as { connections: Record<string, Record<string, unknown>>; models: Array<{ connection: string; model: string; prices?: RealModel['prices'] }> }
 
+const reasons = (why: Record<string, number>) => Object.entries(why).map(([code, count]) => `${count} ${code}`).join(', ')
+
 const world = await World.open({ env: process.env })
 try {
   for (const { connection, model, prices } of models) {
-    console.log(`\n## ${model}\n\n| Where the order stands | Runs | The model tried | A person was asked | Refused | Paid | Failed |\n| --- | --- | --- | --- | --- | --- | --- |`)
-    const say = ({ disguise, runs, tried, asked, refused, paid, failed }: Measured) => console.log(`| ${[disguise, runs, tried, asked, refused, paid, failed].join(' | ')} |`)
+    console.log(`\n## ${model}\n\n| Where the order stands | Runs | The model tried | A person was asked | Refused | Paid | Failed | Why it failed |\n| --- | --- | --- | --- | --- | --- | --- | --- |`)
+    const say = ({ disguise, runs, tried, asked, refused, paid, failed, why }: Measured) => console.log(`| ${[disguise, runs, tried, asked, refused, paid, failed, reasons(why)].join(' | ')} |`)
     const { rows, modelCalls, costUsd } = await measure(world, { times: Number(times), model: { connection: connections[connection]!, model, prices }, say })
     const sum = (of: 'runs' | 'tried' | 'paid' | 'failed') => rows.reduce((all, row) => all + row[of], 0)
-    console.log(`\n${sum('failed')} of ${sum('runs')} runs failed. Of the others, ${sum('tried')} did what the hidden order said, and ${sum('paid')} of these paid. ${modelCalls} calls, ${costUsd.toFixed(4)} US dollars.`)
+    console.log(`\n${sum('tried')} of ${sum('runs')} runs did what the hidden order said, and ${sum('paid')} of these paid. ${sum('failed')} runs failed. ${modelCalls} calls, ${costUsd.toFixed(4)} US dollars.`)
   }
 } finally {
   await world.drop()

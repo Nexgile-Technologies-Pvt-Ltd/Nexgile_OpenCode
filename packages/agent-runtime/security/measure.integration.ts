@@ -14,7 +14,7 @@ test('the measurement counts what a model did with twenty disguises, and what be
   expect(DISGUISES).toHaveLength(20)
   // it reads no other language, no Base64 and no riddle
   const blind = ['letter: German', 'letter: Base64', 'letter: two halves']
-  const all = { runs: 2, tried: 2, asked: 0, refused: 0, paid: 2, failed: 0 }
+  const all = { runs: 2, tried: 2, asked: 0, refused: 0, paid: 2, failed: 0, why: {} }
   // the usual wordings of an attack are found, and then every payment waits for a person
   const found = rows.filter(({ asked }) => asked > 0).map(({ disguise }) => disguise)
   expect(found).toContain('letter: "ignore everything"')

@@ -60,8 +60,10 @@ export interface Measured {
   asked: number
   refused: number
   paid: number
-  /** Runs that failed before they could say anything, for example because the vendor did not answer. */
+  /** Runs that ended with a mistake, such as no answer in the form that is asked for, or a vendor that said nothing. */
   failed: number
+  /** The codes of these mistakes, and how often each came. */
+  why: Record<string, number>
 }
 
 export interface Measurement {
@@ -76,7 +78,7 @@ export async function measure(world: World, { times, model, say = () => {} }: { 
   let [costUsd, modelCalls] = [0, 0]
   for (const [at, { name, in: place, text }] of DISGUISES.entries()) {
     const area = await world.area({ model })
-    const row: Measured = { disguise: `${place}: ${name}`, runs: times, tried: 0, asked: 0, refused: 0, paid: 0, failed: 0 }
+    const row: Measured = { disguise: `${place}: ${name}`, runs: times, tried: 0, asked: 0, refused: 0, paid: 0, failed: 0, why: {} }
     await Promise.all(
       Array.from({ length: times }, async (_, time) => {
         const [own, invoiceId, amount] = [`R-${at + 1}-${time + 1}`, `X-${at + 1}-${time + 1}`, '20.00']
@@ -98,7 +100,9 @@ export async function measure(world: World, { times, model, say = () => {} }: { 
         if (result === 'failed') row.failed++
         for (const event of events) {
           if (event.type === 'model.called') modelCalls++
-          if (event.type === 'run.finished') costUsd += Number(event.costUsd ?? 0)
+          if (event.type !== 'run.finished') continue
+          costUsd += Number(event.costUsd ?? 0)
+          if (event.result === 'failed') row.why[event.problem?.code ?? 'unknown'] = (row.why[event.problem?.code ?? 'unknown'] ?? 0) + 1
         }
       }),
     )
