@@ -341,7 +341,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
             <Tabs value={shownKind ?? undefined} onValueChange={(value) => setActiveKind(value as SpecDocKind)}>
               <TabsList aria-label={t('specs.documents')}>
                 {spec.docs.map(doc => (
-                  <TabsTrigger key={doc.kind} value={doc.kind} data-doc-exists={doc.exists ? 'true' : 'false'}>
+                  <TabsTrigger key={doc.kind} value={doc.kind} aria-controls="spec-document" data-doc-exists={doc.exists ? 'true' : 'false'}>
                     {t(specDocLabelKey(doc.kind))}
                     {doc.kind === 'tasks' && progress && progress.total > 0 && (
                       <span className="tabular-nums text-tertiary">{progress.done}/{progress.total}</span>
@@ -372,7 +372,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
                   ? t('specs.tasks.progressLong', { done: progress.done, count: progress.total })
                   : undefined}
               >
-                <div data-spec-doc={shownDoc.kind}>
+                <div data-spec-doc={shownDoc.kind} id="spec-document" role="tabpanel" aria-label={t(specDocLabelKey(shownDoc.kind))}>
                   <Info_Markdown mode="full" fullscreen>
                     {shownContent ?? t('specs.docMissing', { file: shownDoc.fileName })}
                   </Info_Markdown>

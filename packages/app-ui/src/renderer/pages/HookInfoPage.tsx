@@ -47,6 +47,9 @@ function HeroIcon({ children }: { children: React.ReactNode }) {
 function Pre({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <pre
+      // A long file scrolls in its box: with the keyboard too
+      tabIndex={0}
+      role="region"
       aria-label={label}
       className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-mono-ui text-foreground"
     >

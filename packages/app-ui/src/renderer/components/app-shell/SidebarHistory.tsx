@@ -635,7 +635,7 @@ function HistorySessionRow({
             aria-current={isSelected ? "page" : undefined}
             // The mode is not shown in the list (the chat header shows it); kept for tests and automation
             data-history-mode={sessionModeSlug}
-            className={cn(ROW_CLASS, "pr-9")}
+            className={cn(ROW_CLASS, subSessionCount > 0 ? "pr-[4.75rem]" : "pr-9")}
             style={depth > 0 ? { paddingLeft: 8 + depth * 16 } : undefined}
           >
             {leadingIcon && (item.codingMode
@@ -650,23 +650,25 @@ function HistorySessionRow({
             >
               {title}
             </span>
-            {subSessionCount > 0 && (
-              <span
-                role="button"
-                tabIndex={-1}
+          </button>
+          {/* Beside the row's button, not in it: a button inside a button is lost to a screen reader and to the keyboard */}
+          {subSessionCount > 0 && (
+            <div className="absolute inset-y-0 right-9 flex items-center">
+              <button
+                type="button"
                 aria-expanded={subSessionsOpen}
                 aria-label={subSessionsOpen
                   ? t("session.hideSubSessions", { count: subSessionCount })
                   : t("session.showSubSessions", { count: subSessionCount })}
                 title={t("session.subSessionCount", { count: subSessionCount })}
-                onClick={(e) => { e.stopPropagation(); onToggleSubSessions() }}
-                className="flex shrink-0 items-center gap-0.5 rounded px-1 text-label-sm tabular-nums text-accent hover:bg-fill-pressed"
+                onClick={onToggleSubSessions}
+                className="flex shrink-0 items-center gap-0.5 rounded px-1 text-label-sm tabular-nums text-accent hover:bg-fill-pressed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
               >
                 <GitBranch className="size-3.5" aria-hidden="true" />
                 {subSessionCount}
-              </span>
-            )}
-          </button>
+              </button>
+            </div>
+          )}
 
           {/* Trailing slot: state marks, swapped for the "···" menu on hover / focus / open */}
           <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
