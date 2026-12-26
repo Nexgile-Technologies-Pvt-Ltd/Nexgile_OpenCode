@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type SpecProjectMember, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
+import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -21,7 +21,7 @@ import { FIELD_KEYS } from '../items/model'
 import { TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import { projectSettingsPath } from '../paths'
-import { roleThatCounts } from '../permissions'
+import { loadPeopleOfProject, ofWholeProject } from '../project-people'
 import type { SpecsProblem } from '../specs-errors'
 import { TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { Section } from './parts'
@@ -35,8 +35,6 @@ import { useTrackerWords } from './words'
 const drafts = new Map<string, SyncDraft>()
 /** So long after a change the page is read more often: work items take over their tickets, and the tracker tries the webhook. */
 const FOLLOW_MS = 2 * 60_000
-/** Pages of members that are read: 2,000 people. */
-const MEMBER_PAGES = 20
 
 type Doing = 'save' | 'on' | 'off' | 'webhook' | 'sending'
 
@@ -103,23 +101,14 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
   useEffect(() => {
     if (!manages) return
     let gone = false
-    void (async () => {
-      const all: Member[] = []
-      let cursor: string | null = null
-      for (let page = 0; page < MEMBER_PAGES && !gone; page++) {
-        const answer: { items: SpecProjectMember[]; nextCursor: string | null } = await client.call('specs.members.list', { params: { orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-        all.push(...answer.items.filter((m) => !['viewer', 'commenter'].includes(roleThatCounts(m))))
-        cursor = answer.nextCursor
-        if (!cursor) break
-      }
-      if (!gone) setMembers(all)
-    })().catch(() => {
-      // the page works without the names: nobody can be chosen, and a reload asks again
+    // without the names nobody can be chosen, and a reload asks again; a role on a part of the project does not reach every ticket
+    void loadPeopleOfProject(client, orgId, { id: project.id, guest: project.guest }).then(({ assignees }) => {
+      if (!gone) setMembers(ofWholeProject(assignees))
     })
     return () => {
       gone = true
     }
-  }, [client, manages, orgId, project.id])
+  }, [client, manages, orgId, project.guest, project.id])
 
   const changed = view !== null && draft !== null && differs(draft, view)
   function change(next: Partial<SyncDraft>) {

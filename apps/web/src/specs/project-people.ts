@@ -45,6 +45,9 @@ export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyA
   return [...known, ...admins.map(named)].sort(byName)
 }
 
+/** Without those who only have a role on a part of the project: what is chosen for all of its items cannot name them. */
+export const ofWholeProject = (people: readonly ProjectPerson[]): ProjectPerson[] => people.filter((p) => !p.onPart)
+
 type OfProject = Pick<SpecProjectDetail, 'id' | 'guest'>
 
 export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, orgId: string, { id: projectId, guest }: OfProject): Promise<ProjectPeople> {

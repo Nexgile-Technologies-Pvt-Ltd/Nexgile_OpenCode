@@ -22,6 +22,7 @@ import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths,
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
+const ADMIN = 'admin@acme.test'
 const s = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.sync.${key}`, { tracker: 'Jira', ...values })
 const inJira = (key: string) => en('specs.workItems.ticket.setInJira', { tracker: 'Jira', key })
 
@@ -41,7 +42,7 @@ const itemOf = (team: SpecsTeam, key: string) => clientOf(team).call('specs.work
 
 test('an Owner turns it on, a webhook brings the next change to the open page, and what cannot be applied is said', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: ADMIN, orgRole: 'admin' }])
   const { trackerId, projectId, share, total, jira } = await shop(team)
   await addProjectMember(team, projectId, EDITOR, 'editor')
   const notice = page.locator('[data-sync-notice]')
@@ -58,6 +59,8 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
     await page.locator('[data-sync-same-names]').click()
     await expect(page.getByRole('combobox', { name: s('personOf', { name: 'Eddie Editor' }) })).toHaveValue(userIdOf(team, EDITOR))
     await expect(page.locator('[data-sync-nobody], [data-sync-same-names]')).toHaveCount(0)
+    // an Admin of the organisation may edit the work items without being a member of the project, so tickets can be theirs
+    await expect(page.getByRole('combobox', { name: s('personOf', { name: 'Eddie Editor' }) }).locator(`option[value="${userIdOf(team, ADMIN)}"]`)).toHaveCount(1)
     await page.getByRole('combobox', { name: s('ownerOf', { field: en('specs.workItems.field.labels') }) }).selectOption('jira')
     await expectNoSeriousViolations(page)
     // the choice is still there after a look at another page

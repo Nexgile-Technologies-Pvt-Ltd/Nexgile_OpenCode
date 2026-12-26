@@ -34,7 +34,7 @@ const AZURE_SENT_HINTS: typeof FIELD_HINTS = { ...SENT_HINTS, labels: 'specs.tra
 export interface SyncFormProps {
   view: TrackerSync
   draft: SyncDraft
-  /** Who can be chosen: members of the project who may edit work items. */
+  /** Who can be chosen: whoever may edit work items of the project, the organisation's Owners and Admins included. */
   members: readonly Member[]
   busy: boolean
   locale: string

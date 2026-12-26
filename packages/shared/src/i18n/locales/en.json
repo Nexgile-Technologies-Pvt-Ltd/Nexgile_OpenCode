@@ -27539,7 +27539,7 @@
   "specs.trackers.sync.pairs_one": "{{number}} work item follows a ticket.",
   "specs.trackers.sync.pairs_other": "{{number}} work items follow a ticket.",
   "specs.trackers.sync.people": "People",
-  "specs.trackers.sync.peopleHelp": "Who the people of your {{tracker}} are in Nexgile. You say it once for all projects of this {{tracker}}. You can choose members of this project who may edit work items.",
+  "specs.trackers.sync.peopleHelp": "Who the people of your {{tracker}} are in Nexgile. You say it once for all projects of this {{tracker}}. You can choose everybody who may edit work items of this project.",
   "specs.trackers.sync.peopleNone": "No ticket is assigned to anybody.",
   "specs.trackers.sync.personOf": "{{name}} is",
   "specs.trackers.sync.priorities": "Priorities",
