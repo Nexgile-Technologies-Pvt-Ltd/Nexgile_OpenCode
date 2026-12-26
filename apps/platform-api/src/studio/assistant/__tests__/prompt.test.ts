@@ -19,6 +19,11 @@ describe('what a new session of the assistant is told', () => {
     expect(prompt).toContain(`You may propose ${L.rounds} times in one answer.`)
   })
 
+  // Real models put the question behind the action when they were asked for one more approval "after the one that there is"
+  test('that one more approval is asked for in a step before the action', () => {
+    expect(assistantPrompt(PROJECT, [person('Pay money back.')])).toContain('ask them in a step before the action')
+  })
+
   test('the project, what waits in it, and the message at the end', () => {
     const prompt = assistantPrompt({ ...PROJECT, draft: { summary: 'Limits for each day.', files: ['workflows/refund.yaml'] } }, [person('Pay money back.')])
     expect(prompt).toContain('Title: Refunds\nDescription:\n> Money back\n\nVersion 3 has these files:\n- agent-package.yaml\n- workflows/refund.yaml')

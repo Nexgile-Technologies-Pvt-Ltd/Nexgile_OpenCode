@@ -75,6 +75,7 @@ Their rules were drafted already, each with the sentence that it comes from. Beg
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 - A team of agents only when the person asks for one.
 - Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+- Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.
 - Never invent a system, an address, a person, an amount or a rule. Leave it open, and say what is missing.

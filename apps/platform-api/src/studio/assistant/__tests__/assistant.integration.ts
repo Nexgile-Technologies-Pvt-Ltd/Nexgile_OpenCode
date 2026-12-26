@@ -287,6 +287,20 @@ describe('what a real model does (measured, #1404)', () => {
   })
 })
 
+describe('a file in which only a comment is new', () => {
+  test('is named to the assistant, so that it does not tell the person that something happens differently', async () => {
+    const id = await world.project()
+    const said: ToolSaid[] = []
+    const COMMENT = edited(WORKFLOW, 'steps:', '# Above 1,000 euros the management is asked too.\nsteps:')
+    await world.ask(editor, id, 'Above 1,000 euros the management has to agree too.', async (turn) => {
+      for (const files of [[COMMENT], [TITLE]]) said.push(await turn.call('propose_package_change', { summary: 'The management is asked.', files }))
+      turn.done('Done.')
+    })
+    expect(said[0]!.text).toContain(`These files do the same as before, because only comments or the form are different. Do not tell the person that they changed what happens:\n- ${WORKFLOW}\n`)
+    expect(said[1]!.text).not.toContain('do the same as before')
+  })
+})
+
 describe('a package without a workflow', () => {
   test('the answer says so until one is there, and not when no round is left', async () => {
     const id = await world.project()
