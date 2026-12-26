@@ -9559,6 +9559,31 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "url": {
               "type": "string",
             },
+            "variant": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "maxLength": 20,
+                      "type": "string",
+                    },
+                    "name": {
+                      "maxLength": 100,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "code",
+                    "name",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
             "word": {
               "anyOf": [
                 {
@@ -9580,6 +9605,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "feature",
             "featuresInAll",
             "features",
+            "variant",
             "total",
             "nextCursor",
             "url",

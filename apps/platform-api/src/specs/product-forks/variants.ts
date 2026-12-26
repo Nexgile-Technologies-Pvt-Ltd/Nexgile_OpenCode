@@ -8,7 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ForkCellDetail, ForkSuggestRefusal, SuggestionStatus } from '@nexgile/platform-client'
 import { featureRuleSectionOf, parseFeatureRules, plainRuleText, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { isValueName } from '@nexgile/spec-model/variant-copies'
-import { variantKey, type ProjectVariants, type Variant } from '@nexgile/spec-model/variant-marks'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { variantUnits, wordsFor } from '@nexgile/spec-model/variant-view'
 import { ApiError } from '../../http/errors.ts'
 import type { Principal } from '../../http/context.ts'
@@ -18,17 +18,10 @@ import { rightWords } from '../rule-checks/correction.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import { copyDifferences, suggestDifferences, type CopyOfVariant, type NotSuggested } from '../variants/copies.ts'
-import { chooseVariant, projectVariants } from '../variants/store.ts'
+import { chooseVariant, projectVariants, variantCalled } from '../variants/store.ts'
 import { lockForks, readCell, readComparison, readForks, writeCell, type CellRow, type StoredFinding } from './store.ts'
 
 const KIND = 'feature'
-
-/** The variant of the project that a fork is for: the one with its name, else the one whose code it is. */
-export function variantOf(variants: ProjectVariants, fork: string): Variant | null {
-  const all = variants.flatMap((d) => d.variants)
-  const key = variantKey(fork)
-  return all.find((v) => variantKey(v.name) === key) ?? all.find((v) => variantKey(v.code) === key) ?? null
-}
 
 /** Whether marks can say it: a rule of the feature that reads otherwise or is not there, or something that only the fork does. */
 export const canBeSaid = (f: Pick<StoredFinding, 'kind' | 'rule' | 'fork'>): boolean => f.fork.says !== null || (f.rule !== null && f.kind !== 'only')
@@ -180,7 +173,7 @@ export async function suggestedOf(tx: OrgTx, principal: Principal, projectId: st
   const status = new Map(rows.map((r) => [r.id, r.status]))
   const may = on && cell.documentId !== null && (isWithout(cell) || cell.findings.some(canBeSaid)) && (await documentActionsOf(tx, principal, cell.documentId))?.actions.has('specs.document.suggest') === true
   if (!may) return { suggest: 'no', variant: null, status }
-  const variant = variantOf((await projectVariants(tx, projectId)).dimensions, fork)
+  const variant = variantCalled((await projectVariants(tx, projectId)).dimensions, fork)
   return { suggest: variant ? 'yes' : 'no_variant', variant: variant && { code: variant.code, name: variant.name }, status }
 }
 
@@ -201,7 +194,7 @@ export async function suggestFinding(env: SuggestionsEnv, principal: Principal, 
       const [doc] = await tx.named('specs.product_forks.suggest_document')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${cell.documentId} and deleted_at is null`
       if (!doc) throw new ApiError('not_found')
       const { dimensions } = await projectVariants(tx, projectId)
-      const mine = variantOf(dimensions, named.name)
+      const mine = variantCalled(dimensions, named.name)
       if (!mine) throw refused('no_variant', `The project has no variant with the name ${named.name}.`)
       return { documentId: cell.documentId, markdown: doc.markdown, finding: found, fork: named.name, variants: dimensions, variant: mine }
     },

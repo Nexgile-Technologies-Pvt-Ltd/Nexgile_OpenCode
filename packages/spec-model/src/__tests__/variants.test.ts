@@ -22,7 +22,7 @@ import {
   VariantIndex,
   type ProjectVariants,
 } from '../variant-marks.ts';
-import { hasVariantMarks, variantUnits, variantView, wordsFor } from '../variant-view.ts';
+import { featureRulesFor, hasVariantMarks, variantUnits, variantView, wordsFor } from '../variant-view.ts';
 
 const COUNTRIES: ProjectVariants = [
   { name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: 'AT', name: 'Austria' }, { code: 'FR', name: 'France' }, { code: 'CH', name: 'Switzerland' }] },
@@ -327,6 +327,44 @@ describe('the text of one variant', () => {
     expect(text(doc, 'DE', COUNTRIES, 'design')).toBe('# Design\n\n## Tax\n\nOnly in Germany.\n\n### More\n\n- also\n\n## Lists\n\n- a\n  - b\n  - c\n\nEnd.\n');
     expect(text(doc, 'AT', COUNTRIES, 'design')).toBe('# Design\n\nFor all.\n\n## Lists\n\n- a\n  - c\n- d\n\nEnd.\n');
   });
+});
+
+test('the rules of a feature one by one: for one variant, or each with what its marks say', () => {
+  const feature = `# Returns
+
+## Requirements
+
+- REQ-RET-001: Goods come back within {Days to return} days.
+  _Value: Days to return: 14; DE: 30_
+- REQ-RET-002: The label is free.
+  _Variants: not CH_
+- REQ-RET-003: The shop pays back at once.
+
+## Behaviour and rules
+
+_Variants: CH_
+
+- REQ-RET-004: After {Days to return} days nothing is paid back.
+`;
+  const said = (codes: string[]) => featureRulesFor(feature, COUNTRIES, codes).map((r) => [r.ref, r.text, r.marks]);
+  expect(said(['DE'])).toEqual([
+    ['REQ-RET-001', 'Goods come back within 30 days.', null],
+    ['REQ-RET-002', 'The label is free.', null],
+    ['REQ-RET-003', 'The shop pays back at once.', null],
+  ]);
+  expect(said(['CH']).map(([ref, text]) => [ref, text])).toEqual([
+    ['REQ-RET-001', 'Goods come back within 14 days.'],
+    ['REQ-RET-003', 'The shop pays back at once.'],
+    ['REQ-RET-004', 'After 14 days nothing is paid back.'],
+  ]);
+  expect(said([])).toEqual([
+    ['REQ-RET-001', 'Goods come back within {Days to return} days.', 'Value: Days to return: 14; DE: 30'],
+    ['REQ-RET-002', 'The label is free.', 'Variants: not CH'],
+    ['REQ-RET-003', 'The shop pays back at once.', null],
+    ['REQ-RET-004', 'After {Days to return} days nothing is paid back.', 'Value: Days to return: 14; DE: 30. Variants: CH'],
+  ]);
+  // a document without marks is read as it is
+  expect(featureRulesFor('# A\n\n## Requirements\n\n- One rule.\n', COUNTRIES, ['DE'])).toEqual([{ ref: null, text: 'One rule.', marks: null }]);
 });
 
 describe('the checks', () => {

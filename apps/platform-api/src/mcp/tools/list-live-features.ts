@@ -6,14 +6,17 @@
  * - Every client with `specs:read` has it, with `document.read` on the project. Somebody without a role of their own on it
  *   gets the places by number, never by name, as on the page.
  * - It goes on reading while the kill switch `specs.places` is off.
+ * - Variants (SCP-10): a place called as one of them gets the rules that hold for it; else a rule comes with its marks.
  * - No name of a place or a feature, and no rule, goes into a log line or an audit entry.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { featuresInPlace, placeNamed, placesForAgent, type AgentFeature, type AgentPlace, type AgentRules } from '../../specs/places/agent.ts'
 import { namesShown } from '../../specs/places/service.ts'
+import { projectVariants } from '../../specs/variants/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
+import { variantsToolOn } from './variants.ts'
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 const STATE = { not_yet: 'not live yet', pilot: 'in pilot', live: 'live', off: 'no longer live', not_planned: 'not planned' } as const
@@ -49,14 +52,14 @@ export const listLiveFeaturesTool = defineSpecsTool('list_live_features', async 
       if (at.group.length > 0) throw new McpToolFailure('not_found', `That is a group. Name one of its places: ${list(at.group)}.`)
       throw new McpToolFailure('not_found', all.rows.length === 0 ? 'The project has no places: a person adds them on the page of the places.' : named ? `The project has no such place. It has: ${list(all.rows)}.` : 'The project has no such place, or this person may not see the names of its places: take an id from the answer without place.')
     }
-    const page = await featuresInPlace(tx, project.id, at.place, { userId: ctx.actor.userId, scopes: ctx.actor.scopes }, { query: input.query, feature: input.feature, offset, limit: SPECS_MCP_LIMITS.placeFeatures, at: new Date(deps.app.now()) })
+    const page = await featuresInPlace(tx, project.id, at.place, { userId: ctx.actor.userId, scopes: ctx.actor.scopes }, { query: input.query, feature: input.feature, offset, limit: SPECS_MCP_LIMITS.placeFeatures, at: new Date(deps.app.now()), variants: variantsToolOn(deps, ctx, found.org.id) ? (await projectVariants(tx, project.id)).dimensions : [], named })
     return { all, named, place: all.places.find((p) => p.id === at.place.id)!, page }
   })
 
   const url = `${projectUrl(deps, found.org.slug, project.key)}/places`
   const text: string[] = []
   if (page && place) {
-    text.push(`**${nameOf(place, all.places.findIndex((p) => p.id === place.id))}**, ${project.key}: ${place.live} of ${all.features} features live${place.pilot > 0 ? `, ${place.pilot} in pilot` : ''}.`, '')
+    text.push(`**${nameOf(place, all.places.findIndex((p) => p.id === place.id))}**, ${project.key}: ${place.live} of ${all.features} features live${place.pilot > 0 ? `, ${place.pilot} in pilot` : ''}.${page.variant ? ` The rules of the new system are those for ${oneLine(page.variant.name)} (${page.variant.code}).` : ''}`, '')
     if (page.features.length === 0) text.push(input.query ? 'No feature has these words.' : 'Nothing more to show.')
     text.push(...page.features.flatMap(lines))
     if (page.next !== null) text.push(`${page.features.length} of ${page.total}: call again with cursor = nextCursor for more.`)
@@ -69,7 +72,7 @@ export const listLiveFeaturesTool = defineSpecsTool('list_live_features', async 
   }
   text.push('', url)
   return {
-    result: { project, word: all.word, named, place, places: place ? [] : all.places, feature: all.feature, featuresInAll: all.features, features: page?.features ?? [], total: page?.total ?? 0, nextCursor: page?.next == null ? null : String(page.next), url },
+    result: { project, word: all.word, named, place, places: place ? [] : all.places, feature: all.feature, featuresInAll: all.features, features: page?.features ?? [], variant: page?.variant ? { code: page.variant.code, name: page.variant.name } : null, total: page?.total ?? 0, nextCursor: page?.next == null ? null : String(page.next), url },
     text: text.join('\n'),
   }
 })

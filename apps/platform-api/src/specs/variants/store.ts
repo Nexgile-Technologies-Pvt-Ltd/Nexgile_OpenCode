@@ -9,7 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecVariantMark, SpecVariants, SpecVariantDimension } from '@nexgile/platform-client'
 import { documentLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { holdsFor, VariantIndex, type ProjectVariants, type VariantMark } from '@nexgile/spec-model/variant-marks'
+import { holdsFor, variantKey, VariantIndex, type ProjectVariants, type Variant, type VariantMark } from '@nexgile/spec-model/variant-marks'
 import { hasVariantMarks, variantView, type VariantView } from '@nexgile/spec-model/variant-view'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
@@ -68,6 +68,13 @@ export interface ChosenVariant {
   /** `Germany · Professional`. */
   name: string
   text(markdown: string, kind: string, options?: { forOthers?: boolean }): VariantView
+}
+
+/** The variant that something with a name of its own is for, a fork or a place: the one with this name, else the one with this code. */
+export function variantCalled(variants: ProjectVariants, name: string): Variant | null {
+  const all = variants.flatMap((d) => d.variants)
+  const key = variantKey(name)
+  return all.find((v) => variantKey(v.name) === key) ?? all.find((v) => variantKey(v.code) === key) ?? null
 }
 
 const unknown = (path: string) =>

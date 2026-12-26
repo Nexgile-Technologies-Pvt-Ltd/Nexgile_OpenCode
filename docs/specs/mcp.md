@@ -520,6 +520,10 @@ project whose rules the person may not read, and `more` is the number of rules p
 `name` null. `query` keeps the features with these words in their title or their rules, `feature` (name, title or id) one
 of them; 10 features a page (`cursor` is `nextCursor`).
 
+When the project writes one text for several [variants](variants.md) and one of them has the name or the code of the place, `now` has the
+rules that hold for that one, with its values in place, and `variant` names it. Otherwise `variant` is null and each such rule says
+in brackets for whom it is and what its values are, as it does for a person who does not see the names of the places.
+
 Without `place` the answer has the `places`: `name`, `group`, how many features are `live` and in `pilot` in each, and with
 `feature` its state in each of them. `word` is what the project calls its places ("countries"). For a person without a role of their own
 on the project `named` is false: a place then has no name and no group, only its id, and asking by a name is refused. Somebody with a
@@ -2500,6 +2504,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1114):** `list_live_features` gives the new rules as they hold for the project's variant with the name of the place,
+  and names it in `variant`; otherwise a rule that is not for all, or that has values, says so in brackets.
 - **2026-12 (#1121):** `propose_cutover` refuses a step with a time in its name; the plan works out the times.
 - **2026-12 (#1121):** `propose_difference_reasons` answers `examples` for amounts that differ in more than one way: up to five pairs
   of values, without the key of a case.

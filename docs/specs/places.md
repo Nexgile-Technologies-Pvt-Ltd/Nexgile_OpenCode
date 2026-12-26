@@ -71,7 +71,8 @@ feature says the state of the feature in the chosen one.
 
 "What can a customer in France do today?" is answered with the rules of the system that counts in France, and the answer says
 which one that is (`list_live_features`, [mcp.md](mcp.md#list_live_features)). The agent gets only the rules that count there, so it cannot
-mix the two systems up. The rules of an old project that the person may not read stay out, and the agent says so. It changes nothing here.
+mix the two systems up. When the new text has [variants](variants.md) and one is called as the place is, the rules are
+those that hold for it. The rules of an old project that the person may not read stay out, and the agent says so. It changes nothing here.
 
 ## Who may do what
 

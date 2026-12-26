@@ -11,7 +11,7 @@
  * A rule inside another (a criterion of a requirement, an item of a section) holds only where the outer one does.
  * Pure and browser-safe.
  */
-import { LINE_BREAK, VARIANT_WORDS, VariantIndex, formatVariantMark, formatVariantValue, holdsFor, isVariantLine, readVariantMark, readVariantValue, valueFor, variantKey, type Holds, type ProjectVariants, type VariantMark, type VariantSelection, type VariantValue } from './variant-marks.ts';
+import { LINE_BREAK, VARIANT_WORDS, VariantIndex, formatVariantMark, formatVariantValue, holdsFor, isVariantLine, markText, readVariantMark, readVariantValue, valueFor, variantKey, type Holds, type ProjectVariants, type VariantMark, type VariantSelection, type VariantValue } from './variant-marks.ts';
 import { parseRequirementsMd, type ParsedRequirementsMd } from './ears.ts';
 import type { SpecLanguage } from './ears-languages.ts';
 import { parseFeatureRules, plainRuleText, splitRuleRef } from './feature-rules.ts';
@@ -450,5 +450,25 @@ function keepNumbers(units: readonly VariantUnit[], gone: readonly boolean[], li
     }
     lists.set(key, now);
     if (!gone[at] && now.other) lines[unit.line] = `${m[1]}${m[2]}${m[3] === '.' ? ')' : '.'}${lines[unit.line]!.slice(m[0].length)}`;
+  });
+}
+
+/**
+ * The rules of a feature document for whoever reads them one by one, without the document around them. With `selection`: those
+ * that hold for this variant, with its values. Without: each with what the lines of marks say, for whom it is and what
+ * stands for its `{Days to return}`, because the rule alone names a value and does not say it.
+ */
+export function featureRulesFor(markdown: string, variants: ProjectVariants, selection: VariantSelection, language: SpecLanguage = 'en'): Array<{ ref: string | null; text: string; marks: string | null }> {
+  const view = selection.length === 0 ? null : variantView(markdown, 'feature', variants, selection, { language });
+  const text = view?.markdown ?? markdown;
+  const units = hasVariantMarks(text) ? variantUnits(text, 'feature') : [];
+  const finder = new ValueFinder(units);
+  return parseFeatureRules(text).map(({ ref, text: words, line }) => {
+    const at = units.findIndex((u) => u.line === line);
+    if (at < 0) return { ref, text: words, marks: null };
+    const values = new Set([...units[at]!.values.map((v) => v.value), ...placeholdersIn(words).flatMap((name) => finder.find(name, at)?.value ?? [])]);
+    const marks = [...around(units, at)].flatMap((u) => (u.mark ? [u.mark.mark] : []));
+    const said = [...[...values].map((v) => formatVariantValue(v, language)), ...marks.map((m) => formatVariantMark(m, language))].map(markText);
+    return { ref, text: words, marks: said.length === 0 ? null : said.join('. ') };
   });
 }

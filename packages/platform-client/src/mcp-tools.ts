@@ -3883,6 +3883,8 @@ const ListLiveFeaturesOutput = z.strictObject({
       }),
     )
     .max(SPECS_MCP_LIMITS.placeFeatures),
+  /** SCP-10: the variant of the project that the place is called as: the new rules are those that hold for it. Null: a rule names its variants and values itself. */
+  variant: z.strictObject({ code: z.string().max(SPEC_VARIANT_LIMITS.codeChars), name: z.string().max(SPEC_VARIANT_LIMITS.nameChars) }).nullable(),
   total: z.number().int().min(0),
   nextCursor: z.string().max(20).nullable(),
   url: z.string(),

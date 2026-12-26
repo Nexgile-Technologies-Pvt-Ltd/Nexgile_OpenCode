@@ -8,14 +8,19 @@
  *   system has it, `none` where nothing does.
  * - The words of the old rules are only for somebody who may read the old project (`rules: null` for another).
  * - Names of places are only for people with a role of their own on the project; the caller resolves the place.
+ * - A place that is called as one of the project's variants (SCP-10) gets the new rules as they hold for that one. For another,
+ *   each rule comes with its marks. A person who does not see the names gets the marks too: the rules would tell the place.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { NOT_YET, usedIn, type PlaceCell, type PlaceState } from '@nexgile/spec-model/places'
+import type { ProjectVariants, Variant } from '@nexgile/spec-model/variant-marks'
+import { featureRulesFor, hasVariantMarks } from '@nexgile/spec-model/variant-view'
 import { syncProjectRules } from '../feature-rules.ts'
 import { likePattern } from '../../automations/test-runs.ts'
 import { viewerOf } from '../parity/reads.ts'
 import { readPlans, syncPlan } from '../parity/sync.ts'
+import { variantCalled } from '../variants/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cellsOf, placeFeatures } from './service.ts'
 import { readPlaces, readStates, readWord, statesInPlace, type PlaceRow } from './store.ts'
@@ -88,6 +93,23 @@ const collected = (rows: readonly RuleRow[]): Map<string, AgentRules> =>
   new Map([...Map.groupBy(rows, (r) => r.of)].map(([of, list]) => [of, { rules: list.map((r) => ({ ref: r.ref, text: cut(r.text, LIMITS.placeRuleChars) })), more: list[0]!.n - list.length }]))
 const NONE: AgentRules = { rules: [], more: 0 }
 
+/** The rules of the documents that have marks: for one variant, or each with what its marks say. */
+async function markedRules(tx: OrgTx, documentIds: readonly string[], variants: ProjectVariants, variant: Variant | null): Promise<Map<string, AgentRules>> {
+  if (variants.length === 0 || documentIds.length === 0) return new Map()
+  const docs = await tx.named('specs.places.agent_marked')<{ id: string; markdown: string }>`
+    select id, markdown from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(documentIds)}::uuid[]) and markdown ~* '(^|\n)[ \t]*([-*+][ \t]+)?[_*](vari|val|wert)'`
+  return new Map(
+    docs.filter((d) => hasVariantMarks(d.markdown)).map((d) => {
+      const rules = featureRulesFor(d.markdown, variants, variant ? [variant.code] : [])
+      const said = rules.slice(0, LIMITS.placeRules).map(({ ref, text, marks }) => {
+        const more = marks === null ? '' : ` (${cut(marks, LIMITS.placeRuleChars / 2)})`
+        return { ref, text: `${cut(text, LIMITS.placeRuleChars - more.length)}${more}` }
+      })
+      return [d.id, { rules: said, more: rules.length - said.length }]
+    }),
+  )
+}
+
 /** Which system counts in a place where the feature has this state; `old`: whether an old one has it. */
 export const countsIn = (state: PlaceState, old: boolean): 'new' | 'both' | 'old' | 'none' => (usedIn(state) === 'old' && !old ? 'none' : usedIn(state))
 
@@ -97,8 +119,8 @@ export async function featuresInPlace(
   projectId: string,
   place: PlaceRow,
   actor: { userId: string; scopes?: readonly string[] },
-  { query, feature, offset, limit, at }: { query?: string; feature?: string; offset: number; limit: number; at: Date },
-): Promise<{ features: AgentFeature[]; total: number; next: number | null }> {
+  { query, feature, offset, limit, at, variants, named }: { query?: string; feature?: string; offset: number; limit: number; at: Date; variants: ProjectVariants; named: boolean },
+): Promise<{ features: AgentFeature[]; variant: Variant | null; total: number; next: number | null }> {
   await syncProjectRules(tx, projectId, at)
   const readable = new Set<string>()
   const plans: string[] = []
@@ -136,6 +158,8 @@ export async function featuresInPlace(
             from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(newOnes)}::uuid[]) and gone_at is null) r
           where k <= ${LIMITS.placeRules} order by "of", k`,
   )
+  const variant = named ? variantCalled(variants, place.name) : null
+  for (const [id, rules] of await markedRules(tx, newOnes, variants, variant)) newRules.set(id, rules)
   const oldOnes = shown.flatMap(({ partners }) => partners.filter((p) => readable.has(p.planId)).map((p) => p.itemId))
   const oldRules = collected(
     oldOnes.length === 0
@@ -156,6 +180,7 @@ export async function featuresInPlace(
       now: f && side !== 'old' ? (newRules.get(f.id) ?? NONE) : null,
       old: partners.map((p) => ({ name: p.name, system: p.system, ...(readable.has(p.planId) ? (oldRules.get(p.itemId) ?? NONE) : { rules: null, more: 0 }) })),
     })),
+    variant,
     total: list.length,
     next: offset + limit < list.length ? offset + limit : null,
   }

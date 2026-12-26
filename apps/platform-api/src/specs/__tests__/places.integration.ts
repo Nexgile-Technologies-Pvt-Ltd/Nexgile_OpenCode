@@ -560,6 +560,25 @@ describe('the questions', () => {
     expect(paged.out.features.map((f: any) => f.title)).toEqual(['Fax'])
   })
 
+  test('a place that is called as a variant gets the rules that hold for it, another one the marks', async () => {
+    const p = await aPlan()
+    await inOrg((tx) => writeMarkdown(tx, p.f.Returns!, '# Returns\n\n## Requirements\n\n- REQ-RET-001: Goods come back within {Days to return} days.\n  _Value: Days to return: 14; DE: 30_\n- REQ-RET-002: The label is free.\n  _Variants: not DE_\n'))
+    const dimensions = [{ name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: 'CH', name: 'Switzerland' }] }]
+    expect((await w.call(P.editor, 'PUT', `/api/v1/orgs/${A}/spec-projects/${p.projectId}/variants`, { dimensions, version: 0 })).status).toBe(200)
+    const t0 = await add(p, ['germany', 'Spain'])
+    good(await set(p, { features: [p.f.Returns], places: [placeId(t0, 'germany'), placeId(t0, 'Spain')], state: 'live', since: '2026-12-01' }))
+    const ask = async (place: string, who = P.editor) => tool(who, 'list_live_features', { project: p.projectId, place, feature: 'Returns' })
+    const rules = (a: { out: any }) => a.out.features[0].now.rules.map((r: any) => r.text)
+    const germany = await ask('germany')
+    expect([germany.out.variant, rules(germany)]).toEqual([{ code: 'DE', name: 'Germany' }, ['Goods come back within 30 days.']])
+    expect(germany.text).toContain('are those for Germany (DE)')
+    const spain = await ask('Spain')
+    expect([spain.out.variant, rules(spain)]).toEqual([null, ['Goods come back within {Days to return} days. (Value: Days to return: 14; DE: 30)', 'The label is free. (Variants: not DE)']])
+    // the rules of one variant would tell which place it is to somebody who does not see the names
+    const passing = await ask(placeId(t0, 'germany'), P.passer)
+    expect([passing.out.named, passing.out.variant, rules(passing)]).toEqual([false, null, rules(spain)])
+  })
+
   test('a transition step names its places for who may see them; the search says the state in a place', async () => {
     const p = await aPlan()
     const t0 = await add(p, ['France', 'Germany'])

@@ -4,7 +4,8 @@ import { compareCopies } from '@nexgile/spec-model/variant-copies'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { ApiError } from '../../../http/errors.ts'
 import type { StoredFinding } from '../store.ts'
-import { canBeSaid, forkText, isWithout, reworded, variantOf, whatToSay, withOpenMarks } from '../variants.ts'
+import { variantCalled } from '../../variants/store.ts'
+import { canBeSaid, forkText, isWithout, reworded, whatToSay, withOpenMarks } from '../variants.ts'
 
 const VARIANTS: ProjectVariants = [
   { name: 'Customer', variants: [{ code: 'NORD', name: 'Nordwind' }, { code: 'SUED', name: 'Südhafen' }] },
@@ -43,10 +44,10 @@ const refusal = (run: () => unknown) => {
 
 describe('the variant that a fork is for', () => {
   test('by its name first, then by its code, whatever the capitals and spaces', () => {
-    expect([' nordwind ', 'NORD', 'sued', 'Südhafen', 'Altstadt'].map((name) => variantOf(VARIANTS, name)?.code ?? null)).toEqual(['NORD', 'NORD', 'SUED', 'SUED', null])
+    expect([' nordwind ', 'NORD', 'sued', 'Südhafen', 'Altstadt'].map((name) => variantCalled(VARIANTS, name)?.code ?? null)).toEqual(['NORD', 'NORD', 'SUED', 'SUED', null])
     // decomposed letters, as a Mac writes them
-    expect(variantOf(VARIANTS, 'Südhafen'.normalize('NFD'))?.code).toBe('SUED')
-    expect(variantOf([], 'Nordwind')).toBeNull()
+    expect(variantCalled(VARIANTS, 'Südhafen'.normalize('NFD'))?.code).toBe('SUED')
+    expect(variantCalled([], 'Nordwind')).toBeNull()
   })
 })
 
