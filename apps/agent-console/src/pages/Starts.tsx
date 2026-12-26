@@ -1,13 +1,16 @@
 /**
- * `areas/<area>/starts`: what starts runs, when a schedule comes next, and how many runs wait in a line (docs/agents/starts.md).
+ * `areas/<area>/starts`: what starts runs, when a schedule comes next, and how many runs wait in a line (docs/agents/starts.md). The address
+ * has the search in it.
  * `starts/<id>`: a person starts one by hand.
  */
 import type { Answer } from '../api/client.ts'
 import { roleName } from '../inbox/words.ts'
 import { StartByHand } from '../starts/pages/StartByHand.tsx'
 import { areaPath } from '../state/address.ts'
-import { useAnswer, useNow, useTexts } from '../state/console.tsx'
+import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
+import { FIELD } from '../ui/field.ts'
 import { LinkButton } from '../ui/Link.tsx'
+import { ListField, ListForm, useIsLong } from '../ui/ListForm.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
@@ -19,20 +22,47 @@ type Start = Answer<'starts.list'>['starts'][number]
 /** So long a schedule may take to begin, before the page says that something holds it. */
 const SOON_MS = 60_000
 
+/** More than these do not stand on one screen, so the page has a search for them. */
+const FEW = 10
+
+const hasWords = ({ workflow, workflowTitle, package: from, name, title }: Start, search: string): boolean =>
+  [workflow, workflowTitle, from, name, title].some((text) => text?.toLowerCase().includes(search.toLowerCase()))
+
 export const Starts = ({ area, rest: [id] }: ConsolePageProps) => (id === undefined ? <StartsList area={area} /> : <StartByHand key={id} area={area} id={id} />)
 
 function StartsList({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t } = useTexts()
+  const { address } = useConsole()
+  usePlace()
+  const search = address.query().get('search')?.trim() ?? ''
   const known = useAnswer('starts.list', { params: { area: area.id } })
   const seesAll = seesAllRuns(area.roles)
-  const workflows = Map.groupBy(known.data?.starts ?? [], (start) => `${start.package}.${start.workflow}`)
+  const all = known.data?.starts ?? []
+  const isLong = useIsLong(search !== '' || all.length > FEW)
+  const found = all.filter((start) => hasWords(start, search))
+  const workflows = Map.groupBy(found, (start) => `${start.package}.${start.workflow}`)
+  const nothing = t(all.length > 0 ? 'starts.nothing' : seesAll ? 'starts.none' : 'starts.none.open')
   return (
     <Page title={t('starts.title')} known={known}>
-      {workflows.size === 0 && <Notice>{t(seesAll ? 'starts.none' : 'starts.none.open')}</Notice>}
+      {isLong && (
+        <ListForm
+          values={{ search }}
+          from=""
+          found={known.data ? { count: found.length, hasMore: false, nothing } : null}
+          send={t('runs.list.find')}
+          onSend={({ search = '' }) => address.go(areaPath(area.id, 'starts') + (search && `?${new URLSearchParams({ search })}`))}
+          className="max-w-3xl"
+        >
+          <ListField label={t('starts.search')} className="min-w-0 flex-1 basis-64">
+            <input name="search" type="search" maxLength={200} className={FIELD} />
+          </ListField>
+        </ListForm>
+      )}
+      {found.length === 0 && <Notice>{nothing}</Notice>}
       {[...workflows].map(([id, starts]) => (
         <section key={id} aria-labelledby={`starts-${id}`} className="mb-6 max-w-3xl">
           <h2 id={`starts-${id}`} className="mb-2 text-label-lg font-semibold break-words">
-            {t('starts.workflow', { workflow: starts[0]!.workflow, package: starts[0]!.package })}
+            {t('starts.workflow', { workflow: visible(starts[0]!.workflowTitle ?? starts[0]!.workflow), package: starts[0]!.package })}
           </h2>
           <ul className="divide-y divide-subtle rounded-lg border bg-paper">
             {starts.map((start) => (

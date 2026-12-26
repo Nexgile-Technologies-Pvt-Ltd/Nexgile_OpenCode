@@ -8,6 +8,7 @@ import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { nameOfRun } from '../name.ts'
 import { PartOf } from './PartOf.tsx'
@@ -94,7 +95,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
                     {nameOfRun(run)}
                   </Link>
                   <p className="text-label break-words text-secondary">
-                    {run.workflow} · {run.package}
+                    {visible(run.workflowTitle ?? run.workflow)} · {run.package}
                     <PartOf run={run} />
                     {run.isTest && ` · ${t('runs.test')}`}
                     {run.door && ` · ${t(run.door.namedCase ? 'runs.door' : 'runs.door.noCase')}`}

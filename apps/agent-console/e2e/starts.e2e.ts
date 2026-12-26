@@ -19,7 +19,7 @@ test('an operator sees every start, the address of its events, its next time and
   await page.getByRole('link', { name: 'Starts' }).click()
   await expect(page.getByRole('heading', { name: 'Starts' })).toBeFocused()
 
-  const starts = page.getByRole('region', { name: 'returns of orders' }).getByRole('listitem')
+  const starts = page.getByRole('region', { name: 'Take back an order of orders' }).getByRole('listitem')
   await expect(starts).toHaveCount(5)
   const [desk, fromApp, fromShop, nightly, programs] = [starts.nth(0), starts.nth(1), starts.nth(2), starts.nth(3), starts.nth(4)]
   await expect(desk).toContainText('A person starts it.')
@@ -34,7 +34,44 @@ test('an operator sees every start, the address of its events, its next time and
   await expect(nightly).toContainText('30 2 * * * in Europe/Berlin · a time that was missed is left out')
   await expect(nightly).toContainText(/Next on \d+ \w+ \d{4} at 02:30$/)
   await expect(programs).toContainText('A program starts it, with an access key.')
+  // so few of them stand on one screen
+  await expect(page.getByRole('searchbox')).toHaveCount(0)
   await expectAccessible(page)
+})
+
+test('among many starts a person finds one by its name or by its workflow, and the way back leads to the search', async ({ context, bench }) => {
+  const triggers = Array.from({ length: 11 }, (_, index) => `- { id: desk-${index + 1}, kind: manual, title: Counter number ${index + 1} }`).join('\n  ')
+  await bench.tell('starts', { area: 'fort', triggers })
+  await bench.signInAs(context, 'Olga', { fort: ['operator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/fort/starts`)
+  const starts = page.getByRole('main').getByRole('listitem')
+  const find = async (words: string) => {
+    await page.getByRole('searchbox', { name: 'Workflow, package or start' }).fill(words)
+    await page.keyboard.press('Enter')
+  }
+  await expect(starts).toHaveCount(11)
+  await expectAccessible(page)
+  for (const [words, count] of [['NUMBER 1', 3], ['desk-7', 1], ['take back an ORDER', 11], ['returns', 11], ['orders', 11]] as const) {
+    await find(words)
+    await expect(starts, words).toHaveCount(count)
+  }
+  await find('number 7')
+  await expect(starts.getByRole('heading')).toHaveText(['Counter number 7'])
+  await expect(page.getByRole('searchbox')).toBeFocused()
+  await starts.getByRole('link', { name: 'Start “Counter number 7”' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Start: Take back an order')
+  await page.goBack()
+  await expect(page.getByRole('searchbox')).toHaveValue('number 7')
+  await expect(starts).toHaveCount(1)
+  await find('counter number 12')
+  await expect(page.getByText('No start fits. The search looks at the workflow, the package and the name of the start.').first()).toBeVisible()
+  await expect(starts).toHaveCount(0)
+  await expectAccessible(page)
+  // nothing asked is all of them again
+  await find('')
+  await expect(starts).toHaveCount(11)
+  await expect(page).toHaveURL(/\/areas\/fort\/starts$/)
 })
 
 test('a schedule that something holds says since when, on a phone and in German too', async ({ browser, bench }) => {

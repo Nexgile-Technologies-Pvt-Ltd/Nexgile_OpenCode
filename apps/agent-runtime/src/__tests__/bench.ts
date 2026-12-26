@@ -66,6 +66,8 @@ BOOKING_AREAS.push('creek')
 BOOKING_AREAS.push('dairy', 'mill')
 // and that of the line of a start, whose one run in an hour no other test may take
 BOOKING_AREAS.push('ramp')
+// and that of the many starts, among which a person looks for one (#1712)
+BOOKING_AREAS.push('fort')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)

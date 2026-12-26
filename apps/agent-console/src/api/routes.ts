@@ -1134,6 +1134,7 @@ export interface ApiRoutes {
         subject: string | null
         package: string
         workflow: string
+        workflowTitle: string | null
         startedAt: string
         trouble: "program_missing" | "no_worker" | "step_fails" | "step_is_slow"
         steps: Array<{
@@ -1728,6 +1729,7 @@ export interface ApiRoutes {
         id: string
         package: string
         workflow: string
+        workflowTitle: string | null
         name: string
         title: string | null
         kind: "manual" | "api" | "event" | "schedule"
@@ -1880,6 +1882,7 @@ export interface ApiRoutes {
           agent: string
           namedCase: boolean
         } | null
+        workflowTitle: string | null
       }>
       next: string | null
     }

@@ -10,6 +10,7 @@ import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { workflowTitles } from '../runs/workflow-titles.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_such_workflow: 'not_found',
@@ -67,6 +68,8 @@ const Start = z.object({
   id: z.string(),
   package: z.string(),
   workflow: z.string(),
+  /** Null for a moment after another release became active, and when the packages cannot be read now. */
+  workflowTitle: z.string().nullable(),
   name: z.string(),
   title: z.string().nullable(),
   kind: z.enum(['manual', 'api', 'event', 'schedule']),
@@ -116,9 +119,10 @@ export const startRoutes = [
       const mayStart = MAY_START.some((role) => roles.has(role))
       const isForYou = ({ kind, openTo }: StartToSee): boolean => (caller.kind === 'person' ? kind === 'manual' && (mayStart || openTo.some((role) => roles.has(role))) : kind === 'api' && mayStart)
       const starts = (await listStarts(runtime.store, area)).filter((start) => seesAll || isForYou(start))
+      const titleOf = await workflowTitles(runtime, area)
       return {
         starts: starts.map(({ proof, line, ...start }) => ({
-          ...start, isForYou: isForYou({ proof, line, ...start }), line: seesAll ? line : null, event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
+          ...start, workflowTitle: titleOf(start.package, start.workflow), isForYou: isForYou({ proof, line, ...start }), line: seesAll ? line : null, event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
         })),
       }
     },

@@ -21,6 +21,7 @@ import { othersDataOf, ownDataOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
+import { workflowTitles } from '../runs/workflow-titles.ts'
 import { hasDecisionRecord } from './decision.ts'
 
 const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
@@ -59,6 +60,9 @@ const Run = z.object({
    */
   door: z.object({ agent: Id, namedCase: z.boolean() }).nullable(),
 })
+
+/** `workflowTitle`: as a release that is in use has it. Null: none of them has this workflow any more, or they cannot be read now. */
+const ListedRun = Run.extend({ workflowTitle: z.string().nullable() })
 
 /** Runs with the names of those who started them and of those they wait for. */
 async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
@@ -151,15 +155,18 @@ export const runRoutes = [
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
     }),
-    answer: z.object({ runs: z.array(Run), next: z.string().nullable() }),
-    handle: ({ runtime, area, caller, query }) =>
-      runtime.store.inArea(area, async (tx) => {
+    answer: z.object({ runs: z.array(ListedRun), next: z.string().nullable() }),
+    async handle({ runtime, area, caller, query }) {
+      const titleOf = await workflowTitles(runtime, area)
+      return runtime.store.inArea(area, async (tx) => {
         const { search, state: states, package: pack, workflow, endedWithinHours: hours, before, limit } = query
         const filter = { package: pack, workflow, states, endedAfter: hours === undefined ? undefined : new Date(runtime.clock.now().getTime() - hours * HOUR_MS), before, limit, ...runsOf(caller, area) }
         const runs = search === undefined ? await listRuns(tx, filter) : await listRuns(tx, { ids: await searchRuns(tx, { ...filter, text: search }), limit })
         const last = runs.length === limit ? runs.at(-1) : undefined
-        return { runs: await described(tx, runs, maySeeValues(caller, area)), next: last ? cursorOf(last.createdAt, last.id) : null }
-      }, 'runs.list'),
+        const shown = await described(tx, runs, maySeeValues(caller, area))
+        return { runs: shown.map((run) => ({ ...run, workflowTitle: titleOf(run.package, run.workflow) })), next: last ? cursorOf(last.createdAt, last.id) : null }
+      }, 'runs.list')
+    },
   }),
   route({
     id: 'runs.get',

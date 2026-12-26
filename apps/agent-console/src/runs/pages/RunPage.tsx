@@ -158,6 +158,7 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
   const starter = parentRunId === null ? (startedBy.name ?? startedBy.id) : <Link to={areaPath(area, 'runs', parentRunId)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link>
   // a run of the open door is quiet whenever its agent outside does not ask: that is no sign of trouble
   const isQuiet = run.state === 'running' && !run.door && run.lastEventAt !== null && now - Date.parse(run.lastEventAt) > QUIET_MS
+  const workflowOf = (child: Run['children'][number]): string => visible((child.package === run.package && names.workflows[child.workflow]) || child.workflow)
   const agentName = run.door ? visible(names.agents[run.door.agent] ?? run.door.agent) : ''
   const facts: Array<[TextKey, React.ReactNode] | null> = [
     ['runs.head.state', <StateMark state={run.state} />],
@@ -187,9 +188,9 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
             {run.children.map((child) => (
               <li key={child.id} className="flex flex-wrap items-center gap-x-2">
                 <Link to={areaPath(area, 'runs', child.id)} className="underline underline-offset-2">
-                  {child.subject === null ? child.workflow : <bdi>{visible(child.subject)}</bdi>}
+                  {child.subject === null ? workflowOf(child) : <bdi>{visible(child.subject)}</bdi>}
                 </Link>
-                {child.subject !== null && <span className="text-secondary">{child.workflow}</span>}
+                {child.subject !== null && <span className="text-secondary">{workflowOf(child)}</span>}
                 <StateMark state={child.state} />
               </li>
             ))}

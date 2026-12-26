@@ -136,7 +136,13 @@ test('a run inside a run: the page says which one comes first, and offers its ow
   const around = await open(bench, context, 'glade', runId)
   await expect(main(around)).toContainText('“Look in a run of its own” has started “Look once” as a run of its own, and that one has failed too. Let that one go on first.')
   await expect(again(around)).toHaveCount(0)
+  // by its title, not by its id, and in the list too
+  await expect(main(around).locator('dl').first()).toContainText('Look once')
   await expectAccessible(around)
+  const list = await context.newPage()
+  await list.goto(`${bench.address}/areas/glade/runs`)
+  await expect(main(list).getByRole('listitem').filter({ hasText: 'INV-glade' })).toContainText(['Look once · bookings', 'Look at several · bookings'])
+  await list.close()
 
   const inside = await context.newPage()
   await inside.goto((await main(around).getByRole('link', { name: 'To that run' }).evaluate((link: HTMLAnchorElement) => link.href)))

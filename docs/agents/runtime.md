@@ -349,7 +349,7 @@ Everybody with a role of the Runtime in an area reads its runs. Whoever has only
 
 | Route | Gives |
 | --- | --- |
-| `GET /runs` | The list, the newest first, with whom each run waits for. `search` finds the beginning of the key of a case or of [what a run is about](interpreter.md#a-run-for-each-of-many) (in any letters), a whole receipt, or the id of a run. `state`, `package` and `workflow` narrow it. `before` takes `next` of the page before |
+| `GET /runs` | The list, the newest first, with whom each run waits for. `search` finds the beginning of the key of a case or of [what a run is about](interpreter.md#a-run-for-each-of-many) (in any letters), a whole receipt, or the id of a run. `state`, `package` and `workflow` narrow it. `before` takes `next` of the page before. `workflowTitle` is the title of the workflow as the active release has it, or an older one with an open run. It is null when none of these has the workflow, and while the packages cannot be read |
 | `GET /runs/<run>` | One run with its release, its own runs, and the number of its events |
 | `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over. An event of the type `newer` is one that a newer version of the Runtime wrote, before somebody went back to this one: `wrote` says what it is called there |
 | `GET /runs/<run>/agents` | Who asked whom, also in the runs inside, with how often, how that ended, and what it cost ([teams](teams.md#who-asked-whom)). Each entry names in `askedBy` the one that asked it and stands behind it |

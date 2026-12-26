@@ -164,7 +164,7 @@ const Go = ({ to, children }: { to: string; children: ReactNode }) => (
 )
 
 function OneRun({ area, run }: { area: string; run: Run }) {
-  const { id, package: name, workflow, startedAt, trouble, steps } = run
+  const { id, package: name, workflow, workflowTitle, startedAt, trouble, steps } = run
   const { t } = useTexts()
   const times = useTimes(startedAt, undefined)
   return (
@@ -173,7 +173,7 @@ function OneRun({ area, run }: { area: string; run: Run }) {
         <bdi>{visible(nameOfRun(run))}</bdi>
       </Link>
       <p className="text-label break-words text-secondary">
-        {t('problems.run.of', { workflow, package: name, at: times.moment(startedAt) })}
+        {t('problems.run.of', { workflow: visible(workflowTitle ?? workflow), package: name, at: times.moment(startedAt) })}
         <PartOf run={run} />
       </p>
       <p className="my-1 font-medium break-words text-destructive">{t(`problems.run.${trouble}`)}</p>
@@ -192,7 +192,7 @@ function OneRun({ area, run }: { area: string; run: Run }) {
 }
 
 function OneFailed({ area, run }: { area: string; run: FailedRun }) {
-  const { id, package: name, workflow, state, createdAt, endedAt } = run
+  const { id, package: name, workflow, workflowTitle, state, createdAt, endedAt } = run
   const { t } = useTexts()
   const times = useTimes(createdAt, endedAt ?? undefined)
   return (
@@ -202,7 +202,7 @@ function OneFailed({ area, run }: { area: string; run: FailedRun }) {
           <bdi>{visible(nameOfRun(run))}</bdi>
         </Link>
         <p className="text-label break-words text-secondary">
-          {t('problems.run.of', { workflow, package: name, at: times.moment(createdAt) })}
+          {t('problems.run.of', { workflow: visible(workflowTitle ?? workflow), package: name, at: times.moment(createdAt) })}
           <PartOf run={run} />
         </p>
       </div>

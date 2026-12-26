@@ -31,7 +31,7 @@ test('a run that hangs, a connection that fails and an agent without a person: e
   const { runId } = await bench.tell('book', { area: 'quarry', workflow: 'look', invoiceId: 'INV-away', waits: true })
   const run = region(page, 'Runs that hang').getByRole('listitem').filter({ has: page.getByRole('link', { name: 'INV-away' }) })
   await expect(run).toContainText('A step fails and is tried again', { timeout: 20_000 })
-  await expect(run).toContainText(/look of bookings, since .*Step “read”, at work since .*It failed/s)
+  await expect(run).toContainText(/Look at an invoice of bookings, since .*Step “read”, at work since .*It failed/s)
   await expect(region(page, 'Agents').getByRole('listitem')).toHaveText([/^Reads the letter of the customer/])
   await expectAccessible(page)
   await run.getByRole('link', { name: 'INV-away' }).click()
@@ -51,7 +51,7 @@ test('a run that hangs, a connection that fails and an agent without a person: e
   await bench.tell('refuses', { invoiceId: 'INV-gone', status: 404 })
   await bench.tell('book', { area: 'quarry', workflow: 'look', invoiceId: 'INV-gone' })
   await page.reload()
-  await expect(region(page, 'Runs that failed in the last 24 hours').getByRole('listitem')).toHaveText([/INV-gone.*look of bookings.*Failed/s])
+  await expect(region(page, 'Runs that failed in the last 24 hours').getByRole('listitem')).toHaveText([/INV-gone.*Look at an invoice of bookings.*Failed/s])
   await expectAccessible(page)
   // the workflow and the agent have the same account, which is one more
   for (const title of ['The key of a model connection is refused', 'Several agents use one account']) {

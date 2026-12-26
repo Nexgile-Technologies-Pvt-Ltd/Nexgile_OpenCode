@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors.ts'
 import { Id, reason, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { isOverdue, runInside, stepOf } from '../runs/go-on.ts'
+import { workflowTitles } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
 import { personOf } from './people.ts'
 
@@ -15,6 +16,8 @@ const RunInTrouble = z.object({
   ...RunNames,
   package: z.string(),
   workflow: z.string(),
+  /** As a release that is in use has it. */
+  workflowTitle: z.string().nullable(),
   startedAt: Time,
   /** `docs/agents/engine.md` says what to do about each. */
   trouble: z.enum(['program_missing', 'no_worker', 'step_fails', 'step_is_slow']),
@@ -24,6 +27,7 @@ const RunInTrouble = z.object({
 /** The engine knows no areas, so its runs are looked for in the store of the area, page after page. */
 async function runsInTrouble(runtime: Runtime, area: string): Promise<{ runs: Array<z.input<typeof RunInTrouble>>; more: boolean }> {
   const runs: Array<z.input<typeof RunInTrouble>> = []
+  const titleOf = await workflowTitles(runtime, area)
   for (let after: { runId: string; startedAt: Date } | undefined; ; ) {
     const page = await runtime.engine.openRuns({ onlyTrouble: true, limit: 500, after })
     const rows = await runtime.store.inArea(area, async (tx) => {
@@ -38,7 +42,7 @@ async function runsInTrouble(runtime: Runtime, area: string): Promise<{ runs: Ar
       const row = rows.get(runId)
       if (!row || trouble === null) continue
       if (runs.length === MOST) return { runs, more: true }
-      runs.push({ id: runId, ...runNames(row), package: row.package, workflow: row.workflow, startedAt, trouble, steps })
+      runs.push({ id: runId, ...runNames(row), package: row.package, workflow: row.workflow, workflowTitle: titleOf(row.package, row.workflow), startedAt, trouble, steps })
     }
     after = page.at(-1)
     if (page.length < 500) return { runs, more: false }

@@ -8725,6 +8725,12 @@
                           "workflow": {
                             "type": "string"
                           },
+                          "workflowTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "startedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -8782,6 +8788,7 @@
                           "subject",
                           "package",
                           "workflow",
+                          "workflowTitle",
                           "startedAt",
                           "trouble",
                           "steps"
@@ -13900,6 +13907,12 @@
                           "workflow": {
                             "type": "string"
                           },
+                          "workflowTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -14077,6 +14090,7 @@
                           "id",
                           "package",
                           "workflow",
+                          "workflowTitle",
                           "name",
                           "title",
                           "kind",
@@ -15230,6 +15244,12 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "workflowTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -15246,7 +15266,8 @@
                           "deadlineAt",
                           "costUsd",
                           "waitsFor",
-                          "door"
+                          "door",
+                          "workflowTitle"
                         ],
                         "additionalProperties": false
                       }

@@ -89,7 +89,7 @@ test('the list shows what starts runs, with the address of its events, its next 
   await until('one of the three has begun', async () => (await list()).body.starts[0].line?.waiting === 2)
   const { status, body } = await list()
   expect(status).toBe(200)
-  const none = { openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, event: null, schedule: null }
+  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, event: null, schedule: null }
   const { address } = program.runtime.settings
   const eventsAt = `${address.origin}${address.path}/api/v1/events/finance`
   expect(body.starts).toEqual([
@@ -109,7 +109,7 @@ test('above a limit a run waits, visible as queued, until the one before it is o
   const [first, second] = [(await start(mia, { order: 'D-1' })).body.runId, (await start(mia, { order: 'D-2' })).body.runId]
   await until('the first run waits at its step', async () => (await run(first)).state === 'waiting')
   expect((await run(second)).state).toBe('queued')
-  expect((await call(program, mia, 'GET', '/api/v1/areas/finance/runs?state=queued')).body.runs.map(({ id }: { id: string }) => id)).toEqual([second])
+  expect((await call(program, mia, 'GET', '/api/v1/areas/finance/runs?state=queued')).body.runs).toMatchObject([{ id: second, workflow: 'returns', workflowTitle: 'Take back an order' }])
   expect(await program.runtime.workflows.cancel({ areaId: 'finance', runId: first, parentRunId: null, reason: 'For the test.' })).toBe(true)
   await until('the second run begins', async () => (await run(second)).state === 'waiting')
   await program.runtime.workflows.cancel({ areaId: 'finance', runId: second, parentRunId: null, reason: 'For the test.' })
