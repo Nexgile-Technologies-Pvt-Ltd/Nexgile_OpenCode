@@ -6,7 +6,7 @@
  * opens nothing under B, and B's owner gets 404 for A's document).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createDb, type Db } from '@nexgile/db'
+import { createDb, type Db, type OrgTx } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES as CLOSE, SPECS_COLLAB_MESSAGE, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
 import { createCollabProvider, SPEC_COLLAB_FIELD, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { bindEditor } from '@nexgile/spec-editor/__tests__/collab'
@@ -17,6 +17,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
+import { recordSpecsEvent } from '../../activity.ts'
 import { createContract, deleteContract } from '../../contracts/store.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
@@ -1059,6 +1060,48 @@ describe('the project event stream (M3)', () => {
     await tick(100)
     expect(r.events.map((e) => e.id)).toEqual(expected)
     await r.close()
+  })
+
+  test('two changes at the same moment: the one with the lower id, which commits last, still reaches every stream, once', async () => {
+    const change = (tx: OrgTx, documentId: string) =>
+      recordSpecsEvent(tx, sctx, { projectId, ...ownerActor, actorUserId: ownerActor.userId, verb: 'specs.document.changed', objectType: 'spec_document', objectId: documentId, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })
+    /** A change of `docs[index]` whose transaction stays open until `commit()`. */
+    const held = async (index: number) => {
+      const wrote = Promise.withResolvers<string>()
+      const gate = Promise.withResolvers<void>()
+      const done = w.t.db.withOrg(A, async (tx) => {
+        wrote.resolve((await change(tx, docs[index]!.id)).id)
+        await gate.promise
+      })
+      done.catch(wrote.reject)
+      return { id: await wrote.promise, commit: async () => (gate.resolve(), await done) }
+    }
+    const times = (s: EventStream, id: string) => s.events.filter((e) => e.id === id).length
+
+    const open = await openEvents(P.viewer)
+    await until(() => open.text.includes(': connected'), 'connected')
+    const first = await held(0)
+    const second = (await w.t.db.withOrg(A, (tx) => change(tx, docs[3]!.id))).id
+    expect(BigInt(first.id)).toBeLessThan(BigInt(second))
+    await until(() => times(open, second) === 1, 'the change that committed first', 3000)
+    expect(times(open, first.id)).toBe(0)
+    // a page that opens now, and one that goes on after the newer change, do not have the older one either
+    const late = await openEvents(P.editor)
+    const resumed = await openEvents(P.commenter, { lastEventId: second })
+    await until(() => late.text.includes(': connected') && resumed.text.includes(': connected'), 'both connected')
+    await first.commit()
+    for (const s of [open, late, resumed]) await until(() => times(s, first.id) === 1, 'the change that committed last', 3000)
+    // a reconnect goes on after the higher id, whichever came last
+    expect(open.text.trim().split('\n\n').at(-1)).toStartWith(`id: ${second}\n`)
+
+    const third = (await w.t.db.withOrg(A, (tx) => change(tx, docs[3]!.id))).id
+    for (const s of [open, late, resumed]) await until(() => times(s, third) === 1, 'the next change', 3000)
+    await tick(100)
+    for (const s of [open, late, resumed]) {
+      expect([first.id, third].map((id) => times(s, id))).toEqual([1, 1])
+      await s.close()
+    }
+    expect([open, late, resumed].map((s) => times(s, second))).toEqual([1, 0, 0])
   })
 
   test('events of documents the person can no longer read are left out (a deleted spec’s)', async () => {

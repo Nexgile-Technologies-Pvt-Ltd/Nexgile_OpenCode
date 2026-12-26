@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { streamObjectType, toProjectEvent } from '../events.ts'
+import { ReadRows, streamObjectType, toProjectEvent } from '../events.ts'
 
 const ROOT = join(import.meta.dir, '../../../../../..')
 
@@ -38,5 +38,28 @@ describe('names of the project event stream', () => {
       ...found(text, /event\.objectType === '([a-z_]+)'/g).filter((name) => !objects.has(name)),
     ].map((name) => `${file}: ${name}`))
     expect(unheard).toEqual([])
+  })
+})
+
+describe('the rows a stream has read', () => {
+  it('waits a minute for a row below one it read, then takes the lower ids as complete', () => {
+    let now = 0
+    const rows = new ReadRows(10n, [12n], 60_000, 2_000, () => now)
+    rows.add([14n])
+    expect([10n, 11n, 12n, 13n, 14n, 15n].map((id) => rows.has(id))).toEqual([true, false, true, false, true, false])
+    expect([rows.floor, rows.above]).toEqual([10n, '{12,14}'])
+    now = 59_999
+    rows.add([13n])
+    expect([rows.floor, rows.above]).toEqual([10n, '{12,14,13}'])
+    now = 60_000
+    rows.add([20n])
+    // 13 was read a moment ago, 14 a minute ago: nothing below 14 is waited for any more
+    expect([rows.floor, rows.above]).toEqual([14n, '{20}'])
+    expect(rows.has(11n)).toBe(true)
+  })
+
+  it('remembers a limited number of rows and gives up the lowest ones first', () => {
+    const rows = new ReadRows(0n, [5n, 1n, 9n, 100n], 60_000, 2)
+    expect([rows.floor, rows.above]).toEqual([5n, '{9,100}'])
   })
 })

@@ -8,8 +8,12 @@
  * - Delivery: `recordSpecsEvent` notifies `spec_activity` with `<project_id>:<id>` in the change's transaction; each
  *   instance listens once and wakes the project's streams, which read the rows after their last id. Every stream
  *   also reads every 5 s (notifications are hints, PLT-02), so nothing is lost while the listener reconnects.
- * - Resume: the SSE `id` is the row's id; a reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every row after
- *   it, so there is no gap. A new stream starts after the newest row.
+ * - Order: rows commit out of the order of their ids. An id is taken inside the change's transaction, so of two changes
+ *   made at the same moment the one with the higher id may be there first. A stream therefore remembers which rows it
+ *   read in the last minute (`EVENTS_LATE_MS`) and leaves out only those, never "every id below the last one": the
+ *   other change is sent when its transaction commits.
+ * - Resume: the SSE `id` is the highest id the stream sent; a reconnect with `Last-Event-ID` (or `?lastEventId=`) gets
+ *   every row after it, and a new stream starts after the newest row. Rows below it that commit later are sent too.
  * - A heartbeat comment every 25 s; at most 5 open streams per person and project on an instance (the 6th answers
  *   429 `limit_reached`); the route answers 401 signed out and 404 for a project of another organisation or one the
  *   person cannot see (the route's `specs.document.read`, which every role that views a project has). KB-3: the
@@ -30,6 +34,10 @@ import { SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
 
 export const EVENTS_POLL_MS = 5000
+/** How long after a row was read a row with a lower id is still waited for (its transaction had not committed yet). */
+export const EVENTS_LATE_MS = 60_000
+/** The rows a stream remembers having read; with more in a minute, the lowest ids are taken as complete. */
+export const EVENTS_READ_MEMORY = 2_000
 /** The activity verbs of a document's delete, which pass although the document can no longer be read. */
 const DOCUMENT_DELETES: ReadonlySet<string> = new Set(['specs.project_document.deleted', 'specs.design_document.deleted', 'specs.contract.deleted'])
 export const EVENTS_HEARTBEAT_MS = 25_000
@@ -81,9 +89,54 @@ export function toProjectEvent(row: ActivityEventRow): SpecsProjectEvent {
   }
 }
 
-/** One SSE message: `id:` and the event as JSON on one `data:` line. */
-export function sseMessage(e: SpecsProjectEvent): string {
-  return `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`
+/** One SSE message: `id:` (the event's own, or the one a reconnect goes on from) and the event as JSON on one `data:` line. */
+export function sseMessage(e: SpecsProjectEvent, resumeFrom: string = e.id): string {
+  return `id: ${resumeFrom}\ndata: ${JSON.stringify(e)}\n\n`
+}
+
+/**
+ * Which rows of a project a stream has read: every id up to `floor`, and those of `read` above it. An id leaves `read`,
+ * and raises the floor, `lateMs` after it was read.
+ */
+export class ReadRows {
+  private readonly read = new Map<bigint, number>()
+
+  constructor(
+    private floorId: bigint,
+    ids: readonly bigint[] = [],
+    private readonly lateMs = EVENTS_LATE_MS,
+    private readonly max = EVENTS_READ_MEMORY,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.add(ids)
+  }
+
+  get floor(): bigint {
+    return this.floorId
+  }
+
+  /** The ids above the floor that were read, as an array of PostgreSQL. */
+  get above(): string {
+    return `{${[...this.read.keys()].join(',')}}`
+  }
+
+  has(id: bigint): boolean {
+    return id <= this.floorId || this.read.has(id)
+  }
+
+  add(ids: readonly bigint[]): void {
+    const at = this.now()
+    for (const id of ids) if (id > this.floorId) this.read.set(id, at)
+    let settled = this.floorId
+    for (const [id, readAt] of this.read) if (at - readAt >= this.lateMs && id > settled) settled = id
+    if (this.read.size > this.max) {
+      const over = [...this.read.keys()].sort((a, b) => (a < b ? -1 : 1))[this.read.size - this.max - 1] as bigint
+      if (over > settled) settled = over
+    }
+    if (settled === this.floorId) return
+    this.floorId = settled
+    for (const id of [...this.read.keys()]) if (id <= settled) this.read.delete(id)
+  }
 }
 
 /** 429 `limit_reached`: the person has SPECS_EVENT_STREAMS_PER_PROJECT streams of this project open here. */
@@ -102,7 +155,9 @@ interface Stream {
   areas: boolean
   /** What that part held at the last read (`partOf`); empty when it is not known, and for every other stream. */
   part: string
+  /** The highest id it sent, or started after: where a reconnect goes on. */
   last: bigint
+  rows: ReadRows
   send(text: string): void
   end(): void
   closed: boolean
@@ -117,6 +172,7 @@ export interface ProjectEventStreamsDeps {
   pollMs?: number
   heartbeatMs?: number
   maxPerPerson?: number
+  lateMs?: number
 }
 
 /**
@@ -159,13 +215,23 @@ export class ProjectEventStreams {
     if ((this.perPerson.get(key) ?? 0) >= max) throw new TooManyEventStreams()
     // an open stream hears every notification from now on (a failed listen leaves the 5 s reads)
     await this.listen()
-    let last: bigint
-    if (input.after !== null) last = BigInt(input.after)
-    else {
-      const [row] = await tx.named('specs.events.newest')<{ id: string }>`
-        select coalesce(max(id), 0)::text as id from spec_activity where org_id = ${tx.orgId} and project_id = ${input.projectId}`
-      last = BigInt(row?.id ?? '0')
-    }
+    // the rows of the last minute that are there now: the page reads what it shows once the stream is open. A row below
+    // them that is not there yet belongs to a change that has not committed, and is sent when it has
+    const after = input.after !== null ? BigInt(input.after) : null
+    const lateMs = this.deps.lateMs ?? EVENTS_LATE_MS
+    const [there] = await tx.named('specs.events.newest')<{ floor: string; ids: string }>`
+      select f.id::text as floor, coalesce((select string_agg(x.id::text, ',' order by x.id) from (
+        select a.id from spec_activity a where a.org_id = ${tx.orgId} and a.project_id = ${input.projectId} and a.id > f.id
+          and (${input.after}::bigint is null or a.id <= ${input.after}::bigint)
+        order by a.id desc limit ${EVENTS_READ_MEMORY}) x), '') as ids
+      from (select coalesce((
+        select b.id from spec_activity b where b.org_id = ${tx.orgId} and b.project_id = ${input.projectId}
+          and b.at <= now() - make_interval(secs => ${lateMs / 1000}) and (${input.after}::bigint is null or b.id <= ${input.after}::bigint)
+        order by b.id desc limit 1), 0) as id) f`
+    const ids = (there?.ids ?? '').split(',').filter(Boolean).map(BigInt)
+    const floor = ids.length === EVENTS_READ_MEMORY ? (ids[0] as bigint) : BigInt(there?.floor ?? '0')
+    const rows = new ReadRows(floor, ids, lateMs)
+    const last = after ?? ids.at(-1) ?? floor
     const areas = tx.areasOf === input.userId
     // a resumed stream does not know what the part held before, so its first read says that it changed
     const part = areas && input.after === null ? await partOf(tx, input.projectId, input.userId) : ''
@@ -178,6 +244,7 @@ export class ProjectEventStreams {
       areas,
       part,
       last,
+      rows,
       closed: false,
       reading: null,
       again: false,
@@ -250,10 +317,10 @@ export class ProjectEventStreams {
     const m = /^([0-9a-f-]{36}):([1-9][0-9]{0,18})$/i.exec(payload)
     if (!m) return
     const id = BigInt(m[2] as string)
-    for (const stream of this.byProject.get((m[1] as string).toLowerCase()) ?? []) if (stream.last < id) void this.read(stream)
+    for (const stream of this.byProject.get((m[1] as string).toLowerCase()) ?? []) if (!stream.rows.has(id)) void this.read(stream)
   }
 
-  /** Reads and sends the rows after the stream's last id (one read at a time; a call during a read reads once more). */
+  /** Reads and sends the rows the stream has not read (one read at a time; a call during a read reads once more). */
   private read(stream: Stream): Promise<void> {
     if (stream.closed) return Promise.resolve()
     if (stream.reading) {
@@ -289,7 +356,8 @@ export class ProjectEventStreams {
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
           select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at
           from spec_activity a
-          where org_id = ${tx.orgId} and project_id = ${stream.projectId} and id > ${stream.last.toString()}::bigint
+          where org_id = ${tx.orgId} and project_id = ${stream.projectId} and id > ${stream.rows.floor.toString()}::bigint
+            and id <> all(${stream.rows.above}::bigint[])
           order by a.id limit ${BATCH}`
         const readable = new Map<string, boolean>()
         for (const r of rows) {
@@ -317,10 +385,12 @@ export class ProjectEventStreams {
       stream.end()
       return false
     }
+    stream.rows.add(out.rows.map((r) => BigInt(r.id)))
     for (const r of out.rows) {
-      stream.last = BigInt(r.id)
+      const id = BigInt(r.id)
+      if (id > stream.last) stream.last = id
       if (r.documentId && !out.readable.get(r.documentId) && !out.deletes.has(r.id)) continue
-      stream.send(sseMessage(toProjectEvent(r)))
+      stream.send(sseMessage(toProjectEvent(r), stream.last.toString()))
     }
     if (stream.part !== out.part) {
       stream.part = out.part

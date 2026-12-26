@@ -111,10 +111,15 @@ describe('subscribeProjectEvents', () => {
     expect(second.url).toBe(`/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?lastEventId=41`)
     second.send(JSON.stringify(event('42')))
     expect(seen).toEqual(['41', '42'])
+    // two changes at the same moment: the one with the lower number came second, and the next source goes on after the other
+    second.send(JSON.stringify(event('44')))
+    second.send(JSON.stringify(event('43')))
+    expect(seen).toEqual(['41', '42', '44', '43'])
     // an error before the first open backs off longer each time
     second.fail()
     await tick(30)
     expect(FakeEventSource.made).toHaveLength(3)
+    expect(FakeEventSource.made[2]?.url).toEndWith('/events?lastEventId=44')
     sub.close()
     ;(FakeEventSource.made[2] as FakeEventSource).fail()
     await tick(60)

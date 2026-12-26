@@ -196,7 +196,8 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     es.onmessage = (m) => {
       const e = parseProjectEvent(m.data)
       if (!e) return
-      lastId = e.id
+      // of two changes made at the same moment the one with the lower number may come second
+      if (lastId === null || !EVENT_ID.test(lastId) || BigInt(e.id) > BigInt(lastId)) lastId = e.id
       to.onEvent(e)
     }
     es.onerror = () => {
