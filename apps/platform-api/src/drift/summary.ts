@@ -120,10 +120,14 @@ export function heldLines(h: DriftHeld): string[] {
   return out
 }
 
-/** One API file and what the comparison found, in the repository's words only. */
-function contractLine(c: DriftContract): string {
-  const found = c.state === 'compared' ? (c.breaking === 0 ? 'no breaking difference' : plural(c.breaking, 'breaking difference', 'breaking differences')) : CONTRACT_STATES[c.state]
-  return `- ${codeSpan(c.path, 200)}: ${found}${c.changed ? '' : ' (not changed by this pull request, information only)'}`
+const contractFound = (c: DriftContract): string =>
+  c.state === 'compared' ? (c.breaking === 0 ? 'no breaking difference' : plural(c.breaking, 'breaking difference', 'breaking differences')) : CONTRACT_STATES[c.state]
+
+/** One API file and what the comparison found, in the repository's words only. Several contracts of one file are one line: two lines for it would say different things about the same file. */
+function contractLine(ofFile: readonly DriftContract[]): string {
+  const { path, changed } = ofFile[0]!
+  const named = ofFile.length === 1 ? '' : ` (compared with ${ofFile.length} contracts)`
+  return `- ${codeSpan(path, 200)}${named}: ${[...ofFile].sort((a, b) => b.breaking - a.breaking).map(contractFound).join('; ')}${changed ? '' : ' (not changed by this pull request, information only)'}`
 }
 
 /** The heading of SYNC-6's list of changed files no document covers. */
@@ -211,12 +215,12 @@ export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
     // the ones this pull request breaks first
     const list = [...contracts.items].sort((a, b) => Number(contractDiffers(b)) - Number(contractDiffers(a)))
     let shown = 0
-    for (const c of list) {
-      const line = contractLine(c)
+    for (const ofFile of Map.groupBy(list, (c) => c.path).values()) {
+      const line = contractLine(ofFile)
       if (!fits(line)) break
       lines.push(line)
       used += line.length + 1
-      shown++
+      shown += ofFile.length
     }
     if (contracts.total > shown) lines.push(`- and ${contracts.total - shown} more`)
   }

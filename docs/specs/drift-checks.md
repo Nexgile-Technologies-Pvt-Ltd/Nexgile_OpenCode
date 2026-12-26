@@ -171,8 +171,8 @@ Nexgile also compares the project's **API contracts** that name an API file of t
 contracts**. When the pull request changes the file, each breaking difference counts: something that a client who follows
 the contract does not find in the code's API. A file that is gone or cannot be read any more counts too. A file the pull
 request leaves alone is reported as information. At most 10 contracts are compared in one check, those of the linked
-items' specs first, with at most 10 differences named for each. When the files cannot be read, the check completes
-without them.
+items' specs first, with at most 10 differences named for each. Several contracts that name the same file are one line of the
+check on the Git host, with what each of them found. When the files cannot be read, the check completes without them.
 
 When a linked item asks for **tests of today's behaviour**, or a linked item's spec changes a rule that such tests hold,
 Nexgile compares the changed files with that, under **Tests of today's behaviour**

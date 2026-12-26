@@ -70,6 +70,17 @@ describe('what the Git host shows', () => {
     expect(summary).not.toContain('secret_plan')
   })
 
+  test('several contracts of one file are one line, which does not say two things about the file', () => {
+    const lines = summaryOf(
+      of(contract({ changed: false }), contract({ path: 'api/other.yaml' }), contract({ spec: 'cart', breaking: 1, changed: false })),
+    ).split('\n')
+    const at = lines.indexOf(CONTRACTS_HEADING)
+    expect(lines.slice(at + 1).filter((l) => l.startsWith('- '))).toEqual([
+      '- `api/orders.yaml` (compared with 2 contracts): 1 breaking difference; no breaking difference (not changed by this pull request, information only)',
+      '- `api/other.yaml`: no breaking difference',
+    ])
+  })
+
   test('a public repository: the count only', () => {
     const summary = summaryOf(of(contract({ breaking: 2 })), { repositoryPrivate: false, counts: { ...counts, contractChanges: 2 } })
     expect(summary).toContain('2 breaking differences from an API contract')

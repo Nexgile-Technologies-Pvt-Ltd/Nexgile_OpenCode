@@ -101,9 +101,11 @@ export function workspaceAfterRepository(options: Pick<CloudRunOptions, 'workspa
 
 /** The budget as typed: a number above 0 and at most `max` (USD), else the words saying so. */
 export function parseBudget(text: string, max: number): { value: number } | { problem: SpecsProblem } {
-  const value = Number(typedNumber(text).replace(',', '.'))
-  if (text.trim() === '' || !Number.isFinite(value) || value <= 0 || value > max) return { problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max } } }
-  return { value: Math.round(value * 100) / 100 }
+  const typed = Number(typedNumber(text).replace(',', '.'))
+  // In cents, before it is checked: less than half a cent is no budget
+  const value = Math.round(typed * 100) / 100
+  if (text.trim() === '' || !Number.isFinite(value) || value <= 0 || typed > max) return { problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max } } }
+  return { value }
 }
 
 /** A refusal of the create route, with what the dialog offers next. */
