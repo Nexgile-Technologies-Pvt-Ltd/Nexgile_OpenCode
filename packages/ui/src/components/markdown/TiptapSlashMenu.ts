@@ -2,7 +2,8 @@ import { searchItems } from '@nexgile/shared/search'
 import { Extension } from '@tiptap/core'
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion'
 import { NodeSelection, PluginKey } from '@tiptap/pm/state'
-import type { Editor } from '@tiptap/core'
+import type { Editor, Range } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { InlineMenuSurface } from '../ui/InlineMenuSurface'
 import { RICH_BLOCK_EDIT_EVENT } from './rich-block-events'
 
@@ -360,6 +361,18 @@ export function filterSlashCommandItems(items: SlashCommandItem[], query: string
   return searchItems(items, normalized, item => [item.title, item.description, ...(item.aliases ?? [])])
 }
 
+/**
+ * Whether the "/" at `range` asks for a command: at the start of a line or after a space only ("km/h",
+ * "2026/12" and a closing tag are words, and Enter after them must not become a heading), and not with a
+ * space right after it or several words no command is named by ("1 / 2", "yes /no, as you like").
+ */
+export function isSlashCommandAt(doc: ProseMirrorNode, range: Range, items: SlashCommandItem[]): boolean {
+  if (doc.resolve(range.from).parentOffset > 0 && /\S/.test(doc.textBetween(range.from - 1, range.from, '\n', '\ufffc'))) return false
+  const query = doc.textBetween(range.from, range.to, '\n').slice(1)
+  if (!/\s/.test(query)) return true
+  return !/^\s/.test(query) && filterSlashCommandItems(items, query).length > 0
+}
+
 function getRectFromClientRect(clientRect?: (() => DOMRect | null) | null): DOMRect | null {
   if (!clientRect) return null
   return clientRect()
@@ -497,19 +510,20 @@ export const TiptapSlashMenu = Extension.create({
         pluginKey: SlashCommandPluginKey,
         char: '/',
         startOfLine: false,
+        // What may stand before it is asked in isSlashCommandAt, across marks and any kind of space
         allowedPrefixes: null,
         allowSpaces: true,
         items: ({ editor, query }) => {
           const items = createSlashCommandItems(editor)
           return filterSlashCommandItems(items, query)
         },
-        allow: ({ editor, state }) => {
+        allow: ({ editor, state, range }) => {
           const { selection } = state
-
           if (!selection.empty) return false
           if (selection instanceof NodeSelection) return false
           if (editor.isActive('codeBlock')) return false
           if (editor.isActive('code')) return false
+          if (!isSlashCommandAt(state.doc, range, createSlashCommandItems(editor))) return false
 
           return true
         },

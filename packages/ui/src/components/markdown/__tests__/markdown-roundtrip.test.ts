@@ -70,6 +70,41 @@ describe('Markdown round trip (ART-39)', () => {
     expect(preserveUntouchedBlocks('a\n\n&nbsp;\n', 'a\n\n&nbsp;', 'b\n\n&nbsp;')).toContain('&nbsp;')
   })
 
+  // How agents write: a heading with its text right below, a list or a table right after its sentence. One edited word re-wrote every table.
+  for (const [name, close] of [
+    ['a heading and its text', '# Runbook\n*What it does.*\n\n'],
+    ['a sentence and its list', 'Steps:\n* one\n* two\n\n'],
+    ['a sentence and its table', `Prices:\n${TABLE}\n\n`],
+    ['a list with blank lines', '* one\n\n* two\n\n'],
+    ['a comment', '<!-- made by a script -->\n\n'],
+    ['a line and a heading', 'Intro.\n## Next\n***\nText.\n\n'],
+  ] as const) {
+    it(`keeps every other block when the document has ${name} without a blank line, or one the editor writes in another way`, () => {
+      const doc = `${close}${TABLE}\n\n${CODE}\n\nLast paragraph.\n`
+      const { editor, md } = load(doc)
+      const normalized = md()
+      editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent({ type: 'text', text: ' Edited.' }).run()
+      expect(preserveUntouchedBlocks(doc, normalized, md())).toBe(doc.replace('Last paragraph.', 'Last paragraph. Edited.'))
+      editor.destroy()
+    })
+  }
+
+  it('keeps Windows line ends of the blocks that were not touched', () => {
+    const doc = '# Plan\r\nIntro.\r\n\r\n| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\nLast.\r\n'
+    expect(splitMarkdownBlocks(doc).blocks.map((b) => b.text)).toEqual(['# Plan', 'Intro.', '| a | b |\r\n|---|---|\r\n| 1 | 2 |', 'Last.'])
+    const { editor, md } = load(doc)
+    const normalized = md()
+    editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent({ type: 'text', text: ' Edited.' }).run()
+    expect(preserveUntouchedBlocks(doc, normalized, md())).toBe(doc.replace('Last.', 'Last. Edited.'))
+    editor.destroy()
+  })
+
+  it('keeps a heading and its text on two lines when the text is edited, and parts them when they would run into one', () => {
+    const doc = '# Plan\nIntro.\n\nLast.\n'
+    expect(preserveUntouchedBlocks(doc, '# Plan\n\nIntro.\n\nLast.', '# Plan\n\nIntro, edited.\n\nLast.')).toBe('# Plan\nIntro, edited.\n\nLast.\n')
+    expect(preserveUntouchedBlocks(doc, '# Plan\n\nIntro.\n\nLast.', 'Plan\n\nIntro.\n\nLast.')).toBe('Plan\n\nIntro.\n\nLast.\n')
+  })
+
   it('takes an edited table from the editor', () => {
     const { editor, md } = load(DOC)
     const normalized = md()

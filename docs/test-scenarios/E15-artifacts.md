@@ -1130,6 +1130,8 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 272.6 | Corner: source editor with live preview for html, svg, mermaid; code without a preview. | ✅ `artifacts-editing.e2e.ts` › editing html (ART-39) (Monaco, the preview draws the typed paragraph, Save writes v3 by the person); `artifact-edit-model.test.ts` |
 | 272.7 | Corner: an untouched edit when the agent saves follows the new version (no banner); a draft whose text is back to the base is removed. | ✅ `artifact-edit-model.test.ts` |
 | 272.8 | Corner: the Artifacts prompt says the person may edit and the agent builds on the latest `base`. | ✅ `artifacts-section.test.ts` snapshots |
+| 272.9 | Corner: one word changed in a doc whose headings have their text right below them, without a blank line, or with Windows line ends. | ✅ `markdown-roundtrip.test.ts` (only that line changes: tables, lists and line ends stay byte for byte) |
+| 272.10 | Corner: a "/" inside ordinary text (`km/h`, `2026/12`, `</b>`, `1 / 2`). | ✅ `tiptap-slash-menu.test.ts` (no command menu, so Enter only starts a new line; `/heading 2` at the start of a line or after a space still opens it) |
 
 **Tests that name this issue**
 

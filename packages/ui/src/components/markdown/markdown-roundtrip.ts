@@ -11,6 +11,8 @@
  * written back from its source. Pure.
  */
 
+import { Marked } from 'marked'
+
 export interface MarkdownBlock {
   /** The block's own text, without the blank lines around it */
   text: string
@@ -18,51 +20,49 @@ export interface MarkdownBlock {
   after: string
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/
+/** A reader of its own: the app's shared one is given extensions and other settings. */
+const reader = new Marked({ gfm: true })
+
+/** Where the top-level blocks of `markdown` start (line numbers), as the editor's own Markdown reader sees them; null when it cannot say. */
+function blockStarts(lines: string[]): number[] | null {
+  const text = lines.map((line) => line.replace(/\r?\n$/, '\n')).join('')
+  const starts: number[] = []
+  let offset = 0
+  let at = 0
+  let line = 0
+  for (const token of reader.lexer(text)) {
+    if (text.slice(offset, offset + token.raw.length) !== token.raw) return null
+    if (token.raw.trim() !== '') {
+      const start = offset + /^\n*/.exec(token.raw)![0].length
+      for (; at < start; at += 1) if (text[at] === '\n') line += 1
+      // A block that starts within a line belongs to the one before it
+      if (start === 0 || text[start - 1] === '\n') starts.push(line)
+    }
+    offset += token.raw.length
+  }
+  return offset === text.length ? starts : null
+}
 
 /**
- * Top-level blocks: runs of lines separated by blank lines, a fenced code block (Mermaid
- * included) being one block whatever it holds.
+ * Top-level blocks: a heading, a paragraph, a whole list, a table, a fenced code block (Mermaid
+ * included). Two blocks need no blank line between them: `# Plan` with its first sentence on the
+ * next line, or "Steps:" with the list right below, is two blocks, as in the editor.
  */
 export function splitMarkdownBlocks(markdown: string): { lead: string; blocks: MarkdownBlock[] } {
-  const lines = markdown.split(/(?<=\n)/)
-  const blocks: MarkdownBlock[] = []
-  let lead = ''
-  let current: string[] = []
-  let fence: string | null = null
-  const close = () => {
-    if (current.length > 0) {
-      const text = current.join('')
-      const trimmed = text.replace(/\n$/, '')
-      blocks.push({ text: trimmed, after: text.slice(trimmed.length) })
-      current = []
-    }
-  }
-  for (const line of lines) {
-    const bare = line.replace(/\r?\n$/, '')
-    if (fence) {
-      current.push(line)
-      const m = FENCE.exec(bare)
-      if (m && m[1]![0] === fence[0] && m[1]!.length >= fence.length && bare.trim() === m[1]) fence = null
-      continue
-    }
-    if (bare.trim() === '') {
-      close()
-      if (blocks.length === 0) lead += line
-      else blocks[blocks.length - 1]!.after += line
-      continue
-    }
-    const m = FENCE.exec(bare)
-    if (m) {
-      fence = m[1]!
-    }
-    current.push(line)
-  }
-  close()
-  return { lead, blocks }
+  const lines = markdown === '' ? [] : markdown.split(/(?<=\n)/)
+  const starts = blockStarts(lines) ?? (lines.length > 0 ? [0] : [])
+  const blocks = starts.map((start, i) => {
+    const whole = lines.slice(start, starts[i + 1]).join('')
+    const text = whole.replace(/\s+$/, '')
+    return { text, after: whole.slice(text.length) }
+  })
+  return { lead: lines.slice(0, starts[0] ?? lines.length).join(''), blocks }
 }
 
 const key = (text: string) => text.replace(/[ \t]+$/gm, '')
+
+/** A block's words alone, without its marks and spaces: the same in both ways of writing it. */
+const words = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 /** Pairs (i, j) of equal blocks in order: a longest common subsequence. */
 function matchBlocks(a: string[], b: string[]): Array<[number, number]> {
@@ -108,21 +108,41 @@ export function preserveUntouchedBlocks(original: string, normalizedOriginal: st
   if (edited === normalizedOriginal) return original
   const orig = splitMarkdownBlocks(original)
   const norm = splitMarkdownBlocks(normalizedOriginal)
-  // The editor drops nothing and merges nothing, so the two line up; if not, its text is all there is.
-  if (orig.blocks.length !== norm.blocks.length) return edited
   const next = splitMarkdownBlocks(edited)
+  // The two line up block for block. Where the editor left one out or made two of one (a comment, two
+  // lists that touch), the blocks that hold the same words do.
+  const originalOf = new Map<number, number>(orig.blocks.length === norm.blocks.length
+    ? norm.blocks.map((_, i) => [i, i])
+    : matchBlocks(norm.blocks.map((b) => words(b.text)), orig.blocks.map((b) => words(b.text))))
   const sourceOf = new Map<number, number>()
-  for (const [i, j] of matchBlocks(norm.blocks.map((b) => key(b.text)), next.blocks.map((b) => key(b.text)))) sourceOf.set(j, i)
+  for (const [k, j] of matchBlocks(norm.blocks.map((b) => key(b.text)), next.blocks.map((b) => key(b.text)))) {
+    const i = originalOf.get(k)
+    if (i !== undefined) sourceOf.set(j, i)
+  }
 
-  let out = sourceOf.get(0) === 0 ? orig.lead : next.lead
-  next.blocks.forEach((block, j) => {
+  const eol = original.includes('\r\n') ? '\r\n' : '\n'
+  const texts = next.blocks.map((block, j) => {
     const i = sourceOf.get(j)
-    out += i === undefined ? block.text : orig.blocks[i]!.text
-    const isLast = j === next.blocks.length - 1
-    const nextI = sourceOf.get(j + 1)
-    if (i !== undefined && (isLast ? i === orig.blocks.length - 1 : nextI === i + 1)) out += orig.blocks[i]!.after
-    else if (isLast) out += original.endsWith('\n') ? '\n' : block.after
-    else out += '\n\n'
+    return i === undefined ? block.text.replace(/\r?\n/g, eol) : orig.blocks[i]!.text
+  })
+  // Where each block stands in the original: an edited one between two untouched neighbours is the one that stood there
+  const last = next.blocks.length - 1
+  const placeOf = (j: number): number | undefined => {
+    if (j < 0) return -1
+    if (j > last) return orig.blocks.length
+    const before = j === 0 ? -1 : sourceOf.get(j - 1)
+    const after = j === last ? orig.blocks.length : sourceOf.get(j + 1)
+    return sourceOf.get(j) ?? (before !== undefined && after === before + 2 ? before + 1 : undefined)
+  }
+
+  let out = placeOf(0) === 0 ? orig.lead : next.lead
+  texts.forEach((text, j) => {
+    out += text
+    const place = placeOf(j)
+    const between = place !== undefined && placeOf(j + 1) === place + 1 ? orig.blocks[place]!.after : undefined
+    if (j === last) out += between ?? (original.endsWith('\n') ? eol : '')
+    // Without a blank line two blocks can run into one once either was changed ("# Plan" made a plain line)
+    else out += between !== undefined && (/\n[ \t]*\r?\n/.test(between) || (sourceOf.has(j) && sourceOf.has(j + 1)) || splitMarkdownBlocks(text + between + texts[j + 1]!).blocks.length === 2) ? between : eol + eol
   })
   return out
 }

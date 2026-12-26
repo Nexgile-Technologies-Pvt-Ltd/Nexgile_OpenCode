@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'bun:test'
-import type { Editor } from '@tiptap/core'
-import { createSlashCommandItems, filterSlashCommandItems } from '../TiptapSlashMenu'
+import { getSchema, type Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { findSuggestionMatch } from '@tiptap/suggestion'
+import { createSlashCommandItems, filterSlashCommandItems, isSlashCommandAt } from '../TiptapSlashMenu'
 import { RICH_BLOCK_EDIT_EVENT } from '../rich-block-events'
 
 function createMockEditor() {
@@ -147,5 +149,20 @@ describe('tiptap slash menu', () => {
     await Promise.resolve()
 
     expect(calls).toContain('insertContentAt:5:{"type":"latexBlock","attrs":{"code":"E = mc^2"}}')
+  })
+
+  // Found by hand: "km/h" and Enter made a heading, and `</b>` left "No commands found" open over the text
+  it('opens at the start of a line or after a space, and goes away when the words are ordinary text', () => {
+    const schema = getSchema([StarterKit])
+    const items = createSlashCommandItems(createMockEditor().editor)
+    const open = (text: string, bold = 0) => {
+      const words = bold ? [schema.text(text.slice(0, bold), [schema.marks.bold!.create()]), schema.text(text.slice(bold))] : [schema.text(text)]
+      const doc = schema.node('doc', null, [schema.node('paragraph', null, words)])
+      const match = findSuggestionMatch({ char: '/', allowSpaces: true, allowToIncludeChar: false, allowedPrefixes: null, startOfLine: false, $position: doc.resolve(text.length + 1) })
+      return !!match && isSlashCommandAt(doc, match.range, items)
+    }
+    expect(['/', '/h', '/heading 2', 'Then /table', 'Then\u00a0/ta'].map((text) => open(text))).toEqual([true, true, true, true, true])
+    expect(['km/h', '2026/12', '<b>1</b>.', 'https://a.example', '1 / 2', 'Yes /no, as you like it'].map((text) => open(text))).toEqual([false, false, false, false, false, false])
+    expect(open('km/h', 2)).toBe(false)
   })
 })
