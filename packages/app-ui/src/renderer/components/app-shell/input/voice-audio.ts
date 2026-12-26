@@ -101,3 +101,10 @@ export function bytesToBase64(bytes: Uint8Array): string {
 export function joinTranscripts(texts: string[]): string {
   return texts.map(text => text.trim()).filter(Boolean).join(' ')
 }
+
+/** What is in the message box with dictated words after it. */
+export function withDictation(typed: string, spoken: string): string {
+  const words = spoken.trim()
+  if (!words) return typed
+  return typed && !/\s$/.test(typed) ? `${typed} ${words}` : `${typed}${words}`
+}

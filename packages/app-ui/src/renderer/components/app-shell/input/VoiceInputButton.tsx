@@ -37,7 +37,7 @@ export const HOLD_TO_RECORD_MS = 400
 const CHIP = 'flex h-7 items-center justify-center rounded-full text-secondary transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
 
 export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sessionId }: {
-  /** The transcript, to put into the box. */
+  /** The transcript, to put into the box; also after this mic is gone (its chat was left while the words were transcribed). */
   onText: (text: string) => void
   disabled?: boolean
   /** Enter/Esc act only on the focused panel's composer. */
@@ -59,7 +59,10 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
   const dictation = useVoiceDictation({
     settings,
     onText,
+    // A failure is said where the user looks: a toast, and the mic's tooltip until the next try
+    onError: text => toast.error(t('voice.failed'), { description: text, id: 'voice-input-error' }),
     localModel: localSpeechModel,
+    sessionId,
     describeError: (key, values) => t(key, values),
   })
   const { state } = dictation
@@ -93,11 +96,6 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
       window.removeEventListener('pointercancel', release, true)
     }
   }, [])
-
-  // A failure is said where the user looks: a toast, and the mic's tooltip until the next try
-  React.useEffect(() => {
-    if (dictation.error) toast.error(t('voice.failed'), { description: dictation.error, id: 'voice-input-error' })
-  }, [dictation.error, t])
 
   // While recording, Enter finishes and Esc drops it, wherever focus is in this window
   React.useEffect(() => {

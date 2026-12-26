@@ -37,7 +37,7 @@ import { navigate, routes } from './lib/navigate'
 // The onboarding wizard is only needed before setup, so it loads on demand.
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
-import { discardsWhenLeft, holdsDraft } from './lib/empty-chat'
+import { awaitsDictation, discardsWhenLeft, holdsDraft } from './lib/empty-chat'
 import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
 import { stripMarkdown } from '../shared/plain-text'
 import { classifyTurnEnd, needsInputBody, turnEndPreview } from '../shared/session-notification'
@@ -1805,7 +1805,7 @@ export default function App() {
   }, [])
 
   const hasDraft = useCallback(
-    (sessionId: string): boolean => holdsDraft(getDraft(sessionId), getDraftAttachmentRefs(sessionId)),
+    (sessionId: string): boolean => holdsDraft(getDraft(sessionId), getDraftAttachmentRefs(sessionId)) || awaitsDictation(sessionId),
     [getDraft, getDraftAttachmentRefs],
   )
 

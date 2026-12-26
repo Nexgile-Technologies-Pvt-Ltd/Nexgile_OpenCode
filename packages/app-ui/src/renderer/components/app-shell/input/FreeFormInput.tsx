@@ -130,6 +130,7 @@ import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
 import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_SURFACE, COMPOSER_TOOLBAR_ROW } from './composer-styles'
 import { VoiceInputButton } from './VoiceInputButton'
+import { withDictation } from './voice-audio'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -572,6 +573,13 @@ export function FreeFormInput({
       }
     }
   }, [onInputChange, syncSave])
+
+  // The chat this box is open on; `undefined` once the box is gone (for what arrives late: dictated words)
+  const openSessionRef = React.useRef<string | null | undefined>(undefined)
+  React.useLayoutEffect(() => {
+    openSessionRef.current = sessionId ?? null
+    return () => { openSessionRef.current = undefined }
+  }, [sessionId])
 
   const [isDraggingOver, setIsDraggingOver] = React.useState(false)
   const [loadingCount, setLoadingCount] = React.useState(0)
@@ -2033,12 +2041,17 @@ export function FreeFormInput({
     />
   )
 
-  // Voice input: the transcript joins what is already typed, then the caret goes to its end
+  // Voice input: the transcript joins what is already typed, then the caret goes to its end. Words whose chat was
+  // left while they were transcribed go into that chat's draft, never into the box of the chat that is open now.
   const handleVoiceText = (spoken: string) => {
-    const words = spoken.trim()
-    if (!words) return
-    const current = inputRef.current
-    const text = current && !/\s$/.test(current) ? `${current} ${words}` : `${current}${words}`
+    if (openSessionRef.current !== (sessionId ?? null)) {
+      if (!sessionId || !appShellCtx) return
+      const draft = withDictation(coerceInputText(appShellCtx.getDraft(sessionId)), spoken)
+      appShellCtx.onInputChange(sessionId, draft)
+      window.dispatchEvent(new CustomEvent('craft:restore-input', { detail: { sessionId, text: draft } }))
+      return
+    }
+    const text = withDictation(inputRef.current, spoken)
     setInput(text)
     syncToParent(text)
     setTimeout(() => {
@@ -2049,7 +2062,7 @@ export function FreeFormInput({
 
   const sendButton = (
     <div className="flex items-center gap-1">
-      <VoiceInputButton onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} sessionId={sessionId} />
+      <VoiceInputButton key={sessionId ?? 'none'} onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} sessionId={sessionId} />
       <SendButton
         isProcessing={isProcessing}
         disabled={!hasContent || disabled || disableSend}

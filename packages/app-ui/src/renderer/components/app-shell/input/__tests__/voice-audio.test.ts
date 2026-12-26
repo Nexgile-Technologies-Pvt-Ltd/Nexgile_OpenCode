@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { encodeWav, joinTranscripts, splitAtQuietPoints } from '../voice-audio'
+import { noTranscriberText } from '../useVoiceDictation'
+import { encodeWav, joinTranscripts, splitAtQuietPoints, withDictation } from '../voice-audio'
 
 const RATE = 16_000
 
@@ -66,5 +67,25 @@ describe('encodeWav', () => {
 describe('joinTranscripts', () => {
   it('joins the pieces, skipping empty ones', () => {
     expect(joinTranscripts([' open the', '', 'settings page '])).toBe('open the settings page')
+  })
+})
+
+describe('withDictation', () => {
+  it('puts the words after what is typed, one space apart', () => {
+    expect(withDictation('', ' open the page ')).toBe('open the page')
+    expect(withDictation('Please', 'open the page')).toBe('Please open the page')
+    expect(withDictation('Please ', 'open the page')).toBe('Please open the page')
+    expect(withDictation('One line\n', 'قطار 🚆 4711')).toBe('One line\nقطار 🚆 4711')
+  })
+
+  it('leaves what is typed alone when nothing was said', () => {
+    expect(withDictation('Please', '  \n')).toBe('Please')
+  })
+})
+
+describe('noTranscriberText', () => {
+  it('says what a connection answered before what the person can do', () => {
+    expect(noTranscriberText('Add one in Settings.')).toBe('Add one in Settings.')
+    expect(noTranscriberText('Add one in Settings.', 'Acme has no speech-to-text endpoint (404).')).toBe('Acme has no speech-to-text endpoint (404). Add one in Settings.')
   })
 })

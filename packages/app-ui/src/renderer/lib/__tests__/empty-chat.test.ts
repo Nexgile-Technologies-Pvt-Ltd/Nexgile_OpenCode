@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { discardsWhenLeft, holdsDraft } from '../empty-chat'
+import { awaitDictation, awaitsDictation, discardsWhenLeft, holdsDraft } from '../empty-chat'
 
 describe('leaving an empty chat', () => {
   const createdHere = new Set(['mine'])
@@ -17,5 +17,17 @@ describe('leaving an empty chat', () => {
     expect(holdsDraft('  \n', [])).toBe(false)
     expect(holdsDraft('hello', [])).toBe(true)
     expect(holdsDraft('', [{ name: 'prices.csv' }])).toBe(true)
+  })
+
+  it('keeps a chat whose dictated words are still being transcribed, until the last of them are there', () => {
+    const first = awaitDictation('dictated')
+    const second = awaitDictation('dictated')
+    expect(awaitsDictation('dictated')).toBe(true)
+    expect(awaitsDictation('another')).toBe(false)
+    first()
+    first()
+    expect(awaitsDictation('dictated')).toBe(true)
+    second()
+    expect(awaitsDictation('dictated')).toBe(false)
   })
 })

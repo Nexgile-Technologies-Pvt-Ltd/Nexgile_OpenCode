@@ -11,11 +11,13 @@
  * computer, then transcribes the same recording.
  *
  * One turn is idle → starting (asking for the microphone) → recording → transcribing → idle.
- * Cancel drops the recording at any point; a reply for a cancelled turn is ignored.
+ * Cancel drops the recording at any point; a reply for a cancelled turn is ignored. A chat that is left while it is
+ * recorded lets go of the microphone and drops the recording; one that is left while its words are transcribed gets them.
  */
 
 import * as React from 'react'
 import type { VoiceEngine, VoiceTranscriptionResult } from '@nexgile/server-core/services'
+import { awaitDictation } from '@/lib/empty-chat'
 import { LocalWhisperError, transcribeLocally } from './local-whisper'
 import { SPEECH_SAMPLE_RATE, bytesToBase64, decodeToPcm, encodeWav, joinTranscripts, splitAtQuietPoints } from './voice-audio'
 
@@ -88,11 +90,21 @@ export interface VoiceDictation {
 /** What a dictation says when no connection can transcribe and the host has no local model. */
 export const NO_TRANSCRIBER_KEY = 'web.voice.noTranscriber'
 
-export function useVoiceDictation({ settings, onText, describeError, localModel = true }: {
+/** Why nothing could transcribe: what the last connection said, then what the person can do about it. */
+export function noTranscriberText(advice: string, refusal?: string): string {
+  return refusal ? `${refusal} ${advice}` : advice
+}
+
+export function useVoiceDictation({ settings, onText, onError, describeError, localModel = true, sessionId }: {
   settings: VoiceSettings
+  /** The words. Also called after the mic is gone, when its chat was left while they were being transcribed. */
   onText: (text: string) => void
+  /** A failure, once each time, as the text `error` holds; also after the mic is gone. */
+  onError?: (text: string) => void
   /** Whisper on this device when no connection can transcribe (false on the web, `localSpeechModel`). */
   localModel?: boolean
+  /** The chat the words are for: it counts as written in while they are transcribed, so leaving it keeps it. */
+  sessionId?: string | null
   /** Message key (and values) → the text shown. */
   describeError: (key: string, values?: Record<string, string>) => string
 }): VoiceDictation {
@@ -101,7 +113,6 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
   const [level, setLevel] = React.useState(0)
   const [progress, setProgress] = React.useState<number | null>(null)
   const [error, setError] = React.useState<string | null>(null)
-
   const stateRef = React.useRef<VoiceState>('idle')
   const setTurnState = React.useCallback((next: VoiceState) => {
     stateRef.current = next
@@ -124,6 +135,12 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
   settingsRef.current = settings
   const onTextRef = React.useRef(onText)
   onTextRef.current = onText
+  const onErrorRef = React.useRef(onError)
+  onErrorRef.current = onError
+  const fail = React.useCallback((text: string) => {
+    setError(text)
+    onErrorRef.current?.(text)
+  }, [])
   const describeRef = React.useRef(describeError)
   describeRef.current = describeError
   const localModelRef = React.useRef(localModel)
@@ -146,19 +163,20 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
 
   const transcribe = React.useCallback(async (turn: number, blob: Blob, seconds: number) => {
     if (blob.size === 0) {
-      setError(describeRef.current('voice.errorNothingRecorded'))
+      fail(describeRef.current('voice.errorNothingRecorded'))
       setTurnState('idle')
       return
     }
     setTurnState('transcribing')
     setProgress(null)
+    const arrived = sessionId ? awaitDictation(sessionId) : undefined
     const live = () => turn === turnRef.current
     /** Decodes the recording to 16 kHz mono, saying so when it can't. */
     const decode = async (): Promise<Float32Array | null> => {
       try {
         return await decodeToPcm(blob)
       } catch (err) {
-        if (live()) setError(describeRef.current('voice.errorDecode', { reason: err instanceof Error ? err.message : String(err) }))
+        if (live()) fail(describeRef.current('voice.errorDecode', { reason: err instanceof Error ? err.message : String(err) }))
         return null
       }
     }
@@ -208,13 +226,13 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
           refusal ??= result.refused.message
           engines.splice(engines.indexOf(engine), 1)
         } else {
-          setError(result.refused.message)
+          fail(result.refused.message)
           return
         }
       }
       if (text === undefined) {
         if (!localModelRef.current) {
-          setError(refusal ?? describeRef.current(NO_TRANSCRIBER_KEY))
+          fail(noTranscriberText(describeRef.current(NO_TRANSCRIBER_KEY), refusal))
           return
         }
         // Whisper on this computer (downloads its model the first time)
@@ -224,23 +242,24 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
       }
 
       if (!live()) return
-      if (!text) setError(describeRef.current('voice.errorNoSpeech'))
+      if (!text) fail(describeRef.current('voice.errorNoSpeech'))
       else onTextRef.current(text)
     } catch (err) {
       if (!live()) return
       const reason = err instanceof Error ? err.message : String(err)
       if (err instanceof LocalWhisperError) {
-        setError(describeRef.current(err.stage === 'load' ? 'voice.errorModelDownload' : 'voice.errorLocal', { reason }))
+        fail(describeRef.current(err.stage === 'load' ? 'voice.errorModelDownload' : 'voice.errorLocal', { reason }))
       } else {
-        setError(describeRef.current('voice.errorTranscribe', { reason }))
+        fail(describeRef.current('voice.errorTranscribe', { reason }))
       }
     } finally {
+      arrived?.()
       if (live()) {
         setProgress(null)
         setTurnState('idle')
       }
     }
-  }, [setTurnState])
+  }, [fail, sessionId, setTurnState])
 
   const stop = React.useCallback(() => {
     if (stateRef.current === 'recording' && recorderRef.current?.state === 'recording') {
@@ -275,7 +294,7 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
         const engines = await window.electronAPI.getVoiceEngines?.().catch(() => []) ?? []
         if (turn !== turnRef.current) return
         if (!pickVoiceEngine(engines)) {
-          setError(describeRef.current(NO_TRANSCRIBER_KEY))
+          fail(describeRef.current(NO_TRANSCRIBER_KEY))
           setTurnState('idle')
           return
         }
@@ -300,7 +319,7 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
         })
       } catch (err) {
         if (turn !== turnRef.current) return
-        setError(describeRef.current(microphoneErrorKey(err)))
+        fail(describeRef.current(microphoneErrorKey(err)))
         setTurnState('idle')
         return
       }
@@ -316,7 +335,7 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
         recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
       } catch (err) {
         release()
-        setError(describeRef.current('voice.errorUnavailable'))
+        fail(describeRef.current('voice.errorUnavailable'))
         setTurnState('idle')
         console.warn('[voice] MediaRecorder failed:', err)
         return
@@ -368,10 +387,12 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
       recorder.start(250)
       setTurnState('recording')
     })()
-  }, [release, setTurnState, transcribe])
+  }, [fail, release, setTurnState, transcribe])
 
-  // Leaving the chat lets go of the microphone
+  // Leaving the chat lets go of the microphone. Words that are already being transcribed still go to `onText`:
+  // they were said for that chat, and up to five minutes of them would be lost.
   React.useEffect(() => () => {
+    if (stateRef.current === 'transcribing') return
     turnRef.current += 1
     discardRef.current = true
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
