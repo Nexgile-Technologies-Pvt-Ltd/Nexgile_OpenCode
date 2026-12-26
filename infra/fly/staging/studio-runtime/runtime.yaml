@@ -1,0 +1,68 @@
+# The settings of Studio's test Runtime on staging ("the sandbox"): the Runtime in which every organisation of
+# staging may try a draft (docs/agents/try-a-draft.md, "Without a Runtime of your own"; docs/cloud/fly.md, "Studio's
+# test Runtime"). docs/agents/runtime.md explains each field. No secret stands here: each is a variable that
+# start.sh gives the program.
+
+# Nobody opens this Runtime in a browser: it listens inside its own Machine only, and has no public address.
+address: http://127.0.0.1:4150
+listen: 127.0.0.1:4150
+
+# PostgreSQL in the same Machine (start.sh), with the two logins of docs/agents/install.md, step 2
+database:
+  url: { env: AGENTS_DATABASE_URL }
+  ownerUrl: { env: AGENTS_DATABASE_OWNER_URL }
+
+# On the Machine's volume, beside the database it belongs to
+objects:
+  folder: /data/objects
+
+encryptionKeys:
+  - { id: key-1, key: { env: AGENTS_ENCRYPTION_KEY } }
+
+# The Console is closed (the owner's decision of 2026-12-26): staging has no sign-in service that speaks OpenID
+# Connect. The settings must name one, so this is a name that cannot exist (RFC 2606): a sign-in ends there.
+# Operators use the command line in the Machine (`sandbox-runtime`, docs/cloud/fly.md).
+signIn:
+  issuer: https://sign-in.invalid
+  clientId: closed
+
+network:
+  # the made-up business systems are in this Machine
+  noProxy: [127.0.0.1, localhost]
+
+models:
+  # what one euro is worth in US dollars: the examples have their budgets in euros. Only limits use it
+  exchangeRates: { EUR: "1.10" }
+  connections:
+    # DeepSeek, through its API in the form of Anthropic's (docs/agents/models.md). The key is the sandbox's own and
+    # has its limit of money at the vendor: every try of every organisation spends from it
+    deepseek:
+      kind: anthropic
+      address: https://api.deepseek.com/anthropic
+      key: { env: DEEPSEEK_API_KEY }
+  areas:
+    try-out:
+      main: { connection: deepseek, model: deepseek-flash }
+      # needs to think when it works with tools (docs/agents/models.md, "How much a model should think")
+      reserve: { connection: deepseek, model: deepseek-v4-pro, thinking: low }
+
+studio:
+  address: https://app.staging.nexgileaidynamics.com
+  # tries alone: the tests of a draft run in a Runtime that an organisation connected itself
+  orders: [try]
+
+areas:
+  try-out:
+    name: Try out
+    timeZone: Etc/UTC
+    forTests: true
+    # nobody can sign in, so nobody has this group; the settings need an administrator
+    roles: { administrator: { groups: [nexgile-operators] } }
+    connections:
+      # the made-up finance system of infra/dev/fake-business.ts, in this Machine. Its key is made up too
+      ledgerly:
+        kind: http
+        settings: { url: http://127.0.0.1:4151/ledgerly, sign_in: { header: X-Api-Key } }
+        secret: { env: LEDGERLY_KEY }
+        # each try has a system of its own, so no organisation sees what another did
+        test: { worlds: http://127.0.0.1:4151/_dev/worlds, system: ledgerly }
