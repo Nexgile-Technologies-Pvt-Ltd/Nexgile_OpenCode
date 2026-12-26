@@ -100,6 +100,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
+| `documents/<id>.md` | [One document](#documents) that agents search |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
 
 The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
@@ -1241,7 +1242,7 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker` | How the system is reached. "worker" runs own functions of the company. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
 | `connections.<name>.description` |  | text | What it is for, in a few sentences. |
 | `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |
@@ -1329,6 +1330,45 @@ description: How customers write about refunds. Read it before you decide what a
 
 The head between the two lines of `---` has exactly `name` and `description`. The text below it has at most 200,000
 characters.
+
+## Documents
+
+A handbook, a price list, a policy as a text: what agents search and quote. A read searches in them
+([Documents of a package](knowledge.md#documents-of-a-package)).
+
+<!-- example: everything/documents/closing-orders.md -->
+
+```markdown
+---
+id: closing-orders
+title: Closing orders
+source: closing-orders.pdf
+date: 2026-11-02
+---
+
+# Closing orders
+
+## When an order is closed
+
+An order is closed when it was paid and sent. Until then it stays open.
+```
+
+<!-- end -->
+
+<!-- fields: documents -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | What an answer names as its source. |
+| `source` |  | text | Where it comes from: the name of the file, or an address. |
+| `date` |  | day | From which day the text is. An agent hears it with each part. |
+| `body` | yes | text | The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place. |
+
+<!-- end -->
+
+The text below the head has at most 900,000 characters, which are about 300 pages, and a file has at most 1 MB. A line with
+`#` is a heading, and an answer names it as the place.
 
 ## Tests
 
@@ -1439,7 +1479,7 @@ start:
         - { after: 1h, version: "4.0", text: A phone may cost up to 300 euros. }
 ```
 
-<!-- fields: documents -->
+<!-- fields: test-documents -->
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |

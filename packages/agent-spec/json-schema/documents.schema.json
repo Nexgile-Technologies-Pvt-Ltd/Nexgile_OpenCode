@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "documents/<id>.md of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Document",
+  "$defs": {
+    "Document": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What an answer names as its source."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Where it comes from: the name of the file, or an address."
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "description": "From which day the text is. An agent hears it with each part."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 900000,
+          "description": "The text below the head, in Markdown. A line with \"#\" is a heading: an answer names it as the place."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "body"
+      ],
+      "additionalProperties": false,
+      "title": "Document"
+    }
+  }
+}

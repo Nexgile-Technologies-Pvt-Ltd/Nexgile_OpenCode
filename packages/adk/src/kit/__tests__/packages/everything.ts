@@ -4,7 +4,7 @@
  * Two things differ from the YAML on purpose, and the test that compares both names them: the kit takes an entry where the format takes a
  * name, so the object "person" that the link names is here although the YAML does not have it, and what the types rightly refuse is marked.
  */
-import { action, agent, agentPackage, boolean, decimal, fields, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, testCase, text, uri, workflow, type ActionEntry, type WorkflowEntry } from '@nexgile/adk'
+import { action, agent, agentPackage, boolean, decimal, document, fields, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, testCase, text, uri, workflow, type ActionEntry, type WorkflowEntry } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -93,6 +93,15 @@ export const byQuery = read('by-query', {
   call: { query: 'select ORDER_NO as "orderId"\nfrom shop.orders where ORDER_NO = :orderId and BUYER_MAIL = :for_person\n', person: 'in_query', limit: 10, behind: '10m' },
   input: ORDER_ID,
   output: list(ORDER_ID),
+  ...TESTED,
+})
+
+export const byOwnDocuments = read('by-own-documents', {
+  title: 'By the documents of the package',
+  connection: 'papers',
+  call: ({ input }) => ({ search: input.question, limit: 5 }),
+  input: { question: optional('text') },
+  output: list('text'),
   ...TESTED,
 })
 
@@ -211,6 +220,10 @@ export const byTool = action('by-tool', {
 
 // --- The agent -------------------------------------------------------------------------------------------------------------------------------
 
+export const closingOrders = document('closing-orders', {
+  title: 'Closing orders', source: 'closing-orders.pdf', date: '2026-11-02',
+  body: '# Closing orders\n\n## When an order is closed\n\nAn order is closed when it was paid and sent. Until then it stays open.\n',
+})
 export const tidyDesk = skill('tidy-desk', { description: 'How to keep a desk tidy.', body: 'Put things back.\n' })
 
 export const helper = agent('helper', {
@@ -364,7 +377,8 @@ export default agentPackage({
     handbook: { kind: 'sharepoint', access: 'person' },
     desk: { kind: 'servicenow', access: 'itself' },
     own: { kind: 'worker', access: 'itself' },
+    papers: { kind: 'documents', access: 'itself' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, byOwnDocuments, closingOrders, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

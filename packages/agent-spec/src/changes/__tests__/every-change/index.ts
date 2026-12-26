@@ -12,7 +12,7 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, tests: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
@@ -36,7 +36,7 @@ const GROUPS = [
   ['hour', 'day', 'week', 'month', 'case'], ['agent', 'workflow', 'person', 'area'], ['read', 'act'], ['draft', 'tested', 'approved', 'outdated'], ['reversible', 'compensated', 'final'], ['stop', 'continue'],
   ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
-  ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker'],
+  ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'],
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]

@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, email, ExpressionError, fields, file, integer, isMissing, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, fields, file, integer, isMissing, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -238,6 +238,10 @@ export const days: About<'until', DateExpr>[] = [
 export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
 // @end
 
+// @example agent.ts document
+export const returns = document('returns', { title: 'Returns of the shop', source: 'returns.pdf', body: '# Returns\n\nA lamp can be returned within 30 days.' })
+// @end
+
 // @example agent.ts agent
 export const reader = agent('letter-reader', {
   role: 'You work in the finance team of a shop.', instructions: 'Find out for which invoice the customer wants money back.',
@@ -363,7 +367,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
   models: { main: {} },
-  contents: [refund, steps, invoiceCustomer, holdRefund, largeRefund, refundPolicy],
+  contents: [refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, refundPolicy],
 })
 
 /** Writes the package into a folder. */

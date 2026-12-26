@@ -48,7 +48,7 @@ const byName = <T>(named: { readonly [name: string]: T }): [string, T][] => Obje
 
 const samePlace = (a: CodePlace, b: CodePlace | null): boolean => b !== null && a.file === b.file && a.line === b.line && a.column === b.column
 
-const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', policies: 'policy', tests: 'test' }
+const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', documents: 'document', policies: 'policy', tests: 'test' }
 const aPart = (part: EntryPart) => `${'aeiou'.includes(PART_WORDS[part][0]!) ? 'an' : 'a'} ${PART_WORDS[part]}`
 
 /**
@@ -80,7 +80,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   const places = new Map<string, NotedPlace[]>(place ? (['manifest', 'connections', 'models'] as const).map((part) => [filePath(part), [{ path: [], place }]]) : [])
   const byKey = new Map<string, Entry>()
   const queue: Entry[] = []
-  const model: Record<EntryPart, Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }
+  const model: Record<EntryPart, Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, tests: {} }
 
   const add = (entry: Entry, where: string, from: Entry | null): void => {
     const key = `${entry.part}/${entry.id}`

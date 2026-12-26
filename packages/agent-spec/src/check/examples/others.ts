@@ -14,6 +14,7 @@ const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
 const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
 const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The letters, access: person }\n'
+const OWN_DOCUMENTS = 'connections:\n  handbook: { kind: documents, access: itself }\n'
 /** Another agent hears what was decided by these. */
 const FIND_RULES = `id: find-rules
 title: Search the rules
@@ -396,6 +397,19 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
       swap(LEAD, 'action:write-note]', 'action:write-note, action:remove-note]'),
       swap('policies/finance.cedar', 'Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"lead"', 'Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"lead", action == Action::"remove-note", resource);\npermit (principal == Agent::"lead"'),
     ],
+  },
+  {
+    code: 'NO_DOCUMENTS', name: 'a-search-in-nothing', base: 'credit', at: { file: FIND_LETTERS, path: 'call.search' },
+    changes: [swap(FIND_LETTERS, HTTP_LETTERS, SEARCHED_LETTERS), swap('connections.yaml', 'connections:\n', OWN_DOCUMENTS), swap(FIND_LETTERS, 'object: customer\n', '')],
+    repair: [write('documents/handbook.md', '---\nid: handbook\ntitle: Handbook\n---\n\n# Letters\n\nEach letter gets an answer within two days.\n')],
+  },
+  {
+    code: 'DOCUMENTS_CANNOT_DECIDE', name: 'a-decision-by-own-documents', base: 'credit', at: { file: FIND_LETTERS, path: 'use' },
+    changes: [
+      swap(FIND_LETTERS, HTTP_LETTERS, SEARCHED_LETTERS), swap('connections.yaml', 'connections:\n', OWN_DOCUMENTS), swap(FIND_LETTERS, 'object: customer\n', 'use: decide\n'),
+      write('documents/handbook.md', '---\nid: handbook\ntitle: Handbook\n---\n\n# Letters\n\nEach letter gets an answer within two days.\n'),
+    ],
+    repair: [swap(FIND_LETTERS, 'use: decide\n', 'use: explain\n')],
   },
   {
     code: 'DECISION_NOT_COMPARED', name: 'a-decision-in-free-words', base: 'credit', at: { file: LETTERS, path: 'output' },

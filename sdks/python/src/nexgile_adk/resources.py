@@ -1,4 +1,4 @@
-"""What a package needs around its agents: connections, models, policies and skills."""
+"""What a package needs around its agents: connections, models, policies, skills and documents."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import ClassVar, Literal
 
 from nexgile_adk.part import Part, Used, checked_id, place_of_caller, text_or_file, written
 
-__all__ = ["Connection", "Model", "Policy", "Skill", "connection", "model", "policy", "skill"]
+__all__ = ["Connection", "Document", "Model", "Policy", "Skill", "connection", "document", "model", "policy", "skill"]
 
 
 class Connection(Part):
@@ -17,7 +17,7 @@ class Connection(Part):
 
 def connection(
     id: str,
-    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker"],
+    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker", "documents"],
     *,
     access: Literal["person", "itself"],
     title: str | None = None,
@@ -26,7 +26,7 @@ def connection(
     """A business system by its name: ``connection("ledgerly", "http", access="itself")``.
 
     ``access`` says with whose rights it is used: those of the ``person`` for whom the agent works, or those of an account of the agent
-    ``itself``. Where the system is, and with which account it is called, stands in the settings of the area.
+    ``itself``. The kind ``documents`` stands for those of this package. Where another system is, and with which account it is called, stands in the settings of the area.
     """
     value = written(kind=kind, title=title, description=description, access=access)
     return Connection(checked_id(id, "a connection"), value, place_of_caller())
@@ -75,3 +75,21 @@ def skill(name: str, description: str, body: str | Path) -> Skill:
     """
     place = place_of_caller()
     return Skill(checked_id(name, "a skill"), written(name=name, description=description, body=text_or_file(body, place)), place)
+
+
+class Document(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "document"
+    before: ClassVar[str] = "documents/"
+    after: ClassVar[str] = ".md"
+
+
+def document(id: str, title: str, body: str | Path, *, source: str | None = None, date: str | None = None) -> Document:
+    """A text that agents search: ``document("returns", "Returns of the shop", Path("returns.md"), source="returns.pdf")``.
+
+    A read with ``search`` and a connection of the kind ``documents`` finds it. Nothing names a document, so it stands in the package itself.
+    The ``body`` is Markdown, ``source`` says where it comes from, and ``date`` from which day the text is.
+    """
+    place = place_of_caller()
+    value = written(id=id, title=title, source=source, date=date, body=text_or_file(body, place))
+    return Document(checked_id(id, "a document"), value, place)

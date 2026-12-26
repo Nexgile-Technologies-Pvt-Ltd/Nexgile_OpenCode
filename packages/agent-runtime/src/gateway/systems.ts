@@ -237,12 +237,13 @@ export class Systems {
   /** The connector and the call as it gets it, or why nothing can be sent. */
   private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
+    const own = tool.kind === 'read' ? tool.own : null
     const account = accounts.get(name)
     if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }
     // The last moment before the call. Whatever was said or changed before does not count
-    if (onlyForTests && !(await this.isForTries(areaId, account))) return { kind: 'not_sent', code: 'no_access', message: notForTests(name) }
+    if (own === null && onlyForTests && !(await this.isForTries(areaId, account))) return { kind: 'not_sent', code: 'no_access', message: notForTests(name) }
     const { connectors, trySystems } = this.parts
-    const found = onlyForTests && trySystems?.has(areaId, account) ? await trySystems.of({ areaId, caseId }, account) : { connector: await connectors.of(areaId, account) }
+    const found = own ? { connector: own } : onlyForTests && trySystems?.has(areaId, account) ? await trySystems.of({ areaId, caseId }, account) : { connector: await connectors.of(areaId, account) }
     if ('problem' in found) return { kind: 'not_sent', code: 'no_test_system', message: found.problem }
     const { connector } = found
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: notSetUp(name) }

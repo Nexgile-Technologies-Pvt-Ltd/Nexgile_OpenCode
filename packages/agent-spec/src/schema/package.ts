@@ -7,7 +7,7 @@
 import type { z } from 'zod'
 import { ActionSchema, type Action } from './actions.ts'
 import { AgentSchema, type Agent } from './agents.ts'
-import { ConnectionsSchema, ManifestSchema, ModelsSchema, PolicySchema, SkillSchema, type Connections, type Manifest, type Models, type Skill } from './files.ts'
+import { ConnectionsSchema, DocumentSchema, ManifestSchema, ModelsSchema, PolicySchema, SkillSchema, type Connections, type Manifest, type Models, type PackageDocument, type Skill } from './files.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { LinkSchema, type Link } from './links.ts'
 import { ObjectSchema, type BusinessObject } from './objects.ts'
@@ -32,6 +32,7 @@ export interface AgentPackage {
   connections?: Connections
   models?: Models
   skills: Record<string, Skill>
+  documents: Record<string, PackageDocument>
   tests: Record<string, PackageTest>
 }
 export type PartName = keyof AgentPackage
@@ -62,6 +63,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   connections: { title: 'Connections', format: 'yaml', schema: ConnectionsSchema, before: 'connections.yaml', max: 1 },
   models: { title: 'Models', format: 'yaml', schema: ModelsSchema, before: 'models.yaml', max: 1 },
   skills: { title: 'Skill', format: 'markdown', schema: SkillSchema, before: 'skills/', after: '/SKILL.md', max: PACKAGE_LIMITS.skills },
+  documents: { title: 'Document', format: 'markdown', schema: DocumentSchema, before: 'documents/', after: '.md', max: PACKAGE_LIMITS.documents },
   tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
 }
 export const PART_NAMES = Object.keys(PACKAGE_PARTS) as PartName[]
@@ -132,5 +134,5 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, tests: {} }
 }

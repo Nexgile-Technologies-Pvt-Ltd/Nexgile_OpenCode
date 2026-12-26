@@ -1,26 +1,11 @@
 /** Reads one document that the search has found, as the person who asks: whether they still may, which version holds, and its text. */
-import { formOf, type DocumentReader, type Part, type ReadFile, WHY_UNREADABLE } from '../../documents/index.ts'
+import { formOf, type DocumentReader, type ReadFile, WHY_UNREADABLE } from '../../documents/index.ts'
 import { TooLarge, type Graph, type Hit, type Item, type SitePage, type WebPart } from './graph.ts'
+import type { About, Document } from '../found-documents.ts'
 import { siteOfPage, type Sites } from './sites.ts'
 
 /** A bigger file is named and not read: 20 MB of a PDF are some thousand pages, or pictures. */
 export const MOST_BYTES = 20 * 1024 * 1024
-
-/** What a decision has to be able to name later. */
-export interface About {
-  /** `FoundDocument.page`: its own number at Microsoft, which it keeps with another name, another place in the library and a new version. */
-  page: string
-  title: string
-  /** Where a person opens it. */
-  address: string
-  /** "3.0", as SharePoint counts, or "unknown". */
-  version: string
-  changedAt: string | null
-  /** This person sees a draft of a page, and Microsoft does not say which version everybody sees. */
-  isDraft?: true
-}
-/** With `withText: false`, `parts` is empty. */
-export type Document = About & ({ parts: Part[]; notes: string[] } | { /** Why there is no text of it, as a sentence. */ unread: string })
 
 export const UNKNOWN = 'unknown'
 

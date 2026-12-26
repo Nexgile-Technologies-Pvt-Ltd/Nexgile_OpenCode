@@ -87,7 +87,7 @@ const PATTERNS = new Map<string, TextForm>([
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
 /** These have room for long names, and are one line all the same. */
-const ONE_LINE = new Set(['ref', 'place', 'table', 'column', 'function', 'version', 'tool'])
+const ONE_LINE = new Set(['ref', 'source', 'place', 'table', 'column', 'function', 'version', 'tool'])
 /** From here on, a text is more than a title. */
 const LONG = 500
 

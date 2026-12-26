@@ -1,0 +1,104 @@
+/** The documents of a package: what a search finds in them, that nothing found is said as nothing found, and how long the largest package takes. */
+import { describe, expect, test } from 'bun:test'
+import type { PackageDocument } from '@nexgile/agent-spec/schema'
+import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
+import { createOwnDocuments } from '../index.ts'
+
+const doc = (id: string, body: string, more: Partial<PackageDocument> = {}): PackageDocument => ({ id, title: id, body, ...more })
+const all = (...documents: PackageDocument[]) => Object.fromEntries(documents.map((one) => [one.id, one]))
+const SHOP = all(
+  doc('returns', '# Returns\n\n## Time\n\nA lamp can be returned within 30 days.\n\n## Exceptions\n\nCandles are not taken back.\n', { title: 'Returns of the shop', source: 'returns.pdf', date: '2027-01-02' }),
+  doc('parcels', '# Parcels\n\nA parcel to Austria costs 7.90 euros.\n\n| Country | Fee |\n| --- | --- |\n| France | 9.90 |\n| Spain | 12.50 |\n', { title: 'Parcels', source: 'https://docs.shop.test/parcels' }),
+)
+const FIELDS: JsonObject = { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, address: { type: 'string' }, version: { type: 'string' }, changed_at: { type: 'string', format: 'date-time', nullable: true }, place: { type: 'string' }, text: { type: 'string' } } } }
+const call = (question: string, more: Partial<ToolCall> = {}): ToolCall => ({
+  areaId: 'shop', connection: 'papers', operation: { search: '${input.question}', limit: 3 }, input: { question }, outputSchema: FIELDS, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 30_000, ...more,
+})
+const NOW = () => new Date('2027-02-03T10:00:00Z')
+
+describe('a search in the documents of a package', () => {
+  const shop = createOwnDocuments(SHOP, { now: NOW })
+  const ask = async (question: string, more?: Partial<ToolCall>) => {
+    const outcome = await shop.read(call(question, more))
+    if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
+    return { ...outcome, output: outcome.output as Array<Record<string, string | null>> }
+  }
+
+  test('gives the part that fits, with its place, its version and its day', async () => {
+    const { output, documents, notes, more } = await ask('How many days do I have to return a lamp?')
+    expect(output[0]).toEqual({ title: 'Returns of the shop', address: 'documents/returns.md', version: expect.stringMatching(/^[0-9a-f]{12}$/), changed_at: '2027-01-02T00:00:00Z', place: 'Returns > Time', text: 'A lamp can be returned within 30 days.' })
+    expect(documents).toEqual([{ page: 'documents/returns', title: 'Returns of the shop', address: 'documents/returns.md', version: output[0]!.version!, changedAt: '2027-01-02T00:00:00Z', why: null, parts: [] }])
+    expect([notes, more]).toEqual([[], false])
+  })
+
+  test('a table keeps the names of its columns, and an address of the source is where a person opens it', async () => {
+    const [first] = (await ask('fee Spain')).output
+    expect(first).toMatchObject({ address: 'https://docs.shop.test/parcels', changed_at: null })
+    expect(first!.text).toContain('| Country | Fee |')
+    expect(first!.text).toContain('Spain')
+  })
+
+  test('nothing found is said as nothing found, also when the small words of the question stand everywhere', async () => {
+    for (const question of ['Which museum is open on Sunday?', 'Wie ist das mit der Garantie?', 'zebra']) {
+      const { output, documents, notes } = await ask(question)
+      expect([question, output, documents]).toEqual([question, [], []])
+      expect(notes).toEqual(['Nothing was found in the documents of this package. Search with other words, or say that you do not know.'])
+    }
+  })
+
+  test('other forms of a word, capital letters and another way to write the same letters', async () => {
+    for (const question of ['RETURNING', 'returned lamps', 'ｌａｍｐ', 'candle']) expect([question, (await ask(question)).output[0]?.title]).toEqual([question, 'Returns of the shop'])
+  })
+
+  test('a list of texts names the document, its place and its version', async () => {
+    const outcome = await shop.read(call('candles', { outputSchema: { type: 'array', items: { type: 'string' } } }))
+    expect(outcome).toMatchObject({ kind: 'done', output: [expect.stringMatching(/^Returns of the shop, Returns > Exceptions\ndocuments\/returns\.md, version [0-9a-f]{12}, changed 2027-01-02T00:00:00Z\n\nCandles are not taken back\.$/)] })
+  })
+
+  test('no word, a decision, a write, and a search that is ended', async () => {
+    expect(await shop.read(call('?!'))).toMatchObject({ kind: 'refused', code: 'bad_input' })
+    expect(await shop.read(call('lamp', { onlyPages: [] }))).toMatchObject({ kind: 'refused', code: 'only_explains' })
+    expect(await shop.write(call('lamp'), new AbortController().signal)).toMatchObject({ kind: 'refused', code: 'read_only' })
+  })
+
+  test('one document by its number, for whoever rests on it later', async () => {
+    const about = { areaId: 'shop', connection: 'papers', forPerson: null, timeoutMs: 1000 }
+    expect(await shop.document!({ ...about, page: 'documents/returns', withText: false })).toMatchObject({ kind: 'done', document: { page: 'documents/returns', why: null, parts: [] } })
+    expect(await shop.document!({ ...about, page: 'documents/returns', withText: true })).toMatchObject({ document: { parts: [{ place: 'Returns > Time' }, { place: 'Returns > Exceptions' }] } })
+    for (const page of ['documents/other', 'documents/constructor', '__proto__', '']) expect(await shop.document!({ ...about, page, withText: false })).toMatchObject({ kind: 'done', document: null })
+  })
+
+  test('another text is another version, and the same text in another package is the same one', async () => {
+    const version = async (documents: Record<string, PackageDocument>) => {
+      const outcome = await createOwnDocuments(documents).document!({ areaId: 'a', connection: 'b', forPerson: null, timeoutMs: 1000, page: 'documents/returns', withText: false })
+      return outcome.kind === 'done' && outcome.document!.version
+    }
+    expect(await version(SHOP)).toBe(await version({ returns: SHOP.returns! }))
+    expect(await version(SHOP)).not.toBe(await version({ returns: { ...SHOP.returns!, body: `${SHOP.returns!.body} ` } }))
+  })
+})
+
+test('the largest package answers in seconds, and everything else goes on meanwhile', async () => {
+  const words = ['lamp', 'glass', 'order', 'invoice', 'parcel', 'customer', 'number', 'return', 'street', 'window', 'winter', 'office', 'letter', 'answer', 'doctor', 'garden']
+  const text = Array.from({ length: 9_000 }, (_, i) => `${i % 40 === 0 ? `\n## Chapter ${i}\n\n` : ''}${words[(i * 7) % 16]} ${words[(i * 3) % 16]} ${words[(i * 11 + 5) % 16]} are kept with the ${words[(i * 5) % 16]} of the year ${1900 + (i % 100)}.`).join('\n')
+  const many = createOwnDocuments(all(...Array.from({ length: 35 }, (_, i) => doc(`d${i}`, `${text}\n\nThis is number ${i}.${i === 20 ? '\n\n# Rare\n\nThe quokka lives here.' : ''}`))))
+  let longest = 0
+  let last = performance.now()
+  const beat = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now() }, 5)
+  try {
+    const begun = performance.now()
+    const first = await many.read(call('Where does the quokka live?'))
+    const cold = performance.now() - begun
+    const again = performance.now()
+    const second = await many.read(call('invoice of the customer in winter 1950'))
+    const warm = performance.now() - again
+    expect(first).toMatchObject({ kind: 'done', output: [{ title: 'd20', place: 'Rare' }] })
+    expect(second).toMatchObject({ kind: 'done', more: true })
+    console.log(`${Math.round((35 * text.length) / 1e6)} MB: first ${Math.round(cold)} ms, then ${Math.round(warm)} ms, longest pause ${Math.round(longest)} ms`)
+    expect(cold).toBeLessThan(15_000)
+    expect(warm).toBeLessThan(8_000)
+    expect(longest).toBeLessThan(500)
+  } finally {
+    clearInterval(beat)
+  }
+}, 40_000)

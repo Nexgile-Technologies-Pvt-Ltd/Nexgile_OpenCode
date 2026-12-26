@@ -32,12 +32,12 @@ from nexgile_adk.entries import (
 from nexgile_adk.errors import WrongExpression, WrongPackage
 from nexgile_adk.package import AgentPackage, Built, agent_package, build
 from nexgile_adk.part import Money, Place, Value, money, person, role
-from nexgile_adk.resources import Connection, Model, Policy, Skill, connection, model, policy, skill
+from nexgile_adk.resources import Connection, Document, Model, Policy, Skill, connection, document, model, policy, skill
 from nexgile_adk.workflows import Step, Steps, Workflow, decides_about, retry, workflow
 
 __all__ = [
-    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Finding", "Link", "Model", "Money", "Place", "Policy", "Read", "Rule", "Skill", "Step",
+    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Document", "Finding", "Link", "Model", "Money", "Place", "Policy", "Read", "Rule", "Skill", "Step",
     "Steps", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "approval", "approved", "build",
-    "business_object", "call", "check", "connection", "data", "decide", "decides_about", "expr", "form", "found_by", "helper", "limit", "link", "model", "money",
+    "business_object", "call", "check", "connection", "data", "decide", "decides_about", "document", "expr", "form", "found_by", "helper", "limit", "link", "model", "money",
     "person", "policy", "read", "retry", "role", "rule", "sent_in_field", "sent_in_header", "skill", "source", "start", "team", "testing", "workflow",
 ]  # fmt: skip

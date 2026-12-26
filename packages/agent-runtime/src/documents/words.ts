@@ -16,15 +16,17 @@ function sharedStart(a: string, b: string): number {
   return at
 }
 
+/** Fewer letters at the beginning make no form of the same word. */
+const START = 4
+/** What a word gets and loses in its forms: "returning" and "returns", "deliveries" and "delivery", "Rechnungen" and "Rechnung". */
+const ENDINGS: ReadonlySet<string> = new Set(['', ...'s es e d ed er ers ing ings y ies ied ion ions ation ations ment ments n en em r t te ten ung ungen'.split(' ')])
+
 /** How much two words are the same: 1 for the same, less for two forms of one ("return", "returned"), 0 for others. */
 export function likeness(a: string, b: string): number {
   if (a === b) return 1
   const shared = sharedStart(a, b)
-  return shared >= 4 && shared >= 0.6 * Math.max(a.length, b.length) + 0.75 ? 0.6 : 0
+  return shared >= START && (shared >= 0.6 * Math.max(a.length, b.length) + 0.75 || (ENDINGS.has(a.slice(shared)) && ENDINGS.has(b.slice(shared)))) ? 0.6 : 0
 }
-
-/** Fewer letters at the beginning make no form of the same word: see `likeness`. */
-const START = 4
 
 /** Finds the words of a question among others. Each word is held only to those that begin like it, so a long question costs as much as a short one. */
 export class Finder {

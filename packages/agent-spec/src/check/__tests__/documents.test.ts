@@ -1,6 +1,6 @@
 /** Where the codes about documents begin and end, and what is wrong with the documents of a test. The mistakes themselves are in `codes.test.ts`. */
 import { describe, expect, test } from 'bun:test'
-import { type Change, EXAMPLES, swap } from '../examples/index.ts'
+import { type Change, EXAMPLES, swap, write } from '../examples/index.ts'
 import { codes, found } from './helpers.ts'
 
 const LETTERS = 'agents/letters.yaml'
@@ -143,5 +143,23 @@ describe('the documents with which a test begins', () => {
   test('what another system holds is its own matter', () => {
     expect(findings('- anything: [1, 2]', 'archive')).toEqual([expect.objectContaining({ code: 'UNKNOWN_NAME' })])
     expect(codes('credit', ...documents('decide'), swap(TEST, '    customers:\n', '    letters: { any: thing }\n    customers:\n')).filter((one) => one.includes(TEST))).toEqual([])
+  })
+})
+
+describe('the documents of the package itself', () => {
+  const own = (access: string, use: 'explain' | 'decide'): [Change, ...Change[]] => [
+    ...documents(use), swap('connections.yaml', 'kind: sharepoint, title: The letters, access: person', `kind: documents, access: ${access}`),
+    write('documents/letters.md', '---\nid: letters\ntitle: Letters\n---\n\n# Letters\n\nHow customers write.\n'),
+  ]
+  const about = (...changes: [Change, ...Change[]]) => codes('credit', ...changes).filter((one) => /^(NO_DOCUMENTS|DOCUMENTS_CANNOT_DECIDE|WRONG_CONNECTION) /.test(one))
+
+  test('explain, with an account of the agent', () => expect(about(...own('itself', 'explain'))).toEqual([]))
+  test('never decide, and never with the account of a person', () => {
+    expect(about(...own('person', 'decide')).map((one) => one.split(' ')[0])).toEqual(['WRONG_CONNECTION', 'DOCUMENTS_CANNOT_DECIDE'])
+  })
+  test('a test begins with the same ones, and nothing goes wrong there', () => {
+    const TEST = 'tests/small.yaml'
+    expect(about(...own('itself', 'explain'), swap(TEST, 'start:\n', 'faults: [{ connection: handbook, fault: slow }]\nstart:\n  handbook: []\n')))
+      .toEqual([`WRONG_CONNECTION ${TEST} faults[0].connection`, `WRONG_CONNECTION ${TEST} start.handbook`])
   })
 })

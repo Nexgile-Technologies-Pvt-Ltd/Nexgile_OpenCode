@@ -534,12 +534,14 @@ const WORKFLOW: Shape = {
   },
 }
 
-// --- The files that a package has once, skills and tests --------------------------------------------------------------------------------
+// --- The files that a package has once, skills, documents and tests --------------------------------------------------------------------------------
 
 const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
 const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = { name: 'skill', fields: { name: id, description: text, body: text } }
+/** An agent answers out of it, and it gives no right. */
+const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), body: text } }
 
 const EXPECT: Shape = {
   name: 'test.expect',
@@ -597,6 +599,7 @@ export const FILES = {
   connections: { shape: { name: 'connections', fields: { connections: { as: 'things', by: 'name', shape: CONNECTION, one: gives() } } }, one: neutral },
   models: { shape: { name: 'models', fields: { models: { as: 'things', by: 'name', shape: MODEL, one: neutral } } }, one: neutral },
   skills: { shape: SKILL, one: neutral },
+  documents: { shape: DOCUMENT, one: neutral },
   tests: { shape: TEST, one: guards() },
 } satisfies Record<string, { shape: Shape; one: RiskRule }>
 

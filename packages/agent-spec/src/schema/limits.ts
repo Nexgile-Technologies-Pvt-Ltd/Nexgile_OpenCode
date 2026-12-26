@@ -29,6 +29,9 @@ export const PACKAGE_LIMITS = {
   skills: 100,
   /** Characters of the text of one skill. */
   skillText: 200_000,
+  /** Documents that agents search, and the characters of one of them: about 300 pages. */
+  documents: 500,
+  documentBody: 900_000,
   tests: 1_000,
 
   /** Characters of an id. */

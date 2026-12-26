@@ -5,3 +5,4 @@ connections:
   handbook: { kind: sharepoint, access: person }
   desk: { kind: servicenow, access: itself }
   own: { kind: worker, access: itself }
+  papers: { kind: documents, access: itself }

@@ -23,7 +23,7 @@ export interface ComparisonTask {
 export type Compared = Pick<StudioComparison, 'changes' | 'total' | 'form' | 'unreadable' | 'touched' | 'format'>
 
 /** What a person has to look at first, among changes of the same risk. */
-const PARTS: readonly PartName[] = ['actions', 'connections', 'policies', 'agents', 'workflows', 'rules', 'reads', 'objects', 'links', 'skills', 'models', 'tests', 'manifest']
+const PARTS: readonly PartName[] = ['actions', 'connections', 'policies', 'agents', 'workflows', 'rules', 'reads', 'objects', 'links', 'skills', 'documents', 'models', 'tests', 'manifest']
 
 const encoder = new TextEncoder()
 
