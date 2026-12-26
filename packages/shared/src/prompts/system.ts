@@ -550,6 +550,8 @@ Use config_validate to verify changes match the expected schema.
  *   loaded into the prompt as PRELOADED SKILLS (Coding Agent G6).
  * @param artifacts - The `## Artifacts` section's policy and place (ART-14), pinned per session.
  *   Undefined: the app's policy, as a chat.
+ * @param smallWindow - The model's context window is small (#1258): the sections about tools it finds only with
+ *   `tool_search` give way to one that says so.
  */
 export function getSystemPrompt(
   pinnedPreferencesPrompt?: string,
@@ -568,6 +570,7 @@ export function getSystemPrompt(
   modeBrowser?: SessionBrowserContext,
   subtask?: boolean,
   artifacts?: ArtifactsPromptContext,
+  smallWindow?: boolean,
 ): string {
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
@@ -597,9 +600,10 @@ export function getSystemPrompt(
   // Note: Date/time context is now added to user messages instead of system prompt
   // to enable prompt caching. The system prompt stays static and cacheable.
   // Safe Mode context is also in user messages for the same reason.
-  const basePrompt = agentProfile === 'coding'
+  const wholeBasePrompt = agentProfile === 'coding'
     ? getCodingAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection)
     : getCraftAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection);
+  const basePrompt = smallWindow ? forSmallWindow(wholeBasePrompt) : wholeBasePrompt;
   const memoryBlock = memoryPolicy ? formatMemoryPolicyForPrompt(memoryPolicy) : '';
   // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
@@ -624,6 +628,27 @@ export function getSystemPrompt(
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);
 
   return fullPrompt;
+}
+
+/**
+ * The base prompt's sections that a model with a small context window goes without (#1258), about 3,600 tokens: each is
+ * about tools that are not declared to it at first (`SMALL_WINDOW_TOOLS` in mcp-config/tool-settings.ts names those
+ * that are), or about ways to show more than such a chat has room for. Exported for tests.
+ */
+export const SMALL_WINDOW_LEFT_OUT: ReadonlySet<string> = new Set([
+  'Artifacts', 'Automations', 'Code Diffs and Visualization', 'Code Graph', 'Configuration Documentation', 'Diagrams and Visualization',
+  'Document Tools', 'Inline visuals', 'LLM Tool (`call_llm`)', 'Preview Blocks', 'Session Self-Management', 'Sessions',
+  'Slides and Designs', 'Structured Data (Tables & Spreadsheets)',
+]);
+
+const SMALL_WINDOW_SECTION = `## Room and more tools
+
+Your context window is small. Read parts of files instead of whole ones, keep commands' output short, and answer briefly.
+Only the tools you need most are declared. When a task needs another one, find it with \`tool_search\`: this chat's labels, status and other chats, automations, \`call_llm\`, the code graph, and artifacts (documents, pages, slides, spreadsheets, diagrams). Search with two or three words of what it does, load only what you need, and say so when there is none.`;
+
+function forSmallWindow(prompt: string): string {
+  const sections = prompt.split(/\n(?=## )/).filter(section => !SMALL_WINDOW_LEFT_OUT.has(section.slice(3, section.indexOf('\n')).trim()));
+  return `${sections.join('\n').trimEnd()}\n\n${SMALL_WINDOW_SECTION}\n`;
 }
 
 /**

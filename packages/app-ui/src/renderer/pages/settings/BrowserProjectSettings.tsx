@@ -23,7 +23,7 @@ import { useHostCapabilities, useRoleAllows } from '@/host'
 import { openSettingsFile } from '@/lib/settings-file'
 import { cn } from '@/lib/utils'
 import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
-import { SettingsCard, SettingsCardFooter, SettingsRow, SettingsSection, SettingsSelectRow } from '@/components/settings'
+import { SettingsCard, SettingsCardFooter, SettingsMenuSelectRow, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { environmentReviewLines } from './browser-file-review'
 
@@ -153,13 +153,12 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
   return (
     <SettingsCard>
       {info.places && (
-        <SettingsSelectRow
-          inCard
+        <SettingsMenuSelectRow
           label={t('settings.browser.sites.repository')}
           description={t('settings.browser.sites.repositoryHint')}
           value={info.place ?? ''}
           onValueChange={choose}
-          options={info.places.map(p => ({ value: p.id, label: t('settings.browser.sites.place', { name: nameOf(p.id), state: t(`settings.browser.sites.placeState.${p.state}`) }) }))}
+          options={info.places.map(p => ({ value: p.id, label: nameOf(p.id), description: t(`settings.browser.sites.placeState.${p.state}`) }))}
         />
       )}
       <SettingsRow

@@ -31,7 +31,6 @@ import {
   createBashToolDefinition,
   createGrepToolDefinition,
   createLsToolDefinition,
-  createToolSearchExtension,
   type BashOperations,
 } from '@earendil-works/pi-coding-agent';
 import type {
@@ -75,6 +74,7 @@ import {
 } from './credential-routing.ts';
 import { pickProviderAppropriateMiniModel } from './pick-mini-model.ts';
 import { queryMiniModel } from './mini-model-query.ts';
+import { createSizedToolSearchExtension } from './small-window-tool-search.ts';
 import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
 import { withBashCommandAlias } from './bash-command-alias.ts';
 import { withConflictMarkerResult } from './conflict-marker-result.ts';
@@ -929,7 +929,7 @@ async function createMainSession(): Promise<AgentSession> {
     extraExtensions: [
       createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait()),
       createProviderWaitExtension((event) => send({ type: 'event', event }), NEXGILE_PI_RETRY_SETTINGS.provider),
-      ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createToolSearchExtension()] : []),
+      ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createSizedToolSearchExtension()] : []),
     ],
   });
 

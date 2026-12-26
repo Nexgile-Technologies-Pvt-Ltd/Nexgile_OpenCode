@@ -17,6 +17,8 @@ import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/
 import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionPlansPath } from '../../sessions/storage.ts'
+import { SMALL_CONTEXT_WINDOW } from '../../mcp-config/tool-settings.ts'
+import { chatContextWindow } from './subprocess.ts'
 import type { PiAgent } from '../pi-agent.ts'
 
 /**
@@ -176,6 +178,7 @@ export async function* chatImpl(
       this.modeBrowserContext(),
       !!this.config.session?.parentSessionId,
       this.artifactsPromptContext(),
+      (chatContextWindow(this.getModel(), this.config) ?? Infinity) < SMALL_CONTEXT_WINDOW,
     );
 
     // Build context from sources

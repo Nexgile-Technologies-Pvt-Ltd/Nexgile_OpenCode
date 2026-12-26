@@ -438,8 +438,12 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
   // (a mode limited to some MCP servers, only theirs: MCP-10)
   const mode = this.getMode();
   const serverNames = mcpServerNamesLookup(this.config.workspace.rootPath);
-  const window = connectionModelContextWindow(this.getModel(), getBackendRuntime(this.config), getModelContextWindow);
-  return piToolDefsFor(this, sessionToolDefs, window, name => isToolOfferedInMode(mode, name, serverNames));
+  return piToolDefsFor(this, sessionToolDefs, chatContextWindow(this.getModel(), this.config), name => isToolOfferedInMode(mode, name, serverNames));
+}
+
+/** The context window of the chat's model: the connection's number for it, else the known one; undefined when unknown. */
+export function chatContextWindow(model: string, config: PiAgent['config']): number | undefined {
+  return connectionModelContextWindow(model, getBackendRuntime(config), getModelContextWindow);
 }
 
 /**

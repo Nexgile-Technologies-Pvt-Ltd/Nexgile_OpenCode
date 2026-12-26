@@ -92,7 +92,8 @@ export function SettingsSelect({
         <SelectTrigger id={id} className="w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent>
+        {/* Above the settings dialog (z-modal), which otherwise covers the list */}
+        <SelectContent className="z-floating-menu">
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
@@ -165,7 +166,7 @@ export function SettingsSelectRow({
           <SelectTrigger id={id} className="w-[180px]">
             <SelectValue placeholder={placeholder} />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="z-floating-menu">
             {options.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}

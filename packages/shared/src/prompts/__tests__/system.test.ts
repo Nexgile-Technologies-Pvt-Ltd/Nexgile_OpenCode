@@ -15,6 +15,7 @@ afterAll(() => {
 })
 
 import {
+  SMALL_WINDOW_LEFT_OUT,
   APP_NAMES_LINE,
   getDateTimeContext,
   getMiniAgentSystemPrompt,
@@ -295,6 +296,31 @@ describe('includeCoAuthoredBy handling', () => {
 
     expect(prompt).toContain(GIT_CONVENTIONS_HEADING)
     expect(prompt).toContain(CO_AUTHOR_TRAILER)
+  })
+})
+
+describe('a model with a small context window (#1258)', () => {
+  const prompt = (profile: 'default' | 'coding', smallWindow?: boolean) =>
+    getSystemPrompt('', undefined, '/tmp/workspace', '/tmp/workspace', undefined, undefined, true, undefined, profile, undefined, undefined, undefined, 'code', undefined, undefined, undefined, smallWindow)
+  const headings = (text: string) => [...text.matchAll(/^## (.+)$/gm)].map(match => match[1]!)
+
+  it('goes without the sections about tools it finds with tool_search, and says how to find them', () => {
+    for (const profile of ['default', 'coding'] as const) {
+      const whole = prompt(profile)
+      const small = prompt(profile, true)
+      expect(headings(small).filter(heading => SMALL_WINDOW_LEFT_OUT.has(heading))).toEqual([])
+      // Every other section is there as it was, in its order, the mode's too
+      expect(headings(small).filter(heading => heading !== 'Room and more tools')).toEqual(headings(whole).filter(heading => !SMALL_WINDOW_LEFT_OUT.has(heading)))
+      expect(small).toContain('find it with `tool_search`')
+      expect(small.slice(small.indexOf('\n## Environment'))).toBe(whole.slice(whole.indexOf('\n## Environment')))
+      expect(prompt(profile, false)).toBe(whole)
+    }
+    expect(prompt('default').length - prompt('default', true).length).toBeGreaterThan(12_000)
+  })
+
+  it('names only sections there are, so a renamed one does not stay in the small prompt unseen', () => {
+    const all = new Set([...headings(prompt('default')), ...headings(prompt('coding')), 'Code Graph'])
+    expect([...SMALL_WINDOW_LEFT_OUT].filter(heading => !all.has(heading))).toEqual([])
   })
 })
 

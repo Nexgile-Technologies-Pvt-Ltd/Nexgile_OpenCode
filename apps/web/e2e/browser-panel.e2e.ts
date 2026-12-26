@@ -1199,6 +1199,41 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     expect((await page.context().cookies()).filter(cookie => cookie.name === 'shop_session'), 'no shop cookie in the person\'s own browser').toEqual([])
   })
 
+  test('a workspace with two repositories: Settings > Browser lists both with what each still needs; choosing one shows its own file, and approving it leaves the other waiting', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(300_000)
+    await page.setViewportSize(WIDE)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, {
+      files: { '.nexgile/browser.json': SHOP_PROJECT_FILE },
+      others: [{ repository: 'shop-demo', files: { '.nexgile/browser.json': JSON.stringify({ environments: { depot: { kind: 'dev', url: 'http://localhost:3100' } } }) } }],
+    })
+    const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
+    await page.goto(workspaceAddress(org, workspace.id, 'settings/browser'))
+    const fileState = settings.getByRole('status', { name: en('settings.browser.sites.projectFile') })
+    await expect(fileState).toHaveText(en('settings.browser.sites.fileState.untrusted'), { timeout: 60_000 })
+    const row = settings.locator('[data-layout="settings-row"]').filter({ hasText: en('settings.browser.sites.repositoryHint') })
+    /** The menu's choice of `repository`: it lies above the settings dialog, so a click reaches it. */
+    const choice = async (repository: string) => {
+      await row.getByRole('button').click()
+      return page.locator('[data-radix-popper-content-wrapper]').getByRole('button', { name: new RegExp(`${repository}\\b`) })
+    }
+
+    const other = await choice('shop-demo')
+    await expect(other).toContainText(en('settings.browser.sites.placeState.untrusted'))
+    await other.click()
+    await expect(settings.getByText('http://localhost:3100', { exact: false }).or(settings.getByText(/depot/)).first()).toBeVisible()
+    await settings.getByRole('button', { name: en('settings.browser.sites.review'), exact: true }).click()
+    await settings.getByRole('button', { name: en('settings.browser.sites.approve'), exact: true }).click()
+    await expect(fileState).toHaveText(en('settings.browser.sites.fileState.trusted'))
+
+    // The other repository's file still waits, and the approved one stays approved
+    const shop = await choice('hello-world')
+    await expect(shop).toContainText(en('settings.browser.sites.placeState.untrusted'))
+    await expect(page.locator('[data-radix-popper-content-wrapper]').getByRole('button', { name: /shop-demo\b/ })).toContainText(en('settings.browser.sites.placeState.trusted'))
+    await shot(page, 'settings-browser-two-repositories')
+    await shop.click()
+    await expect(fileState).toHaveText(en('settings.browser.sites.fileState.untrusted'))
+  })
+
   test('kill switches: with cloud.terminal off the terminal says it is turned off for now and its toggle opens nothing; the same with cloud.browser_tool for the Browser panel; on again, both come back without a reload', async ({ page, org, fakeGithub, fakeModel }) => {
     // The page reads its flags every 60 s and the gateway every 10 s: each change shows within about a minute
     test.setTimeout(900_000)

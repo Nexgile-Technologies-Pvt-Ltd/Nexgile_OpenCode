@@ -126,6 +126,9 @@ export function shouldDeferMcpTools(
  */
 export const OWN_TOOLS_WINDOW_SHARE = 1 / 3
 
+/** Below this window the instructions leave out what is about tools that are not declared, and `tool_search` loads less. */
+export const SMALL_CONTEXT_WINDOW = 65_536
+
 /** The own tools that a chat cannot go on without: a plan to agree on, a question, the end, the mode, a thread's report. */
 export const SMALL_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   'SubmitPlan', 'plan_exit', 'switch_mode', 'ask_followup_question', 'attempt_completion', 'report_to_project',

@@ -230,15 +230,16 @@ export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
   deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint; guard?: ConsoleGuard },
-  options: { name?: string; repository?: string; files?: Record<string, string> } = {},
+  options: { name?: string; repository?: string; files?: Record<string, string>; others?: { repository: string; files: Record<string, string> }[] } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
-  const { repository = 'hello-world' } = options
-  const installed = await deps.fakeGithub.installApp(org, { repositories: [repository] })
+  const { repository = 'hello-world', others = [] } = options
+  const installed = await deps.fakeGithub.installApp(org, { repositories: [repository, ...others.map(o => o.repository)] })
+  for (const [i, other] of others.entries()) await deps.fakeGithub.pushCommit(installed.repositories[i + 1]!.fullName, other.files, 'Files for this test')
   if (options.files) await deps.fakeGithub.pushCommit(installed.repositories[0]!.fullName, options.files, 'Files for this test')
   const workspace = await asOwner(org, async (client) => {
     const created = (await client.call('workspaces.create', {
       params: { orgId: org.id },
-      body: { name: options.name ?? repository, repositoryIds: [installed.repositories[0]!.id] },
+      body: { name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id) },
     })).workspace
     // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
     // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),
