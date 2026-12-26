@@ -72,7 +72,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
         </Section>
         <Section title={t('agents.releases.all')}>
           {isLong && (
-            <ListForm values={{ package: name }} send={t('inbox.list.show')} onSend={go}>
+            <ListForm values={{ package: name }} from={before} found={all.data ? { count: shown.length, hasMore: all.data.next !== null, nothing: t('agents.releases.none') } : null} send={t('inbox.list.show')} onSend={go}>
               <ListField label={t('agents.releases.package')} className="min-w-0 basis-64">
                 <select name="package" className={FIELD}>
                   <option value="">{t('agents.releases.package.any')}</option>
@@ -207,8 +207,11 @@ function Outcome({ area, outcome: { isBusy, done, failure, isHeard: isKnown } }:
   const { t } = useTexts()
   return (
     <>
-      <Said when={isBusy ? 'busy' : done?.id} className="empty:hidden">
+      {/* a box of its own: at its end this sentence is taken back, and is not heard after what became of it */}
+      <Said isAside className="empty:hidden">
         {isBusy && <p className="text-label">{t('agents.install.busy')}</p>}
+      </Said>
+      <Said when={done?.id} className="empty:hidden">
         {done && (
           <Notice kind="good" title={t('agents.install.done', { release: `${visible(done.package)} ${done.version}` })}>
             {/* The same files once more, such as with a new signature: a release that works stays the active one */}

@@ -3,6 +3,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { areaPath } from '../../state/address.ts'
+import type { Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -42,6 +43,8 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
     address.go(areaPath(area.id, 'agents') + (text && `?${text}`))
   }
   const holding = stops.data?.stops ?? []
+  const nothing = t(search || only || from ? 'agents.list.nothing' : 'agents.list.empty')
+  const hasMore = ({ agents, found }: Answer<'agents.list'>): boolean => from + agents.length < found
   return (
     <Page
       title={t('agents.title')}
@@ -55,7 +58,14 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <StopsThatHold area={area} stops={holding} names={new Map([['area:null', area.name]])} at={stops.at} refresh={refresh} />
         </section>
       )}
-      <ListForm values={{ search, only }} send={t('runs.list.find')} onSend={go} className="max-w-5xl">
+      <ListForm
+        values={{ search, only }}
+        from={from > 0 ? String(from) : ''}
+        found={data ? { count: data.agents.length, hasMore: hasMore(data), nothing } : null}
+        send={t('runs.list.find')} 
+        onSend={go}
+        className="max-w-5xl"
+      >
         <ListField label={t('agents.list.search')} className="min-w-0 flex-1 basis-64">
           <input name="search" type="search" maxLength={200} className={FIELD} />
         </ListField>
@@ -73,7 +83,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
         {data && (
           <>
             {data.agents.length === 0 ? (
-              <Notice>{t(search || only || from ? 'agents.list.nothing' : 'agents.list.empty')}</Notice>
+              <Notice>{nothing}</Notice>
             ) : (
               <>
                 <p className="mb-2 text-label text-secondary">{t('agents.list.count', { count: data.found, first: from + 1, last: from + data.agents.length })}</p>
@@ -87,7 +97,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
             <ListPages
               label={t('agents.list.pages')}
               back={from > 0 ? { text: t('agents.list.before'), go: () => go({ search, only, from: from > PAGE ? String(from - PAGE) : '' }) } : null}
-              on={from + data.agents.length < data.found ? { text: t('agents.list.more'), go: () => go({ search, only, from: String(from + PAGE) }) } : null}
+              on={hasMore(data) ? { text: t('agents.list.more'), go: () => go({ search, only, from: String(from + PAGE) }) } : null}
             />
             <p className="mt-3 text-label text-secondary">{t('agents.zone', { zone: data.timeZone })}</p>
           </>

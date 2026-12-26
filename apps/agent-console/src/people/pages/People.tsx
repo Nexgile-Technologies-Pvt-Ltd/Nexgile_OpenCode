@@ -1,5 +1,5 @@
 /** Who has which role in the area, and for administrators the way to say that somebody has left. In a large area people are looked for by name. */
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -8,12 +8,14 @@ import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { Lingers } from '../../ui/Lingers.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
+import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { EVERYBODY, peopleQuery, type AskedPeople } from '../asked.ts'
@@ -55,7 +57,13 @@ export function People({ area, me, asked, go }: PeopleProps) {
         {gone && <Notice kind="good">{t('access.hasLeft.done', { name: visible(gone.name) })}</Notice>}
       </Said>
       {isLong && (
-        <ListForm values={{ person: asked.person, role: asked.role }} send={t('runs.list.find')} onSend={({ person = '', role = '' }) => go({ ...EVERYBODY, person, role })}>
+        <ListForm
+          values={{ person: asked.person, role: asked.role }}
+          from={asked.after}
+          found={data ? { count: data.people.length, hasMore: data.next !== null, nothing: t('access.people.nobody') } : null}
+          send={t('runs.list.find')}
+          onSend={({ person = '', role = '' }) => go({ ...EVERYBODY, person, role })}
+        >
           <ListField label={t('access.people.search')} className="min-w-0 flex-1 basis-64">
             <input name="person" type="search" maxLength={200} autoComplete="off" className={FIELD} />
           </ListField>
@@ -108,7 +116,6 @@ interface HasLeftProps {
 function HasLeft({ area, person, at, refresh, onGone, onLost }: HasLeftProps) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const id = useId()
   const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
   const wasAsked = useRef(false)
   const name = visible(person.name)
@@ -130,7 +137,7 @@ function HasLeft({ area, person, at, refresh, onGone, onLost }: HasLeftProps) {
   }
   return (
     <div className="mt-2">
-      {state === 'idle' ? (
+      <Lingers isShown={state === 'idle'}>
         <Button
           autoFocus={wasAsked.current}
           aria-label={t('access.hasLeft.of', { name })}
@@ -141,21 +148,10 @@ function HasLeft({ area, person, at, refresh, onGone, onLost }: HasLeftProps) {
         >
           {t('access.hasLeft')}
         </Button>
-      ) : (
-        <div role="group" aria-labelledby={`${id}-more`} className="space-y-3">
-          <p id={`${id}-more`} className="text-label break-words">
-            {t('access.hasLeft.more', { name })}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button autoFocus look="danger" disabled={state === 'sends'} onClick={() => void takeAway()}>
-              {t('access.hasLeft.sure')}
-            </Button>
-            <Button disabled={state === 'sends'} onClick={() => setState('idle')}>
-              {t('reason.back')}
-            </Button>
-          </div>
-        </div>
-      )}
+      </Lingers>
+      <Lingers isShown={state !== 'idle'}>
+        <Question text={t('access.hasLeft.more', { name })} sure={t('access.hasLeft.sure')} isSending={state === 'sends'} onSure={() => void takeAway()} onBack={() => setState('idle')} />
+      </Lingers>
       <div role="alert" className="mt-3 empty:hidden">
         {state instanceof Lost && <NoAnswer text="access.hasLeft.unsure" at={at} lost={state} />}
       </div>

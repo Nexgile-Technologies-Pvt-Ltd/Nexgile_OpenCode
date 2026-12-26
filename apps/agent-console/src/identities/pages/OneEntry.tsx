@@ -1,13 +1,15 @@
 /** An agent or a workflow in the list: who answers for it, until when, what it may use, and for administrators the ways to change that. */
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { Lingers } from '../../ui/Lingers.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Question } from '../../ui/Question.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isNearTheEnd, type Entry } from '../draft.ts'
@@ -65,7 +67,7 @@ export function OneEntry({ area, entry, now, mayChange, isAsked, me, at, refresh
       {title === null && <p className="text-label">{t('identities.notActive')}</p>}
       {identity && <p className="text-label text-secondary">{t('identities.changed', { who: identity.changedBy.name === null ? t('undo.somebody') : visible(identity.changedBy.name), at: momentIn(language, Date.parse(identity.changedAt)) })}</p>}
       <Said className="mt-2 empty:hidden">{isKept && <Notice kind="good">{t('identities.kept')}</Notice>}</Said>
-      {mayChange && shows === 'words' && (
+      <Lingers isShown={mayChange && shows === 'words'}>
         <div className="mt-2 flex flex-wrap gap-3">
           <Button autoFocus={last.current === 'form'} aria-label={t(identity ? 'identities.change.of' : 'identities.give.of', { name: shown })} onClick={() => open('form')}>
             {t(identity ? 'identities.change' : 'identities.give')}
@@ -76,8 +78,8 @@ export function OneEntry({ area, entry, now, mayChange, isAsked, me, at, refresh
             </Button>
           )}
         </div>
-      )}
-      {mayChange && shows === 'form' && (
+      </Lingers>
+      <Lingers isShown={mayChange && shows === 'form'}>
         <GiveAccess
           area={area}
           entry={entry}
@@ -89,8 +91,10 @@ export function OneEntry({ area, entry, now, mayChange, isAsked, me, at, refresh
             setOpened('words')
           }}
         />
-      )}
-      {mayChange && shows === 'takeAway' && <TakeAway area={area} entry={entry} at={at} refresh={refresh} close={() => setOpened('words')} onTaken={onTaken} onLost={onLost} />}
+      </Lingers>
+      <Lingers isShown={mayChange && shows === 'takeAway'}>
+        <TakeAway area={area} entry={entry} at={at} refresh={refresh} close={() => setOpened('words')} onTaken={onTaken} onLost={onLost} />
+      </Lingers>
     </li>
   )
 }
@@ -115,7 +119,6 @@ function StateLine({ entry: { identity }, now }: { entry: Entry; now: number }) 
 function TakeAway({ area, entry, at, refresh, close, onTaken, onLost }: Pick<OneEntryProps, 'area' | 'entry' | 'at' | 'refresh' | 'onTaken' | 'onLost'> & { close(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const own = useId()
   const { kind, package: name, id } = entry
   const [state, setState] = useState<'asks' | 'sends' | Lost | ApiError>('asks')
   const takeAway = async (): Promise<void> => {
@@ -137,18 +140,8 @@ function TakeAway({ area, entry, at, refresh, close, onTaken, onLost }: Pick<One
     onTaken()
   }
   return (
-    <div role="group" aria-labelledby={`${own}-more`} className="mt-2 space-y-3">
-      <p id={`${own}-more`} className="text-label font-medium">
-        {t('identities.takeAway.more')}
-      </p>
-      <div className="flex flex-wrap gap-3">
-        <Button autoFocus look="danger" disabled={state === 'sends'} onClick={() => void takeAway()}>
-          {t('identities.takeAway.sure')}
-        </Button>
-        <Button disabled={state === 'sends'} onClick={close}>
-          {t('reason.back')}
-        </Button>
-      </div>
+    <div className="mt-2 space-y-3">
+      <Question text={t('identities.takeAway.more')} sure={t('identities.takeAway.sure')} isSending={state === 'sends'} onSure={() => void takeAway()} onBack={close} />
       <div role="alert" className="empty:hidden">
         {state instanceof Lost && <NoAnswer text="identities.unsure" at={at} lost={state} />}
       </div>

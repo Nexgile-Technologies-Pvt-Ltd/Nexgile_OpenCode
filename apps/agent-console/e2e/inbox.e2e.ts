@@ -1,5 +1,5 @@
 /** The inbox of the Console with the real Runtime (CNS-2): approvals, questions and results that nobody knows. */
-import { readFile } from 'node:fs/promises'
+import { text } from 'node:stream/consumers'
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
@@ -772,7 +772,7 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
     const before = on.url()
     // it comes in the tab that the link opens
     const [download] = await Promise.all([on.context().waitForEvent('download'), link.click()])
-    expect(await readFile(await download.path(), 'utf8')).toBe(content)
+    expect(await text(await download.createReadStream())).toBe(content)
     // a browser puts something else for a sign that a name of a file cannot have
     expect(download.suggestedFilename()).toMatch(/Notice.*\.html$/)
     expect(on.url()).toBe(before)

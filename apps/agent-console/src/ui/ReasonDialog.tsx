@@ -97,6 +97,12 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
     }
     onDone()
   }
+  const closed = (): void => {
+    // the focus is on the button again, and Firefox does not say it
+    if (!isClosed.current && !ending.current.wasSent) voice.say(t('reason.closed'))
+    isClosed.current = true
+    close()
+  }
   const isThere = failure !== null && failure.error === null && failure.isHeard && (hasArrived?.(failure) ?? false)
   useEffect(() => {
     if (isThere) done()
@@ -122,7 +128,7 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
     }
   }
   return (
-    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={() => ((isClosed.current = true), close())} className="m-auto w-full max-w-xl rounded-xl bg-floating p-6 text-foreground shadow-elev-3">
+    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={closed} className="m-auto w-full max-w-xl rounded-xl bg-floating p-6 text-foreground shadow-elev-3">
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <h2 id={`${id}-title`} className="text-title break-words">
           {title}
@@ -139,7 +145,8 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
             maxLength={2000}
             value={reason}
             aria-invalid={isMissing}
-            aria-describedby={isMissing ? `${id}-missing` : undefined}
+            // what is about to be done: Orca leaves the name of the dialog out in Firefox
+            aria-describedby={isMissing ? `${id}-missing ${id}-title` : `${id}-title`}
             onChange={(event) => setReason(event.target.value)}
             className={FIELD}
           />

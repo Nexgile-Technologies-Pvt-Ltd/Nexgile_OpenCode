@@ -47,7 +47,132 @@ async function problems(bench: Bench, context: BrowserContext) {
   return { page, rows: names.map((name) => page.getByRole('listitem').filter({ hasText: name })) }
 }
 
+/** What the voice says after this. A later sentence of the same place would take the place of one that was not said yet. */
+async function untilSaid(page: Page, act: () => Promise<unknown>, text: string): Promise<void> {
+  const before = await page.getByRole('status').locator('p').elementHandles()
+  await act()
+  await expect.poll(async () => (await Promise.all(before.map((one) => one.evaluate((sentence) => sentence.isConnected)))).includes(true)).toBe(false)
+  await expect(page.getByRole('status')).toHaveText(text)
+}
+
+/** The people of an area in which 120 work, and the field in which one is looked for. */
+async function crowd(bench: Bench, context: BrowserContext) {
+  await bench.tell('crowd', { area: 'museum', people: 120 })
+  await bench.signInAs(context, 'Dora of the museum', { museum: ['administrator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/museum/access`)
+  // in each language
+  const people = page.getByRole('region').filter({ has: page.getByRole('searchbox') })
+  await expect(people.getByRole('listitem')).toHaveCount(50)
+  const search = async (text: string, count: number): Promise<void> => {
+    await people.getByRole('searchbox').fill(text)
+    await people.getByRole('searchbox').press('Enter')
+    await expect(people.getByRole('listitem')).toHaveCount(count)
+  }
+  return { page, people, search }
+}
+
 export const STORIES: Record<string, Story> = {
+  'a search that finds one, the same once more, and one that finds nobody': {
+    async open(bench, context) {
+      const { page, search } = await crowd(bench, context)
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        for (const _ of [1, 2]) {
+          await untilSaid(page, () => search('Person 0007', 1), 'The list shows 1 entry.')
+          await listened()
+        }
+        await search('nobody has this name', 0)
+      }
+      return { page, act }
+    },
+    hears: [/^The list shows 1 entry\./, /^The list shows 1 entry\./, /^Nobody fits\./],
+  },
+  'the next ones, the first ones, and "back" of the browser': {
+    async open(bench, context) {
+      const { page, people } = await crowd(bench, context)
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        await untilSaid(page, () => button(page, 'The next ones').press('Enter'), 'The list goes on with 50 entries, and there are more.')
+        await expect(people.getByText('Person 0050', { exact: true })).toBeVisible()
+        await listened()
+        await untilSaid(page, () => button(page, 'To the first').press('Enter'), 'The list shows 50 entries, and there are more.')
+        await expect(people.getByText('Person 0050', { exact: true })).toHaveCount(0)
+        await listened()
+        await page.goBack()
+        await expect(people.getByText('Person 0050', { exact: true })).toBeVisible()
+      }
+      return { page, act }
+    },
+    hears: [/^The list goes on with 50 entries, and there are more\./, /^The list shows 50 entries, and there are more\./, /^The list goes on with 50 entries, and there are more\./],
+  },
+  'a search whose answer takes long, in German': {
+    async open(bench, context) {
+      const { page, search } = await crowd(bench, context)
+      await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+      let answer = (): void => {}
+      const answered = new Promise<void>((done) => (answer = done))
+      await page.route(/\/people\?.*search=/, async (route) => {
+        await answered
+        await route.continue()
+      })
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        const searched = search('Person 0007', 1)
+        await expect(page.getByRole('main').getByText('Wird geladen …')).toBeVisible()
+        await listened()
+        answer()
+        await searched
+      }
+      return { page, act }
+    },
+    hears: [/^Die Liste zeigt 1 Eintrag\./],
+    not: /^The list/,
+  },
+  'another view of a run': {
+    async open(bench, context) {
+      const { id } = await bench.tell('run', { caseKey: unique('INV'), isOver: false })
+      await bench.signInAs(context, unique('Aya'), { finance: ['auditor'] })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/finance/runs/${id}`)
+      const view = (name: string) => page.getByRole('navigation', { name: 'How much of it' }).getByRole('link', { name })
+      await expect(view('What happened')).toBeVisible()
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        await untilSaid(page, () => view('Steps').press('Enter'), 'Now shown: Steps.')
+        await expect(view('Steps')).toHaveAttribute('aria-current', 'page')
+        await asked(page, new RegExp(`/runs/${id}$`))
+        await listened()
+        await page.goBack()
+        await expect(view('What happened')).toHaveAttribute('aria-current', 'page')
+      }
+      return { page, act }
+    },
+    hears: [/^Now shown: Steps\./, /^Now shown: What happened\./],
+  },
+  'a file that is refused at once, and not checked any more': {
+    async open(bench, context) {
+      await bench.signInAs(context, unique('Pia'), { [AREA]: ['operator'] })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/${AREA}/releases`)
+      const install = page.getByRole('region', { name: 'Install a release from a file' })
+      await install.getByLabel('A signed release, such as').setInputFiles({ name: 'notes.tar.gz', mimeType: 'application/gzip', buffer: Buffer.from('no release') })
+      const refused = await page.request.post(`${bench.address}/api/v1/areas/${AREA}/releases`, { headers: { origin: new URL(bench.address).origin, 'content-type': 'application/gzip' }, data: Buffer.from('no release') })
+      expect(refused.ok()).toBe(false)
+      // the real answer, as fast as it can be
+      const answer = { status: refused.status(), json: await refused.json() }
+      await page.route(new RegExp(`/areas/${AREA}/releases$`), (route) => (route.request().method() === 'POST' ? route.fulfill(answer) : route.fallback()))
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        await install.getByRole('button', { name: 'Install' }).press('Enter')
+        await expect(install.getByRole('alert').filter({ hasText: 'This file is no signed release.' })).toBeVisible()
+        // what still waits to be said comes with the next sentence
+        await button(page, 'Stop').press('Enter')
+        await expect(page.getByRole('dialog')).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('status')).toContainText('Nothing was done.')
+        await listened()
+      }
+      return { page, act }
+    },
+    hears: [/This file is no signed release\./, /^Nothing was done\./],
+    not: /being checked/,
+  },
   'an approval that somebody else gives': {
     async open(bench, context) {
       const { page, id, decide } = await approval(bench, context)
@@ -126,11 +251,11 @@ export const STORIES: Record<string, Story> = {
         await listened()
         await page.keyboard.press('Escape')
         await expect(page.getByRole('dialog')).toHaveCount(0)
-        await expect(page.getByRole('status')).toBeEmpty()
+        await expect(page.getByRole('status')).toHaveText('Nothing was done.')
       }
       return { page, act }
     },
-    hears: [/^Noted: you have seen it\./],
+    hears: [/^Noted: you have seen it\./, /^Nothing was done\./],
   },
   'a page that is left at once after a yes': {
     async open(bench, context) {

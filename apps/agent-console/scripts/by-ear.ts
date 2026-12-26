@@ -1,6 +1,7 @@
 /**
  * Browser tests of the Console with a real screen reader: `bun run test:by-ear --project=firefox`. It makes an image with the browsers of Playwright and Orca (`e2e/by-ear/Dockerfile`),
  * starts it, and gives everything else to Playwright. It needs Docker, a built Console and what the other browser tests need (docs/agents/console.md).
+ * `BY_EAR_LOG=<file>` keeps everything that Orca writes about its work: what the browser told it, and why it said nothing.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,6 +37,7 @@ try {
   result = await run(['node', resolve(HERE, '../../../../node_modules/.bin/playwright'), 'test', '--config', 'e2e/by-ear/playwright.config.ts', ...process.argv.slice(2)], { BY_EAR_BROWSERS: `ws://${address}/by-ear`, BY_EAR_SAID: join(folder, 'said.jsonl') })
 } finally {
   await textOf(['docker', 'rm', '--force', container])
+  if (process.env.BY_EAR_LOG) await Bun.write(process.env.BY_EAR_LOG, Bun.file(join(folder, 'orca.log')))
   rmSync(folder, { recursive: true, force: true })
 }
 process.exit(result)

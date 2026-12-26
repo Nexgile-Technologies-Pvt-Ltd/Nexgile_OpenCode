@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import type { BrowserContext, Locator, Page, Route } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { heardOn, listen } from './support/heard.ts'
+import { heardOn, listen, type Heard } from './support/heard.ts'
 import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
 
 const SOURCES = resolve(import.meta.dirname, '../src')
@@ -66,8 +66,10 @@ const hasKeyboard = (page: Page): Promise<boolean> => page.evaluate(() => docume
 
 /** A person who does not see the page hears it too: once, and after the place where the keyboard is now, which would cut it off. */
 async function expectHeard(page: Page, hears: RegExp): Promise<void> {
-  await expect.poll(async () => (await heardOn(page)).filter(({ text }) => hears.test(text))).toHaveLength(1)
-  const heard = await heardOn(page)
+  // the name of a place is no sentence
+  const all = async (): Promise<Heard[]> => (await heardOn(page)).filter(({ by }) => by !== 'place')
+  await expect.poll(async () => (await all()).filter(({ text }) => hears.test(text))).toHaveLength(1)
+  const heard = await all()
   expect(heard.slice(heard.findIndex(({ text }) => hears.test(text)) + 1).filter(({ by }) => by === 'focus')).toEqual([])
 }
 

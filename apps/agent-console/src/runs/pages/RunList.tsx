@@ -44,6 +44,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
   const runs = known.data?.runs ?? []
   const seesAll = seesAllRuns(area.roles)
   const times = useTimes(runs.at(-1)?.createdAt, runs[0]?.createdAt)
+  const nothing = t(search || state || ended || before ? 'runs.list.nothing' : seesAll ? 'runs.list.empty' : 'runs.list.empty.own')
   const go = (query: Record<string, string>): void => {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(areaPath(area.id, 'runs') + (text && `?${text}`))
@@ -51,7 +52,14 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
   return (
     <Page title={t('runs.title')}>
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
-      <ListForm values={{ search, state, ended }} send={t('runs.list.find')} onSend={go} className="max-w-4xl">
+      <ListForm
+        values={{ search, state, ended }}
+        from={before}
+        found={known.data ? { count: runs.length, hasMore: known.data.next !== null, nothing } : null}
+        send={t('runs.list.find')}
+        onSend={go}
+        className="max-w-4xl"
+      >
         <ListField label={t('runs.list.search')} className="min-w-0 flex-1 basis-64">
           <input name="search" type="search" maxLength={200} className={FIELD} />
         </ListField>
@@ -76,7 +84,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
       </ListForm>
       <KnownPart known={known}>
         {runs.length === 0 ? (
-          <Notice>{t(search || state || ended || before ? 'runs.list.nothing' : seesAll ? 'runs.list.empty' : 'runs.list.empty.own')}</Notice>
+          <Notice>{nothing}</Notice>
         ) : (
           <ul className="max-w-4xl divide-y divide-subtle rounded-lg border bg-paper">
             {runs.map((run) => (

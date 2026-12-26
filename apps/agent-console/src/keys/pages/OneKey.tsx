@@ -1,13 +1,15 @@
 /** An access key in the list: what it may do, who made it, whether it is used, and for administrators the way to end it. */
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { Lingers } from '../../ui/Lingers.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 
 export type AccessKey = Answer<'access_keys.list'>['keys'][number]
@@ -59,7 +61,6 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
 function TakeBack({ area, access, at, refresh, onTaken, onLost }: Omit<OneKeyProps, 'now' | 'mayTakeBack'>) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const id = useId()
   const { id: key, name, role } = access
   const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
   const wasAsked = useRef(false)
@@ -81,7 +82,7 @@ function TakeBack({ area, access, at, refresh, onTaken, onLost }: Omit<OneKeyPro
   }
   return (
     <div className="mt-2">
-      {state === 'idle' ? (
+      <Lingers isShown={state === 'idle'}>
         <Button
           autoFocus={wasAsked.current}
           aria-label={t('keys.takeBack.of', { name: visible(name) })}
@@ -92,21 +93,16 @@ function TakeBack({ area, access, at, refresh, onTaken, onLost }: Omit<OneKeyPro
         >
           {t('keys.takeBack')}
         </Button>
-      ) : (
-        <div role="group" aria-labelledby={`${id}-more`} className="space-y-3">
-          <p id={`${id}-more`} className="text-label font-medium">
-            {t(role === 'worker' ? 'keys.takeBack.worker' : 'keys.takeBack.more')}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button autoFocus look="danger" disabled={state === 'sends'} onClick={() => void takeBack()}>
-              {t('keys.takeBack.sure')}
-            </Button>
-            <Button disabled={state === 'sends'} onClick={() => setState('idle')}>
-              {t('reason.back')}
-            </Button>
-          </div>
-        </div>
-      )}
+      </Lingers>
+      <Lingers isShown={state !== 'idle'}>
+        <Question
+          text={t(role === 'worker' ? 'keys.takeBack.worker' : 'keys.takeBack.more')}
+          sure={t('keys.takeBack.sure')}
+          isSending={state === 'sends'}
+          onSure={() => void takeBack()}
+          onBack={() => setState('idle')}
+        />
+      </Lingers>
       <div role="alert" className="mt-3 empty:hidden">
         {state instanceof Lost && <NoAnswer text="keys.takeBack.unsure" at={at} lost={state} />}
       </div>

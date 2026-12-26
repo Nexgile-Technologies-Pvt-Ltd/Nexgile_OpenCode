@@ -30,6 +30,7 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
     // a list of all keys has those that were taken back too, and one that is not there stands on another page
     return key ? key.revokedAt === null : asked.only !== 'working'
   }
+  const nothing = t(isAsked ? 'access.keys.nothing' : 'access.noKeys')
   const [onTaken, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isWorking, ({ name }) => {
     setTaken({ name })
     // its button is not there any more
@@ -46,7 +47,13 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
       {/* a new key is the first of all, and nobody shall look for it among others */}
       {isAdministrator && <MakeKey area={area.id} list={known} onOpen={() => isAsked && go(EVERY_KEY)} />}
       {isLong && (
-        <ListForm values={{ key: asked.key, only: asked.only }} send={t('runs.list.find')} onSend={({ key = '', only = '' }) => go({ ...EVERY_KEY, key, only })}>
+        <ListForm
+          values={{ key: asked.key, only: asked.only }}
+          from={asked.before}
+          found={data ? { count: data.keys.length, hasMore: data.next !== null, nothing } : null}
+          send={t('runs.list.find')}
+          onSend={({ key = '', only = '' }) => go({ ...EVERY_KEY, key, only })}
+        >
           <ListField label={t('access.keys.search')} className="min-w-0 flex-1 basis-64">
             <input name="key" type="search" maxLength={200} autoComplete="off" className={FIELD} />
           </ListField>
@@ -60,7 +67,7 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
       )}
       <KnownPart known={known} isSecond>
         {data?.keys.length === 0 ? (
-          <Notice>{t(isAsked ? 'access.keys.nothing' : 'access.noKeys')}</Notice>
+          <Notice>{nothing}</Notice>
         ) : (
           <ul className="divide-y divide-subtle rounded-lg border bg-paper">
             {data?.keys.map((key) => (

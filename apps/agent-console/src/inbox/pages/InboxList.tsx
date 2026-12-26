@@ -1,11 +1,12 @@
 /** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { nameOfRun } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import type { Answer } from '../../api/client.ts'
 import { needsOwner } from '../../documents/form.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -35,12 +36,22 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const go = (next: Filter, from: string | null = null): void => address.go(areaPath(place.area.id, 'inbox') + searchOf(next, from))
   const counted = useAnswer('inbox.count', { params: { area: place.area.id } }, { every: EVERY_MS }).data
   const key = searchOf(filter, after)
+  // "in the next 24 hours" from when the list was opened: a time that goes on would be another question each time
+  const query = useMemo(() => queryOf(filter, after, Date.now()), [key])
+  const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every: EVERY_MS })
+  const nothing = t(filter.search ? 'inbox.list.notFound' : key === '' ? 'inbox.list.empty' : 'inbox.list.nothing')
   const roles = [...new Set([...place.area.roles, ...(filter.who.startsWith('role:') ? [filter.who.slice(5)] : [])])]
   return (
     <Page title={t('inbox.title')}>
       <div className="max-w-4xl">
         <Others place={place} unknown={counted?.unknown ?? 0} />
-        <ListForm values={{ ...filter }} send={t('inbox.list.show')} onSend={({ search = '', who = '', kind = '', within = '' }) => go({ search, who, kind, within })}>
+        <ListForm
+          values={{ ...filter }}
+          from={after ?? ''}
+          found={known.data ? { count: known.data.entries.length, hasMore: known.data.next !== null, nothing } : null}
+          send={t('inbox.list.show')}
+          onSend={({ search = '', who = '', kind = '', within = '' }) => go({ search, who, kind, within })}
+        >
           <ListField label={t('inbox.list.search')} className="min-w-0 flex-1 basis-40">
             <input name="search" type="search" maxLength={200} className={FIELD} />
           </ListField>
@@ -75,17 +86,14 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
           </ListField>
         </ListForm>
         {counted && <p className="mb-2 text-label text-secondary">{counted.waiting >= 1000 ? t('inbox.list.many', { number: 1000 }) : t('inbox.list.waiting', { count: counted.waiting })}</p>}
-        <Entries key={`list${key}`} place={place} filter={filter} after={after} go={go} />
+        <Entries key={`list${key}`} place={place} known={known} nothing={nothing} filter={filter} after={after} go={go} />
       </div>
     </Page>
   )
 }
 
-function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>; filter: Filter; after: string | null; go(filter: Filter, after?: string | null): void }) {
+function Entries({ place, known, nothing, filter, after, go }: { place: Pick<InboxPlace, 'area'>; known: Shown<Answer<'inbox.list'>>; nothing: string; filter: Filter; after: string | null; go(filter: Filter, after?: string | null): void }) {
   const { t } = useTexts()
-  // "in the next 24 hours" from when the list was opened: a time that goes on would be another question each time
-  const query = useMemo(() => queryOf(filter, after, Date.now()), [])
-  const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every: EVERY_MS })
   const latest = known.data
   const [shown, setShown] = useState<readonly Entry[]>([])
   useEffect(() => {
@@ -95,7 +103,6 @@ function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>
   const now = useNow()
   const times = useTimes(entries[0]?.entry.until, entries.at(-1)?.entry.until)
   const search = searchOf(filter, null)
-  const isFiltered = search !== '' || after !== null
   return (
     <KnownPart known={known}>
       <Said isAside>
@@ -106,7 +113,7 @@ function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>
         )}
       </Said>
       {entries.length === 0 ? (
-        <Notice>{t(filter.search ? 'inbox.list.notFound' : isFiltered ? 'inbox.list.nothing' : 'inbox.list.empty')}</Notice>
+        <Notice>{nothing}</Notice>
       ) : (
         <ul className="divide-y divide-subtle rounded-lg border bg-paper">
           {entries.map(({ entry, isGone }) => (
@@ -130,6 +137,7 @@ function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>
 function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; to: string; children: React.ReactNode }) {
   const texts = useTexts()
   const { t } = texts
+  const id = useId()
   const { kind, effect, role, standInAsked, isOwn, hasSaidYes, isTest } = entry
   const marks = [
     isGone && t('inbox.list.gone'),
@@ -141,17 +149,18 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
   return (
     <li className={`grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_16rem] ${isGone ? 'bg-fill-hover' : ''}`}>
       <div className="min-w-0">
-        <Link to={to} className="font-medium break-words underline-offset-2 hover:underline">
+        {/* three requests of the same tool have the same name */}
+        <Link to={to} aria-describedby={`${id}-case ${id}-until`} className="font-medium break-words underline-offset-2 hover:underline">
           {deedOf(texts, entry)}
         </Link>
-        <p className="text-label break-words text-secondary">
+        <p id={`${id}-case`} className="text-label break-words text-secondary">
           {kind === 'question' ? t('inbox.list.question') : effect && t(`inbox.effect.${effect}`)} · <bdi>{visible(nameOfRun(entry))}</bdi>
           <PartOf run={entry} />
         </p>
         {marks.length > 0 && <p className="text-label font-medium">{marks.join(' · ')}</p>}
       </div>
       <div className="text-label text-secondary">
-        {!isGone && <p>{children}</p>}
+        {!isGone && <p id={`${id}-until`}>{children}</p>}
         <p className="break-words">{role === null || role.startsWith('person:') ? t('inbox.list.byName') : roleName(texts, role)}</p>
       </div>
     </li>

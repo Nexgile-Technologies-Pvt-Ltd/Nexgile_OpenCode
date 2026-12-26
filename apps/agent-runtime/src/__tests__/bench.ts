@@ -378,8 +378,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { owner } = installation
     await owner.begin(async (sql) => {
       await sql`insert into people (id, issuer, subject, email, name, created_at, last_seen_at)
-        select ${area} || '-' || i, 'crowd', ${area} || '-' || i, 'person' || i || '@acme.test', 'Person ' || lpad(i::text, 4, '0'), now(), now() from generate_series(1, ${people}::int) i`
-      await sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) select ${area}, ${area} || '-' || i, 'operator', 'hand', 'test', now() from generate_series(1, ${people}::int) i`
+        select ${area} || '-' || i, 'crowd', ${area} || '-' || i, 'person' || i || '@acme.test', 'Person ' || lpad(i::text, 4, '0'), now(), now() from generate_series(1, ${people}::int) i on conflict do nothing`
+      await sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) select ${area}, ${area} || '-' || i, 'operator', 'hand', 'test', now() from generate_series(1, ${people}::int) i on conflict do nothing`
       // each second one has ended
       await sql`insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
         select ${area}, ${area} || '-key-' || i, 'Key ' || lpad(i::text, 4, '0'), ${area} || i, 'nxo_' || i, 'operator', 'test', now() - interval '60 days' + i * interval '1 minute', now() + case when i % 2 = 0 then interval '-1 day' else interval '30 days' end from generate_series(1, ${keys}::int) i`

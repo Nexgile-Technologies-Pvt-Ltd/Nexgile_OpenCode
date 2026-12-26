@@ -1,6 +1,6 @@
 /** What Orca has said, from the file that `start-orca.py` writes. */
 import { readFileSync } from 'node:fs'
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 const FILE = process.env.BY_EAR_SAID!
 /** Orca has nothing more to say when it says nothing for so long. The voice of the Console waits for less than half of it. */
@@ -26,11 +26,13 @@ export async function saidSince(from: number): Promise<string[]> {
 }
 
 /** Opens a page and listens until Orca has read what it reads by itself. Without a word it is not listening, and a test would blame the page. */
-export async function heardFirst<Opened>(open: () => Promise<Opened>): Promise<Opened & { from: number }> {
+export async function heardFirst<Opened extends { page: Page }>(open: () => Promise<Opened>): Promise<Opened & { from: number }> {
   // the window of the test before is still going. When it goes after the new one has come, Orca listens to none of them
   await saidSince(0)
   const before = said().length
   const opened = await open()
+  // the keyboard of a new window is in the address bar of Chromium, and Orca says nothing then about what gets the focus in the page
+  await opened.page.bringToFront()
   await expect.poll(() => said().length, { message: 'Orca reads the page', timeout: 20_000 }).toBeGreaterThan(before)
   await saidSince(0)
   return { ...opened, from: said().length }

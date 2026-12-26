@@ -19,7 +19,8 @@ export function VoiceBox() {
       {said && (
         <p key={said.id}>
           {said.sentences.map((text, index) => (
-            <span key={index}>{`${text} `}</span>
+            // Orca leaves out words that are the same as the last ones, such as after the same search. So every second time has a space more, at which no line breaks
+            <span key={index}>{`${text} ${said.id % 2 === 0 ? '\u00A0' : ''}`}</span>
           ))}
         </p>
       )}

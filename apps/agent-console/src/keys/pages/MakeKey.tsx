@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
+import { Lingers } from '../../ui/Lingers.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -34,22 +35,26 @@ export function MakeKey({ area, list, onOpen }: { area: string; list: KeyList; o
   useEffect(() => {
     if (shows !== 'button') wasOpen.current = true
   }, [shows])
-  if (shows === 'button') {
-    return (
-      <Button
-        autoFocus={wasOpen.current}
-        className="mb-3"
-        onClick={() => {
-          setShows('form')
-          onOpen()
-        }}
-      >
-        {t('keys.make')}
-      </Button>
-    )
-  }
-  if (shows === 'form') return <KeyForm area={area} list={list} close={() => setShows('button')} made={setShows} />
-  return <MadeKey made={shows} close={() => setShows('button')} />
+  return (
+    <>
+      <Lingers isShown={shows === 'button'}>
+        <Button
+          autoFocus={wasOpen.current}
+          className="mb-3"
+          onClick={() => {
+            setShows('form')
+            onOpen()
+          }}
+        >
+          {t('keys.make')}
+        </Button>
+      </Lingers>
+      <Lingers isShown={shows === 'form'}>
+        <KeyForm area={area} list={list} close={() => setShows('button')} made={setShows} />
+      </Lingers>
+      <Lingers isShown={typeof shows === 'object'}>{typeof shows === 'object' && <MadeKey made={shows} close={() => setShows('button')} />}</Lingers>
+    </>
+  )
 }
 
 function KeyForm({ area, list, close, made }: { area: string; list: KeyList; close(): void; made(key: Made): void }) {

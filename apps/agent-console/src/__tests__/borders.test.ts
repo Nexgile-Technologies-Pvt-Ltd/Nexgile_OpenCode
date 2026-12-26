@@ -35,6 +35,14 @@ test('one voice reads out what became of something, and a box that is hidden or 
   expect([count('ui/Voice.tsx', /<div role="status"/g), count('agents/pages/StopButton.tsx', /aria-live/g), count('agents/pages/StopButton.tsx', /aria-live="polite" className="space-y-1 text-label"/g)]).toEqual([1, 1, 1])
 })
 
+test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
+  // The first is the question itself, which stands in `Lingers`. The second opens with its page
+  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/AfterRestore.tsx']).toSorted()
+  expect(takes).toEqual(['documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx'])
+  expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
+  expect(placesOf(/<Question\b/).filter((file) => !takes.includes(file))).toEqual([])
+})
+
 test('the document has the two places that the Runtime writes into', () => {
   const { text } = files.find(({ file }) => file === 'index.html')!
   expect(text).toContain('<base href="/">')

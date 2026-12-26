@@ -228,6 +228,9 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
 
 function Depths({ area, run, depth }: { area: string; run: string; depth: string }) {
   const { t } = useTexts()
+  // the focus stays on the link, and what it shows stands below
+  const shown = DEPTHS.find(([path]) => path === depth)
+  useHeard(() => (shown ? t('runs.depth.shown', { view: t(shown[1]) }) : null), { when: depth })
   return (
     <nav aria-label={t('runs.depth.title')} className="mt-6 mb-4 border-b print:hidden">
       <ul className="flex flex-wrap gap-x-1">

@@ -2,7 +2,7 @@
  * One document: what is approved of it, its text as an agent gets it, and the word of its owner. The text is read once, with the account of
  * the person, and never changes by itself: they would approve something that they have not read.
  */
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -10,11 +10,13 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, isHeard, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { Lingers } from '../../ui/Lingers.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
+import { Question } from '../../ui/Question.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { type ApprovedDocument, approvalOf, firstWritten, type Missing, MISSING, type ReadDocument, type Written } from '../form.ts'
@@ -99,6 +101,7 @@ function Approval({ approved, name: { area, connection, page }, at, onWithdrawn,
   const { client } = useConsole()
   const id = useId()
   const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
+  const wasAsked = useRef(false)
   const withdraw = async (): Promise<void> => {
     setState('sends')
     try {
@@ -123,21 +126,20 @@ function Approval({ approved, name: { area, connection, page }, at, onWithdrawn,
       <About page={approved} />
       {approved.mayWithdraw && (
         <div className="mt-3">
-          {state === 'idle' ? (
-            <Button onClick={() => setState('asks')}>{t('documents.withdraw')}</Button>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-label font-medium">{t('documents.withdraw.more')}</p>
-              <div className="flex flex-wrap gap-3">
-                <Button autoFocus look="danger" disabled={state === 'sends'} onClick={() => void withdraw()}>
-                  {t('documents.withdraw.sure')}
-                </Button>
-                <Button disabled={state === 'sends'} onClick={() => setState('idle')}>
-                  {t('reason.back')}
-                </Button>
-              </div>
-            </div>
-          )}
+          <Lingers isShown={state === 'idle'}>
+            <Button
+              autoFocus={wasAsked.current}
+              onClick={() => {
+                wasAsked.current = true
+                setState('asks')
+              }}
+            >
+              {t('documents.withdraw')}
+            </Button>
+          </Lingers>
+          <Lingers isShown={state !== 'idle'}>
+            <Question text={t('documents.withdraw.more')} sure={t('documents.withdraw.sure')} isSending={state === 'sends'} onSure={() => void withdraw()} onBack={() => setState('idle')} />
+          </Lingers>
           <div role="alert" className="mt-3 empty:hidden">
             {state instanceof Lost && <NoAnswer text="documents.unsure" at={at} lost={state} />}
             {state instanceof ApiError && <Refused error={state} area={area} connection={connection} />}

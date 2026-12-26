@@ -267,7 +267,8 @@ When two administrators change the same agent, the second is told and sees what 
 | `useConsole().client(id, input)` | `src/state/console.tsx` | One request, for what changes something. It throws `ApiError` when the Runtime says no, and `Unreachable` when no answer came. With `mayHaveHappened` in it, nobody knows whether the change was done: read what holds before you send it again |
 | `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
 | `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page. An entry of a list needs a real link (`Link`), so that the keyboard finds it again after "back" |
-| `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page |
+| `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page. `found` says how many entries the list shows then, and the form reads it out |
+| `Question` in `Lingers` | `src/ui` | A button that asks once more, without a reason ([below](#what-is-read-out)) |
 | `<Said>`, `useHeard`, `useConsole().voice.say(text)` | `src/ui/Voice.tsx`, `src/state/voice.ts` | What a person hears who does not see the page ([below](#what-is-read-out)) |
 | `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice`, `NoAnswer` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
 
@@ -301,8 +302,24 @@ The Console has one voice: a box with `role="status"` that stands in it from the
 | The page has changed by itself, such as an approval that somebody else gave | `isAside`: it is left out when the person hears at that moment what became of their own button |
 | A sentence that nobody needs who sees the page | `useHeard(() => …)`, or `voice.say(…)` in the handler of the button |
 | What went wrong | A box with `role="alert"`, which is read out at once |
+| Something is on its way, such as a file that is being checked | A `<Said isAside>` of its own, and not the one of the result. It is taken back when the result is there, and is not read out after it |
+| A list shows something else, after a search, on its next page, or after "back" | `found` of `ListForm`: "The list shows 3 entries." It does not compile without it |
+| A link with the same name as others, such as three requests for the same tool | `aria-describedby` with the line that tells them apart |
 
 `role="status"` and `aria-live` stand nowhere else: `src/__tests__/borders.test.ts` holds this.
+
+A press can also replace the button that has the keyboard, such as "Take back" by the question whether it is meant. If the old button goes away in the same moment, the person hears nothing at all: Orca loses its place, finds the new button by itself, and says nothing when the page then moves the keyboard to the same button. So the old part has to stay until the screen reader knows the new place:
+
+```tsx
+<Lingers isShown={state === 'idle'}>
+  <Button autoFocus={wasAsked.current} onClick={ask}>{t('keys.takeBack')}</Button>
+</Lingers>
+<Lingers isShown={state !== 'idle'}>
+  <Question text={t('keys.takeBack.more')} sure={t('keys.takeBack.sure')} isSending={state === 'sends'} onSure={takeBack} onBack={goBack} />
+</Lingers>
+```
+
+`Lingers` keeps a part for 300 ms after its end, unseen. `Question` is a group whose name is the question, and its first button has the keyboard, so the person hears both. `autoFocus` stands in no other place; the same test holds this.
 
 ### Listening to it
 
@@ -313,9 +330,11 @@ bun run build
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:by-ear --project=firefox      # or chromium
 ```
 
-It needs Docker, and nothing else on the machine. It builds an image with the browsers of Playwright, a desktop without a screen and Orca (`e2e/by-ear/Dockerfile`), presses each button of the table with the keyboard, and compares what Orca says with `hears`. Then it does the same with what pages do by themselves (`e2e/support/stories.ts`). `-g "<part of a name>"` runs one of them. Only one page can be heard at a time, so all of them take four to five minutes in one container; `--shard=1/3`, `2/3` and `3/3` in three terminals take less than two. For each test it prints everything that Orca said.
+It needs Docker, and nothing else on the machine. It builds an image with the browsers of Playwright, a desktop without a screen and Orca (`e2e/by-ear/Dockerfile`), presses each button of the table with the keyboard, and compares what Orca says with `hears`. Then it does the same with what pages do by themselves (`e2e/support/stories.ts`) and with presses that move the keyboard (`e2e/support/moves.ts`). `-g "<part of a name>"` runs one of them. Only one page can be heard at a time, so all of them take seven minutes in one container; `--shard=1/3`, `2/3` and `3/3` in three terminals take three. For each test it prints everything that Orca said. With `BY_EAR_LOG=<file>` you also get what the browser told Orca, and why Orca said nothing.
 
-Run it when you change `src/ui/Voice.tsx`, `src/state/voice.ts`, `ReasonDialog` or the way in which a page moves the keyboard, and when Playwright brings other browsers. It does not run in CI. Nobody has listened yet with NVDA, JAWS or VoiceOver.
+Orca does not read the whole page here when it opens, as it does for a person until they press a key. The keys of Playwright go past it, so it would never stop, and it leaves out the names of groups, lists and dialogs as long as it reads.
+
+Run it when you change `src/ui/Voice.tsx`, `src/state/voice.ts`, `ReasonDialog`, `Lingers` or the way in which a page moves the keyboard, and when Playwright brings other browsers. It does not run in CI. Nobody has listened yet with NVDA, JAWS or VoiceOver.
 
 ### Where the routes come from
 
