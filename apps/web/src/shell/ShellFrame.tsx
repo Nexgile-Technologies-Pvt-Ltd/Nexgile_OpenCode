@@ -57,7 +57,9 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
         {t('web.a11y.skipToMain')}
       </a>
       <header className="shrink-0 border-b border-border bg-background">
-        <div className="group/header flex h-12 w-full items-center gap-1.5 px-2 sm:h-14 sm:gap-4 sm:px-8">
+        {/* A second line for the controls on the right when they do not fit beside the rest (a phone with large
+            letters): their basis is what they need at least, so the long name of an organisation never makes one */}
+        <div className="group/header flex min-h-12 w-full flex-wrap items-center gap-1.5 px-2 sm:min-h-14 sm:gap-4 sm:px-8">
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <a
               href="/"
@@ -72,7 +74,7 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
             <BetaBadge />
           </div>
           <ProductNav />
-          <div className="ms-auto flex min-w-0 items-center gap-0.5 sm:gap-2" data-shell-header-end="">
+          <div className="flex min-w-0 grow basis-28 items-center justify-end gap-0.5 sm:gap-2" data-shell-header-end="">
             {headerEnd}
             <HelpMenu />
           </div>

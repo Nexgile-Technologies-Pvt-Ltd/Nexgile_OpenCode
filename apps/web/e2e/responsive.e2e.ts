@@ -8,7 +8,8 @@
  *   inside `main`. A wide table scrolls inside its own region. The page's primary button, where it has one, is inside
  *   the window once scrolled to.
  * - Below 768 px the settings navigation is the list of pages at the top, a navigation landmark.
- * - At 200% root font size each heading of those pages shows whole: `scrollWidth <= clientWidth`.
+ * - At 200% root font size each heading of those pages shows whole (`scrollWidth <= clientWidth`), and every control of
+ *   the shell's header is inside the window, on a second line where the first has no room for it.
  * - On a running workspace: at 767 px the shared app is compact (its top bar, no `[data-shell-desktop]`) and the
  *   project chat's box is 16 px; at 768 px neither. At 844 × 390 the box and its Send button are inside the window.
  */
@@ -104,6 +105,14 @@ async function clippedHeadings(page: Page): Promise<string[]> {
       .filter(heading => heading.getClientRects().length > 0 && heading.scrollWidth > heading.clientWidth + 1)
       .map(heading => `${heading.tagName} "${heading.textContent?.slice(0, 40)}" ${heading.scrollWidth}>${heading.clientWidth}`)
   })
+}
+
+/** The header's controls that are not wholly in the window, at the text size the page has now. */
+async function headerControlsOutside(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...document.querySelectorAll('[data-shell-header-end]')].flatMap(end => [...end.parentElement!.querySelectorAll('a, button')])
+    .map(control => ({ box: control.getBoundingClientRect(), name: control.getAttribute('aria-label') ?? control.textContent?.trim().slice(0, 40) }))
+    .filter(({ box }) => box.width > 0 && (box.left < 0 || box.right > window.innerWidth + 1))
+    .map(({ box, name }) => `${name}: ${Math.round(box.left)} to ${Math.round(box.right)} of ${window.innerWidth}`))
 }
 
 async function signedOutPage(browser: Browser): Promise<{ page: Page; close(): Promise<void> }> {
@@ -215,7 +224,7 @@ test.describe('shell pages at each width', () => {
     await expect(page.locator('#settings-page-picker')).toBeHidden()
   })
 
-  test('at 200% root font size every heading shows whole', async ({ page, org, consoleGuard }) => {
+  test('at 200% root font size every heading shows whole, and every control of the header is in the window', async ({ page, org, consoleGuard }) => {
     test.setTimeout(300_000)
     const pages: ShellPage[] = [
       { path: '/orgs/new' },
@@ -232,6 +241,7 @@ test.describe('shell pages at each width', () => {
         await page.goto(path)
         await settled(page, ready)
         expect.soft(await clippedHeadings(page), `${path} at ${width} px`).toEqual([])
+        expect.soft(await headerControlsOutside(page), `the header of ${path} at ${width} px`).toEqual([])
       }
     }
   })
