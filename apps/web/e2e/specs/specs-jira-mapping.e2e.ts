@@ -56,7 +56,7 @@ async function expectNoOverflow(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 }
 
-test('an Owner changes what a type becomes, saves it as a set, the numbers follow, and a second project starts from the set', async ({ page, browser, specsTeam }) => {
+test('an Owner changes what a type becomes, saves it as a set, the numbers follow, and a second project starts from the set', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
   const [shop, second] = [await createProject(team, { name: 'Shop', key: 'SHP' }), await createProject(team, { name: 'Second shop', key: 'SEC' })]
@@ -128,6 +128,8 @@ test('an Owner changes what a type becomes, saves it as a set, the numbers follo
     const { types, statuses, resolutions, fields, notChangedSince } = mapping
     const kept = { types: types.map(({ id, name, to }) => ({ id, name, to })), statuses: statuses.map(({ id, name, to }) => ({ id, name, to })), resolutions: resolutions.map(({ name, dropped }) => ({ name, dropped })), fields, notChangedSince, groupBy: 'epic' as const }
     await clientOf(team).call('specs.trackers.saveMapping', { ...at, body: { mapping: kept } })
+    // Chromium logs the refused save by itself; the page tells the person
+    consoleGuard.allow(/status of 409/)
     await choice(page, 'Bug').selectOption('bug')
     await page.locator('[data-mapping-save]').click()
     await expect(part(page, 'save').getByRole('alert')).toContainText(m('errors.changed'))
