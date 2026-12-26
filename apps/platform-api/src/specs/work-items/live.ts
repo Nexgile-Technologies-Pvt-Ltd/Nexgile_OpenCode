@@ -108,17 +108,19 @@ export async function planItemsOf(tx: OrgTx, spec: SpecTasks): Promise<PlanItem[
     requests: string[] | null
     ticketOwners: Record<string, unknown> | null
     holds: boolean
+    waitsFor: string[] | null
   }>`
     select id, number, status, title, parent_id as "parentId", requirement_ids::text[] as "requirementIds", task_ref as "taskRef",
            pending_link as "pendingLink", detached_at is not null as detached,
            (select array_agg(r.number::text order by r.number) from project_requests r where r.org_id = ${tx.orgId} and r.item_id = work_items.id and r.state in ('sent', 'accepted', 'done')) as requests,
            (select ts.owners from ${pairsNow(tx)} where tl.org_id = ${tx.orgId} and tl.item_id = work_items.id and tl.state = 'linked') as "ticketOwners",
-           exists (select 1 from spec_rule_holds h where h.org_id = ${tx.orgId} and h.item_id = work_items.id) as holds
+           exists (select 1 from spec_rule_holds h where h.org_id = ${tx.orgId} and h.item_id = work_items.id) as holds,
+           (select array_agg(d.waits_for_id::text order by d.waits_for_id) from work_item_dependencies d where d.org_id = ${tx.orgId} and d.item_id = work_items.id and d.origin = 'tasks') as "waitsFor"
     from work_items
     where org_id = ${tx.orgId} and spec_id = ${spec.specId}
       and ((task_ref->>'documentId') = ${spec.documentId} or (task_ref is null and status <> 'canceled'))
     order by number`
-  return rows.map(({ ticketOwners, ...r }) => ({ ...r, statusInTicket: ticketOwners !== null && ownersOf(ticketOwners).status === 'jira', key: `${spec.projectKey}-${r.number}`, requirementIds: r.requirementIds ?? [], requests: (r.requests ?? []).map((n) => projectRequestKey(spec.projectKey, Number(n))) }))
+  return rows.map(({ ticketOwners, ...r }) => ({ ...r, statusInTicket: ticketOwners !== null && ownersOf(ticketOwners).status === 'jira', key: `${spec.projectKey}-${r.number}`, requirementIds: r.requirementIds ?? [], waitsFor: r.waitsFor ?? [], requests: (r.requests ?? []).map((n) => projectRequestKey(spec.projectKey, Number(n))) }))
 }
 
 /** The task lines of the live document, without those of a suggestion nobody has accepted yet (null when it is gone). */

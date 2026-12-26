@@ -81,6 +81,7 @@ class World {
     }
     for (const [itemId, r] of plan.refs) (this.items.find((i) => i.id === itemId) as PlanItem).taskRef = r
     for (const itemId of plan.clearPending) (this.items.find((i) => i.id === itemId) as PlanItem).pendingLink = false
+    for (const [itemId, waits] of plan.dependencies) (this.items.find((i) => i.id === itemId) as PlanItem).waitsFor = waits
     if (plan.docOps.length) {
       let result!: DocOpsResult
       yjsAdapter.edit(this.doc, 'tasks', (tr) => (result = applyDocOps(tr, plan.docOps)), 'work_items')
@@ -185,6 +186,69 @@ describe('cancel and restore', () => {
     w.type((md) => `${md}- [ ] 3. Wire the API\n  - _Item: NEX-5_\n`)
     expect(w.settle()).toBe(1)
     expect(w.md).not.toContain('NEX-5')
+  })
+
+  test('restoring an item keeps what it waits for: its new line names it again', () => {
+    const w = new World()
+    w.settle()
+    w.setStatus('NEX-2', 'canceled')
+    w.setStatus('NEX-3', 'canceled')
+    w.setStatus('NEX-4', 'canceled')
+    w.settle()
+    expect(w.md).not.toContain('Implement the data models')
+    w.setStatus('NEX-2', 'ready')
+    w.settle()
+    expect(w.md).toContain('- [ ] 2. Implement the data models\n  - _Depends: 1_\n  - _Item: NEX-2_\n')
+    expect(w.item('NEX-2').waitsFor).toEqual([id(1)])
+  })
+
+  /** NEX-5 waits for NEX-2 and NEX-1, and both NEX-5 and NEX-2 are canceled. */
+  const bothCanceled = () => {
+    const w = new World()
+    w.type((md) => md.replace('Wire the API\n', 'Wire the API\n  - _Depends: 2, 1_\n'))
+    w.settle()
+    expect(w.item('NEX-5').waitsFor).toEqual([id(2), id(1)])
+    for (const key of ['NEX-5', 'NEX-2', 'NEX-3', 'NEX-4']) w.setStatus(key, 'canceled')
+    w.settle()
+    expect(w.md).not.toContain('NEX-5')
+    return w
+  }
+
+  test.each([
+    ['first the one that waits', ['NEX-5', 'NEX-2']],
+    ['first the one it waits for', ['NEX-2', 'NEX-5']],
+  ])('two canceled items of which one waits for the other are restored, %s', (_, keys) => {
+    const w = bothCanceled()
+    for (const key of keys) {
+      w.setStatus(key, 'ready')
+      w.settle()
+    }
+    expect(w.md).toContain('- [ ] 3. Wire the API\n  - _Depends: 2, 1_\n  - _Item: NEX-5_\n')
+    expect(w.item('NEX-5').waitsFor).toEqual([id(2), id(1)])
+    expect(w.item('NEX-2').waitsFor).toEqual([id(1)])
+  })
+
+  test('two of them that come back with one sync name each other by the ids they have then', () => {
+    const w = bothCanceled()
+    w.type((md) => `${md}- [ ] 2. Something else\n`)
+    // the one that waits comes first in the plan, and the id of the other is taken meanwhile
+    w.items.reverse()
+    w.setStatus('NEX-5', 'ready')
+    w.setStatus('NEX-2', 'ready')
+    w.settle()
+    const tasks = readSpecTasks(parseSpecMarkdown(w.md, 'tasks').doc)
+    const two = tasks.find((t) => t.itemKey === 'NEX-2')!
+    expect(two.id).not.toBe('2')
+    expect(tasks.find((t) => t.itemKey === 'NEX-5')!.depends).toEqual([two.id, '1'])
+    expect(w.item('NEX-5').waitsFor).toEqual([id(2), id(1)])
+  })
+
+  test('a restored item does not wait for another task that has the id of the canceled one now', () => {
+    const w = bothCanceled()
+    w.type((md) => `${md}- [ ] 2. Something else\n`)
+    w.setStatus('NEX-5', 'ready')
+    w.settle()
+    expect(w.md).toContain('Wire the API\n  - _Depends: 1_\n  - _Item: NEX-5_\n')
   })
 
   test('restoring a sub-task puts it back under its parent with the next free id when its own is taken', () => {

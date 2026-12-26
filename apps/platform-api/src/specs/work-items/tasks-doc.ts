@@ -15,7 +15,8 @@
  * - Canceled items have no line (a line of a canceled item is removed again). A linked line that disappears detaches
  *   its item; restoring an item, or an item made on the record for a spec, asks for a line (`task_ref.line` `wanted`, or
  *   no `task_ref` yet), which the sync inserts under the line of its parent with the next free id and its `_Item:` line.
- *   A parent whose line is written in the same sync comes before its sub-tasks.
+ *   A parent whose line is written in the same sync comes before its sub-tasks. The new line names in `_Depends:_` what the
+ *   one before it named, so that restoring an item does not take its dependencies away.
  * - A line of an item that holds today's behaviour (IMP-2) goes to the start of the plan: its tests come before the change.
  * - A `_Request:_` line follows the records: the keys of the item's requests to other projects that stand (sent, accepted
  *   or done, SGN-5). Whatever else people wrote on such a line stays after them.
@@ -63,6 +64,8 @@ export interface PlanItem {
   statusInTicket?: boolean
   /** IMP-2: it holds today's behaviour with tests, so its new line goes before the spec's own tasks. */
   holds?: boolean
+  /** The items that its line named in `_Depends:_` when it had one (origin `tasks`). */
+  waitsFor?: string[]
 }
 
 // ---- reading lines ----
@@ -151,8 +154,9 @@ export type DocOp =
   /**
    * A new line for an item: under the line of `parentKey`'s item (else at the end of the plan), with its `_Item:` line.
    * With `before` (IMP-2) it goes to the start of the plan, after the lines of these items that are there already.
+   * `waitsFor`: what its `_Depends:_` line names, each item with the task id that its line had.
    */
-  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; requests?: string[]; before?: readonly string[] }
+  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; requests?: string[]; before?: readonly string[]; waitsFor?: ReadonlyArray<{ key: string; taskId: string }> }
   /** Write `_Request: <value>_` on the line of the item with this key, or remove it (SGN-5). */
   | { kind: 'request'; key: string; value: string | null }
 
@@ -205,6 +209,8 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
     const parent = parentKey ? lines.find((t) => lineKey(t) === parentKey) : undefined
     const meta: Array<[string, string]> = []
     if (op.requirements.length) meta.push(['Requirements', op.requirements.join(', ')])
+    const depends = dependsOf(op.waitsFor, all)
+    if (depends) meta.push(['Depends', depends])
     meta.push(['Item', op.key])
     if (op.requests?.length) meta.push(['Request', op.requests.join(', ')])
     const taken = new Set(all.map((t) => t.writtenId))
@@ -219,7 +225,29 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
     const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, ...('first' in at ? {} : { parentId: null }), ...at, ...(fits(undefined) ? { id: op.id } : {}) })
     if (id) result.inserted.set(op.itemId, id)
   }
+  // a line that was written before one that it names
+  for (const op of ops) {
+    if (op.kind !== 'insert' || !op.waitsFor?.length) continue
+    const all = readSpecTasks(tr.doc)
+    const line = all.find((t) => !t.waiting && lineKey(t) === op.key.toUpperCase())
+    const depends = dependsOf(op.waitsFor, all)
+    if (line && depends && depends !== line.depends.join(', ')) setTaskMeta(tr, line.id, 'Depends', depends)
+  }
   return result
+}
+
+/**
+ * The value of a `_Depends:_` line: the id of the line of each item. One without a line (it is canceled) is named by the
+ * id it had, as the lines that stayed name it, unless another task has that id now: once it is restored, it gets the id back.
+ */
+function dependsOf(waitsFor: Extract<DocOp, { kind: 'insert' }>['waitsFor'], tasks: readonly SpecTaskNode[]): string {
+  const ids: string[] = []
+  for (const { key, taskId } of waitsFor ?? []) {
+    const line = tasks.find((t) => !t.waiting && lineKey(t) === key.toUpperCase())
+    const id = line ? line.id : tasks.some((t) => t.id === taskId || t.writtenId === taskId) ? '' : taskId
+    if (id && !ids.includes(id)) ids.push(id)
+  }
+  return ids.join(', ')
 }
 
 /** After the lines of `keys` that the plan starts with, else before its first line. */
@@ -340,6 +368,10 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
     } else if (item.pendingLink) {
       continue
     } else if (wantsLine(item)) {
+      const waitsFor = (item.waitsFor ?? []).flatMap((other) => {
+        const waited = itemById.get(other)
+        return waited?.taskRef ? [{ key: waited.key, taskId: waited.taskRef.taskId }] : []
+      })
       inserts.push({
         depth: depth(item),
         op: {
@@ -352,6 +384,7 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
           mark: markForStatus(item.status),
           requirements: item.requirementIds,
           ...(item.requests?.length ? { requests: item.requests } : {}),
+          ...(waitsFor.length ? { waitsFor } : {}),
           ...(item.holds ? { before: items.filter((i) => i.holds).map((i) => i.key) } : {}),
         },
       })

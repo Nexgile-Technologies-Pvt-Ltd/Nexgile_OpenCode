@@ -971,6 +971,18 @@ describe('tasks.md', () => {
     expect(md).not.toContain('Write unit tests')
     expect((await getItem(k3)).status).toBe('done')
 
+    // restored, it waits for NEX-1 as before: its new line says so again
+    expect((await api(P.editor, 'POST', `${item(k2)}/restore`, {})).body.status).toBe('ready')
+    await runJobs(RECONCILE_JOB)
+    await settle()
+    expect(await markdown(s.documentId)).toContain(`- [ ] 2. Implement the data models\n  - _Depends: 1_\n  - _Item: ${k2}_`)
+    expect((await getItem(k2)).waitsFor.map((d: { key: string }) => d.key)).toEqual([`${s.key}-1`])
+    const waited = (await api(P.viewer, 'GET', `${item(k2)}/events`)).body.items as Array<{ field: string }>
+    expect(waited.filter((e) => e.field === 'dependencies')).toHaveLength(1)
+    expect((await api(P.editor, 'POST', `${item(k2)}/cancel`, {})).status).toBe(200)
+    await runJobs(RECONCILE_JOB)
+    await settle()
+
     // "Put back in tasks.md": the detached item is attached again and gets a line with its key and box
     const back = await api(P.editor, 'POST', `${item(k3)}/restore`, {})
     expect(back.status).toBe(200)
