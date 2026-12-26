@@ -98,9 +98,10 @@ export function requirementsIn(editor: Pick<Editor, 'state'>): { items: Requirem
     const text = a.kind === 'requirement' ? texts.text(a.id) : null
     return text ? [{ ...text, id: a.id }] : []
   })
-  // the last requirement or heading before the caret: under a heading of its own it is in no requirement
-  const under = placesIn(editor, 'requirements').filter((p) => p.anchor.kind !== 'criterion' && p.from <= editor.state.selection.from).at(-1)?.anchor
-  const at = under?.kind === 'requirement' ? under.id : null
+  // the last requirement before the caret, unless a heading that is no part of it, as "Acceptance Criteria" is, comes in between
+  const before = placesIn(editor, 'requirements').flatMap((p) => (p.anchor.kind !== 'criterion' && p.from <= editor.state.selection.from ? [p.anchor] : []))
+  const under = before.findLast((a) => a.kind === 'requirement')
+  const at = under && before.at(-1)!.line <= under.endLine ? under.id : null
   return { items, at, problem: texts.problem }
 }
 

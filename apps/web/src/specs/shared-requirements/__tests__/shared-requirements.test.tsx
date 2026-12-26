@@ -18,6 +18,8 @@ import {
   type SharedUse,
   type SourceToCheck,
 } from '@nexgile/platform-client'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { DOCUMENT, ORG, PROJECT, source } from '../../sources/__tests__/fixtures'
 import { toCheck } from '../../sources/model'
@@ -25,7 +27,7 @@ import { SourceRow } from '../../sources-to-check/SourcesToCheckPage'
 import { suggestionAuthorLabel } from '../../suggestions/marks-view'
 import { sourceBadge } from '../../suggestions/panel-model'
 import { AvailableList } from '../InsertDialog'
-import { countWords, isDraftBehind, mayInsertShared, maySharePlace, PROBLEM_KEYS, sharedActions, sharedAt, sharedProblem, STATE_KEYS } from '../model'
+import { countWords, isDraftBehind, mayInsertShared, maySharePlace, PROBLEM_KEYS, requirementsIn, sharedActions, sharedAt, sharedProblem, STATE_KEYS } from '../model'
 import { DraftState, WhereUsed } from '../SharedRequirementPage'
 import { SharedList } from '../SharedRequirementsPage'
 import { SharedLines, type SharedAnswering } from '../SharedLines'
@@ -176,6 +178,18 @@ describe('the lines under a source', () => {
 })
 
 describe('the project that shares', () => {
+  test('the requirement at the caret is the one to share: at its heading, its story and its criteria, not above it or under another heading', () => {
+    const schema = specSchema('requirements')
+    const criteria = (n: number) => `#### Acceptance Criteria\n\n1. WHEN a THEN THE shop SHALL say ${n}\n`
+    const markdown = `# Requirements\n\n### Requirement 1: Sign in\n\n**User Story:** As a customer, I want a story\n\n${criteria(1)}\n### Requirement 2: Sign out\n\n${criteria(2)}\n### Notes\n\nSomething else\n`
+    const doc = schema.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
+    const at = (words: string) => {
+      let pos = -1
+      doc.descendants((node, here) => void (pos < 0 && node.isText && node.text!.includes(words) && (pos = here + 1)))
+      return requirementsIn({ state: EditorState.create({ doc, selection: TextSelection.create(doc, pos) }) }).at
+    }
+    expect(['Requirements', 'Sign in', 'I want a story', 'say 1', 'Sign out', 'say 2', 'Something else'].map(at)).toEqual([null, '1', '1', '1', '2', '2', null])
+  })
   const at = { orgSlug: 'acme', projectKey: 'SEC' }
   const names = (markup: string) => [...markup.matchAll(/data-shared-requirement="([^"]+)"/g)].map((m) => m[1])
   test('its list: those with something to do first, the withdrawn ones last', () => {
