@@ -247,14 +247,17 @@ test('after a forgotten case the program does not start without the key behind i
   t.env.NEW_KEY = Buffer.alloc(32, 9).toString('base64')
   const [old, next] = ['  - { id: key-1, key: { env: ENCRYPTION_KEY } }\n', '  - { id: key-2, key: { env: NEW_KEY } }\n']
 
-  // nothing is forgotten yet with it
-  await (await t.start({ parts: () => [] }, withKeys(next))).stop()
   expect((await command('forget', '--area', 'finance', '--case', scope.caseId, '--reason', 'Request 18')).code).toBe(0)
   const [attempt] = (await t.owner`select key from action_attempts where run_id = ${scope.runId}`) as [{ key: string }]
   expect(attempt.key).toStartWith('forgotten:key-1:')
+  // nothing is encrypted with the old key any more, and it is needed all the same
+  await (await t.start({ parts: () => [] }, withKeys(next + old))).stop()
+  const both = join(t.folder, 'both.yaml')
+  writeFileSync(both, change(SOUND).replace(old, next + old))
+  expect(await main(['keys', 'renew', '--settings', both], { out: () => {}, err: () => {} }, t.env)).toBe(0)
   const refused = await t.start({ parts: () => [] }, withKeys(next)).then(() => null, (err: unknown) => err)
   expect(refused).toBeInstanceOf(SettingsError)
-  expect(String(refused)).toContain('encryptionKeys: lacks "key-1". Actions of deleted records are known only with it')
+  expect(String(refused)).toMatch(/encryptionKeys: lacks the key "key-1"\. 1 action of a deleted record and \d+ signed lists of the record need it\. .* and one of these actions could be done a second time/)
   // the new one in front, and the old one stays
   await (await t.start({ parts: () => [] }, withKeys(next + old))).stop()
 })

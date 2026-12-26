@@ -81,9 +81,14 @@ test('so do they when the first work on a new connection failed', async () => {
   }
 })
 
-test('a query with a backslash means the same: the look at a restored database counts what is encrypted with each key', async () => {
+test('a query with a backslash means the same: whoever changes a key finds what is encrypted with each, also the keys of the cases', async () => {
   await customers.inArea('finance', (tx) => store.putPersonAccess(tx, access('key-1')))
-  expect(await customers.inArea('finance', (tx) => store.countByKey(tx))).toEqual([{ keyId: 'key-1', count: 1 }])
+  const owner = new SQL(t.ownerUrl, { max: 1 })
+  await owner`insert into cases (area_id, id, package, workflow, run_id, key, data_key, created_at, key_until) select 'finance', 'case-1', 'refunds', 'refund', 'run-1', 'case-1', convert_to('key-1', 'UTF8') || decode('00ff', 'hex'), now(), now()`
+  await owner.close()
+  expect(await customers.inArea('finance', (tx) => store.countKeyUses(tx))).toEqual([{ keyId: 'key-1', use: 'account', count: 1 }, { keyId: 'key-1', use: 'case', count: 1 }])
+  expect(await customers.inArea('finance', (tx) => store.findCaseWithKey(tx, 'key-1'))).toMatchObject({ caseId: 'case-1' })
+  expect(await customers.inArea('finance', (tx) => store.takeCaseKeys(tx, { keys: ['key-1'], limit: 10, after: '' }))).toMatchObject([{ caseId: 'case-1' }])
 })
 
 test('a program starts: bytes of a query without a value of its own, which the server sends as a text', async () => {

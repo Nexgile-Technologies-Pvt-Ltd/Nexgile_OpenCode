@@ -12,6 +12,6 @@ export { RecordLists, type RecordListsOptions, type SignResult } from './lists.t
 export { type PersonText, personText, TextTooShort } from './person-text.ts'
 export { recordRetry, type RetryTools, type StepRetry } from './retried.ts'
 export { type EventInput, NotRecorded, openCaseKey, openRow, type PreparedEvent, readCaseKey, type RunRecordOptions, StoredRunRecord } from './run-record.ts'
-export { createRecordSigner, createRecordVerifier, type RecordSigner, type RecordVerifier, SIGNING_KEY_BYTES, signersOf } from './signing.ts'
+export { createRecordSigner, createRecordVerifier, marksOf, type RecordSigner, type RecordVerifier, SIGNING_KEY_BYTES, signersOf } from './signing.ts'
 export { type AreaCheck, type CheckOptions, type RunCheck, verifyArea, verifyRecord } from './verify.ts'
 export { PrivatePartLost } from './private-part.ts'

@@ -11,6 +11,7 @@ import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
 import type { Stop } from '../contracts/stops.ts'
 import type { DoorGrant } from './door.ts'
+import type { KeyUseRow } from './encrypted.ts'
 import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
 
 /** Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. */
@@ -30,12 +31,6 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
-}
-
-/** The names of the keys of the Runtime with which the keys of forgotten attempts were made, over all areas. */
-export async function listForgottenKeyNames(tx: AdminTx): Promise<string[]> {
-  const rows = await sqlOf(tx)<{ name: string }>`select distinct split_part(key, ':', 2) as name from action_attempts where key like 'forgotten:%' order by 1`
-  return rows.map(({ name }) => name)
 }
 
 /** Where a run belongs. An id of a run is there once in all areas. */
@@ -607,4 +602,56 @@ export async function areasToTellOfRecovery(tx: AdminTx): Promise<string[]> {
         and (w.saw = 'not_there' or exists (select 1 from recoveries n where n.area_id = r.area_id and n.began_at > r.began_at))))
     order by 1`
   return rows.map(({ area }) => area)
+}
+
+// --- The keys of the settings that the database rests on (0065) ---------------------------------------------------------------
+
+/** A key of `encryptionKeys` that this database has seen. `mark` is what only this key makes; null when no program has had it since the list is there. */
+export interface KnownKey {
+  name: string
+  mark: string | null
+}
+
+export async function listKnownKeys(tx: AdminTx): Promise<KnownKey[]> {
+  return all(await sqlOf(tx)<KnownKey>`select name, mark from encryption_keys order by name`)
+}
+
+/** Notes keys. A mark that is there already stays. */
+export async function putKnownKeys(tx: AdminTx, keys: readonly KnownKey[]): Promise<void> {
+  await sqlOf(tx)`
+    insert into encryption_keys as k (name, mark) select n.name, n.mark from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as n (name text, mark text)
+    on conflict (name) do update set mark = excluded.mark where k.mark is null and excluded.mark is not null`
+}
+
+export async function deleteKnownKey(tx: AdminTx, name: string): Promise<void> {
+  await sqlOf(tx)`delete from encryption_keys where name = ${name}`
+}
+
+/** What is encrypted beside the areas: the connection with Studio, and what the sign-in service gave for each session. */
+export async function countKeyUsesBesides(tx: AdminTx): Promise<KeyUseRow[]> {
+  return all(await sqlOf(tx)<KeyUseRow>`
+    select key_id as "keyId", use, count(*)::int as count from (
+      select key_id, 'studio' as use from studio_link
+      union all select convert_from(substring(refresh_token from 1 for position('\\x00'::bytea in refresh_token) - 1), 'UTF8'), 'session' from sign_ins where refresh_token is not null
+    ) encrypted group by 1, 2 order by 1, 2`)
+}
+
+/** The sessions with something that one of these keys has encrypted, held until the end of the transaction. One that somebody else holds is left out. */
+export async function takeEncryptedSessions(tx: AdminTx, { keys, after, limit }: { keys: readonly string[]; after: string; limit: number }): Promise<Array<{ id: string; refreshToken: Uint8Array }>> {
+  const rows = await sqlOf(tx)<{ id: string; refreshToken: Uint8Array }>`
+    select id, refresh_token as "refreshToken" from sign_ins where id > ${after} and refresh_token is not null
+      and convert_from(substring(refresh_token from 1 for position('\\x00'::bytea in refresh_token) - 1), 'UTF8') in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb))
+    order by id limit ${limit} for update skip locked`
+  return rows.map(({ id, refreshToken }) => ({ id, refreshToken: new Uint8Array(refreshToken) }))
+}
+
+export async function putEncryptedSessions(tx: AdminTx, sessions: ReadonlyArray<{ id: string; refreshToken: Uint8Array }>): Promise<void> {
+  await sqlOf(tx)`
+    update sign_ins s set refresh_token = decode(n.bytes, 'hex')
+    from jsonb_to_recordset(${JSON.stringify(sessions.map(({ id, refreshToken }) => ({ id, bytes: Buffer.from(refreshToken).toString('hex') })))}::text::jsonb) as n (id text, bytes text) where s.id = n.id`
+}
+
+/** Encrypts the key of the connection with Studio anew, unless there is another connection by now. */
+export async function renewStudioKey(tx: AdminTx, publicKey: string, sealed: { ciphertext: Uint8Array; keyId: string }): Promise<void> {
+  await sqlOf(tx)`update studio_link set private_key = ${sealed.ciphertext}, key_id = ${sealed.keyId} where public_key = ${publicKey}`
 }

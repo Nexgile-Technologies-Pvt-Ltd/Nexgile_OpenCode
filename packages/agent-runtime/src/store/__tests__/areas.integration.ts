@@ -22,7 +22,13 @@ const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'EVENT_
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
   putArea: 'the settings of the installation make the areas',
-  listForgottenKeyNames: 'the program looks at its start whether its settings have them; names of keys and no key',
+  listKnownKeys: 'the keys of the settings are those of all areas; names of keys and no key',
+  putKnownKeys: 'as listKnownKeys',
+  deleteKnownKey: 'as listKnownKeys',
+  countKeyUsesBesides: 'the sessions and the connection with Studio belong to no area',
+  takeEncryptedSessions: 'as countKeyUsesBesides',
+  putEncryptedSessions: 'as countKeyUsesBesides',
+  renewStudioKey: 'as countKeyUsesBesides',
   closeArea: 'as putArea',
   listAreas: 'the program works through all areas: schedules, health, cleaning up',
   areaOfRun: 'the durable engine knows a run by its id alone',
@@ -99,6 +105,9 @@ const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
 const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
+const OLD_KEY = { keys: ['k1'], limit: 10 }
+/** The same with another key. */
+const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', title: 'Returns', address: 'https://acme.test/returns', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, note: null, approvedBy: PERSON, approvedAt: at }
@@ -306,7 +315,20 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRunsOfEngine: { call: (tx) => store.listRunsOfEngine(tx, { after: '', limit: 10 }), answer: [] },
   // the release of finance itself
   listNamedObjects: { call: (tx) => store.listNamedObjects(tx, { after: '', limit: 10 }).then((all) => all.filter(({ object }) => !object.startsWith('finance/'))), answer: [] },
-  countByKey: { call: (tx) => store.countByKey(tx), answer: [] },
+  // encrypted.ts
+  countKeyUses: { call: (tx) => store.countKeyUses(tx), answer: [] },
+  countListsBySigner: { call: (tx) => store.countListsBySigner(tx), answer: [] },
+  findCaseWithKey: { call: (tx) => store.findCaseWithKey(tx, 'k1'), answer: null },
+  takeCaseKeys: { call: (tx) => store.takeCaseKeys(tx, { ...OLD_KEY, after: '' }), answer: [] },
+  putCaseKeys: { call: (tx, ids) => store.putCaseKeys(tx, [{ caseId: ids.caseId, key: new Uint8Array([9]) }]), answer: undefined },
+  takeHiddenValues: { call: (tx) => store.takeHiddenValues(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putHiddenValues: { call: (tx) => store.putHiddenValues(tx, [{ caseId: 'case-of-sales', kind: 'card', number: 1, digest: 'mine', ...OTHER }]), answer: undefined },
+  takeStoredSecrets: { call: (tx) => store.takeStoredSecrets(tx, { ...OLD_KEY, after: '' }), answer: [] },
+  putStoredSecret: { call: (tx) => store.putStoredSecret(tx, { name: 'desk-key', ...OTHER }), answer: undefined },
+  takeAccounts: { call: (tx) => store.takeAccounts(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putAccount: { call: (tx) => store.putAccount(tx, { ...ACCESS, ...OTHER }), answer: undefined },
+  takeEncryptedCalls: { call: (tx) => store.takeEncryptedCalls(tx, { ...OLD_KEY, after: '' }), answer: [] },
+  putEncryptedCall: { call: (tx) => store.putEncryptedCall(tx, { id: 'open-call', parts: { input: OTHER } }), answer: undefined },
   // sources.ts: the same source is another one in another area, and so is the same entry
   holdEntryStates: { call: (tx) => store.holdEntryStates(tx), answer: undefined },
   claimSourceLook: { call: (tx) => store.claimSourceLook(tx, { ...ERP, entries: 'one', at, leaseUntil: at }), answer: true },
@@ -833,7 +855,8 @@ describe('no function reaches a row of another area', () => {
       })
       expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
       expect(await store.countOpenWork(tx)).toEqual({ runs: 1, waiting: 0, onTheirWay: 1, unknown: 0 })
-      expect([(await store.listNamedObjects(tx, { after: '', limit: 10 })).length, await store.countByKey(tx)]).toEqual([4, [{ keyId: 'k1', count: 5 }]])
+      expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4)
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
@@ -979,8 +1002,10 @@ const READS_MANY: Record<string, string> = {
   countOpenWork: 'an operator checks what came back from a backup',
   listRunsOfEngine: 'as countOpenWork, page by page',
   listNamedObjects: 'as countOpenWork',
-  countByKey: 'an administrator asks whether an old key is still needed',
   countRuns: 'an administrator looks for the cases of a person, and hears how far it is',
+  countKeyUses: 'an administrator asks whether an old key is still needed',
+  findCaseWithKey: 'a program meets a key for the first time, once',
+  takeCaseKeys: 'an administrator has everything encrypted anew, page by page',
   listInbox: 'puts everything that is open for a person in its order',
   countInbox: 'as listInbox',
   listOpenAsked: 'looks at everything that is open, once after somebody got a role or lost one',

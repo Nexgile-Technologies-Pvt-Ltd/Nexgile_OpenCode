@@ -11,7 +11,7 @@ import { ChangedBy, namesIn, personOf } from './people.ts'
 const Kept = z.object({
   changedBy: ChangedBy,
   changedAt: Time,
-  /** It is encrypted with an older key of `encryptionKeys`, which has to stay in the settings until the value is given again. */
+  /** It is encrypted with an older key of `encryptionKeys`, which has to stay in the settings until `keys renew` has encrypted it anew. */
   hasOldKey: z.boolean(),
 })
 const params = z.object({ area: z.string(), connection: Id })

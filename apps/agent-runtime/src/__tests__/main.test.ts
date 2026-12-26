@@ -30,8 +30,8 @@ describe('the program', () => {
   })
 
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
-    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, recovery, studio, test, draft-map, check-map, try-read, try-models, version'] })
-    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, recovery, studio, test, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, keys, recovery, studio, test, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, keys, recovery, studio, test, draft-map, check-map, try-read, try-models, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
   })
 

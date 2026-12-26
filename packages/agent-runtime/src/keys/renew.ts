@@ -1,0 +1,139 @@
+/**
+ * Encrypts everything anew with the first key of the settings, so that an older one opens nothing in the database any more (RTM-8, #1643): after a
+ * key has leaked, or because its time is over. The programs work on meanwhile. Each page is a transaction of its own, so whoever stops this in
+ * the middle starts it again, and two of them share the work.
+ *
+ * What the keys protect is not touched: the personal data of a case is encrypted with the key of the case, and only this one is encrypted anew.
+ */
+import { createSealer } from '../content-checks/seal.ts'
+import { sameValueKey } from '../content-checks/find.ts'
+import { aboutHiddenValue, openHiddenValue } from '../content-checks/stored-hidden-values.ts'
+import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../record/case-keys.ts'
+import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
+import { SecretUnreadable } from '../secrets/unreadable.ts'
+import {
+  type AdminTx, type AreaTx, type CallPart, getStudioLink, type KeyUse, listAreas, putAccount, putCaseKeys, putEncryptedCall, putEncryptedSessions, putHiddenValues, putStoredSecret, renewStudioKey, type Store,
+  takeAccounts, takeCaseKeys, takeEncryptedCalls, takeEncryptedSessions, takeHiddenValues, takeStoredSecrets,
+} from '../store/index.ts'
+
+export interface RenewOptions {
+  store: Store
+  keys: RuntimeKeys
+  /** What the sign-in keeps for a session, with the first key. Null: it does not open, and the person signs in once more. */
+  renewSession(id: string, sealed: Uint8Array): Uint8Array | null
+}
+
+/** Something whose key is there and that does not open all the same: its bytes were changed. It stays as it is. */
+export interface NotOpened {
+  areaId: string | null
+  use: KeyUse
+  id: string
+}
+
+export interface RenewListener {
+  notOpened(one: NotOpened): Promise<void> | void
+  /** After each page. */
+  progress?(renewed: number): Promise<void> | void
+}
+
+const AT_ONCE = 500
+
+/** One page of one kind: what it took, where it goes on, and what of it does not open. */
+interface Page<Cursor> {
+  taken: number
+  renewed: number
+  after: Cursor | null
+  notOpened: string[]
+}
+
+/**
+ * Goes through everything once, and answers how much it has encrypted anew. What somebody else held at that moment, or an older program encrypted
+ * meanwhile, is left: call it again until it finds nothing.
+ */
+export async function renewOnce({ store, keys, renewSession }: RenewOptions, listener: RenewListener): Promise<number> {
+  const others = [...keys.keys.keys()].filter((name) => name !== keys.current)
+  if (others.length === 0) return 0
+  let renewed = 0
+
+  const through = async <Cursor>(areaId: string | null, use: KeyUse, page: (after: Cursor | null) => Promise<Page<Cursor>>) => {
+    for (let after: Cursor | null = null; ; ) {
+      const done: Page<Cursor> = await page(after)
+      renewed += done.renewed
+      for (const id of done.notOpened) await listener.notOpened({ areaId, use, id })
+      if (done.renewed > 0) await listener.progress?.(renewed)
+      if (done.taken < AT_ONCE) return
+      after = done.after
+    }
+  }
+  const inArea = <Row, Cursor>(areaId: string, use: KeyUse, take: (tx: AreaTx, after: Cursor | null) => Promise<Row[]>, of: { cursor(row: Row): Cursor; id(row: Row): string; anew(row: Row): Row; put(tx: AreaTx, rows: Row[]): Promise<void> }) =>
+    through<Cursor>(areaId, use, (after) => store.inArea(areaId, async (tx) => {
+      const rows = await take(tx, after)
+      const { anew, notOpened } = split(rows, of)
+      if (anew.length > 0) await of.put(tx, anew)
+      return { taken: rows.length, renewed: anew.length, after: rows.length === 0 ? null : of.cursor(rows.at(-1)!), notOpened }
+    }, 'keys.renew'))
+
+  const from = { keys: others, limit: AT_ONCE }
+  const sealer = createSealer(keys)
+  const anew = (place: SealedPlace, sealed: SealedSecret): SealedSecret => (sealed.keyId === keys.current ? sealed : sealSecret(keys, place, openSecret(keys, place, sealed)))
+  const each = <Row>(put: (tx: AreaTx, row: Row) => Promise<void>) => async (tx: AreaTx, rows: Row[]) => {
+    for (const row of rows) await put(tx, row)
+  }
+
+  for (const { id: areaId } of await store.asAdministrator(listAreas, 'keys.areas')) {
+    await inArea(areaId, 'case', (tx, after: string | null) => takeCaseKeys(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ caseId }) => caseId, id: ({ caseId }) => caseId, put: putCaseKeys,
+      anew: ({ caseId, key }) => ({ caseId, key: wrapCaseKey(keys, { areaId, caseId }, unwrapCaseKey(keys, { areaId, caseId }, key)) }),
+    })
+    await inArea(areaId, 'hidden_value', async (tx, after: { caseId: string; kind: 'card'; number: number } | null) => (await takeHiddenValues(tx, { ...from, after })).map((row) => ({ ...row, digest: '' })), {
+      cursor: ({ caseId, kind, number }) => ({ caseId, kind: kind as 'card', number }), id: ({ caseId, kind, number }) => `${caseId}: ${kind} ${number}`, put: putHiddenValues,
+      anew(row) {
+        const [about, value] = [aboutHiddenValue({ areaId, caseId: row.caseId }, row.kind), openHiddenValue(sealer, { areaId, caseId: row.caseId }, row)]
+        const { bytes, keyId } = sealer.seal(value, about)
+        return { ...row, ciphertext: bytes, keyId, digest: sealer.digests(sameValueKey({ kind: row.kind, value }), about)[0]! }
+      },
+    })
+    await inArea(areaId, 'secret', (tx, after: string | null) => takeStoredSecrets(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ name }) => name, id: ({ name }) => name, put: each(putStoredSecret),
+      anew: (row) => ({ ...row, ...anew(['secret', areaId, row.name], row) }),
+    })
+    await inArea(areaId, 'account', (tx, after: { connection: string; personId: string } | null) => takeAccounts(tx, { ...from, after }), {
+      cursor: ({ connection, personId }) => ({ connection, personId }), id: ({ connection, personId }) => `${personId} at ${connection}`, put: each(putAccount),
+      anew: (row) => ({ ...row, ...anew(['access', areaId, row.connection, row.personId], row) }),
+    })
+    await inArea(areaId, 'worker_call', (tx, after: string | null) => takeEncryptedCalls(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ id }) => id, id: ({ id }) => id, put: each(putEncryptedCall),
+      anew: ({ id, parts }) => ({ id, parts: Object.fromEntries(Object.entries(parts).map(([part, sealed]) => [part, anew(['worker_call', areaId, id, part as CallPart], sealed)])) }),
+    })
+  }
+
+  await through<string>(null, 'session', (after) => store.asAdministrator(async (tx: AdminTx) => {
+    const rows = await takeEncryptedSessions(tx, { ...from, after: after ?? '' })
+    const all = rows.map(({ id, refreshToken }) => ({ id, refreshToken: renewSession(id, refreshToken) }))
+    const done = all.filter((one): one is { id: string; refreshToken: Uint8Array } => one.refreshToken !== null)
+    if (done.length > 0) await putEncryptedSessions(tx, done)
+    return { taken: rows.length, renewed: done.length, after: rows.at(-1)?.id ?? null, notOpened: all.filter(({ refreshToken }) => refreshToken === null).map(({ id }) => id) }
+  }, 'keys.renew'))
+
+  await through<string>(null, 'studio', () => store.asAdministrator(async (tx: AdminTx) => {
+    const link = await getStudioLink(tx)
+    if (!link || !others.includes(link.keyId)) return { taken: 0, renewed: 0, after: null, notOpened: [] }
+    const { anew: done, notOpened } = split([{ ciphertext: link.privateKey, keyId: link.keyId }], { id: () => link.runtimeId, anew: (sealed) => anew(['studio', link.runtimeId], sealed) })
+    if (done[0]) await renewStudioKey(tx, link.publicKey, done[0])
+    return { taken: 1, renewed: done.length, after: null, notOpened }
+  }, 'keys.renew'))
+  return renewed
+}
+
+function split<Row>(rows: readonly Row[], { id, anew }: { id(row: Row): string; anew(row: Row): Row }): { anew: Row[]; notOpened: string[] } {
+  const done = { anew: [] as Row[], notOpened: [] as string[] }
+  for (const row of rows) {
+    try {
+      done.anew.push(anew(row))
+    } catch (err) {
+      if (!(err instanceof CannotDecrypt) && !(err instanceof SecretUnreadable)) throw err
+      done.notOpened.push(id(row))
+    }
+  }
+  return done
+}

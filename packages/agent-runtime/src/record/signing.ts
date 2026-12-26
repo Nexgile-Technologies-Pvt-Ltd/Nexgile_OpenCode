@@ -36,13 +36,17 @@ export function createRecordSigner(privateKey: Uint8Array): RecordSigner {
   return { keyId: keyIdOf(publicKey), publicKey, sign: (text) => new Uint8Array(sign(null, Buffer.from(text), key)) }
 }
 
+// a key of its own, so that a signature says nothing about the key that encrypts
+const signerOf = (key: Uint8Array) => createRecordSigner(new Uint8Array(hkdfSync('sha256', key, new Uint8Array(0), 'record lists: sign', SIGNING_KEY_BYTES)))
+
 /** The signers that belong to the keys of the installation, the current one first. The others only say what they signed before. */
 export function signersOf({ current, keys }: RuntimeKeys): [RecordSigner, ...RecordSigner[]] {
-  // a key of its own, so that a signature says nothing about the key that encrypts
-  const signerOf = (key: Uint8Array) => createRecordSigner(new Uint8Array(hkdfSync('sha256', key, new Uint8Array(0), 'record lists: sign', SIGNING_KEY_BYTES)))
   const older = [...keys].filter(([name]) => name !== current)
   return [signerOf(keys.get(current)!), ...older.map(([, key]) => signerOf(key))]
 }
+
+/** What only this key makes, by the name of each: the id of the public key of its signatures. It says whether a key is the same one, and nothing about it. */
+export const marksOf = ({ keys }: RuntimeKeys): Map<string, string> => new Map([...keys].map(([name, key]) => [name, signerOf(key).keyId]))
 
 /** `publicKeys`: of the current key and of those before it, because old lists keep their signature. */
 export function createRecordVerifier(publicKeys: readonly Uint8Array[]): RecordVerifier {

@@ -16,10 +16,11 @@ export interface StoredHiddenValuesOptions {
   now?: () => Date
 }
 
-const about = (ref: CaseRef, kind: ContentKind) => ['hidden value', ref.areaId, ref.caseId, kind]
+/** Where a value belongs: it opens nowhere else. */
+export const aboutHiddenValue = (ref: CaseRef, kind: ContentKind): string[] => ['hidden value', ref.areaId, ref.caseId, kind]
 
 /** What a sign stands for. Fails with `CannotDecrypt` when the settings lack the key, or the bytes were changed. */
-export const openHiddenValue = (sealer: Sealer, ref: CaseRef, { kind, ciphertext, keyId }: Pick<HiddenValueRow, 'kind' | 'ciphertext' | 'keyId'>): string => sealer.open({ bytes: ciphertext, keyId }, about(ref, kind))
+export const openHiddenValue = (sealer: Sealer, ref: CaseRef, { kind, ciphertext, keyId }: Pick<HiddenValueRow, 'kind' | 'ciphertext' | 'keyId'>): string => sealer.open({ bytes: ciphertext, keyId }, aboutHiddenValue(ref, kind))
 
 export function storedHiddenValues({ store, keys, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
   const sealer = createSealer(keys)
@@ -30,8 +31,8 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
       const first = new Map<string, ValueToHide>()
       for (const value of values) if (!first.has(idOf(value))) first.set(idOf(value), value)
       const wanted = [...first].map(([, { kind, key, value }]): NewHiddenValue => {
-        const sealed = sealer.seal(value, about(ref, kind))
-        return { kind, digests: sealer.digests(key, about(ref, kind)), ciphertext: sealed.bytes, keyId: sealed.keyId }
+        const sealed = sealer.seal(value, aboutHiddenValue(ref, kind))
+        return { kind, digests: sealer.digests(key, aboutHiddenValue(ref, kind)), ciphertext: sealed.bytes, keyId: sealed.keyId }
       })
       const known = await store.inArea(ref.areaId, (tx) => hideValues(tx, { caseId: ref.caseId, tag: newTag(), values: wanted, at: now() }), 'hidden_values.hide')
       const signs = new Map([...first.keys()].map((id, i) => [id, signOf(known.values[i]!.kind, known.values[i]!.number, known.tag)]))

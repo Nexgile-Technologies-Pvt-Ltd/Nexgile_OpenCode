@@ -137,8 +137,8 @@ export interface Settings {
   listen: { host: string; port: number }
   database: { url: string; ownerUrl: string | null; connections: number }
   objects: ObjectSettings
-  /** What the database keeps encrypted: new things with the current key, and the others only open old ones. */
-  encryptionKeys: RuntimeKeys
+  /** What the database keeps encrypted: new things with the current key, and the others only open old ones. `lost`: the names of those that nobody has any more. */
+  encryptionKeys: RuntimeKeys & { lost: readonly string[] }
   /** Where the signed lists of the record are copied to: a place that the administrator of the database cannot change. */
   record: { copies: ObjectSettings | null }
   /** Null in every installation in which others work: also what a run does there counts. */
@@ -412,11 +412,23 @@ function schemas({ folder, env }: SettingsSource) {
     objects: place,
     record: z.strictObject({ copies: place.optional() }).nullish().transform((v) => ({ copies: v?.copies ?? null })),
     encryptionKeys: z
-      .array(z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not a name: small letters, digits and "-", at most 63'), key: secret((key) => (/^[A-Za-z0-9+/]{43}=$/.test(key) ? null : 'is not 32 random bytes as base64: make it with "openssl rand -base64 32"')) }))
+      .array(
+        z
+          .strictObject({
+            id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not a name: small letters, digits and "-", at most 63'),
+            key: secret((key) => (/^[A-Za-z0-9+/]{43}=$/.test(key) ? null : 'is not 32 random bytes as base64: make it with "openssl rand -base64 32"')).optional(),
+            lost: z.literal(true, 'can only be "true": nobody has the key any more').optional(),
+          })
+          .superRefine(({ key, lost }, ctx) => {
+            if (key === undefined && !lost) ctx.addIssue({ code: 'custom', path: ['key'], message: 'is missing' })
+            if (key !== undefined && lost) ctx.addIssue({ code: 'custom', path: ['lost'], message: 'says that nobody has the key, and here it is. Take one of the two away' })
+          }),
+      )
       .max(20)
       .refine((keys) => keys.length > 0, 'needs at least one key')
+      .refine((keys) => keys.length === 0 || !keys[0]!.lost || keys[0]!.key !== undefined, 'begins with a key that is lost, and the first one encrypts what is new')
       .refine((keys) => new Set(keys.map(({ id }) => id)).size === keys.length, 'has two keys with the same id')
-      .transform((keys) => readRuntimeKeys(keys)),
+      .transform((keys) => ({ ...readRuntimeKeys(keys.flatMap(({ id, key }) => (key === undefined ? [] : [{ id, key }]))), lost: keys.flatMap(({ id, lost }) => (lost ? [id] : [])) })),
     development: z
       .strictObject({
         key: secret((key) => (/^[A-Za-z0-9_-]{32,200}$/.test(key) ? null : 'is not 32 to 200 random letters, digits, "-" and "_"')),

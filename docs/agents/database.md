@@ -44,7 +44,7 @@ An upgrade may skip versions: the migrations run in their order. Both are tested
 
 ## Areas
 
-An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `installation`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
+An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `installation`, `encryption_keys`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
 
 1. Every function of the store works in a transaction of one area and names the area in its query. The functions over all areas are in one file, `admin.ts`.
 2. PostgreSQL shows a transaction only the rows of its area (row-level security on the setting `agent_runtime.area_id`). A query that forgets the area finds nothing. A row cannot point to a row of another area, because each foreign key holds the area too.
@@ -80,6 +80,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `receivers`, `unsent_events` | The customer's systems that hear of events ([telemetry](telemetry.md)), and which event each of them has not had yet. Only numbers, never a content | Program, a trigger with each event | Until the receiver has the event |
 | `studio_link` | The connection with Nexgile Studio ([connect-studio](connect-studio.md)): the name that the Runtime has there, its key (encrypted), when Studio answered last, and the list of the organisation's releases | `studio pair`, program | Until `studio leave` |
+| `encryption_keys` | The names of the `encryptionKeys` that programs have had, each with its public mark. No key. A program that starts without one of them, or with another one under its name, sees it here ([change a key](change-secrets.md#the-encryption-key)) | Program at its start | Until a program starts without the key and nothing needs it |
 | `studio_days` | The numbers for Studio: how many runs each package had in an area on a day, how they ended, what the models cost, and whether Studio has them. No content | Program | 400 days |
 | `event_counts` | The numbers for the customer's collector ([telemetry](telemetry.md#numbers)): how many of what there were. Names of the package and codes, never a content | Program | Always |
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
@@ -91,7 +92,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `decisions` | What a person answered, in which role, and the text that they saw | Inbox, **only added** | With their run |
 | `observations` | [What an agent read](observations.md): the question, the digest of the answer, where the encrypted answer lies. Of a search for documents also the pages with their versions, and the step that [held them to approved sources](knowledge.md#before-something-is-done) | Gateway | The row with its run, the answer after the `observationDays` of the area |
 | `case_signs` | The letters and the last numbers of the signs that stand in place of hidden values in a case ([content checks](content-checks.md)) | Content checks | Always, so that no value gets the sign of an older one |
-| `hidden_values` | What these signs stand for, encrypted. The key is never in this database | Content checks | Until the personal data of the case is deleted. Rows are only added and deleted |
+| `hidden_values` | What these signs stand for, encrypted. The key is never in this database | Content checks | Until the personal data of the case is deleted. Rows are only added, deleted, and encrypted anew with another key (`keys renew`) |
 | `entry_states` | The state of each entry of the business map: approved, outdated, and why | Watch, owners of entries | One row for each entry |
 | `tool_versions` | What a server said about each of its tools that a package uses, once for each digest | Watch, gateway | Always, so that the old and the new text can be compared |
 | `tool_changes` | The entries whose tool has changed, and who confirmed the new one | Watch, owners of entries | An open one until the tool is right again. A confirmed one stays |

@@ -7,6 +7,7 @@ import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, hidesI
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities } from '@nexgile/agent-runtime/identity'
+import { checkKeys } from '@nexgile/agent-runtime/keys'
 import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
@@ -20,7 +21,7 @@ import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/workers'
-import { closeArea, isDown, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, isDown, listAreas, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -31,6 +32,7 @@ import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
+import { sayKeyProblem } from './keys-command.ts'
 import { cleaning } from './cleaning.ts'
 import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
 import { createModels, openOutside, type Environment } from './models-part.ts'
@@ -197,10 +199,11 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
   }
 }
 
-/** The actions of forgotten cases are known by keys that only these keys make. Without one of them, such an action could be done a second time. */
-async function checkKeys(settings: Settings, store: Store): Promise<void> {
-  const lost = (await store.asAdministrator(listForgottenKeyNames, 'keys')).filter((name) => !settings.encryptionKeys.keys.has(name))
-  if (lost.length > 0) throw new SettingsError([{ field: 'encryptionKeys', message: `lacks ${lost.map((name) => JSON.stringify(name)).join(', ')}. Actions of deleted records are known only with it, and without it one of them could be done a second time. Add the key behind the others` }])
+/** Without a key that something needs, people would meet it much later: in a case that cannot be read. So the program does not start, and the one before it goes on. */
+async function checkOwnKeys({ encryptionKeys: keys }: Settings, store: Store, log: Log): Promise<void> {
+  const problems = await checkKeys({ store, keys, lost: keys.lost })
+  if (problems.length > 0) throw new SettingsError(problems.map((problem) => ({ field: 'encryptionKeys', message: sayKeyProblem(problem) })))
+  if (keys.lost.length > 0) log.warn('keys_lost', { keys: keys.lost.join(', '), why: 'what they have encrypted cannot be read' })
 }
 
 /** The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. */
@@ -240,7 +243,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   logSender?.start(network.fetch)
   const closing = new AbortController()
   try {
-    await checkKeys(settings, store)
+    await checkOwnKeys(settings, store, log)
     await putAreas(settings, store, log, clock)
     await putConnections(settings, store, log, clock.now())
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })

@@ -25,7 +25,7 @@ These belong together. One without the others is not enough:
 
 Make the copy of the object store after that of the database, so that no row names bytes which the copy lacks. With versions of objects this is always so.
 
-A new key goes first in `encryptionKeys`, and the old ones stay behind it as long as there is a copy of the database from their time. One with which a case was forgotten, or a record deleted, stays for good.
+Keep an old key of `encryptionKeys` as long as there is a copy of the database from its time, also when [nothing in the database needs it any more](change-secrets.md#the-encryption-key).
 
 ## Bring it back
 

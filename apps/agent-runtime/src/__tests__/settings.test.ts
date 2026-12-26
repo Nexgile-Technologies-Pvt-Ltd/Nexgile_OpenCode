@@ -67,9 +67,14 @@ describe('settings without a mistake', () => {
       mail: { kind: 'folder', folder: join(folder, 'mail') },
       studio: { address: 'https://studio.example.com', orders: ['releases'] },
     })
-    expect(settings.encryptionKeys).toEqual({ current: 'key-1', keys: new Map([['key-1', Buffer.alloc(32, 7)]]) })
+    expect(settings.encryptionKeys).toEqual({ current: 'key-1', keys: new Map([['key-1', Buffer.alloc(32, 7)]]), lost: [] })
     expect(settings.areas.map(({ id, roles }) => [id, Object.keys(roles)])).toEqual([['finance', ['administrator', 'approver', 'finance-lead']], ['sales', ['administrator']]])
     expect(settings.areas[0]!.roles.approver).toEqual({ groups: ['finance-leads'], people: [] })
+  })
+
+  test('a key that nobody has any more is named without its value', () => {
+    const { encryptionKeys } = read(SOUND.replace('  - { id: key-1, key: { env: ENCRYPTION_KEY } }', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }\n  - { id: key-0, lost: true }'))
+    expect([encryptionKeys.current, [...encryptionKeys.keys.keys()], encryptionKeys.lost]).toEqual(['key-1', ['key-1'], ['key-0']])
   })
 
   test('the port, Studio, the emails, the owner and the client secret may be left out', () => {
@@ -320,6 +325,10 @@ describe('one wrong setting', () => {
     ['another database', '{ env: DB_URL }', '{ env: CLIENT_SECRET }', 'database.url', 'is not an address that begins with postgres://'],
     ['a key that is too short', '{ env: ENCRYPTION_KEY }', '{ env: CLIENT_SECRET }', 'encryptionKeys.0.key', 'is not 32 random bytes as base64'],
     ['no key', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }', '  []', 'encryptionKeys', 'needs at least one key'],
+    ['a key without its value', '{ id: key-1, key: { env: ENCRYPTION_KEY } }', '{ id: key-1 }', 'encryptionKeys.0.key', 'is missing'],
+    ['a lost key as the first one', '{ id: key-1, key: { env: ENCRYPTION_KEY } }', '{ id: key-1, lost: true }', 'encryptionKeys', 'begins with a key that is lost'],
+    ['a key that is there and lost', '{ id: key-1, key: { env: ENCRYPTION_KEY } }', '{ id: key-1, key: { env: ENCRYPTION_KEY }, lost: true }', 'encryptionKeys.0.lost', 'says that nobody has the key, and here it is'],
+    ['a key that is not lost', '{ id: key-1, key: { env: ENCRYPTION_KEY } }', '{ id: key-1, key: { env: ENCRYPTION_KEY }, lost: false }', 'encryptionKeys.0.lost', 'can only be "true"'],
     ['two keys with one name', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }\n  - { id: key-1, key: { env: ENCRYPTION_KEY } }', 'encryptionKeys', 'has two keys with the same id'],
     ['no scope openid', '  clientId: agents', '  clientId: agents\n  scopes: [email]', 'signIn.scopes', 'needs "openid"'],
     ['a parameter that the program sets itself', '  clientId: agents', '  clientId: agents\n  parameters: { redirect_uri: "https://evil.example" }', 'signIn.parameters.redirect_uri', 'is not a name that can stand here'],

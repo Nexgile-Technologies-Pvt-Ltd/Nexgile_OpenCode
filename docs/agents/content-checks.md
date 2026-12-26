@@ -87,7 +87,8 @@ tries them all. So where an input holds a sign, its digest is made once more wit
 | Of the number of an event for a step `wait` | the tables of the engine |
 | Of the call of an outside agent, in the key of its request | `action_attempts`, the record, approvals |
 
-After a new key first in `encryptionKeys`, the ones made with the old key are still known as long as that stays behind it. One
+After a new key first in `encryptionKeys`, the ones made with the old key are still known as long as that stays behind it:
+[`keys renew`](change-secrets.md#the-encryption-key) cannot make them anew. One
 thing can still be guessed: the `key` that a package writes for an action is kept as a digest without a key, because it has to be the
 same for ever. So write a number of the business into it, such as the invoice, and no card number or IBAN.
 

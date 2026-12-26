@@ -7,6 +7,7 @@
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
  *     bun run src/main.ts record     checks and exports the record, finds the cases of a person, and deletes the personal data of a case (record-command.ts)
  *     bun run src/main.ts stops      stops runs, agents or everything, and lets them go on, also when the sign-in service or the Runtime is down (stops-command.ts)
+ *     bun run src/main.ts keys       says what still needs each key of `encryptionKeys`, and encrypts everything anew with the first one (keys-command.ts)
  *     bun run src/main.ts recovery   after the database came back from a backup: what waits, and the areas that are opened again (recovery-command.ts)
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)
  *     bun run src/main.ts test       runs the tests of a package, with settings and a database for nothing else (test-command.ts). "nexgile-agents test" starts it
@@ -21,6 +22,7 @@
  */
 import { StoreError } from '@nexgile/agent-runtime/store'
 import { draftMap } from './draft-map.ts'
+import { KEYS_USAGE, keysCommand, readKeysCommand } from './keys-command.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { readRecoveryCommand, RECOVERY_USAGE, recoveryCommand } from './recovery-command.ts'
@@ -38,7 +40,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, recovery, studio, test, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, recovery, studio, test, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -73,6 +75,7 @@ const withArguments = <C extends { settings?: string }>(usage: string, read: (ar
 const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   record: withArguments(RECORD_USAGE, readRecordCommand, recordCommand),
   stops: withArguments(STOPS_USAGE, readStopsCommand, stopsCommand),
+  keys: withArguments(KEYS_USAGE, readKeysCommand, keysCommand),
   recovery: withArguments(RECOVERY_USAGE, readRecoveryCommand, recoveryCommand),
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
   test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => testCommand(command, settings, output, env, untilStopped(command.area !== undefined || settings.development?.endsWithInput))),

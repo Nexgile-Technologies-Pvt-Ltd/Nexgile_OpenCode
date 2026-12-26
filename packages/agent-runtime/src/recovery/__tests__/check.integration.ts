@@ -65,7 +65,7 @@ beforeAll(async () => {
     await addStart(tx, { runId: inLine.runId, triggerId: 'form', forPerson: null, accessKey: 'key', content: null, at, waits: true })
     await startStep(tx, { runId: over.runId, key: 'read', step: 'read', kind: 'agent', input: kept.input!, at })
     await endStep(tx, { runId: over.runId, key: 'read', state: 'done', output: kept.output!, at })
-    await addObservation(tx, { id: 'seen', runId: over.runId, tool: { kind: 'read', id: 'get-customer' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: sha256(seen), size: seen.length, keyId: 'old', until: at } })
+    await addObservation(tx, { id: 'seen', runId: over.runId, tool: { kind: 'read', id: 'get-customer' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: sha256(seen), size: seen.length, keyId: null, until: at } })
     await hideValues(tx, { caseId: over.caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'older' }], at })
     await addApproval(tx, { ...times, id: 'approval', runId: over.runId, requestKey: 'a', digest: 'd', rule: 'r', title: 't', effect: 'final', amount: null, request: kept.approval!, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
     await addQuestion(tx, { ...times, id: 'question', runId: over.runId, requestKey: 'q', title: 't', request: kept.question!, role: 'operator', toPeople: null, standIn: null, about: null })
@@ -150,7 +150,7 @@ test('keys that the settings lack, with how much each has encrypted', async () =
   await w.record.append({ ...finished(open, 'write', 'a letter to Ada'), event: { type: 'step.finished', v: 1, step: 'write', result: 'done', output: 'a letter to Ada', problem: null, observationIds: [] } })
   const [{ n }] = await w.sql`select count(*)::int as n from cases where area_id = 'finance' and data_key is not null`
   expect(n).toBeGreaterThan(0)
-  expect((await look(['new'])).missingKeys).toEqual([{ keyId: 'old', count: 2 }, { keyId: 'older', count: 2 }, { keyId: 'test', count: n }])
+  expect((await look(['new'])).missingKeys).toEqual([{ keyId: 'old', count: 1 }, { keyId: 'older', count: 2 }, { keyId: 'test', count: n }])
   expect((await look(['new', 'old', 'test'])).missingKeys).toEqual([{ keyId: 'older', count: 2 }])
 })
 

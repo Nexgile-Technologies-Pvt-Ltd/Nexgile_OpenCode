@@ -38,7 +38,7 @@ areas:
 
 - A changed secret works without a restart and without a new release.
 - A line break at the end of a value is a common mistake with files. It is cut, and the operators of the area are told.
-- A stored secret opens only under its name and in its area. Somebody who copies its bytes to another row of the database gets nothing. When a key of `encryptionKeys` is replaced, the older one has to stay in the settings until each secret is stored again.
+- A stored secret opens only under its name and in its area. Somebody who copies its bytes to another row of the database gets nothing. When a key of `encryptionKeys` is changed, [`keys renew`](change-secrets.md#the-encryption-key) encrypts it anew.
 - Only the settings say where a secret lies and to which address it goes. The database repeats both, so that people can see it. Somebody who changes a row there does not change what the Runtime does, and the log says which row it is (`connection_is_not_as_set`).
 
 The secrets that [your own functions](workers.md#secrets-for-a-function) get lie in the same places, except `stored`, and so do their rows in the database.
@@ -62,7 +62,7 @@ PUT /api/v1/areas/finance/connections/ledger/secret
 
 - **Nobody reads it back.** No answer, no line of the log and no entry of the record holds the value or a part of it. The record of the area says who gave or deleted one.
 - **An administrator gives a value and never a place.** For a connection whose settings name a file, a variable or a key service, the request is refused. So nobody can point a connection to a file of the server through the API.
-- `"hasOldKey": true` says that a value is encrypted with an older one of the `encryptionKeys`. Give it again before you take that key out of the settings.
+- `"hasOldKey": true` says that a value is encrypted with an older one of the `encryptionKeys`. [`keys renew`](change-secrets.md#the-encryption-key) encrypts it with the first one, before that key goes out of the settings.
 - `unused` lists values that no connection needs any more, because the settings do not name it now. Delete them. When the settings name a connection with this name again, it uses the value that is still there.
 
 ## How the Runtime gets into a key service

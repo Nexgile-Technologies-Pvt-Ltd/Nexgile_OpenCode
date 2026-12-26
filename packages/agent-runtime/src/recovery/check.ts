@@ -4,7 +4,7 @@
  */
 import { checkEngine } from '../engine/index.ts'
 import { type AreaCheck, type CheckOptions, verifyArea } from '../record/index.ts'
-import { countByKey, countOpenWork, listNamedObjects, listRunsOfEngine, type NamedObject, type OpenWork, sha256 } from '../store/index.ts'
+import { countKeyUses, countOpenWork, listNamedObjects, listRunsOfEngine, type NamedObject, type OpenWork, sha256 } from '../store/index.ts'
 
 export interface RestoredArea {
   record: AreaCheck
@@ -67,13 +67,14 @@ export async function checkRestored(options: RestoredOptions, areaId: string): P
     if (page.length < PAGE) break
   }
 
-  const keys = await inArea(areaId, (tx) => countByKey(tx), 'recovery.check')
+  const missing = new Map<string, number>()
+  for (const { keyId, count } of await inArea(areaId, countKeyUses, 'recovery.check')) if (!keyIds.includes(keyId)) missing.set(keyId, (missing.get(keyId) ?? 0) + count)
   return {
     record: await verifyArea(options, areaId, { most }),
     work: await inArea(areaId, (tx) => countOpenWork(tx), 'recovery.check'),
     notInEngine,
     objects,
-    missingKeys: keys.filter(({ keyId }) => !keyIds.includes(keyId)),
+    missingKeys: [...missing].map(([keyId, count]) => ({ keyId, count })),
   }
 }
 
