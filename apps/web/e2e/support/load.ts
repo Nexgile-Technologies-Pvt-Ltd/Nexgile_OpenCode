@@ -257,3 +257,14 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     page.off('framenavigated', onNavigated)
   }
 }
+
+/**
+ * Has Chromium let go of the files of the pages before this one. It holds one open file, a piece of shared memory, for
+ * each answer that a page has loaded, until it collects the page's garbage, and the development server sends a page's
+ * modules one by one: about a thousand files for each page. A test that opened dozens of pages in a row came to the
+ * machine's limit on GitHub: every request of the page ended at once with `net::ERR_ABORTED`, the web server's socket
+ * was lost, and no page opened any more in that browser. Such a test calls this before each page.
+ */
+export async function letGoOfLoadedPages(page: Page): Promise<void> {
+  if (page.context().browser()?.browserType().name() === 'chromium') await page.requestGC()
+}

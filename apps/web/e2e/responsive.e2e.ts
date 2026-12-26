@@ -15,6 +15,7 @@
  */
 import type { Browser, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
+import { letGoOfLoadedPages } from './support/load.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -79,6 +80,7 @@ async function settled(page: Page, ready?: string): Promise<void> {
 
 async function checkFits(page: Page, shellPage: ShellPage, width: number): Promise<void> {
   await page.setViewportSize(viewportOf(width))
+  await letGoOfLoadedPages(page)
   await page.goto(shellPage.path)
   await settled(page, shellPage.ready)
   // Soft: one run lists every page that does not fit

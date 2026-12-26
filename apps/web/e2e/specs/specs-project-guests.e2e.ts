@@ -15,6 +15,7 @@
 import type { Page } from '@playwright/test'
 import { GUEST_LIMITS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { letGoOfLoadedPages } from '../support/load.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
@@ -38,7 +39,8 @@ test.skip(!localStack(), NEEDS_LOCAL_STACK)
 test.afterEach(closeGuests)
 
 test('a guest Editor of one project: invited, writes in a document, sees nothing else of the organisation; extended with one press; ended, and their document closes', async ({ browser, specsTeam }) => {
-  test.setTimeout(240_000)
+  // it opens about 45 pages, each of which takes Firefox 5 to 6 seconds on GitHub's machine
+  test.setTimeout(480_000)
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {}, 'SHOP')
   const other = await createProject(team, { name: 'Secret plans', key: 'PLANS' })
@@ -104,6 +106,7 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   expect(tabs.map(tab => tab.id)).not.toContain('ask')
   await expect(page.locator('[data-home-ask], [data-agent-drawer-toggle]')).toHaveCount(0)
   const opened = async (path: string) => {
+    await letGoOfLoadedPages(page)
     await page.goto(path)
     await expect(page.locator('[data-project-guest], main h1').first(), `${path} opens`).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('main [role="status"]').filter({ hasText: /^Loading/ })).toHaveCount(0, { timeout: 30_000 })
