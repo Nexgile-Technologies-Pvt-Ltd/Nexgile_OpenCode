@@ -18,7 +18,7 @@
  * recorded requests. The second runs DeepSeek (only with DEEPSEEK_API_KEY) through a recording proxy.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import {
@@ -725,8 +725,9 @@ test('DeepSeek revises its plan from a Review, then implements it on Proceed', a
   await expect(window.locator('[data-plan-preview-dock]')).toContainText('Changes applied to this plan.', { timeout: 120_000 })
   await window.locator('[data-plan-preview-dock]').getByRole('button', { name: 'Close', exact: true }).click()
   await expect(proceed).toHaveCount(1)
-  const plans = readdirSync(project).filter(f => f.endsWith('.md'))
-  expect(plans.some(f => /date/i.test(readFileSync(join(project, f), 'utf-8')))).toBe(true)
+  // The plan is the file that plan_exit named: some answers follow the tool ("in plansFolderPath"), not the message's folder
+  const planPath = resolve(project, String(proxy.toolCalls().find(c => c.name === 'mcp__session__plan_exit')!.arguments.path))
+  expect(readFileSync(planPath, 'utf-8')).toMatch(/date/i)
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-plan-review.png') })
   await proceed.click()
   await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code', { timeout: 60_000 })
