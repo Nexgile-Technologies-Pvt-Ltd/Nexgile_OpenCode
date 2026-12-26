@@ -533,8 +533,9 @@ for a person after `window:switchWorkspace`.
 
 `PLATFORM_SERVICES` (`packages/platform-client/src/internal/platform-services.ts`) maps each service to `{ channels,
 pushes }`, and both sides read it: platform-api refuses anything else before a call, the runner at the handshake and
-on each request. It ships with the `test` entry only (`test:echo`, `test:tick`). An issue that needs a platform call
-adds or extends its own entry in its own change, with:
+on each request. It holds `test` (`test:echo`, `test:tick`, for tests only), `source-oauth`, `privacy-export`,
+`specs-agent` and the other services listed there. An issue that needs a platform call adds or extends its own entry in
+its own change, with:
 
 1. the entry: the service name in lower case with `-` (it becomes `sub: platform:<service>`) and the runner channels
    it calls and pushes it receives, which RUN-10's cloud channel table must offer to the platform role;
