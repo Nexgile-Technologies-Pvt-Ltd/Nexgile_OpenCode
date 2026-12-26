@@ -10,6 +10,7 @@
 import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { ReplaceStep } from '@tiptap/pm/transform'
+import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { parseInline } from './inline.ts'
 import { isSafeHref } from './links.ts'
 import { BLOCK_SUGGESTION_NODES, N } from './nodes.ts'
@@ -356,6 +357,18 @@ const isRow = (node: ProseMirrorNode | null) => node?.type.name === N.specTableR
 /** What goes when the only thing it holds goes. A table's cell is not one: its row needs it. */
 const GOES_WHEN_EMPTY: ReadonlySet<string> = new Set([N.blockquote, N.bulletList, N.orderedList, N.listItem, N.specTaskList, N.specTaskItem])
 
+/** A rule's own ID at the start of its item: `REQ-PAY-003: …`. */
+const RULE_ID = /^\p{Lu}[\p{Lu}\p{N}]*(?:-[\p{Lu}\p{N}]+)*-\d+\b/u
+/** Whether an item is named by its ID, or, in a numbered list, by its number: a criterion, and no step of a sequence. */
+export const isNamedItem = (text: string, numbered: boolean): boolean => RULE_ID.test(text) || (numbered && criterionLanguage(text) !== null)
+
+/** The number each item of an ordered list has in the Markdown: the first is the list's, a new one goes on from the one before it. */
+export function numbersOf(list: ProseMirrorNode): number[] {
+  const out: number[] = []
+  list.forEach((item, _offset, i) => out.push(i === 0 ? Number(list.attrs.start ?? 1) : typeof item.attrs.number === 'number' ? item.attrs.number : out[i - 1]! + 1))
+  return out
+}
+
 /** Deletes the paragraph, heading or row at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
 function deleteEmptyLine(tr: Transaction, at: number): void {
   const line = tr.doc.nodeAt(at)
@@ -372,7 +385,11 @@ function deleteEmptyLine(tr: Transaction, at: number): void {
   // an item whose sub-list stays keeps its empty line, and so does a cell
   if (!$at.node(depth).canReplace(index, index + 1)) return
   const from = depth === $at.depth ? at : $at.before(depth + 1)
-  tr.delete(from, from + $at.node(depth).child(index).nodeSize)
+  const list = $at.node(depth)
+  // a list counts from its own start: without its first criterion it starts at the number that the next one has
+  const next = index === 0 && list.type.name === N.orderedList && list.childCount > 1 && isNamedItem(list.child(1).textContent, true) ? numbersOf(list)[1] : undefined
+  tr.delete(from, from + list.child(index).nodeSize)
+  if (next !== undefined) tr.setNodeAttribute($at.before(depth), 'start', next)
 }
 
 /** Proposes under `id` that the row at `pos` goes; the first one names the columns, and one that waits already is another suggestion's. */

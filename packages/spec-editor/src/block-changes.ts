@@ -7,12 +7,13 @@
  */
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
-import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { serializeSpecDoc } from './codec.ts'
 import { GOES_ON, N } from './nodes.ts'
 import {
   blockSuggestionOf,
   decideSuggestion,
+  isNamedItem,
+  numbersOf,
   proposeBlockSuggestion,
   proposeRowDeletion,
   proposeRowInsertion,
@@ -132,11 +133,10 @@ function listOf(list: ProseMirrorNode, items: readonly ProseMirrorNode[], start:
   return list.type.create({ ...list.attrs, src: null, srcHash, gap: null, srcNext: null, ...(typeof start === 'number' ? { start } : {}) }, items)
 }
 
-/** The number each item of an ordered list has in the Markdown: the first is the list's, a new one goes on from the one before it. */
-function numbersOf(list: ProseMirrorNode): number[] {
-  const out: number[] = []
-  list.forEach((item, _offset, i) => out.push(i === 0 ? Number(list.attrs.start ?? 1) : typeof item.attrs.number === 'number' ? item.attrs.number : out[i - 1]! + 1))
-  return out
+/** `now`, which stands at `i` of `list`, with the number that the item there remembers where the Markdown writes the same one: the first item of a list has the list's number, whatever its own is. */
+function numberedAs(list: ProseMirrorNode, i: number, now: ProseMirrorNode): ProseMirrorNode {
+  if (list.type.name !== N.orderedList || now.attrs.number === list.child(i).attrs.number || now.attrs.number !== numbersOf(list)[i]) return now
+  return now.type.create({ ...now.attrs, number: list.child(i).attrs.number }, now.content)
 }
 
 /** How much two items say the same, from 0 to 1, by the words they share. */
@@ -197,12 +197,6 @@ function itemsAlike(old: readonly string[], now: readonly string[]): number[] | 
   return became
 }
 
-/** A rule's own ID at the start of its item: `REQ-PAY-003: …`. */
-const RULE_ID = /^\p{Lu}[\p{Lu}\p{N}]*(?:-[\p{Lu}\p{N}]+)*-\d+\b/u
-
-/** Whether an item is named by its ID, or, in a numbered list, by its number: a criterion, and no step of a sequence. */
-const isNamed = (text: string, numbered: boolean) => RULE_ID.test(text) || (numbered && criterionLanguage(text) !== null)
-
 /** What a block becomes: a block, or a list whose items become others, or go (null). */
 type Becomes = ProseMirrorNode | Array<ProseMirrorNode | null>
 
@@ -233,12 +227,12 @@ function cutAlike(old: readonly ProseMirrorNode[], blocks: readonly ProseMirrorN
       continue
     }
     if (lists.length === 1 && block.childCount === items.length && became.every((to, i) => to === i)) {
-      out.push(block)
+      out.push(block.copy(Fragment.fromArray(block.children.map((item, i) => numberedAs(first, i, item)))))
       continue
     }
     const come = block.children.filter((_, i) => !became.includes(i))
     const middle = come.length > 0 && !block.children.slice(-come.length).every((item) => come.includes(item))
-    if (middle && !(numbersStay && items.every((item) => isNamed(item.textContent, block.type.name === N.orderedList)))) return null
+    if (middle && !(numbersStay && items.every((item) => isNamedItem(item.textContent, block.type.name === N.orderedList)))) return null
     // the first number of a list is the list's own: without its first item, the next one would take it
     if (became[0] === -1 && block.type.name === N.orderedList) return null
     const moved = middle || became.includes(-1)
@@ -252,7 +246,7 @@ function cutAlike(old: readonly ProseMirrorNode[], blocks: readonly ProseMirrorN
           const to = became[at + i]!
           if (to < 0) return null
           const now = block.child(to)
-          return moved && numbers.length > 0 ? now.type.create({ ...now.attrs, number: item.attrs.number }, now.content) : now
+          return moved && numbers.length > 0 ? now.type.create({ ...now.attrs, number: item.attrs.number }, now.content) : numberedAs(list, i, now)
         }),
       )
       at += list.childCount
@@ -324,7 +318,10 @@ function changesOf(node: ProseMirrorNode, becomes: Becomes, pos: number, id: str
     if (found) changes.push(...found)
     else refused = true
   })
-  return !refused && stay.length > 0 && comesTo(node, changes, pos, listOf(node, stay, node.attrs.start), id) ? changes : null
+  // without its first criterion the list starts at the number of the next one that stays
+  const first = becomes.findIndex((item) => item !== null)
+  const start = first > 0 && node.type.name === N.orderedList ? numbersOf(node)[first] : node.attrs.start
+  return !refused && stay.length > 0 && comesTo(node, changes, pos, listOf(node, stay, start), id) ? changes : null
 }
 
 /** That every line of an item goes, and the item with them; null when one of them cannot be marked, or waits already. */

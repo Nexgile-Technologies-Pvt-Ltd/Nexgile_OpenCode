@@ -167,6 +167,61 @@ describe('proposeBlocksChange', () => {
     expect(change('- One.\n- Two **and** three.\n  - Below.\n- Four.\n', '- One.\n- Four.\n')).toMatchObject({ whole: false, deleted: 'Two and three.\nBelow.', accepted: '- One.\n- Four.\n' })
   })
 
+  test('the first criterion of a list that goes on with another one goes alone, and the ones after it keep their numbers', () => {
+    // two lists that stand next to each other, as after a suggestion of its own that added the second one: one in the Markdown
+    const two = () => {
+      const [a, b] = [nodesOf(numbered(five.slice(0, 2))).child(0), nodesOf(numbered(five.slice(2), '\n', 3)).child(0)]
+      return EditorState.create({ doc: specSchema('requirements').topNodeType.create(null, [a, b]) }).tr
+    }
+    const md = (tr: ReturnType<typeof two>) => serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true }).replace('\n\n', '\n')
+    expect(md(two())).toBe(numbered(five))
+    const left = `1. ${five[0]}\n2. ${five[1]}\n4. ${five[3]}\n5. ${five[4]}\n`
+    const tr = two()
+    proposeBlocksChange(tr, { id: ID, from: 0, to: tr.doc.content.size, blocks: nodesOf(left).children, numbersStay: true })
+    expect(suggestionsIn(tr.doc, ID).get(ID)).toMatchObject({ deleted: five[2], inserted: '' })
+    decideSuggestion(tr, ID, 'accept')
+    expect(md(tr)).toBe(left)
+    // and the next change of one word there is that word alone
+    const next = left.replace('bill', 'invoice')
+    proposeBlocksChange(tr, { id: ID, from: 0, to: tr.doc.content.size, blocks: nodesOf(next).children, numbersStay: true })
+    expect(suggestionsIn(tr.doc, ID).get(ID)).toMatchObject({ deleted: 'bill', inserted: 'invoice' })
+    decideSuggestion(tr, ID, 'accept')
+    expect(md(tr)).toBe(next)
+  })
+
+  test('a person who takes the first criterion out leaves the others their numbers; the steps of a sequence begin at 1 again', () => {
+    for (const [items, from, left] of [
+      [five, 1, `2. ${five[1]}\n3. ${five[2]}\n4. ${five[3]}\n5. ${five[4]}\n`],
+      [five.slice(3), 7, `8. ${five[4]}\n`],
+      [['Open the app.', 'Pay.'], 1, '1. Pay.\n'],
+    ] as const) {
+      const doc = nodesOf(numbered(items, '\n', from))
+      const decided = (decision: 'accept' | 'reject') => {
+        const tr = EditorState.create({ doc }).tr
+        // the words of the first item: list, item and paragraph open before them
+        proposeSuggestion(tr, { id: ID, kind: 'delete', from: 3, to: 3 + items[0]!.length })
+        decideSuggestion(tr, ID, decision)
+        return serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })
+      }
+      expect([decided('accept'), decided('reject')]).toEqual([left, numbered(items, '\n', from)])
+    }
+  })
+
+  test('a list whose first item remembers another number than the one it has is still compared by its words', () => {
+    // what documents have in which the first criterion of a list went before
+    const [a, b] = [nodesOf(numbered(five.slice(0, 2))).child(0), nodesOf(numbered(five.slice(2), '\n', 4)).child(0)]
+    const wrong = b.type.create({ ...b.attrs, start: 3 }, b.content)
+    for (const lists of [[a, wrong], [wrong]]) {
+      const tr = EditorState.create({ doc: specSchema('requirements').topNodeType.create(null, lists) }).tr
+      const was = serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })
+      const now = was.replace('bill', 'invoice')
+      proposeBlocksChange(tr, { id: ID, from: 0, to: tr.doc.content.size, blocks: nodesOf(now).children, numbersStay: true })
+      expect(suggestionsIn(tr.doc, ID).get(ID)).toMatchObject({ deleted: 'bill', inserted: 'invoice' })
+      decideSuggestion(tr, ID, 'accept')
+      expect(serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })).toBe(now)
+    }
+  })
+
   test('more than words is the whole block: a new item in the middle, the first number of a list, a mark, a level, a link', () => {
     for (const [was, now] of [
       [list('12'), list('12').replace('2. THE SYSTEM', '2. THE SYSTEM SHALL log it.\n3. THE SYSTEM')],
