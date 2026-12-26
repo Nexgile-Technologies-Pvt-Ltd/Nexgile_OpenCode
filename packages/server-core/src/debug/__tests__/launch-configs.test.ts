@@ -140,6 +140,7 @@ describe('runtimes', () => {
     mkdirSync(join(dir, '.venv', 'bin'), { recursive: true })
     writeFileSync(join(dir, '.venv', 'bin', 'python'), '')
     const candidates = pythonCandidates(join(dir, 'src'), '/custom/python', { PATH: '' }, 'linux')
-    expect(candidates).toEqual(['/custom/python', join(dir, '.venv', 'bin', 'python')])
+    // after them come those of the folders above, and a machine can have one in its folder for temporary files
+    expect(candidates.slice(0, 2)).toEqual(['/custom/python', join(dir, '.venv', 'bin', 'python')])
   })
 })
