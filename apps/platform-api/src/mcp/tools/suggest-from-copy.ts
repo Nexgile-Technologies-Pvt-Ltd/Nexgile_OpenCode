@@ -53,6 +53,15 @@ const KINDS: Record<CopyDifference['kind'], string> = {
   other: 'no mark can say it',
 }
 
+const said = (kind: CopyDifference['kind'], values: ReadonlyArray<{ name: string; common: string | null; copy: string }>, code: string) => `${KINDS[kind]}${values.map((v) => ` [${v.name}: ${v.common ?? '-'}; ${code}: ${v.copy}]`).join('')}`
+const valuesOf = (d: CopyDifference) => d.values.map((v) => ({ name: v.name, common: v.base, copy: v.copy }))
+
+/** What a suggestion writes for a difference. The agent tells it to a person, so names that no value got are said too. */
+export function writtenOf(d: CopyDifference, code: string, names: readonly string[] | undefined): string {
+  const unused = (names ?? []).slice(d.values.length)
+  return `${said(d.kind, valuesOf(d), code)}${unused.length === 0 ? '' : `. No value was made for ${unused.map((n) => JSON.stringify(n)).join(', ')}`}`
+}
+
 interface CopyAnswer {
   document: string
   variant: { code: string; name: string }
@@ -69,19 +78,20 @@ export function copyAnswer({ document, variant, found: { same, differences }, as
   const done = new Set([...suggestions.flatMap((s) => s.differences), ...not.flatMap((n) => (n.why === 'waiting' ? [n.difference] : []))])
   const open = differences.filter((d) => !done.has(d.id))
   const cut = (text: string | null) => (text === null ? null : cutText(text, SPECS_MCP_LIMITS.copyTextChars))
-  const listed = asked ? [] : open.slice(0, SPECS_MCP_LIMITS.copyDifferences).map((d) => ({ id: d.id, kind: d.kind, rule: d.rule, copyRule: d.copyRule, common: cut(d.base), copy: cut(d.copy), values: d.values.map((v) => ({ name: v.name, common: v.base, copy: v.copy })) }))
+  const listed = asked ? [] : open.slice(0, SPECS_MCP_LIMITS.copyDifferences).map((d) => ({ id: d.id, kind: d.kind, rule: d.rule, copyRule: d.copyRule, common: cut(d.base), copy: cut(d.copy), values: valuesOf(d) }))
   const notSuggested = not.map((n) => ({ id: n.difference, why: WHY[n.why] }))
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   const text =
     asked
       ? [
           suggestions.length === 0 ? 'Nothing was suggested.' : `${count(suggestions.length, 'suggestion waits', 'suggestions wait')} for a person in the common document: ${suggestions[0]!.url}`,
+          ...suggestions.flatMap((s) => s.differences.map((id, i) => `- ${id}: ${s.writes[i]}`)),
           ...notSuggested.map((n) => `- ${n.id}: ${n.why}`),
           open.length === 0 ? 'Nothing else differs.' : `${count(open.length, 'difference is', 'differences are')} not suggested.`,
         ].join('\n')
       : [
           `${same} parts say the same, ${count(open.length, 'differs', 'differ')}.`,
-          ...listed.map((d) => `- ${d.id}, ${d.rule ?? d.copyRule}: ${KINDS[d.kind]}${d.values.map((v) => ` [${v.name}: ${v.common ?? '-'}; ${variant.code}: ${v.copy}]`).join('')}\n  common: ${d.common ?? '-'}\n  ${variant.code}: ${d.copy ?? '-'}`),
+          ...listed.map((d) => `- ${d.id}, ${d.rule ?? d.copyRule}: ${said(d.kind, d.values, variant.code)}\n  common: ${d.common ?? '-'}\n  ${variant.code}: ${d.copy ?? '-'}`),
           ...(open.length > listed.length ? [`${open.length - listed.length} more differ: suggest these first, then call again.`] : []),
         ].join('\n')
   return { result: { document, variant, same, differences: listed, more: open.length - listed.length, suggestions, notSuggested }, text }
@@ -134,7 +144,7 @@ export const suggestFromCopyTool = defineSpecsTool('suggest_from_copy', async (d
 
   const suggestions = made.made.map(({ suggestion, differences }) => {
     const { id, status } = suggestionJson(suggestion)
-    return { id, status, url: `${url}?suggestion=${id}`, differences }
+    return { id, status, url: `${url}?suggestion=${id}`, differences: differences.map((d) => d.id), writes: differences.map((d) => writtenOf(d, code, what.names.get(d.id))) }
   })
   return copyAnswer({ document: document.id, variant: { code, name: variant.name }, found: copyDifferences(document.markdown, what), asked: wanted.length > 0, suggestions, not: made.not })
 })

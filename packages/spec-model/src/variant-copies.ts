@@ -117,6 +117,8 @@ interface Side {
   markdown: string;
   lines: string[];
   units: VariantUnit[];
+  /** The document's title, when only this one of the two has one: what is below it is then compared as if nothing were above it. */
+  title: number | null;
   /** What each says, word by word, with the values of the variant. */
   texts: string[];
   /** The same as a person reads it. */
@@ -126,14 +128,38 @@ interface Side {
   children: Map<number | null, number[]>;
 }
 
-function sideOf(markdown: string, units: VariantUnit[], wordsOf: (line: string, at: number) => readonly Token[]): Side {
+/** The headings that are inside no other one, with their level. */
+const topHeadings = (markdown: string, units: readonly VariantUnit[]): Array<{ at: number; level: number }> => {
   const lines = markdown.split(/\r?\n/);
+  return units.flatMap((u, at) => (u.kind === 'heading' && u.parent === null ? [{ at, level: /#+/.exec(lines[u.line]!)![0].length }] : []));
+};
+
+/**
+ * The title of a document whose counterpart has none: an imported feature begins with its name, one that was written in
+ * the app begins with its first section. Taken for a section, it would stand between each rule and the same one there.
+ */
+function onlyTitle(markdown: string, units: readonly VariantUnit[], other: string, others: readonly VariantUnit[]): number | null {
+  const [title, second] = topHeadings(markdown, units);
+  if (!title || second || units[title.at]!.mark || !units.some((u) => u.parent === title.at && u.kind === 'heading')) return null;
+  const there = topHeadings(other, others);
+  const [first] = there;
+  // an empty copy: nothing of the document is for the variant, which one mark at the title says
+  if (!first) return null;
+  // one section that has all the others in it is a title too
+  const both = there.length === 1 && first.level <= title.level && others.some((u) => u.parent === first.at && u.kind === 'heading');
+  return both || there.some(({ at }) => keyOf(others[at]!.text) === keyOf(units[title.at]!.text)) ? null : title.at;
+}
+
+function sideOf(markdown: string, read: VariantUnit[], title: number | null, wordsOf: (line: string, at: number) => readonly Token[]): Side {
+  const lines = markdown.split(/\r?\n/);
+  const units = title === null ? read : read.map((u) => (u.parent === title ? { ...u, parent: null } : u));
   const children = new Map<number | null, number[]>();
-  units.forEach((u, at) => children.set(u.parent, [...(children.get(u.parent) ?? []), at]));
+  units.forEach((u, at) => at !== title && children.set(u.parent, [...(children.get(u.parent) ?? []), at]));
   return {
     markdown,
     lines,
     units,
+    title,
     children,
     texts: units.map((_, at) => joined(ownText(units, at, lines).flatMap((l) => wordsOf(l.text, at)))),
     shown: units.map((_, at) => plainRuleText(tidy(ownText(units, at, lines).map((l) => filled(l.text, wordsOf(l.text, at))).join(' ')))),
@@ -231,10 +257,11 @@ class Copies {
     const units = variantUnits(base, kind);
     this.finder = new ValueFinder(units);
     for (const unit of units) for (const { value } of unit.values) this.names.add(variantKey(value.name));
-    this.base = sideOf(base, units, (line, at) => this.tokens(line, 0, at));
     // what is written for the variant in the copy itself is read as it is for it
     const own = variantView(copy, kind, variants, [code], { language: options.language ?? 'en' })!.markdown;
-    this.copy = sideOf(own, variantUnits(own, kind), (line) => plainTokens(line, 0));
+    const theirs = variantUnits(own, kind);
+    this.base = sideOf(base, units, onlyTitle(base, units, own, theirs), (line, at) => this.tokens(line, 0, at));
+    this.copy = sideOf(own, theirs, onlyTitle(own, theirs, base, units), (line) => plainTokens(line, 0));
     this.holds = [];
     units.forEach((u) => this.holds.push(holdsFor(u.mark?.mark, this.index, this.chosen) !== 'no' && (u.parent === null || this.holds[u.parent]!)));
   }
@@ -258,7 +285,7 @@ class Copies {
     this.children(null, null);
     this.moved();
     for (const at of this.base.units.keys()) {
-      if (!this.holds[at]) continue;
+      if (!this.holds[at] || at === this.base.title) continue;
       const other = this.partner.get(at);
       const { parent } = this.base.units[at]!;
       // what is inside a part that is not for the variant is not for it either
@@ -268,7 +295,7 @@ class Copies {
     }
     for (const at of this.copy.units.keys()) {
       const { parent } = this.copy.units[at]!;
-      if (!this.taken.has(at) && (parent === null || this.taken.has(parent))) this.added(at);
+      if (!this.taken.has(at) && at !== this.copy.title && (parent === null || this.taken.has(parent))) this.added(at);
     }
     // most of them only say the same in other words and are not taken: the next number is for what is new
     for (const write of this.wordings) write();
@@ -603,10 +630,10 @@ class Copies {
       const at = partners.get(before);
       if (at !== undefined && units[at]!.parent === parent) return units[at]!.endLine;
     }
-    if (parent === null) return units[0]?.line ?? this.base.lines.length;
-    // right below the heading, its mark and its values
+    // right below the heading, its mark and its values; or at the top, below the title
     const first = this.base.children.get(parent)?.[0];
-    return first === undefined ? units[parent]!.endLine : units[first]!.line;
+    if (first !== undefined) return units[first]!.line;
+    return parent === null ? this.base.lines.length : units[parent]!.endLine;
   }
 }
 

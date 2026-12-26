@@ -1872,8 +1872,9 @@ document and the `copyRule`, both texts, at most 1,000 characters of each, and t
 
 With `suggest`, 1 to 50 differences by their ids, each optionally with `names` for its values (`[]` makes the wording a rule of
 its own instead), these become suggestions in the document, with the marks that make the variant's text what the copy says
-and leave the others' as it was. The answer has `suggestions` (`id`, `status`, `url`, `differences`) and `notSuggested`, each
-with the reason: it is suggested already, a person rejected it, another suggestion waits at the same place, no mark can say
+and leave the others' as it was. The answer has `suggestions` (`id`, `status`, `url`, `differences`, and `writes`: for each of
+them what the suggestion writes, a value with both texts or a rule of its own, and the names that no value got) and
+`notSuggested`, each with the reason: it is suggested already, a person rejected it, another suggestion waits at the same place, no mark can say
 it, or the texts changed. Rights, writing rules, limits and record are those of `suggest_spec_change`. While `specs.variants`
 is off the tool is not listed and a call answers `feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`,
 `rules_not_read`, `limit_reached`, `too_large`, `feature_disabled`, `request_id_reused`.

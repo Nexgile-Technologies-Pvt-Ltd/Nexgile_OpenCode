@@ -3630,7 +3630,8 @@ const SuggestFromCopyOutput = z.strictObject({
     .max(SPECS_MCP_LIMITS.copyDifferences),
   /** More that differ than are listed. */
   more: z.number().int().min(0),
-  suggestions: z.array(z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: z.string().max(2048), differences: z.array(z.string()) })).max(SPECS_MCP_LIMITS.copySuggestions),
+  /** `writes`: for each of the differences, what the suggestion writes. */
+  suggestions: z.array(z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: z.string().max(2048), differences: z.array(z.string()), writes: z.array(z.string()) })).max(SPECS_MCP_LIMITS.copySuggestions),
   notSuggested: z.array(z.strictObject({ id: z.string(), why: z.string() })).max(SPECS_MCP_LIMITS.copySuggestions),
 })
 

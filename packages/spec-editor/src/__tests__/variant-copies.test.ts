@@ -254,6 +254,50 @@ describe('what the comparison says', () => {
     ])
     for (const how of ['directly', 'suggested'] as const) expect(together(base, copy, 'requirements', 'AT', how).match(/^\d+\. .*$/gm)).toEqual(['1. THE shop SHALL pay by card within 5 days', '2. THE shop SHALL keep the receipt', '3. THE shop SHALL offer Swish', '4. THE shop SHALL pay within 5 days by card to the customer'])
   })
+
+  const FEATURE = {
+    overview: '## Overview\n\nTickets are returned here.\n',
+    rules: ['WHEN ten minutes have gone since the train left THEN THE shop SHALL refuse the return', 'THE shop SHALL pay 90 % of the price back', 'THE shop SHALL write each return down'],
+  }
+  const feature = (title: string | null, rules: readonly string[], more = '') => `${title === null ? '' : `# ${title}\n\n`}${FEATURE.overview}\n## Requirements\n\n${rules.map((r, i) => `- REQ-RET-${String(i + 1).padStart(3, '0')}: ${r}\n`).join('')}\n## Out of scope\n\n- Season tickets\n${more}`
+  const austrian = [FEATURE.rules[0]!.replace('ten minutes', 'five minutes'), ...FEATURE.rules.slice(1), 'THE shop SHALL print a receipt for the station']
+
+  test('a title that only one of the two has is not a section: the rules below it are the same ones', () => {
+    const features = (base: string, copy: string) => compareCopies(base, copy, 'feature', VARIANTS, 'AT')!
+    const plain = features(feature(null, FEATURE.rules), feature(null, austrian))
+    expect(plain.differences.map((d) => [d.kind, d.rule, d.copyRule])).toEqual([
+      ['value', 'REQ-RET-001', 'REQ-RET-001'],
+      ['added', null, 'REQ-RET-004'],
+    ])
+    for (const [base, copy] of [
+      ['Returns', null],
+      [null, 'Returns in Austria'],
+    ] as const) {
+      const [common, own] = [feature(base, FEATURE.rules), feature(copy, austrian)]
+      const found = features(common, own)
+      expect([found.same, found.differences.map(({ kind, rule, copyRule, values }) => ({ kind, rule, copyRule, values }))]).toEqual([plain.same, plain.differences.map(({ kind, rule, copyRule, values }) => ({ kind, rule, copyRule, values }))])
+      for (const how of ['directly', 'suggested'] as const) {
+        const text = together(common, own, 'feature', 'AT', how)
+        // one rule with a value, and the new one behind the others of its section
+        expect(text.match(/minutes/g)).toHaveLength(2)
+        expect(text).toContain('ten minutes; AT: five minutes_')
+        expect(text.indexOf('print a receipt')).toBeGreaterThan(text.indexOf('write each return down'))
+        expect(text.indexOf('print a receipt')).toBeLessThan(text.indexOf('## Out of scope'))
+        if (base) expect(text.startsWith(`# ${base}\n`)).toBe(true)
+      }
+    }
+  })
+
+  test('a section that only the copy has goes below the title; two titles, and a title and the same section, are one', () => {
+    const base = '# Returns\n\n## Requirements\n\n- THE shop SHALL a\n'
+    const text = together(base, '## For Vienna\n\n- THE shop SHALL b\n\n## Requirements\n\n- THE shop SHALL a\n', 'feature', 'AT')
+    expect(text.match(/^#.*$/gm)).toEqual(['# Returns', '## For Vienna', '## Requirements'])
+    const named = compareCopies(base, base.replace('# Returns', '# Returns in Austria'), 'feature', VARIANTS, 'AT')!
+    expect([named.same, named.differences.map((d) => [d.kind, d.base, d.copy])]).toEqual([2, [['other', 'Returns', 'Returns in Austria']]])
+    // the copy has no sections: its title is still the title
+    expect(compareCopies(base, '# Returns\n\n- THE shop SHALL a\n', 'feature', VARIANTS, 'AT')!.differences.map((d) => [d.kind, d.rule])).toEqual([['missing', 'Requirements']])
+  })
+
   test('the same difference keeps its id when other rules come and go', () => {
     const id = (base: string, copy: string) => compare(base, copy).differences.find((d) => d.kind === 'value')!.id
     expect(id(one('THE shop SHALL a', 'THE shop SHALL answer within 5 hours'), one('THE shop SHALL a', 'THE shop SHALL answer within 9 hours'))).toBe(id(one('THE shop SHALL answer within 5 hours'), one('THE shop SHALL answer within 9 hours', 'THE shop SHALL b')))

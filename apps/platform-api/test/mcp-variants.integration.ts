@@ -214,14 +214,17 @@ describe('suggest_from_copy', () => {
       expect(made.map((m) => [m.status, m.differences])).toEqual([['pending', [days!]], ['pending', [letter!]]])
       expect(made[0]!.url).toContain(`suggestion=${made[0]!.id}`)
       expect(textOf(first)).toContain('2 differences are not suggested.')
+      // what each writes: the agent tells it to the person
+      expect(ok(first).suggestions.map((m: { writes: string[] }) => m.writes)).toEqual([['another value [Days to return: 14 days; AT: 30 days]'], ['only the copy has it: it is added only for it']])
       expect(await textNow(document)).toBe(COMMON)
       const [row] = (await w.t.admin`select note, source, author_user_id as "author" from spec_suggestions where id = ${made[0]!.id}`) as Array<{ note: string; source: string; author: string }>
       expect(row!.note).toMatch(/^From “Returns .*”, the text for Austria \(AT\)$/)
       expect([row!.source, row!.author]).toEqual(['agent', f.people.editor.userId])
 
       // the same again: it waits
-      const again = await call(c, 'suggest_from_copy', { document, copy, variant: 'AT', suggest: [{ id: days }, { id: damaged }, { id: vienna }, { id: 'nothing' }] })
+      const again = await call(c, 'suggest_from_copy', { document, copy, variant: 'AT', suggest: [{ id: days }, { id: damaged, names: ['Damage'] }, { id: vienna }, { id: 'nothing' }] })
       expect(ok(again).suggestions).toHaveLength(2)
+      expect(textOf(again)).toContain(`- ${damaged}: the copy does not have it: the common rule would not be for it. No value was made for "Damage"`)
       expect(ok(again).notSuggested).toEqual([{ id: days, why: 'It is suggested already and waits for a person.' }, { id: 'nothing', why: 'The two texts do not differ like this any more: call again without suggest.' }])
 
       for (const s of [...made, ...ok(again).suggestions]) expect((await decide(s.id, 'accept')).status).toBe('accepted')

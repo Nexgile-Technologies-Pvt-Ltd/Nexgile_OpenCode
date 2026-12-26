@@ -23728,12 +23728,19 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "maxLength": 2048,
                     "type": "string",
                   },
+                  "writes": {
+                    "items": {
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
                 },
                 "required": [
                   "id",
                   "status",
                   "url",
                   "differences",
+                  "writes",
                 ],
                 "type": "object",
               },

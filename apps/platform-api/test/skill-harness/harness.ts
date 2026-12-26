@@ -146,7 +146,7 @@ import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
 import { knownAnswer, proposedSetsAnswer, QUESTION_SETS_FORBIDDEN, setsToMake, type ProposedSet } from '../../src/mcp/tools/question-sets.ts'
 import { leftOutOf, type KnownQuestions, type LeftOutQuestion } from '../../src/specs/question-sets/known.ts'
-import { copyAnswer } from '../../src/mcp/tools/suggest-from-copy.ts'
+import { copyAnswer, writtenOf } from '../../src/mcp/tools/suggest-from-copy.ts'
 import { variantNamed } from '../../src/mcp/tools/variants.ts'
 import { copyDifferences, copyGroup, type SuggestedDifferences } from '../../src/specs/variants/copies.ts'
 import { goalLinksAnswer, GOALS_FORBIDDEN, NO_GOALS } from '../../src/mcp/tools/goal-links.ts'
@@ -1993,7 +1993,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             for (const d of differences) left.delete(d)
             const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
             turn.suggestions.push({ id, documentId: doc.id, input: { ...input, differences, text: variantRules(tr.doc, doc.kind)!.markdown }, turn: turn.index })
-            suggestions.push({ id, status: 'pending', url: `https://app.test/suggestions/${id}`, differences })
+            suggestions.push({ id, status: 'pending', url: `https://app.test/suggestions/${id}`, differences, writes: group.map((d) => writtenOf(d, code, what.names.get(d.id))) })
           }
         }
         return copyAnswer({ document: doc.id, variant: { code, name: named.name }, found: copyDifferences(doc.markdown, what), asked: asked.length > 0, suggestions, not }).result

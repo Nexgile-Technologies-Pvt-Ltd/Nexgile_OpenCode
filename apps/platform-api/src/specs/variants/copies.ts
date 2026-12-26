@@ -36,7 +36,7 @@ export const copyDifferences = (markdown: string, { copy, kind, variants, code, 
 export type NotSuggested = 'gone' | 'no_mark' | 'blocked' | 'waiting' | 'rejected'
 
 export interface SuggestedDifferences {
-  made: Array<{ suggestion: MadeSuggestion['row']; differences: string[] }>
+  made: Array<{ suggestion: MadeSuggestion['row']; differences: CopyDifference[] }>
   not: Array<{ difference: string; why: NotSuggested }>
 }
 
@@ -112,7 +112,7 @@ export async function suggestDifferences(
     if ('skipped' in made) not(first, why)
     else {
       for (const d of group) left.delete(d.id)
-      out.made.push({ suggestion: made.row, differences: group.map((d) => d.id) })
+      out.made.push({ suggestion: made.row, differences: group })
     }
   }
   return out
