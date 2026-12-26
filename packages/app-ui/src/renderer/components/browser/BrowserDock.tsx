@@ -654,13 +654,13 @@ export function BrowserDock(props: BrowserDockProps) {
   }
 
   const sendIssuesToChat = (text: string) => {
-    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
+    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId } }))
   }
 
   // Select an element (BRW-07): the picker runs in the page until the user clicks or cancels
   const [picking, setPicking] = React.useState<string | null>(null)
   const sendToComposer = (text: string, attachments: FileAttachment[]) => {
-    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
+    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId } }))
     if (attachments.length > 0) window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { attachments, sessionId } }))
     toast.success(t('browser.feedback.sent'))
   }

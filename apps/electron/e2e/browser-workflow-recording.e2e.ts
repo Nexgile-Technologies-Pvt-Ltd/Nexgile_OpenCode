@@ -111,6 +111,10 @@ test('records a workflow in the browser and the agent repeats it (CW-55)', async
   }, [instanceId, siteUrl] as const), { timeout: 15_000 }).toBe(true)
   const page = await browserPage(running, siteUrl)
 
+  // Something is already written in the message box when the recording begins
+  const messageBox = window.locator('[contenteditable="true"]:visible').last()
+  await messageBox.fill('Please repeat this:')
+
   // Record: the user does the task by hand
   await window.getByRole('button', { name: 'Record workflow' }).click()
   await expect(window.getByRole('status', { name: 'Recording a workflow' })).toContainText('Steps: 1')
@@ -143,6 +147,8 @@ test('records a workflow in the browser and the agent repeats it (CW-55)', async
   await expect(dialog.getByText('Workflow saved')).toBeVisible()
   await dialog.getByRole('button', { name: 'Use in chat' }).click()
   await expect(dialog).toBeHidden()
+  // Below what was typed before, which stays (#1121)
+  await expect(messageBox).toContainText(/Please repeat this.*Look up an order/s)
 
   // Start the page over, then the agent repeats the workflow
   await window.evaluate(async ([id, url]) => { await (globalThis as any).electronAPI.browserPane.navigate(id, url) }, [instanceId, `${siteUrl}elsewhere`] as const)

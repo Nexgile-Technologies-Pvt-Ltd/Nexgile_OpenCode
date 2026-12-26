@@ -36,7 +36,7 @@ import { cn } from '@/lib/utils'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { parseProjectCommand, projectCommandSends, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { attachedFileName } from './attached-file-name'
-import { listenForInserts, type ComposerInserts } from './composer-inserts'
+import { listenForInserts, withInserted, type ComposerInserts } from './composer-inserts'
 import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
@@ -125,9 +125,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const onInserts = useRef<ComposerInserts | null>(null)
   useEffect(() => {
     onInserts.current = {
-      onText: (inserted, append) => {
-        const typed = append ? text.trimEnd() : ''
-        setText(typed ? `${typed}\n\n${inserted}` : inserted)
+      onText: inserted => {
+        setText(withInserted(text, inserted))
         inputRef.current?.focus()
       },
       onFiles: attachments => { void attachContents(attachments.flatMap(a => (a.base64 ? [{ name: a.name, base64: a.base64 }] : []))) },
@@ -136,7 +135,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   useEffect(() => {
     const insertsFor = [browserDockId, coordinatorSessionId]
     return listenForInserts(window, insertsFor, {
-      onText: (inserted, append) => onInserts.current?.onText(inserted, append),
+      onText: inserted => onInserts.current?.onText(inserted),
       onFiles: attachments => onInserts.current?.onFiles(attachments),
     })
   }, [browserDockId, coordinatorSessionId])

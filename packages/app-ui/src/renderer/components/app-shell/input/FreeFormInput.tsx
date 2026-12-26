@@ -130,6 +130,7 @@ import { SendButton } from './SendButton'
 import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_SURFACE, COMPOSER_TOOLBAR_ROW } from './composer-styles'
 import { VoiceInputButton } from './VoiceInputButton'
 import { withDictation } from './voice-audio'
+import { withInserted } from '@/components/projects/threads/composer-inserts'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -607,17 +608,14 @@ export function FreeFormInput({
   // Track last caret position for focus restoration (e.g., after permission mode popover closes)
   const lastCaretPositionRef = React.useRef<number | null>(null)
 
-  // Listen for craft:insert-text events (generic mechanism for inserting text into input)
-  // Used by components that want to pre-fill the input with text
+  // Listen for craft:insert-text events: another part of the app puts text into the message box, below what the
+  // person already wrote (the Browser panel's Send to chat, a recorded test, a part of a creation)
   React.useEffect(() => {
-    const handleInsertText = (e: CustomEvent<{ text: string; sessionId?: string; append?: boolean }>) => {
+    const handleInsertText = (e: CustomEvent<{ text: string; sessionId?: string }>) => {
       const targetSessionId = e.detail?.sessionId
       if (!shouldHandleScopedInputEvent({ sessionId, isFocusedPanel, targetSessionId })) return
 
-      // `append` keeps what the user already typed (the Browser panel's Send to chat, BRW-06)
-      const inserted = coerceInputText(e.detail?.text)
-      const current = e.detail?.append ? inputRef.current.trimEnd() : ''
-      const text = current ? `${current}\n\n${inserted}` : inserted
+      const text = withInserted(inputRef.current, coerceInputText(e.detail?.text))
       setInput(text)
       syncToParent(text)
       // Focus the input after inserting

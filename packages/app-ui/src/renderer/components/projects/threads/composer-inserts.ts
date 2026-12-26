@@ -1,8 +1,14 @@
 import type { FileAttachment } from '../../../../shared/types'
 
 export interface ComposerInserts {
-  onText: (text: string, append: boolean) => void
+  onText: (text: string) => void
   onFiles: (attachments: FileAttachment[]) => void
+}
+
+/** The message box after `inserted` was put in: below what the person already wrote, which is never replaced (#1121). */
+export function withInserted(draft: string, inserted: string): string {
+  const kept = draft.trimEnd()
+  return kept ? `${kept}\n\n${inserted}` : inserted
 }
 
 /**
@@ -13,8 +19,8 @@ export interface ComposerInserts {
 export function listenForInserts(target: EventTarget, ids: readonly (string | undefined)[], { onText, onFiles }: ComposerInserts): () => void {
   const mine = (id: unknown): boolean => typeof id === 'string' && !!id && ids.includes(id)
   const text = (event: Event) => {
-    const detail = (event as CustomEvent<{ text?: unknown; sessionId?: string; append?: boolean }>).detail
-    if (mine(detail?.sessionId) && typeof detail?.text === 'string') onText(detail.text, !!detail.append)
+    const detail = (event as CustomEvent<{ text?: unknown; sessionId?: string }>).detail
+    if (mine(detail?.sessionId) && typeof detail?.text === 'string') onText(detail.text)
   }
   const files = (event: Event) => {
     const detail = (event as CustomEvent<{ attachments?: FileAttachment[]; sessionId?: string }>).detail
