@@ -28,7 +28,7 @@ import { personalDataPolicyFor, refusePersonalData, refuseSecrets, requireKnowle
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, findOne, inOrg, knowledgeNoteUrl, organisationsOf } from './lookup.ts'
 import { newLinesAt } from './new-lines.ts'
-import { firstFoundForm, quoteForms } from './quote-forms.ts'
+import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
 /** Makes the suggestion of a call, through `env`: the real one, or one that only tries it (`trialEnv`). */
@@ -85,7 +85,7 @@ async function suggest(deps: McpToolDeps, input: SpecsMcpToolInput<'suggest_know
     return createSuggestion(env, changeActorOf(ctx), found.org.id, docId, {
       kind: input.kind,
       anchor: { quote: form.quote },
-      ...(input.text !== undefined ? { text: form.text ?? input.text } : {}),
+      ...(input.text !== undefined ? { text: form.text ?? (input.kind === 'insert' ? insertedAfter(form.quote.exact, input.text) : input.text) } : {}),
       note: input.note,
     })
   })

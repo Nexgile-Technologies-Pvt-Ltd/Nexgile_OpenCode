@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ApiError } from '../../http/errors.ts'
-import { firstFoundForm, quoteForms } from '../tools/quote-forms.ts'
+import { firstFoundForm, insertedAfter, quoteForms } from '../tools/quote-forms.ts'
 
 describe('quoteForms', () => {
   test('as written, then without block markers, then also without bold and code marks', () => {
@@ -125,5 +125,31 @@ describe('firstFoundForm', () => {
     }).catch((e: unknown) => e)
     expect((err as ApiError).message).toBe('refusal 1')
     expect(((await firstFoundForm([], async () => 'x').catch((e: unknown) => e)) as ApiError).code).toBe('anchor_not_found')
+  })
+})
+
+describe('insertedAfter', () => {
+  test('a sentence after a sentence gets the space that was left out', () => {
+    const cases: Array<[string, string]> = [
+      ['The oldest page goes first.', 'Severe pages go before it.'],
+      ['Who is called?', '**Nobody** at night.'],
+      ['It waits (for a person).', '(See the rota.)'],
+      ['Er wartet;', 'über Nacht länger.'],
+      ['انتهى.', 'ثم يبدأ من جديد.'],
+    ]
+    for (const [quoted, text] of cases) expect(insertedAfter(quoted, text)).toBe(` ${text}`)
+  })
+
+  test('every other text stays as it is written', () => {
+    const cases: Array<[string, string]> = [
+      ['The queue holds 200 page', 's'],
+      ['at night', ', and on Sundays'],
+      ['It ends.', ' It begins again.'],
+      ['It ends.', '\n4. WHEN it ends'],
+      ['version 1.', '2'],
+      ['夜に送る.', '朝まで待つ。'],
+      ['The queue', 'Pager'],
+    ]
+    for (const [quoted, text] of cases) expect(insertedAfter(quoted, text)).toBe(text)
   })
 })

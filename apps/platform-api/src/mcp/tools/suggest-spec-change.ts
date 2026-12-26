@@ -48,7 +48,7 @@ import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, orga
 import { documentText } from './answer-markers.ts'
 import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
 import { newLinesAt, NOT_PLACED } from './new-lines.ts'
-import { firstFoundForm, quoteForms } from './quote-forms.ts'
+import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
@@ -120,7 +120,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
               {
                 kind: input.kind,
                 anchor: { quote: form.quote },
-                ...(input.text !== undefined ? { text: form.text ?? input.text } : {}),
+                ...(input.text !== undefined ? { text: form.text ?? (input.kind === 'insert' ? insertedAfter(form.quote.exact, input.text) : input.text) } : {}),
                 note: input.note,
                 ...(answers !== undefined ? { answersThreadId: answers } : {}),
               },

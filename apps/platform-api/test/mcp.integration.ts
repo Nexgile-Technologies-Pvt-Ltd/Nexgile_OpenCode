@@ -515,6 +515,8 @@ describe('changing work items', () => {
       const got = await call(c, 'get_work_item', { item: K[1]! })
       expect(got.structuredContent.links).toContainEqual(expect.objectContaining({ kind: 'pull_request', url }))
       expect(got.structuredContent.repositories).toContainEqual({ fullName: full, defaultBranch: 'main' })
+      // the version for the next change: an agent that links and then sets the status does not run into its own link
+      expect(res.structuredContent.version).toBe(got.structuredContent.version)
     })
   })
 
@@ -595,6 +597,10 @@ describe('changing work items', () => {
       const [row] = (await w.t.admin`select source, source_ref as ref, status from spec_suggestions where id = ${res.structuredContent.suggestion.id}`) as Array<{ source: string; ref: Record<string, unknown>; status: string }>
       expect(row).toMatchObject({ source: 'mcp', status: 'pending', ref: { clientName: 'Dana agent', clientVersion: '2.0.1' } })
       expect(codeOf(await call(c, 'suggest_spec_change', { document: requirements.id, kind: 'replace', quote: { exact: 'not in the document' }, text: 'x', note: 'n' }))).toBe('anchor_not_found')
+      // a sentence after a sentence: the space between them that a model leaves out
+      const added = await call(c, 'suggest_spec_change', { document: requirements.id, kind: 'insert', quote: { exact: 'so that I need no password.' }, text: 'The link ends after a day.', note: 'How long a link lasts' })
+      const [sentence] = (await w.t.admin`select after_text as text from spec_suggestions where id = ${added.structuredContent.suggestion.id}`) as Array<{ text: string }>
+      expect(sentence!.text).toBe(' The link ends after a day.')
     })
     const after = (await w.t.admin`select markdown from spec_documents where id = ${requirements.id}`) as Array<{ markdown: string }>
     expect(after[0]!.markdown).toBe(before[0]!.markdown)

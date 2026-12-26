@@ -132,3 +132,16 @@ export async function firstFoundForm<T>(forms: readonly QuoteForm[], attempt: (f
   }
   throw refusal ?? new ApiError('anchor_not_found', undefined, { details: { reason: 'not_found' } })
 }
+
+/** The end of a sentence or of a part of one, with the marks and brackets that close there. */
+const SENTENCE_END = /[.!?…:;,][*_"'”’»)\]]*$/u
+/** A word, with the marks and brackets that open there, in a script that puts spaces between words. */
+const WORD_START = /^[*_"'“‘«(\[]*(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])\p{L}/u
+
+/**
+ * A text to insert after `quoted`, with the space between two sentences that a model leaves out: "The oldest goes first."
+ * and "Severe ones before it." would become one word in the document. Every other text stays as written ("s" after "page").
+ */
+export function insertedAfter(quoted: string, text: string): string {
+  return SENTENCE_END.test(quoted) && WORD_START.test(text) ? ` ${text}` : text
+}

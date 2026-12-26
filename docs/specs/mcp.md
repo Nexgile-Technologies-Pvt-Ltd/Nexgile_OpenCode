@@ -1481,7 +1481,7 @@ renamed In review to QA puts it in QA), and an item already in a status of that 
 
 Write. Links a pull request (`url`, an `https://` address of at most 500 characters) to `item`, as soon as it exists.
 Its repository must be connected to the item's project. Linking the same pull request again returns the same link. The
-answer is the link's `id`, `url` and `state`. Errors: `not_found`, `ambiguous_item`, `forbidden`,
+answer is the link's `id`, `url` and `state`, and the item's `version` with the link. Errors: `not_found`, `ambiguous_item`, `forbidden`,
 `repository_not_connected`, `limit_reached`, `invalid_input`, `request_id_reused`.
 
 ### `add_comment`
@@ -1496,7 +1496,8 @@ Write. Proposes a change to a spec `document`; a person accepts or rejects it in
 change until then. Input: `kind` (`insert`, `delete` or `replace`), `quote` (`exact`, the text to change or after which
 to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when it occurs more than once), `text` (the
 new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. The `text` is
-Markdown: a name in backticks becomes code, a link a link. A `text` that begins with a line break and a list item, a heading or, after an empty line, a
+Markdown: a name in backticks becomes code, a link a link. A sentence inserted after the end of another gets the space
+between them when `text` has none. A `text` that begins with a line break and a list item, a heading or, after an empty line, a
 paragraph becomes lines of its own after the block that holds the quote (after a table, when the quote is one of its cells): a
 further criterion goes after the last item of its list and needs a number that the list does not have (`invalid_input` names the next free one). After the quote of
 a heading, one line break is enough. A `text` that goes on in the quoted line and has further paragraphs, a list or a diagram
