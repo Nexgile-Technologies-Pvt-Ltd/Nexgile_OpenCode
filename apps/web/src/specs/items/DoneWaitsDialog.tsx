@@ -59,7 +59,8 @@ export function useConfirmDone(): { confirm: ConfirmDone; dialog: ReactNode } {
   }
   const dialog = now ? (
     <ConfirmDialog
-      key={now.id}
+      // the page's own parts can have a number as their key: two of the same, and the closed dialog stays on the page
+      key={`done-waits-${now.id}`}
       name="done-waits"
       title={now.waits.length === 1 ? t('specs.workItems.doneWaits.title', { key: now.waits[0]!.key }) : t('specs.workItems.doneWaits.titleMany', { count: now.waits.length })}
       description={t('specs.workItems.doneWaits.body')}
