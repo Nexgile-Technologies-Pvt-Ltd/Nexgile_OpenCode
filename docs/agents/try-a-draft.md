@@ -224,3 +224,15 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
 ```sh
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun test apps/agent-runtime/src/__tests__/tries.integration.ts
 ```
+
+With two real models, from Studio's server to the real program of a Runtime and back. The file has `connections` and `models` as for
+`packages/agent-runtime/security/real-models.ts`:
+
+```sh
+NEXGILE_TRY_REAL_MODELS=models.yaml TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres \
+  bun test apps/platform-api/src/studio/tries/__tests__/real-tries.integration.ts
+```
+
+On 26 December 2026, `deepseek-flash` and `deepseek-v4-pro` tried the refund example side by side, seven times with the same letter: both read the
+invoice, the amount and the reason right each time, asked for the yes above 500 euros, and booked it in a system of their own. A try cost 0.0001 to
+0.0002 US dollars with the small model and 0.0007 to 0.0017 with the large one, and the answers for the page have these costs.

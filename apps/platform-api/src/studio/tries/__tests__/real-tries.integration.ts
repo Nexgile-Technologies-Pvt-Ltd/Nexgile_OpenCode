@@ -2,6 +2,9 @@
  * STU-10 with the real program of `apps/agent-runtime`: a person in Studio tries a draft, answers what it asks, and goes on from a step with
  * another input. The Runtime speaks with platform-api over a real port, and its runs go through the real engine and gateway to a made-up
  * finance system. Run by `bun run test:platform studio/tries/__tests__/real` with TEST_DATABASE_URL.
+ *
+ * With `NEXGILE_TRY_REAL_MODELS`, the path of a file as for `packages/agent-runtime/security/real-models.ts`, the refund example is tried with
+ * the first two models of this file side by side as well. That needs the keys that the file names, and costs less than one cent.
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -41,6 +44,9 @@ const files = [
   { path: 'policies/short.cedar', content: 'permit (principal == Workflow::"short", action in [Action::"get-invoice", Action::"book-refund"], resource);\n' },
 ]
 
+const REAL = process.env.NEXGILE_TRY_REAL_MODELS ? (Bun.YAML.parse(readFileSync(process.env.NEXGILE_TRY_REAL_MODELS, 'utf8')) as { connections: Record<string, unknown>; models: Array<{ model: string }> }) : { connections: {}, models: [] }
+/** By the role in the area `real-models`. */
+const REAL_ROLES = REAL.models.slice(0, 2).map((model, at) => [`real-${at + 1}`, model] as const)
 const MODEL = '{ connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } }'
 
 let w: OrgsWorld
@@ -70,12 +76,12 @@ beforeAll(async () => {
   const ledgerly = (more = '') => `{ ledgerly: { kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY }${more} } }`
   const area = (id: string, connections: string) => `  ${id}:\n    name: ${id}\n    timeZone: Europe/Berlin\n    forTests: true\n    roles: { administrator: { people: [owner@acme.test] }, finance-lead: { people: [lead@acme.test] }, finance-head: { people: [head@acme.test] } }\n    connections: ${connections}\n`
   t = await createInstallation((text) => `${text.replace('https://studio.example.com', `http://127.0.0.1:${server.port}\n  orders: [releases, try]`)}
-${area('try-out', ledgerly(', test: true'))}${area('real-systems', ledgerly())}models:
+${area('try-out', ledgerly(', test: true'))}${area('real-systems', ledgerly())}${area('real-models', ledgerly(`, test: { worlds: "${business.url}/_dev/worlds", system: ledgerly }`))}models:
   exchangeRates: { EUR: "1.10" }
-  connections: { made-up: { kind: openai-compatible, address: "${vendors.address}/v1", key: none } }
-  areas: { try-out: { main: ${MODEL} }, real-systems: { main: ${MODEL} } }
+  connections: ${JSON.stringify({ ...REAL.connections, 'made-up': { kind: 'openai-compatible', address: `${vendors.address}/v1`, key: 'none' } })}
+  areas: { try-out: { main: ${MODEL} }, real-systems: { main: ${MODEL} }, real-models: ${JSON.stringify(Object.fromEntries(REAL_ROLES))} }
 `)
-  await t.start({ env: { ...t.env, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk } })
+  await t.start({ env: { ...process.env, ...t.env, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk } })
   const { runtime, pairing } = StudioRuntimeMade.parse((await w.call(c.members.A.admin, 'POST', `/api/v1/orgs/${c.orgA.id}/studio/runtimes`, { name: 'Nordstern' })).body)
   runtimeId = runtime.id
   expect(await studioCommand(readStudioCommand(['pair', '--code', pairing.code])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)).toBe(0)
@@ -135,6 +141,19 @@ function page(id: string) {
 }
 const say = async (id: string, what: TrySaid) => expect((await w.call(c.members.A.editor, 'POST', tries(`/${id}/say`), { what })).status).toBe(201)
 
+// First of all, because the people who answer for a try are made with the first one: two at once had made one of them fail
+test('two models side by side as the very first tries of a Runtime: both begin', async () => {
+  const invoiceId = await newInvoice(business)
+  const res = await w.call(c.members.A.editor, 'POST', tries(), { runtimeId, area: 'try-out', version: 1, start: { kind: 'workflow', id: 'short' }, models: [null, 'main'], input: { invoiceId, amount: '20.00' } })
+  expect([res.status, res.status === 201 ? '' : res.text]).toEqual([201, ''])
+  await Promise.all((res.body.tries as StudioTry[]).map(async ({ id }) => {
+    const p = page(id)
+    await p.until('it waits for two days', () => p.step('pause')?.state === 'waiting')
+    expect((await w.call(c.members.A.editor, 'POST', tries(`/${id}/stop`))).body.state).toBe('stopped')
+  }))
+  expect(refundsOf(business, invoiceId)).toEqual([])
+})
+
 test('from the click to the end: the first step within five seconds, "go on now", a yes, and the action is done in the test system alone', async () => {
   const invoiceId = await newInvoice(business)
   const began = performance.now()
@@ -166,6 +185,27 @@ test('from the click to the end: the first step within five seconds, "go on now"
   expect(next.steps().map(({ key, state }) => [key, state])).toEqual([['look', 'taken_over'], ['pause', 'taken_over'], ['book', 'done']])
   expect([refundsOf(business, invoiceId), refundsOf(business, other)]).toEqual([['booked'], ['booked']])
 })
+
+test.skipIf(REAL_ROLES.length < 2)('two real models read the same letter side by side: each books the refund in a system of its own after a yes, and the page has its cost', async () => {
+  const res = await w.call(c.members.A.editor, 'POST', tries(), {
+    runtimeId, area: 'real-models', version: 1, start: { kind: 'workflow', id: 'refund' }, models: REAL_ROLES.map(([role]) => role),
+    input: { letterId: 'letter-1', customerId: 'cus-1004', letter: 'The display units (invoice inv-1012) arrived broken. We want all of our money for it back.' },
+  })
+  expect([res.status, res.status === 201 ? '' : res.text]).toEqual([201, ''])
+  const made = res.body.tries as StudioTry[]
+  expect(made.map(({ model }) => model)).toEqual(REAL_ROLES.map(([role]) => role))
+  await Promise.all(made.map(async ({ id }, at) => {
+    const p = page(id)
+    await p.until('it asks for a yes', () => (p.step('book')?.asks.length ?? 0) > 0)
+    await say(id, { do: 'decide', ask: p.step('book')!.asks[0]!.id, answer: 'yes', reason: null })
+    const { result, look } = await p.end()
+    const read = p.step('read-letter')!
+    console.log(REAL_ROLES[at]![1].model, JSON.stringify({ state: look.try.state, costUsd: look.try.costUsd, read: read.output, models: read.models, steps: p.steps().map(({ key, state }) => `${key} ${state}`), result }))
+    expect(result).toMatchObject({ state: 'done', problem: null })
+    expect(read.models[0]).toMatchObject({ role: REAL_ROLES[at]![0], failure: null })
+    expect(Number(look.try.costUsd)).toBeGreaterThan(0)
+  }))
+}, 180_000)
 
 test('a request that somebody changed to name an area whose systems are not for tests: the Runtime refuses the step, and nothing arrives there', async () => {
   const invoiceId = await newInvoice(business)
