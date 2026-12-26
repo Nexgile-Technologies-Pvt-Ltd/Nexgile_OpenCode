@@ -87,8 +87,8 @@ criterion, or a heading of a feature document of the same project. One demand ca
   while the document answers a demand or one is proposed, and never for somebody the document alone was shared with.
 
 A link follows its requirement: when the text above it changes, when it gets another number, and when it is reworded a little.
-When a requirement is deleted, or its document is, a demand that was met or partly met through it is open and says "Open
-again: a requirement was deleted". It comes back as it was when the requirement does (an undo, a restored spec), unless
+When a requirement is deleted, or its document is, or somebody removes the link, a demand that was met or partly met through it
+is open and says "Open again: a requirement that answered it was deleted, or is not linked any more". It comes back as it was when the requirement does (an undo, a restored spec), unless
 somebody answered it in between.
 
 ## Contracts
