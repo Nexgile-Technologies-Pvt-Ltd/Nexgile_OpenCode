@@ -261,7 +261,8 @@ function SkillProblems({ problems }: { problems: SkillProblem[] }) {
                       {t('settings.skills.org.hiddenBadge')}
                     </span>
                   )}
-                  <div className="mt-0.5 truncate text-label-sm text-tertiary">{problem.file}</div>
+                  {/* The copy of an organisation's repository has a folder that says nothing: name where the skill comes from */}
+                  <div className="mt-0.5 truncate text-label-sm text-tertiary">{problem.source === 'org' && problem.details?.repository ? problem.details.repository : problem.file}</div>
                 </div>
                 {problem.reason.startsWith('nested') ? (
                   // A subfolder's skills folder that is not read (SKL-06): show it, if there is one

@@ -6,7 +6,7 @@
  *
  * The folders are the ones `loadAllSkills` reads: enabled plugins, global (`~/.agents/skills`, then
  * `~/.nexgile-opencode/skills`), the workspace's `skills`, and the folder's `.agents/skills`, then
- * `.nexgile/skills` (trusted folders only, NAM-06).
+ * `.nexgile/skills` (trusted folders only, NAM-06). After them the copies of the organisation's repositories (SKL-06).
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
@@ -15,6 +15,7 @@ import matter from 'gray-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
+import { listOrgSkillFolders } from './org-skills.ts';
 import { globalSkillsDirs, isSkillForbiddenByPolicy, loadOrgSkills, projectSkillsDirs, withModeSkillsDirs } from './storage.ts';
 import type { SkillSource } from './types.ts';
 import type { SkillProblem } from './settings-view.ts';
@@ -69,6 +70,31 @@ export function checkSkillFileContent(content: string): Pick<SkillProblem, 'reas
   return null;
 }
 
+/** What keeps the skill of one folder from loading, or null when it loads or has no SKILL.md. */
+function folderProblem(folder: string, name: string, source: SkillSource): SkillProblem | null {
+  const file = join(folder, 'SKILL.md');
+  const base = { name, folder, file, source, severity: 'error' } as const;
+  try {
+    if (statSync(file).isDirectory()) return { ...base, reason: 'isFolder' };
+    const problem = checkSkillFileContent(readFileSync(file, 'utf-8'));
+    return problem ? { ...base, ...problem } : null;
+  } catch (error) {
+    return { ...base, reason: 'unreadable', details: { message: error instanceof Error ? error.message : String(error) } };
+  }
+}
+
+/** The names of a skills folder's subfolders that hold a SKILL.md, in order; none for a folder that cannot be read. */
+function skillFolderNames(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && existsSync(join(dir, entry.name, 'SKILL.md')))
+      .map(entry => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The problems of every skill folder: errors first (each folder once), then the skills hidden by
  * a skill of the same name in a higher folder. Never throws.
@@ -80,35 +106,11 @@ export function findSkillProblems(workspaceRoot: string, projectRoot?: string): 
   const seenPluginNames = new Set<string>();
 
   for (const { dir, source } of skillDirsFor(workspaceRoot, projectRoot)) {
-    let entries: string[];
-    try {
-      if (!existsSync(dir)) continue;
-      entries = readdirSync(dir, { withFileTypes: true })
-        .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
-        .map(entry => entry.name)
-        .sort();
-    } catch {
-      continue;
-    }
-    for (const name of entries) {
+    for (const name of skillFolderNames(dir)) {
       const folder = join(dir, name);
-      const file = join(folder, 'SKILL.md');
-      if (!existsSync(file)) continue;
-      const base = { name, folder, file, source };
-      let content: string;
-      try {
-        if (statSync(file).isDirectory()) {
-          problems.push({ ...base, severity: 'error', reason: 'isFolder' });
-          continue;
-        }
-        content = readFileSync(file, 'utf-8');
-      } catch (error) {
-        problems.push({ ...base, severity: 'error', reason: 'unreadable', details: { message: error instanceof Error ? error.message : String(error) } });
-        continue;
-      }
-      const problem = checkSkillFileContent(content);
+      const problem = folderProblem(folder, name, source);
       if (problem) {
-        problems.push({ ...base, severity: 'error', ...problem });
+        problems.push(problem);
         continue;
       }
       // Plugins: the first plugin with a name wins, as loadPluginSkills
@@ -131,8 +133,15 @@ export function findSkillProblems(workspaceRoot: string, projectRoot?: string): 
       loadedBy.set(name, { folder, source });
     }
   }
-  // An organisation skill (SKL-06) ranks above all of these: the one that would load is hidden
   try {
+    // The copies of the organisation's repositories (SKL-06): the person cannot see these folders themselves
+    for (const { dir, org } of listOrgSkillFolders().folders) {
+      for (const name of skillFolderNames(dir)) {
+        const problem = folderProblem(join(dir, name), name, 'org');
+        if (problem) problems.push({ ...problem, details: { ...problem.details, repository: org.library?.orgName ?? org.repository } });
+      }
+    }
+    // An organisation skill ranks above all of the above: the one that would load is hidden
     for (const org of loadOrgSkills()) {
       const local = loadedBy.get(org.slug);
       if (!local || isSkillForbiddenByPolicy(org)) continue;

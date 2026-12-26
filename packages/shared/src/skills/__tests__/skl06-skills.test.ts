@@ -426,6 +426,25 @@ describe('organisation skills (org-skills.ts)', () => {
     const results = await syncOrgSkills();
     expect(results.map(result => result.error?.code)).toEqual(['notACommit', 'folderMissing']);
   });
+
+  it.skipIf(!hasGit)('a skill of the repository that does not load is under Problems, with the repository', async () => {
+    const work = join(tmp, 'work3');
+    const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@e', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@e' };
+    mkdirSync(join(work, 'skills', 'org-broken'), { recursive: true });
+    writeFileSync(join(work, 'skills', 'org-broken', 'SKILL.md'), 'no front matter\n');
+    writeSkill(join(work, 'skills'), 'org-style', '', 'Our house style.');
+    execFileSync('git', ['init', '--quiet', '-b', 'main'], { cwd: work });
+    execFileSync('git', ['add', '-A'], { cwd: work });
+    execFileSync('git', ['commit', '--quiet', '-m', 'x'], { cwd: work, env });
+    await addOwnOrgSkillsRepository({ url: `file://${work}` });
+    await syncOrgSkills();
+    invalidateSkillsCache();
+    const view = buildSkillsSettingsView({ workspaceRoot, projectRoot });
+    expect(view.skills.some(row => row.slug === 'org-style')).toBe(true);
+    expect(view.problems.filter(problem => problem.source === 'org')).toEqual([
+      expect.objectContaining({ name: 'org-broken', severity: 'error', reason: 'noFrontMatter', details: { repository: `file://${work}` } }),
+    ]);
+  });
 });
 
 describe('a subfolder\'s skill runs by its full name (MSH-18 / SKL-06)', () => {

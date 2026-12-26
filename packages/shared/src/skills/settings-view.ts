@@ -46,7 +46,7 @@ export interface SkillProblem {
   reason: SkillProblemReason;
   /** The 1-based line of the file the problem is on, when known. */
   line?: number;
-  /** Values for the reason's message (`message`, `winnerFolder`). */
+  /** Values for the reason's message (`message`, `winnerFolder`); `repository` for a skill of an organisation's repository. */
   details?: Record<string, string>;
 }
 
