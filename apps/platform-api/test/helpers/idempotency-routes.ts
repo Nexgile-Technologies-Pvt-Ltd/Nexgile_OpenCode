@@ -4,8 +4,10 @@
  * person; organisation membership is a set the test changes, checked by the world's authorizer (pass it as
  * `deps.authorizer`; a non-member gets 404).
  */
+import type { Db } from '@nexgile/db'
 import { defineRoute, type RouteTable } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { memberIdOf, type Authorizer } from '../../src/authz/authorize.ts'
 import type { HandlerDef } from '../../src/http/bind-routes.ts'
 import type { Principal } from '../../src/http/context.ts'
 import { ApiError } from '../../src/http/errors.ts'
@@ -158,6 +160,15 @@ export function itemsWorld(): ItemsWorld {
     } as HandlerDef,
   }
   return { members, created, failNext, handlers, authorizer }
+}
+
+/** The world's decisions with a real transaction for the handler, as the authorizer of the service has it. */
+export function onDatabase(authorizer: Authorizer, db: Db): Authorizer {
+  return {
+    ...authorizer,
+    inOrg: (principal, action, target, fn, options) =>
+      db.withOrg(target.orgId, (tx) => authorizer.inOrg(principal, action, target, (scope) => fn({ ...scope, tx }), options), { userId: memberIdOf(principal) ?? undefined, name: options?.name }),
+  }
 }
 
 /** A JSON POST as `user` (none: anonymous) with an optional Idempotency-Key. */

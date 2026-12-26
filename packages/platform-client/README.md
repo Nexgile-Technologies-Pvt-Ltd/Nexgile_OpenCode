@@ -137,6 +137,10 @@ and checks a SHA-256 of the route id, path parameters, query and body:
 - same key still being handled: 409 `conflict`, `reason: 'idempotency_in_progress'`, `Retry-After: 1` (an attempt
   older than 60 s, a crashed instance, is taken over);
 - only 2xx answers are stored, so after a 5xx the same key can be retried; keys expire after 24 hours;
+- where the handler shares the route's transaction, the answer is stored in that transaction: a change that was stored although
+  the service never heard so (the answer to `COMMIT` got lost) is not done again, and an attempt that is overtaken after the 60 s
+  does not store its change. A handler outside it (`transaction: 'authz-only'`) cannot promise that: its key stays "being handled"
+  for the 60 s, and then the request runs again;
 - the replay happens after authorization: a person removed from the organisation gets 404;
 - an anonymous request with the header, a malformed key, and the header on a route that does not support it
   (including `{ refuse }` routes, so no secret is ever stored) answer 400.

@@ -1567,10 +1567,14 @@ The base tables:
   rule held its number with. The release before this one finds a rule by its number still, and takes the last one it reads.
 - `0373_names_of_those_who_decided.sql` (#1323) adds `decider_name()`: the name of somebody who left the organisation, only for
   people who approved, reopened, decided about a change request or froze a release there. Expand only.
+- `0381_idempotency_keep.sql` (#1687) adds `idempotency_keep()`: it stores the first answer of a request with an `Idempotency-Key`
+  in the transaction of the change itself, so that the two are stored together or not at all. The request role calls it with the
+  number of its own attempt, and still has no right on the table. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
-  (`principal_key`, `org_scope`, `key`).
+  (`principal_key`, `org_scope`, `key`). The one thing the request role may do is to finish its own attempt, through
+  `idempotency_keep()` (0381).
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -1903,7 +1907,9 @@ Channels in use:
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
-- A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. The pools reconnect when PostgreSQL is back.
+- A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. So is a server that has no connection left (SQLSTATE
+  `53300`). `maybeDone` says that `COMMIT` was sent and no answer came: the change may be stored. The pools reconnect when
+  PostgreSQL is back.
 - A server that vanishes (its machine is gone, a standby took over) closes nothing: its connections stay open and
   silent, and Linux gives them up only after about 15 minutes. So a question that has no answer 5 s after its statement
   timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`

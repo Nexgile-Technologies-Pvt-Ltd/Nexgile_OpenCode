@@ -114,6 +114,37 @@ describe('outage', () => {
     }
   })
 
+  test('an answer that got lost: the error says whether COMMIT was sent, because the change may be stored then', async () => {
+    const target = new URL(t.url)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const db = await createDb({ url: Object.assign(new URL(t.url), { hostname: '127.0.0.1', port: String(proxy.port) }).href, env: 'test', poolMax: 2 })
+    const add = (name: string, before: () => void) =>
+      db.withOrg(ORG_A.id, async (tx) => {
+        await tx.sql`insert into maybe values (${name})`
+        before()
+        await tx.sql`select 1`
+      }).catch((e: unknown) => e as DbUnavailableError)
+    try {
+      await t.admin`create table maybe (name text)`
+      await t.admin`grant insert on maybe to nexgile_app`
+      const answer = await add('answer lost', () => proxy.loseCommit('answer'))
+      const question = await add('question lost', () => proxy.loseCommit('question'))
+      const before = await add('gone before', () => {
+        proxy.down()
+        proxy.up()
+      })
+      for (const err of [answer, question, before]) expect(err).toBeInstanceOf(DbUnavailableError)
+      expect([answer, question, before].map((err) => (err as DbUnavailableError).maybeDone)).toEqual([true, true, false])
+      expect([...((await t.admin`select name from maybe`) as Array<{ name: string }>)]).toEqual([{ name: 'answer lost' }])
+      // what the caller did wrong itself is not in doubt
+      const own = await db.withOrg(ORG_A.id, () => Promise.reject(new DbUnavailableError('connection', 'another database'))).catch((e: unknown) => e as DbUnavailableError)
+      expect((own as DbUnavailableError).maybeDone).toBe(false)
+    } finally {
+      await db.close()
+      proxy.stop()
+    }
+  })
+
   test('a server that vanished: each transaction ends after the silence, and the next ones get connections that work', async () => {
     const target = new URL(t.url)
     const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })

@@ -91,6 +91,11 @@ with the same body answers the first answer again, with `Idempotent-Replayed: tr
 answers 409 (`idempotency_key_reused`). The same key while the first request still runs answers 409
 (`idempotency_in_progress`).
 
+After a 5xx, or when no answer came, send the request again with the same key. Where the change was stored although you
+did not hear so, you get its first answer and nothing is done twice. A few routes also ask other systems (GitHub, a
+ticket system, a runner). There a request whose answer got lost inside the service answers 409
+(`idempotency_in_progress`) for a minute, and after that it runs again: look first whether the thing is there.
+
 Keys belong to the caller: a person (`user:<id>`) or a token (`token:<id>`), never shared between them. They are kept
 24 hours.
 

@@ -685,7 +685,9 @@ Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_
 `db_unavailable`, `db_pool_replaced`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
 `job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`,
 `idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
-kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body) and `idempotency_failed`. A sudden
+kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body), `idempotency_overtaken` (an attempt that
+took longer than 60 s and was taken over: its change is not stored), `idempotency_maybe_done` (the answer to a `COMMIT` got lost
+in a route that works outside its transaction: the key stays taken for 60 s) and `idempotency_failed`. A sudden
 rise of `idempotency_conflicts_total{reason="idempotency_key_reused"}` for one route points to a client that reuses
 keys across different requests. Authorization: `authz_denied` (action, reason, user id, org id, route id), one per
 refusal, with the audit row `authz.denied`. Secrets and keys: `keys_ready`, `master_key_unknown` (fatal, the key ids

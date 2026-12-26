@@ -209,6 +209,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
+    let committing = false
     try {
       const box = await orSilent(pool, silenceMs, name, async (sql, watch) => {
         // BEGIN (and the connection it may need first) is a question too, and so is COMMIT or ROLLBACK
@@ -223,7 +224,9 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
             if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
             if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
             if (silentMs) await watch.ask(staySilent(raw, silentMs))
-            return { value: await inTransaction(name, () => fn(raw, watch)) }
+            const value = await inTransaction(name, () => fn(raw, watch))
+            committing = true
+            return { value }
           } finally {
             watch.asked()
           }
@@ -231,7 +234,9 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       })
       return box.value
     } catch (err) {
-      throw mapDbError(err, name)
+      const mapped = mapDbError(err, name)
+      if (committing && mapped instanceof DbUnavailableError && mapped.reason === 'connection') mapped.maybeDone = true
+      throw mapped
     } finally {
       release()
     }

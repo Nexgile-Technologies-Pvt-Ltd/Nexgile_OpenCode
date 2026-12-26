@@ -25,7 +25,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
-import { asReader, type OrgTx } from '@nexgile/db'
+import { asReader, isDbUnavailable, type OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -853,7 +853,17 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
     if (!orgRule) checkFlags(gates, deps, ctx, null)
 
+    const stillHandled = (): ApiError => {
+      deps.metrics.idempotencyConflicts.inc({ route: route.id, reason: 'idempotency_in_progress' })
+      return new ApiError('conflict', 'A request with this Idempotency-Key is still being handled. Retry shortly.', {
+        details: { reason: 'idempotency_in_progress' },
+        headers: { 'Retry-After': '1' },
+      })
+    }
+
     let attemptId: string | undefined
+    /** The answer is stored already, in the transaction of the change. */
+    let kept = false
     /** Looks up the stored answer of the Idempotency-Key: the answer to replay, or null (go on; `attemptId` is set). */
     const begin = async (): Promise<Response | null> => {
       if (!idem) return null
@@ -868,16 +878,25 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           deps.metrics.idempotencyConflicts.inc({ route: route.id, reason: 'idempotency_key_reused' })
           throw new ApiError('conflict', 'This Idempotency-Key was already used for a different request.', { details: { reason: 'idempotency_key_reused' } })
         case 'in_progress':
-          deps.metrics.idempotencyConflicts.inc({ route: route.id, reason: 'idempotency_in_progress' })
-          throw new ApiError('conflict', 'A request with this Idempotency-Key is still being handled. Retry shortly.', {
-            details: { reason: 'idempotency_in_progress' },
-            headers: { 'Retry-After': '1' },
-          })
+          throw stillHandled()
         case 'started':
           attemptId = begun.attemptId
           if (begun.tookOver) ctx.log.info('Idempotency-Key taken over from an attempt that did not finish', { event: 'idempotency_taken_over', ...logFields })
           return null
       }
+    }
+    /**
+     * Stores the answer of the Idempotency-Key (2xx JSON) as the last statement of the change's own transaction, so that the two are
+     * stored together or not at all (#1687).
+     */
+    const keep = async (tx: OrgTx, res: Response): Promise<void> => {
+      const json = SENT_JSON.get(res)
+      if (!idem || attemptId === undefined || !deps.idempotency.keepIn || res.status < 200 || res.status >= 300 || json === undefined) return
+      kept = await deps.idempotency.keepIn(tx, { ...idem, attemptId, status: res.status, bodyText: json })
+      if (kept) return
+      // This attempt took so long that another one does the work now: what this one did is taken back.
+      ctx.log.warn('Idempotency-Key was taken over while the request ran: its change is not stored', { event: 'idempotency_overtaken', route: route.id, idempotency_hash: keyHash(idem.key) })
+      throw stillHandled()
     }
     /** Removes the in-progress row so the client can retry (an error, or an answer that is not 2xx). */
     const release = async () => {
@@ -890,7 +909,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
     /** Stores the answer of the Idempotency-Key (2xx JSON), or releases it. */
     const finish = async (res: Response): Promise<Response> => {
-      if (idem && attemptId !== undefined) {
+      if (idem && attemptId !== undefined && !kept) {
         const json = SENT_JSON.get(res)
         if (res.status >= 200 && res.status < 300 && json !== undefined) {
           // Stored before the answer leaves, so a retry that arrives after it always finds it. If storing fails the
@@ -1026,6 +1045,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
                 await deps.audit.record(routeEvent(auditAction, 'success', route.status ?? 200), scope.tx)
                 auditedInTx = true
               }
+              if (scope.tx) await keep(scope.tx, res)
               return { res, replayed: false }
             },
             { name: `route.${route.id}`, ...guests, areas, projectGuests },
@@ -1051,7 +1071,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     try {
       out = await handle()
     } catch (err) {
-      await release()
+      // The change may be stored although nobody heard so: the key stays taken for now, so that nothing is done twice at once.
+      if (isDbUnavailable(err) && err.maybeDone) ctx.log.warn('Idempotency-Key kept: the change may be stored', { event: 'idempotency_maybe_done', route: route.id })
+      else await release()
       await handlerFailed(err, ctx.org?.orgId)
       throw err
     }

@@ -5,13 +5,23 @@
  * characters). The binder runs this after `authorize()`, so a replay answers only a caller who still has access:
  * 1. `begin` inserts an `in_progress` row in its own short transaction, before the handler runs (no lock is held
  *    while the handler works);
- * 2. the handler answers; a 2xx JSON answer is stored with `complete` (another short transaction), any error or
- *    other status removes the row with `release`, so the client can retry;
+ * 2. the handler answers. Where it shares the route's transaction, a 2xx JSON answer is stored in that transaction, as its
+ *    last statement (`keepIn`): the change and its key are stored together or not at all, also when the answer to COMMIT gets
+ *    lost (#1687). Elsewhere it is stored with `complete` (another short transaction). Any error or other status removes the
+ *    row with `release`, so the client can retry; a row that is stored already stays, and so does one whose transaction the
+ *    database still holds open;
  * 3. keys are kept per caller and organisation (`org_scope`): the same key sent to organisation A and to B is two
  *    separate requests. Within one, the same route and request hash later gets the stored answer with
  *    `Idempotent-Replayed: true`; another route or body gets 409 `conflict` (`idempotency_key_reused`); a row still in progress gets 409
  *    (`idempotency_in_progress`) with `Retry-After: 1`, unless its attempt started more than the takeover time ago
- *    (a crashed instance), when the request takes the row over and runs normally.
+ *    (a crashed instance), when the request takes the row over and runs normally. A first attempt that still runs then
+ *    cannot store its change any more (`keepIn` answers false).
+ *
+ * What stays open: a handler that runs outside the route's transaction (`authz.transaction: 'authz-only'`, it calls other
+ * systems) has done its work before the key is stored. When the answer to its COMMIT gets lost, the row stays in progress
+ * (`DbUnavailableError.maybeDone`): the caller hears 409 for a minute and not a second change, and after that the request runs
+ * again, as after a crash.
+ *
  * Rows expire after 24 hours (`idempotency.cleanup`, hourly). Routes whose answer holds a secret declare
  * `{ refuse: reason }` and answer 400 to the header, so no secret is ever stored.
  *
@@ -20,7 +30,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { IDEMPOTENCY_KEY_PATTERN, type AnyRouteDef } from '@nexgile/platform-client'
-import type { Db } from '@nexgile/db'
+import type { Db, Tx } from '@nexgile/db'
 import type { Principal, RequestContext } from '../context.ts'
 import { ApiError } from '../errors.ts'
 
@@ -114,6 +124,12 @@ export interface CompleteInput extends KeyOwner {
 export interface IdempotencyStore {
   begin(input: BeginInput): Promise<BeginResult>
   complete(input: CompleteInput): Promise<void>
+  /**
+   * `complete` as a part of the transaction of the change. False: this attempt does not hold the row any more, so its change must
+   * not be stored. A store without it is one that no transaction can hold (memory): the binder then uses `complete`.
+   */
+  keepIn?(tx: Tx, input: CompleteInput): Promise<boolean>
+  /** Forgets an attempt that stored nothing. A row that a transaction still holds is left alone. */
   release(input: KeyOwner & { key: string; attemptId: string }): Promise<void>
   /** Deletes rows whose 24 hours have passed; returns how many. */
   deleteExpired(): Promise<number>
@@ -216,9 +232,12 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
       const step = await this.db.system(
         'idempotency',
         async (tx) => {
+          // The row is looked for first: on a conflict the insert would wait for a transaction that is about to store its answer,
+          // and that one may be on a connection that is dead.
           const inserted = await tx.sql`
             insert into idempotency_keys (principal_key, org_scope, key, route_id, request_hash, state, attempt_id, attempt_started_at, created_at, expires_at)
-            values (${pk}, ${scope}, ${key}, ${routeId}, ${hash}, 'in_progress', ${attemptId}, ${now}, ${now}, ${new Date(now.getTime() + this.ttlMs)})
+            select ${pk}, ${scope}, ${key}, ${routeId}, ${hash}::bytea, 'in_progress', ${attemptId}::uuid, ${now}::timestamptz, ${now}::timestamptz, ${new Date(now.getTime() + this.ttlMs)}::timestamptz
+            where not exists (select 1 from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key})
             on conflict (principal_key, org_scope, key) do nothing`
           if ((inserted.count ?? 0) === 1) return { result: { kind: 'started', attemptId, tookOver: false } as BeginResult }
           const rows = (await tx.sql`
@@ -233,9 +252,11 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
           if (row.route_id !== routeId || !sameBytes(new Uint8Array(row.request_hash), input.requestHash)) return { result: { kind: 'reused' } as BeginResult }
           if (row.state === 'done') return { result: { kind: 'replay', status: row.response_status ?? 200, bodyText: row.body_text } as BeginResult }
           if (now.getTime() - row.attempt_started_at.getTime() < input.takeoverSeconds * 1000) return { result: { kind: 'in_progress' } as BeginResult }
+          // not a row that the earlier attempt holds: the database still has its transaction open, so it may be stored yet
           const taken = await tx.sql`
             update idempotency_keys set attempt_id = ${attemptId}, attempt_started_at = ${now}
-            where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and state = 'in_progress' and attempt_id = ${row.attempt_id}`
+            where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and state = 'in_progress' and attempt_id = ${row.attempt_id}
+              and ctid = any(array(select ctid from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key} for update skip locked))`
           if ((taken.count ?? 0) === 1) return { result: { kind: 'started', attemptId, tookOver: true } as BeginResult }
           return { retry: true }
         },
@@ -260,12 +281,22 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
     )
   }
 
+  async keepIn(tx: Tx, input: CompleteInput): Promise<boolean> {
+    const { principalKey: pk, scope, key, attemptId, status, bodyText } = input
+    // the function (0381) names the whole key; the request role has no right on the table itself
+    const rows = (await tx.sql`select idempotency_keep(${pk}, ${scope}, ${key}, ${attemptId}::uuid, ${status}::integer, ${bodyText}::text) as kept`) as { kept: boolean }[]
+    return rows[0]?.kept === true
+  }
+
   async release(input: KeyOwner & { key: string; attemptId: string }): Promise<void> {
     const { principalKey: pk, scope, key, attemptId } = input
     await this.db.system(
       'idempotency',
       async (tx) => {
-        await tx.sql`delete from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and attempt_id = ${attemptId} and state = 'in_progress'`
+        await tx.sql`
+          delete from idempotency_keys
+          where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and attempt_id = ${attemptId} and state = 'in_progress'
+            and ctid = any(array(select ctid from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key} for update skip locked))`
         return null
       },
       { name: 'idempotency.release' },

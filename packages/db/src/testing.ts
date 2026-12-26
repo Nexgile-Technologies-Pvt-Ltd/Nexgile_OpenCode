@@ -233,6 +233,12 @@ export interface TcpProxy {
    * `answers`: what is asked still arrives, and only the answers are lost.
    */
   silence(lost?: 'all' | 'answers'): void
+  /**
+   * The next COMMIT is the last thing on its connection, and the client hears that the connection is gone. `answer`: the server has
+   * done it. `question`: it never arrived. With `serverHears: false` the server keeps the transaction open, as it does when the
+   * client's machine is gone.
+   */
+  loseCommit(lost: 'answer' | 'question', options?: { serverHears?: boolean }): void
   stop(): void
 }
 
@@ -245,7 +251,12 @@ interface ProxyPair {
   lost: 'all' | 'answers' | null
   /** Whether the client spoke last. */
   asks: boolean
+  /** The COMMIT that was asked last is done when the server speaks next, and then the client is cut off. */
+  cutAtAnswer?: boolean
 }
+
+/** COMMIT as a statement of the protocol, not as a word in one. */
+const COMMIT_STATEMENT = /(?:^|\0)(?:Q[^]{4})?commit\0/i
 
 function writeAll(socket: import('bun').Socket<never> | import('bun').Socket<unknown>, queue: Uint8Array[], chunk?: Uint8Array): void {
   if (chunk) queue.push(chunk)
@@ -270,6 +281,7 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
   let listener: import('bun').TCPSocketListener<ProxyPair> | null = null
   let boundPort = port
   let trips = 0
+  let losing: { lost: 'answer' | 'question'; serverHears: boolean } | null = null
   const closePair = (pair: ProxyPair) => {
     if (pair.closed || pair.lost) return
     pair.closed = true
@@ -292,6 +304,7 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
             socket: {
               data(_s, d) {
                 pair.asks = false
+                if (pair.cutAtAnswer) return client.terminate()
                 if (!pair.lost) writeAll(client, pair.toClient, new Uint8Array(d))
               },
               drain: (s) => writeAll(s, pair.toUpstream),
@@ -312,6 +325,15 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
           if (!pair.asks) trips++
           pair.asks = true
           if (pair.lost === 'all') return
+          if (losing && COMMIT_STATEMENT.test(Buffer.from(d).toString('latin1'))) {
+            const { lost, serverHears } = losing
+            losing = null
+            if (lost === 'answer') pair.cutAtAnswer = true
+            else {
+              if (!serverHears) pair.lost = 'all'
+              return client.terminate()
+            }
+          }
           if (pair.upstream) writeAll(pair.upstream, pair.toUpstream, new Uint8Array(d))
           else pair.toUpstream.push(new Uint8Array(d))
         },
@@ -347,6 +369,9 @@ export function startTcpProxy(target: { host: string; port: number }, port = 0):
     },
     silence(lost = 'all') {
       for (const p of pairs) p.lost = lost
+    },
+    loseCommit(lost, { serverHears = true } = {}) {
+      losing = { lost, serverHears }
     },
     stop() {
       this.down()

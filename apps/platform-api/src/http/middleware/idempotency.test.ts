@@ -84,6 +84,10 @@ describe('helpers', () => {
     const source = readFileSync(join(import.meta.dir, 'idempotency.ts'), 'utf8')
     const statements = [...source.matchAll(/((?:\/\/[^\n]*\n\s*)?)(?:const \w+ = )?(?:\(await )?(?:await )?tx\.sql`([^`]*)`/g)].map((m) => ({ comment: m[1] ?? '', sql: m[2]!.replace(/\s+/g, ' ').trim() }))
     expect(statements.length).toBeGreaterThanOrEqual(6)
+    // The one that the request role sends: a function that takes the whole key and the attempt (0381).
+    const kept = statements.filter((s) => s.sql.startsWith('select idempotency_keep('))
+    expect(kept.map((s) => s.sql)).toEqual(['select idempotency_keep(${pk}, ${scope}, ${key}, ${attemptId}::uuid, ${status}::integer, ${bodyText}::text) as kept'])
+    statements.splice(statements.indexOf(kept[0]!), 1)
     for (const s of statements) expect(s.sql).toMatch(/idempotency_keys/)
     const without = statements.filter((s) => !/\bprincipal_key\b/.test(s.sql))
     expect(without).toHaveLength(1)

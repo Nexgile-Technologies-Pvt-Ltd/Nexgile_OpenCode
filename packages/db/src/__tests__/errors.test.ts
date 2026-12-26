@@ -17,7 +17,7 @@ describe('database errors', () => {
     expect(isConnectionError(Object.assign(new Error('x'), { code }))).toBe(true)
   })
 
-  test.each([['08006'], ['08001'], ['57P01'], ['57P03'], ['25P03']])('SQLSTATE %s is a connection error', (state) => {
+  test.each([['08006'], ['08001'], ['57P01'], ['57P03'], ['53300'], ['25P03']])('SQLSTATE %s is a connection error', (state) => {
     expect(isConnectionError(pgError(state))).toBe(true)
   })
 

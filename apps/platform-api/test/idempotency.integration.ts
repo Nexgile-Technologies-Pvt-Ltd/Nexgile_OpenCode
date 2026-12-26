@@ -9,7 +9,7 @@ import { createCapturingLogger } from '../src/observability/logger.ts'
 import { PostgresIdempotencyStore, requestHash } from '../src/http/middleware/idempotency.ts'
 import { registerPlatformJobs } from '../src/jobs/platform-jobs.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
-import { ALICE, BOB, IDEMPOTENCY_ROUTES, itemsWorld, ORG_A, ORG_B, post, testUserAuthenticator } from './helpers/idempotency-routes.ts'
+import { ALICE, BOB, IDEMPOTENCY_ROUTES, itemsWorld, onDatabase, ORG_A, ORG_B, post, testUserAuthenticator } from './helpers/idempotency-routes.ts'
 import { platformTestDb, type PlatformTestDb } from './helpers/platform-db.ts'
 import { buildTestApp } from './helpers/test-app.ts'
 
@@ -28,7 +28,7 @@ function instance(world = itemsWorld()) {
   const app = buildTestApp({
     routes: IDEMPOTENCY_ROUTES,
     handlers: world.handlers,
-    deps: { db: t.db, authenticator: testUserAuthenticator, authorizer: world.authorizer, idempotency: new PostgresIdempotencyStore(t.db, { now: () => clock.now }) },
+    deps: { db: t.db, authenticator: testUserAuthenticator, authorizer: onDatabase(world.authorizer, t.db), idempotency: new PostgresIdempotencyStore(t.db, { now: () => clock.now }) },
   })
   const create = (orgId: string, body: unknown, opts: { user?: string; key?: string } = {}) => app.request(`/api/v1/orgs/${orgId}/items`, post(body, { user: ALICE, ...opts }))
   return { app, world, create }
