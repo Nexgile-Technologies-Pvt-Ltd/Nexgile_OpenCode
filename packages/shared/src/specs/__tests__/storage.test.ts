@@ -81,6 +81,14 @@ describe('createSpec', () => {
     expect(spec.description).toBeUndefined();
   });
 
+  it('takes a name whose letters are not Latin: the folder is spec, spec-2, the title is the name', () => {
+    const root = tmp();
+    const first = createSpec(root, '分转元工具 😀', 'feature');
+    expect(first.name).toBe('spec');
+    expect(readFileSync(join(first.path, 'requirements.md'), 'utf-8')).toContain('分转元工具 😀');
+    expect(createSpec(root, 'כניסה', 'bugfix').name).toBe('spec-2');
+  });
+
   it('refuses empty names and existing specs', () => {
     const root = tmp();
     expect(() => createSpec(root, '***', 'feature')).toThrow();

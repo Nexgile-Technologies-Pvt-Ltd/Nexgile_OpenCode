@@ -198,11 +198,13 @@ export function nextAvailableSpecName(projectRoot: string, base: string): string
 /**
  * Create a spec folder with the starter documents for its type
  * (requirements.md or bugfix.md, design.md, tasks.md). The folder name is
- * slugified from `name`. Throws when the name is empty or the spec exists.
+ * slugified from `name`; a name whose letters are not Latin ("登录") gets the
+ * first free `spec`, `spec-2`…, as the web app names it. Throws when the name
+ * has no letter or digit or the spec exists.
  */
 export function createSpec(projectRoot: string, name: string, type: SpecType, options: CreateSpecOptions = {}): SpecSummary {
-  const slug = slugifySpecName(name);
-  if (!slug) throw new Error('A spec needs a name with at least one letter or digit');
+  if (!/[\p{L}\p{N}]/u.test(name)) throw new Error('A spec needs a name with at least one letter or digit');
+  const slug = slugifySpecName(name) || nextAvailableSpecName(projectRoot, name);
   const dir = getSpecDir(projectRoot, slug);
   if (existsSync(dir)) throw new Error(`A spec named "${slug}" already exists`);
   mkdirSync(dir, { recursive: true });
