@@ -53,6 +53,8 @@ export interface MergePage {
   next: string | null
   /** Rows after this page that wait to be looked at. */
   left: number
+  /** Rows without a choice on no page: only one product has them, and no row of another one reads like them. */
+  alone: number
 }
 
 const cut = (text: string, max: number) => (text.length > max ? `${Array.from(text).slice(0, max - 1).join('')}…` : text)
@@ -103,7 +105,9 @@ export function mergePage(rows: readonly ComparedRow[], query: { after?: string 
     page.push(row)
   }
   const left = waiting.length - page.length
-  return { rows: page, next: left > 0 ? page.at(-1)!.row : null, left }
+  const read = new Set([...alike.keys(), ...[...alike.values()].flat()])
+  const alone = rows.filter((r) => r.open && r.toLookAt && sidesOf(r).size === 1 && !read.has(r.id)).length
+  return { rows: page, next: left > 0 ? page.at(-1)!.row : null, left, alone }
 }
 
 export interface SaidOfRow {

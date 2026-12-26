@@ -14,9 +14,9 @@ describe('mergePage', () => {
     expect([first.rows.map((r) => r.row), first.next, first.left]).toEqual([['r0', 'r1', 'r2', 'r3', 'r4'], 'r4', 7])
     const last = mergePage(rows, { after: 'r9' })!
     expect([last.rows.map((r) => r.row), last.next, last.left]).toEqual([['r10', 'r11'], null, 0])
-    expect(mergePage(rows, { after: 'r11' })).toEqual({ rows: [], next: null, left: 0 })
+    expect(mergePage(rows, { after: 'r11' })).toEqual({ rows: [], next: null, left: 0, alone: 0 })
     expect(mergePage(rows, { after: 'gone' })).toBeNull()
-    expect(mergePage([], {})).toEqual({ rows: [], next: null, left: 0 })
+    expect(mergePage([], {})).toEqual({ rows: [], next: null, left: 0, alone: 0 })
     // rows that somebody chose for since are passed over, and `after` may be one of them
     expect(mergePage(rows.map((r) => ({ ...r, toLookAt: r.id !== 'r4' && r.id !== 'r5' })), { after: 'r4' })!.rows.map((r) => r.row)).toEqual(['r6', 'r7', 'r8', 'r9', 'r10'])
   })
@@ -35,8 +35,10 @@ describe('mergePage', () => {
     ]
     const page = mergePage(rows, {})!
     expect(page.rows.map((r) => [r.row, r.alike.map((a) => a.row)])).toEqual([['1', ['3']]])
+    // the weather reads like nothing: it is on no page, and counted
+    expect(page.alone).toBe(1)
     // one that somebody looked at is not offered
-    expect(mergePage(rows.map((r) => ({ ...r, toLookAt: r.id !== '3' })), {})!.rows).toEqual([])
+    expect(mergePage(rows.map((r) => ({ ...r, toLookAt: r.id !== '3' })), {})).toEqual({ rows: [], next: null, left: 0, alone: 2 })
   })
 
   test('long rows: fewer on a page, always one; many rules and long ones are cut and counted', () => {

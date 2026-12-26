@@ -76,6 +76,7 @@ export const proposeMergeTool = defineSpecsTool('propose_merge', async (deps, in
           .flatMap((r) => [`- ${oneLine(r.name)} (row ${r.row})`, ...r.features.flatMap(feature), ...r.alike.flatMap((a) => [`  - reads like it (row ${a.row}):`, ...a.features.flatMap(feature).map((line) => `  ${line}`)])])
           .map(escapeUntrustedData),
         '</untrusted_merge>',
+        ...(page.alone > 0 ? [`Not shown: ${page.alone} row${page.alone === 1 ? '' : 's'} without a choice that only one product has, and that no row of another product reads like. Name the number to the person, who looks at them on the page.`] : []),
         ...(page.next ? [`Go on with after: ${page.next}`] : []),
       ].join('\n')
     : `Proposed for ${input.rows!.length} row${input.rows!.length === 1 ? '' : 's'}. Nothing counts until a person accepts it: ${url}\n${left} left to look at.`

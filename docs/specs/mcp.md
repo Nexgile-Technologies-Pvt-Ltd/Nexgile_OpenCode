@@ -664,7 +664,8 @@ most three sentences) with the `rules` it rests on, of every product in the row 
 
 Output: `merge` (`id`, `name`, its `products` by their letter), `rows` (the next ones to look at: the features of each product with their rules and the
 place in the code each rests on; for a feature that only one product has, the rows of the others that read most like it), `next`, `left`, `proposed`
-(for how many rows; null after a call that only read) and `url`.
+(for how many rows; null after a call that only read) and `url`. The text also says how many rows it does not show, because only one product has them and no
+row of another one reads like them: nothing can be proposed for those.
 
 - **Nothing counts until a person accepts it** on the page. The agent chooses nothing, joins nothing and makes no feature.
 - Only rows without a choice are listed, and those nobody described yet. A rule of another row, a difference without a rule of a product, a fourth sentence, or a row
