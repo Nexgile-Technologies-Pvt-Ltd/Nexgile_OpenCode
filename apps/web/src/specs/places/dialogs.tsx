@@ -299,7 +299,8 @@ export function RenameDialog({ client, params, place, name: was, onClose, onStal
       <Field id={`${id}-name`} label={t('specs.places.rename.name')} fault={fault}>
         <input id={`${id}-name`} autoFocus className={SPECS_FIELD} maxLength={PLACE_LIMITS.nameChars} value={name} disabled={busy} onChange={(event) => setName(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(`${id}-name`, false, fault !== null)} data-places-name="" />
       </Field>
-      <SpecsProblemNotice problem={problem} />
+      {/* what was wrong with another name says nothing of an empty one */}
+      <SpecsProblemNotice problem={fault ? null : problem} />
     </SettingsDialog>
   )
 }

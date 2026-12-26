@@ -143,6 +143,11 @@ test('RPL-7: the matrix by keyboard: places, 50 cells as one action with an undo
   await ana.locator('[data-places-name]').fill('Celle')
   await ana.locator('[data-places-save]').click()
   await expect(dialog(ana).locator('[data-specs-problem]')).toContainText('Celle')
+  // what was wrong with that name says nothing of an empty one
+  await ana.locator('[data-places-name]').fill('')
+  await ana.locator('[data-places-save]').click()
+  await expect(dialog(ana).getByText(en('specs.places.rename.missing'))).toBeVisible()
+  await expect(dialog(ana).locator('[data-specs-problem]')).toHaveCount(0)
   await ana.locator('[data-places-name]').fill('Hannover')
   await ana.locator('[data-places-save]').click()
   await expect(dialog(ana)).toHaveCount(0)
