@@ -67,7 +67,9 @@ reports.
 `NEXGILE_RUNNER_MAX_TURN_MINUTES`. A turn (from a message to the agent's answer) that runs longer is stopped as the
 person's Stop stops it: what the agent wrote stays, the chat shows `cloud.task.durationLimit` ("This task was stopped
 at the 240-minute limit for one task in Nexgile Cloud. Send a message to continue from here."), and the next message
-continues the same chat. Each turn gets the whole limit again. The desktop app has no limit.
+continues the same chat. The project chat says the same of an answer of the coordinator, with **Retry**, and a thread
+that had not reported yet is reported as failed with these words. Each turn gets the whole limit again. The desktop app
+has no limit.
 
 A runner that keeps working because a person keeps sending messages is still bounded by the idle stop and by the
 cap above; the turn limit bounds one runaway turn (an agent in a loop, a command that never returns).

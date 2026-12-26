@@ -426,6 +426,14 @@ describe('ProjectCoordinator', () => {
     expect(sessions.wakes[1]).toContain('the person stopped your reply')
   })
 
+  it('a reply that ran into the time limit of one turn says so, with Retry', async () => {
+    const project = newProject()
+    sessions.script = async () => ({ reason: 'interrupted', errorText: 'This task was stopped at the 240-minute limit.' })
+    coordinator.postMessage('ws', project.slug, 'Build the app')
+    await coordinator.idle('ws', project.id)
+    expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'event', event: 'coordinator_failed', detail: 'This task was stopped at the 240-minute limit.' })
+  })
+
   describe('first open', () => {
     it('waits for Trust folder before its first look', async () => {
       let trusted = false

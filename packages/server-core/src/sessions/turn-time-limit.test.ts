@@ -65,6 +65,20 @@ describe('the turn time limit', () => {
     expect(quick.managed.turnLimitTimer).toBeUndefined()
   })
 
+  it('tells whoever waits for the turn why it ended; a person\'s Stop in the next turn says nothing of a limit', async () => {
+    const { managed } = build('s5')
+    const ends: Any[] = []
+    sm.onSessionComplete((evt) => ends.push(evt))
+    setTurnTimeLimit(40)
+    sm.setProcessing(managed, true)
+    await Bun.sleep(120)
+    await sm.onProcessingStopped('s5', 'interrupted')
+    sm.setProcessing(managed, true)
+    await sm.cancelProcessing('s5')
+    await sm.onProcessingStopped('s5', 'interrupted')
+    expect(ends.map((evt) => [evt.reason, evt.errorText])).toEqual([['interrupted', turnTimeLimitNotice(1)], ['interrupted', undefined]])
+  })
+
   it('each turn gets the whole limit again', async () => {
     setTurnTimeLimit(80)
     const { managed, aborts } = build('s3')

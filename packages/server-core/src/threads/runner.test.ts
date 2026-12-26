@@ -420,6 +420,9 @@ describe('reports', () => {
     expect(fallbackReport(th, { reason: 'complete' }, true).outcome).toBe('stopped')
     expect(fallbackReport(th, { reason: 'error' }, false).outcome).toBe('failed')
     expect(fallbackReport(th, { reason: 'timeout' }, false).outcome).toBe('failed')
+    // the app stopped it at the time limit of one turn: not a person's Stop, and the report says why
+    expect(fallbackReport(th, { reason: 'interrupted', errorText: 'This task was stopped at the 240-minute limit.', finalText: 'Half of it' }, false)).toMatchObject({ outcome: 'failed', summary: 'This task was stopped at the 240-minute limit.', did: 'Half of it' })
+    expect(fallbackReport(th, { reason: 'interrupted', errorText: 'This task was stopped at the 240-minute limit.' }, true).outcome).toBe('stopped')
     expect(fallbackReport(th, { reason: 'error', errorText: 'Billing Error: Insufficient Balance' }, false)).toMatchObject({ outcome: 'failed', summary: 'Its turn failed before it reported. Billing Error: Insufficient Balance' })
     expect(fallbackReport(th, { reason: 'error', finalText: 'The cost limit is reached.', refused: true }, false)).toMatchObject({ outcome: 'failed', summary: 'The cost limit is reached.', did: '' })
   })

@@ -382,6 +382,8 @@ function requeueUnstarted(thread: ThreadRecord): void {
 export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText'>, stoppedByPerson: boolean): ThreadReport {
   const text = evt.finalText?.trim() ?? ''
   const base = { asked: cutText(thread.task, 300), assumed: [], couldNotReach: [], doneWhen: [] }
+  // stopped by the app at the time limit of one turn: that is no person's Stop
+  if (evt.errorText && !stoppedByPerson && evt.reason !== 'error') return { ...base, outcome: 'failed', summary: cutText(evt.errorText, SUMMARY_MAX), did: text ? cutText(text, SUMMARY_MAX) : '' }
   if (evt.reason === 'interrupted' || stoppedByPerson) {
     return { ...base, outcome: 'stopped', summary: 'Stopped before it reported.', did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
@@ -3294,7 +3296,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
     // Background agents still running wake the session for another turn: not done yet.
@@ -3329,7 +3331,7 @@ export class ThreadRunner {
       void this.schedule(live.workspaceId, project.config.id)
       return
     }
-    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop)
+    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.errorText)
     const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
     // THR-24: a failed request is tried again by itself (a provider limit waits for its reset). A refused turn is not:
     // it would be refused again until the person changes something.

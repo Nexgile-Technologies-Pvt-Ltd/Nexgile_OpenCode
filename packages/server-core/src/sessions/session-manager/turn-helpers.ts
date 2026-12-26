@@ -127,7 +127,10 @@ export interface SessionCompletionEvent {
    * chat): `reason` is `error` and `finalText` says why, in the words of the chat's error row. Trying again does not help.
    */
   refused?: boolean
-  /** Why a turn with `reason` `error` failed, in the words of the chat's error row. */
+  /**
+   * Why a turn with `reason` `error` failed, in the words of the chat's error row; or why the app itself stopped one
+   * (the time limit of one turn). A turn that a person stopped has none.
+   */
   errorText?: string
   /**
    * Background agents and Workflows the session launched that are still running after the turn.

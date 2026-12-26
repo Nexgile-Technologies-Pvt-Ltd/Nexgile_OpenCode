@@ -86,6 +86,8 @@ export interface ManagedSession {
   isProcessing: boolean
   /** OPS-13: stops the running turn at the host's turn time limit (`setTurnTimeLimit`); cleared when the turn ends. */
   turnLimitTimer?: ReturnType<typeof setTimeout>
+  /** The turn was stopped at the turn time limit: the notice the chat shows, for whoever waits for the turn's end. */
+  turnLimitNotice?: string
   /** Set when user requests stop - allows event loop to drain before clearing isProcessing */
   stopRequested?: boolean
   lastMessageAt: number

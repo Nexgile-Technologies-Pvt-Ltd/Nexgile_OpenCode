@@ -53,6 +53,7 @@ export function turnTimeLimitNotice(minutes: number): string {
 /** OPS-13 step 4: arm the turn time limit when a turn starts (no limit set: nothing). */
 function startTurnLimit(this: SessionManager, managed: ManagedSession): void {
   clearTurnLimit(managed)
+  managed.turnLimitNotice = undefined
   const limit = turnTimeLimitMs
   if (limit === null) return
   const timer = setTimeout(() => {
@@ -76,6 +77,7 @@ async function stopTurnAtTimeLimit(this: SessionManager, managed: ManagedSession
   const text = translated('cloud.task.durationLimit', turnTimeLimitNotice(minutes), { minutes: String(minutes) })
   const notice: Message = { id: generateMessageId(), role: 'info', content: text, timestamp: this.monotonic(), infoLevel: 'warning' }
   managed.messages.push(notice)
+  managed.turnLimitNotice = text
   this.persistSession(managed)
   this.sendEvent({ type: 'info', sessionId: managed.id, message: text, level: 'warning', timestamp: notice.timestamp }, managed.workspace.id)
   sessionLog.warn(`Session ${managed.id}: the turn ran longer than the turn time limit (${minutes} min) and is stopped`)
@@ -485,6 +487,8 @@ export async function onProcessingStopped(
       // attempt_completion's result is the turn's answer (the Coding Agent's completion row); taken once
       const completionResult = managed.turnCompletionResult
       managed.turnCompletionResult = undefined
+      const limitNotice = managed.turnLimitNotice
+      managed.turnLimitNotice = undefined
       const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
       this.emitSessionComplete({
         sessionId,
@@ -495,7 +499,7 @@ export async function onProcessingStopped(
         finalText: completionResult ?? (turnFinalMessageId
           ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
           : undefined),
-        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages) } : {}),
+        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages) } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
         backgroundWorkRunning: this.countRunningBackgroundWork(managed),
         fromUser: managed.turnFromUser !== false,
         tokenUsage: managed.tokenUsage,
