@@ -13,6 +13,10 @@ export type StartRefusal =
   | 'no_such_workflow'
   /** The workflow is there, and begins in other ways. */
   | 'not_started_this_way'
+  /** The start names no role of this person. Whoever sees only their own runs hears in its place that there is no such workflow. */
+  | 'not_open'
+  /** The case has a run that is not of this person, who sees only their own. */
+  | 'case_taken'
   /** Several starts fit: two packages have a workflow of this name, or the workflow has two starts of this kind. */
   | 'say_which'
   /** Nobody trusts the key any more that signed the active release. */
@@ -74,6 +78,10 @@ export interface StartRequest {
   by: { kind: 'person' | 'api'; id: string }
   /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
   inTheirName?: boolean
+  /** The roles of a person who may only use the starts that are open to one of them (`open_to`). Left out: every start. */
+  openTo?: readonly string[]
+  /** The person sees only the runs in their own name. When the case has another run, they do not hear which one. */
+  seesOnlyOwn?: boolean
   /** Somebody tries the workflow, again and again: a case that has a run begins anew, and every kind of start will do. Only where all runs are tests. */
   isTrial?: boolean
 }

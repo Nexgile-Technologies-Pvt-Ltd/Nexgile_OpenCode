@@ -9,6 +9,8 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   case_key_hidden: 'starts.refused.keyHidden',
   no_such_workflow: 'starts.refused.gone',
   not_started_this_way: 'starts.refused.gone',
+  not_open: 'starts.refused.notOpen',
+  case_taken: 'starts.refused.taken',
   release_revoked: 'starts.refused.release',
   release_unusable: 'starts.refused.release',
 }

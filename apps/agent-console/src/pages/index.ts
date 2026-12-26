@@ -10,6 +10,8 @@ export interface AreaOfMe {
   id: string
   name: string
   roles: readonly string[]
+  /** Whether there are starts and runs that they see: whoever has only a role that a package names may have none. */
+  sees: { starts: boolean; runs: boolean }
 }
 
 export interface ConsolePageProps {
@@ -26,18 +28,20 @@ export interface ConsolePage {
   title: TextKey
   /** Who sees it in the navigation: whoever may call this route. */
   needs: RouteId
+  /** And only when there is something on it for them. The page opens all the same by its address. */
+  sees?: keyof AreaOfMe['sees']
   load(): Promise<ComponentType<ConsolePageProps>>
 }
 
 export const PAGES: readonly ConsolePage[] = [
   { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await import('./Overview.tsx')).Overview },
   { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await import('./Inbox.tsx')).Inbox },
-  { path: 'runs', title: 'runs.title', needs: 'runs.list', load: async () => (await import('./Runs.tsx')).Runs },
+  { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await import('./Runs.tsx')).Runs },
   { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await import('./Agents.tsx')).Agents },
   { path: 'releases', title: 'agents.releases', needs: 'releases.changes', load: async () => (await import('./Releases.tsx')).Releases },
   { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await import('./Cost.tsx')).Cost },
   { path: 'problems', title: 'problems.title', needs: 'troubles.list', load: async () => (await import('./Problems.tsx')).Problems },
-  { path: 'starts', title: 'starts.title', needs: 'starts.list', load: async () => (await import('./Starts.tsx')).Starts },
+  { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await import('./Starts.tsx')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await import('./Documents.tsx')).Documents },
@@ -49,3 +53,8 @@ export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[
   const needed = API_ROUTES[page.needs].roles
   return needed === null || needed.some((role) => (role === '*' ? roles.length > 0 : roles.includes(role)))
 }
+
+export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees'>, { roles, sees }: Pick<AreaOfMe, 'roles' | 'sees'>): boolean => maySee(page, roles) && (page.sees === undefined || sees[page.sees])
+
+/** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
+export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)

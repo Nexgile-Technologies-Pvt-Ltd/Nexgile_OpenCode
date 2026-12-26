@@ -15,12 +15,12 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, listNamedStarts, type NewTrouble, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
-import { hasLimit, nameInFile } from './rows.ts'
+import { hasLimit, isOpenToOne, nameInFile } from './rows.ts'
 import type { EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
@@ -48,6 +48,8 @@ interface Asked {
   leavesOut?: true
   /** `StartRequest.isTrial` */
   isTrial?: true
+  /** `StartRequest.openTo` */
+  openTo?: readonly string[]
   name: Name | null
 }
 
@@ -83,17 +85,20 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, digestOf(input)),
     }
-    return this.untilDone(asked)
+    const result = await this.untilDone(asked)
+    if (!seesOnlyOwn || result.kind === 'refused' || result.isNew) return result
+    const isOwn = (await this.options.store.inArea(areaId, (tx) => madeFor(tx, result.runId, by.id), 'starts.own')) !== null
+    return isOwn ? result : refused('case_taken', 'This case was started before, and not in your name. Ask an operator of the area about it.')
   }
 
   /** For an event whose sender has shown who it is: `EventDoor` asks for that. */
@@ -116,10 +121,11 @@ export class Starts {
     return { result, trouble: troubles.at(-1) ?? null }
   }
 
-  /** For the form of a page: what the workflow of this start wants to know, as its active release says. Whether a person may use this start, `start` says. */
-  async form(areaId: string, trigger: string): Promise<StartForm | StartRefused> {
+  /** For the form of a page: what the workflow of this start wants to know, as its active release says. `openTo`: as in `start`. */
+  async form(areaId: string, trigger: string, openTo?: readonly string[]): Promise<StartForm | StartRefused> {
     const [row] = await this.options.store.inArea(areaId, (tx) => findTriggers(tx, { id: trigger }), 'starts.form')
-    if (!row) return refused('no_such_workflow', GONE)
+    if (!row) return noSuchStart()
+    if (openTo && !isOpenToOne(row, openTo)) return refused('not_open', NOT_OPEN)
     const found = await this.read({ areaId, by: { kind: 'person', id: '' } }, row)
     if ('kind' in found) return found
     const { workflow } = found.start
@@ -268,8 +274,10 @@ export class Starts {
       // A schedule goes with its release. Whoever sends an event does not know that
       return kind === 'schedule' ? refused('no_such_workflow', GONE) : this.refuse(asked, find.id, 'no_such_workflow', GONE)
     }
-    if (all.length === 0) return refused('no_such_workflow', `No active release of this area has a workflow "${find.workflow.slice(0, 100)}" that can be started.`)
-    const named = all.filter((row) => find.trigger === undefined || nameInFile(row) === find.trigger)
+    if (all.length === 0) return noSuchWorkflow(find.workflow)
+    const open = asked.openTo ? all.filter((row) => isOpenToOne(row, asked.openTo!)) : all
+    if (open.length === 0) return refused('not_open', NOT_OPEN)
+    const named = open.filter((row) => find.trigger === undefined || nameInFile(row) === find.trigger)
     const fitting = asked.isTrial ? forTrial(named) : named.filter((row) => row.kind === kind)
     if (fitting.length === 0) return refused('not_started_this_way', find.trigger === undefined ? `The workflow "${find.workflow}" is not started ${WAYS[kind]}. Its file has to name a start of the kind "${kind}".` : `The workflow "${find.workflow}" has no start "${find.trigger.slice(0, 100)}" of the kind "${kind}".`)
     if (fitting.length > 1) {
@@ -346,6 +354,9 @@ const KINDS: ReadonlyArray<ReadyTrigger['kind']> = ['manual', 'api', 'event', 's
 const WAYS = { manual: 'by hand', api: 'by a program', event: 'by an event', schedule: 'by the clock' } as const
 const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })
 const GONE = 'No active release has this start any more.'
+const NOT_OPEN = 'This start is for operators and builders, and for the roles that its workflow names. You have none of them in this area.'
+export const noSuchWorkflow = (workflow: string): StartRefused => refused('no_such_workflow', `No active release of this area has a workflow "${workflow.slice(0, 100)}" that can be started.`)
+export const noSuchStart = (): StartRefused => refused('no_such_workflow', GONE)
 
 type WrongField = DataProblem & { word: FieldCode }
 

@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
-  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, appendRunEvent, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveStep, namesOfIds, putEventWait, putPerson, searchRuns, setReleaseState, startStep, takeCase,
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPerson, searchRuns, setReleaseState, startStep, takeCase,
   type InboxTimes, type RunSearch,
 } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -101,6 +101,36 @@ describe('a search', () => {
 })
 
 const times = (more: Partial<InboxTimes> = {}): InboxTimes => ({ askedAt: at, remindAt: minute(1), deadlineAt: minute(2), remindStandInAt: null, endsAt: minute(3), lastStep: null, standInAskedAt: null, ...more })
+
+test('the runs in the name of one person: with those that these have started, and none of others or in nobody\'s name', async () => {
+  await owner`insert into triggers (area_id, id, package, workflow, kind, settings, created_at) values ('finance', 'refunds.own.desk', 'refunds', 'own', 'manual', '{}', now()) on conflict do nothing`
+  const begun = async (id: string, forPerson: string | null, n: number, state?: 'done') => {
+    await run(id, `OWN-${id}`, { at: minute(n), workflow: 'own' })
+    await t.store.inArea('finance', (tx) => addStart(tx, { runId: id, triggerId: 'refunds.own.desk', forPerson, accessKey: null, content: null, at: minute(n), waits: false }))
+    if (state) await t.store.inArea('finance', (tx) => moveRun(tx, id, { from: ['running'], to: state, at: minute(n + 1) }))
+  }
+  const inside = (id: string, parentRunId: string, n: number) => run(id, `OWN-${id}`, { at: minute(n), workflow: 'inside', parentRunId })
+  await begun('own-1', 'ella', 200)
+  await begun('own-2', 'ben', 201)
+  await begun('own-3', null, 202)
+  await begun('own-4', 'ella', 203, 'done')
+  await inside('own-1a', 'own-1', 204)
+  await inside('own-1b', 'own-1a', 205)
+  await inside('own-2a', 'own-2', 206)
+  await inside('own-3a', 'own-3', 207)
+  const list = (forPerson: string, more: Omit<Parameters<typeof listRuns>[1] & object, 'forPerson'> = {}) => t.store.inArea('finance', async (tx) => (await listRuns(tx, { ...more, forPerson })).map(({ id }) => id))
+  expect(await list('ella')).toEqual(['own-1b', 'own-1a', 'own-4', 'own-1'])
+  expect(await list('ben')).toEqual(['own-2a', 'own-2'])
+  expect(await list('ina')).toEqual([])
+  expect(await list('ella', { limit: 2, before: { createdAt: minute(205), id: 'own-1b' } })).toEqual(['own-1a', 'own-4'])
+  expect(await list('ella', { workflow: 'inside' })).toEqual(['own-1b', 'own-1a'])
+  expect(await list('ella', { states: ['done'] })).toEqual(['own-4'])
+  expect(await list('ella', { ids: ['own-2', 'own-2a', 'own-3', 'own-3a', 'own-1a'] })).toEqual(['own-1a'])
+  expect(await find('own-', { forPerson: 'ella' })).toEqual(['own-1b', 'own-1a', 'own-4', 'own-1'])
+  for (const id of ['own-2', 'own-2a', 'own-3', 'own-3a']) expect(await find(id, { forPerson: 'ella' })).toEqual([])
+  // the same person in another area has other runs
+  expect(await t.store.inArea('sales', async (tx) => (await listRuns(tx, { forPerson: 'ella' })).length)).toBe(0)
+})
 
 test('whom a run waits for: the role, the stand-in once it was asked, or persons', async () => {
   await run('waits', 'waits')
@@ -208,6 +238,10 @@ test('among 100,000 runs, a page of the list and each search come from an index,
   await owner`insert into action_attempts (area_id, id, run_id, request_key, action, key, input, input_digest, effect, state, sends, receipt, claimed_at, sent_at, ended_at)
     select area_id, id, run_id, 'refund/1', 'book-refund', id, '{}', 'x', 'final', 'done', 1, 'RF-' || id, created_at, created_at, created_at from cases where id like 'many-%'`
   await owner`alter table action_attempts enable trigger action_attempts_way`
+  // one of two works in the name of a person: nearly half of these for one of them, 200 for Emma, and none for Nora
+  await owner`insert into triggers (area_id, id, package, workflow, kind, settings, created_at) values ('finance', 'refunds.refund.desk', 'refunds', 'refund', 'manual', '{}', now())`
+  await owner`insert into starts (area_id, run_id, trigger_id, for_person, asked_at, begun_at, given_at)
+    select area_id, id, 'refunds.refund.desk', case when split_part(id, '-', 2)::int % 2 = 1 then null when split_part(id, '-', 2)::int % 500 = 0 then 'emma' else 'busy' end, created_at, created_at, created_at from runs where id like 'many-%'`
   await owner`analyze`
   const asked = {
     'the newest 50': (tx) => listRuns(tx, { limit: 50 }).then((runs) => runs.length),
@@ -216,6 +250,12 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     'what one is about': (tx) => searchRuns(tx, { text: 'inv-54320' }).then((ids) => ids.length),
     'a receipt': (tx) => searchRuns(tx, { text: 'RF-many-777' }).then((ids) => ids.length),
     'nothing': (tx) => searchRuns(tx, { text: 'order-x' }).then((ids) => ids.length),
+    'of one person': (tx) => listRuns(tx, { forPerson: 'emma', limit: 50 }).then((runs) => runs.length),
+    'one key of one person': (tx) => searchRuns(tx, { forPerson: 'emma', text: 'order-54500' }).then((ids) => ids.length),
+    'one key of somebody else': (tx) => searchRuns(tx, { forPerson: 'emma', text: 'order-54321' }).then((ids) => ids.length),
+    'open ones of one person': (tx) => listRuns(tx, { forPerson: 'emma', states: ['queued', 'running', 'waiting', 'paused'] }).then((runs) => runs.length),
+    'one run of one person': (tx) => listRuns(tx, { forPerson: 'emma', ids: ['many-54500'] }).then((runs) => runs.length),
+    'of a person without a run': (tx) => listRuns(tx, { forPerson: 'nora', limit: 50 }).then((runs) => runs.length),
   } satisfies Record<string, (tx: Parameters<typeof listRuns>[0]) => Promise<number>>
   const found: Record<string, number> = {}
   for (const [name, ask] of Object.entries(asked)) {
@@ -229,7 +269,14 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     console.log(`[speed] ${name}: ${median.toFixed(1)} ms`)
     expect([name, median < 100]).toEqual([name, true])
   }
-  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'what one is about': 1, 'a receipt': 1, nothing: 0 })
+  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'what one is about': 1, 'a receipt': 1, nothing: 0,
+    'of one person': 50, 'one key of one person': 1, 'one key of somebody else': 0, 'open ones of one person': 0, 'one run of one person': 1, 'of a person without a run': 0,
+  })
+  // nobody starts 50,000 runs by hand. Whoever did still gets their page
+  const begun = performance.now()
+  expect(await t.store.inArea('finance', (tx) => listRuns(tx, { forPerson: 'busy', limit: 50 }))).toHaveLength(50)
+  console.log(`[speed] of a person with 49,800: ${(performance.now() - begun).toFixed(0)} ms`)
+  expect(performance.now() - begun).toBeLessThan(1000)
   // what all of them have in common: the worst case reads and sorts everything, and is still fast enough for a person
   const from = performance.now()
   expect(await t.store.inArea('finance', (tx) => searchRuns(tx, { text: 'ORDER' }))).toHaveLength(50)

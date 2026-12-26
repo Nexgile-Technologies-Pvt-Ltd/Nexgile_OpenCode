@@ -3,7 +3,7 @@
  * `starts/<id>`: a person starts one by hand.
  */
 import type { Answer } from '../api/client.ts'
-import { API_ROUTES } from '../api/routes.ts'
+import { roleName } from '../inbox/words.ts'
 import { StartByHand } from '../starts/pages/StartByHand.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useNow, useTexts } from '../state/console.tsx'
@@ -12,7 +12,7 @@ import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
-import type { ConsolePageProps } from './index.ts'
+import { seesAllRuns, type ConsolePageProps } from './index.ts'
 
 type Start = Answer<'starts.list'>['starts'][number]
 
@@ -24,11 +24,11 @@ export const Starts = ({ area, rest: [id] }: ConsolePageProps) => (id === undefi
 function StartsList({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t } = useTexts()
   const known = useAnswer('starts.list', { params: { area: area.id } })
-  const mayStart = (API_ROUTES['runs.start'].roles as readonly string[]).some((role) => area.roles.includes(role))
+  const seesAll = seesAllRuns(area.roles)
   const workflows = Map.groupBy(known.data?.starts ?? [], (start) => `${start.package}.${start.workflow}`)
   return (
     <Page title={t('starts.title')} known={known}>
-      {workflows.size === 0 && <Notice>{t('starts.none')}</Notice>}
+      {workflows.size === 0 && <Notice>{t(seesAll ? 'starts.none' : 'starts.none.open')}</Notice>}
       {[...workflows].map(([id, starts]) => (
         <section key={id} aria-labelledby={`starts-${id}`} className="mb-6 max-w-3xl">
           <h2 id={`starts-${id}`} className="mb-2 text-label-lg font-semibold break-words">
@@ -36,7 +36,7 @@ function StartsList({ area }: Pick<ConsolePageProps, 'area'>) {
           </h2>
           <ul className="divide-y divide-subtle rounded-lg border bg-paper">
             {starts.map((start) => (
-              <OneStart key={start.id} start={start} form={mayStart && start.kind === 'manual' ? areaPath(area.id, 'starts', start.id) : null} />
+              <OneStart key={start.id} start={start} form={start.isForYou ? areaPath(area.id, 'starts', start.id) : null} seesAll={seesAll} />
             ))}
           </ul>
         </section>
@@ -46,13 +46,15 @@ function StartsList({ area }: Pick<ConsolePageProps, 'area'>) {
 }
 
 /** `form`: the page where this person starts it. */
-function OneStart({ start: { name, title, kind, limit, line, event, schedule }, form }: { start: Start; form: string | null }) {
-  const { t, language } = useTexts()
+function OneStart({ start: { name, title, kind, openTo, limit, line, event, schedule }, form, seesAll }: { start: Start; form: string | null; seesAll: boolean }) {
+  const texts = useTexts()
+  const { t, language } = texts
   const limits = [limit.atOnce !== null && t('starts.atOnce', { count: limit.atOnce }), limit.perHour !== null && t('starts.perHour', { count: limit.perHour })].filter((text) => text !== false)
   return (
     <li className="px-4 py-3">
       <h3 className="font-medium break-words">{title ?? name}</h3>
       <p className="text-label">{t(`starts.kind.${kind}`)}</p>
+      {seesAll && openTo.length > 0 && <p className="text-label">{t('starts.openTo', { roles: new Intl.ListFormat(language, { type: 'disjunction' }).format(openTo.map((role) => roleName(texts, role))) })}</p>}
       {schedule && <Times schedule={schedule} />}
       {event && (
         <div className="mt-1 text-label">

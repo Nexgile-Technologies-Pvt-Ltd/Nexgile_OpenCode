@@ -3,18 +3,20 @@
  *
  * Everybody with a role in the area reads what happened. The values of a case (what came in, what went out, what a person wrote) go only
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
+ * Somebody whose roles only a package names reads the runs in their own name. Of every other one they hear that it is not there (`runsOf`).
  */
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { goingOn } from '../runs/go-on.ts'
-import { maySeeValues, readerOf } from '../runs/may-see.ts'
+import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
@@ -84,6 +86,7 @@ const whom = ({ about, id, role, standIn, people, name, key, since, until }: Run
 
 const RunPath = z.object({ area: z.string(), run: Id })
 const noSuchRun = () => new HttpError('not_found', 'There is no such run in this area.')
+const isThere = async (tx: AreaTx, runId: string, caller: Caller, area: string): Promise<boolean> => (await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) })).length > 0
 
 const Check = z.object({
   events: z.int(),
@@ -135,8 +138,8 @@ export const runRoutes = [
     id: 'runs.list',
     method: 'GET',
     path: '/api/v1/areas/:area/runs',
-    who: { kind: 'roles', roles: ROLES },
-    summary: 'The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.',
+    who: { kind: 'any_role' },
+    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.',
     query: z.object({
       search: Search.optional(),
       state: z.string().transform((text) => text.split(',')).pipe(z.array(State)).optional(),
@@ -152,7 +155,7 @@ export const runRoutes = [
     handle: ({ runtime, area, caller, query }) =>
       runtime.store.inArea(area, async (tx) => {
         const { search, state: states, package: pack, workflow, endedWithinHours: hours, before, limit } = query
-        const filter = { package: pack, workflow, states, endedAfter: hours === undefined ? undefined : new Date(runtime.clock.now().getTime() - hours * HOUR_MS), before, limit }
+        const filter = { package: pack, workflow, states, endedAfter: hours === undefined ? undefined : new Date(runtime.clock.now().getTime() - hours * HOUR_MS), before, limit, ...runsOf(caller, area) }
         const runs = search === undefined ? await listRuns(tx, filter) : await listRuns(tx, { ids: await searchRuns(tx, { ...filter, text: search }), limit })
         const last = runs.length === limit ? runs.at(-1) : undefined
         return { runs: await described(tx, runs, maySeeValues(caller, area)), next: last ? cursorOf(last.createdAt, last.id) : null }
@@ -162,7 +165,7 @@ export const runRoutes = [
     id: 'runs.get',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run',
-    who: { kind: 'roles', roles: ROLES },
+    who: { kind: 'any_role' },
     summary: 'One run: its state, its release, the names of what is in it, and how many events it has.',
     params: RunPath,
     answer: Run.extend({
@@ -191,7 +194,7 @@ export const runRoutes = [
     }),
     handle: async ({ runtime, area, caller, params }) => {
       const found = await runtime.store.inArea(area, async (tx) => {
-        const [run] = await listRuns(tx, { ids: [params.run], limit: 1 })
+        const [run] = await listRuns(tx, { ids: [params.run], limit: 1, ...runsOf(caller, area) })
         const facts = run && (await getRunFacts(tx, run.id))
         return facts ? { run, facts, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! } : null
       }, 'runs.get')
@@ -218,7 +221,7 @@ export const runRoutes = [
     id: 'runs.events',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/events',
-    who: { kind: 'roles', roles: ROLES },
+    who: { kind: 'any_role' },
     summary: 'What happened in a run, in its order, after the event with the number `after`. Ask again with the last number to follow a run.',
     params: RunPath,
     query: z.object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(500).default(500) }),
@@ -230,7 +233,7 @@ export const runRoutes = [
     }),
     handle: async ({ runtime, area, caller, params, query }) => {
       // the state first: a run that ends in between has more events than its state says, and is asked once more
-      const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [params.run], limit: 1 }), 'runs.events')
+      const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [params.run], limit: 1, ...runsOf(caller, area) }), 'runs.events')
       if (!run) throw noSuchRun()
       const kept = await runtime.record.read({ areaId: area, runId: run.id, after: query.after, limit: query.limit })
       return {
@@ -244,12 +247,12 @@ export const runRoutes = [
     id: 'runs.agents',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/agents',
-    who: { kind: 'roles', roles: ROLES },
+    who: { kind: 'any_role' },
     summary: 'Who asked whom in a run, as a tree with the cost of each agent: each place stands behind the one that asked. An agent that was asked several times at one place stands there once.',
     params: RunPath,
     answer: z.object({ asked: z.array(AskedPlace) }),
-    handle: async ({ runtime, area, params }) => {
-      const asked = await runtime.store.inArea(area, (tx) => whoAskedWhom(tx, params.run), 'runs.agents')
+    handle: async ({ runtime, area, caller, params }) => {
+      const asked = await runtime.store.inArea(area, async (tx) => ((await isThere(tx, params.run, caller, area)) ? whoAskedWhom(tx, params.run) : []), 'runs.agents')
       if (asked.length === 0) throw noSuchRun()
       return { asked }
     },
@@ -258,13 +261,15 @@ export const runRoutes = [
     id: 'runs.check',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/check',
-    who: { kind: 'roles', roles: ROLES },
+    who: { kind: 'any_role' },
     summary: 'Reads every event of the run and checks that nobody has changed, added or taken away one since it was written.',
     params: RunPath,
     answer: Check,
-    handle: async ({ runtime, area, params }) => {
+    handle: async ({ runtime, area, caller, params }) => {
+      const isRunThere = await runtime.store.inArea(area, (tx) => isThere(tx, params.run, caller, area), 'runs.check')
+      if (!isRunThere && !seesAllRuns(caller, area)) throw noSuchRun()
       const check = await checked(runtime, area, params.run)
-      if (check.problem?.code === 'run_missing' && check.events === 0 && (await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [params.run], limit: 1 }))).length === 0) throw noSuchRun()
+      if (!isRunThere && check.problem?.code === 'run_missing' && check.events === 0) throw noSuchRun()
       return check
     },
   }),
@@ -272,13 +277,13 @@ export const runRoutes = [
     id: 'runs.export',
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/export',
-    who: { kind: 'roles', roles: ROLES },
+    who: { kind: 'any_role' },
     summary: 'The whole record of a run as one JSON file: the result of its check, and every event with its digest.',
     params: RunPath,
     answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
     handle: async ({ runtime, area, caller, params }) => {
       const runId = params.run
-      const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1 }), maySeeValues(caller, area)), 'runs.export')
+      const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area)), 'runs.export')
       if (!run) throw noSuchRun()
       const check = Check.parse(await checked(runtime, area, runId))
       const { store, settings } = runtime

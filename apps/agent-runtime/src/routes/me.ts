@@ -1,5 +1,6 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
-import { getArea, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
+import { getArea, listRuns, rolesInAreas, ROLES, type Store } from '@nexgile/agent-runtime/store'
+import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
@@ -10,7 +11,23 @@ import { route } from '../http/routes.ts'
 /** The same schema under each name. */
 const record = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => Object.fromEntries(names.map((name) => [name, value])) as Record<K, T>
 
-const Area = z.object({ id: Id, name: z.string(), roles: z.array(RoleName) })
+const Area = z.object({
+  id: Id,
+  name: z.string(),
+  roles: z.array(RoleName),
+  /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
+  sees: z.object({ starts: z.boolean(), runs: z.boolean() }),
+})
+type Area = z.output<typeof Area>
+
+/** Whoever has a role of the Runtime sees them all. */
+async function whatTheySee(store: Store, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
+  if (ROLES.some((role) => roles.includes(role))) return { starts: true, runs: true }
+  return store.inArea(area, async (tx) => {
+    const starts = await hasOpenStart(tx, roles)
+    return { starts, runs: starts || (await listRuns(tx, { forPerson: personId, limit: 1 })).length > 0 }
+  }, 'me.sees')
+}
 
 const Content = z.object({
   /** What happens with each kind of value, in each place on its way. */
@@ -34,7 +51,7 @@ export const meRoutes = [
       const development = settings.development !== null
       if (caller.kind === 'access_key') {
         const area = await store.inArea(caller.area, (tx) => getArea(tx))
-        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role] }] : [], version, development }
+        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role], sees: { starts: true, runs: true } }] : [], version, development }
       }
       if (caller.kind !== 'person') throw new HttpError('not_signed_in', 'Sign in first.')
       const areas = new Map<string, { id: string; name: string; roles: string[] }>()
@@ -43,7 +60,7 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: [...areas.values()], version, development }
+      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(store, one.id, one.roles, caller.id) }))), version, development }
     },
   }),
   route({

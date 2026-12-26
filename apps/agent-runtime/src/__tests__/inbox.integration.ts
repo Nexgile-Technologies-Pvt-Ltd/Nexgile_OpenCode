@@ -174,7 +174,7 @@ describe('one approval', () => {
     await readBefore(program, run, { open: '800.00' }, { receipt: 'seen-steps' })
     const id = await askApproval(program, { run, role })
     await readBefore(program, run, { open: '0.00' }, { receipt: 'seen-later' })
-    expect((await get(mia, `/runs/${run}/events`)).status).toBe(403)
+    expect((await get(mia, `/runs/${run}/events`)).status).toBe(404)
     const { status, body } = await get(mia, `/approvals/${id}/steps`)
     expect(status).toBe(200)
     expect(body).toMatchObject({ hasEarlier: false, people: {}, keys: {} })

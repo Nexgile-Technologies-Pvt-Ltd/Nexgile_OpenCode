@@ -75,7 +75,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     const facts = await getRunFacts(tx, kept.runId)
     if (!run || !facts) return null
     return {
-      row: asOf(kept, clock.now()), person, run: await runOf(tx, run), files: await listQuestionFiles(tx, id), about: kept.about && (await getApproval(tx, kept.about.approvalId)),
+      row: asOf(kept, clock.now()), person, run: await runOf(tx, run, person), files: await listQuestionFiles(tx, id), about: kept.about && (await getApproval(tx, kept.about.approvalId)),
       names: (await namesOfIds(tx, { people: kept.toPeople ?? [] })).people, valuesDeleted: facts.valuesDeleted, connects: await connectionAskedFor(tx, id),
     }
   }, 'inbox.question')

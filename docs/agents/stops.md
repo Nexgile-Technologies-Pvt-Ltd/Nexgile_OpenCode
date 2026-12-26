@@ -19,7 +19,7 @@ A stop holds from the moment its row is in the database. The Runtime asks for it
 
 | Request | Does |
 | --- | --- |
-| `GET /api/v1/areas/<area>/stops` | The stops that hold, those of the whole Runtime too: who set them, when and why, how many open runs each covers, and how many wait at it. `actions` counts the calls that were out at that moment: `running` is still there, and the others ended as `done`, `failed` or `unknown`. Every role may read it |
+| `GET /api/v1/areas/<area>/stops` | The stops that hold, those of the whole Runtime too: who set them, when and why, how many open runs each covers, and how many wait at it. `actions` counts the calls that were out at that moment: `running` is still there, and the others ended as `done`, `failed` or `unknown`. Every role may read it. Whoever has only roles that packages name gets the stops that hold a run of theirs, without the numbers |
 | `POST /api/v1/areas/<area>/stops` with `{ "covers": "tool", "id": "book-refund", "form": "pause", "reason": "…" }` | Stops it from this moment on. `covers` is `run`, `agent`, `workflow`, `release`, `tool`, `connection`, `model` or `area` (without `id`) |
 | `DELETE /api/v1/areas/<area>/stops/<stop>` with `{ "reason": "…" }` | Takes the stop away |
 

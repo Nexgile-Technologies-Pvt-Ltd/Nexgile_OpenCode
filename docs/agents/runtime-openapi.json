@@ -414,12 +414,29 @@
                               "type": "string",
                               "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
                             }
+                          },
+                          "sees": {
+                            "type": "object",
+                            "properties": {
+                              "starts": {
+                                "type": "boolean"
+                              },
+                              "runs": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "starts",
+                              "runs"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
                           "id",
                           "name",
-                          "roles"
+                          "roles",
+                          "sees"
                         ],
                         "additionalProperties": false
                       }
@@ -9365,7 +9382,7 @@
     "/api/v1/areas/{area}/stops": {
       "get": {
         "operationId": "stops.list",
-        "summary": "The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work.",
+        "summary": "The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work. Whoever has only a role that a package names gets those that hold their own runs.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -9450,7 +9467,10 @@
                             ]
                           },
                           "waitingRuns": {
-                            "type": "number"
+                            "type": [
+                              "number",
+                              "null"
+                            ]
                           },
                           "actions": {
                             "anyOf": [
@@ -13848,8 +13868,8 @@
     "/api/v1/areas/{area}/starts": {
       "get": {
         "operationId": "starts.list",
-        "summary": "What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line.",
-        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "summary": "What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -13899,6 +13919,15 @@
                               "event",
                               "schedule"
                             ]
+                          },
+                          "openTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "isForYou": {
+                            "type": "boolean"
                           },
                           "limit": {
                             "type": "object",
@@ -14053,6 +14082,8 @@
                           "name",
                           "title",
                           "kind",
+                          "openTo",
+                          "isForYou",
                           "limit",
                           "line",
                           "event",
@@ -14130,19 +14161,15 @@
           }
         ],
         "x-roles": [
-          "builder",
-          "approver",
-          "operator",
-          "auditor",
-          "administrator"
+          "*"
         ]
       }
     },
     "/api/v1/areas/{area}/starts/{start}/form": {
       "get": {
         "operationId": "starts.form",
-        "summary": "What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in.",
-        "description": "Needs the role operator or builder in the area.",
+        "summary": "What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in. For an operator, a builder, and who has a role that the start is open to.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -14266,6 +14293,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "isInYourName": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -14278,7 +14308,8 @@
                     "workflowTitle",
                     "description",
                     "input",
-                    "needsPerson"
+                    "needsPerson",
+                    "isInYourName"
                   ],
                   "additionalProperties": false
                 }
@@ -14365,16 +14396,15 @@
           }
         ],
         "x-roles": [
-          "operator",
-          "builder"
+          "*"
         ]
       }
     },
     "/api/v1/areas/{area}/workflows/{workflow}/runs": {
       "post": {
         "operationId": "runs.start",
-        "summary": "Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again.",
-        "description": "Needs the role operator or builder in the area.",
+        "summary": "Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -14590,8 +14620,7 @@
           }
         ],
         "x-roles": [
-          "operator",
-          "builder"
+          "*"
         ]
       }
     },
@@ -14907,8 +14936,8 @@
     "/api/v1/areas/{area}/runs": {
       "get": {
         "operationId": "runs.list",
-        "summary": "The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.",
-        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "summary": "The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -15310,11 +15339,7 @@
           }
         ],
         "x-roles": [
-          "builder",
-          "approver",
-          "operator",
-          "auditor",
-          "administrator"
+          "*"
         ]
       }
     },
@@ -15322,7 +15347,7 @@
       "get": {
         "operationId": "runs.get",
         "summary": "One run: its state, its release, the names of what is in it, and how many events it has.",
-        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -15970,11 +15995,7 @@
           }
         ],
         "x-roles": [
-          "builder",
-          "approver",
-          "operator",
-          "auditor",
-          "administrator"
+          "*"
         ]
       }
     },
@@ -15982,7 +16003,7 @@
       "get": {
         "operationId": "runs.events",
         "summary": "What happened in a run, in its order, after the event with the number `after`. Ask again with the last number to follow a run.",
-        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -16232,11 +16253,7 @@
           }
         ],
         "x-roles": [
-          "builder",
-          "approver",
-          "operator",
-          "auditor",
-          "administrator"
+          "*"
         ]
       }
     },
@@ -16244,7 +16261,7 @@
       "get": {
         "operationId": "runs.agents",
         "summary": "Who asked whom in a run, as a tree with the cost of each agent: each place stands behind the one that asked. An agent that was asked several times at one place stands there once.",
-        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -16452,11 +16469,7 @@
           }
         ],
         "x-roles": [
-          "builder",
-          "approver",
-          "operator",
-          "auditor",
-          "administrator"
+          "*"
         ]
       }
     },
@@ -16464,7 +16477,7 @@
       "get": {
         "operationId": "runs.check",
         "summary": "Reads every event of the run and checks that nobody has changed, added or taken away one since it was written.",
-        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -16631,11 +16644,7 @@
           }
         ],
         "x-roles": [
-          "builder",
-          "approver",
-          "operator",
-          "auditor",
-          "administrator"
+          "*"
         ]
       }
     },
@@ -16643,7 +16652,7 @@
       "get": {
         "operationId": "runs.export",
         "summary": "The whole record of a run as one JSON file: the result of its check, and every event with its digest.",
-        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
             "name": "area",
@@ -16739,11 +16748,7 @@
           }
         ],
         "x-roles": [
-          "builder",
-          "approver",
-          "operator",
-          "auditor",
-          "administrator"
+          "*"
         ]
       }
     },
@@ -17187,6 +17192,9 @@
                           ],
                           "additionalProperties": false
                         },
+                        "mayOpen": {
+                          "type": "boolean"
+                        },
                         "state": {
                           "type": "string"
                         }
@@ -17200,6 +17208,7 @@
                         "isTest",
                         "createdAt",
                         "startedBy",
+                        "mayOpen",
                         "state"
                       ],
                       "additionalProperties": false
@@ -17895,6 +17904,9 @@
                               ],
                               "additionalProperties": false
                             },
+                            "mayOpen": {
+                              "type": "boolean"
+                            },
                             "state": {
                               "type": "string"
                             }
@@ -17908,6 +17920,7 @@
                             "isTest",
                             "createdAt",
                             "startedBy",
+                            "mayOpen",
                             "state"
                           ],
                           "additionalProperties": false
@@ -19725,6 +19738,9 @@
                             "name"
                           ],
                           "additionalProperties": false
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -19735,7 +19751,8 @@
                         "workflow",
                         "isTest",
                         "createdAt",
-                        "startedBy"
+                        "startedBy",
+                        "mayOpen"
                       ],
                       "additionalProperties": false
                     },
@@ -21264,6 +21281,9 @@
                                 "name"
                               ],
                               "additionalProperties": false
+                            },
+                            "mayOpen": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -21274,7 +21294,8 @@
                             "workflow",
                             "isTest",
                             "createdAt",
-                            "startedBy"
+                            "startedBy",
+                            "mayOpen"
                           ],
                           "additionalProperties": false
                         },
@@ -22602,6 +22623,9 @@
                                 "name"
                               ],
                               "additionalProperties": false
+                            },
+                            "mayOpen": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -22612,7 +22636,8 @@
                             "workflow",
                             "isTest",
                             "createdAt",
-                            "startedBy"
+                            "startedBy",
+                            "mayOpen"
                           ],
                           "additionalProperties": false
                         },
@@ -23921,6 +23946,9 @@
                                 "name"
                               ],
                               "additionalProperties": false
+                            },
+                            "mayOpen": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -23931,7 +23959,8 @@
                             "workflow",
                             "isTest",
                             "createdAt",
-                            "startedBy"
+                            "startedBy",
+                            "mayOpen"
                           ],
                           "additionalProperties": false
                         },
@@ -25268,6 +25297,9 @@
                             "name"
                           ],
                           "additionalProperties": false
+                        },
+                        "mayOpen": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -25278,7 +25310,8 @@
                         "workflow",
                         "isTest",
                         "createdAt",
-                        "startedBy"
+                        "startedBy",
+                        "mayOpen"
                       ],
                       "additionalProperties": false
                     },
@@ -25839,6 +25872,9 @@
                                 "name"
                               ],
                               "additionalProperties": false
+                            },
+                            "mayOpen": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -25849,7 +25885,8 @@
                             "workflow",
                             "isTest",
                             "createdAt",
-                            "startedBy"
+                            "startedBy",
+                            "mayOpen"
                           ],
                           "additionalProperties": false
                         },
@@ -26861,6 +26898,9 @@
                           ],
                           "additionalProperties": false
                         },
+                        "mayOpen": {
+                          "type": "boolean"
+                        },
                         "state": {
                           "type": "string"
                         }
@@ -26874,6 +26914,7 @@
                         "isTest",
                         "createdAt",
                         "startedBy",
+                        "mayOpen",
                         "state"
                       ],
                       "additionalProperties": false
@@ -27524,6 +27565,9 @@
                               ],
                               "additionalProperties": false
                             },
+                            "mayOpen": {
+                              "type": "boolean"
+                            },
                             "state": {
                               "type": "string"
                             }
@@ -27537,6 +27581,7 @@
                             "isTest",
                             "createdAt",
                             "startedBy",
+                            "mayOpen",
                             "state"
                           ],
                           "additionalProperties": false
@@ -28177,6 +28222,9 @@
                               ],
                               "additionalProperties": false
                             },
+                            "mayOpen": {
+                              "type": "boolean"
+                            },
                             "state": {
                               "type": "string"
                             }
@@ -28190,6 +28238,7 @@
                             "isTest",
                             "createdAt",
                             "startedBy",
+                            "mayOpen",
                             "state"
                           ],
                           "additionalProperties": false

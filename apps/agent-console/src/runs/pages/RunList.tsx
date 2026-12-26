@@ -1,6 +1,6 @@
 /** The runs of an area, the newest first, with their search. The address has the search in it, so that "back" and a link come to the same list. */
 import type { TextKey } from '../../i18n/index.ts'
-import type { ConsolePageProps } from '../../pages/index.ts'
+import { seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -42,6 +42,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
   const [state, ended] = [oneOf(CHOICES, 'state'), oneOf(ENDED, 'ended')]
   const known = useAnswer('runs.list', { params: { area: area.id }, query: { ...(search && { search }), ...(state && { state }), ...(ended && { endedWithinHours: Number(ended) }), ...(before && { before }) } }, { every: EVERY_MS })
   const runs = known.data?.runs ?? []
+  const seesAll = seesAllRuns(area.roles)
   const times = useTimes(runs.at(-1)?.createdAt, runs[0]?.createdAt)
   const go = (query: Record<string, string>): void => {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
@@ -49,6 +50,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
   }
   return (
     <Page title={t('runs.title')}>
+      {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       <ListForm values={{ search, state, ended }} send={t('runs.list.find')} onSend={go} className="max-w-4xl">
         <ListField label={t('runs.list.search')} className="min-w-0 flex-1 basis-64">
           <input name="search" type="search" maxLength={200} className={FIELD} />
@@ -74,7 +76,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
       </ListForm>
       <KnownPart known={known}>
         {runs.length === 0 ? (
-          <Notice>{t(search || state || ended || before ? 'runs.list.nothing' : 'runs.list.empty')}</Notice>
+          <Notice>{t(search || state || ended || before ? 'runs.list.nothing' : seesAll ? 'runs.list.empty' : 'runs.list.empty.own')}</Notice>
         ) : (
           <ul className="max-w-4xl divide-y divide-subtle rounded-lg border bg-paper">
             {runs.map((run) => (

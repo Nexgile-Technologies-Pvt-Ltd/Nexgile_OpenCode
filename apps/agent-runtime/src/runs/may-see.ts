@@ -1,5 +1,5 @@
 /** Who sees what of a case. */
-import type { Role } from '@nexgile/agent-runtime/store'
+import { ROLES, type Role, type RunFilter } from '@nexgile/agent-runtime/store'
 import type { Caller } from '../http/caller.ts'
 import type { Reader } from './others-data.ts'
 
@@ -11,6 +11,15 @@ export function rolesOf(caller: Caller, area: string): ReadonlySet<string> {
   if (caller.kind === 'person') return caller.areas.get(area) ?? new Set()
   return new Set(caller.kind === 'access_key' && caller.area === area ? [caller.role] : [])
 }
+
+/** Whoever has a role of the Runtime sees every run of the area, and what starts them. */
+export const seesAllRuns = (caller: Caller, area: string): boolean => {
+  const roles = rolesOf(caller, area)
+  return ROLES.some((role) => roles.has(role))
+}
+
+/** The runs that a caller sees. A role that only a package names, such as `employee`, shows the runs in the name of its person and no others (#1617). */
+export const runsOf = (caller: Caller, area: string): Pick<RunFilter, 'forPerson'> => (seesAllRuns(caller, area) ? {} : { forPerson: caller.kind === 'person' ? caller.id : '' })
 
 /** An auditor also sees what was read with the own access of a person. */
 export const readerOf = (caller: Caller, area: string): Reader => ({ person: caller.kind === 'person' ? caller.id : null, isAuditor: rolesOf(caller, area).has('auditor') })

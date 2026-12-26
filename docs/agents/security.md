@@ -19,7 +19,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 - A limit holds also when the amount comes in many small parts, or in a hundred calls at the same moment.
 - An approval is for exactly one action with exactly these values. Another amount or another receiver needs a new one, and nobody approves their own wish unless the package allows it.
 - The same work is not done twice, also when it is ordered twice.
-- One area does not see the runs, approvals and systems of another.
+- One area does not see the runs, approvals and systems of another. And somebody whose role only lets them [start a workflow](starts.md#for-people-who-are-no-operators) sees the runs in their own name, and no others.
 - A package that was changed, or that nobody signed whom you trust, does not start.
 - An operator can stop one tool, one agent or everything, and it holds from the next step on ([stops](stops.md)).
 - After the database came back from a backup, no action leaves until an operator has compared the business systems with what waits ([restore](restore.md)).

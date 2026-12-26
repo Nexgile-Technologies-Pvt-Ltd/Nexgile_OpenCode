@@ -212,7 +212,7 @@ Every right is a role in one area. Somebody can have several, and somebody witho
 
 An access key has one of these roles, except `approver`, or the role `worker`: with it, an [action worker](workers.md#let-it-in) asks for work and can do nothing else. A key of the role `agent` is for an agent that was built with another kit: with it, the agent uses its tools at the [open door](open-door.md) and can do nothing else.
 
-A package can name roles of its own, such as `finance-lead`. They stand in the same list and are given in the same way. Alone, such a role opens the [inbox](console.md#inbox) and the [changed tools](console.md#changed-tools), and no run and no record. Nobody can approve what they started, whatever their roles are.
+A package can name roles of its own, such as `finance-lead`. They stand in the same list and are given in the same way. Alone, such a role opens the [inbox](console.md#inbox), the [changed tools](console.md#changed-tools), the starts that [name it](starts.md#for-people-who-are-no-operators) and the runs in the name of its person. It opens no other run, no agent, no release, no cost and no record of the area. Nobody can approve what they started, whatever their roles are.
 
 There are two ways to a role:
 
@@ -321,7 +321,7 @@ The routes are described in [runtime-openapi.json](runtime-openapi.json), which 
 
 ## Reading runs
 
-Everybody with a role of the Runtime in an area reads its runs. The routes below `/api/v1/areas/<area>/runs`:
+Everybody with a role of the Runtime in an area reads its runs. Whoever has only roles that packages name reads the ones in their own name, and every other one is not there for them. The routes below `/api/v1/areas/<area>/runs`:
 
 | Route | Gives |
 | --- | --- |

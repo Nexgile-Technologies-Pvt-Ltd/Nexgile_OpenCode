@@ -10,10 +10,14 @@ export const triggerId = (packageName: string, workflow: string, trigger: string
 /** The part of `triggerId` that the file of the workflow has. */
 export const nameInFile = ({ id }: Pick<TriggerRow, 'id'>): string => id.slice(id.lastIndexOf('.') + 1)
 
+/** People have the role `employee`, and the files name it `role:employee`. */
+const roleName = (role: string): string => role.replace(/^role:/, '')
+
 function settingsOf(trigger: Trigger, zone: string): JsonObject {
   const { at_once: atOnce, per_hour: perHour } = trigger.limit ?? {}
   return {
     ...(trigger.title !== undefined && { title: trigger.title }), ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }),
+    ...(trigger.kind === 'manual' && trigger.open_to && { openTo: trigger.open_to.map(roleName) }),
     ...(trigger.kind === 'event' && { proof: trigger.proof }),
     ...(trigger.kind === 'schedule' && { cron: trigger.cron, timeZone: trigger.time_zone ?? zone, whenMissed: trigger.when_missed ?? 'once' }),
   }
@@ -22,6 +26,16 @@ function settingsOf(trigger: Trigger, zone: string): JsonObject {
 export function limitOf({ settings }: Pick<TriggerRow, 'settings'>): LineLimit {
   const { atOnce, perHour } = settings
   return { atOnce: typeof atOnce === 'number' ? atOnce : null, perHour: typeof perHour === 'number' ? perHour : null }
+}
+
+/** The roles whose people may use this start beside the operators and the builders of the area. */
+export function openToOf({ settings: { openTo } }: Pick<TriggerRow, 'settings'>): string[] {
+  return Array.isArray(openTo) ? openTo.map(String) : []
+}
+
+export const isOpenToOne = (row: Pick<TriggerRow, 'settings'>, roles: Iterable<string>): boolean => {
+  const open = openToOf(row)
+  return [...roles].some((role) => open.includes(role))
 }
 
 export const hasLimit = (row: Pick<TriggerRow, 'settings'>): boolean => Object.values(limitOf(row)).some((limit) => limit !== null)

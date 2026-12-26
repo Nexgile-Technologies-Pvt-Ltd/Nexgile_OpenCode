@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n/index.ts'
-import { maySee, PAGES, type AreaOfMe } from '../pages/index.ts'
+import { isInNavigation, PAGES, type AreaOfMe } from '../pages/index.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Lost } from '../state/lost.ts'
@@ -104,7 +104,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
         {area && (
           <nav aria-label={t('shell.pages')} className="px-2 py-2 print:hidden md:w-52 md:shrink-0 md:py-4">
             <ul className="flex flex-wrap gap-1 md:flex-col">
-              {PAGES.filter((one) => maySee(one, area.roles)).map(({ path, title }) => (
+              {PAGES.filter((one) => isInNavigation(one, area)).map(({ path, title }) => (
                 <li key={path}>
                   <Link
                     to={areaPath(area.id, path)}

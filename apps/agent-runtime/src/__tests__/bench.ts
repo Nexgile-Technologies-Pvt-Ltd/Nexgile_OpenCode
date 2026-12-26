@@ -60,6 +60,8 @@ BOOKING_AREAS.push('stadium', 'theatre', 'library', 'museum')
 BOOKING_AREAS.push('wharf')
 // and those in which each button is pressed while the answer gets lost (#1596)
 BOOKING_AREAS.push('echo', 'abbey')
+// and those of the starts that are open to a role of their package (#1617)
+BOOKING_AREAS.push('dairy', 'mill')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)

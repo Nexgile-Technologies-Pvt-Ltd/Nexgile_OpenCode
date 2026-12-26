@@ -26,6 +26,8 @@ export interface RouteFixture {
   status: number
   /** What the route acts on is the matter of these roles alone. Others who may call the route are told that it does not exist. */
   onlyFor?: readonly Role[]
+  /** Whoever sees the whole area hears in place of that that they may not. */
+  saysNo?: true
   /** The call ends the session that it comes with. */
   endsSession?: true
   /** `roles`: those of the caller in the area `finance`. */
@@ -166,8 +168,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'releases.activate': { who: ['operator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/activate`, body: { reason: 'The limit is new' } }) },
   'releases.retire': { who: ['operator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/retire`, body: { reason: 'It books twice' } }) },
   'releases.delete': { who: ['operator'], status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/delete`, body: { reason: 'Nobody needs it' } }) },
+  // both are open to other roles when the start names them: open-starts.integration.ts
   'runs.start': {
-    who: ['operator', 'builder'],
+    who: 'any_role',
+    onlyFor: ['operator', 'builder'],
+    saysNo: true,
     status: 201,
     request: async (program) => {
       await ordersIn(program)
@@ -176,9 +181,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   },
   // An address of an area that nobody here has a key for. Who may send to one that is there: events.integration.ts
   'events.take': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/events/nowhere.orders.returns.shop', body: { order: 'A-1' } }) },
-  'starts.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/starts') },
+  'starts.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/starts') },
   'starts.form': {
-    who: ['operator', 'builder'],
+    who: 'any_role',
+    onlyFor: ['operator', 'builder'],
+    saysNo: true,
     status: 200,
     request: async (program) => {
       await ordersIn(program)
@@ -228,16 +235,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}`, body: { reason: 'It is repaired' } }
     },
   },
-  'runs.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
-  'runs.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
-  'runs.agents': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
-  'runs.events': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
-  'runs.check': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
+  // a role that only a package names shows the runs in the name of its person: open-starts.integration.ts
+  'runs.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
+  'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
+  'runs.agents': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
+  'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
+  'runs.check': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
   'telemetry.content': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/telemetry/content') },
   // no collector is set up there
   'telemetry.show_content': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/telemetry/content', body: { until: '2026-12-31T10:00:00Z', reason: 'A step is slow' } }) },
   'telemetry.hide_content': { who: ['administrator'], keys: false, status: 204, request: at('/api/v1/areas/finance/telemetry/content') },
-  'runs.export': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/export` }) },
+  'runs.export': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/export` }) },
   // the route itself lets in who sees the values of the cases, and who has the role for the review: here every role that calls has it
   'runs.decision': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision` }) },
   'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },

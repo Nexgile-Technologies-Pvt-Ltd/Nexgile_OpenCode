@@ -49,7 +49,7 @@ export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
   )
 }
 
-function InputForm({ area, form: { package: name, workflow, id, input, needsPerson }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
+function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
@@ -109,7 +109,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
       <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} />
       <p className="text-label">{t('starts.form.real')}</p>
-      {needsPerson && <InYourName {...needsPerson} />}
+      {(needsPerson || isInYourName) && <InYourName connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} />}
       <Button type="submit" look="main" disabled={isOff}>
         {t('starts.form.go')}
       </Button>

@@ -98,7 +98,7 @@ export async function unknownView(runtime: Runtime, area: string, id: string, { 
   const found = await store.inArea(area, async (tx) => {
     const [run] = await listRuns(tx, { ids: [runId], limit: 1 })
     const facts = await getRunFacts(tx, runId)
-    return run && facts && { run: { ...(await runOf(tx, run)), state: run.state }, release: facts.release.digest, valuesDeleted: facts.valuesDeleted }
+    return run && facts && { run: { ...(await runOf(tx, run, null)), state: run.state }, release: facts.release.digest, valuesDeleted: facts.valuesDeleted }
   }, 'inbox.unknown')
   if (!found) return null
   const numbers = await looksAt(runtime, area, attempt)

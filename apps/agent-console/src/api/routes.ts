@@ -71,6 +71,10 @@ export interface ApiRoutes {
         id: string
         name: string
         roles: Array<string>
+        sees: {
+          starts: boolean
+          runs: boolean
+        }
       }>
       version: string
       development: boolean
@@ -1192,7 +1196,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work. */
+  /** The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work. Whoever has only a role that a package names gets those that hold their own runs. */
   'stops.list': {
     params: {
       area: string
@@ -1211,7 +1215,7 @@ export interface ApiRoutes {
         at: string
         byName: string | null
         openRuns: number | null
-        waitingRuns: number
+        waitingRuns: number | null
         actions: {
           running: number
           done: number
@@ -1712,7 +1716,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. */
+  /** What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them. */
   'starts.list': {
     params: {
       area: string
@@ -1727,6 +1731,8 @@ export interface ApiRoutes {
         name: string
         title: string | null
         kind: "manual" | "api" | "event" | "schedule"
+        openTo: Array<string>
+        isForYou: boolean
         limit: {
           atOnce: number | null
           perHour: number | null
@@ -1750,7 +1756,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in. */
+  /** What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in. For an operator, a builder, and who has a role that the start is open to. */
   'starts.form': {
     params: {
       area: string
@@ -1778,9 +1784,10 @@ export interface ApiRoutes {
           title: string
         }>
       } | null
+      isInYourName: boolean
     }
   }
-  /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again. */
+  /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again. */
   'runs.start': {
     params: {
       area: string
@@ -1826,7 +1833,7 @@ export interface ApiRoutes {
       heard: number
     }
   }
-  /** The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
+  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
   'runs.list': {
     params: {
       area: string
@@ -2128,6 +2135,7 @@ export interface ApiRoutes {
           id: string
           name: string | null
         }
+        mayOpen: boolean
         state: string
       }
       you: {
@@ -2228,6 +2236,7 @@ export interface ApiRoutes {
             id: string
             name: string | null
           }
+          mayOpen: boolean
           state: string
         }
         you: {
@@ -2477,6 +2486,7 @@ export interface ApiRoutes {
           id: string
           name: string | null
         }
+        mayOpen: boolean
       }
       you: {
         may: boolean
@@ -2693,6 +2703,7 @@ export interface ApiRoutes {
             id: string
             name: string | null
           }
+          mayOpen: boolean
         }
         you: {
           may: boolean
@@ -2884,6 +2895,7 @@ export interface ApiRoutes {
             id: string
             name: string | null
           }
+          mayOpen: boolean
         }
         you: {
           may: boolean
@@ -3073,6 +3085,7 @@ export interface ApiRoutes {
             id: string
             name: string | null
           }
+          mayOpen: boolean
         }
         you: {
           may: boolean
@@ -3249,6 +3262,7 @@ export interface ApiRoutes {
           id: string
           name: string | null
         }
+        mayOpen: boolean
       }
       you: {
         may: boolean
@@ -3329,6 +3343,7 @@ export interface ApiRoutes {
             id: string
             name: string | null
           }
+          mayOpen: boolean
         }
         you: {
           may: boolean
@@ -3458,6 +3473,7 @@ export interface ApiRoutes {
           id: string
           name: string | null
         }
+        mayOpen: boolean
         state: string
       }
       you: {
@@ -3555,6 +3571,7 @@ export interface ApiRoutes {
             id: string
             name: string | null
           }
+          mayOpen: boolean
           state: string
         }
         you: {
@@ -3649,6 +3666,7 @@ export interface ApiRoutes {
             id: string
             name: string | null
           }
+          mayOpen: boolean
           state: string
         }
         you: {
@@ -3879,17 +3897,17 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
-  'starts.list': { method: 'GET', path: '/api/v1/areas/{area}/starts', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'starts.form': { method: 'GET', path: '/api/v1/areas/{area}/starts/{start}/form', roles: ['operator', 'builder'] },
-  'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['operator', 'builder'] },
+  'starts.list': { method: 'GET', path: '/api/v1/areas/{area}/starts', roles: ['*'] },
+  'starts.form': { method: 'GET', path: '/api/v1/areas/{area}/starts/{start}/form', roles: ['*'] },
+  'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['*'] },
   'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
   'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },
-  'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'runs.agents': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/agents', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
+  'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
+  'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },
+  'runs.agents': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/agents', roles: ['*'] },
+  'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['*'] },
+  'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['*'] },
   'actions.get': { method: 'GET', path: '/api/v1/areas/{area}/actions/{action}', roles: ['operator', 'auditor'] },
   'actions.undo': { method: 'POST', path: '/api/v1/areas/{area}/actions/{action}/undo', roles: ['operator'] },
   'runs.decision': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision', roles: ['*'] },

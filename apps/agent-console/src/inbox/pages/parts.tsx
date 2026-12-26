@@ -38,8 +38,6 @@ export function Section({ title, children }: { title: string; children: ReactNod
   )
 }
 
-const mayOpenRuns = (roles: readonly string[]): boolean => (API_ROUTES['runs.get'].roles as readonly string[]).some((role) => roles.includes(role))
-
 /** The case, with the way to its run for whoever may open it. */
 export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approval['run'] }) {
   const { t } = useTexts()
@@ -47,7 +45,7 @@ export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approv
   return (
     <p className="break-words">
       {t('inbox.case')}{' '}
-      {mayOpenRuns(area.roles) ? (
+      {run.mayOpen ? (
         <Link to={areaPath(area.id, 'runs', run.id)} className="underline underline-offset-2">
           {key}
         </Link>

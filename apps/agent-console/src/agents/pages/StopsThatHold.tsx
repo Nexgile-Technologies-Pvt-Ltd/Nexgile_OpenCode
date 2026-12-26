@@ -64,7 +64,7 @@ function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenSt
         <bdi>{visible(stop.reason)}</bdi>
       </blockquote>
       {stop.allowsReserve && <p>{t('agents.stop.withReserve')}</p>}
-      {stop.waitingRuns > 0 && <p>{t('agents.stop.waiting', { count: stop.waitingRuns })}</p>}
+      {stop.waitingRuns !== null && stop.waitingRuns > 0 && <p>{t('agents.stop.waiting', { count: stop.waitingRuns })}</p>}
       {actions && (
         <div role="status">
           <p>{actions.summary}</p>

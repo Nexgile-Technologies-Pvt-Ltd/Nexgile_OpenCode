@@ -1,10 +1,13 @@
 /** The switches that stop runs, agents and tools. docs/agents/stops.md says what each of them does. */
-import type { NewStop, NoStop, StoppedBy } from '@nexgile/agent-runtime/stops'
+import type { NewStop, NoStop, OpenStop as HeldStop, StoppedBy } from '@nexgile/agent-runtime/stops'
+import { listRuns } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, reason } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import type { Runtime } from '../runtime.ts'
+import { runsOf, seesAllRuns } from '../runs/may-see.ts'
 
 const COVERS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
 const FORMS = ['pause', 'end'] as const
@@ -27,12 +30,13 @@ const Stop = z.object({
 const OpenStop = Stop.extend({
   /** Null: this person is not here any more. */
   byName: z.string().nullable(),
-  /** Open runs that it covers. Null for an agent, a tool, a connection and a model: nobody knows before which runs come to them. */
+  /** Open runs that it covers. Null for an agent, a tool, a connection and a model: nobody knows before which runs come to them. Null also for a caller who sees only their own runs. */
   openRuns: z.number().nullable(),
-  /** Runs that wait at it now. */
-  waitingRuns: z.number(),
+  /** Runs that wait at it now. Null for a caller who sees only their own runs. */
+  waitingRuns: z.number().nullable(),
   /**
-   * The actions that were at a business system when it was set, and how they ended. A stop does not break them off. Null for a model.
+   * The actions that were at a business system when it was set, and how they ended. A stop does not break them off. Null for a model, and for a
+   * caller who sees only their own runs.
    */
   actions: z.object({ /** Still there. */ running: z.number(), done: z.number(), failed: z.number(), /** Nobody can say whether they happened. */ unknown: z.number() }).nullable(),
   /** When its author got the email that it still holds. */
@@ -52,15 +56,25 @@ const REFUSED: Record<NoStop['code'], { code: HttpErrorCode; field: string }> = 
   no_reserve: { code: 'bad_request', field: 'allowsReserve' },
 }
 
+/** Why a run of theirs does not go on, without a word about the runs of others. */
+async function holdingOwnRuns({ store }: Runtime, area: string, caller: Caller, stops: readonly HeldStop[]): Promise<Array<z.input<typeof OpenStop>>> {
+  const runs = await store.inArea(area, (tx) => listRuns(tx, { ...runsOf(caller, area), states: ['queued', 'running', 'waiting', 'paused'], limit: 200 }), 'stops.own')
+  const isTheirs = ({ covers, id }: HeldStop): boolean => covers === 'area' || covers === 'runtime' || (covers === 'run' ? runs.some((run) => run.id === id) : covers === 'workflow' && runs.some(({ workflow }) => workflow === id))
+  return stops.filter(isTheirs).map((stop) => ({ ...stop, openRuns: null, waitingRuns: null, actions: null }))
+}
+
 export const stopRoutes = [
   route({
     id: 'stops.list',
     method: 'GET',
     path: '/api/v1/areas/:area/stops',
     who: { kind: 'any_role' },
-    summary: 'The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work.',
+    summary: 'The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work. Whoever has only a role that a package names gets those that hold their own runs.',
     answer: z.object({ stops: z.array(OpenStop) }),
-    handle: async ({ runtime, area }) => ({ stops: await runtime.switches.list(area) }),
+    handle: async ({ runtime, area, caller }) => {
+      const stops = await runtime.switches.list(area)
+      return { stops: seesAllRuns(caller, area) ? stops : await holdingOwnRuns(runtime, area, caller, stops) }
+    },
   }),
   route({
     id: 'stops.set',

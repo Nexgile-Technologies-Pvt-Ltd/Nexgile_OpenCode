@@ -1,18 +1,21 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { ROLES, sha256 } from '@nexgile/agent-runtime/store'
-import { type EventFromSender, listStarts, type StartRefusal, type StartRefused } from '@nexgile/agent-runtime/triggers'
+import { sha256 } from '@nexgile/agent-runtime/store'
+import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { MAX_BODY } from '../http/body.ts'
-import { actorOf, keyCaller } from '../http/caller.ts'
+import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_such_workflow: 'not_found',
   not_started_this_way: 'conflict',
+  not_open: 'forbidden',
+  case_taken: 'conflict',
   say_which: 'bad_request',
   release_revoked: 'conflict',
   release_unusable: 'conflict',
@@ -39,6 +42,14 @@ const Started = z.object({ runId: Id, /** False: the case had this run already, 
 
 const MAY_START = ['operator', 'builder'] as const
 
+/** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
+function openFor(caller: Caller, area: string): readonly string[] | null {
+  const roles = rolesOf(caller, area)
+  if (MAY_START.some((role) => roles.has(role))) return null
+  if (caller.kind !== 'person') throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
+  return [...roles]
+}
+
 /** One answer for everything that does not prove who sent it. Whether there is such a start is no matter of a stranger. */
 const notProven = (): HttpError => new HttpError('not_signed_in', 'This address is not known, or the event does not show who sent it: look at the address, the secret, the time and the way of the proof.')
 
@@ -59,8 +70,13 @@ const Start = z.object({
   name: z.string(),
   title: z.string().nullable(),
   kind: z.enum(['manual', 'api', 'event', 'schedule']),
+  /** The roles whose people may use it beside the operators and the builders. */
+  openTo: z.array(z.string()),
+  /** The caller may use it: by hand as a person, through `runs.start` with an access key. */
+  isForYou: z.boolean(),
   /** The most runs that are open at once, and that begin in an hour. Above it, runs wait in a line. */
   limit: z.object({ atOnce: Limit, perHour: Limit }),
+  /** Null: no run waits, or the caller sees only the runs in their own name. */
   line: z.object({ waiting: z.int(), since: Time }).nullable(),
   /** `hasSecret`: false when it takes signatures and the settings name no secret, so that all of its events are refused. */
   event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean() }).nullable(),
@@ -82,6 +98,8 @@ const Form = z.object({
   input: z.record(z.string(), z.unknown()),
   /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, and its actions with a limit for each person. Null: it needs nobody. */
   needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
+  /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */
+  isInYourName: z.boolean(),
 })
 
 export const startRoutes = [
@@ -89,15 +107,18 @@ export const startRoutes = [
     id: 'starts.list',
     method: 'GET',
     path: '/api/v1/areas/:area/starts',
-    who: { kind: 'roles', roles: ROLES },
-    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line.',
+    who: { kind: 'any_role' },
+    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.',
     answer: z.object({ starts: z.array(Start) }),
-    async handle({ runtime, area }) {
+    async handle({ runtime, area, caller }) {
       const { origin, path } = runtime.settings.address
-      const starts = await listStarts(runtime.store, area)
+      const [seesAll, roles] = [seesAllRuns(caller, area), rolesOf(caller, area)]
+      const mayStart = MAY_START.some((role) => roles.has(role))
+      const isForYou = ({ kind, openTo }: StartToSee): boolean => (caller.kind === 'person' ? kind === 'manual' && (mayStart || openTo.some((role) => roles.has(role))) : kind === 'api' && mayStart)
+      const starts = (await listStarts(runtime.store, area)).filter((start) => seesAll || isForYou(start))
       return {
-        starts: starts.map(({ proof, ...start }) => ({
-          ...start, event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
+        starts: starts.map(({ proof, line, ...start }) => ({
+          ...start, isForYou: isForYou({ proof, line, ...start }), line: seesAll ? line : null, event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
         })),
       }
     },
@@ -106,23 +127,24 @@ export const startRoutes = [
     id: 'starts.form',
     method: 'GET',
     path: '/api/v1/areas/:area/starts/:start/form',
-    who: { kind: 'roles', roles: MAY_START },
-    summary: 'What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in.',
+    who: { kind: 'any_role' },
+    summary: 'What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in. For an operator, a builder, and who has a role that the start is open to.',
     params: z.object({ area: z.string(), /** As `starts.list` has it. */ start: z.string() }),
     answer: Form,
     errors: ['conflict'],
-    async handle({ runtime, area, params }) {
-      const found = await runtime.starts.form(area, params.start)
-      if ('reason' in found) throw refusedStart(found)
-      return { ...found, input: { ...found.input } }
+    async handle({ runtime, area, caller, params }) {
+      const openTo = openFor(caller, area)
+      const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
+      if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
+      return { ...found, input: { ...found.input }, isInYourName: openTo !== null }
     },
   }),
   route({
     id: 'runs.start',
     method: 'POST',
     path: '/api/v1/areas/:area/workflows/:workflow/runs',
-    who: { kind: 'roles', roles: MAY_START },
-    summary: 'Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again.',
+    who: { kind: 'any_role' },
+    summary: 'Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again.',
     params: z.object({ area: z.string(), workflow: Id }),
     body: z.strictObject({
       input: z.record(z.string(), z.unknown()),
@@ -130,7 +152,7 @@ export const startRoutes = [
       package: Id.optional(),
       /** Only needed when the workflow has several starts of this kind. */
       trigger: Id.optional(),
-      /** The run acts in the name and with the rights of the person who calls. */
+      /** The run acts in the name and with the rights of the person who calls. It always does for somebody who may use the start only because it is open to a role of theirs. */
       inMyName: z.boolean().optional(),
       /** Only in development: a case that has a run begins anew, and every kind of start will do. */
       trial: z.boolean().optional(),
@@ -142,13 +164,16 @@ export const startRoutes = [
       if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
       if (body.inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
       const { input, package: name, trigger, inMyName, trial } = body
+      const openTo = openFor(caller, area)
+      if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
       const at = trial && runtime.recording?.tape.timeOf({ workflow: params.workflow, input: input as JsonObject })
       if (at) runtime.recording?.clock?.goOnTo(at)
       const result = await runtime.starts.start({
         areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),
-        by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName, isTrial: trial,
+        by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
+        ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area),
       })
-      if (result.kind === 'refused') throw refusedStart(result)
+      if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
       const { runId, isNew } = result
       return Response.json(Started.parse({ runId, isNew }), { status: isNew ? 201 : 200 })
     },

@@ -5,8 +5,8 @@ test('each reason of the Runtime has its sentence, and another one when nothing 
   const text = (reason: string | null, hasPlace = false, code = 'bad_request') => refusalText({ code, reason }, hasPlace)
   expect([text('input_wrong', true), text('input_wrong')]).toEqual(['starts.refused.fields', 'starts.refused.changed'])
   expect([text('no_case_key', true), text('no_case_key')]).toEqual(['starts.refused.key', 'starts.refused.noKey'])
-  expect(['content_refused', 'case_key_hidden', 'no_such_workflow', 'not_started_this_way', 'release_revoked', 'release_unusable'].map((reason) => text(reason))).toEqual([
-    'starts.refused.content', 'starts.refused.keyHidden', 'starts.refused.gone', 'starts.refused.gone', 'starts.refused.release', 'starts.refused.release',
+  expect(['content_refused', 'case_key_hidden', 'no_such_workflow', 'not_started_this_way', 'not_open', 'case_taken', 'release_revoked', 'release_unusable'].map((reason) => text(reason))).toEqual([
+    'starts.refused.content', 'starts.refused.keyHidden', 'starts.refused.gone', 'starts.refused.gone', 'starts.refused.notOpen', 'starts.refused.taken', 'starts.refused.release', 'starts.refused.release',
   ])
   expect(text(null, false, 'too_large')).toBe('starts.refused.tooLarge')
   // the page has the general words for these

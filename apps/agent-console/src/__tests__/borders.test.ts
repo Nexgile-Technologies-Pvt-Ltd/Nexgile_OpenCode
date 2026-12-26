@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { currentRoutesText, ROUTES_FILE } from '../../scripts/api-routes.ts'
 import { startSize } from '../../scripts/size-budget.ts'
 import { API_ROUTES } from '../api/routes.ts'
-import { maySee, PAGES } from '../pages/index.ts'
+import { type AreaOfMe, isInNavigation, maySee, PAGES, seesAllRuns } from '../pages/index.ts'
 
 const SRC = join(import.meta.dir, '..')
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -44,6 +44,13 @@ test('each page has an address of its own, and shows for the roles that may ask 
     for (const role of ['builder', 'approver', 'operator', 'auditor', 'administrator', 'finance-lead']) expect([page.path, role, maySee(page, [role])]).toEqual([page.path, role, roles.includes(role) || roles.includes('*')])
     expect(maySee(page, [])).toBe(false)
   }
+  const shown = (roles: string[], sees: AreaOfMe['sees']) => PAGES.filter((page) => isInNavigation(page, { roles, sees })).map(({ path }) => path)
+  const [all, none] = [{ starts: true, runs: true }, { starts: false, runs: false }]
+  expect(shown(['auditor', 'finance-lead'], all)).toEqual(PAGES.filter((page) => maySee(page, ['auditor'])).map(({ path }) => path))
+  expect(shown(['employee'], all)).toEqual(['inbox', 'runs', 'starts', 'tools', 'sources', 'pages'])
+  expect(shown(['employee'], { starts: false, runs: true })).toEqual(['inbox', 'runs', 'tools', 'sources', 'pages'])
+  expect(shown(['finance-lead'], none)).toEqual(['inbox', 'tools', 'sources', 'pages'])
+  expect([seesAllRuns(['finance-lead']), seesAllRuns(['finance-lead', 'approver']), seesAllRuns([])]).toEqual([false, true, false])
 })
 
 test('the size of a start: the document, its code with what that needs, the styles, and the largest page', () => {

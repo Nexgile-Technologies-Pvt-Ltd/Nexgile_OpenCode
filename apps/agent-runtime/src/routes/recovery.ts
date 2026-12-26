@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { seesAllRuns } from '../runs/may-see.ts'
 
 const time = z.iso.datetime()
 
@@ -31,7 +32,7 @@ const AreaRecovery = z.object({
   otherRuns: z.enum(['yes', 'no', 'unknown']),
   /** Actions that wait for an operator. `notThere`: the business system does not show them. `unclear`: nobody can tell, so each needs an answer of its own. */
   waiting: z.object({ notThere: z.number(), unclear: z.number() }),
-  /** The oldest of them, 50 at most. */
+  /** The oldest of them, 50 at most. Empty for a caller who sees only their own runs. */
   actions: z.array(z.object({ questionId: Id, runId: Id, action: z.string(), saw: z.enum(['not_there', 'unclear']), askedAt: time })),
 })
 
@@ -49,7 +50,7 @@ export const recoveryRoutes = [
     who: { kind: 'any_role' },
     summary: 'After the database came back from a backup: whether the actions of the area still wait, and for what.',
     answer: AreaRecovery,
-    handle: async ({ runtime: { store, installation }, area }) => {
+    handle: async ({ runtime: { store, installation }, area, caller }) => {
       const { last, waiting, actions, otherRuns } = await recoveryOf({ store, installation }, area, 50)
       const by = last?.openedBy ?? null
       const person = by === null || by.startsWith('server:') ? null : await store.asAdministrator((tx) => getPerson(tx, by), 'recovery.person')
@@ -66,7 +67,7 @@ export const recoveryRoutes = [
         },
         otherRuns,
         waiting: { notThere: waiting.not_there, unclear: waiting.unclear },
-        actions: actions.map(({ questionId, runId, action, saw, askedAt }) => ({ questionId, runId, action, saw, askedAt: askedAt.toISOString() })),
+        actions: (seesAllRuns(caller, area) ? actions : []).map(({ questionId, runId, action, saw, askedAt }) => ({ questionId, runId, action, saw, askedAt: askedAt.toISOString() })),
       }
     },
   }),

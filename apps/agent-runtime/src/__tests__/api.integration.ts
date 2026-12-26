@@ -41,7 +41,7 @@ describe('access keys', () => {
     const { id, key } = made.body as { id: string; key: string }
     expect(key).toMatch(/^nxr_[A-Za-z0-9_-]{43}$/)
     const program2: TestCaller = { id, headers: { authorization: `Bearer ${key}` } }
-    expect((await call(program, program2, 'GET', '/api/v1/me')).body).toEqual({ kind: 'access_key', id, name: 'Nächtlicher Import 夜', email: null, areas: [{ id: 'finance', name: 'Finance', roles: ['auditor'] }], version: '0.0.0', development: false })
+    expect((await call(program, program2, 'GET', '/api/v1/me')).body).toEqual({ kind: 'access_key', id, name: 'Nächtlicher Import 夜', email: null, areas: [{ id: 'finance', name: 'Finance', roles: ['auditor'], sees: { starts: true, runs: true } }], version: '0.0.0', development: false })
 
     const listed = (await call(program, admin, 'GET', path)).body.keys.find((k: { id: string }) => k.id === id)
     expect(listed).toMatchObject({ name: 'Nächtlicher Import 夜', start: key.slice(0, 10), role: 'auditor', createdBy: admin.id, createdByName: 'Ada', revokedAt: null, lastUsedAt: expect.any(String) })
@@ -103,7 +103,7 @@ describe('people and roles', () => {
     expect(found.body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String) }] })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance')).status).toBe(404)
     for (const name of ['auditor', 'finance-lead', 'auditor']) expect((await call(program, admin, 'PUT', role(bo.id, name))).status).toBe(204)
-    expect((await call(program, bo, 'GET', '/api/v1/me')).body.areas).toEqual([{ id: 'finance', name: 'Finance', roles: ['auditor', 'finance-lead'] }])
+    expect((await call(program, bo, 'GET', '/api/v1/me')).body.areas).toEqual([{ id: 'finance', name: 'Finance', roles: ['auditor', 'finance-lead'], sees: { starts: true, runs: true } }])
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: [{ role: 'auditor', source: 'hand' }, { role: 'finance-lead', source: 'hand' }] }], more: false, next: null })
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).body).toEqual({ staysThroughSettings: false })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people')).status).toBe(403)

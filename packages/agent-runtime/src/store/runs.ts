@@ -225,6 +225,8 @@ export interface RunFilter {
   states?: readonly RunState[]
   /** Only those that ended after this time, and whose record is still there. */
   endedAfter?: Date
+  /** Only those that work in the name of this person, with the runs that these have started. */
+  forPerson?: string
   /** The last run of the page before. */
   before?: { createdAt: Date; id: string }
   /** At most 200; 50 without it. */

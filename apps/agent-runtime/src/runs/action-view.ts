@@ -49,7 +49,7 @@ export async function actionView(runtime: Runtime, area: string, look: UndoLook,
     const person = undoneBy && typeof undoneBy.note.forPerson === 'string' ? undoneBy.note.forPerson : null
     const { people } = await namesOfIds(tx, { people: person === null ? [] : [person] })
     const approval = (await listApprovalsOfRequest(tx, { runId, requestKey: undoKey(attempt.attemptId) }))[0] ?? null
-    return { run: { ...(await runOf(tx, run)), state: run.state }, release: facts.release.digest, valuesDeleted: facts.valuesDeleted, person: person && (people[person] ?? person), approval }
+    return { run: { ...(await runOf(tx, run, null)), state: run.state }, release: facts.release.digest, valuesDeleted: facts.valuesDeleted, person: person && (people[person] ?? person), approval }
   }, 'actions.view')
   if (!found) return null
   const actions = (await packageOf(runtime, area, found.release))?.actions ?? {}

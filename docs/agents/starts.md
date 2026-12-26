@@ -43,6 +43,24 @@ input:
 
 `GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it, and in `needsPerson` why the run has to be in the name of a person (null: it need not). It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
 
+### For people who are no operators
+
+An employee who asks for a laptop or hands in an invoice has no business with the runs of everybody. Name their role at the start, and give it to them [in the settings](runtime.md#who-may-do-what), such as through a group of the sign-in service:
+
+```yaml
+triggers:
+  - { id: desk, kind: manual, title: Order equipment, open_to: [role:employee] }
+```
+
+Whoever has only such a role
+
+- finds on the page **Starts** the starts that are open to them. Every other one, and every other workflow, answers as if it were not there.
+- always starts in their own name, whether they say `inMyName` or not. What the run may do for them, their roles and their own accounts decide.
+- sees the runs in their name, with those that these have started, and in them the values that [are theirs](database.md#who-reads-what-was-read). The list, the search and the address of a run show no other one.
+- hears `case_taken` when the case had a run before that is not in their name. Nobody tells them which run that is.
+
+For operators and builders nothing changes: they use every start of the kind `manual`. An approver, an auditor or an administrator who has the role too sees all runs of the area as before, and what they start works in their name. An access key belongs to a program and starts what has a start of the kind `api`, whatever stands in `open_to`. When a new release names the role no more, the start ends for its people at once, and the runs that they have started stay theirs to read.
+
 ## A person or a program over the API
 
 ```sh
@@ -51,15 +69,15 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
   -d '{ "input": { "letterId": "4711", "customerId": "cus-1", "letter": "…" } }'
 ```
 
-It needs the role `operator` or `builder` in the area. For a person who is signed in, the workflow needs a start of the kind `manual`; for an access key, one of the kind `api`.
+It needs the role `operator` or `builder` in the area, or for a person [one that the start names](#for-people-who-are-no-operators). For a person who is signed in, the workflow needs a start of the kind `manual`; for an access key, one of the kind `api`.
 
 | Field | Meaning |
 | --- | --- |
 | `input` | The input of the workflow |
 | `package` | Only needed when two packages of the area have a workflow of this name |
 | `trigger` | Only needed when the workflow has several starts of this kind |
-| `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. This person reads [what is theirs](database.md#who-reads-what-was-read) in the run, also without a role for the values. Not for an access key |
-| `trial` | Only in [development](dev.md): a case that has a run begins anew, with new actions, and every kind of start will do. Everywhere else it is refused |
+| `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. This person reads [what is theirs](database.md#who-reads-what-was-read) in the run, also without a role for the values. It always holds for somebody who may use the start only because of `open_to`. Not for an access key |
+| `trial` | Only in [development](dev.md), for an operator or a builder: a case that has a run begins anew, with new actions, and every kind of start will do. Everywhere else it is refused |
 
 The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
 
@@ -72,7 +90,9 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `case_key_hidden` | 400 | Let the workflow make the key of another field |
 | `content_refused` | 400 | The rules of the area do not let this input in |
 | `say_which` | 400 | Name `package` or `trigger` |
-| `no_such_workflow` | 404 | No active release has it |
+| `no_such_workflow` | 404 | No active release has it, or it has no start for you |
+| `not_open` | 403 | You see the workflow, and its start is for operators, builders and the roles of `open_to` |
+| `case_taken` | 409 | The case has a run that is not in your name. An operator can say more |
 | `not_started_this_way` | 409 | The workflow has no start of this kind |
 | `release_revoked`, `release_unusable` | 409 | An operator has to look at the release |
 | `other_input` | 409 | Take a new `Idempotency-Key` |
