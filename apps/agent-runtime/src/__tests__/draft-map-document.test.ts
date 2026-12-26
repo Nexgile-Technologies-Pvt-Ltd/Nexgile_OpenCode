@@ -251,7 +251,7 @@ describe('the measured run with one command', () => {
     const second = await measure(...args, '--yes')
     expect([second.code, second.err]).toEqual([0, ''])
     const report = readFileSync(join(folder, 'run', 'report.md'), 'utf8')
-    expect(report).toMatch(/^Measured on \d{4}-\d\d-\d\d with made-up-1-20260930, questions from-documents\/1: 2 questions, .* USD, \d+ seconds\.\n/)
+    expect(report).toMatch(/^Measured on \d{4}-\d\d-\d\d with made-up-1-20260930, questions from-documents\/2: 2 questions, .* USD, \d+ seconds\.\n/)
     expect(report).toContain('| Right rules that were found | 14 of 14 (100.0%) | at least 85% | yes |')
     expect(second.said).toContain(report.trim())
     expect(second.said).toMatch(/^refunds: 14 of 14 rules, 0 wrong, \d+ seconds$/m)
