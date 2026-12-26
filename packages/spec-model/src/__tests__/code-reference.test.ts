@@ -1,6 +1,6 @@
 /** RPO-1: the references that name a repository, `#[[file:owner/name//path#L10-L20]]`, and what is still a plain path. */
 import { describe, expect, test } from 'bun:test';
-import { CODE_REFERENCE_PATTERN, codeReferencesAsCitations, codeReferenceTarget, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
+import { CODE_REFERENCE_PATTERN, codeReferencesAsCitations, codeReferencesAsNames, codeReferenceTarget, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
 
 const LONG = `${'g'.repeat(255)}/${'n'.repeat(256)}`;
 
@@ -153,5 +153,27 @@ describe("a document's references in an answer of the agent", () => {
     const same = ['Write `see #[[file:acme/api//a.ts]] here`.', '```md\n#[[file:acme/api//a.ts]]\n```', '~~~\n#[[folder:src]]\n```\n#[[folder:src]]\n~~~', '#[[file:]] #[[other:x]] [code:acme/api/a.ts:3]', '# A title'];
     for (const text of same) expect(codeReferencesAsCitations(text)).toBe(text);
     expect(codeReferencesAsCitations('```\nx\n```\n#[[folder:src]]')).toBe('```\nx\n```\n`src`');
+  });
+});
+
+describe("a document's references as names, for a project that does not have the code", () => {
+  test('each becomes the name of its place, with the repository it belongs to, and is no link any more', () => {
+    const cases: Array<[string, string]> = [
+      ['- #[[folder:src/pay/]]', '- `acme/api/src/pay`'],
+      ['See #[[file: src/orders.ts#L10-L20 ]] and #[[file:acme/web//app/[slug]/page.tsx]].', 'See `acme/api/src/orders.ts#L10-L20` and `acme/web/app/[slug]/page.tsx`.'],
+      ['| #[[file:a.ts]] | x |', '| `acme/api/a.ts` | x |'],
+      ['#[[file:docs/ドキュメント/😀.md]]', '`acme/api/docs/ドキュメント/😀.md`'],
+      ['#[[file:a`b.ts]] #[[file:c`]]', '``acme/api/a`b.ts`` `` acme/api/c` ``'],
+    ];
+    for (const [text, expected] of cases) {
+      expect(codeReferencesAsNames(text, 'acme/api')).toBe(expected);
+      expect([...codeReferencesAsNames(text, 'acme/api').matchAll(CODE_REFERENCE_PATTERN)]).toHaveLength(0);
+    }
+    expect(codeReferencesAsNames('#[[file:src/a.ts]] #[[file:acme/web//b.ts]]', null)).toBe('`src/a.ts` `acme/web/b.ts`');
+  });
+
+  test('code, texts without a reference and one without a path stay as they are', () => {
+    const same = ['Write `#[[file:a.ts]]` so.', 'Or `see #[[file:a.ts]] here`.', '```md\n#[[file:a.ts]]\n```', '#[[file:]] #[[other:x]] #[[file:/]] #[[file:#L10]]', '# A title', ''];
+    for (const text of same) expect(codeReferencesAsNames(text, null)).toBe(text);
   });
 });

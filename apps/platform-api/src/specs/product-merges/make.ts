@@ -1,7 +1,8 @@
 /**
  * RPL-8: the target as the choices make it: its feature tree before it is made (`treeJson`), and making it (`makeTree`).
  *
- * - A feature that is taken from a side is a copy of that side's document, with ids of this project for its rules; one that
+ * - A feature that is taken from a side is a copy of that side's document, with ids of this project for its rules, and with
+ *   the names of the old places in the code instead of links to them (this project does not have that repository); one that
  *   is built new has its title only. A row whose old feature is paired with a feature of the target already (RPL-1) uses
  *   that one, and nothing is made twice.
  * - Each side's parity list says the same then: what was taken is kept, the others are changed, for the reason of the
@@ -11,12 +12,14 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { PRODUCT_MERGE_LIMITS, type MakeMergeTreeBody, type ProductMergeTree } from '@nexgile/platform-client'
+import { codeReferencesAsNames } from '@nexgile/spec-model/code-reference'
 import { replaceRuleIds, ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { arrangeFeatures, liveFeatures, placeNew } from '../feature-tree.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { mayDecide, settleFeatures, type SettledFeature } from '../parity/service.ts'
+import { documentRepositorySql } from '../design-docs/link-repository.ts'
 import { checkRoom, createProjectDoc, documentCounts, lockProject } from '../project-docs.ts'
 import { claimOrRenumber } from '../rule-ids.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -98,9 +101,10 @@ export async function makeTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
     const from = row.choice === 'side' ? leading(row) : undefined
     const name = nextFreeSpecName(slugifySpecName(node.name) || 'feature', (n) => names.has(n))
     names.add(name)
-    const text = from && !from.gone && from.documentId ? await textOf(tx, from.documentId) : null
+    const old = from && !from.gone && from.documentId ? await textOf(tx, from.documentId) : null
     let markdown: string | undefined
-    if (text !== null) {
+    if (old !== null) {
+      const text = codeReferencesAsNames(old.markdown, old.repository)
       const ids = await claimOrRenumber(tx, { projectId, documentId: null, title: node.name }, ruleIdsOf(text), new Set())
       markdown = copyOf(replaceRuleIds(text, ids), node.name)
       copied.add(row.id)
@@ -133,7 +137,11 @@ export async function makeTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   return { made: toMake.length, dropped: waiting.filter((r) => r.choice === 'drop').reduce((n, r) => n + r.features.length, 0) }
 }
 
-async function textOf(tx: OrgTx, documentId: string): Promise<string | null> {
-  const [doc] = await tx.named('specs.product_merge.text')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
-  return doc?.markdown ?? null
+/** A feature's text, and the full name of the repository that its code references point into. */
+async function textOf(tx: OrgTx, documentId: string): Promise<{ markdown: string; repository: string | null } | null> {
+  const [doc] = await tx.named('specs.product_merge.text')<{ markdown: string; repository: string | null }>`
+    select d.markdown, (select g.full_name from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
+                        where c.org_id = d.org_id and c.id = ${documentRepositorySql(tx)}) as repository
+    from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
+  return doc ?? null
 }

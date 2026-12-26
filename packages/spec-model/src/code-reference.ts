@@ -126,15 +126,8 @@ function linkAsCitation(words: string, target: string, space: string, after: str
   return [said, follows ? '' : `[code:${plain}${lineFrom ? `:${lineFrom}` : ''}]`].filter(Boolean).join(' ') + (follows && !said ? '' : space);
 }
 
-/**
- * An answer of the agent with the code references of a document written as an answer writes them. `#[[file:…]]` is a link
- * in a document only; in a chat it would show as it is typed. A file of a named repository becomes the citation
- * `[code:<owner>/<repo>/<path>:<line>]`, which the service checks like any other; a folder, or a file without a
- * repository, becomes its path as code. A link to a file as the agent's machine names it (`/data/workspace/…`) leads
- * nowhere for a reader, so it becomes a citation too. Code blocks keep their text, and so do code spans that hold more than a reference.
- */
-export function codeReferencesAsCitations(text: string): string {
-  if (!text.includes('#[[') && !text.includes(MACHINE_CODE)) return text;
+/** A text with each line outside its fenced code blocks written by `written`; the blocks keep their text. */
+function outsideFences(text: string, written: (line: string) => string): string {
   let fence: string | null = null;
   return text
     .split('\n')
@@ -148,14 +141,51 @@ export function codeReferencesAsCitations(text: string): string {
         fence = mark;
         return line;
       }
-      return line.replace(SPAN_OR_REFERENCE, (whole: string, ...found: Array<string | number | undefined>) => {
-        const [, span, kind, target, words, wide, narrow, space, offset] = found as [string?, string?, string?, string?, string?, string?, string?, string?, number?];
-        const file = wide ?? narrow;
-        if (file) return linkAsCitation(words ?? '', file, space ?? '', line.slice((offset ?? 0) + whole.length));
-        const inSpan = span === undefined ? null : ONE_REFERENCE.exec(span.trim());
-        const [ofKind, at] = inSpan ? [inSpan[1], inSpan[2]] : [kind, target];
-        return ofKind && at ? (asCitation(ofKind, at) ?? whole) : whole;
-      });
+      return written(line);
     })
     .join('\n');
+}
+
+/**
+ * An answer of the agent with the code references of a document written as an answer writes them. `#[[file:…]]` is a link
+ * in a document only; in a chat it would show as it is typed. A file of a named repository becomes the citation
+ * `[code:<owner>/<repo>/<path>:<line>]`, which the service checks like any other; a folder, or a file without a
+ * repository, becomes its path as code. A link to a file as the agent's machine names it (`/data/workspace/…`) leads
+ * nowhere for a reader, so it becomes a citation too. Code blocks keep their text, and so do code spans that hold more than a reference.
+ */
+export function codeReferencesAsCitations(text: string): string {
+  if (!text.includes('#[[') && !text.includes(MACHINE_CODE)) return text;
+  return outsideFences(text, (line) =>
+    line.replace(SPAN_OR_REFERENCE, (whole: string, ...found: Array<string | number | undefined>) => {
+      const [, span, kind, target, words, wide, narrow, space, offset] = found as [string?, string?, string?, string?, string?, string?, string?, string?, number?];
+      const file = wide ?? narrow;
+      if (file) return linkAsCitation(words ?? '', file, space ?? '', line.slice((offset ?? 0) + whole.length));
+      const inSpan = span === undefined ? null : ONE_REFERENCE.exec(span.trim());
+      const [ofKind, at] = inSpan ? [inSpan[1], inSpan[2]] : [kind, target];
+      return ofKind && at ? (asCitation(ofKind, at) ?? whole) : whole;
+    }),
+  );
+}
+
+/**
+ * A document's text for a project that does not have its code (RPL-8: a feature taken into the product that replaces
+ * two): each code reference becomes the name of its place as code, `` `acme/api/src/orders.ts#L10` ``. It still says
+ * where the old code is, and is no link into the new project's repository. `repository` is the one a plain path of the
+ * text belongs to; null for a text without one. Code blocks and code spans, which hold no links, keep their text.
+ */
+export function codeReferencesAsNames(text: string, repository: string | null): string {
+  if (!text.includes('#[[')) return text;
+  return outsideFences(text, (line) =>
+    line.replace(SPAN_OR_REFERENCE, (whole: string, _tick?: string, _span?: string, _kind?: string, written?: string) => {
+      if (!written) return whole;
+      const target = codeReferenceTarget(written);
+      const path = target.path.replace(/^\/+|\/+$/g, '');
+      if (!target.repository && !path) return whole;
+      const name = [target.repository ?? repository, path].filter(Boolean).join('/') + target.anchor;
+      // a code span is closed by as many backticks as opened it, so a name with backticks needs a longer run
+      const run = '`'.repeat(Math.max(0, ...[...name.matchAll(/`+/g)].map((m) => m[0].length)) + 1);
+      const pad = name.startsWith('`') || name.endsWith('`') ? ' ' : '';
+      return `${run}${pad}${name}${pad}${run}`;
+    }),
+  );
 }

@@ -64,8 +64,8 @@ its features.
 later in the same way. What the project had before stays as it is.
 
 - A feature that is taken is a copy of the old text under its new name. Its rules keep their ids; only an id that this project uses
-  already gets a new number. **The places in the code are not copied**: they belong to the old product's repository. The pair in the
-  list below leads back to the old rules.
+  already gets a new number. **A place in the code stays as a name, not as a link**, for example `acme/shop/src/till.ts`: it belongs to
+  the old product's repository. The pair in the list below leads back to the old rules.
 - When one of the old features has a partner in this project already, that one is used, and nothing is made twice.
 - From then on the row keeps its choice, its name and its features. When the feature is deleted in the new product, you can choose again.
 

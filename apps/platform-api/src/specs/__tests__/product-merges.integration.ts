@@ -451,6 +451,33 @@ describe('the target', () => {
     expect((await m.change(merge, 'Checkout & pay', { features: [{ id: row.features[0]!.id, customers: 3 }] })).features[0]!.customers).toBe(3)
   })
 
+  test("a taken feature names the old places in the code, and links none: they are not in this project's repository", async () => {
+    const rules = () => ['The till shall take cards, see #[[file:src/till.ts#L3]].', 'It shall print, as #[[folder:acme/printer//lib]] does; `#[[file:x.ts]]` is code.']
+    const a = await m.product('Shop code', ['Till'], { rules })
+    const b = await m.product('Shop none', ['Desk'], { rules })
+    const { A } = m
+    const { admin } = m.w.t
+    const [installation, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${A}, 'github', ${`i-${installation}`}, 'acme', 'Organization')`
+    await admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, private, html_url, clone_url, synced_at)
+      values (${repository}, ${A}, ${installation}, 'github', ${`r-${repository}`}, 'acme/shop', true, 'https://github.com/acme/shop', 'https://github.com/acme/shop.git', now())`
+    await admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${a.id}, ${repository})`
+    const target = await m.product('New code shop', [])
+    const merge = await m.start({ target: target.id, sides: [a.id, b.id] })
+    await m.choose(merge, ['Till'], { choice: 'side', side: 'a', reason: 'x' })
+    await m.choose(merge, ['Desk'], { choice: 'side', side: 'b', reason: 'x' })
+    m.good(await m.make(merge))
+    const [till, desk] = await Promise.all((await m.features(target.id)).map((f) => m.markdownOf(f.id)))
+    expect(till).toContain('take cards, see `acme/shop/src/till.ts#L3`.')
+    expect(till).toContain('as `acme/printer/lib` does; `#[[file:x.ts]]` is code.')
+    // a product without a repository has only the path to name
+    expect(desk).toContain('take cards, see `src/till.ts#L3`.')
+    // the old texts keep their links
+    const [old] = await m.features(a.id)
+    expect(await m.markdownOf(old!.id)).toContain('see #[[file:src/till.ts#L3]].')
+  })
+
   test('in steps: open rows stay open, and are made the next time below what was made before', async () => {
     const [a, b] = [await m.product('Shop A', ['Shop', ['Till', ['Coupons'], 'Cart']]), await m.product('Shop B', ['Till', ['Coupons', 'Receipts'], 'Loans'])]
     const merge = await m.start({ target: (await m.product('New shop', ['Help'])).id, sides: [a.id, b.id] })
