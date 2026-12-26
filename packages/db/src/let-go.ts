@@ -19,8 +19,9 @@ export const letGoSql = (ms = LET_GO_MS): string => `
     ('idle_in_transaction_session_timeout', ${ms}),
     -- a sign of life after 10 seconds without a word, then every 5, and the end after 20 without an answer
     ('tcp_keepalives_idle', 10), ('tcp_keepalives_interval', 5), ('tcp_keepalives_count', 3), ('tcp_user_timeout', 20000),
-    -- a session at work, or in line for a row, looks every 5 seconds whether its connection has ended. PostgreSQL on Windows cannot
-    ('client_connection_check_interval', case when version() ~* 'visual|mingw' then null else 5000 end)
+    -- a session at work, or in line for a row, looks every 5 seconds whether its connection has ended. PostgreSQL on Windows cannot,
+    -- and refuses the value. It calls itself "compiled by Visual C++" up to 16 and "on x86_64-windows, compiled by msvc" from 17 on
+    ('client_connection_check_interval', case when version() ~* 'visual|mingw|windows|msvc' then null else 5000 end)
   ), looser as materialized (
     select ours.name, ours.most from ours join pg_settings s on s.name = ours.name where s.setting::bigint not between 1 and ours.most
   )
