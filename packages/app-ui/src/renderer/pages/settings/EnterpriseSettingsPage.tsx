@@ -78,16 +78,22 @@ export function exportErrorText(t: (key: string) => string, error: string): stri
   return unreachableBehindProxy(error) ? t('settings.enterprise.otel.errorUnreachable') : error
 }
 
+/** The name and the value of a line, or null for one that has no name before the separator. */
+function parseLine(line: string, separator: ':' | '='): [string, string] | null {
+  const at = line.indexOf(separator)
+  const key = at < 0 ? '' : line.slice(0, at).trim()
+  return key ? [key, line.slice(at + 1).trim()] : null
+}
+
 /** "Key: value" lines (headers) or "key=value" lines (attributes) into a record. */
 export function parseLines(text: string, separator: ':' | '='): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const line of text.split('\n')) {
-    const at = line.indexOf(separator)
-    if (at <= 0) continue
-    const key = line.slice(0, at).trim()
-    if (key) out[key] = line.slice(at + 1).trim()
-  }
-  return out
+  return Object.fromEntries(text.split('\n').flatMap((line) => { const read = parseLine(line, separator); return read ? [read] : [] }))
+}
+
+/** The number of the first line that `parseLines` would leave out although something is written there; null when it reads all. */
+export function unreadableLine(text: string, separator: ':' | '='): number | null {
+  const at = text.split('\n').findIndex((line) => line.trim() !== '' && !parseLine(line, separator))
+  return at < 0 ? null : at + 1
 }
 
 function formatLines(record: Record<string, string> | undefined, separator: ': ' | '='): string {
@@ -358,6 +364,13 @@ export default function EnterpriseSettingsPage() {
         setOtelError(problem === 'missing' ? t('settings.enterprise.otel.errorMissingEndpoint') : t('settings.enterprise.otel.errorEndpointFormat'))
         return
       }
+    }
+    // A line that cannot be read would be lost without a word, and with it a token somebody typed.
+    const header = unreadableLine(otelForm.headers, ':')
+    const attribute = unreadableLine(otelForm.resourceAttributes, '=')
+    if (header !== null || attribute !== null) {
+      setOtelError(header !== null ? t('settings.enterprise.otel.errorHeaderLine', { line: header }) : t('settings.enterprise.otel.errorAttributeLine', { line: attribute }))
+      return
     }
     setOtelError(undefined)
     setIsSavingOtel(true)

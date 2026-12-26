@@ -66,6 +66,11 @@ test('exports agent activity to an OpenTelemetry collector over OTLP/protobuf wi
   await expect(window.getByTestId('otel-status')).toHaveText('Not exporting')
   await window.getByRole('switch', { name: 'Export agent activity' }).click()
   await window.getByPlaceholder('http://localhost:4318').fill(collector.endpoint)
+  // A line that cannot be read is named and stays, instead of being left out of what is saved (#1113)
+  await window.getByPlaceholder('Authorization: Bearer …').fill('Authorization Bearer e2e-token')
+  await window.getByRole('button', { name: 'Save' }).click()
+  await expect(window.getByText('Line 1 of the headers cannot be read. Write it as Name: value.')).toBeVisible()
+  await expect(window.getByPlaceholder('Authorization: Bearer …')).toHaveValue('Authorization Bearer e2e-token')
   await window.getByPlaceholder('Authorization: Bearer …').fill('Authorization: Bearer e2e-token')
   // Content capture is off by default
   await expect(window.getByRole('switch', { name: 'Include prompt and tool content' })).toHaveAttribute('aria-checked', 'false')
