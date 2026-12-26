@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, RotateCw, X, Globe } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '../../lib/utils'
 import { readableUrl } from '../../lib/readable-url'
+import { selectSoon } from '../../lib/select-on-focus'
 import { useTranslation } from 'react-i18next'
 import { Spinner } from './LoadingIndicator'
 import { TWEEN } from '../../motion/presets'
@@ -210,8 +211,8 @@ export function BrowserControls({
   const handleFocus = useCallback(() => {
     setIsFocused(true)
     setKeepsTyped(false)
-    // Chromium gives a field the focus when its text is selected: not after Enter has already sent the address and left it
-    setTimeout(() => { if (document.activeElement === inputRef.current) inputRef.current?.select() }, 0)
+    const input = inputRef.current
+    if (input) setTimeout(selectSoon(input, () => document.activeElement === input), 0)
   }, [])
 
   const handleBlur = useCallback(() => {
