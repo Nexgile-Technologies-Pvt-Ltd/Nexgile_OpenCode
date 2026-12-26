@@ -19,11 +19,11 @@ export function useKeptFocus<Pressed extends HTMLElement>(disabled: boolean): Re
     }
     if (!had.current) return
     had.current = false
-    const back = (): void => {
-      if (isNowhere()) button.current?.focus()
-    }
-    // the question to sign in again came meanwhile, and gives the focus to nothing when it goes
+    // the question to sign in again came meanwhile. When it goes, it gives the focus to nothing, but the browser says so only with its next frame
     const above = document.activeElement?.closest('dialog')
+    const back = (): void => {
+      if (isNowhere() || above?.contains(document.activeElement)) button.current?.focus()
+    }
     if (above && !above.contains(button.current)) above.addEventListener('close', back, { once: true })
     else back()
   }, [disabled])
