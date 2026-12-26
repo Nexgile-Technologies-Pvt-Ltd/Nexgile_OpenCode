@@ -303,8 +303,11 @@ export interface JobsOfCode {
      */
     programs: Array<{ name: string; file: string | null; line: number; listed?: false }>
   }>
-  /** The program or script of each name that was asked for and is there. `listed` false: the graph does not have this file. */
-  found: Array<{ name: string; file: string; line: number; listed: boolean }>
+  /**
+   * The program or script of each name that was asked for and is there. `listed` false: the graph does not have this file. `also`: other
+   * files that fit the name as well, such as the `backup.sh` of another folder, at most 5.
+   */
+  found: Array<{ name: string; file: string; line: number; listed: boolean; also?: string[] }>
   /** There are more jobs or files than are answered, or the folder was not looked through to its end. */
   cut: boolean
 }

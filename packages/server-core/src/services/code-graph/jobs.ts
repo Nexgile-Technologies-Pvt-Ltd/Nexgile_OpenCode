@@ -12,7 +12,11 @@ export async function answerCodeJobs(access: CodeGraphAccess, { request, folder,
   const { jobs, found, cut } = answer.found
   // a script or a source that the graph does not have was not in the list of what the agent may not see
   const programs = jobs.flatMap(job => job.programs)
-  const hidden = mayNotSee([...found.filter(one => !one.listed), ...programs.filter(one => one.listed === false)].map(one => one.file!), place.view, { folder, workspaceRootPath })
+  const hidden = mayNotSee([...found.filter(one => !one.listed).flatMap(one => [one.file, ...(one.also ?? [])]), ...programs.filter(one => one.listed === false).map(one => one.file!)], place.view, { folder, workspaceRootPath })
   const shown = jobs.map(job => ({ ...job, programs: job.programs.filter(one => one.file === null || !hidden.has(one.file)).map(({ name, file, line }) => ({ name, file, line })) }))
-  return { state: 'answered', graph: answer.graph, jobs: shown, found: found.filter(one => !hidden.has(one.file)).map(({ name, file, line }) => ({ name, file, line })), cut }
+  const seen = found.flatMap(({ name, file, line, also = [] }) => {
+    const [first, ...others] = [file, ...also].filter(one => !hidden.has(one))
+    return first === undefined ? [] : [{ name, file: first, line: first === file ? line : 1, ...(others.length > 0 ? { also: others } : {}) }]
+  })
+  return { state: 'answered', graph: answer.graph, jobs: shown, found: seen, cut }
 }

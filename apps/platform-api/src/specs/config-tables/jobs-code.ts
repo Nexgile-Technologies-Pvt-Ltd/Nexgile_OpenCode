@@ -41,7 +41,7 @@ const RunnerAnswer = z.discriminatedUnion('state', [
       }),
       CODE_JOBS_LIMITS.jobs,
     ),
-    found: listOf(z.object({ name: z.string().max(CODE_JOBS_LIMITS.nameChars), file, line: count }), CODE_JOBS_LIMITS.names),
+    found: listOf(z.object({ name: z.string().max(CODE_JOBS_LIMITS.nameChars), file, line: count, also: listOf(file, CODE_JOBS_LIMITS.also).optional() }), CODE_JOBS_LIMITS.names),
     cut: z.boolean(),
   }),
   GraphBuilding,

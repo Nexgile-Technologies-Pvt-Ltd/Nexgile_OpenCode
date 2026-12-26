@@ -11,8 +11,8 @@
 import { namesOf, record, repositoryOf } from './code-request'
 import type { CodeSettingsAnswer } from './code-settings'
 
-/** `names` to `allChars` of the request; `jobs`, `files` (that one job reads, and that it writes) and `programs` of the answer. */
-export const CODE_JOBS_LIMITS = { names: 5_000, nameChars: 200, allChars: 500_000, jobs: 5_000, files: 500, programs: 100 } as const
+/** `names` to `allChars` of the request; `jobs`, `files` (that one job reads, and that it writes) and `programs` of the answer, `also` of one name. */
+export const CODE_JOBS_LIMITS = { names: 5_000, nameChars: 200, allChars: 500_000, jobs: 5_000, files: 500, programs: 100, also: 5 } as const
 
 export interface CodeJobsRequest {
   repository: string
@@ -36,8 +36,8 @@ export type CodeJobsAnswer =
     state: 'answered'
     graph: { commit: string | null; builtAt: number; files: number; newer: boolean }
     jobs: CodeBatchJob[]
-    /** The program or script of each name of the request that is there. */
-    found: Array<{ name: string; file: string; line: number }>
+    /** The program or script of each name of the request that is there. `also`: other files that fit the name as well, at most `also`. */
+    found: Array<{ name: string; file: string; line: number; also?: string[] }>
     /** There are more jobs or files than are answered, or not every file's name was looked at. */
     cut: boolean
   }

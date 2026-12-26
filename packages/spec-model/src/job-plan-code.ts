@@ -18,8 +18,8 @@ export interface CodeJob {
 
 export interface JobCode {
   jobs: CodeJob[];
-  /** What the names that were asked for are in the code: a program or a script. */
-  found: Array<{ name: string; file: string; line: number }>;
+  /** What the names that were asked for are in the code: a program or a script. `also`: other files that fit the name as well. */
+  found: Array<{ name: string; file: string; line: number; also?: string[] }>;
 }
 
 /** Where a job of the plan is in the code. */
@@ -28,6 +28,8 @@ export interface JobPlace {
   line: number;
   /** It is a job there, whose files are known, and not only a program or a script. */
   isJob: boolean;
+  /** Other files that fit the name as well: the plan does not say which one runs. */
+  also?: string[];
 }
 
 /** Two jobs that touch the same files, and whose order the plan does not say as the files need it. */
@@ -127,7 +129,7 @@ export function compareWithCode(jobs: readonly PlannedJob[], code: JobCode): Job
       continue;
     }
     const place = found.get(fold(sought));
-    if (place) places.set(job.name, { file: place.file, line: place.line, isJob: false });
+    if (place) places.set(job.name, { file: place.file, line: place.line, isJob: false, ...(place.also?.length ? { also: place.also } : {}) });
     else notInCode.push({ job: job.name, runs: sought });
   }
 

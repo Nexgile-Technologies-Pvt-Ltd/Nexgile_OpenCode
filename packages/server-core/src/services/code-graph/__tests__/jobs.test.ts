@@ -21,6 +21,8 @@ const FOUND = {
     { name: 'nightly.ksh', file: 'scripts/nightly.ksh', line: 1, listed: false },
     { name: 'old.ksh', file: 'private/old.ksh', line: 1, listed: false },
     { name: '.env', file: '.env', line: 1, listed: false },
+    // two that fit, of which the agent may not see the first
+    { name: 'backup.ksh', file: 'private/backup.ksh', line: 1, listed: false, also: ['scripts/backup.ksh', 's3/backup.ksh'] },
   ],
   cut: false,
 } satisfies JobsOfCode
@@ -53,7 +55,7 @@ it('asks for the names with the hidden files left out, and leaves out scripts an
     state: 'answered',
     graph: { commit: 'c1', builtAt: 1_000, files: 2, newer: false },
     jobs: [{ ...FOUND.jobs[0]!, programs: [PROGRAMS[0]!, { name: 'FMT84', file: 'asm/fmt84.asm', line: 3 }] }],
-    found: [{ name: 'load.sh', file: 'scripts/load.sh', line: 1 }, { name: 'nightly.ksh', file: 'scripts/nightly.ksh', line: 1 }],
+    found: [{ name: 'load.sh', file: 'scripts/load.sh', line: 1 }, { name: 'nightly.ksh', file: 'scripts/nightly.ksh', line: 1 }, { name: 'backup.ksh', file: 'scripts/backup.ksh', line: 1, also: ['s3/backup.ksh'] }],
     cut: false,
   })
   expect(asked).toEqual([{ tool: 'jobs', args: { names: ['PAYCALC', 'load.sh'], hidden: [1] } }])

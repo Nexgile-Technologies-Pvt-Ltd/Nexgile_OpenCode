@@ -110,6 +110,9 @@ source is here, and otherwise the `DISP` of the DD card ([code-uses.md](code-use
 | **Jobs that are not in the plan** | the code has them, and this plan does not start them |
 | **Files that no job writes** | a job waits for a file that comes from outside, or whose name is another one |
 
+A plan has only the name of a script. Where two folders of the repository have a file of that name, such as `db/backup.sh` and
+`files/backup.sh`, the map names both, because only the scheduler knows which one runs.
+
 A job that waits for a file waits for the job that writes it, so with the code two chains can turn out to be one. Files that only one job
 knows (`&&TEMP`) and names that are only known at run time (`&HLQ..PAY`) are left out. For a script the page says whether it is there, not
 which files it reads.

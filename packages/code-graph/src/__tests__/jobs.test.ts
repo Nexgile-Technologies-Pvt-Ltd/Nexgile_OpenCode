@@ -153,6 +153,9 @@ describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
       ['.env', '.env', false],
     ])
     expect(cut).toBe(false)
+    // two folders have a `load.sh`: neither is said to be it alone, unless the plan names the folder
+    const also = new Map(found.map(one => [one.name, one.also]))
+    expect(['load.sh', '/opt/batch/other/LOAD.SH', 'other/load.sh', 'PAYCALC', 'nightly'].map(name => also.get(name))).toEqual([['scripts/load.sh'], ['scripts/load.sh'], undefined, undefined, undefined])
   })
 
   it('takes a file of source code that is called like a program for its source, and no header, object deck or text', async () => {

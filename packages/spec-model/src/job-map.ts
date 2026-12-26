@@ -72,6 +72,8 @@ interface Words {
   owner: string;
   runs: string;
   code: string;
+  /** Files that a name may mean: the plan does not say which one. */
+  oneOf: (files: readonly string[]) => string;
   files: string;
   reads: (files: string) => string;
   writes: (files: string) => string;
@@ -142,6 +144,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     owner: 'Owner',
     runs: 'Runs',
     code: 'Code',
+    oneOf: (files) => files.join(' or '),
     files: 'Files',
     reads: (f) => `reads ${f}`,
     writes: (f) => `writes ${f}`,
@@ -203,6 +206,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     owner: 'Zuständig',
     runs: 'Startet',
     code: 'Code',
+    oneOf: (files) => files.join(' oder '),
     files: 'Dateien',
     reads: (f) => `liest ${f}`,
     writes: (f) => `schreibt ${f}`,
@@ -264,6 +268,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     owner: 'Responsable',
     runs: 'Lance',
     code: 'Code',
+    oneOf: (files) => files.join(' ou '),
     files: 'Fichiers',
     reads: (f) => `lit ${f}`,
     writes: (f) => `écrit ${f}`,
@@ -370,7 +375,7 @@ export function jobMapMarkdown(input: JobMapInput, language: SpecLanguage = 'en'
     [w.latestEnd, some((job) => job.latestEnd !== null), (job) => job.latestEnd ?? ''],
     [w.owner, some((job) => job.owner !== ''), (job) => asText(job.owner)],
     [w.runs, some((job) => job.runs !== '' && job.runs !== RUNS_NOTHING), (job) => (job.runs === '' || job.runs === RUNS_NOTHING ? '' : asCode(job.runs))],
-    [w.code, (comparison?.places.size ?? 0) > 0, (job) => (placeOfFile(job) ? asCode(placeOfFile(job)!.file) : '')],
+    [w.code, (comparison?.places.size ?? 0) > 0, (job) => (placeOfFile(job) ? w.oneOf([placeOfFile(job)!.file, ...(placeOfFile(job)!.also ?? [])].map(asCode)) : '')],
     [w.files, some((job) => filesOf(job) !== ''), filesOf],
     [w.remarks, some((job) => job.remarks !== ''), (job) => asText(job.remarks)],
   ];

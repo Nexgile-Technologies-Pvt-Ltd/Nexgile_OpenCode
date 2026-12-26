@@ -62,6 +62,14 @@ describe('the map of a night of 60 jobs', () => {
 });
 
 describe('what the document says of a plan that is not right', () => {
+  test('a script whose name two folders have is not said to be one of them', () => {
+    const jobs = [job('BACKUP', { runs: 'backup.sh' }), job('EXPORT', { runs: 'export.sh' })];
+    const found = [{ name: 'backup.sh', file: 'db/backup.sh', line: 1, also: ['files/backup.sh'] }, { name: 'export.sh', file: 'db/export.sh', line: 1 }];
+    const codeOf = (language?: 'de') => tablesOf(jobMapMarkdown({ ...input(), jobs, code: { jobs: [], found, repository: 'acme/night', commit: null } }, language)).filter((row) => 'Code' in row).map((row) => row.Code);
+    expect(codeOf()).toEqual(['`db/backup.sh` or `files/backup.sh`', '`db/export.sh`']);
+    expect(codeOf('de')).toEqual(['`db/backup.sh` oder `files/backup.sh`', '`db/export.sh`']);
+  });
+
   test('each kind of finding has its heading, and the diagram shows where a wait is missing', () => {
     const night = nightWith({
       PAYTAX: { waitsForJobs: ['PAYEXT'] },

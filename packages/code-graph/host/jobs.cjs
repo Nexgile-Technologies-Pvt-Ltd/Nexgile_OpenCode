@@ -13,7 +13,8 @@
  *
  * The names of the request are what a scheduler runs: `found` says where the code has a program or a script of that name.
  * Not every script is in the graph (`.ksh`, `.bat`, files without an extension), so the folder is looked through for the
- * names that are left, within bounds (`cut`); `listed` is false for these, which the asker has to look at once more.
+ * names that are left, within bounds (`cut`); `listed` is false for these, which the asker has to look at once more. Where
+ * several files fit a name, the others are named beside the first (`also`).
  *
  * Names, files and lines only, never source. `hidden` are positions in the graph's list of files, as in `uses.cjs`.
  */
@@ -29,6 +30,8 @@ const MAX_CARDS = 200_000
 /** Files that one job reads, that it writes, and programs that it runs. */
 const MAX_FILES = 500
 const MAX_PROGRAMS = 100
+/** Other files that fit a name as well. */
+const MAX_ALSO = 5
 /** Files of all jobs together. */
 const MAX_ALL = 100_000
 /** A procedure may run others. */
@@ -181,10 +184,13 @@ function jobsOf(entry, view, args) {
     }
     return name => {
       const { base, whole } = wanted.get(name)
-      // the one in the folder that the plan names, else the first that is no test
       const places = (exact.get(base) ?? without.get(base) ?? []).sort(inOrder)
-      const place = places.find(({ file }) => `/${lower(file)}`.endsWith(`/${whole}`) || `/${lower(file).replace(/\.[^./]+$/, '')}`.endsWith(`/${whole}`)) ?? places[0]
-      return place && { ...place, listed }
+      // the one in the folder that the plan names, else the first that is no test
+      const named = places.filter(({ file }) => `/${lower(file)}`.endsWith(`/${whole}`) || `/${lower(file).replace(/\.[^./]+$/, '')}`.endsWith(`/${whole}`))
+      const [place, ...others] = named.length > 0 ? named : places
+      // two folders may each have a `backup.sh`: which one it is only the plan knows, so none is said to be it alone
+      const also = place ? others.filter(one => isTest(one.file) === isTest(place.file)).slice(0, MAX_ALSO).map(one => one.file) : []
+      return place && { ...place, listed, ...(also.length > 0 ? { also } : {}) }
     }
   }
 

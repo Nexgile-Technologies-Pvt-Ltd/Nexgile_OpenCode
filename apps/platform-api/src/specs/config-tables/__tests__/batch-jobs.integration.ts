@@ -352,6 +352,13 @@ describe('the map', () => {
     expect(await audits('specs.config_table.map_written')).toEqual([{ project_id: project, table_id: table.id, document_id: made.document.id, created: true, suggestions: 0, with_code: true }])
   })
 
+  test('names both files of a script whose name two folders have', async () => {
+    runner.onCall('codeGraph:jobs', () => answered({ jobs: [], found: [{ name: 'backup.sh', file: 'db/backup.sh', line: 1, also: ['files/backup.sh'] }] }))
+    const { table } = await createPlan('job;starts;runs\nBACKUP;01:00;/opt/night/backup.sh\n')
+    const made = await written(table.id, { repository: connection })
+    expect(await mapText(made.document.id)).toContain('| `backup.sh` | `db/backup.sh` or `files/backup.sh` |')
+  })
+
   test('without the code it says that nobody asked it; twice at once is one document', async () => {
     const { table } = await createPlan()
     const both = await Promise.all([write(table.id), write(table.id)])
