@@ -225,6 +225,9 @@ describe('an answer of Ask the agent', () => {
     await reads(turn, ids.contract!)
     const rows = async () => ((await w.t.admin`select (select count(*)::int from question_sets where org_id = ${A}) as sets, (select count(*)::int from work_items where org_id = ${A}) as items, (select count(*)::int from audit_events where org_id = ${A} and action like 'specs.%') as audits`) as unknown[])[0]
     const before = (await rows()) as { sets: number; items: number }
+    // without sets the tool reads what was asked already: that writes nothing, so nothing waits
+    expect((await tool(turn, 'propose_question_sets', {})).code).toBeNull()
+    expect(await held(P.editor)).toEqual([])
     const ask = (documentId: string) =>
       tool(turn, 'propose_question_sets', { sets: [{ title: 'Paying', role: 'Accounting', questions: [{ kind: 'choice', text: 'When is an invoice paid?', options: ['Within 30 days', 'Within 60 days'], becomes: 'THE shop SHALL be paid {answer}.', documentId }] }] })
     const nowhere = await ask(Bun.randomUUIDv7())

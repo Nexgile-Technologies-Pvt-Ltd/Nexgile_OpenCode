@@ -31,6 +31,8 @@ import { findOne, findVisibleDocument, findVisibleItem, findVisibleProject, orga
  * - `nothing`: it says nothing that the agent wrote, or nobody but its person reads it.
  */
 type Rule = 'waits' | 'card' | 'nothing' | ((input: Record<string, unknown>) => boolean)
+/** Without the list the call only reads what is there (what a person has to decide on), so nothing waits. */
+const withList = (name: string): Rule => (input) => Array.isArray(input[name]) && input[name].length > 0
 export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Rule>>> = {
   suggest_spec_change: 'waits',
   comment_on_document: 'waits',
@@ -46,20 +48,19 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   record_topics: 'waits',
   record_test_result: 'waits',
   file_bug: 'waits',
-  check_platform_upgrade: (input) => Array.isArray(input.findings) && input.findings.length > 0,
+  check_platform_upgrade: withList('findings'),
   suggest_quality_targets: 'waits',
   suggest_measured_targets: 'waits',
-  suggest_from_copy: 'waits',
+  suggest_from_copy: withList('suggest'),
   propose_wireframe: 'waits',
   propose_test_links: 'waits',
   propose_parity: 'waits',
-  // without links it reads a page of requirements
-  propose_goal_links: (input) => Array.isArray(input.links) && input.links.length > 0,
-  propose_difference_reasons: 'waits',
-  propose_cutover: 'waits',
-  propose_closing: 'waits',
-  propose_merge: 'waits',
-  propose_question_sets: 'waits',
+  propose_goal_links: withList('links'),
+  propose_difference_reasons: withList('reasons'),
+  propose_cutover: withList('steps'),
+  propose_closing: withList('points'),
+  propose_merge: withList('rows'),
+  propose_question_sets: withList('sets'),
   propose_open_point: 'waits',
   propose_terms: 'waits',
   propose_document: 'card',

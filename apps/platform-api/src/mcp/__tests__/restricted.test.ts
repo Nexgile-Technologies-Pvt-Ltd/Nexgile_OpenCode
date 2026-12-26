@@ -19,6 +19,22 @@ describe('the rules of the tools', () => {
     expect(rule({ item: 'NEX-1', status: 'done' })).toBe(false)
     expect(rule({ item: 'NEX-1', status: 'done', note: 'As the contract says.' })).toBe(true)
   })
+
+  test('a tool that reads without its list waits only with it', () => {
+    // which of them can be called without what it proposes
+    const lists: Partial<Record<SpecsMcpToolName, string>> = {
+      propose_difference_reasons: 'reasons', propose_cutover: 'steps', propose_closing: 'points', propose_merge: 'rows',
+      propose_question_sets: 'sets', propose_goal_links: 'links', suggest_from_copy: 'suggest', check_platform_upgrade: 'findings',
+    }
+    for (const [name, list] of Object.entries(lists) as Array<[SpecsMcpToolName, string]>) {
+      const rule = RESTRICTED_TOOL_RULES[name]
+      if (typeof rule !== 'function') throw new Error(`${name}: a rule by its input`)
+      expect([name, rule({ plan: 'Shop to new shop' }), rule({ [list]: [] }), rule({ [list]: [{}] })]).toEqual([name, false, false, true])
+    }
+    // the next tool of that kind: its description begins with what it does without the list
+    const reads = (Object.keys(SPECS_MCP_TOOLS) as SpecsMcpToolName[]).filter((name) => SPECS_MCP_TOOLS[name].access === 'write' && /^Without /.test(SPECS_MCP_TOOLS[name].description))
+    expect(reads.filter((name) => typeof RESTRICTED_TOOL_RULES[name] !== 'function')).toEqual([])
+  })
 })
 
 test('the agent is told how many people may read it, and no name of a file', () => {
