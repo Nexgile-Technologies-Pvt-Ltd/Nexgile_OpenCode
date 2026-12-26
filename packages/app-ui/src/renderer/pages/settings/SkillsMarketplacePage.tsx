@@ -552,11 +552,12 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
     setCheckingUpdates(false)
     if (!checked) return
     const updates = checked.filter(state => state.updateAvailable).length
-    const failed = checked.filter(state => state.updateError)
+    // Also one that says nothing about it: a workspace with an older version of the app gives no reason
+    const failed = checked.filter(state => state.updateAvailable === undefined)
     if (updates > 0) toast.success(t('skillsMarketplace.installed.updatesAvailable', { count: updates }))
     else if (failed.length === 0) toast.success(t('skillsMarketplace.installed.allUpToDate'))
     if (failed.length > 0) {
-      toast.error(t('skillsMarketplace.installed.checkFailed', { count: failed.length }), { description: skillsUpdateCheckProblems(failed, t) })
+      toast.error(t('skillsMarketplace.installed.checkFailed', { count: failed.length }), { description: skillsUpdateCheckProblems(failed, t) || undefined })
     }
   }
 

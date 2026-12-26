@@ -203,6 +203,7 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     await expect(detail.getByText('The preview could not be loaded.')).toBeVisible()
     await expect(actions.getByTestId('skill-installed-in')).toHaveText('Installed in Folder')
     await expect(actions.getByRole('button', { name: /^(Install|Update|Up to date)$/ })).toHaveCount(0)
+    await expect(actions.getByLabel('Install to')).toHaveCount(0)
     if (shots) await window.screenshot({ path: join(shots, 'skl03-repository-gone.png') })
     await actions.getByRole('button', { name: 'Uninstall' }).click()
     await expect(confirm).toContainText('Remove "Pdf" from your Folder skills? Its folder will be deleted.')

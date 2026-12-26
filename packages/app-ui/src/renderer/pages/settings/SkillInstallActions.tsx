@@ -157,9 +157,11 @@ export interface SkillInstallActionsProps {
 export function SkillInstallActions({ detail, name, installed, hasProject, status, onInstall, onUpdate, onUninstall, onDismissError }: SkillInstallActionsProps) {
   const { t } = useTranslation()
   const scopeId = React.useId()
-  const [scope, setScope] = React.useState<MarketplaceInstallScope>(() =>
+  const [chosenScope, setScope] = React.useState<MarketplaceInstallScope>(() =>
     installed.length === 1 && (installed[0]!.scope === 'global' || hasProject) ? installed[0]!.scope : 'global')
   const [confirmUninstall, setConfirmUninstall] = React.useState(false)
+  // Without a preview there is only what is installed: after one of two is uninstalled, the other one is meant
+  const scope = !detail && installed.length === 1 ? installed[0]!.scope : chosenScope
   const installedHere = installed.find(state => state.scope === scope)
   const busy = status?.state === 'running'
   const failed = status?.state === 'failed' ? status : undefined
@@ -171,12 +173,11 @@ export function SkillInstallActions({ detail, name, installed, hasProject, statu
   const [acceptedFor, setAcceptedFor] = React.useState<SkillDetail | undefined>()
   const accepted = acceptedFor === detail
   const notAllowed = detail?.skill.notAllowed === true
-  // Without a preview there is nothing to install: only the places that hold the skill can be chosen
-  const scopeOffered = (s: MarketplaceInstallScope) => detail !== undefined || installed.some(state => state.scope === s)
 
   return (
     <div className="flex flex-col gap-2 rounded-[8px] border border-border/60 p-3" data-testid="skill-install-actions">
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Without a preview nothing is installed: the choice is only between the places that hold the skill */}
+      {(detail || installed.length > 1) && <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={scopeId} className="text-label-sm font-medium">{t('skillsMarketplace.detail.scopeLabel')}</label>
         <select
           id={scopeId}
@@ -185,11 +186,11 @@ export function SkillInstallActions({ detail, name, installed, hasProject, statu
           onChange={(event) => setScope(event.target.value as MarketplaceInstallScope)}
           className="h-7 rounded-[6px] border border-border bg-background px-1.5 text-label-sm"
         >
-          <option value="global" disabled={!scopeOffered('global')}>{scopeLabel('global')}</option>
-          <option value="project" disabled={!hasProject || !scopeOffered('project')}>{scopeLabel('project')}</option>
+          <option value="global">{scopeLabel('global')}</option>
+          <option value="project" disabled={!hasProject}>{scopeLabel('project')}</option>
         </select>
-      </div>
-      {!hasProject && <p className="m-0 text-caption text-tertiary">{t('skillsMarketplace.detail.projectUnavailable')}</p>}
+      </div>}
+      {detail && !hasProject && <p className="m-0 text-caption text-tertiary">{t('skillsMarketplace.detail.projectUnavailable')}</p>}
 
       {/* The install scan of what Install writes (SKL-04) */}
       {!installedHere && detail?.scan && (
