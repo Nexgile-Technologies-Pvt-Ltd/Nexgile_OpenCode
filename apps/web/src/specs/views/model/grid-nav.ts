@@ -75,6 +75,9 @@ export function parseCellId(id: string | undefined, col: number): GridPos | null
   return { row: Number(m[1]), col: m[2] === '*' ? col : Number(m[2]) }
 }
 
+/** Each row of a list, for paper, which has no window that scrolls (`printing.ts`). */
+export const eachRow = (count: number): number[] => Array.from({ length: count }, (_, row) => row)
+
 /** The rows drawn: the windowed range, and the row with the Tab stop even when it is scrolled away (so Tab finds it). */
 export function withRow(indexes: readonly number[], row: number | null): number[] {
   if (row === null || row < 0 || indexes.includes(row)) return [...indexes]

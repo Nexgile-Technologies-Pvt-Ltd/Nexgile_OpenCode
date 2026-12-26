@@ -15,8 +15,10 @@ import { Ban, Check, CheckCheck, FlaskConical, X } from 'lucide-react'
 import type { PlaceState } from '@nexgile/platform-client'
 import type { PlaceCell } from '@nexgile/spec-model/places'
 import { formatNumber } from '../../format'
+import { usePrinting } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { eachRow } from '../views/model/grid-nav'
 import { cellAt, cellWords, clampAt, everything, inside, moved, STATE_KEYS, wholeColumns, wholeRow, type At, type Block, type Column, type Matrix as MatrixData, type Size } from './model'
 
 const ROW = 44
@@ -87,12 +89,13 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
   const head = (grouped ? GROUPS : 0) + NAMES
   const before = grouped ? 2 : 1
 
+  const isPrinting = usePrinting()
   const down = useVirtualizer({
     count: rows.length,
     getScrollElement: () => region.current,
     estimateSize: () => ROW,
     overscan: 8,
-    rangeExtractor: useCallback((range: Range) => withStop(range, at.row), [at.row]),
+    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withStop(range, at.row)), [at.row, isPrinting, rows.length]),
     ...(initialRect ? { initialRect } : {}),
   })
   const across = useVirtualizer({
@@ -101,7 +104,7 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
     getScrollElement: () => region.current,
     estimateSize: () => COLUMN,
     overscan: 3,
-    rangeExtractor: useCallback((range: Range) => withStop(range, at.column), [at.column]),
+    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(columns.length) : withStop(range, at.column)), [at.column, columns.length, isPrinting]),
     ...(initialRect ? { initialRect } : {}),
   })
 

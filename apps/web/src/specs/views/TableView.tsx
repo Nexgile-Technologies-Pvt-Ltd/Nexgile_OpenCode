@@ -15,12 +15,13 @@ import { useTranslation } from 'react-i18next'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { WorkItemGroupField, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import { usePrinting } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Cell, CellActionsContext, type CellActions } from './cells'
 import { ariaSort, clampWidth, COLUMNS, COLUMN_WIDTH, type ColumnChoice, type TableColumnId } from './model/columns'
-import { cellId, clampPos, moveCell, parseCellId, withRow, type GridPos, type GridRowKind } from './model/grid-nav'
+import { cellId, clampPos, eachRow, moveCell, parseCellId, withRow, type GridPos, type GridRowKind } from './model/grid-nav'
 import { NONE, type ProjectRow, type Row, type Section } from './model/sections'
 import type { Selection } from './model/selection'
 import { isStatusId } from '../items/statuses'
@@ -146,13 +147,14 @@ export function TableView(props: TableViewProps) {
   const focusNext = useRef(false)
   const tabStop = rows.length > 0 ? cellId(pos, kinds) : null
 
+  const isPrinting = usePrinting()
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => regionRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
     // the row with the Tab stop is drawn even when it is scrolled away, so Tab always finds the grid
-    rangeExtractor: useCallback((range: Range) => withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null), [pos.row, rows.length]),
+    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null)), [isPrinting, pos.row, rows.length]),
     ...(props.initialRect ? { initialRect: props.initialRect } : {}),
   })
   useEffect(() => {
