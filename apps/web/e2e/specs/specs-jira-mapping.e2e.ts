@@ -188,7 +188,7 @@ test('the import: the request and the skill are filled in, two tickets become wo
   await openShown(page, team, mapping, page.locator('[data-tracker-import]'))
   await page.locator('[data-tracker-import]').click()
   await expect(chat(page).locator('[data-chat-skill="import-from-jira"]')).toBeVisible()
-  await expect(chat(page).locator('[data-chat-question]')).toHaveValue(en('specs.trackers.import.request', { tracker: 'Jira', key: jira.key }))
+  await expect(chat(page).locator('[data-chat-question]')).toHaveValue(en('specs.trackers.import.request', { tracker: 'Jira', key: jira.key, address: SITE }))
   await expect(chat(page).locator('[data-chat-message]')).toHaveCount(0)
   await chat(page).locator('[data-chat-send]').click()
   await expect(chat(page).locator('[data-chat-message="person"]')).toHaveCount(1)

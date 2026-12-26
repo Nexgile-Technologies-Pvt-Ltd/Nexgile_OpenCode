@@ -63,7 +63,7 @@ export function copiedTicketsAnswer(
   })
   const { groups, numbers } = groupsOf(tickets.map((t) => ({ ...t.facts, group: t.group, tickets: 1 })), mapping)
 
-  const copied: CopiedProject & { address: string } = { id: tracker.id, kind: 'jira_cloud', key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address }
+  const copied: CopiedProject = { id: tracker.id, kind: 'jira_cloud', key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address }
   const titles = new Map(tracker.tickets.map((t) => [t.key, t.title]))
   const isEpic = (key: string | null) => key !== null && byKey.has(key) && epicOf(byKey.get(key)!) === key
   const above = new Map(by === 'epic' ? tracker.tickets.flatMap((t) => (isEpic(t.key) && isEpic(t.parent) ? [[t.key, t.parent!] as const] : [])) : [])

@@ -10244,6 +10244,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "items": {
                 "additionalProperties": false,
                 "properties": {
+                  "address": {
+                    "type": "string",
+                  },
                   "id": {
                     "format": "uuid",
                     "type": "string",
@@ -10291,6 +10294,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "product",
                   "key",
                   "name",
+                  "address",
                   "state",
                   "tickets",
                   "readAt",

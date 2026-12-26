@@ -754,7 +754,7 @@ Read (JSY-1, `specs:read`, every client, the Ask the agent chat's included). The
 copy: nothing calls Jira or Azure DevOps, and nothing there changes.
 
 `project` is needed; `tracker` (the key, name or id of the project there) only when several are copied. `trackers` says of each its
-`product` (Jira or Azure DevOps), and `readyMapping` the [ready mapping](azure-boards.md#the-ready-mappings) by name and version that its
+`product` (Jira or Azure DevOps) and the `address` of the tracker, which tells two projects with the same key apart, and `readyMapping` the [ready mapping](azure-boards.md#the-ready-mappings) by name and version that its
 mapping began with, or null. Without more, the answer
 has the `groups` by epic or component (`groupBy`; as the people of the project chose when it is left out), at most 100 a page,
 each with its `numbers`. With `group` (a group's id, `(none)` for the tickets that are in none) it has that group's `tickets`,
@@ -2506,6 +2506,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (#1114):** `list_live_features` gives the new rules as they hold for the project's variant with the name of the place,
   and names it in `variant`; otherwise a rule that is not for all, or that has values, says so in brackets.
+- **2026-12 (#1714):** each of the `trackers` of `list_tracker_items` has the `address` of its tracker, to tell two projects with the same key apart.
 - **2026-12 (#1121):** `propose_cutover` refuses a step with a time in its name; the plan works out the times.
 - **2026-12 (#1121):** `propose_difference_reasons` answers `examples` for amounts that differ in more than one way: up to five pairs
   of values, without the key of a case.

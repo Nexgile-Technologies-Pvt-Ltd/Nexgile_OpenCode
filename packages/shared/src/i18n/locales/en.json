@@ -27467,7 +27467,7 @@
   "specs.trackers.import.button": "Import with the agent",
   "specs.trackers.import.buttonOf": "Import with the agent: the tickets of {{project}}",
   "specs.trackers.import.noSkill": "This project has no copy of the skill “Import from Jira or old documents”. Add it on the Skills page of the project first.",
-  "specs.trackers.import.request": "Import the tickets of our {{tracker}} project {{key}}.",
+  "specs.trackers.import.request": "Import the tickets of our {{tracker}} project {{key}} ({{address}}).",
   "specs.trackers.intro": "Projects in Jira or Azure DevOps whose tickets are copied here and kept up to date. A work item of Azure DevOps is called a ticket here. Nothing is written to a ticket until somebody starts that for a project.",
   "specs.trackers.lastRead": "Last read",
   "specs.trackers.mapping.back": "All projects with tickets",

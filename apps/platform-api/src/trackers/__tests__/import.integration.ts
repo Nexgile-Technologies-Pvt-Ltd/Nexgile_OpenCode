@@ -189,6 +189,9 @@ describe('list_tracker_items', () => {
     const connectionId = (await call(P.owner, 'GET', one(s.id))).body.tracker.connectionId as string
     const t = await add(connectionId, erp.id)
     const several = await list(turn)
+    // #1714: SHOP of Jira Cloud and SHOP of an own Jira have one key and one name, so a person is asked by the address
+    expect(several.trackers.map((x) => x.address)).toEqual(['https://fabrikam.atlassian.net', 'https://fabrikam.atlassian.net'])
+    for (const x of several.trackers) expect(several.said).toContain(`${JSON.stringify(x.key)} (${JSON.stringify(x.name)}) of Jira at https://fabrikam.atlassian.net, ${x.tickets} tickets, tracker ${x.id}`)
     expect(several).toMatchObject({ tracker: null, said: expect.stringContaining('Name one with tracker') })
     expect(several.trackers.map((x) => [x.key, x.reading])).toEqual([['ERP', true], ['SHOP', false]])
     expect(refusal(await turn.call('list_tracker_items', { project: 'SHO', group: s.epic }))![0]).toBe('invalid_input')

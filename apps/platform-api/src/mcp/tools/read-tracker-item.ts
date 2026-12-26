@@ -38,7 +38,7 @@ type Output = z.output<(typeof SPECS_MCP_TOOLS)['read_tracker_item']['output']>
 /** What the answer is made of, wherever the ticket came from (the skill harness has it in a file). */
 export interface TrackerItem {
   project: Output['project']
-  tracker: CopiedProject & { address: string }
+  tracker: CopiedProject
   fields: ResolvedMapping['fields']
   ticket: GroupTicket
   reading: TrackerCommentReading

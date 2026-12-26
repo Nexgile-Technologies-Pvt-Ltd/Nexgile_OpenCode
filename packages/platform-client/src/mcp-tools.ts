@@ -863,8 +863,8 @@ const ReadyMappingUsed = z.strictObject({ name: z.string(), version: z.number().
 const TrackerGroup = z.strictObject({ id: z.string(), title: z.string().nullable(), parent: z.string().nullable(), numbers: TrackerNumbers })
 const ListTrackerItemsOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string(), name: z.string() }),
-  /** `reading`: it is read just now, so the numbers may still change. */
-  trackers: z.array(z.strictObject({ id: Id, product: z.string(), key: z.string(), name: z.string(), state: z.enum(TRACKER_STATES), tickets: z.number().int().min(0), readAt: Timestamp.nullable(), reading: z.boolean() })).max(TRACKER_LIMITS.perProject),
+  /** `address`: of the tracker, to tell two projects with one key apart. `reading`: it is read just now, so the numbers may still change. */
+  trackers: z.array(z.strictObject({ id: Id, product: z.string(), key: z.string(), name: z.string(), address: z.string(), state: z.enum(TRACKER_STATES), tickets: z.number().int().min(0), readAt: Timestamp.nullable(), reading: z.boolean() })).max(TRACKER_LIMITS.perProject),
   /** The copied project the rest is about; null: none is copied, or several and none was named. */
   tracker: Id.nullable(),
   /** JSY-4: the ready mapping its mapping began with, for support to see what was used. */

@@ -1,7 +1,7 @@
 /**
  * **Import with the agent** (JSY-1.2): opens Ask the agent on a new chat with the request for this project filled in
  * and the project's copy of the skill **Import from Jira or old documents** chosen. Nothing is sent: the person reads the
- * request and sends it.
+ * request and sends it. It names the address too: two trackers can have a project with the same key.
  *
  * Shown to people who may create work items, once tickets are copied, while the switches it needs are on.
  */
@@ -14,7 +14,7 @@ import { openChatWithSkill } from '../tests/draft-with-agent'
 import { canImport, IMPORT_FLAGS, IMPORT_FROM_JIRA_SOURCE } from './mapping-model'
 import { useTrackerWords } from './words'
 
-export function ImportButton({ orgId, project, tracker }: { orgId: string; project: Pick<SpecProjectDetail, 'id' | 'allowed'>; tracker: Pick<Tracker, 'kind' | 'key' | 'name' | 'tickets'> }) {
+export function ImportButton({ orgId, project, tracker }: { orgId: string; project: Pick<SpecProjectDetail, 'id' | 'allowed'>; tracker: Pick<Tracker, 'kind' | 'key' | 'name' | 'address' | 'tickets'> }) {
   const { t } = useTrackerWords(tracker.kind)
   const on = [useFlag(IMPORT_FLAGS[0], orgId), useFlag(IMPORT_FLAGS[1], orgId), useFlag(IMPORT_FLAGS[2], orgId), useFlag(IMPORT_FLAGS[3], orgId)].every(Boolean)
   const [noSkill, setNoSkill] = useState(false)
@@ -26,7 +26,7 @@ export function ImportButton({ orgId, project, tracker }: { orgId: string; proje
     running.current = true
     setNoSkill(false)
     try {
-      setNoSkill((await openChatWithSkill({ orgId, projectId: project.id, request: t('specs.trackers.import.request', { key: tracker.key }), source: IMPORT_FROM_JIRA_SOURCE, from })) === 'noSkill')
+      setNoSkill((await openChatWithSkill({ orgId, projectId: project.id, request: t('specs.trackers.import.request', { key: tracker.key, address: tracker.address }), source: IMPORT_FROM_JIRA_SOURCE, from })) === 'noSkill')
     } finally {
       running.current = false
     }

@@ -136,6 +136,8 @@ export interface CopiedProject {
   kind: string
   key: string
   name: string
+  /** Of the tracker. Two trackers can each have a project with the same key and name: this tells people which one is meant. */
+  address: string
   state: Output['trackers'][number]['state']
   tickets: number
   readAt: string | null
@@ -149,7 +151,7 @@ export interface TrackerItems {
   url: string
   /** Null: nothing is copied, or several projects are and none was named. */
   chosen: {
-    tracker: CopiedProject & { address: string }
+    tracker: CopiedProject
     mapping: ResolvedMapping
     /** The ready mapping that the project's mapping began with, when there is one for what is copied. */
     ready: { name: string; version: number } | null
@@ -167,7 +169,7 @@ export interface TrackerItems {
 export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerItems): { result: Output; text: string } {
   const base: Output = {
     project,
-    trackers: trackers.map((t) => ({ id: t.id, product: trackerName(t.kind), key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.readAt, reading: t.reading })),
+    trackers: trackers.map((t) => ({ id: t.id, product: trackerName(t.kind), key: t.key, name: t.name, address: t.address, state: t.state, tickets: t.tickets, readAt: t.readAt, reading: t.reading })),
     tracker: chosen?.tracker.id ?? null,
     readyMapping: chosen?.ready ?? null,
     groupBy: chosen?.by ?? 'epic',
@@ -182,8 +184,8 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
   }
   if (!chosen) {
     if (trackers.length === 0) return { result: base, text: `No tickets are copied into ${project.key}. An Owner or Admin of the organisation chooses a project of Jira or Azure DevOps in the project settings under Tickets: ${url}. Until then, import from an attached export (CSV, Excel or JSON).` }
-    const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}) of ${trackerName(t.kind)}, ${t.tickets} tickets, tracker ${t.id}`)
-    return { result: base, text: ['Several projects with tickets are copied into this project. Name one with tracker:', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
+    const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}) of ${trackerName(t.kind)} at ${t.address}, ${t.tickets} tickets, tracker ${t.id}`)
+    return { result: base, text: ['Several projects with tickets are copied into this project. Name one with tracker. To ask a person which they mean, say the product, the name and the address: nobody knows the id.', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
   }
   const { tracker, mapping, ready, by, numbers, titles, above, view } = chosen
   const said = (n: TrackerNumbers) => numbersLine(n, mapping.notChangedSince)
@@ -236,7 +238,7 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
 }
 
 /** The projects of a tracker that are copied into a project. */
-export async function copiedProjects(tx: OrgTx, projectId: string): Promise<Array<CopiedProject & { address: string }>> {
+export async function copiedProjects(tx: OrgTx, projectId: string): Promise<CopiedProject[]> {
   return (await listTrackers(tx, projectId)).map((t) => ({ id: t.id, kind: t.kind, key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.lastReadAt, reading: t.run !== null && t.run.finishedAt === null, address: t.address }))
 }
 
@@ -257,13 +259,13 @@ function trackersCalled<T extends CopiedProject>(trackers: readonly T[], name: s
  * ids: SHOP of Jira and Shop of Azure DevOps are two projects, and nobody would see that the other one was imported. `likely`:
  * the ones that the call means by what else it says, such as the key of a ticket.
  */
-export function namedTracker<T extends CopiedProject & { address?: string }>(trackers: readonly T[], name: string | undefined, projectKey: string, likely: readonly T[] = []): T | null {
+export function namedTracker<T extends CopiedProject>(trackers: readonly T[], name: string | undefined, projectKey: string, likely: readonly T[] = []): T | null {
   if (name === undefined) return trackers.length === 1 ? trackers[0]! : null
   const called = trackersCalled(trackers, name)
   if (called.length === 0) throw new McpToolFailure('not_found', `No project ${JSON.stringify(name)} of a tracker is copied into ${projectKey}. Call list_tracker_items without tracker to see them.`)
   const meant = called.length > 1 ? called.filter((t) => likely.includes(t)) : called
   if (meant.length === 1) return meant[0]!
-  const each = called.map((t) => `${t.id} (${trackerName(t.kind)}${t.address ? ` at ${t.address}` : ''}, ${t.tickets} tickets)`)
+  const each = called.map((t) => `${t.id} (${trackerName(t.kind)} at ${t.address}, ${t.tickets} tickets)`)
   throw new McpToolFailure('invalid_input', `tracker: ${called.length} projects that are copied into ${projectKey} are called ${JSON.stringify(name)}. Give the id of the one that the person means: ${each.join(', ')}.`)
 }
 
