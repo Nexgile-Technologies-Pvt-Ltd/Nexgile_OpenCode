@@ -549,7 +549,10 @@ export async function createSession(
     llmConnection: sessionConnectionSlug ?? (options?.model ? resolvedContext.connection?.slug : undefined),
     thinkingLevel: defaultThinkingLevel,
     // Coding mode: branch source → caller → workspace default. Stored only when on, so default sessions stay unchanged.
-    codingMode: (validatedBranch ? branchSourceCodingMode : options?.codingMode ?? wsConfig?.defaults?.codingMode) || undefined,
+    // Not for a quick edit of the settings (mini): the Coding profile has no config_validate, which its prompt tells it to use.
+    codingMode: (validatedBranch
+      ? branchSourceCodingMode
+      : options?.codingMode ?? (options?.systemPromptPreset === 'mini' ? undefined : wsConfig?.defaults?.codingMode)) || undefined,
     // Agent (e.g. the Spec agent or a custom agent). Stored only when not the default agent.
     agentId,
     // Mode (MSH-01): branch source → caller → Code

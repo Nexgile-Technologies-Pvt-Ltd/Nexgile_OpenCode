@@ -70,7 +70,6 @@ their work items. These pages are for Cloud and Specs, not for the desktop app.
 | [LLM tool](./llm-tool.md) | Calling a secondary model from a session |
 | [Decisions](./decisions.md) | The decision layer |
 | [Tool icons](./tool-icons.md) | Icons for CLI commands in chat activity |
-| [CLI](./craft-cli.md) | Command-line config management |
 
 ## Where things live
 

@@ -29796,7 +29796,7 @@
   "steering.inclusionHelp.auto": "Included when a message matches its description.",
   "steering.inclusionHelp.fileMatch": "Included when a file matching the pattern is mentioned, attached, read or edited.",
   "steering.inclusionHelp.manual": "Included only when you reference it as #name in a message.",
-  "steering.invalidName": "Use letters, digits, -, _ or . (it is referenced as #name).",
+  "steering.invalidName": "Use at most 80 letters, digits, -, _ and ., and start with a letter or a digit (it is referenced as #name).",
   "steering.listLabel": "Steering files",
   "steering.nameDevice": "Windows keeps the name {{name}} for itself. Choose another name.",
   "steering.newFile": "New steering file",
