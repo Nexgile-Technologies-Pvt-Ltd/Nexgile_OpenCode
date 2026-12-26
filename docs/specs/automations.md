@@ -554,11 +554,13 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 - The person who creates an automation runs it. Choosing another member asks them: they get a notice and a **Take
   over** button on the automation's page. Until they press it, the automation keeps running as the person before: its
   creator, for a new one.
-- If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** and its
-  creator, the run-as person and the project's Admins and Owners are told. It runs again as soon as another member presses
-  **Take over**; **Turn on** is refused until then ("Ask a member to take it over first"), except when the person has access again. **Pass on** asks one person to take over
-  everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay paused until
-  that person presses **Take over**.
+- If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** ("Paused:
+  its person lost access") and its creator, the run-as person and the project's Admins and Owners are told. It runs
+  again as soon as another member takes it over: open it, choose yourself under **Runs as** and save, or choose another
+  member, who then presses **Take over** (only the member who was asked has that button). **Turn on** is refused until
+  then ("Ask a member to take it over first"), except when the person has access again. **Pass on** asks one person to
+  take over everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay
+  paused until that person presses **Take over**.
 - Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
 
@@ -657,9 +659,10 @@ webhook's endpoint answered. Runs are kept for 90 days.
 - **Pause all automations** stops every automation of the organisation: new runs are skipped, and runs that are queued
   or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
   shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
-- An operator can turn automations off for every organisation (OPS-16's kill switch `specs.automations`, or
-  `AUTOMATIONS_DISABLED=true`): creating, adding a recommended automation, turning on, Run now and Test then say "Automations are turned off for your
-  organisation right now", and runs are skipped. See [kill-switches.md](../runbooks/kill-switches.md).
+- An operator can turn automations off for every organisation or for one (OPS-16's kill switch `specs.automations`,
+  or `AUTOMATIONS_DISABLED=true` for all): creating, adding a recommended automation, turning on, Run now and Test
+  then say "Automations are turned off for your organisation right now", and runs are skipped. Reading, editing,
+  turning off and deleting still work. See [kill-switches.md](../runbooks/kill-switches.md).
 
 ## How they differ from desktop automations
 

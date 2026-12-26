@@ -472,7 +472,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.automations.create', 'specs.automations.enable', 'specs.automations.runNow', 'specs.automations.test'] },
+    gates: { routes: ['specs.automations.create', 'specs.automations.addRecommended', 'specs.automations.enable', 'specs.automations.runNow', 'specs.automations.test'] },
     enforcedIn: 'automations/ (every run checks isEnabled before it starts and is skipped `feature_disabled`; the runs still going are cancelled)',
   },
   {

@@ -7,7 +7,8 @@
  *
  * Rate limits (step 13): create and edit (also delete, turn on and off, Take over) 60 an hour per person, Run now 30 an
  * hour, Pause all and Resume 10 a minute, reads 120 a minute. Create and Run now take an `Idempotency-Key` (PLT-13).
- * The kill switch `specs.automations` gates create, turn on, Run now and Test (OPS-16, 403 `feature_disabled`).
+ * The kill switch `specs.automations` gates create, Add of a recommended automation, turn on, Run now and Test (OPS-16,
+ * 403 `feature_disabled`).
  *
  * AUTO-1.2: a run's page lists its pending calls (their arguments only for those who may decide them); approving or
  * rejecting one (`automations.read`, then the run-as person or a project Admin or Owner, else 403) is 60 an hour per
