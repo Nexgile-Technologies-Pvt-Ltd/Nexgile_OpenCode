@@ -60,6 +60,8 @@ describe('names', () => {
     expect(isValidArtifactName(' One two three four ')).toBe(true)
     expect(isValidArtifactName('Plan')).toBe(false)
     expect(isValidArtifactName('one two three four five')).toBe(false)
+    // As the store: a name in a script without spaces between words
+    expect(isValidArtifactName('週次レポート')).toBe(true)
   })
 })
 

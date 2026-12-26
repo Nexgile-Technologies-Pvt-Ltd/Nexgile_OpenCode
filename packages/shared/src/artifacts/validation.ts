@@ -6,6 +6,7 @@
 
 import { randomBytes } from 'crypto';
 import { ARTIFACT_LIMITS, ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core/types';
+import { nameWordsFit } from './name-words.ts';
 
 /** An artifact id is its folder's name: lowercase words and digits joined by '-'. Never path-like. */
 export const ARTIFACT_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,6 +30,8 @@ export function newArtifactId(name: string, random: () => string = () => randomB
   return `${kebab || 'artifact'}-${random()}`;
 }
 
+export { nameWordsFit };
+
 /** A field that failed validation and why, written for the agent. */
 export interface ArtifactFieldProblem {
   field: 'type' | 'name' | 'description' | 'icon' | 'language' | 'content';
@@ -38,18 +41,6 @@ export interface ArtifactFieldProblem {
 const MAX_DESCRIPTION_LENGTH = 300;
 const MAX_ICON_LENGTH = 32;
 const MAX_NAME_LENGTH = 80;
-
-function words(text: string): string[] {
-  return text.trim().split(/\s+/).filter(Boolean);
-}
-
-/**
- * Scripts written without spaces between words (Chinese, Japanese, Thai, Lao, Khmer, Myanmar).
- * A name in them is one run of characters, so its words cannot be counted by spaces.
- */
-const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
-/** The longest run of such characters that still reads as a short name (about four words). */
-const MAX_UNSPACED_NAME_CHARS = 16;
 
 /** Line breaks, tabs and other control characters: a name is one line. */
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
@@ -64,11 +55,6 @@ export function countSentences(text: string): number {
   return trimmed.split(/(?<=[.!?])\s+(?=\S)/).filter((part) => part.trim().length > 0).length;
 }
 
-/**
- * Whether `name` is 2 to 4 words: true, or why not. A part in a script written without
- * spaces ("週次レポート", "Q3 計画") may hold several words, so it fits when it is 2 to 16
- * characters long.
- */
 /** The named entities a model writes into a plain-text field out of HTML habit. */
 const PLAIN_ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
 
@@ -85,21 +71,6 @@ export function plainTextField(value: string): string {
     }
     return PLAIN_ENTITIES[code.toLowerCase()] ?? whole;
   });
-}
-
-export function nameWordsFit(name: string): true | string {
-  const parts = words(name);
-  const count = parts.length;
-  if (parts.some((part) => UNSPACED_SCRIPT.test(part)) && count <= ARTIFACT_LIMITS.maxNameWords) {
-    const longest = Math.max(...parts.map((part) => [...part].length));
-    if (count === 1 && longest < 2) return `name must be 2 to 4 words; "${name.trim()}" is one character.`;
-    if (longest > MAX_UNSPACED_NAME_CHARS) return `name must be short, 2 to 4 words; "${name.trim()}" is ${longest} characters without a space.`;
-    return true;
-  }
-  if (count < ARTIFACT_LIMITS.minNameWords || count > ARTIFACT_LIMITS.maxNameWords) {
-    return `name must be ${ARTIFACT_LIMITS.minNameWords} to ${ARTIFACT_LIMITS.maxNameWords} words; "${name.trim()}" is ${count} word${count === 1 ? '' : 's'}.`;
-  }
-  return true;
 }
 
 export function validateArtifactName(name: unknown): ArtifactFieldProblem | null {

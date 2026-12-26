@@ -328,7 +328,8 @@ export function speaksPageBridge(content: string): boolean {
 
 /**
  * Gives an html artifact its page record, in the folder it has: with it the app answers what the page asks
- * (source actions and scripts the person approves, live data). A record that is there is kept.
+ * (source actions and scripts the person approves, live data). It is a live page: nobody chose a kind for an
+ * artifact, and what `write_artifact_data` writes reaches the open views. A record that is there is kept.
  */
 export function adoptPage(
   workspaceRootPath: string,
@@ -344,7 +345,7 @@ export function adoptPage(
     slug,
     name: input.name,
     ...(input.description ? { description: input.description } : {}),
-    kind: 'interactive',
+    kind: 'live',
     ...(input.projectId ? { projectId: input.projectId } : {}),
     createdAt: now,
     updatedAt: now,

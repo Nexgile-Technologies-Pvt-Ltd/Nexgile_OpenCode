@@ -194,6 +194,7 @@
     "./artifacts/rows": "./src/artifacts/rows.ts",
     "./artifacts/project-files": "./src/artifacts/project-files.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
+    "./artifacts/name-words": "./src/artifacts/name-words.ts",
     "./artifacts/guides": "./src/artifacts/guides.ts",
     "./artifacts/content-checks": "./src/artifacts/content-checks.ts",
     "./artifacts/secret-check": "./src/artifacts/secret-check.ts",

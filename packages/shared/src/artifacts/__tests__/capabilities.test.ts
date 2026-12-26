@@ -18,6 +18,7 @@ import {
   validateOfferArgs,
   validatePublishArgs,
 } from '../capabilities.ts'
+import { setArtifactFrameKitOrigin, withArtifactFramePolicy } from '../frame-policy.ts'
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -99,6 +100,21 @@ describe('arguments', () => {
     expect(!validatePublishArgs(['  ']).ok).toBe(true)
     const big = validatePublishArgs(['x'.repeat(CAPABILITY_PUBLISH_MAX_BYTES + 1)])
     expect(!big.ok && big.error.code).toBe('too_large')
+  })
+
+  it('publish leaves out what the viewer added, and names the kit as the page was written, where the kit comes from an address', () => {
+    const page = PAGE.replace('<title>', '<link rel="stylesheet" href="kit:ui.css"><script src="kit:icons.js"></script><title>')
+    try {
+      // The desktop app, then the web app and Open in browser
+      for (const origin of [null, 'http://127.0.0.1:5181']) {
+        setArtifactFrameKitOrigin(origin)
+        const drawn = withArtifactFramePolicy(injectCapabilityShim(page, ['artifact']))
+        expect(drawn.includes('href="http://127.0.0.1:5181/kit/ui.css"')).toBe(origin !== null)
+        expect(validatePublishArgs([drawn])).toEqual({ ok: true, value: { html: page } })
+      }
+    } finally {
+      setArtifactFrameKitOrigin(null)
+    }
   })
 
   it('offer takes a name, a media type and bytes as text or base64, at most 50 MB', () => {

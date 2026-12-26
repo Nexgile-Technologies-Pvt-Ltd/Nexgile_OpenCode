@@ -37,7 +37,7 @@ describe('deriveSavedArtifactName', () => {
 
   it('prefers a block title, and every derived name passes the store check', () => {
     expect(deriveSavedArtifactName('# Other', 'sheet', 'Pipeline by region.csv')).toBe('Pipeline by region.csv')
-    for (const text of ['# A', 'x', '', '# Ünïcode tïtle wörds here more', '1. First step: install']) {
+    for (const text of ['# A', 'x', '', '# Ünïcode tïtle wörds here more', '1. First step: install', '# 年度水道停水通知計画書最終版第二稿改訂', '# ' + 'n'.repeat(90)]) {
       expect(validateArtifactName(deriveSavedArtifactName(text, 'doc'))).toBeNull()
     }
   })

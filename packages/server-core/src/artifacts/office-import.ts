@@ -8,6 +8,8 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import type { ArtifactType } from '@nexgile/core/types'
 import { personFileName } from '@nexgile/core/utils'
+import { shortNameParts } from '@nexgile/shared/artifacts/name-words'
+import { validateArtifactDescription } from '@nexgile/shared/artifacts/validation'
 import { docxToMarkdown, pptxToSlides, OfficeImportError } from '@nexgile/shared/artifact-types/office'
 import { xlsxToSheetContent, XlsxImportError } from '@nexgile/shared/artifact-types/sheet'
 
@@ -24,6 +26,7 @@ export function officeKindOf(path: string): OfficeKind | null {
 const TYPE: Record<OfficeKind, ArtifactType> = { docx: 'doc', pptx: 'slides', xlsx: 'sheet' }
 const ICON: Record<OfficeKind, string> = { docx: 'document', pptx: 'presentation', xlsx: 'table' }
 const NOUN: Record<OfficeKind, string> = { docx: 'document', pptx: 'deck', xlsx: 'workbook' }
+const FILE_KIND: Record<OfficeKind, string> = { docx: 'a Word file', pptx: 'a PowerPoint file', xlsx: 'an Excel file' }
 
 /**
  * An artifact name (2 to 4 words) from a file name: `quarterly-sales.xlsx` is "Quarterly sales";
@@ -36,11 +39,20 @@ export function artifactNameFromFile(path: string, kind: OfficeKind): string {
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[^\p{L}\p{N} ]+/gu, ' ')
     .trim()
-  const words = stem.split(/\s+/).filter(Boolean).slice(0, 4)
+  const words = shortNameParts(stem.split(/\s+/).filter(Boolean).slice(0, 4))
   if (words.length === 0) return `Imported ${NOUN[kind]}`
   if (words.length === 1) words.push(NOUN[kind])
   const name = words.join(' ')
   return (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 80)
+}
+
+/**
+ * One sentence on where the artifact came from. A file name that reads as more than one ("1. Rates.xlsx")
+ * or fills the whole description is left out: the record keeps the path anyway.
+ */
+function descriptionFromFile(file: string, kind: OfficeKind): string {
+  const named = `Made from ${file}.`
+  return validateArtifactDescription(named) === null ? named : `Made from ${FILE_KIND[kind]}.`
 }
 
 export class OfficeFileError extends Error {
@@ -80,14 +92,14 @@ export async function officeFileToArtifactInput(path: string): Promise<OfficeArt
     const file = personFileName(path)
     if (kind === 'xlsx') {
       const { content, dropped } = xlsxToSheetContent(bytes)
-      return { type: 'sheet', name: artifactNameFromFile(path, kind), description: `Made from ${file}.`, icon: ICON[kind], content: JSON.stringify(content), importedFrom: path, dropped }
+      return { type: 'sheet', name: artifactNameFromFile(path, kind), description: descriptionFromFile(file, kind), icon: ICON[kind], content: JSON.stringify(content), importedFrom: path, dropped }
     }
     if (kind === 'docx') {
       const { content, dropped } = docxToMarkdown(bytes)
-      return { type: 'doc', name: artifactNameFromFile(path, kind), description: `Made from ${file}.`, icon: ICON[kind], content, importedFrom: path, dropped }
+      return { type: 'doc', name: artifactNameFromFile(path, kind), description: descriptionFromFile(file, kind), icon: ICON[kind], content, importedFrom: path, dropped }
     }
     const { content, dropped } = pptxToSlides(bytes)
-    return { type: TYPE[kind], name: artifactNameFromFile(path, kind), description: `Made from ${file}.`, icon: ICON[kind], content: JSON.stringify(content, null, 2), importedFrom: path, dropped }
+    return { type: TYPE[kind], name: artifactNameFromFile(path, kind), description: descriptionFromFile(file, kind), icon: ICON[kind], content: JSON.stringify(content, null, 2), importedFrom: path, dropped }
   } catch (error) {
     if (error instanceof OfficeImportError || error instanceof XlsxImportError) throw new OfficeFileError('invalid', error.message)
     throw error

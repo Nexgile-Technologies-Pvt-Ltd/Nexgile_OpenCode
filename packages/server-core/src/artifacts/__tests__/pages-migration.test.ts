@@ -235,7 +235,8 @@ describe('an html artifact whose code asks the app for something is a page', () 
 
   it('gets its page record when it is made, and follows it from then on', async () => {
     const { config } = await make(ASKS)
-    expect(loadPageConfig(workspace.rootPath, config.id)).toMatchObject({ slug: config.id, name: 'Shop file counter', description: 'Counts files.', kind: 'interactive', contentDigest: computePageContentDigest(ASKS) })
+    // Live: the data written to it later reaches the views that are open
+    expect(loadPageConfig(workspace.rootPath, config.id)).toMatchObject({ slug: config.id, name: 'Shop file counter', description: 'Counts files.', kind: 'live', contentDigest: computePageContentDigest(ASKS) })
     expect(pageChanges).toContain(config.id)
     await service.update(workspace, config.id, { base: 1, content: `${ASKS}<p>v2</p>`, changeNote: 'More' }, AGENT)
     expect(loadPageContent(workspace.rootPath, config.id)).toBe(`${ASKS}<p>v2</p>`)

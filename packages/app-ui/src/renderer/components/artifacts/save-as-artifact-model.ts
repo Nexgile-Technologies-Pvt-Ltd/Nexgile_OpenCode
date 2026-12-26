@@ -14,6 +14,7 @@ import {
   type SavableBlockKind,
   type TableBlockData,
 } from '@nexgile/shared/artifacts/save-from-chat'
+import { nameWordsFit } from '@nexgile/shared/artifacts/name-words'
 
 /** One save the person is about to make: what it saves, as what, and under which name. */
 export interface SaveDraft {
@@ -69,10 +70,9 @@ export function blockDraft(
   }
 }
 
-/** True when `name` is 2 to 4 words (what the store accepts). */
+/** True when `name` is 2 to 4 words, or a short name in a script without spaces (what the store accepts). */
 export function isValidArtifactName(name: string): boolean {
-  const count = name.trim().split(/\s+/).filter(Boolean).length
-  return count >= 2 && count <= 4 && name.trim().length <= 80
+  return nameWordsFit(name) === true && name.trim().length <= 80
 }
 
 /** The cards of artifacts saved from one answer (the answer itself first, then its blocks). */

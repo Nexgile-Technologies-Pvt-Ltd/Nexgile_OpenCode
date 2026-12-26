@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
+import { validateArtifactMeta } from '@nexgile/shared/artifacts/validation'
 import { artifactNameFromFile, officeFileToArtifactInput, OfficeFileError } from '../office-import'
 
 describe('Save as artifact on an Office file (ART-44)', () => {
@@ -27,6 +28,23 @@ describe('Save as artifact on an Office file (ART-44)', () => {
     )
     const input = await officeFileToArtifactInput(path)
     expect(input).toMatchObject({ type: 'doc', name: 'Launch plan', icon: 'document', content: '# Goals\n\nShip it.\n', description: 'Made from launch-plan.docx.', dropped: [] })
+  })
+
+  // Found by hand (#1121): "Couldn't save as a creation: description must be one sentence; it has 2."
+  it('takes any file name: a number or a version in front, a very long one, one in a script without spaces', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'office-import-'))
+    const bytes = zipSync({ 'word/document.xml': strToU8('<w:document><w:body><w:p><w:r><w:t>Knock first.</w:t></w:r></w:p></w:body></w:document>') })
+    const made = async (file: string) => {
+      writeFileSync(join(dir, file), bytes)
+      const input = await officeFileToArtifactInput(join(dir, file))
+      expect(validateArtifactMeta(input)).toEqual([])
+      return { name: input.name, description: input.description }
+    }
+    expect(await made('1. Notices v2. Final.docx')).toEqual({ name: '1 Notices v2 Final', description: 'Made from a Word file.' })
+    expect(await made('Notice 🚰 (Dr. Smith).docx')).toEqual({ name: 'Notice Dr Smith', description: 'Made from a Word file.' })
+    expect(await made(`${'n'.repeat(240)}.docx`)).toMatchObject({ name: `N${'n'.repeat(59)} document` })
+    expect(await made('年度水道停水通知計画書最終版第二稿改訂.docx')).toEqual({ name: '年度水道停水通知計画書最終版第二 document', description: 'Made from 年度水道停水通知計画書最終版第二稿改訂.docx.' })
+    expect(await made('停水_internationalization.docx')).toMatchObject({ name: '停水 internationaliza' })
   })
 
   it('refuses other files and corrupt ones with a code', async () => {

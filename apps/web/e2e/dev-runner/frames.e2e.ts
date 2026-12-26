@@ -465,13 +465,17 @@ test('the escape page: no cookie, no storage, no fetch, no reach into the app, n
   expectNoErrors(seen, [/Content Security Policy|Refused to connect|Failed to fetch|Unsafe attempt to initiate navigation|sandboxed|^\[JavaScript Error: "Content-Security-Policy: The page’s settings blocked the loading of a resource \(connect-src\)/i], [topRefused])
 })
 
-/** ART-45's checklist page: ticking an item saves the page through `window.nexgile`. */
+/**
+ * ART-45's checklist page: ticking an item saves the page through `window.nexgile`. It takes its look
+ * from the kit, as the pages the agent makes do.
+ */
 const checklist = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="nexgile-capabilities" content="artifact downloads">
 <title>Packing list</title>
+<link rel="stylesheet" href="kit:ui.css">
 <style>
   :root { color-scheme: light dark; --paper: #fbfcfb; --ink: #172120; }
   @media (prefers-color-scheme: dark) { :root { --paper: #121716; --ink: #e5ecea; } }
@@ -548,6 +552,8 @@ test('a page with capabilities works through window.nexgile, as ART-45 on the de
   expect(saved.map(v => v.n)).toEqual([1, 2])
   expect(saved[1]).toMatchObject({ author: 'user', changeNote: 'Saved by the page' })
   expect(await versionText(page, id, 2)).toMatch(/id="passport" checked=""/)
+  // The kit by its name, not by the address the web app loads it from
+  expect(await versionText(page, id, 2)).toContain('href="kit:ui.css"')
 
   // Opened again, the page shows the ticked item (a new frame on the frames origin)
   await navigate(page, 'artifacts')

@@ -282,12 +282,17 @@ export function utf8Bytes(text: string): number {
   return utf8.encode(text).length;
 }
 
-/** What `artifact.publish(html)` takes: the page's whole HTML, at most 5 MB. */
+/**
+ * What `artifact.publish(html)` takes: the page's whole HTML, at most 5 MB. The answer is the page as
+ * it is kept, without what the viewer added to it. The viewer has to ask first, before the page leaves
+ * for the server: only it knows the address it loads the kit from (the web app and Open in browser), and
+ * the server refuses a page that names an address in place of `kit:`.
+ */
 export function validatePublishArgs(args: readonly unknown[]): CapabilityOutcome<{ html: string }> {
-  const html = args[0];
-  if (typeof html !== 'string' || !html.trim()) {
+  if (typeof args[0] !== 'string' || !args[0].trim()) {
     return capabilityError('bad_request', 'publish takes the page\'s whole HTML as a string.');
   }
+  const html = stripCapabilityShim(args[0]);
   if (utf8Bytes(html) > CAPABILITY_PUBLISH_MAX_BYTES) {
     return capabilityError('too_large', `The page is larger than ${CAPABILITY_PUBLISH_MAX_BYTES / (1024 * 1024)} MB, so it was not saved.`);
   }

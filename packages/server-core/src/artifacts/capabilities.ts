@@ -306,7 +306,7 @@ export async function callArtifactCapability(
         `Version ${config.currentVersion} was saved after version ${request.base}, which this page was drawn from, so nothing was saved. Reload the page and try again.`,
       )
     }
-    const html = stripCapabilityShim(checked.value.html)
+    const { html } = checked.value
     const form = credentialFormRefusal(html)
     if (form) return capabilityError('refused', form)
     // ART-19: the page contract lint, as for the agent's writes: blocking findings refuse, the rest are kept on the version

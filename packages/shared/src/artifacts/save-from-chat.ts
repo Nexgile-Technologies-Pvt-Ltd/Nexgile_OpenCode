@@ -18,6 +18,7 @@ import { cellKey } from '../artifact-types/sheet/refs.ts';
 import { currencyCode, DEFAULT_CURRENCY } from '../utils/currency.ts';
 import type { SheetCell, SheetContent } from '../artifact-types/sheet/sheet.ts';
 import { inlineChartToChartSpec, parseInlineVisual, type InlineTable, type InlineVisual } from '../artifact-types/inline-visual/inline-visual.ts';
+import { shortNameParts } from './name-words.ts';
 
 /** The inline blocks that have Save as artifact on their toolbar. */
 export const SAVABLE_BLOCK_KINDS = ['slides', 'design', 'mermaid', 'datatable', 'spreadsheet', 'html-preview', 'chart', 'table', 'timeline'] as const;
@@ -109,7 +110,7 @@ function words(text: string): string[] {
 
 /** 2 to 4 words from `source`, or null when it holds none. */
 function nameFromWords(source: string, type: ArtifactType): string | null {
-  const picked = words(source).slice(0, MAX_NAME_WORDS);
+  const picked = shortNameParts(words(source).slice(0, MAX_NAME_WORDS));
   if (picked.length === 0) return null;
   if (picked.length === 1) picked.push(TYPE_NOUN[type]);
   const name = picked.join(' ');
