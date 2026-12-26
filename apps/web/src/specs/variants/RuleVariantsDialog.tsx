@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { VARIANT_LIMITS } from '@nexgile/spec-model/variant-marks'
 import { unitName } from '@nexgile/spec-model/variant-view'
-import { suggestionsIn } from '@nexgile/spec-editor'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
@@ -16,9 +15,9 @@ import { languageOfDocument } from '../checks/requirement-insert'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { quoteOf } from '../suggestions/suggest-plugin'
+import { writeInDocument } from '../suggestions/written'
 import { MarkFields, VariantSelects } from './fields'
-import { faultsOf, freePlaces, newTypedValue, newValue, newValueRow, ruleAt, withTypedPlaces, writeRule, type RuleAt, type RuleFault, type RuleForm, type RulePlace, type ValueForm, type ValueRow } from './rule-model'
+import { faultsOf, freePlaces, newTypedValue, newValue, newValueRow, ruleAt, saysItsNumber, withTypedPlaces, writeRule, type RuleAt, type RuleFault, type RuleForm, type RulePlace, type ValueForm, type ValueRow } from './rule-model'
 
 export interface RuleFieldsProps {
   variants: ProjectVariants
@@ -144,7 +143,9 @@ export default function RuleVariantsDialog({ ctx, variants, onClose, onDone, cli
   // the rule of when the dialog opened: others may write in the document meanwhile
   const [at] = useState<RuleAt>(() => (editor && !editor.isDestroyed ? ruleAt(editor.state, kind, variants) : { status: 'none' }))
   const [form, setForm] = useState<RuleForm | null>(at.status === 'ready' ? at.form : null)
-  const [failed, setFailed] = useState<'changed' | 'readOnly' | null>(null)
+  /** Why nothing was written, as an i18n key. */
+  const [failed, setFailed] = useState<string | null>(null)
+  const [isSending, setIsSending] = useState(false)
   const [checked, setChecked] = useState(0)
   const [added, setAdded] = useState<number | null>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -159,24 +160,21 @@ export default function RuleVariantsDialog({ ctx, variants, onClose, onDone, cli
     if (added !== null) focus(`[data-variant-name="${added}"]`)
   }, [added])
 
-  function submit() {
-    if (at.status !== 'ready' || !form) return
+  async function submit() {
+    if (at.status !== 'ready' || !form || isSending) return
     setFailed(null)
     if (faultsOf(form, at.rules, at.rule, variants).length > 0) return setChecked((n) => n + 1)
-    if (!editor || editor.isDestroyed || !editor.isEditable) return setFailed('readOnly')
+    if (!editor || editor.isDestroyed || !editor.isEditable) return setFailed('specs.variants.rule.readOnly')
     // a change elsewhere moved the caret with its rule; one of the rule itself is not written over
     const now = ruleAt(editor.state, kind, variants)
-    if (now.status !== 'ready' || !now.rule.node.eq(at.rule.node) || now.rule.unit.id !== at.rule.unit.id) return setFailed('changed')
+    if (now.status !== 'ready' || !now.rule.node.eq(at.rule.node) || now.rule.unit.id !== at.rule.unit.id) return setFailed('specs.variants.rule.changed')
     const suggestion = suggesting ? crypto.randomUUID() : undefined
     const tr = writeRule(editor.state, kind, now.rules, now.rule, form, variants, { language: languageOfDocument(editor.state.doc, undefined), ...(suggestion ? { suggestion } : {}) })
     if (!tr) return onDone()
-    const before = editor.state.doc
-    editor.view.dispatch(tr)
-    // an editor that may not write (its access changed meanwhile) drops the change without a word
-    if (editor.state.doc.eq(before)) return setFailed('readOnly')
-    const made = suggestion ? suggestionsIn(editor.state.doc).get(suggestion) : undefined
-    // as the quality targets register theirs: the marks are in the document, the row is found again if this fails
-    if (made) void client.call('specs.suggestions.register', { params: { orgId, documentId }, body: { id: suggestion!, kind: made.kind, anchor: { quote: quoteOf(editor.state.doc, made) } } }).catch(() => undefined)
+    setIsSending(true)
+    const not = await writeInDocument(editor, { orgId, documentId }, tr, suggestion ? [suggestion] : [], client)
+    setIsSending(false)
+    if (not) return setFailed(not === 'readOnly' ? 'specs.variants.rule.readOnly' : not)
     onDone()
   }
 
@@ -191,13 +189,14 @@ export default function RuleVariantsDialog({ ctx, variants, onClose, onDone, cli
           <p>{t('specs.variants.rule.none')}</p>
         ) : at.rule === null ? null : (
           <p className="wrap-anywhere" data-variant-rule={at.rule.unit.id ?? ''}>
-            {at.rule.unit.id && <span className="font-mono">{at.rule.unit.id} </span>}
+            {at.rule.unit.id && !saysItsNumber(at.rule) && <span className="font-mono">{at.rule.unit.id} </span>}
             <span dir="auto">{at.rule.unit.id ? at.rule.unit.text : unitName(at.rule.unit)}</span>
           </p>
         )
       }
       onClose={onClose}
-      onSubmit={submit}
+      busy={isSending}
+      onSubmit={() => void submit()}
       actions={
         <>
           <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton>
@@ -206,7 +205,7 @@ export default function RuleVariantsDialog({ ctx, variants, onClose, onDone, cli
       }
     >
       <div ref={body} className="flex min-w-0 flex-col gap-5" data-variant-rule-state={at.status}>
-        {failed && <Notice>{t(failed === 'changed' ? 'specs.variants.rule.changed' : 'specs.variants.rule.readOnly')}</Notice>}
+        {failed && <Notice>{t(failed)}</Notice>}
         {at.status === 'waiting' && <Notice tone="info">{t('specs.variants.rule.waiting')}</Notice>}
         {at.status === 'ready' && form && <RuleFields variants={variants} form={form} places={at.places} faults={faults} onChange={(next) => setForm(withTypedPlaces(next, at.rule))} onAdded={(value) => setAdded(value.key)} />}
       </div>

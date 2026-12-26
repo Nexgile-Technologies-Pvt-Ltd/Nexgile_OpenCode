@@ -1141,6 +1141,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.register` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/register) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.suggestions.write` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/written) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.templates.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
@@ -1637,6 +1638,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.signing.start` | request | 1 MiB | — | 413 `payload_too_large` | SGN-11 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
+| A request body of `specs.suggestions.write` | request | 256 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.terms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.terms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |

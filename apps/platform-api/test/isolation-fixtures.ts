@@ -4645,6 +4645,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SPC-04: A's document and a suggestion on it (registered, so no live document is needed).
   'specs.suggestions.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { kind: 'delete', anchor: { quote: { exact: 'Introduction' } } } })),
   'specs.suggestions.register': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { id: crypto.randomUUID(), kind: 'insert', anchor: { quote: { exact: 'Introduction' } } } })),
+  'specs.suggestions.write': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { id: crypto.randomUUID(), on: '0.0', steps: [{}] } })),
   'specs.suggestions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { status: 'all' } })),
   'specs.suggestions.get': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
   'specs.suggestions.accept': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),

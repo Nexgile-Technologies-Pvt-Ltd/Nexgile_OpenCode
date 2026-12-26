@@ -357,6 +357,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 |---|---|---|
 | `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
 | `POST /documents/:documentId/suggestions/register` `{ id, kind, anchor }` | `specs.suggestions.register` | `specs.document.edit` |
+| `POST /documents/:documentId/suggestions/written` `{ id, on, steps }` | `specs.suggestions.write` | `specs.document.suggest` |
 | `GET /documents/:documentId/suggestions?status=pending\|outdated\|decided\|all&limit=&cursor=&order=asc\|desc` | `specs.suggestions.list` | `specs.document.read` |
 | `GET /suggestions/:suggestionId` | `specs.suggestions.get` | `specs.document.read` |
 | `POST /suggestions/:suggestionId/accept`, `…/reject` `{ note? }` | `specs.suggestions.accept`, `.reject` | `specs.suggestion.decide` |
@@ -374,7 +375,11 @@ automation, the MCP client and version, the token's id and name) come from the a
   true`. `register` is for writers in Suggesting mode, whose editor writes the marks: the same id from its author
   answers 200 with the record, from anyone else in the organisation 409 `suggestion_id_taken` (an id another
   organisation uses makes the caller's own suggestion, as an unused one does); the record's texts are filled from the
-  marks after the next Markdown copy, or by its decision when that comes first.
+  marks after the next Markdown copy, or by its decision when that comes first. `written` is for what a dialog of the app
+  writes as a whole (blocks, lines and words at several places) while nobody may write in the document, as in an approved
+  one: the steps of the editor's change (`@nexgile/spec-editor/suggestion-steps`), which must make this one suggestion and
+  give the document back as it was when it is rejected (else 400, `body.steps`); 409 `conflict` with the reason
+  `document_changed` when the text is another one by now.
 - **Accept and reject** lock the record (`for update`), run one server change (source `suggestions`) and update the
   record in one transaction: accept keeps inserted text and deletes deleted text, reject the other way round. Only a
   pending record is decided (409 `already_decided` with who and when; the second of two people at once gets it).

@@ -3,6 +3,7 @@
  *
  * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions            specs.suggestions.create     specs.document.suggest (201; Idempotency-Key)
  * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/register   specs.suggestions.register   specs.document.edit
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/written    specs.suggestions.write      specs.document.suggest
  * GET    /api/v1/orgs/:orgId/documents/:documentId/suggestions            specs.suggestions.list       specs.document.read
  * GET    /api/v1/orgs/:orgId/suggestions/:suggestionId                    specs.suggestions.get        specs.document.read
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/accept             specs.suggestions.accept     specs.suggestion.decide
@@ -52,6 +53,8 @@ export const SUGGESTION_LIMITS = {
   quoteContext: 64,
   /** EDT-2: documents one answer of `pendingDocuments` lists at most (the review bar's Next document needs the first). */
   pendingDocumentsMax: 50,
+  /** Steps of a suggestion that the app wrote as a whole (`WriteSuggestionBody`): a dialog makes a few for each place. */
+  steps: 500,
 } as const
 
 /** Where a suggestion goes, as the text: `exact` with the text just before and after it. */
@@ -191,6 +194,20 @@ export const RegisterSuggestionBody = z.strictObject({
 })
 export type RegisterSuggestionBody = z.input<typeof RegisterSuggestionBody>
 
+/**
+ * A suggestion that the app wrote as a whole (a line for whom a rule is, a section with quality targets) for a document that
+ * nobody can write in, such as an approved one: the steps of the editor's change (`@nexgile/spec-editor/suggestion-steps`).
+ * They must make this one suggestion and nothing else: 400 `validation_failed` (`body.steps`). `on` is the sign of the
+ * document they were made on: 409 `conflict` with the reason `document_changed` when it has another one by now. The same
+ * `id` a second time gives the suggestion back.
+ */
+export const WriteSuggestionBody = z.strictObject({
+  id: Id,
+  on: z.string().min(1).max(40),
+  steps: z.array(z.record(z.string(), z.unknown())).min(1).max(SUGGESTION_LIMITS.steps),
+})
+export type WriteSuggestionBody = z.input<typeof WriteSuggestionBody>
+
 /** The body of accept and reject; it may be left out. */
 export const DecideSuggestionBody = z.strictObject({ note: z.string().max(SUGGESTION_LIMITS.noteChars).optional() })
 
@@ -300,6 +317,17 @@ export const SPECS_SUGGESTIONS_ROUTES = {
     response: Suggestion,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.suggestions.write': defineRoute({
+    id: 'specs.suggestions.write',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/suggestions/written',
+    params: DocumentParams,
+    body: WriteSuggestionBody,
+    response: Suggestion,
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: 262_144,
   }),
   'specs.suggestions.list': defineRoute({
     id: 'specs.suggestions.list',

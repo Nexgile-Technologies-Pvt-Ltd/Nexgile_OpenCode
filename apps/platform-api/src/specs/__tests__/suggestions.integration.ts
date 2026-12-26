@@ -11,10 +11,12 @@
  * drop its connections exactly when a server change is stored.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { createDb, type Db } from '@nexgile/db'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
 import { Suggestion, SuggestionList, SUGGESTION_LIMITS } from '@nexgile/platform-client'
-import { createCollabProvider, proposeSuggestion, SPEC_COLLAB_FIELD, suggestionsIn, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { createCollabProvider, proposeBlockSuggestion, proposeSuggestion, SPEC_COLLAB_FIELD, suggestionsIn, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { suggestionSteps } from '@nexgile/spec-editor/suggestion-steps'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
@@ -758,6 +760,60 @@ describe('a writer’s suggestion (register)', () => {
     w.clock.now += 11 * 60_000
     yjsAdapter.applyMarkdown(editor.doc(), `${yjsAdapter.toMarkdown(editor.doc(), doc.kind)}\nSecond revision.\n`, doc.kind, 'editor')
     await until(async () => (await statusOf(id)) === 'outdated', 'outdated after the grace time')
+  })
+})
+
+describe('a suggestion that the app wrote as a whole (written), where nobody may write', () => {
+  /** What a dialog makes on the document as the reader has it: a word of it changed, and a block behind it, as one suggestion. */
+  const written = (reader: Awaited<ReturnType<typeof connect>>, doc: Doc, id: string, more?: (tr: Transaction) => void) => {
+    const { tr } = EditorState.create({ doc: yjsAdapter.read(reader.doc(), doc.kind) })
+    const at = tr.doc.content.size
+    proposeBlockSuggestion(tr, { id, from: at, to: at, blocks: [tr.doc.type.schema.nodes.paragraph!.create(null, tr.doc.type.schema.text(kept('Only for one town.')))] })
+    more?.(tr)
+    return { id, ...suggestionSteps(tr) }
+  }
+  const approve = (doc: Doc) => w.t.admin`update spec_documents set lock = 'approved' where id = ${doc.id}`
+
+  test('in an approved document it waits for everybody to see and the text stays; sent again it is the same one; accepted, it is in the text', async () => {
+    const doc = await newDoc('Whole suggestion.')
+    const reader = await connect(P.viewer, doc)
+    await until(() => yjsAdapter.toMarkdown(reader.doc(), doc.kind).includes('Whole suggestion.'), 'the reader has the text')
+    await approve(doc)
+    const before = await markdownOf(doc.id)
+    const id = Bun.randomUUIDv7()
+    const body = written(reader, doc, id)
+    const path = `${listPath(doc.id)}/written`
+    const made = await w.call(P.editor, 'POST', path, body)
+    expect(made.status).toBe(200)
+    expect(Suggestion.parse(made.body)).toMatchObject({ id, source: 'person', authorUserId: P.editor.userId, kind: 'insert', status: 'pending', beforeText: '', afterText: 'Only for one town.' })
+    await until(() => marksIn(reader, doc.kind).has(id), 'the reader sees it')
+    expect(await markdownOf(doc.id)).toBe(before)
+    const again = await w.call(P.editor, 'POST', path, body)
+    expect([again.status, again.body]).toEqual([200, made.body])
+    expect((await w.call(P.editor2, 'POST', path, body)).body.error.code).toBe('suggestion_id_taken')
+    expect((await activityOf(id)).map((r) => r.verb)).toEqual(['specs.suggestion.created'])
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${doc.id}`
+    expect((await decide(P.owner, id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toBe(`${before}\nOnly for one town.\n`)
+  })
+
+  test('steps that change the text, or that were made on another text, write nothing; a Viewer may not, another organisation finds nothing, a Commenter suggests as an Editor does', async () => {
+    const doc = await newDoc('Guarded text.')
+    const reader = await connect(P.viewer, doc)
+    await until(() => yjsAdapter.toMarkdown(reader.doc(), doc.kind).includes('Guarded text.'), 'the reader has the text')
+    await approve(doc)
+    const before = await markdownOf(doc.id)
+    const updates = await storedUpdates(doc.id)
+    const path = `${listPath(doc.id)}/written`
+    const send = (person: typeof P.editor, body: unknown) => w.call(person, 'POST', path, body)
+    const good = written(reader, doc, Bun.randomUUIDv7())
+    expect([(await send(P.viewer, good)).status, (await send(P.outsider, good)).status]).toEqual([403, 404])
+    const hidden = await send(P.editor, written(reader, doc, Bun.randomUUIDv7(), (tr) => tr.insertText('not ', 1)))
+    expect([hidden.status, hidden.body.error.code, hidden.body.error.details[0].path]).toEqual([400, 'validation_failed', 'body.steps'])
+    const moved = await send(P.editor, { ...good, on: '1.1' })
+    expect([moved.status, moved.body.error.code, moved.body.error.details]).toEqual([409, 'conflict', { reason: 'document_changed' }])
+    expect([await markdownOf(doc.id), await storedUpdates(doc.id), marksIn(reader, doc.kind).size]).toEqual([before, updates, 0])
+    expect((await send(P.commenter, good)).status).toBe(200)
   })
 })
 

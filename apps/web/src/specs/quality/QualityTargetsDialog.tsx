@@ -24,7 +24,7 @@ import {
   type QualityAnswerIssue,
 } from '@nexgile/spec-model/quality-entries'
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
-import { serializeSpecDoc, suggestionsIn } from '@nexgile/spec-editor'
+import { serializeSpecDoc } from '@nexgile/spec-editor'
 import { qualitySectionPending } from '@nexgile/spec-editor/quality-section'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -36,7 +36,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
-import { quoteOf } from '../suggestions/suggest-plugin'
+import { suggestsOnServer, writeInDocument } from '../suggestions/written'
 import { useProjectTestSets } from '../tests/ai/test-sets'
 import { organisationQuality, type OrganisationQuality } from './catalogue'
 import { insertQualityTargets } from './insert'
@@ -311,7 +311,9 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
   const [round, setRound] = useState(0)
   const [openTopics, setOpenTopics] = useState<ReadonlySet<QualityTopic>>(() => new Set(topic ? [topic] : []))
   const [checked, setChecked] = useState(0)
-  const [failed, setFailed] = useState<'pending' | 'readOnly' | null>(null)
+  /** Why nothing was written, as an i18n key. */
+  const [failed, setFailed] = useState<string | null>(null)
+  const [isSending, setIsSending] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   const testSets = useProjectTestSets(orgId, ctx.part ? null : projectId, client)
 
@@ -359,8 +361,8 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
 
-  function submit() {
-    if (loaded.status !== 'ready' || !draft.system || count.targets + count.notRelevant === 0) return
+  async function submit() {
+    if (isSending || loaded.status !== 'ready' || !draft.system || count.targets + count.notRelevant === 0) return
     setFailed(null)
     const made = answered(entries, draft, language)
     if (made.issues.length > 0 || !calledOf(draft, language).trim()) {
@@ -369,29 +371,25 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
       setChecked((n) => n + 1)
       return
     }
-    if (!editor || editor.isDestroyed || !editor.isEditable) return setFailed('readOnly')
-    const before = editor.state.doc
+    if (!editor || editor.isDestroyed || !editor.isEditable) return setFailed('specs.quality.errors.readOnly')
+    // the server takes one suggestion at a time: all of this is one then
+    const one = suggestsOnServer(editor) ? crypto.randomUUID() : null
     let insertion: ReturnType<typeof insertQualityTargets>
     try {
       insertion = insertQualityTargets(
         editor.state,
         kind,
         { language, idStyle: loaded.standard.requirementIds, system: QUALITY_SYSTEM_NAMES[draft.system].name[language], targets: made.targets, notRelevant: made.notRelevant },
-        suggesting ? () => crypto.randomUUID() : undefined,
+        suggesting ? () => one ?? crypto.randomUUID() : undefined,
       )
     } catch {
-      return setFailed('readOnly')
+      return setFailed('specs.quality.errors.readOnly')
     }
-    if (!insertion) return setFailed('pending')
-    editor.view.dispatch(insertion.tr)
-    // an editor that may not write (its access changed meanwhile) drops the change without a word
-    if (editor.state.doc.eq(before)) return setFailed('readOnly')
-    const pending = suggestionsIn(editor.state.doc)
-    for (const id of insertion.suggestionIds) {
-      const s = pending.get(id)
-      // as FeatureDesignBar registers its blocks: the marks are in the document, the row is found again if this fails
-      if (s) void client.call('specs.suggestions.register', { params: { orgId, documentId }, body: { id, kind: 'insert', anchor: { quote: quoteOf(editor.state.doc, s) } } }).catch(() => undefined)
-    }
+    if (!insertion) return setFailed('specs.quality.errors.pending')
+    setIsSending(true)
+    const not = await writeInDocument(editor, { orgId, documentId }, insertion.tr, insertion.suggestionIds, client)
+    setIsSending(false)
+    if (not) return setFailed(not === 'readOnly' ? 'specs.quality.errors.readOnly' : not)
     keepDraft(documentId, null)
     onDone()
   }
@@ -406,7 +404,8 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
       title={t('specs.quality.title')}
       description={<p>{t('specs.quality.intro')}</p>}
       onClose={onClose}
-      onSubmit={submit}
+      busy={isSending}
+      onSubmit={() => void submit()}
       actions={
         <>
           <p className="me-auto self-center text-label-sm text-foreground/70" role="status" data-quality-counts={`${count.targets}/${count.notRelevant}`}>
@@ -425,8 +424,8 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
             {measurementsHref && <ShellLink href={measurementsHref} className="underline underline-offset-2" data-quality-measurements-link="">{t('specs.quality.measurementsLink')}</ShellLink>}
           </div>
         )}
-        {failed === 'readOnly' && <Notice>{t('specs.quality.errors.readOnly')}</Notice>}
-        {(failed === 'pending' || waiting !== null) && <Notice tone={failed === 'pending' ? undefined : 'info'}>{t('specs.quality.errors.pending')}</Notice>}
+        {failed && <Notice>{t(failed)}</Notice>}
+        {waiting !== null && failed !== 'specs.quality.errors.pending' && <Notice tone="info">{t('specs.quality.errors.pending')}</Notice>}
         {loaded.status === 'loading' && <SkeletonRows rows={3} label={t('specs.quality.loading')} />}
         {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => setRound((n) => n + 1)} />}
         {off && <Notice tone="info">{t('web.flags.disabled')}</Notice>}

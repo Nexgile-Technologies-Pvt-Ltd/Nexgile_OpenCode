@@ -17,6 +17,9 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
 - Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so, and what puts in
   a link, a table, a picture or an EARS criterion is offered in Editing only. Switch to
   Editing to change those, or replace the text. Who may only suggest says it in a comment.
+- What a dialog writes as a whole is one suggestion in Suggesting, also in an approved document: [for whom a rule is and its
+  values](variants.md), quality targets, the section AI behaviour, and the headings and links that **Design level** adds. It is
+  for people who may edit the project's documents.
 - People who may only suggest (Commenters, and everyone on an approved document) see their change as a draft first,
   marked "Sending…", until the server has added it to the document; a draft the server refused stays visible with
   the reason and **Retry**. A draft that could not be sent, because there is no connection, says "Not sent yet" and is sent by

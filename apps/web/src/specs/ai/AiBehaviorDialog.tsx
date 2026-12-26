@@ -7,7 +7,7 @@ import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { serializeSpecDoc, suggestionsIn } from '@nexgile/spec-editor'
+import { serializeSpecDoc } from '@nexgile/spec-editor'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { shortName } from '../../shell/display'
@@ -17,7 +17,7 @@ import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { aiTestSetPath, aiTestSetsPath } from '../paths'
-import { quoteOf } from '../suggestions/suggest-plugin'
+import { writeInDocument } from '../suggestions/written'
 import { useProjectTestSets } from '../tests/ai/test-sets'
 import { insertAiBehavior, isAiBehaviorWaiting } from './insert'
 import { LEGAL_KEYS, LEGAL_TOPICS } from './legal-topics'
@@ -109,7 +109,9 @@ export default function AiBehaviorDialog({ ctx, at, onSetTargets, onAskAgent, on
   const { t } = useTranslation()
   const { editor, orgId, projectId, documentId } = ctx
   const isSuggesting = ctx.mode === 'suggesting'
-  const [isRefused, setIsRefused] = useState(false)
+  /** Why nothing was written, as an i18n key. */
+  const [failed, setFailed] = useState<string | null>(null)
+  const [isSending, setIsSending] = useState(false)
   const sets = useProjectTestSets(orgId, at ? projectId : null, client)
   // the document as it is while the dialog is open: others may write in it
   const doc = editor && !editor.isDestroyed ? editor.state.doc : null
@@ -117,16 +119,15 @@ export default function AiBehaviorDialog({ ctx, at, onSetTargets, onAskAgent, on
   const state = useMemo(() => aiBehaviorState(doc ? serializeSpecDoc(doc) : '', language, sets), [doc, language, sets])
   const isWaiting = doc !== null && isAiBehaviorWaiting(doc)
 
-  function add() {
-    if (!editor || editor.isDestroyed || !editor.isEditable) return setIsRefused(true)
-    const before = editor.state.doc
+  async function add() {
+    if (isSending) return
+    setFailed(null)
+    if (!editor || editor.isDestroyed) return setFailed('specs.quality.errors.readOnly')
     const id = isSuggesting ? crypto.randomUUID() : undefined
-    editor.view.dispatch(insertAiBehavior(editor.state, language, id))
-    // an editor that may not write (its access changed meanwhile) drops the change without a word
-    if (editor.state.doc.eq(before)) return setIsRefused(true)
-    const suggestion = id && suggestionsIn(editor.state.doc).get(id)
-    // the marks are in the document: the row is found again if this fails
-    if (suggestion) void client.call('specs.suggestions.register', { params: { orgId, documentId }, body: { id: id!, kind: 'insert', anchor: { quote: quoteOf(editor.state.doc, suggestion) } } }).catch(() => undefined)
+    setIsSending(true)
+    const not = await writeInDocument(editor, { orgId, documentId }, insertAiBehavior(editor.state, language, id), id ? [id] : [], client)
+    setIsSending(false)
+    if (not) return setFailed(not === 'readOnly' ? 'specs.quality.errors.readOnly' : not)
     onDone()
   }
 
@@ -138,7 +139,8 @@ export default function AiBehaviorDialog({ ctx, at, onSetTargets, onAskAgent, on
       title={t('specs.ai.title')}
       description={<p>{t('specs.ai.intro')}</p>}
       onClose={onClose}
-      onSubmit={() => (state.hasSection || isWaiting ? undefined : add())}
+      busy={isSending}
+      onSubmit={() => (state.hasSection || isWaiting ? undefined : void add())}
       actions={
         <>
           <SecondaryButton onClick={onClose}>{t('specs.ai.close')}</SecondaryButton>
@@ -148,7 +150,7 @@ export default function AiBehaviorDialog({ ctx, at, onSetTargets, onAskAgent, on
       }
     >
       <div className="flex min-w-0 flex-col gap-5" data-ai-language={language}>
-        {isRefused && <Notice>{t('specs.quality.errors.readOnly')}</Notice>}
+        {failed && <Notice>{t(failed)}</Notice>}
         {isWaiting && <Notice tone="info">{t('specs.ai.waiting')}</Notice>}
         <AiBehaviorView state={state} language={language} at={at} onSetTargets={onSetTargets} />
       </div>

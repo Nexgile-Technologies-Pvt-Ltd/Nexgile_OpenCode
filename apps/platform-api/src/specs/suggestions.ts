@@ -68,6 +68,7 @@ import {
   type PendingSuggestionsDocument,
   type SuggestionSourceRef,
   type SuggestionStatus,
+  type WriteSuggestionBody,
 } from '@nexgile/platform-client'
 import {
   decideSuggestion as decideMarks,
@@ -94,6 +95,7 @@ import {
   type SuggestionTargetReason,
 } from '@nexgile/spec-editor'
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
+import { applySuggestionSteps, type SuggestionStepsRefusal } from '@nexgile/spec-editor/suggestion-steps'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
@@ -946,6 +948,29 @@ export async function suggestNewLines(
   }
 }
 
+/**
+ * A suggestion that the app wrote as a whole where its person cannot write in the document, as in an approved one: the
+ * steps of the editor's change, which must make this suggestion and nothing else (`applySuggestionSteps`). Idempotent per person.
+ */
+export async function writeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, { id, ...sent }: WriteSuggestionBody): Promise<SuggestionRow> {
+  const existing = await env.db.withOrg(orgId, (tx) => readRow(tx, id), { userId: actor.userId, name: 'specs.suggestions.write' })
+  if (existing) {
+    if (existing.authorUserId === actor.userId && existing.documentId === documentId) return existing
+    throw new ApiError('suggestion_id_taken')
+  }
+  let refused: SuggestionStepsRefusal | null = null
+  const made = await createWrittenSuggestion(env, actor, orgId, documentId, {
+    id,
+    write: () => (tr) => {
+      refused = applySuggestionSteps(tr, id, sent)
+      return refused === null
+    },
+  })
+  if (!('skipped' in made)) return made.row
+  if (refused === 'changed') throw new ApiError('conflict', 'The document changed meanwhile. Write the suggestion again.', { details: { reason: 'document_changed' } })
+  throw invalid('body.steps', 'must make this one suggestion and change nothing else')
+}
+
 /** A writer's suggestion: the marks are the editor's; this stores the record (idempotent per person). */
 export async function registerSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: RegisterSuggestionBody): Promise<SuggestionRow> {
   const anchor = 'relative' in input.anchor ? { start: input.anchor.relative.start, end: input.anchor.relative.end, quote: toQuote(input.anchor.quote) } : { quote: toQuote(input.anchor.quote) }
@@ -1651,6 +1676,17 @@ export function suggestionHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const row = await registerSuggestion(env(), suggestionActorOf(ctx), params.orgId, params.documentId, body)
+        traceProject(ctx, row.projectId)
+        return suggestionJson(row)
+      },
+    },
+
+    'specs.suggestions.write': {
+      authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: SUGGESTION_CREATES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const row = await writeSuggestion(env(), suggestionActorOf(ctx), params.orgId, params.documentId, body)
         traceProject(ctx, row.projectId)
         return suggestionJson(row)
       },

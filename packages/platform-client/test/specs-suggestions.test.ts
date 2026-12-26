@@ -11,6 +11,7 @@ import {
   PendingDocumentsQuery,
   PendingSuggestionsDocuments,
   RegisterSuggestionBody,
+  WriteSuggestionBody,
   ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SUGGESTION_LIMITS,
@@ -20,10 +21,11 @@ import {
 const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
 
 describe('suggestion routes', () => {
-  test('nine organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
+  test('ten organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
     expect(Object.keys(SPECS_SUGGESTIONS_ROUTES)).toEqual([
       'specs.suggestions.create',
       'specs.suggestions.register',
+      'specs.suggestions.write',
       'specs.suggestions.list',
       'specs.suggestions.get',
       'specs.suggestions.accept',
@@ -109,6 +111,13 @@ describe('suggestion bodies', () => {
     expect(CreateSuggestionBody.safeParse({ kind: 'insert', anchor, text: 'x', note: 'n'.repeat(2001) }).success).toBe(false)
     expect(CreateSuggestionBody.safeParse({ kind: 'insert', anchor, text: 'x', baseRevision: 0 }).success).toBe(false)
     expect(CreateSuggestionBody.safeParse({ kind: 'move', anchor, text: 'x' }).success).toBe(false)
+  })
+
+  test('a suggestion that the app wrote as a whole: an id, the sign of its document, 1 to 500 steps', () => {
+    const body = { id: ID, on: 'a.b', steps: [{ stepType: 'replace' }] }
+    expect(WriteSuggestionBody.safeParse(body).success).toBe(true)
+    for (const bad of [{ ...body, id: 'x' }, { ...body, on: '' }, { ...body, steps: [] }, { ...body, steps: ['x'] }, { ...body, steps: Array(501).fill({}) }, { ...body, note: 'x' }]) expect({ bad: Object.keys(bad), ok: WriteSuggestionBody.safeParse(bad).success }).toEqual({ bad: Object.keys(bad), ok: false })
+    expect(SPECS_SUGGESTIONS_ROUTES['specs.suggestions.write'].maxBodyBytes).toBe(262_144)
   })
 
   test('register needs an id; a decision’s body is optional; the list defaults to pending, at most 500', () => {

@@ -6,8 +6,8 @@
  * - The project's settings: the first list, wrong and double codes, a second person who changes it meanwhile, a removed variant.
  * - Four countries and 100 rules, 10 of them different: each country's text on the page and in the file, a common rule that
  *   changes for all four at once, a value that nobody gave, and the way back to the text.
- * - Variants and values: a number becomes a value, the value is edited, in Suggesting as a suggestion that is accepted;
- *   the stored Markdown has the two lines each time.
+ * - Variants and values: a number becomes a value, the value is edited, in Suggesting and in an approved document as a
+ *   suggestion that is accepted; the stored Markdown has the two lines each time.
  * - Tests: a case for one country, a run for another, and a result for each.
  * - A line that is typed below a rule, a Commenter, a guest of one document and a guest of the whole project.
  * - A project without variants, who may do what, the switch, the keyboard, 320 px and axe.
@@ -20,7 +20,7 @@ import { signedInRequestContext, signInNew } from '../support/people.ts'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { caretAtEndOf, documentText, editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, documentText, editorContent, editorSpec, lockDocument, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { closeGuests, letIn, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 
@@ -389,6 +389,27 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
     const [suggestion] = (await list()).items
     await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: suggestion!.id } })
     await stored(['THE shop SHALL collect it\n', '_Variants: DE, AT_'], 'the accepted suggestion')
+  })
+
+  await test.step('in an approved document it is a suggestion too', async () => {
+    await lockDocument(team, documentId, 'approved')
+    await openDocument(eddie, team, target, 'requirements')
+    await expect(eddie.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+    const before = await storedMarkdown(team, documentId)
+    await caretAtEndOf(eddie, 'SHALL send a receipt')
+    await runDocumentAction(eddie, ACTION)
+    await rule.locator('[data-variant-kind="not"]').check()
+    await rule.locator('[data-variant-box="CH"]').check()
+    await rule.locator('[data-variant-rule-save]').click()
+    await expect(rule).toHaveCount(0)
+    // its marks came back from the server
+    await expect(editorContent(eddie).getByText('Variants: not CH')).toBeVisible()
+    expect(await storedMarkdown(team, documentId)).toBe(before)
+    const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })
+    expect(items.map((s) => [s.source, s.afterText.trim()])).toEqual([['person', 'Variants: not CH']])
+    await lockDocument(team, documentId, 'none')
+    await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: items[0]!.id } })
+    await stored(['THE shop SHALL send a receipt', '_Variants: not CH_'], 'the accepted suggestion of the approved document')
   })
 
   await test.step('a Viewer has no button; at 320 px the dialog fits', async () => {

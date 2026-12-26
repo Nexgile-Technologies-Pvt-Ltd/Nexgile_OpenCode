@@ -76,6 +76,7 @@ const ROUTES = [
   'specs.suggestions.get',
   'specs.suggestions.create',
   'specs.suggestions.register',
+  'specs.suggestions.write',
   'specs.suggestions.accept',
   'specs.suggestions.reject',
   'specs.suggestions.decide',

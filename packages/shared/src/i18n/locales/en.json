@@ -25936,6 +25936,7 @@
   "specs.suggestions.errors.alreadyDecided": "Someone already decided this suggestion. The list now shows what they chose.",
   "specs.suggestions.errors.anchorAmbiguous": "That text appears more than once in the document. Select a longer passage so the suggestion lands in one place.",
   "specs.suggestions.errors.anchorNotFound": "The text this suggestion was for isn't in the document any more. Select it again and try again.",
+  "specs.suggestions.errors.changed": "Somebody changed this document just now. Look at it and try again.",
   "specs.suggestions.errors.decideForbidden": "You can't accept or reject suggestions on this document. On an approved document, only people who may reopen it can.",
   "specs.suggestions.errors.documentLocked": "This document is approved. Reopen it before you accept or reject suggestions.",
   "specs.suggestions.errors.forbidden": "You can no longer suggest changes to this document.",

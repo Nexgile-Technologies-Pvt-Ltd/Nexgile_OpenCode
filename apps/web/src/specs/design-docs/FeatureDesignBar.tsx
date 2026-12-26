@@ -4,15 +4,14 @@
  * or one suggestion) and **Add to Affects** (a link to a system design document in the Affects section, one change or
  * one suggestion too). Changing the spec's own design level stays SPC-01's spec setting.
  */
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { CheckCircle2, Layers3, Link2, ListPlus } from 'lucide-react'
 import type { Transaction } from '@tiptap/pm/state'
 import { useTranslation } from 'react-i18next'
-import { suggestionsIn } from '@nexgile/spec-editor'
-import { SecondaryButton } from '../../pages/page-parts'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { quoteOf } from '../suggestions/suggest-plugin'
+import { writeInDocument } from '../suggestions/written'
 import type { SpecDocumentContext } from '../editor/registries'
 import { revealRange } from '../editor/reveal'
 import { openLinkPicker } from './CodeLinkPicker'
@@ -24,6 +23,9 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
   const editor = ctx.editor
   // the headings change as people type: read them again on each change of the document
   const [, redraw] = useReducer((n: number) => n + 1, 0)
+  /** Why nothing was written, as an i18n key. */
+  const [failed, setFailed] = useState<string | null>(null)
+  const [isSending, setIsSending] = useState(false)
   useEffect(() => {
     if (!editor) return
     const onUpdate = () => redraw()
@@ -37,24 +39,25 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
   const level = designLevelOf(names)
   const missing = missingLowLevelHeadings(names)
   const LevelIcon = missing.length === 0 ? CheckCircle2 : Layers3
-  const canChange = ctx.mode !== 'viewing' && editor.isEditable
+  const canChange = ctx.mode !== 'viewing' && editor.isEditable && !isSending
 
-  // In Suggesting the new blocks are one whole-block suggestion, registered as Suggesting registers what is typed
+  // In Suggesting the new blocks are one whole-block suggestion
   async function apply(make: (opts: { suggestionId?: string }) => Transaction | null) {
-    if (!editor || editor.isDestroyed) return
+    if (!editor || editor.isDestroyed || isSending) return
     const suggestionId = ctx.mode === 'suggesting' ? crypto.randomUUID() : undefined
     const tr = make({ suggestionId })
     if (!tr) return
-    editor.view.dispatch(tr)
+    setIsSending(true)
+    const not = await writeInDocument(editor, ctx, tr, suggestionId ? [suggestionId] : [], client)
+    setIsSending(false)
+    setFailed(not === 'readOnly' ? 'specs.quality.errors.readOnly' : not)
+    if (not || editor.isDestroyed) return
     // both add at the end of a section or of the document, away from the caret: the person is taken there
     let added = editor.state.selection.from
     tr.mapping.maps[0]?.forEach((_from, _to, at) => {
       added = at + 1
     })
     revealRange(editor, { from: added, to: added })
-    if (!suggestionId) return
-    const made = suggestionsIn(editor.state.doc, suggestionId).get(suggestionId)
-    if (made) await client.call('specs.suggestions.register', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body: { id: suggestionId, kind: 'insert', anchor: { quote: quoteOf(editor.state.doc, made) } } }).catch(() => undefined)
   }
   const addSections = () => apply(opts => addLowLevelSections(editor.state, opts))
   const addAffects = () => openLinkPicker(ctx.documentId, 'affects', ({ href, text }) => apply(opts => addAffectsLink(editor.state, href, text, opts)))
@@ -82,6 +85,7 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
           {t('specs.designDocs.feature.addAffects')}
         </SecondaryButton>
       </div>
+      {failed && <Notice>{t(failed)}</Notice>}
     </div>
   )
 }

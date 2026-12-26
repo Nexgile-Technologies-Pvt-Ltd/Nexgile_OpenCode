@@ -124,6 +124,12 @@ function matchesIn({ node }: VariantRule, pattern: RegExp): RulePlace[] {
   return out
 }
 
+/** Whether a rule begins with a word and its own number, as the heading "Requirement 2: Pay" does. */
+export const saysItsNumber = ({ node, unit }: Pick<VariantRule, 'node' | 'unit'>): boolean =>
+  node.type.name === N.heading && unit.id !== null && /^\p{L}+\s+(\S+?):/u.exec(node.textContent)?.[1] === unit.id
+/** That number is no value of the rule. */
+const isItsNumber = (rule: VariantRule, { from, text }: RulePlace): boolean => saysItsNumber(rule) && text === rule.unit.id && from < rule.node.textContent.indexOf(':')
+
 /** What a value can take the place of: the words that are selected in the rule, then its numbers. */
 function placesIn(rule: VariantRule, selection: { from: number; to: number }): RulePlace[] {
   const out: RulePlace[] = []
@@ -135,7 +141,7 @@ function placesIn(rule: VariantRule, selection: { from: number; to: number }): R
     const words = text.trim()
     if (words !== '' && !/[{}\n]/.test(words) && words.length <= VARIANT_LIMITS.valueChars) out.push(withWordsAround(child.text!, from - offset + start, { from: from + start, to: from + end, text: words }))
   })
-  const numbers = matchesIn(rule, NUMBER).filter((n) => !out.some((p) => p.from < n.to && n.from < p.to))
+  const numbers = matchesIn(rule, NUMBER).filter((n) => !isItsNumber(rule, n) && !out.some((p) => p.from < n.to && n.from < p.to))
   return [...out, ...numbers].slice(0, PLACES)
 }
 

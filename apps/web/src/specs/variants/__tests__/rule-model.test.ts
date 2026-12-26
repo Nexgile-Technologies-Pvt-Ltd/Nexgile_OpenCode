@@ -4,7 +4,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { decideSuggestion, suggestionsIn } from '@nexgile/spec-editor/suggestions'
 import { hasVariantMarks, variantView } from '@nexgile/spec-model/variant-view'
-import { faultsOf, freePlaces, newTypedValue, newValue, newValueRow, ruleAt, withTypedPlaces, writeRule, type RuleForm } from '../rule-model'
+import { faultsOf, freePlaces, newTypedValue, newValue, newValueRow, ruleAt, saysItsNumber, withTypedPlaces, writeRule, type RuleForm } from '../rule-model'
 import { COUNTRIES, EDITIONS, markdownOf, RETURNS, stateAt } from './fixtures'
 
 const readyAt = (state: EditorState, variants = COUNTRIES) => {
@@ -32,6 +32,11 @@ describe('the form of a rule', () => {
   test('offers the numbers of the rule, and first the words that are selected', () => {
     expect(readyAt(stateAt(RETURNS, 'customer asks')).places.map((p) => p.text)).toEqual(['14', '5'])
     expect(readyAt(stateAt(RETURNS, '14 days', { selected: true })).places.map((p) => p.text)).toEqual(['14 days', '5'])
+    // the number of a requirement is its name, and the others in its heading are its words
+    const titled = RETURNS.replace('Requirement 1: Send back', 'Requirement 1: Send 1 thing back in 14 days')
+    const heading = readyAt(stateAt(titled, 'thing back'))
+    expect([heading.places.map((p) => p.text), saysItsNumber(heading.rule)]).toEqual([['1', '14'], true])
+    expect(saysItsNumber(readyAt(stateAt(RETURNS, 'customer asks')).rule)).toBe(false)
     // the numbers of its lines are values already
     expect(readyAt(stateAt(RETURNS, 'answer')).places).toEqual([])
   })
