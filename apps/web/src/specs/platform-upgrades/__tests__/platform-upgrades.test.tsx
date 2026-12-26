@@ -26,7 +26,7 @@ import { ComponentFilters, ComponentRow, NO_FILTERS, objectsQuery, type Filters 
 import { API_STATE_KEYS, CLASS_KEYS, isAtWork, lineFault, LIST_KEYS, LIST_TEXT_KEYS, LISTS, listOf, NOTE_KEYS, PLATFORM_KEYS, READ_NOTE_KEYS, RISK_KEYS, roundOf, SAY_KEYS, SINCE_KEYS, upgradesProblem, wayWords } from '../model'
 import { AtWork, RepositoryLine, UnreadRepositories } from '../parts'
 import { PlanView } from '../TestPlan'
-import { Notes, SinceBefore } from '../UpgradePage'
+import { Notes, SinceBefore, ToDoAgain } from '../UpgradePage'
 import { ApiVersions, UpgradeList, Ways } from '../UpgradesPage'
 import { AT, component, finding, ID, overview, plan, repository, summary, upgrade, versions, way, word } from './fixtures'
 
@@ -182,6 +182,22 @@ describe('the components', () => {
     expect(of(null, NO_FILTERS, ['salesforce', 'sap'])).not.toContain('data-component-filter="way"')
     expect(textOf(of(null, { ...NO_FILTERS, platform: 'sap' }, ['salesforce', 'sap']))).toContain('Changed code of SAP')
   })
+})
+
+describe('what is to be done again', () => {
+  const notes = (state: 'read' | 'changed') => upgrade({ notes: [{ fileId: ID(300), name: 'Release notes.md', state, passages: 4 }] }).notes
+  test('a new version of the notes asks for another comparison', () => {
+    const text = textOf(render(<ToDoAgain upgrade={{ notes: notes('changed'), outdated: 0 }} />))
+    expect(text).toContain('Compare again')
+    expect(text).not.toContain('another look')
+  })
+  test('what somebody said of a component that changed asks for a look, which comparing again does not take away', () => {
+    const text = textOf(render(<ToDoAgain upgrade={{ notes: notes('read'), outdated: 1 }} />))
+    expect(text).toContain('1 component needs another look')
+    expect(text).not.toContain('Compare again')
+    expect(textOf(render(<ToDoAgain upgrade={{ notes: notes('read'), outdated: 1200 }} />))).toContain('1,200 components need another look')
+  })
+  test('nothing', () => expect(render(<ToDoAgain upgrade={{ notes: notes('read'), outdated: 0 }} />)).toBe(''))
 })
 
 describe('the page of the project', () => {

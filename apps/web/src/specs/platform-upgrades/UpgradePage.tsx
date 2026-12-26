@@ -61,6 +61,17 @@ export function SinceBefore({ before }: { before: NonNullable<PlatformUpgrade['b
   )
 }
 
+/** The comparison is older than its notes, which comparing again mends; and what somebody said rests on what has changed, which only a person mends. */
+export function ToDoAgain({ upgrade }: { upgrade: Pick<PlatformUpgrade, 'notes' | 'outdated'> }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {upgrade.notes.some((n) => n.state === 'changed') && <Notice tone="info">{t('specs.upgrades.stale')}</Notice>}
+      {upgrade.outdated > 0 && <Notice tone="info">{t('specs.upgrades.lookAgain', { count: upgrade.outdated, formatted: formatNumber(upgrade.outdated) })}</Notice>}
+    </>
+  )
+}
+
 type Dialog = { kind: 'edit' } | { kind: 'delete' } | { kind: 'say'; component: PlatformObjectJson } | { kind: 'run'; cases: Map<string, string>; people: Array<{ userId: string; displayName: string | null }> } | null
 /** Who can be the tester of a run (tests/TestCasesPage.tsx). */
 const TESTERS: ReadonlyArray<SpecProjectMember['role']> = ['owner', 'admin', 'editor']
@@ -129,7 +140,6 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
     })
 
   const mayEdit = value?.enabled === true && value.mayEdit
-  const isStale = value !== null && (value.notes.some((n) => n.state === 'changed') || value.outdated > 0)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={value?.name ?? t('specs.upgrades.title')}>
       <nav aria-label={t('specs.upgrades.title')}>
@@ -160,7 +170,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
             {!value.enabled && <Notice tone="info">{t('specs.upgrades.off')}</Notice>}
             {!value.open && <Notice tone="info">{t('specs.upgrades.closed')}</Notice>}
             <AtWork state={value.state} atWork={t('specs.upgrades.atWork.comparing')} failed={t('specs.upgrades.atWork.failedUpgrade')} />
-            {mayEdit && isStale && !atWork && <Notice tone="info">{t('specs.upgrades.stale')}</Notice>}
+            {mayEdit && !atWork && <ToDoAgain upgrade={value} />}
             <UnreadRepositories repositories={value.repositories} />
             <Panel id={`${id}-notes`} title={t('specs.upgrades.notes.title')}><Notes notes={value.notes} at={at} /></Panel>
             {value.counts && (
