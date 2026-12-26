@@ -56,7 +56,7 @@ test('the code page of mainframe files: keyboard, reload, slow and failed saves,
   await expect(notice(page, host.fullName)).toHaveText(`Saved. Each workspace reads the files of ${host.fullName} again at its next refresh, which takes some minutes.`)
   await expect(select(page, host.fullName)).toBeFocused()
   await expect(save(page, host.fullName)).toHaveCount(0)
-  await expect(notice(page, shop.fullName)).toBeHidden()
+  await expect(notice(page, shop.fullName)).toBeEmpty()
   await expectNoSeriousViolations(page)
   await page.locator('[data-code-pages]').screenshot({ path: test.info().outputPath('code-page.png') })
   expect(await saved()).toEqual({ [connected.id]: 'ibm1141', [other.id]: null })

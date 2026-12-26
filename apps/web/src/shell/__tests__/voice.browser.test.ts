@@ -98,6 +98,17 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
     expect(await heard(`by('main').tabIndex = -1; by('main').focus()`, say('done', 'Saved.'), 400)).toEqual(['Saved.'])
   }, 30_000)
 
+  test('in Firefox, a message that takes the focus over from a button that is gone is read out: the screen reader goes there without a word', async () => {
+    const press = (how: string) => `by('one').focus(); ${how}; by('one').remove(); by('done').innerHTML = '<span id="saved" tabindex="-1">Saved as version 2.</span>'; by('saved').focus()`
+    const inFirefox = `CSS.supports = (what) => what === '-moz-appearance'`
+    expect(await heard(inFirefox, press(''), 400)).toEqual(['Saved as version 2.'])
+    expect(await heard(press(''), 400)).toEqual([])
+    // This one had lost the focus before it went away
+    expect(await heard(inFirefox, press(`by('one').disabled = true`), 400)).toEqual([])
+    // The button is still there
+    expect(await heard(inFirefox, `by('one').focus(); by('done').innerHTML = '<span id="saved" tabindex="-1">Saved as version 2.</span>'; by('saved').focus()`, 400)).toEqual([])
+  }, 30_000)
+
   test('several sentences are one, each once, and a count is left out beside what the person did', async () => {
     expect(await heard(say('done', 'Approved'), say('other', 'It is new.'), 400)).toEqual(['Approved It is new.'])
     expect(await heard(say('done', 'Saved.'), say('other', 'Saved.'), 400)).toEqual(['Saved.'])

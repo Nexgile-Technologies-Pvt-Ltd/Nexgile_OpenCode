@@ -23,6 +23,12 @@ const PLACE = '[role="status"]'
 /** What is part of the line that it stands in. Everything else is a sentence of its own, such as a link after the message. */
 const IN_LINE = new Set(['b', 'bdi', 'code', 'em', 'i', 'mark', 'small', 'span', 'strong', 'time'])
 
+/**
+ * Orca, the screen reader of Linux, goes to the next place without a word in Firefox when what had the focus is taken off the page together
+ * with it: a button that locks itself and then goes away with its form (`Button` in page-parts). What is `:disabled` had lost the focus before.
+ */
+const goesOnInSilence = (from: Element | null) => from !== null && !from.isConnected && !from.matches(':disabled') && CSS.supports('-moz-appearance', 'none')
+
 /** What is read out of it, each line as a sentence: a title without a full stop would run into what follows. */
 export function wordsOf(place: Element): string {
   let text = ''
@@ -73,6 +79,9 @@ export function speakFor(area: HTMLElement): () => void {
   /** What was not read out yet, and since when. A newer sentence of the same place takes the place of the one before. */
   const waiting = new Map<Element, number>()
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** What has the focus, and what had it before. */
+  let focused = document.activeElement
+  let before: Element | null = null
 
   // An editor puts back what somebody else changes in what is written in it
   const isOurs = (place: Element) => area.contains(place) && !place.closest('dialog, [contenteditable="true"]') && ['off', null].includes(place.getAttribute('aria-live'))
@@ -89,11 +98,12 @@ export function speakFor(area: HTMLElement): () => void {
       return wait()
     }
     const { activeElement } = document
+    const wasRead = activeElement !== null && !isFocusLost() && !goesOnInSilence(before)
     const news = [...waiting.keys()].filter((place) => {
       const words = last.get(place)
       if (!place.isConnected || !place.checkVisibility() || !words) return false
       // The focus is on it, and has read it out
-      return !(activeElement && !isFocusLost() && (place.contains(activeElement) || activeElement.contains(place)) && wordsOf(activeElement) === words)
+      return !(wasRead && (place.contains(activeElement) || activeElement.contains(place)) && wordsOf(activeElement) === words)
     })
     waiting.clear()
     const own = news.filter((place) => !place.hasAttribute('data-aside'))
@@ -140,7 +150,8 @@ export function speakFor(area: HTMLElement): () => void {
     }
     if (isNew) wait()
   })
-  const onFocus = () => {
+  const onFocus = ({ target }: FocusEvent) => {
+    if (target !== focused) [before, focused] = [focused, target as Element]
     if (waiting.size > 0) wait()
     // A browser takes away everything behind a dialog, and has it read out as new when the dialog closes
     if (host.dataset.voice !== '' && document.querySelector('dialog:modal')) show('')
