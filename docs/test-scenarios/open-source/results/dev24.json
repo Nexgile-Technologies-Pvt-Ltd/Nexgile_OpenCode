@@ -854,6 +854,12 @@
       "outcome": "pass",
       "checked": "Three products of 14, 12 and 5 features side by side as Nora: join, split, wrong numbers, choices for 12 rows, the agent's differences checked, features added with rows left open, two people at one row, second person for a drop, delete; browser tests",
       "at": "2026-12-26T13:02:02.557Z"
+    },
+    "specs/test-accounts-file": {
+      "outcome": "fixed",
+      "checked": "A file with 14 mistakes (misspelt fields, bad names, long and slashed keys, op, vault, env, seed, production) checked as owner, each problem named; values set, approved, changed and approved again; the test agent signed in with two accounts, wrong passwords and seed were Blocked after two tries; editor, viewer, commenter and guest see no page; guide on a phone. Repaired: a password was called unused while its account had a mistake.",
+      "commit": "77ede5268c",
+      "at": "2026-12-26T15:37:04.513Z"
     }
   },
   "unreachable": {
