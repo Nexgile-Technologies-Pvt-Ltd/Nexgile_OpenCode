@@ -17,6 +17,7 @@ afterAll(() => {
 import {
   SMALL_WINDOW_LEFT_OUT,
   APP_NAMES_LINE,
+  FIGURES_LINE,
   getDateTimeContext,
   getMiniAgentSystemPrompt,
   getPermissionModesSection,
@@ -79,7 +80,8 @@ describe('system prompt guidance', () => {
     // before the first create_artifact call, so nothing was saved for minutes)
     // ~360 more for the config folder's new name, ~/.nexgile-opencode (6533d119: 8 characters in each of
     // its 45 paths, most in the docs table); ~95 more for Plan asking for other commands (75a5eb07)
-    expect(lengthAsOnLinux(prompt)).toBeLessThan(25_720)
+    // ~135 more for the figures of an answer (DeepSeek ended a chat with a table whose figures were in no output)
+    expect(lengthAsOnLinux(prompt)).toBeLessThan(25_860)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -514,7 +516,8 @@ describe('coding agent profile', () => {
     // ~110 more: the artifacts rule on several at once; ~105 more for ~/.nexgile-opencode (13 paths) and
     // ~40 for Plan asking for other commands (see the default prompt's budget); ~100 more for spawn_session's
     // codingMode and worktreePath (upstream v0.16.2, FND-07)
-    expect(lengthAsOnLinux(coding())).toBeLessThan(15_900)
+    // ~120 more for the figures of an answer (see the default prompt's budget)
+    expect(lengthAsOnLinux(coding())).toBeLessThan(16_020)
   })
 
   it('keeps the coding essentials', () => {
@@ -535,6 +538,11 @@ describe('coding agent profile', () => {
     expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(APP_NAMES_LINE)
     expect(coding()).toContain(APP_NAMES_LINE)
     for (const name of ['workstream for project', 'creation for artifact', 'Favorites for pinned', 'Toolkit for Customize']) expect(APP_NAMES_LINE).toContain(name)
+  })
+
+  it('tells both prompts to take the figures of an answer from output, not from memory', () => {
+    expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(FIGURES_LINE)
+    expect(coding()).toContain(FIGURES_LINE)
   })
 
   it('teaches the app features a coding session uses', () => {

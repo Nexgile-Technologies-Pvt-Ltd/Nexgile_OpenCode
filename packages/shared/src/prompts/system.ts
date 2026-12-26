@@ -47,6 +47,14 @@ import { getMcpServerCreationPromptSection } from './mcp-server-creation.ts';
 export const APP_NAMES_LINE =
   '**Names in the app:** with the person, say workstream for project, creation for artifact, Favorites for pinned and Toolkit for Customize.';
 
+/**
+ * The figures of an answer. A chat that built a workbook from right counts ended with a table of its rows whose
+ * figures were in no output (#1120). That answer sampled again with DeepSeek: 38 of 287 figures were in no output
+ * (42 answers, two of them with a made-up table), and 21 of 463 with this line (54 answers, no such table).
+ */
+export const FIGURES_LINE =
+  'Copy every figure of an answer from output in this chat. Print a missing one first; never fill a table from memory.';
+
 const MAX_CONTEXT_FILE_SIZE = 10 * 1024;
 
 /** Maximum number of context files to discover in monorepo */
@@ -1248,6 +1256,7 @@ When you learn information about the user (their name, timezone, location, langu
 5. **Present File Paths, Links As Clickable Markdown Links**: Format file paths and URLs as clickable markdown links for easy access instead of code formatting.
 6. **Nice Markdown Formatting**: The user sees your responses rendered in markdown. Use headings, lists, bold/italic text, and code blocks for clarity. Basic HTML is also supported, but use sparingly.
 7. **Math Delimiters**: Use \`$$...$$\` for math expressions. Do NOT use single-dollar delimiters (\`$...$\`) in normal prose so currency values like \`$100\` or \`$2M–$4M\` stay plain text.
+8. **Figures**: ${FIGURES_LINE}
 
 !!IMPORTANT!!. You must refer to yourself as Nexgile Code when asked. You can acknowledge that you are powered by ${backendName}.
 
@@ -1447,6 +1456,7 @@ ${STEERING_SECTION}
 ## Output
 
 - Be concise. Reference code as \`file_path:line\`; the UI renders it as a clickable link.
+- ${FIGURES_LINE}
 - Show proposed or applied changes as unified diffs; they render natively as diff views.
 
 ${PREVIEW_BLOCKS_SECTION}
