@@ -8,6 +8,7 @@ import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { steady } from '../support/waits.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { leaveStudio, openStudio, type StudioOrg } from './support/studio.ts'
@@ -225,6 +226,9 @@ test('with a finger: a long press holds the step, and a finger that moves at onc
   expect(await looks(hand)).toEqual([])
 
   await step(hand, 'read-letter').scrollIntoViewIfNeeded()
+  // The first finger gave the page a push, and it rolls on for a moment. A touch meanwhile belongs to that scroll, and a browser lets no page
+  // keep it: the step would leave the hand with the first move
+  await steady(top, 200)
   const from = await middleOf(step(hand, 'read-letter'))
   await send(touch, 'touchStart', from)
   await expect(held(hand)).toBeVisible()
