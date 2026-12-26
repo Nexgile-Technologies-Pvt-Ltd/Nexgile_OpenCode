@@ -454,7 +454,8 @@ export function PageView({ pageSlug }: PageViewProps) {
             <DropdownMenuTrigger asChild>
               <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} />
             </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end">
+            {/* Rename opens a field in the header: the closing menu leaves the keyboard to it, not to its own button */}
+            <StyledDropdownMenuContent align="end" onCloseAutoFocus={e => { if (nameDraft !== null) e.preventDefault() }}>
               <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
                 <Pencil />
                 {t('pages.renamePage')}

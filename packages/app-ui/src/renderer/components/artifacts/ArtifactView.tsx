@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { pagesAtom } from '@/atoms/pages'
 import { useOpenArtifactInChat } from './artifact-navigation'
 import { useTranslation } from 'react-i18next'
 import { ARTIFACT_DRAFT_INTERVAL_MS, type ArtifactConfig, type ArtifactVersion } from '@nexgile/core/types'
@@ -423,9 +424,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     () => (config && capabilitySource !== null ? declaredCapabilities(config, capabilitySource) : []),
     [config, capabilitySource],
   )
+  // A page that asked for actions has a record of what was allowed (empty once all are removed)
+  const askedPage = useAtomValue(pagesAtom).find(page => page.config.slug === config?.id && page.config.grants !== undefined)
+  const hasPermissions = declared.length > 0 || askedPage !== undefined
   React.useEffect(() => {
-    if (tab === 'permissions' && declared.length === 0) setTab('preview')
-  }, [tab, declared.length])
+    if (tab === 'permissions' && !hasPermissions) setTab('preview')
+  }, [tab, hasPermissions])
 
   // The person's edit in the renderer (ART-39 rules): written as a version by the person, built on
   // the version shown, so an edit made while another version was written is refused, not written over it.
@@ -955,8 +959,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         restoring={restoring}
       />
     )
-  } else if (tab === 'permissions' && declared.length > 0) {
-    tabContent = <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} />
+  } else if (tab === 'permissions' && hasPermissions) {
+    tabContent = <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} page={askedPage} />
   }
 
   // The browser view draws the page at the Preview width chosen; Phone + desktop adds the desktop
@@ -1203,7 +1207,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // The side panel's header: the width below which its less used tools move into one ⋯ menu, so that Close stays
   // in the panel. The source switch and Permissions take room of their own.
-  const panelCrowdedBelow = (['md', 'lg', 'xl'] as const)[Number(!!sourceLanguage) + Number(declared.length > 0)]!
+  const panelCrowdedBelow = (['md', 'lg', 'xl'] as const)[Number(!!sourceLanguage) + Number(hasPermissions)]!
   const toggleHistory = () => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }
   const togglePermissions = () => setTab(tab === 'permissions' ? 'preview' : 'permissions')
 
@@ -1270,7 +1274,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           restore={{ state: restoreState(viewing, current, writable), busy: restoring !== null, onRestore: () => void restore(viewing) }}
           tab={{
             current: tab,
-            permissions: declared.length > 0,
+            permissions: hasPermissions,
             disabled: editing,
             onChange: (next) => { setCompare(null); setTab(next) },
           }}
@@ -1371,7 +1375,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 disabled={editing}
                 onClick={toggleHistory}
               />
-              {declared.length > 0 && (
+              {hasPermissions && (
                 <IconButton
                   icon={<ShieldCheck />}
                   aria-label={t('artifacts.capabilities.tab')}
@@ -1391,7 +1395,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               items={[
                 ...(canEdit ? [{ key: 'by-hand', icon: <FilePen />, label: t('artifacts.edit.byHand'), onSelect: () => { keepMenuFocus.chose(); startEditing() } }] : []),
                 { key: 'history', icon: <History />, label: t('artifacts.history.tab'), onSelect: toggleHistory, disabled: editing },
-                ...(declared.length > 0 ? [{ key: 'permissions', icon: <ShieldCheck />, label: t('artifacts.capabilities.tab'), onSelect: togglePermissions }] : []),
+                ...(hasPermissions ? [{ key: 'permissions', icon: <ShieldCheck />, label: t('artifacts.capabilities.tab'), onSelect: togglePermissions }] : []),
                 { key: 'copy', icon: <Copy />, label: t('artifacts.viewer.copy'), onSelect: () => void copyContent(), disabled: content === null },
                 ...(canDownload ? [{ key: 'download', icon: <Download />, label: t('artifacts.viewer.download'), onSelect: () => void download() }] : []),
                 { key: 'browser', icon: <Globe />, label: t('artifacts.browser.open'), onSelect: openInBrowser },
@@ -1537,7 +1541,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       {!inPanel && !inBrowser && (
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
         <div role="tablist" aria-label={t('artifacts.viewer.viewTabs')} className="flex items-center gap-0.5">
-          {(declared.length > 0 ? (['preview', 'history', 'checks', 'permissions'] as const) : (['preview', 'history', 'checks'] as const)).map(id => (
+          {(hasPermissions ? (['preview', 'history', 'checks', 'permissions'] as const) : (['preview', 'history', 'checks'] as const)).map(id => (
             <button
               key={id}
               type="button"

@@ -7,18 +7,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Spinner } from '@nexgile/ui'
 import type { LoadedPage } from '@nexgile/shared/pages/types'
-import { describeGrantAction, describeGrantStatus, grantKindIcon, useGrantRemoval } from './grant-visuals'
+import { PageGrantList } from './PageGrantList'
 
-/**
- * "Approved actions" — everything the page is allowed to do, with removal.
- * Lists ALL persisted grants (including stale/expired ones: they still block
- * publishing when they are script grants, so they must be visible and
- * removable). Removal is instant — pure privilege reduction, the page can
- * simply re-request — and the list refreshes via pages:changed → atom → props.
- */
+/** "Approved actions": what an older page's own view lets the person see and take back (see PageGrantList). */
 
 interface PageGrantsDialogProps {
   workspaceId: string
@@ -29,58 +21,16 @@ interface PageGrantsDialogProps {
 
 export function PageGrantsDialog({ workspaceId, page, open, onOpenChange }: PageGrantsDialogProps) {
   const { t } = useTranslation()
-  const { config } = page
-  const grants = config.grants ?? []
-  const { busyGrantId, removeGrant } = useGrantRemoval(workspaceId, config.slug)
+  const [busy, setBusy] = React.useState(false)
 
   return (
-    <Dialog open={open} onOpenChange={next => { if (busyGrantId === null) onOpenChange(next) }}>
+    <Dialog open={open} onOpenChange={next => { if (!busy) onOpenChange(next) }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('pages.grants.manage')}</DialogTitle>
-          <DialogDescription>{t('pages.grants.manageDescription', { name: config.name })}</DialogDescription>
+          <DialogDescription>{t('pages.grants.manageDescription', { name: page.config.name })}</DialogDescription>
         </DialogHeader>
-
-        {grants.length === 0 ? (
-          <p className="text-label text-tertiary">{t('pages.grants.none')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {grants.map(grant => {
-              const isScript = grant.action.kind === 'script'
-              const Icon = grantKindIcon(grant.action.kind)
-              const status = describeGrantStatus(grant, config.contentDigest, t)
-              return (
-                <li
-                  key={grant.id}
-                  className="flex items-start gap-2.5 rounded-lg border border-subtle px-3 py-2.5"
-                >
-                  <Icon
-                    className={isScript ? 'mt-0.5 size-4 shrink-0 text-destructive' : 'mt-0.5 size-4 shrink-0 text-tertiary'}
-                  />
-                  <div className="min-w-0 flex-1 text-label">
-                    <div className="break-words font-medium">{describeGrantAction(grant.action, t)}</div>
-                    {grant.description && (
-                      <div className="mt-0.5 break-words text-label-sm text-secondary">{grant.description}</div>
-                    )}
-                    <div className={status.usable ? 'mt-0.5 text-label-sm text-tertiary' : 'mt-0.5 text-label-sm text-info'}>
-                      {status.label}
-                    </div>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="shrink-0"
-                    disabled={busyGrantId !== null}
-                    onClick={() => void removeGrant(grant.id)}
-                  >
-                    {busyGrantId === grant.id && <Spinner className="text-label-sm" />}
-                    {t('pages.grants.remove')}
-                  </Button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+        <PageGrantList workspaceId={workspaceId} page={page} onBusyChange={setBusy} />
       </DialogContent>
     </Dialog>
   )
