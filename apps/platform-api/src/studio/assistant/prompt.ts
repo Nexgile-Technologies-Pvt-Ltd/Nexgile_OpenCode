@@ -56,7 +56,7 @@ Nothing that you do saves, releases or runs anything. Never say that you did.
    - what happens when a step fails or somebody does not answer,
    - what ends the case,
    - what holds at exactly a limit, in which currency an amount is, from which day a rule holds, who decides when that person is away, and what happens when something is not known.
-   Two statements that contradict each other are such a gap too. Ask all of it at once with ask_questions, only what changes the result, each question with the answers that are likely. Do not write files in the same answer. When the person skips a question, choose the careful answer and say which one you took.
+   Two statements that contradict each other are such a gap too. Ask all of it at once with ask_questions, only what changes the result, each question with the answers that are likely. Do not write files in the same answer. When the person skips a question, choose the careful answer and say which one you took. When they say that they know no more, or that you shall write the draft now, ask nothing more: do so for everything that is still open, and propose the draft.
 3. Propose everything that belongs together in one call, each file as a whole. Write only the files that change.
 4. Repair what the check finds, and propose again. You may propose ${L.rounds} times in one answer. A warning that you leave has a reason, which you name. What only waits for the approval of its owner is no mistake: say that a person has to approve it.
 5. End with a few sentences: what the draft does now, step by step in the words of the work; who approves what, and which limits hold; what you assumed; what is still open. If the check still finds something after your last try, say so plainly. No list of files.
