@@ -42,7 +42,10 @@ import { PageGrantRequestDialog } from './PageGrantRequestDialog'
  *
  * Security posture (per the Pages design, §7):
  * - `sandbox`: static pages get the empty set (no scripts at all);
- *   interactive/live get exactly `allow-scripts allow-forms`.
+ *   interactive/live get exactly `allow-scripts allow-forms`. A static page whose
+ *   parts the person points at (Edit in place, Comment) gets `allow-scripts` with a
+ *   policy that names the viewer's own two scripts by their hash: nothing of the
+ *   page's runs then either.
  *   NEVER `allow-same-origin` — scripts + same-origin would let page JS reach
  *   this document and the electronAPI adapter. The frame's origin is opaque.
  * - The srcDoc content is the content returned by `pages:createLease` (the
@@ -94,10 +97,13 @@ interface PageFrameProps {
   frameName?: string
   /** Called once the frame's document has loaded */
   onFrameLoad?: () => void
+  /** Edit in place or Comment is on: the viewer's script in the frame points at the page's parts */
+  pointing?: boolean
 }
 
-function sandboxForKind(kind: PageKind): string {
-  return kind === 'static' ? '' : 'allow-scripts allow-forms'
+function sandboxFor(kind: PageKind, pointedAt: boolean): string {
+  if (kind !== 'static') return 'allow-scripts allow-forms'
+  return pointedAt ? 'allow-scripts' : ''
 }
 
 /**
@@ -121,7 +127,7 @@ function descriptorSignature(d: PageActionDescriptor): string {
   return `api:${d.sourceSlug}:${d.method}:${d.pathPattern}`
 }
 
-export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, className, frameName, onFrameLoad }: PageFrameProps) {
+export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, className, frameName, onFrameLoad, pointing = false }: PageFrameProps) {
   const { t } = useTranslation()
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const snapshotRef = useRef(snapshot)
@@ -132,8 +138,16 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
   const kind = page.config.kind
   // A grant counts for every member of a shared workspace, so only its owner is asked for one
   const mayGrant = useRoleAllows(RPC_CHANNELS.pages.ISSUE_GRANT)
+  // A page without scripts is drawn again with the viewer's own ones when the person first points at a part of it, and
+  // stays so: a second redraw would bring it back to its top.
+  const [pointedAt, setPointedAt] = useState(pointing)
+  if (pointing && !pointedAt) setPointedAt(true)
+  const scripts = kind !== 'static' || pointedAt
   // The page with the no-network policy first (ART-60)
-  const framed = React.useMemo(() => withArtifactFramePolicy(content, { scripts: kind !== 'static' }), [content, kind])
+  const framed = React.useMemo(
+    () => withArtifactFramePolicy(content, { scripts: kind !== 'static' ? true : pointedAt ? 'viewer' : false }),
+    [content, kind, pointedAt],
+  )
 
   // ------------------------------------------------------------------
   // Grants (usable = bound to the rendered digest and not expired).
@@ -359,10 +373,12 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
   return (
     <>
       <IsolatedFrame
+        // A frame's sandbox counts from its next document: another one is another frame
+        key={scripts ? 'scripts' : 'none'}
         ref={iframeRef}
         title={page.config.name}
-        sandbox={sandboxForKind(kind)}
-        scripts={kind !== 'static'}
+        sandbox={sandboxFor(kind, pointedAt)}
+        scripts={scripts}
         component="PageFrame"
         stateTheme={theme}
         referrerPolicy="no-referrer"

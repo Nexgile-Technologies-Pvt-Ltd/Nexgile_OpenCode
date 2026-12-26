@@ -346,6 +346,53 @@ test('ART-49 on a page: Edit, the teal box under the pointer, a click on the hea
   expect(running.pageErrors).toEqual([])
 })
 
+test('a page without scripts is pointed at too: Edit and Comment pick its parts, and nothing of the page runs', async ({ launch }) => {
+  const running = await launch()
+  const { app, window } = running
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  await setUpFakeModel(window, llm)
+  const slug = await window.evaluate(async () => {
+    const api = (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const made = await api.createPage(workspace!.id, {
+      name: 'Night report',
+      kind: 'static',
+      content: '<h1 onmouseover="document.body.dataset.ran = 1">Night report</h1><p>Two alerts were left open.</p>'
+        + '<script>document.body.dataset.ran = 1</script>',
+    })
+    return made.slug
+  })
+  await window.getByRole('button', { name: 'Creations', exact: true }).first().click()
+  await window.getByTestId('artifacts-gallery').getByRole('button', { name: /^Night report, / }).click()
+  const view = window.getByTestId('artifact-view')
+  await expect(view).toHaveAttribute('data-artifact-id', slug)
+  const iframe = view.locator('[data-artifact-html] iframe')
+  const page = view.frameLocator('[data-artifact-html] iframe')
+  await expect(iframe).toHaveAttribute('sandbox', '')
+  await expect(page.locator('h1')).toHaveText('Night report')
+
+  await view.getByTestId('artifact-edit').click()
+  await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(async () => {
+    await page.locator('p').hover()
+    await page.locator('h1').hover()
+    await expect(page.locator('[data-nexgile-pick-marker]')).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+  await page.locator('h1').click()
+  const bar = window.getByTestId('artifact-ask-bar')
+  await expect(bar.getByTestId('artifact-ask-part')).toHaveText('<h1> “Night report”')
+
+  await view.getByTestId('artifact-comments-toggle').click()
+  await expect(bar).toHaveCount(0)
+  await page.locator('p').click()
+  const box = window.getByTestId('artifact-comment-composer')
+  await expect(box).toHaveAttribute('data-target-kind', 'element')
+
+  // Neither the page's script nor its handler ran, though the pointer was on the heading
+  expect(await page.locator('body').getAttribute('data-ran')).toBeNull()
+  expect(running.pageErrors).toEqual([])
+})
+
 test('comments on a page, as the Coding Agent\'s: the teal box under the pointer, a click names the element, a drag an area', async ({ launch }) => {
   test.setTimeout(240_000)
   const running = await launch()

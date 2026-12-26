@@ -194,7 +194,7 @@ WEB-13 changed each `srcDoc=` frame of the shared components into `IsolatedFrame
 | `packages/app-ui/src/renderer/components/artifacts/ArtifactCompare.tsx` | an app's two built pages | `true` |
 | `packages/app-ui/src/renderer/components/artifacts/renderers/HtmlArtifactRenderer.tsx` | an older version, a card, an app's built page | `true` |
 | `packages/app-ui/src/renderer/components/deliverables/DeliverablePreviewOverlay.tsx` | a page a turn wrote; an Office preview | `true`; `false` |
-| `packages/app-ui/src/renderer/components/pages/PageFrame.tsx` | a live page or creation | `kind !== 'static'` |
+| `packages/app-ui/src/renderer/components/pages/PageFrame.tsx` | a live page or creation | `kind !== 'static'`, or a static page whose parts the person points at (its policy lets the viewer's two scripts run, by hash) |
 | `packages/ui/src/components/artifacts/renderers/SvgArtifactRenderer.tsx` | an SVG creation | `false` |
 | `packages/ui/src/components/chat/OfficeFileCards.tsx` | an Office card's thumbnail | `false` |
 | `packages/ui/src/components/markdown/MarkdownHtmlBlock.tsx` | an HTML block in Markdown | `false` |

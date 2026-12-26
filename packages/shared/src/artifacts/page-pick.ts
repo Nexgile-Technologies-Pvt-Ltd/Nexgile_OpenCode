@@ -2,7 +2,8 @@
  * Edit in place on a page (ART-49 for html, as the Nexgile Coding Agent's Edit): the viewer's one
  * script in an html artifact's frame, beside the in-page links script (`withArtifactFramePolicy`
  * adds both wherever the frame runs scripts, and `stripArtifactFramePolicy` takes both out of what a
- * page saves).
+ * page saves). A page without scripts gets this one alone, and only while the person points at a
+ * part of it.
  *
  * The frame is a sandbox with an opaque origin, so the viewer cannot reach its DOM: this script
  * does the pointing, and talks to the viewer with `postMessage` only (`PAGE_PICK_MESSAGE`).
@@ -203,6 +204,13 @@ const SCRIPT_BODY = `(function () {
 
 /** The script as the frame gets it. */
 export const PAGE_PICK_SCRIPT = `<script ${PICK_ATTRIBUTE}>${SCRIPT_BODY}</script>`
+
+/**
+ * The hash that names this script, and no other, in a policy (`script-src`): how the parts of a page
+ * without scripts are pointed at (`withArtifactFramePolicy`, `scripts: 'viewer'`). A change to the
+ * script changes it; `frame-policy.test.ts` says the new one.
+ */
+export const PAGE_PICK_SCRIPT_HASH = 'sha256-jjr0ekTJKw0v0S26FA/l5wIStfWS2IPc3JvqMLvDGW8='
 
 /** The script's tag in a page (taken out of what a page saves). */
 export const PAGE_PICK_SCRIPT_TAG = /<script\b[^>]*\sdata-nexgile-frame-policy="pick"[^>]*>[\s\S]*?<\/script>/gi

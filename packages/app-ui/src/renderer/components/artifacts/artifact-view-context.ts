@@ -10,6 +10,8 @@ export interface ArtifactViewActions {
   writable: boolean
   /** The chat the side panel is beside (it gets requests about the person's own artifacts). */
   besideSessionId?: string
+  /** Edit in place or Comment is on: the person points at a part of the content. */
+  pointing?: boolean
 }
 
 export const ArtifactViewActionsContext = React.createContext<ArtifactViewActions | null>(null)
