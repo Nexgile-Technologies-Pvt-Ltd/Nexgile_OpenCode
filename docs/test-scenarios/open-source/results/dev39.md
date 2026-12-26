@@ -9,20 +9,20 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 137 of 149 | 10 of 16 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 13 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 260 of 313 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 260 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 92 of 209 | 45 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 92 of 124 | 45 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 2 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 107 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 84 of 86 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 46 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -254,6 +254,7 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | --- | --- |
 | `LLM_Connection:setWorkspaceDefault` | The client has a method for it, but no page of the web app calls it. |
 | `ai.hostedModel.put` | Nexgile's own model is not configured on a local stack: called as the owner it answers 404 'not offered to this organisation', as editor and viewer 403, as another organisation's owner 404. |
+| `artifacts:publishClaude` | Publishes to a Claude account, of which this test has none; the refusal without an account was seen |
 | `browser-empty-state:launch` | It places or shows the desktop app's own browser window; the web app draws the runner's live picture and has no such window. |
 | `browser-pane:click` | No client calls it: the agent's own browser tool works on the runner without this channel, and the web app has no method for it. |
 | `browser-pane:dock` | It places or shows the desktop app's own browser window; the web app draws the runner's live picture and has no such window. |
@@ -281,6 +282,10 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | `git:createWorktree` | No screen calls it: threads make their worktrees on the runner themselves. |
 | `git:listRepos` | No screen calls it: the repositories of a workspace come from the workspace's own record. |
 | `oauth:complete` | The app has no method for it: it is for other clients of the runner. |
+| `onboarding:exchangeClaudeCode` | Not tried: a step of signing in with a Claude account, of which this test has none |
+| `onboarding:hasClaudeOAuthState` | Not tried: a step of signing in with a Claude account, of which this test has none |
+| `onboarding:startClaudeOAuth` | Not tried: a step of signing in with a Claude account, of which this test has none |
+| `pages:publishClaudeArtifact` | Publishes to a Claude account, of which this test has none; the refusal without an account was seen |
 | `pi:getApiKeyProviders` | The client has a method for it, but no page of the web app calls it. |
 | `projects:deleteAsset` | The client has a method for it, but no page of the web app calls it. |
 | `projects:listAssets` | The client has a method for it, but no page of the web app calls it. |
