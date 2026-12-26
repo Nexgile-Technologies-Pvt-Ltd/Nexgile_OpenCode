@@ -41,7 +41,7 @@ The first start downloads two images, once, and says how long that took. The lin
 - **A run inside a run** has the same case, so its lines also have its number there: `INV-1/2` is the second run that a step of `INV-1` started.
 - **A workflow that needs a person** ([person-access.md](person-access.md#who-the-person-is)) works in the name of the made-up person who types `run`. A [database](databases.md#reads-in-the-name-of-a-person) knows them as `developer@localhost`, so put rows for this address into the one that you try with.
 - **The same case again** begins anew here, with new actions. Everywhere else, a case that has a run keeps it.
-- **An approval or a question** is shown with who is asked, and you type the answer: `yes`, `no` and why, or one field of the form after the other. An empty line leaves it open. `answer` asks again. When the output goes into a file or a pipe, nobody is asked: answer in the Console.
+- **An approval or a question** is shown with who is asked, and you type the answer: `yes`, `no` and why, or one field of the form after the other. An empty line leaves it open. `answer` asks again. For a file, type its path, or drag the file into the window. When the output goes into a file or a pipe, nobody is asked: answer in the Console.
 - **A step that waits** for an event, for a time or for one of your own functions says so, and until when: `INV-1 money: waits for the event invoice-paid with the key INV-1, at the latest until 2027-01-08T09:00:00Z`. Bring the event yourself: `event invoice-paid INV-1`, or with what it brings, `event invoice-paid INV-1 {"amount": "119.00"}`.
 
 ## Show a colleague what you saw

@@ -37,6 +37,8 @@ export interface Send {
   query?: Record<string, string | undefined>
   /** Bytes go as they are, and everything else as JSON. */
   body?: Uint8Array | object
+  /** What the bytes are: an archive when nothing is written. */
+  contentType?: string
 }
 
 export interface Runtime {
@@ -53,7 +55,7 @@ export interface Line {
   /** As people see it. */
   address: string
   /** One request as it is, for what is no route of the API. */
-  send(path: string, send: Send & { contentType?: string }): Promise<{ status: number; body: Buffer; headers: IncomingHttpHeaders }>
+  send(path: string, send: Send): Promise<{ status: number; body: Buffer; headers: IncomingHttpHeaders }>
   call<T>(route: string, send?: Send): Promise<T>
   notTheRuntime(why: string): CommandError
 }

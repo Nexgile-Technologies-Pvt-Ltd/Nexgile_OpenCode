@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Person } from '../people.ts'
-import { Runs, startRun, type Waiting } from '../runs.ts'
+import { Runs, startRun, startWith, type Waiting } from '../runs.ts'
 
 interface Made {
   id: string
@@ -163,4 +163,18 @@ test('a run is started in the name of the person when its workflow needs somebod
   expect(await startRun(person, pkg('itself'), 'returns', { order: 'A' })).toBe('r1')
   await startRun(person, pkg('person'), 'returns', { order: 'A' })
   expect(sent).toEqual([{ input: { order: 'A' }, package: 'orders', trial: true }, { input: { order: 'A' }, package: 'orders', trial: true, inMyName: true }])
+})
+
+test('a test that gives a file in its input starts nothing here, and one that has the file in an answer does', async () => {
+  const sent: unknown[] = []
+  const person = { call: (_: string, { body }: { body?: { input: unknown } } = {}) => (sent.push(body!.input), Promise.resolve({ runId: 'r1' })) } as unknown as Person
+  const file = { name: 'letter.pdf', text: 'Hello.' }
+  const pkg = {
+    manifest: { name: 'post' }, connections: {}, actions: {},
+    workflows: { post: { id: 'post', input: { type: 'object', properties: { letter: { type: 'string', format: 'file' }, order: { type: 'string' } } }, steps: [] } },
+    tests: { given: { workflow: 'post', input: { order: 'A', letter: file } }, asked: { workflow: 'post', input: { order: 'A' }, answers: [{ step: 'ask', value: { letter: file } }] } },
+  } as unknown as AgentPackage
+  expect(await startWith(person, pkg, 'given').catch((err: Error) => err.message)).toBe('The test given gives a file in its input, at input.letter. Only "nexgile-agents test" can do that: nobody can bring a file along when a run begins. A step can ask for it.')
+  await startWith(person, pkg, 'asked')
+  expect(sent).toEqual([{ order: 'A' }])
 })

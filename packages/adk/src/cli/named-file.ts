@@ -19,7 +19,7 @@ export interface NamedFile {
 }
 
 /** `most`: more bytes than this are refused before they are read. */
-export function readNamed(word: string, { cwd, windows }: Surroundings, what: string, most: number): NamedFile {
+export function readNamed(word: string, { cwd, windows }: Pick<Surroundings, 'cwd' | 'windows'>, what: string, most: number): NamedFile {
   const path = resolve(cwd, word)
   const name = shown(path, cwd)
   const stat = statSync(path, { throwIfNoEntry: false })

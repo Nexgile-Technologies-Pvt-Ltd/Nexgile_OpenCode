@@ -2,6 +2,7 @@
 import { keyOfSecret, signatureOf } from '@nexgile/agent-runtime/triggers'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CTRL_C, CTRL_D } from '../../../../infra/dev/terminal.ts'
 import { comeIn, devFolders, type DevFolders } from './dev-command.ts'
@@ -107,6 +108,31 @@ describe.skipIf(process.platform === 'win32')('at a terminal', () => {
     await dev.line(/^INV-2 book: Colleague and Second colleague said yes$/)
     await dev.line(/^INV-2: done, after /)
     expect(dev.read().match(/said yes/g)).toHaveLength(2)
+    dev.press(CTRL_C)
+    expect(await dev.ended).toBe(0)
+  }, 60_000)
+
+  test('a file is given by its path, and one that the form does not take is asked for again', async () => {
+    const folder = shop('with-a-file')
+    change(join(folder, 'workflows/refund.yaml'), 'form:\n', 'form:\n                    - { id: letter, label: The letter, kind: file, required: true, types: [application/pdf] }\n')
+    change(join(folder, 'tests/large-refund-refused.yaml'), 'value: { ', 'value: { letter: { name: letter.pdf }, ')
+    const letter = join(folders.root, 'The letter.pdf')
+    writeFileSync(letter, 'The sofa came late.')
+    reads('900.00')
+    const dev = folders.atTerminal(folder, ['--run', 'large-refund-refused'])
+    const link = (await dev.line(LINK))[1]!
+    await dev.line(/^Colleague, yes or no\? $/)
+    dev.type('no: the delay was agreed')
+    await dev.line(/^Developer, letter\? Type the path of a file, such as \.\/letter\.pdf\. $/)
+    dev.type(join(folder, 'agent-package.yaml'))
+    await dev.line(/^This question does not take such a file, only application\/pdf\.$/)
+    dev.type(letter.replace(' ', '\\ '))
+    await dev.line(/^Developer, note\? $/)
+    dev.type('It is here.')
+    const [, id] = await dev.line(/^INV-2 ask-finance: Developer answered \{"letter":"(file-[\da-f-]+)","note":"It is here\."\}$/)
+    await dev.line(/^INV-2: failed, after /)
+    const developer = await comeIn(link, 'developer@localhost')
+    expect((await developer.call('GET', `/files/${id}`)).body).toMatchObject({ name: 'The letter.pdf', type: 'application/pdf', size: 19 })
     dev.press(CTRL_C)
     expect(await dev.ended).toBe(0)
   }, 60_000)

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { checkPackage } from '@nexgile/agent-spec/check'
-import { action, agent, agentPackage, build, decimal, money, object, oneOf, policy, read, role, rule, testCase, workflow, type BuildProblem, type Built, type Contents, type Step } from '@nexgile/adk'
+import { action, agent, agentPackage, build, decimal, file, list, money, object, oneOf, optional, policy, read, role, rule, testCase, workflow, type BuildProblem, type Built, type Contents, type Step } from '@nexgile/adk'
 
 const ENTRY = { state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null } } as const
 const HEAD = { name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back.', owner: role('finance-head') } as const
@@ -109,6 +109,26 @@ describe('testCase', () => {
       'one-action': { id: 'one-action', title: 'One action', action: 'book-refund', input: { invoiceId: 'INV-1', amount: '1.00' }, expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } },
     } as never)
     expect(Object.keys(made.package.agents)).toEqual(['reader'])
+  })
+
+  test('a file that somebody gives, in the input of an agent alone and with an answer', () => {
+    const readsFile = agent('reads-file', { role: 'You read letters.', instructions: 'Read the letter.', model: 'main', mode: 'read', tools: [], input: { letter: file(), more: optional(list('file', { maxItems: 3 })) }, output: { days: 'integer' }, budget: { money: money('0.20', 'EUR') }, maxModelCalls: 4 })
+    const asks = workflow('asks', { timeZone: 'UTC', case: { key: '${input.order}' }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { order: 'text' }, deadline: '2d' }, (w) => {
+      const asked = w.ask('ask', { to: role('finance-lead'), question: 'Which letter came?', form: [{ id: 'letter', label: 'The letter', kind: 'file', required: true }], deadline: '1d' })
+      const read = w.agent('read', readsFile, { letter: asked.output.letter })
+      return { days: read.output.days }
+    })
+    const letter = { name: 'letter.pdf', text: 'I send the lamp back within 14 days.' }
+    const made = built([
+      testCase('alone', { agent: readsFile, input: { letter, more: [{ name: 'damage.jpg' }] }, expect: { output: ['${output.days} == 14'] } }),
+      testCase('asked', { workflow: asks, input: { order: 'A-1' }, answers: [{ step: 'ask', value: { letter } }], expect: { state: 'done' } }),
+    ])
+    expect(made.package.tests).toMatchObject({ alone: { input: { letter, more: [{ name: 'damage.jpg' }] } }, asked: { answers: [{ step: 'ask', value: { letter } }] } })
+    expect(checkPackage(made.files).findings.filter(({ severity }) => severity === 'error')).toEqual([])
+    // @ts-expect-error -- a file has a name
+    testCase('t', { agent: readsFile, input: { letter: { text: 'Hello.' } }, expect: { state: 'done' } })
+    // @ts-expect-error -- and a text is none
+    testCase('t', { agent: reader, input: { letter: { name: 'letter.pdf' } }, expect: { state: 'done' } })
   })
 
   test('what a test is about: exactly one thing, of the right kind', () => {

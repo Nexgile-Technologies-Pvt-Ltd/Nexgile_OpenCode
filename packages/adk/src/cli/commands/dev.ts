@@ -229,7 +229,7 @@ class Development {
     const traces = recorded?.kind === 'record' ? this.record(recorded, people, () => file) : null
     const { replay } = this
     const runs = new Runs(developer!, this.tell, waiting, () => (replay ?? desk).look(), (replay ?? traces)?.hear)
-    const desk: Desk = new Desk({ people, waiting: replay?.left ?? waiting, tell: this.tell, start: (test) => this.startRun(developer!, test) })
+    const desk: Desk = new Desk({ people, waiting: replay?.left ?? waiting, around, tell: this.tell, start: (test) => this.startRun(developer!, test) })
     await this.bring(deployer, source, null)
     await runs.begin()
     if (!running!.hasConsole) this.tell('The Console is not built. Run "bun run build" in apps/agent-console of the repository, and start again. Everything else works without it.')

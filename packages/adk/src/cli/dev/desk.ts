@@ -2,8 +2,12 @@
  * What a person types while `dev` runs: they start a run, and say yes or no, or fill in a form, as one of the made-up people who may. The
  * Console can do the same at any time, and whoever is first counts.
  */
-import type { Typing } from '../command.ts'
+import { homedir } from 'node:os'
+import { basename } from 'node:path'
+import { mediaTypeOf, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import type { Surroundings, Typing } from '../command.ts'
 import { CommandError } from '../exit.ts'
+import { readNamed } from '../named-file.ts'
 import type { Person } from './people.ts'
 import type { Waiting } from './runs.ts'
 
@@ -40,13 +44,15 @@ interface Outcome {
   problem: { message: string; fields?: Array<{ field: string; message: string }> } | null
 }
 
-/** What stands before the person now. */
+/** What stands before the person now. In `answer`, a file is the number that the Runtime has given it. */
 type Asked = { waiting: Waiting; person: Person } & ({ kind: 'approval' } | { kind: 'question'; form: Question['form']; left: string[]; answer: Record<string, unknown> })
 
 export interface DeskOptions {
   /** The one who starts the runs comes first. */
   people: readonly Person[]
   waiting: ReadonlyMap<string, Waiting>
+  /** Where the paths of files begin. */
+  around: Pick<Surroundings, 'cwd' | 'windows'>
   tell(line: string): void
   /** Starts a run with the input of this test, or of the last one. */
   start(test: string | undefined): Promise<void>
@@ -150,14 +156,7 @@ export class Desk {
       const { person, view } = found
       if ('text' in view) {
         tell(`${one.place}: ${view.text}`)
-        const fields = Object.keys(view.form.properties)
-        const file = fields.find((name) => view.form.properties[name]!.format === 'file')
-        if (file !== undefined) {
-          tell(`It wants a file for "${file}", and that works in the Console alone.`)
-          this.later.add(one.id)
-          continue
-        }
-        this.asked = { waiting: one, person, kind: 'question', form: view.form, left: fields, answer: {} }
+        this.asked = { waiting: one, person, kind: 'question', form: view.form, left: Object.keys(view.form.properties), answer: {} }
         return
       }
       tell(`${one.place}: ${view.title}`)
@@ -188,7 +187,11 @@ export class Desk {
     const { waiting, person, form, left, answer } = asked
     const name = left[0]!
     if (line === '') delete answer[name]
-    else {
+    else if (form.properties[name]!.format === 'file') {
+      const id = await this.give(asked, name, line)
+      if (id === null) return
+      answer[name] = id
+    } else {
       const value = valueOf(form.properties[name]!, line)
       if (value === undefined) return tell(`This is not possible. ${hintOf(form.properties[name]!)}`)
       answer[name] = value
@@ -206,6 +209,16 @@ export class Desk {
     this.asked = null
     await this.ask()
   }
+
+  /** Reads the file at this path and gives it to the question. Null: it is not taken, and the person has read why. */
+  private async give({ waiting, person }: Asked, field: string, typed: string): Promise<string | null> {
+    const { around, tell } = this.options
+    const { bytes, name } = readNamed(pathIn(typed, around.windows), around, 'the path of a file', PACKAGE_LIMITS.answerFileBytes)
+    const query = { field, name: basename(name), type: mediaTypeOf(name) }
+    const { file, problem } = await person.call<Outcome & { file: { id: string } | null }>('/api/v1/areas/:area/questions/:id/files', { method: 'POST', params: { id: waiting.id }, query, body: bytes, contentType: 'application/octet-stream' })
+    if (file === null) tell(problem?.message ?? NOT_TAKEN)
+    return file?.id ?? null
+  }
 }
 
 const noView = (err: unknown): null => {
@@ -221,8 +234,18 @@ function hintOf({ type, format, enum: values = [], items }: Field): string {
   if (choices.length > 0) return `${items ? 'Some of these, with a comma between them' : 'One of these'}: ${choices.map((value, at) => `${at + 1} ${value}`).join(', ')}.`
   if (type === 'boolean') return 'Type yes or no.'
   if (type === 'integer') return 'Type a whole number.'
-  const examples: Record<string, string> = { decimal: 'a number, such as 12.50', date: 'a day, such as 2027-01-31', time: 'a time, such as 14:30', 'date-time': 'a moment, such as 2027-01-31T14:30:00Z', email: 'an email address', uri: 'a whole address with https://' }
+  const examples: Record<string, string> = {
+    file: 'the path of a file, such as ./letter.pdf',
+    decimal: 'a number, such as 12.50', date: 'a day, such as 2027-01-31', time: 'a time, such as 14:30', 'date-time': 'a moment, such as 2027-01-31T14:30:00Z', email: 'an email address', uri: 'a whole address with https://',
+  }
   return `Type ${examples[format ?? ''] ?? 'a text'}.`
+}
+
+/** As a terminal writes a path when somebody drags the file into it: in quotation marks, or with a backslash before each space. */
+function pathIn(typed: string, windows: boolean): string {
+  const quoted = /^(["'])(.+)\1$/.exec(typed)?.[2]
+  const path = quoted ?? (windows ? typed : typed.replaceAll(/\\(.)/g, '$1'))
+  return path.replace(/^~(?=[/\\])/, () => homedir())
 }
 
 /** Undefined: it cannot be one. Whether it fits the form, the Runtime says. */

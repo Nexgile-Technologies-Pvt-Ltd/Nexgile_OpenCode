@@ -1,6 +1,6 @@
 /** The tests of a package in code: one case, what people answer, what goes wrong on purpose, and what has to be true at the end. */
 import type { AgentEntry } from './agent.ts'
-import { dataOf, type Duration, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
+import { dataOf, type Duration, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref, type Role, type Sha256 } from './entry.ts'
 import { conditionText, describing, passedOn, root, touch, type Condition, type FixedOf, type ObjectExpr, type UnknownExpr } from './expr.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
@@ -23,8 +23,16 @@ const TESTED = { workflow: 'workflows', agent: 'agents', rule: 'rules', action: 
 
 type Fixed = string | number | boolean | null | readonly Fixed[] | { readonly [name: string]: Fixed }
 
+/** A file that a person gives in a test: its name with its ending, and the text that an agent reads. A photo or a scan has none. */
+export interface GivenFile {
+  readonly name: string
+  readonly text?: string
+}
+/** A fixed value for a field of this kind. A workflow, a rule or an action only hands a file on, so any number of one is enough for them. */
+type GivenOf<What> = What extends { file: true } ? GivenFile | string : What extends { kind: 'list'; of: infer Item extends FieldSpec } ? readonly GivenOf<HoldsOf<Item>>[] : FixedOf<What>
+
 /** The input of a test: a fixed value for each needed field. */
-export type FixedInput<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: FixedOf<HoldsOf<I[Name]>> } & { readonly [Name in OptionalNames<I>]?: FixedOf<HoldsOf<I[Name]>> }
+export type FixedInput<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: GivenOf<HoldsOf<I[Name]>> } & { readonly [Name in OptionalNames<I>]?: GivenOf<HoldsOf<I[Name]>> }
 
 interface TestBase<I extends Shape> {
   /** A short name for people. Without it, the id with spaces. */
@@ -48,7 +56,7 @@ interface TestBase<I extends Shape> {
   }
   /** What each business system holds at the start, by the name of its connection. */
   start?: { readonly [connection: string]: Fixed }
-  /** The input of the workflow or the agent. */
+  /** The input of the workflow or the agent. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
   input: FixedInput<I>
   /** What people answer. */
   answers?: readonly {
@@ -58,7 +66,7 @@ interface TestBase<I extends Shape> {
     by?: Role
     /** For an approval. "none": nobody answers. */
     answer?: 'yes' | 'no' | 'none'
-    /** For a question: the filled form. */
+    /** For a question: the filled form. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
     value?: { readonly [field: string]: Fixed }
     reason?: string
     /** How long the person takes. */

@@ -21,9 +21,9 @@ export type Currency = Uppercase<string>
 
 const FIELD = Symbol('nexgile.adk.field')
 
-/** What the types know about a field. `orNull`: it was made with `nullable: true`. */
+/** What the types know about a field. `orNull`: it was made with `nullable: true`. `file`: the text is the number of a file. */
 export type Holds = (
-  | { kind: 'text'; of: string }
+  | { kind: 'text'; of: string; file?: true }
   | { kind: 'integer' }
   | { kind: 'decimal' }
   | { kind: 'boolean' }
@@ -237,8 +237,8 @@ export function uri<const IsNullable extends boolean = false>(options: Said<Text
  * @example
  * input: { proof: file({ title: 'A photo of the damage' }) }
  */
-export function file<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
-  return textWith('file', 'file', options)
+export function file<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'text'; of: string; file: true } & OrNull<IsNullable>, false> {
+  return textWith('file', 'file', options) as Field<{ kind: 'text'; of: string; file: true } & OrNull<IsNullable>, false>
 }
 
 /**
@@ -284,11 +284,13 @@ export type HoldsOf<Spec> = Spec extends Field<infer What>
           ? { kind: 'date' }
           : Spec extends 'date-time'
             ? { kind: 'time' }
-            : Spec extends Word
-              ? { kind: 'text'; of: string }
-              : Spec extends Shape
-                ? { kind: 'object'; of: Spec }
-                : never
+            : Spec extends 'file'
+              ? { kind: 'text'; of: string; file: true }
+              : Spec extends Word
+                ? { kind: 'text'; of: string }
+                : Spec extends Shape
+                  ? { kind: 'object'; of: Spec }
+                  : never
 
 /** The names of the fields of a shape that may be missing. */
 export type OptionalNames<S extends Shape> = { [Name in keyof S]: S[Name] extends Field<Holds, true> ? Name : never }[keyof S]

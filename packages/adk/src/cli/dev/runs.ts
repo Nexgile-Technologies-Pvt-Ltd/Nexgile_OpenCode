@@ -1,6 +1,7 @@
 /** What happens in the runs of a folder, as lines for whoever sits before `dev`: also of those that the Console, an event or the clock started. */
 import { personNeedOf } from '@nexgile/agent-spec/changes'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { filesOfTest } from '@nexgile/agent-spec/places'
+import { type AgentPackage, pathText } from '@nexgile/agent-spec/schema'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { listed } from '../releases.ts'
 import { time } from '../text.ts'
@@ -330,6 +331,8 @@ export async function startWith(developer: Person, pkg: AgentPackage, name: stri
   const test = Object.hasOwn(pkg.tests, name) ? pkg.tests[name] : undefined
   const possible = testsOfWorkflows(pkg)
   if (test?.workflow === undefined) throw wrongUse(`${test ? `The test ${name} is not one of a workflow` : `There is no test ${name}`}. ${possible.length === 0 ? 'The package has none that starts a workflow: write one into tests/.' : `Those of workflows are ${listed(possible, 'test')}.`}`)
+  const [given] = filesOfTest(test, pkg).filter(({ path, file }) => path[0] === 'input' && typeof file !== 'string')
+  if (given) throw wrongUse(`The test ${name} gives a file in its input, at ${pathText(given.path)}. Only "nexgile-agents test" can do that: nobody can bring a file along when a run begins. A step can ask for it.`)
   try {
     await startRun(developer, pkg, test.workflow, test.input)
   } catch (err) {

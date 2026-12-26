@@ -1,15 +1,29 @@
 /** What a person types into `dev`, without a Runtime. With one: apps/agent-runtime/src/__tests__/dev-runs.integration.ts. */
-import { expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { CommandError } from '../../exit.ts'
 import { Desk } from '../desk.ts'
+import type { Send } from '../../runtime.ts'
 import type { Person } from '../people.ts'
 import type { Waiting } from '../runs.ts'
 
 interface Sent {
   person: string
   route: string
+  query?: Record<string, string | undefined>
   body: unknown
 }
+
+let folder: string
+beforeAll(() => {
+  folder = mkdtempSync(join(tmpdir(), 'desk-'))
+  mkdirSync(join(folder, 'my letters'))
+  writeFileSync(join(folder, 'letter.pdf'), 'a letter')
+  writeFileSync(join(folder, 'my letters', "Müller's.docx"), 'another letter')
+})
+afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 /** `views`: what each person may read, by the id of the thing. `answers`: what the Runtime says to each thing that is sent. */
 function office(views: Record<string, (person: string) => object | null>, answers: object[] = []) {
@@ -20,9 +34,9 @@ function office(views: Record<string, (person: string) => object | null>, answer
   const waiting = new Map<string, Waiting>(Object.keys(views).map((id) => [id, { about: id.startsWith('q') ? 'question' : 'approval', id, place: `C-1 ${id}`, run: 'r1', step: id }]))
   const personOf = (name: string): Person => ({
     id: name, name, email: `${name}@localhost`,
-    async call<T>(route: string, { method = 'GET', params, body }: { method?: string; params?: Record<string, string>; body?: unknown } = {}): Promise<T> {
+    async call<T>(route: string, { method = 'GET', params, query, body }: Send = {}): Promise<T> {
       if (method === 'POST') {
-        sent.push({ person: name, route: route.split('/').at(-1)!, body: structuredClone(body) })
+        sent.push({ person: name, route: route.split('/').at(-1)!, ...(query && { query }), body: body instanceof Uint8Array ? new TextDecoder().decode(body) : structuredClone(body) })
         return (answers.shift() ?? { outcome: 'taken', problem: null }) as T
       }
       const view = views[params!.id!]!(name)
@@ -32,7 +46,7 @@ function office(views: Record<string, (person: string) => object | null>, answer
   })
   let typed: (line: string) => void = () => {}
   let isClosed = false
-  const desk = new Desk({ people: ['Ann', 'Ben', 'Cem'].map(personOf), waiting, tell: (line) => said.push(line), start: (test) => (started.push(test), Promise.resolve()) })
+  const desk = new Desk({ people: ['Ann', 'Ben', 'Cem'].map(personOf), waiting, around: { cwd: folder, windows: false }, tell: (line) => said.push(line), start: (test) => (started.push(test), Promise.resolve()) })
   const close = desk.open((onLine) => {
     typed = onLine
     return { prompt: (text) => prompts.push(text), close: () => void (isClosed = true) }
@@ -50,6 +64,8 @@ function office(views: Record<string, (person: string) => object | null>, answer
 
 const approval = (may: boolean, more: object = {}) => ({ state: 'open', title: 'Book a refund', input: { amount: '900.00', lines: [1] }, because: null, limits: [], peopleNeeded: 1, you: { may }, ...more })
 const question = (properties: Record<string, object>, required: string[] = [], may = true) => ({ state: 'open', title: 'Ask', text: 'What now?', form: { type: 'object', properties, required }, you: { may } })
+/** Nobody has answered yet. */
+const isOpen = ({ sent }: { sent: Sent[] }) => !sent.some(({ route }) => route === 'answer')
 
 test('two people are asked one after the other, and nobody is asked who may not', async () => {
   const yes = new Set<string>()
@@ -122,14 +138,42 @@ test('each kind of field is typed, and what does not fit is asked again alone', 
   ])
 })
 
-test('a form with a file is for the Console, and one that is left open comes back with "answer"', async () => {
-  const o = office({ q1: () => question({ letter: { type: 'string', format: 'file' } }), q2: () => question({ note: { type: 'string' } }, ['note']) })
-  expect(await o.settled()).toBe('Ann, note? ')
-  expect(o.said).toContain('It wants a file for "letter", and that works in the Console alone.')
+test('a file is given by its path, however a terminal writes it', async () => {
+  const typed = async (path: string) => {
+    const o: ReturnType<typeof office> = office({ q1: () => question({ letter: { type: 'string', format: 'file' } }, ['letter'], isOpen(o)) }, [{ outcome: 'taken', problem: null, file: { id: 'file-1' } }])
+    expect(await o.settled()).toBe('Ann, letter? Type the path of a file, such as ./letter.pdf. ')
+    expect(await o.type(path)).toBe('> ')
+    expect(o.sent[1]).toEqual({ person: 'Ann', route: 'answer', body: { answer: { letter: 'file-1' } } })
+    return o.sent[0]
+  }
+  const letter = { person: 'Ann', route: 'files', query: { field: 'letter', name: 'letter.pdf', type: 'application/pdf' }, body: 'a letter' }
+  for (const path of ['letter.pdf', './letter.pdf', join(folder, 'letter.pdf'), `"${join(folder, 'letter.pdf')}"`]) expect(await typed(path)).toEqual(letter)
+  const other = { person: 'Ann', route: 'files', query: { field: 'letter', name: "Müller's.docx", type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }, body: 'another letter' }
+  for (const path of ["my letters/Müller's.docx".replaceAll(/[ ']/g, '\\$&'), '"my letters/Müller\'s.docx"', "my letters/Müller's.docx"]) expect(await typed(path)).toEqual(other)
+})
+
+test('a file that is not there, or that the form does not take, is asked for again', async () => {
+  const o: ReturnType<typeof office> = office({ q1: () => question({ letter: { type: 'string', format: 'file' }, note: { type: 'string' } }, [], isOpen(o)) }, [
+    { outcome: 'refused', problem: { message: 'This question does not take such a file, only image/*.' }, file: null },
+    { outcome: 'taken', problem: null, file: { id: 'file-2' } },
+  ])
+  const asks = 'Ann, letter (can be empty)? Type the path of a file, such as ./letter.pdf. '
+  expect(await o.type('none.pdf')).toBe(asks)
+  expect(await o.type('my letters')).toBe(asks)
+  expect(await o.type('~/none-of-this-name.pdf')).toBe(asks)
+  expect(o.said.slice(-3)).toEqual(['There is no file none.pdf. Give the path of a file.', 'my letters is no file. Give the path of a file.', `There is no file ${join(homedir(), 'none-of-this-name.pdf')}. Give the path of a file.`])
+  expect(o.sent).toEqual([])
+  expect(await o.type('letter.pdf')).toBe(asks)
+  expect(o.said.at(-1)).toBe('This question does not take such a file, only image/*.')
+  expect(await o.type('letter.pdf', 'fine')).toBe('> ')
+  expect(o.sent.at(-1)!.body).toEqual({ answer: { letter: 'file-2', note: 'fine' } })
+})
+
+test('what is left open comes back with "answer", and is gone when somebody answered in the Console', async () => {
+  const o = office({ q1: () => question({ letter: { type: 'string', format: 'file' } }, ['letter']), q2: () => question({ note: { type: 'string' } }, ['note']) })
+  expect(await o.type('')).toBe('Ann, note? ')
   expect(await o.type('')).toBe('> ')
-  expect(await o.type('')).toBe('> ')
-  expect(await o.type('answer')).toBe('Ann, note? ')
-  // it was answered in the Console
+  expect(await o.type('answer')).toBe('Ann, letter? Type the path of a file, such as ./letter.pdf. ')
   o.waiting.clear()
   o.desk.look()
   expect(await o.settled()).toBe('> ')

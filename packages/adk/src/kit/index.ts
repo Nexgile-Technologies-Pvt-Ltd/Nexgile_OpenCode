@@ -18,6 +18,6 @@ export type { ActionCall, ActionEntry, ActionSpec, Answer, Cell, CountLimit, Eff
 export { agentPackage } from './package.ts'
 export type { CodePlace } from './place.ts'
 export { testCase } from './tests.ts'
-export type { FixedInput, TestSpec } from './tests.ts'
+export type { FixedInput, GivenFile, TestSpec } from './tests.ts'
 export { workflow } from './workflow.ts'
 export type { Branch, FormFieldSpec, Step, StepBuilder, StepOptions, With, WorkflowEntry, WorkflowSpec, WorkOptions } from './workflow.ts'
