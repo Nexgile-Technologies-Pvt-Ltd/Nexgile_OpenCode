@@ -132,6 +132,9 @@ describe('what rests on it', () => {
     const done = textOf(at({}))
     for (const words of ['The agent suggests 2 changes. Accept or reject them in the documents.', 'Returns: Requirements: 2 changes', 'Accept 30 days', 'After NEX-7, which is finished', 'Add as a work item', 'Suggest the changes again']) expect(done).toContain(words)
     expect(textOf(at({ suggestions: 0, documents: [] }))).toContain('The agent found nothing to change')
+    // once every requirement of the list has changed, nothing is left to accept, and the words no longer ask for it
+    const changed = textOf(rests({ rests: { ...RESTS, requirements: RESTS.requirements.map((p) => ({ ...p, changed: true })), job: JOB } }))
+    expect([changed.includes('The agent suggested 2 changes. Every requirement above has changed since'), changed.includes('Accept or reject'), changed.includes('Suggest the changes again')]).toEqual([true, false, false])
     // it wrote something, and none of it could be put into the text
     expect(textOf(at({ suggestions: 0, skipped: 1, documents: [] }))).toContain('The agent wrote changes, but the text was another one by then')
     const failed = { ...JOB, status: 'failed', errorCode: 'no_verdict' }

@@ -19122,6 +19122,8 @@
   "specs.openPoints.rests.nothingSuggested": "The agent found nothing to change in these requirements.",
   "specs.openPoints.rests.requirements": "Requirements",
   "specs.openPoints.rests.skipped": "The agent wrote changes, but the text was another one by then, so nothing was suggested. Ask it again.",
+  "specs.openPoints.rests.suggestedChanged_one": "The agent suggested {{count}} change. Every requirement above has changed since, so nothing is left to suggest.",
+  "specs.openPoints.rests.suggestedChanged_other": "The agent suggested {{count}} changes. Every requirement above has changed since, so nothing is left to suggest.",
   "specs.openPoints.rests.suggested_one": "The agent suggests {{count}} change. Accept or reject it in the document.",
   "specs.openPoints.rests.suggested_other": "The agent suggests {{count}} changes. Accept or reject them in the documents.",
   "specs.openPoints.rests.title": "What rests on it",

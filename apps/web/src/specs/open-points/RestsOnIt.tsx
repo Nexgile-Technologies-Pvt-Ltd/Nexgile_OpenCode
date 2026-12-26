@@ -32,11 +32,14 @@ export const RESTS_POLL_MS = 4_000
 type Job = NonNullable<RestsOnPoint['job']>
 export const jobActive = (job: Pick<Job, 'status'> | null): boolean => job !== null && !isFinalAgentJobStatus(job.status as AgentJobStatus)
 
-/** What the newest job came to, as a string of the app; null while it works and when there is none. */
-export function jobWords(job: Job | null): { key: string; values?: Record<string, unknown>; failed: boolean } | null {
+/**
+ * What the newest job came to, as a string of the app; null while it works and when there is none. `allChanged` says that
+ * every requirement of the list has changed since: nothing is then left to accept, so the words no longer ask for it.
+ */
+export function jobWords(job: Job | null, allChanged = false): { key: string; values?: Record<string, unknown>; failed: boolean } | null {
   if (!job || jobActive(job)) return null
   if (job.status !== 'succeeded') return { key: job.errorCode === 'no_verdict' ? 'specs.openPoints.rests.noAnswer' : (jobErrorKey({ status: job.status as AgentJobStatus, errorCode: job.errorCode as never }) ?? 'specs.agent.errors.unexpected'), failed: true }
-  if (job.suggestions > 0) return { key: 'specs.openPoints.rests.suggested', values: { count: job.suggestions }, failed: false }
+  if (job.suggestions > 0) return { key: allChanged ? 'specs.openPoints.rests.suggestedChanged' : 'specs.openPoints.rests.suggested', values: { count: job.suggestions }, failed: false }
   return job.skipped > 0 ? { key: 'specs.openPoints.rests.skipped', failed: true } : { key: 'specs.openPoints.rests.nothingSuggested', failed: false }
 }
 
@@ -99,10 +102,10 @@ export function RestsView({ at, rests, wrong, mayEdit, mayMakeItems, agentOn, bu
   const { t } = useTranslation()
   const id = useId()
   const job = rests?.job ?? null
-  const words = jobWords(job)
   const active = jobActive(job)
   const none = rests !== null && rests.requirements.length + rests.designs.length + rests.items.length === 0
   const toWrite = rests?.requirements.some((p) => !p.changed) ?? false
+  const words = jobWords(job, !toWrite)
   return (
     <section aria-labelledby={`${id}-title`} aria-busy={rests === null && !problem} className="flex min-w-0 flex-col gap-3" data-rests-on-it="">
       <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.openPoints.rests.title')}</h3>
