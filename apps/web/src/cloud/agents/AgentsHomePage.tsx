@@ -28,6 +28,7 @@ import { relativeTime } from './relative-time'
 import { isPassingState, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { WorkspaceSettingsDialog } from './WorkspaceSettingsDialog'
 import { useWorkspaces, type AgentsClient } from './workspaces-store'
+import { serverNow } from '../../server-clock'
 
 const GROUP_KEYS = {
   yours: 'cloud.agents.group.yours',
@@ -199,7 +200,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const [goneNotice] = useState(() => takeGoneNotice())
   const mayCreate = canCreateWorkspace(org.role)
   const groups = groupWorkspaces(items)
-  const now = Date.now()
+  const now = serverNow()
   const listProblem = status === 'error' ? agentsProblem(error) : null
 
   async function act(ws: Workspace, action: WorkspaceAction) {

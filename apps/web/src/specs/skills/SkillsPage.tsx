@@ -53,6 +53,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { SkillRatingsSection } from './SkillRatings'
 import { AddBuiltinSkillDialog, AddLibrarySkillDialog, DeleteSkillDialog, MergeLibrarySkillDialog, NewSkillDialog, PublishSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
 import { isLibraryCopy, libraryCopyProblem, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem } from './skills-model'
+import { serverNow } from '../../server-clock'
 
 /** How often an open Skills tab reads its list again when no event came. */
 export const SKILLS_REFRESH_MS = 60_000
@@ -361,7 +362,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         orgSlug={org.slug}
         projectKey={project.key}
         state={state}
-        now={Date.now()}
+        now={serverNow()}
         mayCreate={projectAllows(project, 'spec.create')}
         mayEdit={projectAllows(project, 'document.edit')}
         onNew={() => setDialog({ kind: 'new' })}

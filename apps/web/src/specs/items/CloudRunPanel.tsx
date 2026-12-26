@@ -20,6 +20,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, threadGoesOn, trustHref, waitsForTurn } from './cloud-run-model'
+import { serverNow } from '../../server-clock'
 
 /** Who started a run, in words. */
 function requesterWords(run: CloudRun, t: (key: string) => string): string {
@@ -214,7 +215,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
     void reload()
   }, [reload])
 
-  const active = activeRunOf(runs) !== null || (runs[0] !== undefined && (awaitsPullRequest(runs[0], Date.now()) || threadGoesOn(runs[0]) !== null))
+  const active = activeRunOf(runs) !== null || (runs[0] !== undefined && (awaitsPullRequest(runs[0], serverNow()) || threadGoesOn(runs[0]) !== null))
   useEffect(() => {
     if (!active) return
     const timer = setInterval(() => {

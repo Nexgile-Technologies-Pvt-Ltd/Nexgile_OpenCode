@@ -13,6 +13,7 @@
  */
 import { i18n } from '@nexgile/shared/i18n'
 import { currentZoneName, localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { serverNow } from './server-clock'
 
 /** A zone's current IANA name (`Asia/Kolkata` for the `Asia/Calcutta` Chromium and WebKit answer); one table for the web and the shared app. */
 export { currentZoneName }
@@ -138,8 +139,8 @@ export function relativeDifference(diffMs: number, locale: string): string {
   return format.format(0, 'second')
 }
 
-/** "5 minutes ago", "yesterday", "now" (under a minute), from `now`; empty for a time that does not parse. */
-export function formatRelative(d: Date | number | string, now: number = Date.now(), options: Pick<FormatOptions, 'locale'> = {}): string {
+/** "5 minutes ago", "yesterday", "now" (under a minute), from `now` (the server's); empty for a time that does not parse. */
+export function formatRelative(d: Date | number | string, now: number = serverNow(), options: Pick<FormatOptions, 'locale'> = {}): string {
   const at = toDate(d)
   return at ? relativeDifference(at.getTime() - now, options.locale ?? activeLanguage()) : ''
 }

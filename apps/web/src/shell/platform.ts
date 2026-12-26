@@ -31,6 +31,7 @@ import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
 import { withTraceparent } from './traceparent'
+import { noteServerDate } from '../server-clock'
 
 /** The path a `details.signInUrl` of `reauth_required` has for a sign-in at the account server (PLT-03). */
 const SIGN_IN_ROUTE = '/api/v1/auth/sign-in'
@@ -129,6 +130,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     fetch: (async (url: string, init: RequestInit) => {
       // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
       const res = await baseFetch(url, withTraceparent(init))
+      noteServerDate(res.headers.get('date'))
       // Before the page sees the error, so "Report a problem" already carries its id
       if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.status === 401) reauth = await reauthOf(res)

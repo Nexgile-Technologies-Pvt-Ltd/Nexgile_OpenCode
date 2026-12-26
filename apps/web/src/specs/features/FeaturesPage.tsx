@@ -39,6 +39,7 @@ import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './Fe
 import { FeatureTree, FeatureTreeControls, type FeatureTreeProps, type MoveOutcome } from './FeatureTree'
 import { FEATURE_VIEWS, keyMove, shownInTree, visibleRows, type FeatureView, type MovePlan } from './tree-model'
 import { useFeatureTree, type FeatureTreeState } from './useFeatureTree'
+import { serverNow } from '../../server-clock'
 
 const MOVE_BUTTONS = [
   { arrow: 'ArrowUp', icon: ArrowUp, key: 'specs.features.page.move.up', label: 'specs.features.page.move.upOf' },
@@ -260,7 +261,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           orgSlug={org.slug}
           projectKey={project.key}
           state={state}
-          now={Date.now()}
+          now={serverNow()}
           view={query.view}
           filter={query.filter}
           selected={selected}

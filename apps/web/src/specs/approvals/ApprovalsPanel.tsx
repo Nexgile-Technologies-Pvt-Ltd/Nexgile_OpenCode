@@ -21,6 +21,7 @@ import { historyOf, type HistoryEntry } from './model'
 import { nameWords } from './name-words'
 import { printedMoment } from '../signatures/model'
 import { useSpecApprovals } from './store'
+import { serverNow } from '../../server-clock'
 
 const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
   approved: 'specs.approvals.history.approved',
@@ -174,7 +175,7 @@ export function ApprovalsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: 
   return (
     <section aria-label={t('specs.approvals.panel.title')} className="flex flex-col gap-2" data-approvals-panel="">
       {state.value.gated ? <PolicySummary policy={state.value.policy} phases={state.value.phases.map((p) => p.phase)} /> : <p className="text-label-sm text-foreground/70">{t('specs.approvals.bar.noGates')}</p>}
-      <ApprovalsHistory approvals={state.value} now={Date.now()} impactHref={impactHref} />
+      <ApprovalsHistory approvals={state.value} now={serverNow()} impactHref={impactHref} />
     </section>
   )
 }

@@ -83,6 +83,7 @@ import { SetInJira, TicketNotice } from './ticket'
 import { TextSave } from '../components/TextSave'
 import { useProjectStatuses } from './use-statuses'
 import { usePhases } from '../views/use-phases'
+import { serverNow } from '../../server-clock'
 import {
   assigneeWords,
   historyWords,
@@ -936,7 +937,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           me={session?.user.id ?? ''}
           inReview={item?.status === 'in_review'}
           allowed={project.allowed}
-          now={Date.now()}
+          now={serverNow()}
           locale={i18n.language || 'en'}
           stopping={cloudRuns.stopping}
           problem={cloudRuns.problem}
@@ -977,7 +978,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           people={people}
           assignees={assignees}
           me={session?.user.id ?? ''}
-          now={Date.now()}
+          now={serverNow()}
           saving={saving}
           problem={problem}
           tasksHref={tasksHref}
@@ -985,7 +986,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             <>
               <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />
               <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
-              {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={Date.now()} locale={i18n.language || 'en'} reload={contextTick} />}
+              {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={serverNow()} locale={i18n.language || 'en'} reload={contextTick} />}
             </>
           }
           requests={part ? null : <ItemRequests org={org} project={project} item={item} client={client} onSent={() => void load()} />}

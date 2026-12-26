@@ -37,6 +37,7 @@ import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
+import { serverNow } from '../../server-clock'
 
 export const INBOX_PAGE_SIZE = 50
 const SEARCH_SETTLE_MS = 300
@@ -291,7 +292,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null)
   const [composing, setComposing] = useState(false)
   const [sent, setSent] = useState<{ key: string } | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const read = useRef(0)
   const params = { orgId: org.orgId, projectId: project.id }
 
@@ -310,7 +311,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQueryOf(f, null, INBOX_PAGE_SIZE) })
         if (n !== read.current) return
         setList({ status: 'ready', items: page.items, next: page.nextCursor ?? null, problem: null, more: false })
-        setNow(Date.now())
+        setNow(serverNow())
         setSelected((current) => new Set([...current].filter((id) => page.items.some((i) => i.id === id))))
       } catch (error) {
         if (n !== read.current) return

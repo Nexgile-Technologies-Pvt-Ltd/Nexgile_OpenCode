@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { serverNow } from '../../../server-clock'
 import { durationWords, elapsedSeconds } from '../model'
 
 /** Below this many seconds the time is not worth showing. */
@@ -12,9 +13,9 @@ const TICK_MS = 1000
 
 export function AnswerWaiting({ since, now: fixed }: { since: string; /** Tests give their own. */ now?: number }) {
   const { t } = useTranslation()
-  const [clock, setClock] = useState(() => Date.now())
+  const [clock, setClock] = useState(serverNow)
   useEffect(() => {
-    const timer = setInterval(() => setClock(Date.now()), TICK_MS)
+    const timer = setInterval(() => setClock(serverNow()), TICK_MS)
     return () => clearInterval(timer)
   }, [])
   const seconds = elapsedSeconds({ createdAt: since, startedAt: null, finishedAt: null }, fixed ?? clock)

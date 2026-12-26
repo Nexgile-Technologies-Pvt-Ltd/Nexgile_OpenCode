@@ -39,6 +39,7 @@ import { COMMENTS_PANEL_ID } from '../comments/attach'
 import { HeldTexts } from '../restricted/HeldTexts'
 import { SourcesPicker } from './SourcesPicker'
 import { sourcesBody, toggleSource, type PickableSource } from './sources'
+import { serverNow } from '../../server-clock'
 
 export type RunDecision = 'accept' | 'reject'
 
@@ -328,7 +329,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   const [deciding, setDeciding] = useState(false)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
   const [decideError, setDecideError] = useState<string | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const heading = useRef<HTMLHeadingElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const alive = useRef(true)
@@ -348,9 +349,9 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   const job = state.job ?? null
   const active = isActive(job)
   useEffect(() => {
-    setNow(Date.now())
+    setNow(serverNow())
     if (!active) return
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS)
+    const timer = setInterval(() => setNow(serverNow()), TICK_MS)
     return () => clearInterval(timer)
   }, [active])
 

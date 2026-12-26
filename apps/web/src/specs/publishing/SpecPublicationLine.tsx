@@ -17,6 +17,7 @@ import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
 import { actionsOf, DOCUMENT_KEYS, failureWords, isShown, PUBLICATION_STATE_KEYS, publishingProblem } from './model'
 import { usePublication } from './usePublication'
+import { serverNow } from '../../server-clock'
 
 type Acting = 'publish' | 'stop'
 
@@ -125,7 +126,7 @@ export function SpecPublicationLine({ client, orgId, specId, refreshKey }: { cli
   if (!isShown(publication)) return null
   return (
     <div ref={box} tabIndex={-1} className="outline-none">
-      <PublicationView publication={publication} now={Date.now()} locale={i18n.language || 'en'} acting={acting} problem={problem} onPublish={() => void act('publish')} onStop={() => void act('stop')} />
+      <PublicationView publication={publication} now={serverNow()} locale={i18n.language || 'en'} acting={acting} problem={problem} onPublish={() => void act('publish')} onStop={() => void act('stop')} />
     </div>
   )
 }

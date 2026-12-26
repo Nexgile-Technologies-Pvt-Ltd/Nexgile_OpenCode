@@ -15,6 +15,7 @@ import { RetiredFeatures } from '../retirement/RetiredFeatures'
 import { FeatureTree, FeatureTreeControls } from './FeatureTree'
 import { titleMatches, type FeatureView } from './tree-model'
 import { useFeatureTree } from './useFeatureTree'
+import { serverNow } from '../../server-clock'
 
 /** Where the rail stands beside the page: an open agent drawer takes its width away first, so that the text keeps room. */
 export const navigatorWideQuery = (drawer: Pick<AgentDrawerState, 'project' | 'open' | 'width'>): string => `(min-width: ${1280 + (drawer.project && drawer.open ? drawer.width : 0)}px)`
@@ -62,7 +63,7 @@ export function WithFeatureNavigator({ client, orgId, orgSlug, project, currentF
           projectKey={project.key}
           mayMove={mayChangeFeatures(project)}
           label={t('specs.features.navigator.label')}
-          now={Date.now()}
+          now={serverNow()}
           compact
           currentFeatureId={currentFeatureId}
           currentSpecId={currentSpecId}

@@ -29,6 +29,7 @@ import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { WordTemplateSettings } from './WordTemplateSettings'
 import { WritingStandardSettings } from './WritingStandardSettings'
+import { serverNow } from '../../server-clock'
 
 /** Whose templates the tab shows: this project's, or the organisation's (owners and admins only). */
 export type TemplateScope = 'project' | 'org'
@@ -285,7 +286,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   }
 
   const label = t(TEMPLATE_TYPE_KEYS[selected])
-  const updated = current?.updatedAt ? relativeTime(current.updatedAt, Date.now(), i18n.language || 'en') : null
+  const updated = current?.updatedAt ? relativeTime(current.updatedAt, serverNow(), i18n.language || 'en') : null
 
   return (
     <div className="flex min-w-0 flex-col gap-5" data-templates-settings="" data-template-scope={scope}>

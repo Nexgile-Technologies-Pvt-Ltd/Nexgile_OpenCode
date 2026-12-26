@@ -36,6 +36,7 @@ import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge
 import { QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
+import { serverNow } from '../../server-clock'
 
 export interface FeedbackItemViewProps {
   orgSlug: string
@@ -202,7 +203,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [conflict, setConflict] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null)
   const [quoteFailure, setQuoteFailure] = useState<FeedbackProblem | null>(null)
   const [quoted, setQuoted] = useState<string | null>(null)
@@ -217,7 +218,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
       if (!found) return setLoad({ status: 'notFound' })
       const answer = await client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId: found.id } })
       setLoad({ status: 'ready', item: answer.item })
-      setNow(Date.now())
+      setNow(serverNow())
     } catch (error) {
       const found = feedbackProblem(error)
       setLoad(found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found })

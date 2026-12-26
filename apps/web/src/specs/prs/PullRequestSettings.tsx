@@ -20,6 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { rescanWaitMinutes } from './model'
+import { serverNow } from '../../server-clock'
 
 const SWITCHES = [
   { key: 'moveItems', label: 'specs.prs.settings.moveItems', hint: 'specs.prs.settings.moveItemsHint' },
@@ -202,7 +203,7 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
       settings={settings}
       canManage={projectAllows(project, 'project.manage')}
       canRescan={projectAllows(project, 'repositories.manage')}
-      now={Date.now()}
+      now={serverNow()}
       busy={busy}
       rescanned={rescanned}
       problem={problem}
