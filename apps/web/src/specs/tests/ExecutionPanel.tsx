@@ -437,6 +437,7 @@ export function ExecutionPanel({
   client,
   people,
   flash,
+  readings = 0,
   onClose,
   onRecorded,
   onChanged,
@@ -450,6 +451,8 @@ export function ExecutionPanel({
   client: SpecsClient
   people: People
   flash?: ReactNode
+  /** How often the page read the run: somebody recorded, or the agent went on. The execution is read again with it. */
+  readings?: number
   onClose(): void
   onRecorded(recorded: Recorded): void
   onChanged(): void
@@ -480,10 +483,16 @@ export function ExecutionPanel({
     }
   }, [])
 
-  const load = useCallback(async () => {
+  // a form, a question or a save of this person is of the execution as they saw it: it keeps that version, so that the
+  // answer to it says when somebody was faster
+  const begun = form !== null || resetting || logging
+  const begunNow = useRef(begun)
+  begunNow.current = begun
+
+  const load = useCallback(async (quietly = false) => {
     try {
       const next = await client.call('specs.testExecutions.get', { params: { orgId, executionId } })
-      if (!alive.current) return null
+      if (!alive.current || (quietly && (begunNow.current || sending.current))) return null
       setAnswer(next)
       setStatus('ready')
       setLoadProblem(null)
@@ -499,6 +508,17 @@ export function ExecutionPanel({
       return null
     }
   }, [client, executionId, onGone, orgId])
+
+  const seenReadings = useRef(readings)
+  useEffect(() => {
+    if (readings === seenReadings.current || begun) return
+    seenReadings.current = readings
+    void load(true)
+    evidence.view.onReload()
+    bugList.reload()
+    // only a new reading, or the end of what the person had begun, reads the execution again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readings, begun])
 
   useEffect(() => {
     void load().then((first) => {

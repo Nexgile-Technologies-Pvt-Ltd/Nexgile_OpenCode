@@ -142,6 +142,8 @@ last run of a test set is a completed test run here, with a test case for each t
   and admins on any; the first result recorded on a Draft run starts it. Viewers and Commenters read the run, the
   results, the comments and the evidence without a control. Someone of another organisation, or without a role on
   the project, gets the not-found page.
+- An execution that stands open follows the run: a result, a tester or a file that somebody else or the agent adds shows by
+  itself. While you write a result it stays as it is.
 - Every change carries the version the page read. If someone recorded the same execution meanwhile, the panel shows
   it as it is now and keeps your result and comment to save again.
 

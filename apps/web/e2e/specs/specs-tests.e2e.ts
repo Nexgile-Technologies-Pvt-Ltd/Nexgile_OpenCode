@@ -750,6 +750,35 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   expect(await other.locator('[data-run-action]').evaluateAll((els) => els.map((x) => x.getAttribute('data-run-action')))).toEqual(['edit', 'export'])
   await expect(clientOf(team, team.people[OTHER]!).call('specs.testRuns.end', { params: { orgId: team.orgId, runId } })).rejects.toMatchObject({ status: 403 })
 
+  // the execution that stands open follows what others record; a form that was begun keeps what it began with, so that its
+  // Save says that somebody was faster
+  await other.locator('[data-execution-open="TC-4"]').click()
+  const followed = other.locator('[data-execution="TC-4"]')
+  await expect(followed).toHaveAttribute('data-execution-result', 'untested')
+  // the Save after somebody was faster answers 409, which the page explains
+  team.people[OTHER]!.consoleGuard.allow(/\/test-executions\/[0-9a-f-]+$/)
+  const recordAsOwner = async (change: { result: 'blocked' | 'untested'; comment?: string }) => {
+    const params = { orgId: team.orgId, executionId: made.items[3]!.id }
+    const { execution } = await clientOf(team).call('specs.testExecutions.get', { params })
+    await clientOf(team).call('specs.testExecutions.update', { params, body: { version: execution.version, ...change } })
+  }
+  await recordAsOwner({ result: 'blocked', comment: 'The device is with the vendor' })
+  await expect(followed).toHaveAttribute('data-execution-result', 'blocked')
+  await expect(followed.locator('[data-execution-comment]')).toContainText('The device is with the vendor')
+  await recordAsOwner({ result: 'untested' })
+  await expect(followed).toHaveAttribute('data-execution-result', 'untested')
+  await followed.locator('[data-record="fail"]').click()
+  const begun = other.locator('[data-add-result]')
+  await begun.locator('[data-add-result-comment]').fill('The list stays empty')
+  const reread = other.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/test-runs/${runId}/executions`))
+  await recordAsOwner({ result: 'blocked', comment: 'Still with the vendor' })
+  await reread
+  await expect(begun.locator('[data-add-result-comment]')).toHaveValue('The list stays empty')
+  await begun.locator('[data-add-result-save]').click()
+  await expect(other.getByText(en('specs.tests.errors.executionConflict')).first()).toBeVisible()
+  await recordAsOwner({ result: 'untested' })
+  await expect(editor.locator('[data-execution-row="TC-4"]')).toHaveAttribute('data-execution-row-result', 'untested')
+
   // End run by its owner: the counts first, then the run is locked
   await editor.locator('[data-run-action="end"]').click()
   const end = editor.locator('[data-settings-dialog="end-test-run"]')

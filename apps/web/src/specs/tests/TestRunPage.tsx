@@ -613,6 +613,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [view, setView] = useState<RunView>(() => runViewOf(readSearch()))
   const [filters, setFilters] = useState<ExecutionFilters>(() => (runViewOf(readSearch()) === 'bugs' ? NO_EXECUTION_FILTERS : executionFiltersOf(readSearch())))
   const [bugFilters, setBugFilters] = useState<BugFilters>(() => (runViewOf(readSearch()) === 'bugs' ? bugFiltersOf(readSearch()) : NO_BUG_FILTERS))
+  // how often the run was read: the open execution is read again with it
+  const [readings, setReadings] = useState(0)
   const [open, setOpen] = useState<string | null>(() => (runViewOf(readSearch()) === 'bugs' ? null : openExecutionOf(readSearch())))
   const [filingBug, setFilingBug] = useState(false)
   const [list, setList] = useState<ExecutionsList>(EMPTY_LIST)
@@ -764,6 +766,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }
 
   const refreshResults = () => {
+    setReadings((n) => n + 1)
     void loadRun()
     if (view === 'bugs') bugs.reload()
     else void loadList(filters, list.items.length)
@@ -926,6 +929,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
                 executionId={open}
                 client={client}
                 people={people}
+                readings={readings}
                 flash={flash?.kind === 'recorded' ? <FlashNotice flash={flash} orgSlug={org.slug} projectKey={project.key} /> : null}
                 onClose={() => {
                   setFlash(null)
