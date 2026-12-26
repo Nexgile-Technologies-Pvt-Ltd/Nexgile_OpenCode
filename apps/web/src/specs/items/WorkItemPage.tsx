@@ -94,6 +94,7 @@ import {
   reapply,
   runWords,
   setInJira,
+  setInJiraWords,
   SOURCE_KEYS,
   sourceWords,
   STATUS_KEYS,
@@ -360,7 +361,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         </div>
       )}
       {item.detachedAt && !canceled && <Notice tone="info"><span data-item-detached="">{t('specs.workItems.page.detached')}</span></Notice>}
-      {canceled && <Notice tone="info"><span data-item-canceled="">{item.taskRef ? t('specs.workItems.page.canceledNotice') : t('specs.workItems.page.canceledPlainNotice')}</span></Notice>}
+      {canceled && <Notice tone="info"><span data-item-canceled="">{statusInJira ? t('specs.workItems.page.canceledByTicket', setInJiraWords(item).values) : item.taskRef ? t('specs.workItems.page.canceledNotice') : t('specs.workItems.page.canceledPlainNotice')}</span></Notice>}
       {item.securityFinding && (
         <p className="text-label-sm" data-item-security-finding={item.securityFinding.id}>
           <ShellLink href={securityFindingPath(orgSlug, project.key, item.securityFinding.id)} className="underline underline-offset-2">{t('specs.workItems.page.securityFinding')}</ShellLink>
@@ -388,7 +389,7 @@ export function WorkItemView(props: WorkItemViewProps) {
           ) : (
             <select
               id={id('status')}
-              className={field}
+              className={`${field} max-w-xs`}
               value={blocking ? (blockingId ?? statusOptions.find(c => c.category === 'blocked')?.value ?? 'blocked') : statusValue(item, statusOptions)}
               disabled={!edit || saving || (statusInJira && statusOptions.length < 2)}
               onChange={event => setStatus(event.target.value)}
@@ -867,7 +868,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           )}
         </div>
       </div>
-      {item && runDialog && !part && (
+      {/* a link can open it for a person or an item whose button is off: the button says why then */}
+      {item && runDialog && !part && !buttonState?.disabled && (
         <RunInCloudDialog
           client={client}
           orgId={org.orgId}

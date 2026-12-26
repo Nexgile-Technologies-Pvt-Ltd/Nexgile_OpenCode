@@ -300,6 +300,10 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(viewer.locator('[data-item-external-add]')).toHaveCount(0)
   await expect(viewer.locator('[data-item-link-unlink]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
+  // a copied link that asks for a cloud run opens no form for somebody who may not start one: the button says why
+  await viewer.goto(`${specsPaths.item(team.orgSlug, target.project.key, made.key)}?runInCloud=1`)
+  await expect(viewer.locator('[data-run-in-cloud-reason="refused"]')).toHaveText(en('specs.cloudRun.button.noRights'))
+  await expect(viewer.getByRole('dialog')).toHaveCount(0)
 
   // Unlink with the keyboard
   await row.first().locator('[data-item-link-unlink]').focus()

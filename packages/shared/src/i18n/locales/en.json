@@ -29324,6 +29324,7 @@
   "specs.workItems.page.blocks": "Blocks",
   "specs.workItems.page.cancelItem": "Cancel item",
   "specs.workItems.page.cancelWithChildren": "Cancel it and its sub-tasks",
+  "specs.workItems.page.canceledByTicket": "This item is canceled, because {{key}} was closed in {{tracker}} without being built. It goes on once the ticket is opened again there.",
   "specs.workItems.page.canceledNotice": "This item is canceled. Its task line was removed from tasks.md; restoring it puts the line back.",
   "specs.workItems.page.canceledPlainNotice": "This item is canceled. Restore it to go on with it.",
   "specs.workItems.page.children": "Sub-tasks",

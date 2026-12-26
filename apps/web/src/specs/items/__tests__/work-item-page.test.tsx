@@ -350,6 +350,16 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     expect(html).toContain('data-item-ticket="SHOP-12"')
   })
 
+  test('an item that its ticket canceled says so, for nobody can restore it here; one that a person canceled can be restored', () => {
+    const canceled = (over: Partial<WorkItemTicket> = {}) => page({ item: own(over, { status: 'canceled' }) })
+    expect(textOf(canceled())).toContain(ofJira('specs.workItems.page.canceledByTicket', { key: 'SHOP-12' }))
+    expect(textOf(canceled())).not.toContain(en('specs.workItems.page.canceledPlainNotice'))
+    expect(canceled()).not.toContain('data-item-restore')
+    const mine = canceled({ sets: ['title'] })
+    expect(textOf(mine)).toContain(en('specs.workItems.page.canceledPlainNotice'))
+    expect(mine).toContain('data-item-restore')
+  })
+
   test('the notice links to the ticket, says when Jira does not show it any more, and what could not be applied', () => {
     const html = page({ item: own({ there: false, problems: [{ field: 'assignee', code: 'person_unknown', value: '<b>Ö. Yıldız</b>' }, { field: 'dueDate', code: 'due_before_start', value: '2027-01-02' }] }) })
     expect(html).toMatch(/<a [^>]*href="https:\/\/fabrikam\.atlassian\.net\/browse\/SHOP-12" target="_blank" rel="noopener noreferrer nofollow"/)
