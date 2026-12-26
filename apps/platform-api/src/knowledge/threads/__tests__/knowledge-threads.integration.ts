@@ -269,6 +269,13 @@ describe('saving a thread', () => {
     expect([hit!.trust, hit!.saidAt?.slice(0, 10), hit!.sourceUrl?.startsWith('https://fabrikam.slack.com/')]).toEqual(['conversation', now().toISOString().slice(0, 10), true])
   })
 
+  test('a guest of the workspace with an account here saves one too, as everybody does who may add files', async () => {
+    S.editor.guest = true
+    expect(await save(thread(2))).toStartWith('Saved in *Sync*.')
+    await copied()
+    expect(await copies()).toHaveLength(1)
+  })
+
   test('an answer deep in the thread stands for the whole thread, and the same thread again is no second file', async () => {
     const ts = thread(3)
     const answer = payments.post(S.owner, 'The last word on rounding.', { thread: ts })

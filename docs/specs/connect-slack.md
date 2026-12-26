@@ -127,8 +127,8 @@ In a channel without the app, **Save to Specs** says so and saves nothing.
 2. Pick a project. Only those where this person may add files are listed, and the next time the last one is chosen already.
 3. The whole thread becomes one file in the project within about a minute.
 
-The person needs an account in Nexgile with the same email address as in Slack. A guest, or a person of another company in a
-shared channel, cannot save anything.
+The person needs an account in Nexgile with the same email address as in Slack, and so does a guest of your workspace. A person of
+another company in a shared channel cannot save anything.
 
 ## What your colleague may come back with
 

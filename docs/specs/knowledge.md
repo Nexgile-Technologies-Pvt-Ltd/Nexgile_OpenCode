@@ -894,7 +894,7 @@ Slack and Teams say why when a thread is not saved:
 | There is no account in Specs with the email address of your account | Use the same address in both, and confirm it in Specs. |
 | There is no project in Specs that you may add files to | Ask an Admin of the project to make you an Editor. |
 | Direct messages, group messages and chats are private | They are never read. Ask the question again in a channel, or write the decision down in a note. |
-| Only people of the workspace or the company that is connected can save a thread | You are a guest, or your company shares the channel. Ask somebody of the other company. |
+| Only people of the workspace or the company that is connected can save a thread | Your own company shares the channel with the one that is connected. Ask somebody there to save it. |
 | Saving threads is turned off, or the connection is paused | Ask an Owner or Admin of your organisation. |
 
 **To connect them** (Owners and Admins): **Settings**, **Connections**, **Connect a system**, then **Slack** or **Microsoft Teams**. Your
