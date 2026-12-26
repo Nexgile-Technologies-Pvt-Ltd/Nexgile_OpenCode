@@ -10,6 +10,7 @@ import type { SigningRequest, SigningResult } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { reasonOf } from '../../shell/errors'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -78,7 +79,7 @@ export function SignDialog({ client, orgId, id, onClose, onSigned }: SignReturnP
   const signBy = request?.signBy ?? null
   useEffect(() => {
     if (!signBy) return
-    const timer = setTimeout(() => void read(), Math.max(0, Date.parse(signBy) - Date.now()) + 500)
+    const timer = setTimeout(() => void read(), Math.max(0, Date.parse(signBy) - serverNow()) + 500)
     return () => clearTimeout(timer)
   }, [signBy, read])
 

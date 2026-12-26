@@ -23,6 +23,7 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
+import { serverNow } from '../../server-clock'
 import { ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -628,7 +629,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   })
   const [dialog, setDialog] = useState<'edit' | 'end' | 'delete' | null>(null)
   const [assignBusy, setAssignBusy] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const read = useRef(0)
   const alive = useRef(true)
   // Run with agent (TST-4.3): the run's latest agent run, read again every few seconds while it runs
@@ -666,7 +667,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       }
       setAnswer(next)
       setStatus('ready')
-      setNow(Date.now())
+      setNow(serverNow())
       return next
     } catch (error) {
       if (!alive.current) return null

@@ -14,6 +14,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { useErrorSummary } from '../../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { checkInviteEmail } from '../../settings/pages/members-model'
 import { useFlag } from '../../shell/flags'
@@ -52,7 +53,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
-  const [now] = useState(() => Date.now())
+  const [now] = useState(serverNow)
   const days = useMemo(() => endDays(now), [now])
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<GuestGrantRole>('approver')

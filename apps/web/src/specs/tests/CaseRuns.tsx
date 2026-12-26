@@ -8,6 +8,7 @@ import type { TestCaseExecution } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
@@ -85,7 +86,7 @@ export function CaseRuns({ orgId, orgSlug, projectKey, caseId, variants = [], cl
       status={runs.status}
       hasMore={runs.hasMore}
       loadingMore={runs.loadingMore}
-      now={Date.now()}
+      now={serverNow()}
       onMore={() => void list.loadMore()}
       onRetry={() => void list.refresh()}
     />

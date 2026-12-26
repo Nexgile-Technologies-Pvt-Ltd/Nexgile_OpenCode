@@ -16,6 +16,7 @@ import {
   type ControlTest,
   type CreateControlProofBody,
 } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import { characters } from '../demands/model'
 
 export const CONTROL_STATE_KEYS: Readonly<Record<ControlState, string>> = {
@@ -89,7 +90,7 @@ export interface ProofForm {
 export const NO_PROOF: ProofForm = { kind: 'link', title: '', url: '', document: null, file: null, goodUntil: '' }
 
 /** Today in UTC: a proof is good until the end of its last day there. */
-export const todayUtc = (now: number = Date.now()): string => new Date(now).toISOString().slice(0, 10)
+export const todayUtc = (now: number = serverNow()): string => new Date(now).toISOString().slice(0, 10)
 export const lastDay = (today: string): string => `${Number(today.slice(0, 4)) + CONTROL_LIMITS.proofYears}${today.slice(4)}`
 
 export interface FormFault {

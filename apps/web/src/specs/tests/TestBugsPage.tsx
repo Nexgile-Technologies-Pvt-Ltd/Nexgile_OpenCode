@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -73,7 +74,7 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
           list={list}
           writers={writers}
           members={everyone}
-          now={Date.now()}
+          now={serverNow()}
           empty={rights.write ? t('specs.tests.bugs.emptyWriter') : t('specs.tests.bugs.empty')}
           onFilters={setFilters}
           onMore={() => void more()}

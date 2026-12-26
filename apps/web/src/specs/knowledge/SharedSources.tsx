@@ -6,6 +6,7 @@
  * An Owner or Admin of the project who may not connect anything asks the organisation's for documents here, in their own
  * words; the open question stands here until something is shared or somebody takes it back.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -66,7 +67,7 @@ export function SharedSources({ orgId, projectId, shared, ask, canAsk, client, o
   )
 }
 
-export function SharedSourceRow({ source, orgId, projectId, client, locale, now = Date.now() }: { source: KnowledgeSharedSource; orgId: string; projectId: string; client: Pick<PlatformClient, 'call'>; locale: string; now?: number }) {
+export function SharedSourceRow({ source, orgId, projectId, client, locale, now = serverNow() }: { source: KnowledgeSharedSource; orgId: string; projectId: string; client: Pick<PlatformClient, 'call'>; locale: string; now?: number }) {
   const { t } = useTranslation()
   const id = useId()
   const [open, setOpen] = useState(false)

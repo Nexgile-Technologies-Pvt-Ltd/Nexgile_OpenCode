@@ -10,6 +10,7 @@ import { ExternalLink } from 'lucide-react'
 import { externalUrlHost, trackerName, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField, type WorkItemTicketProblem } from '@nexgile/platform-client'
 import { formatDate, formatList } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import { problemKey } from '../../settings/pages/connection-model'
 import { whenWords } from '../knowledge/sources-model'
@@ -113,7 +114,7 @@ export function ticketMakeProblem(error: unknown, locale: string, kind: string):
   const words = detailString(error, 'words')
   if (reason === 'refused') return words ? { key: 'specs.workItems.ticket.make.errors.refused', values: { tracker, words } } : { key: 'specs.workItems.ticket.make.errors.refusedSilently', values: { tracker } }
   const until = detailString(error, 'until')
-  if (reason === 'being_made' && until) return { key: 'specs.workItems.ticket.make.errors.beingMade', values: { when: whenWords(until, Date.now(), locale) } }
+  if (reason === 'being_made' && until) return { key: 'specs.workItems.ticket.make.errors.beingMade', values: { when: whenWords(until, serverNow(), locale) } }
   return { key: Object.hasOwn(MAKE_KEYS, reason) ? MAKE_KEYS[reason]! : problemKey(reason), values: { tracker } }
 }
 

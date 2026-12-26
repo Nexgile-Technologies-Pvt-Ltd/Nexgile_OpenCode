@@ -9,6 +9,7 @@ import type { AskedPerson, QuestionSet, QuestionSetList } from '@nexgile/platfor
 import { formatDate } from '../../format'
 import { memberQuestionsPath } from '../../guest/paths'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -135,7 +136,7 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
                   <td className={`${CELL} md:text-end`}>
                     {open && p.state !== 'gone' && (
                       <span className="flex flex-wrap gap-2 md:justify-end">
-                        {p.state !== 'done' && (p.remindedAt === null || dayOf(Date.parse(p.remindedAt)) !== dayOf(Date.now())) && <SecondaryButton className="px-3" disabled={action.busy} aria-label={t('specs.questionSets.remind.of', { name: nameOf(p) })} onClick={() => remind(p)} data-asked-remind="">{t('specs.questionSets.remind.open')}</SecondaryButton>}
+                        {p.state !== 'done' && (p.remindedAt === null || dayOf(Date.parse(p.remindedAt)) !== dayOf(serverNow())) && <SecondaryButton className="px-3" disabled={action.busy} aria-label={t('specs.questionSets.remind.of', { name: nameOf(p) })} onClick={() => remind(p)} data-asked-remind="">{t('specs.questionSets.remind.open')}</SecondaryButton>}
                         <SecondaryButton className="px-3" disabled={action.busy} aria-label={t('specs.questionSets.takeOut.of', { name: nameOf(p) })} onClick={() => setDialog({ kind: 'remove', person: p })} data-asked-remove="">{t('specs.questionSets.takeOut.open')}</SecondaryButton>
                       </span>
                     )}

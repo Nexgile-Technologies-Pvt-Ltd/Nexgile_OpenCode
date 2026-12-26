@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitRelay } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { relayProblem } from '../../shell/relay-state'
@@ -103,7 +104,7 @@ function Servers({ choices, fields }: { choices: ServerChoices; fields: FormFiel
 
 function ServerProblem({ server, locale }: { server: ServerChoice; locale: string }) {
   const { t } = useTranslation()
-  const problem = relayProblem({ problem: server.relayIsAway ? 'relay_away' : server.problem, lastSeenAt: server.lastSeenAt }, locale, Date.now())
+  const problem = relayProblem({ problem: server.relayIsAway ? 'relay_away' : server.problem, lastSeenAt: server.lastSeenAt }, locale, serverNow())
   return problem && <span className="text-info" data-relay-server-problem="">{t(problem.key, problem.values)}</span>
 }
 

@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type CreateOpenPointBody, type OpenPoint, type OpenPointKind } from '@nexgile/platform-client'
 import { Plus } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -142,11 +143,11 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
   }
   const assumption = values.kind === 'assumption'
   const limits = sideLimits(values.kind)
-  const faults = tried ? checkPoint(values, Date.now()) : NONE
+  const faults = tried ? checkPoint(values, serverNow()) : NONE
 
   const submit = async (evenIfThere = false) => {
     setTried(true)
-    const found = checkPoint(values, Date.now())
+    const found = checkPoint(values, serverNow())
     if (!isSound(found)) {
       // the first field that is not right, in the order of the form
       requestAnimationFrame(() => area.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
@@ -240,7 +241,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
             {(props) => <select {...props} value={values.ownerId} onChange={(e) => change({ ownerId: e.target.value })} className={FIELD} data-point-owner-select=""><OwnerOptions members={members} me={me} value={values.ownerId} others={rights.edit} /></select>}
           </Field>
           <Field id={`${id}-due`} label={t('specs.openPoints.due.label')} fault={faults.dueOn}>
-            {(props) => <input {...props} type="date" min={today(Date.now())} value={values.dueOn} onChange={(e) => change({ dueOn: e.target.value })} className={FIELD} data-point-due-input="" />}
+            {(props) => <input {...props} type="date" min={today(serverNow())} value={values.dueOn} onChange={(e) => change({ dueOn: e.target.value })} className={FIELD} data-point-due-input="" />}
           </Field>
           {!aboutRule && <Field id={`${id}-spec`} label={t('specs.openPoints.add.spec')}>
             {(props) => (

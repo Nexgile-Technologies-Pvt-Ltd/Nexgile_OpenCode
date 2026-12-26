@@ -17,6 +17,7 @@ import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platfor
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS } from '@nexgile/spec-model/project-docs'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -243,7 +244,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
         orgSlug={org.slug}
         projectKey={project.key}
         state={state}
-        now={Date.now()}
+        now={serverNow()}
         mayCreate={mayCreate}
         settingUp={settingUp}
         setUpProblem={setUpProblem}

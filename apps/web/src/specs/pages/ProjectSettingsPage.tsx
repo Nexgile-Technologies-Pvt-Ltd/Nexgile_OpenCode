@@ -51,6 +51,7 @@ import { useTranslation } from 'react-i18next'
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { BadgeCheck, BookA, BookUp, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
@@ -438,7 +439,7 @@ function ArchiveProject({ org, project, client, controls }: { org: CurrentOrg; p
   const [confirming, setConfirming] = useState(false)
   const locale = i18n.language || 'en'
   // The date the server will set (archived now, deleted 30 days later); the answer's own date is what the home shows
-  const purgeDate = formatDate(new Date(Date.now() + ARCHIVE_RETENTION_DAYS * 86_400_000).toISOString(), locale) ?? ''
+  const purgeDate = formatDate(new Date(serverNow() + ARCHIVE_RETENTION_DAYS * 86_400_000).toISOString(), locale) ?? ''
   return (
     <section aria-labelledby={`${id}-archive`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col items-start gap-4 @2xl:flex-row @2xl:items-center @2xl:justify-between`} data-archive-project="">
       <div className="flex min-w-0 flex-col gap-1">

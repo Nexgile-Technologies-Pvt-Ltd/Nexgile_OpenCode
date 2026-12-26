@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import type { KnowledgeFileSource, KnowledgeHit } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
+import { serverNow } from '../../server-clock'
 import { formatShortDateTime } from '../../settings/format'
 import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { originalHref } from './model'
@@ -53,7 +54,7 @@ function Withdrawn() {
 }
 
 /** Under a file's name on the Knowledge page; nothing for a file without a source. `openedElsewhere`: only its text is kept, and OpenAtSource.tsx leads to it (SRC-11). */
-export function FileSource({ name, source, withdrawn = false, openedElsewhere = false, canManage, locale, now = Date.now() }: { name: string; source: KnowledgeFileSource | null; withdrawn?: boolean; openedElsewhere?: boolean; canManage: boolean; locale: string; now?: number }) {
+export function FileSource({ name, source, withdrawn = false, openedElsewhere = false, canManage, locale, now = serverNow() }: { name: string; source: KnowledgeFileSource | null; withdrawn?: boolean; openedElsewhere?: boolean; canManage: boolean; locale: string; now?: number }) {
   const { t } = useTranslation()
   if (!source) return null
   const through = throughWords(source)

@@ -15,6 +15,7 @@ import { Shell, TextArea, tooLong, useSend, type DialogProps, type Outcome } fro
 import { today } from './model'
 import { FIELD, OwnerOptions, type Members } from './parts'
 import { RuleWords } from './RuleOfPoint'
+import { serverNow } from '../../server-clock'
 
 const L = OPEN_POINT_LIMITS
 
@@ -43,7 +44,7 @@ function useRelied(point: OpenPoint, asks: boolean) {
   const who = reliedOnBy.trim()
   return {
     values: { reliedOnBy, until, setReliedOnBy, setUntil },
-    faults: asks ? { who: tooLong(who, L.reliedOnByChars) ? t('specs.sources.add.tooLong', { max: L.reliedOnByChars }) : null, until: until !== '' && until < today(Date.now()) ? t('specs.openPoints.add.dueOver') : null } : { who: null, until: null },
+    faults: asks ? { who: tooLong(who, L.reliedOnByChars) ? t('specs.sources.add.tooLong', { max: L.reliedOnByChars }) : null, until: until !== '' && until < today(serverNow()) ? t('specs.openPoints.add.dueOver') : null } : { who: null, until: null },
     body: asks ? { ...(who !== (point.reliedOnBy ?? '') ? { reliedOnBy: who || null } : {}), ...(until ? { dueOn: until } : {}) } : {},
   }
 }
@@ -58,7 +59,7 @@ function ReliedFields({ relied, label, tried, busy }: { relied: ReturnType<typeo
       <TextArea name="relied-on-by" rows={2} label={t('specs.oddities.reliedOnBy.label')} hint={t('specs.oddities.reliedOnBy.hint')} value={values.reliedOnBy} fault={tried ? faults.who : null} busy={busy} onChange={values.setReliedOnBy} />
       <div className="flex min-w-0 flex-col gap-1">
         <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
-        <input id={id} type="date" min={today(Date.now())} value={values.until} disabled={busy} aria-invalid={wrong ? true : undefined} aria-describedby={`${wrong ? `${id}-fault ` : ''}${id}-hint`} onChange={(e) => values.setUntil(e.target.value)} className={`${FIELD} sm:max-w-60`} data-decide-until="" />
+        <input id={id} type="date" min={today(serverNow())} value={values.until} disabled={busy} aria-invalid={wrong ? true : undefined} aria-describedby={`${wrong ? `${id}-fault ` : ''}${id}-hint`} onChange={(e) => values.setUntil(e.target.value)} className={`${FIELD} sm:max-w-60`} data-decide-until="" />
         {wrong && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive">{faults.until}</p>}
         <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.sources.add.optional')}</p>
       </div>
@@ -144,7 +145,7 @@ export function UnknownRuleDialog({ point, members, me, onClose, onSend, onDone 
   const [tried, setTried] = useState(false)
   const faults = {
     owner: ownerId === '' ? t('specs.openPoints.unknown.ownerMissing') : null,
-    due: dueOn === '' ? t('specs.openPoints.unknown.dueMissing') : dueOn < today(Date.now()) ? t('specs.openPoints.add.dueOver') : null,
+    due: dueOn === '' ? t('specs.openPoints.unknown.dueMissing') : dueOn < today(serverNow()) ? t('specs.openPoints.add.dueOver') : null,
     reason: tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null,
   }
   const said = (name: 'owner' | 'due') => (tried && faults[name] ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-${name}-fault` } : {})
@@ -175,7 +176,7 @@ export function UnknownRuleDialog({ point, members, me, onClose, onSend, onDone 
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t('specs.openPoints.unknown.due')}</label>
-          <input id={`${id}-due`} type="date" min={today(Date.now())} value={dueOn} disabled={busy} onChange={(e) => setDueOn(e.target.value)} className={FIELD} {...said('due')} data-unknown-due="" />
+          <input id={`${id}-due`} type="date" min={today(serverNow())} value={dueOn} disabled={busy} onChange={(e) => setDueOn(e.target.value)} className={FIELD} {...said('due')} data-unknown-due="" />
           {fault('due')}
         </div>
       </div>

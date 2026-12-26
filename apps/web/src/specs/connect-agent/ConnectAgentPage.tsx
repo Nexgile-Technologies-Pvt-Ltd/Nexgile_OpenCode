@@ -21,6 +21,7 @@ import type { OAuthGrantItem, PlatformClient } from '@nexgile/platform-client'
 import { CONNECT_TOKEN_ENV, hasTokenForm, skillInstall, WORK_ITEM_SKILL_FOLDER, WORK_ITEM_SKILL_ZIP, type CodingClient, type ConnectSnippet } from '@nexgile/platform-client/connect-snippets'
 import { formatRelative } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
 import { isHandledBySession } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -257,7 +258,7 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
   const [grants, setGrants] = useState<readonly OAuthGrantItem[] | null>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const [skillDownload, setSkillDownload] = useState<'yes' | 'no' | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
 
   useEffect(() => {
     let live = true
@@ -278,7 +279,7 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
       // the session's own refusals sign the tab in again; anything else leaves the line out
       if (!isHandledBySession(error)) setGrants(null)
     }
-    setNow(Date.now())
+    setNow(serverNow())
   }, [api])
 
   useEffect(() => {

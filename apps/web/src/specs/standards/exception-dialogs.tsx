@@ -6,6 +6,7 @@ import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STANDARDS_API_LIMITS, type StandardException, type StandardRuleRef } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
@@ -29,7 +30,7 @@ export interface AskExceptionDialogProps {
   onClose(): void
 }
 
-export function AskExceptionDialog({ client, orgId, projectId, rules, document, now = Date.now(), onAsked, onClose }: AskExceptionDialogProps) {
+export function AskExceptionDialog({ client, orgId, projectId, rules, document, now = serverNow(), onAsked, onClose }: AskExceptionDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [ruleId, setRuleId] = useState(rules[0]?.id ?? '')

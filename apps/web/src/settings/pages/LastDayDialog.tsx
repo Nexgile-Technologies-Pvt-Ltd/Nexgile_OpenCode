@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MEMBERSHIP_DAYS_MAX, type Member } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
@@ -20,7 +21,7 @@ const FAULT_KEYS = {
 export function LastDayDialog({ orgId, member, name, onClose, onSaved }: { orgId: string; member: Member; name: string; onClose(): void; onSaved(member: Member): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [now] = useState(() => Date.now())
+  const [now] = useState(serverNow)
   const { min, max } = membershipDays(now)
   const [day, setDay] = useState(member.endsOn ?? '')
   const [touched, setTouched] = useState(false)

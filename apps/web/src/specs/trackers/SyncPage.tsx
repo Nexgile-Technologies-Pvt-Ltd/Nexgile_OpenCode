@@ -12,6 +12,7 @@ import { ArrowLeft } from 'lucide-react'
 import { TRACKER_SYNC_LIMITS, WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -55,7 +56,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
   /** The question before the webhook, or the sign-in that may write, goes. */
   const [askingToEnd, setAskingToEnd] = useState<'webhook' | 'writer' | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const [followUntil, setFollowUntil] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const told = useRef<HTMLParagraphElement>(null)
@@ -70,7 +71,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       if (fresh) drafts.delete(trackerId)
       setView(sync)
       setDraft(drafts.get(trackerId) ?? draftOf(sync))
-      setNow(Date.now())
+      setNow(serverNow())
     },
     [trackerId],
   )
@@ -135,7 +136,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       const done = await ask()
       tell.current = of !== 'webhook'
       setNotice(done)
-      setFollowUntil(Date.now() + FOLLOW_MS)
+      setFollowUntil(serverNow() + FOLLOW_MS)
       setAsking(false)
     } catch (error) {
       const words = syncProblem(error, kind)
@@ -179,7 +180,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
     tell.current = true
     setProblem(null)
     setNotice(sent(sync, 'specs.trackers.sync.sending.started'))
-    setFollowUntil(Date.now() + FOLLOW_MS)
+    setFollowUntil(serverNow() + FOLLOW_MS)
   }
   const stop = (forget: boolean) => run('sending', async () => sent((await client.call('specs.trackerSending.stop', { params: { orgId, trackerId }, query: { writer: forget ? 'delete' : 'keep' } })).sync, forget ? 'specs.trackers.sync.sending.forgotten' : 'specs.trackers.sync.sending.stopped'))
   const retry = () => run('sending', async () => sent((await client.call('specs.trackerSending.retry', { params: { orgId, trackerId } })).sync, 'specs.trackers.sync.sending.retried'))

@@ -29,6 +29,7 @@ import {
   type ThemeCaseTextField,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { serverNow } from '../../server-clock'
 import { codeOf } from '../../shell/errors'
 import { feedbackItemPath, themePath } from '../paths'
 import { detailsOf, feedbackProblem, refusedPath, type FeedbackProblem } from './model'
@@ -313,7 +314,7 @@ export function noAnswerDraft(theme: { title: string }, c: Pick<ThemeCase, 'deci
 }
 
 /** The first and last day a "later" may name, as a date field takes them (UTC days, as the server counts). */
-export function laterRange(now: number = Date.now()): { min: string; max: string } {
+export function laterRange(now: number = serverNow()): { min: string; max: string } {
   const day = (days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10)
   return { min: day(1), max: day(THEME_CASE_LIMITS.laterDays) }
 }

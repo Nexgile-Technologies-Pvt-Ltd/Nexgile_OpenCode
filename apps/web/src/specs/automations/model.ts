@@ -71,6 +71,7 @@ import {
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat, listFormat } from '../../format'
+import { serverNow } from '../../server-clock'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
@@ -1266,7 +1267,7 @@ function orderedFields(bad: ReadonlySet<FieldKey>, triggerCount: number): FieldK
 }
 
 /** Whether a date and time of the editor (`2026-12-24T21:41`, in the browser's time zone) is over; what is no time is not. */
-export const isPast = (local: string | undefined, now: number = Date.now()): boolean => !!local && new Date(local).getTime() <= now
+export const isPast = (local: string | undefined, now: number = serverNow()): boolean => !!local && new Date(local).getTime() <= now
 
 /** The host of a webhook draft's address when its list of allowed hosts leaves it out, or null. */
 export function hostToAllow(d: AutomationDraft): string | null {

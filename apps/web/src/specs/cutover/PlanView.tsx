@@ -3,6 +3,7 @@
  * proposes, the steps with the times the plan works out, and its rehearsals and run. Editors change it here; everyone
  * who reads the project reads it, prints it and takes it along as a file.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -251,7 +252,7 @@ export function PlanView({ org, project, client, planId, seq, parityPlans, runHr
   function dialogOf(d: Dialog, opened: CutoverPlan, now: CutoverPlan, people: Members) {
     if ('run' in d) {
       const starts = instantOf(now.startsAt, now.timeZone).at
-      return <StartRunDialog {...common} plan={now} kind={d.run} open={findings.length} early={starts > Date.now() ? clock.full(starts) : null} onStarted={(run) => onChanged(run.id)} />
+      return <StartRunDialog {...common} plan={now} kind={d.run} open={findings.length} early={starts > serverNow() ? clock.full(starts) : null} onStarted={(run) => onChanged(run.id)} />
     }
     if (!('step' in d)) {
       if (d.kind === 'change') return <PlanDialog {...common} plan={now} parityPlans={parityPlans} onSaved={saved} />

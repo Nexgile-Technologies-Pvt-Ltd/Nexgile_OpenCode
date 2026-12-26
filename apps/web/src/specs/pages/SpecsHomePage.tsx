@@ -15,6 +15,7 @@
  *
  * Names and descriptions other people chose are React text, never HTML.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_PANEL } from '../components/specs-styles'
 import { PageLink } from '../components/PageLink'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -339,7 +340,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       orgName={orgName}
       mayCreate={mayCreate}
       snapshot={snapshot}
-      now={Date.now()}
+      now={serverNow()}
       onRetry={() => void store.refresh()}
       archived={{ snapshot: archived.snapshot, restoringId, problem, onRestore: item => void restore(item) }}
       notice={notice}

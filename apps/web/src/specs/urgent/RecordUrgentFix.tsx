@@ -9,6 +9,7 @@ import { Siren } from 'lucide-react'
 import { URGENT_FIX_LIMITS, type CreateUrgentFixBody, type SpecProjectDetail, type UrgentFix, type UrgentFixList } from '@nexgile/platform-client'
 import { addWorkingDays } from '@nexgile/spec-model/urgent-fix'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -145,7 +146,7 @@ export function RecordUrgentFixDialog({ org, project, client, item, onClose }: {
         </>
       }
     >
-      <RecordForm orgSlug={org.slug} projectKey={project.key} values={values} owners={owners} list={list} itemKey={item?.key ?? null} now={Date.now()} problem={problem} onChange={setValues} />
+      <RecordForm orgSlug={org.slug} projectKey={project.key} values={values} owners={owners} list={list} itemKey={item?.key ?? null} now={serverNow()} problem={problem} onChange={setValues} />
     </SettingsDialog>
   )
 }

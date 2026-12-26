@@ -13,6 +13,7 @@
  * The page tells the agent drawer nothing about the finding, does not join the home's "Continue where you left off", and
  * reads the finding only when it opens or after a change: every read is a row in the organisation's audit log.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_LIST, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -276,7 +277,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
           finding={finding}
           me={me}
           people={people}
-          now={Date.now()}
+          now={serverNow()}
           busy={busy}
           problem={problem}
           said={said}

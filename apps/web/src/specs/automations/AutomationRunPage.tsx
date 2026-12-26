@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentJob, Automation, AutomationPendingCall, AutomationRun, AutomationsPause, CloudRun, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
@@ -81,7 +82,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
   const jobHref = work.job ? jobDocumentHref(orgSlug, projectKey, work.job, work.specSlug) : null
-  const waitsToSend = webhookWaits(run, automation.action, Date.now())
+  const waitsToSend = webhookWaits(run, automation.action, serverNow())
   return (
     <section className="flex flex-col gap-4" data-automation-run-page={run.id}>
       <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm text-accent hover:text-foreground" data-run-back="">

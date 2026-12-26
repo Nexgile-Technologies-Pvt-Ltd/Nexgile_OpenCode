@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Download, Siren } from 'lucide-react'
 import type { SpecProjectDetail, UrgentFixList, UrgentFixSummary } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -159,7 +160,7 @@ function UrgentFixes({ org, project, client, exportClient }: { org: CurrentOrg; 
   const { t } = useTranslation()
   const [filter, setFilter] = useState<UrgentFixFilter | null>(() => filterOf(typeof window === 'undefined' ? '' : window.location.search))
   const [head, setHead] = useState<ListHead | null>(null)
-  const [now] = useState(() => Date.now())
+  const [now] = useState(serverNow)
   const [list, pages] = usePagedList<UrgentFixSummary>(`urgent-fixes:${org.orgId}:${project.id}:${filter ?? ''}`, async cursor => {
     const page = await client.call('specs.urgentFixes.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(filter ? { show: filter } : {}), ...(cursor ? { cursor } : {}) } })
     setHead({ counts: page.counts, settings: page.settings, blocked: page.blocked })

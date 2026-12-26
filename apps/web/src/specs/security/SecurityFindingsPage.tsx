@@ -14,6 +14,7 @@ import { ShieldAlert } from 'lucide-react'
 import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
@@ -127,7 +128,7 @@ function Findings({ org, project, client }: { org: CurrentOrg; project: SpecProj
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="security">
-      <FindingsView orgSlug={org.slug} projectKey={project.key} list={list} contact={contact} state={state} now={Date.now()} onState={setState} onMore={() => void pages.loadMore()} onRetry={() => void pages.load()} />
+      <FindingsView orgSlug={org.slug} projectKey={project.key} list={list} contact={contact} state={state} now={serverNow()} onState={setState} onMore={() => void pages.loadMore()} onRetry={() => void pages.load()} />
     </ProjectFrame>
   )
 }

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { SpecRestorePreview, SpecRestoreResult } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { DangerButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
@@ -44,11 +45,11 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
   const { t } = useTranslation()
   const id = useId()
   const titleOf = useVersionTitle()
-  const [when, setWhen] = useState(() => localInputValue(new Date(Date.now() - 60 * 60_000)))
+  const [when, setWhen] = useState(() => localInputValue(new Date(serverNow() - 60 * 60_000)))
   const [preview, setPreview] = useState<SpecRestorePreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const time = restoreTimeOf(when, new Date())
+  const time = restoreTimeOf(when, new Date(serverNow()))
 
   async function showPreview() {
     if (typeof time === 'string' || busy) return
@@ -106,7 +107,7 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
         type="datetime-local"
         label={t('specs.versions.specRestore.at')}
         value={when}
-        max={localInputValue(new Date())}
+        max={localInputValue(new Date(serverNow()))}
         error={time === 'future' ? t('specs.versions.specRestore.future') : undefined}
         onChange={(e) => {
           setWhen(e.target.value)

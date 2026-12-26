@@ -36,6 +36,7 @@ import {
 } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
@@ -899,7 +900,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           events={events.items}
           comments={comments.items}
           people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
-          now={Date.now()}
+          now={serverNow()}
           saving={saving}
           problem={problem}
           flash={

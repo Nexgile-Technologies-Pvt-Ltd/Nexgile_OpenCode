@@ -7,6 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { sourceAddressLabelKey } from '@/lib/source-address'
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { AlertCircle } from 'lucide-react'
@@ -59,7 +60,7 @@ interface SourceInfoPageProps {
 function formatRelativeTime(timestamp: number | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
   if (!timestamp) return t('common.never')
 
-  const now = Date.now()
+  const now = hostNow()
   const diff = now - timestamp
   const minutes = Math.floor(diff / 60000)
   const hours = Math.floor(diff / 3600000)

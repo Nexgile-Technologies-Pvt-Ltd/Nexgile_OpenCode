@@ -14,6 +14,7 @@
  *
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
+import { serverNow } from '../../server-clock'
 import { ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -480,7 +481,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [drafting, setDrafting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [created, setCreated] = useState<{ key: string; number: number } | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const labels = useRef(new Map<string, string>())
   const read = useRef(0)
   const newButton = useRef<HTMLElement | null>(null)
@@ -522,7 +523,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
         })
         if (n !== read.current) return
         setList({ status: 'ready', items, next, total: first.total, groups: first.groups, allowed: first.allowed, problem: null, more: false })
-        setNow(Date.now())
+        setNow(serverNow())
         setSelected((current) => new Set([...current].filter((id) => items.some((c) => c.id === id))))
       } catch (error) {
         if (n !== read.current) return

@@ -16,6 +16,7 @@ import { ArrowRight, Clock3, Info, KeyRound, Layers, LockKeyhole, Plus, ShieldCh
 import { useTranslation } from 'react-i18next'
 import type { SecretMeta } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -79,7 +80,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   const taken = useMemo(() => snapshot.items.map(s => s.name), [snapshot.items])
   const [query, setQuery] = useState('')
   const filtered = query.trim() ? snapshot.items.filter(s => secretMatches(s, query)) : snapshot.items
-  const now = Date.now()
+  const now = serverNow()
   const workspace = scope.kind === 'workspace'
   const mobileLabel = (label: string) => <span className="shrink-0 text-tertiary @min-[60rem]:hidden">{label}</span>
 

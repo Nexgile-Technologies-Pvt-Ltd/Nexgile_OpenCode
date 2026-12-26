@@ -20,6 +20,7 @@ import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection } from '@nexgile/pl
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { LOCKED, Notice, PrimaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
@@ -178,7 +179,7 @@ export default function ConnectionsPage() {
           <ConnectionCard
             connection={connection}
             locale={i18n.language || 'en'}
-            now={Date.now()}
+            now={serverNow()}
             running={running?.id === connection.id ? running.action : null}
             enabled={connection.kind === 'relay' ? relaysOn : enabled}
             states={statesOn && hasStates(connection.kind)}

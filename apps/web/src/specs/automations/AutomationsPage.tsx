@@ -7,6 +7,7 @@
  * AUTO-2.2: below the list, the **Recommended** automations (`RecommendedSection`) with **Add**; an automation added
  * from one whose version rose says **Update available** in the list.
  */
+import { serverNow } from '../../server-clock'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -239,7 +240,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-          <AutomationsListView orgSlug={org.slug} projectKey={project.key} items={state.items} orgPause={state.orgPause} canManage={state.canManage} repositories={repositories} now={Date.now()} />
+          <AutomationsListView orgSlug={org.slug} projectKey={project.key} items={state.items} orgPause={state.orgPause} canManage={state.canManage} repositories={repositories} now={serverNow()} />
           <RecommendedSection
             orgSlug={org.slug}
             projectKey={project.key}

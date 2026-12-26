@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { DriftCheck, DriftSettings as DriftSettingsAnswer, DriftSettingValues, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -309,7 +310,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
       checks={ready.checks}
       hasMore={ready.nextCursor !== null}
       canManage={projectAllows(project, 'project.manage')}
-      now={Date.now()}
+      now={serverNow()}
       busy={busy}
       linked={linked}
       retried={retried}

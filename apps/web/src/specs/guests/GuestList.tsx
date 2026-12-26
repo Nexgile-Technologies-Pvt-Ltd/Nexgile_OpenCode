@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { GuestEntry, GuestGrant, GuestGrantRole } from '@nexgile/platform-client'
 import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { formatDate } from '../../format'
 import { domainShutOut, endDays, extendTo, grantTitle, GUEST_STATE_KEYS, guestName, isInvitation, rolesOf } from './model'
@@ -100,12 +101,12 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd, onConfirm
   const { t, i18n } = useTranslation()
   const id = useId()
   const title = grantTitle(t, grant)
-  const [days] = useState(() => endDays(Date.now()))
+  const [days] = useState(() => endDays(serverNow()))
   // the day being typed: sent when the field is left, as a date field changes with every part of it
   const [day, setDay] = useState<string | null>(null)
   const date = lastDay(grant.endsOn, i18n.language || 'en')
   const changed = day !== null && day !== grant.endsOn
-  const longer = fixed || grant.over ? null : extendTo(grant, Date.now())
+  const longer = fixed || grant.over ? null : extendTo(grant, serverNow())
   const asks = !fixed && !grant.over && (grant.pausedAt !== undefined || grant.confirmBy !== undefined)
   const wrong = changed && day !== '' && (day < days.min || day > days.max)
   return (

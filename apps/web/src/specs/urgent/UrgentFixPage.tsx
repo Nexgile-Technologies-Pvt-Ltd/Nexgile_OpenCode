@@ -11,6 +11,7 @@
  * The page reads the fix again on each event of the project (an accepted suggestion, a merge) and after its own changes.
  * A fix that is gone, or of another project, is WEB-01's not-found page.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -231,7 +232,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
   const fix = state.status === 'ready' ? state.value : null
   if (found?.gone || (fix && fix.projectId !== project.id)) return <NotFoundPage />
   const at = { orgSlug: org.slug, projectKey: project.key }
-  const now = Date.now()
+  const now = serverNow()
   const close = (body: CloseUrgentFixBody) => client.call('specs.urgentFixes.close', { params, body })
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={fix ? <span {...nameProps(fix.text, 300)} /> : t('specs.urgentFixes.title')}>

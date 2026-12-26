@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { SharedDocument } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { platform } from '../../shell/platform'
 import { KeyBadge, RoleBadge, ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -27,7 +28,7 @@ interface State {
   loadingMore: boolean
 }
 
-export function SharedWithMe({ orgId, orgSlug, client = platform, now = Date.now() }: { orgId: string; orgSlug: string; client?: SpecsClient; now?: number }) {
+export function SharedWithMe({ orgId, orgSlug, client = platform, now = serverNow() }: { orgId: string; orgSlug: string; client?: SpecsClient; now?: number }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading', items: [], nextCursor: null, error: null, loadingMore: false })
   const round = useRef(0)

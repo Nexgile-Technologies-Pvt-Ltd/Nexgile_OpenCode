@@ -14,6 +14,7 @@
  */
 import { lazy, Suspense, useId, useMemo, useState } from 'react'
 import { CalendarDays, ChartColumn, Download, Gauge, Layers } from 'lucide-react'
+import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
@@ -222,7 +223,7 @@ function DailySection() {
   const locale = i18n.language || 'en'
   const id = useId()
   const [meter, setMeter] = useState('runner.seconds')
-  const [range, setRange] = useState(() => defaultDailyRange(Date.now()))
+  const [range, setRange] = useState(() => defaultDailyRange(serverNow()))
   const [split, setSplit] = useState<DailyGroup>('')
   const [exporting, setExporting] = useState<ExportState>({ status: 'idle' })
   // The split chosen stays while another meter is looked at that is not recorded by it

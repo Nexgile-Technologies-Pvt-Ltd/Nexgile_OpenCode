@@ -1,6 +1,7 @@
 import * as React from "react"
 import i18next from "i18next"
-import { formatDistanceToNowStrict, type Locale } from "date-fns"
+import { formatDistanceStrict, type Locale } from "date-fns"
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { Session, Message } from "../../shared/types"
 import type { SessionMeta } from "../atoms/sessions"
 import type { SessionStatusId } from "../config/session-status-config"
@@ -206,7 +207,7 @@ export function hasMessagesMeta(session: SessionMeta): boolean {
 // Display helpers
 // ---------------------------------------------------------------------------
 
-/** Short relative time locale for date-fns formatDistanceToNowStrict.
+/** Short relative time locale for date-fns formatDistanceStrict.
  *  Produces compact strings: "7m", "2h", "3d", "2w", "5mo", "1y"
  *  Uses i18n keys (time.compact.*) so output is localized. */
 export const shortTimeLocale = {
@@ -225,9 +226,9 @@ export const shortTimeLocale = {
   },
 }
 
-/** Compact age of a timestamp ("7m", "2h", "3d"), localized through {@link shortTimeLocale}. */
+/** Compact age of a timestamp of the work ("7m", "2h", "3d"), by the clock it was written with (host-clock.ts), localized through {@link shortTimeLocale}. */
 export function formatShortAge(epochMs: number): string {
-  return formatDistanceToNowStrict(new Date(epochMs), { locale: shortTimeLocale as Locale, roundingMethod: 'floor' })
+  return formatDistanceStrict(epochMs, hostNow(), { locale: shortTimeLocale as Locale, roundingMethod: 'floor' })
 }
 
 /** Highlight matching text in a string with yellow background spans. */

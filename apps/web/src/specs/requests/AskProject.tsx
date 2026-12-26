@@ -10,6 +10,7 @@ import { Forward } from 'lucide-react'
 import { PROJECT_REQUEST_LIMITS, type CreateProjectRequestBody, type ProjectRequest, type ProjectRequestTargets, type SpecProjectDetail, type UpdateProjectRequestBody } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -181,7 +182,7 @@ export function AskProjectDialog({ org, project, client, subject, onClose, onSen
         </>
       }
     >
-      <AskForm values={chosen} subject={subject} targets={targets} search={search} searchable={searchable} projectKey={project.key} today={todayOf(Date.now())} busy={busy} problem={problem ?? unread} missing={pressed ? missingOf(chosen, about) : []} onChange={change} onSearch={setSearch} />
+      <AskForm values={chosen} subject={subject} targets={targets} search={search} searchable={searchable} projectKey={project.key} today={todayOf(serverNow())} busy={busy} problem={problem ?? unread} missing={pressed ? missingOf(chosen, about) : []} onChange={change} onSearch={setSearch} />
     </SettingsDialog>
   )
 }

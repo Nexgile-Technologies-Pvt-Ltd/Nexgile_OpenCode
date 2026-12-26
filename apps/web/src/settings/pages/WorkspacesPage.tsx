@@ -22,6 +22,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
 import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceKind, WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
@@ -366,7 +367,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const [stopping, setStopping] = useState<string | null>(null)
-  const now = Date.now()
+  const now = serverNow()
 
   async function stop(ws: Workspace) {
     if (stopping) return

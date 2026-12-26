@@ -8,6 +8,7 @@
  *
  * Repository names are React text, never HTML; the runner's own error text is never shown (a fixed sentence per code).
  */
+import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { formatNumber } from '../../format'
 import { useTranslation } from 'react-i18next'
@@ -35,7 +36,7 @@ export interface CodeIndexLinesProps {
   now?: number
 }
 
-export function CodeIndexLines({ ws, answer, failed, manager, rebuilding, onRebuild, now = Date.now() }: CodeIndexLinesProps) {
+export function CodeIndexLines({ ws, answer, failed, manager, rebuilding, onRebuild, now = serverNow() }: CodeIndexLinesProps) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language || 'en'
   const say = (text: CodeIndexText) => {

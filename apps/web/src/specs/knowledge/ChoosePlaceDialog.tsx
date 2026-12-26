@@ -26,6 +26,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Choice } from '../../settings/components/form-fields'
 import { useFlag } from '../../shell/flags'
@@ -259,7 +260,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     if (fieldsReady && (at === step.current || at === focusedFirst.current)) step.current?.querySelector<HTMLElement>(placeId ? '[data-place-chosen]' : 'select, a[href]')?.focus()
   }, [fieldsReady, placeId])
 
-  const leftOutFaults = browsed && place ? formProblems(form, Date.now()) : {}
+  const leftOutFaults = browsed && place ? formProblems(form, serverNow()) : {}
   const faults: Partial<Record<Field, string | null>> = browsed
     ? { place: place ? null : browserWords(connection?.kind).required }
     : {
@@ -671,7 +672,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 form={form}
                 problems={asked ? leftOutFaults : {}}
                 busy={busy !== null}
-                now={Date.now()}
+                now={serverNow()}
                 onChange={(next) => {
                   setForm(next)
                   if (problem?.about === 'leaveOut') setProblem(null)
@@ -694,12 +695,12 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
             )}
             {shownPreview?.state === 'counting' && shownPreview.relayAwaySince && (
               <p className="text-label-sm" data-choose-wait="">
-                {t('specs.knowledge.choose.relayAway', { when: whenWords(shownPreview.relayAwaySince, Date.now(), locale) })}
+                {t('specs.knowledge.choose.relayAway', { when: whenWords(shownPreview.relayAwaySince, serverNow(), locale) })}
               </p>
             )}
-            {shownPreview?.state === 'counting' && !shownPreview.relayAwaySince && shownPreview.waitUntil && Date.parse(shownPreview.waitUntil) > Date.now() && (
+            {shownPreview?.state === 'counting' && !shownPreview.relayAwaySince && shownPreview.waitUntil && Date.parse(shownPreview.waitUntil) > serverNow() && (
               <p className="text-label-sm" data-choose-wait="">
-                {t('specs.knowledge.choose.waitUntil', { system, when: whenWords(shownPreview.waitUntil, Date.now(), locale) })}
+                {t('specs.knowledge.choose.waitUntil', { system, when: whenWords(shownPreview.waitUntil, serverNow(), locale) })}
               </p>
             )}
             {shownPreview?.state === 'counted' && (
@@ -743,7 +744,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 )}
                 {canStart && shownPreview.first && asksForWhom && <ProjectsChoice draft={sharing} orgId={orgId} client={client} busy={busy !== null} onChange={setSharing} />}
                 {canStart && shownPreview.first && <ReadersChoice draft={readers} orgId={orgId} projectId={projectId} shared={some} system={system} client={client} busy={busy !== null} asked={readersAsked} notTold={!tellsReaders(shownPreview.kind)} onChange={setReaders} />}
-                <p className="text-label-sm text-foreground/70">{t(keeps ? 'specs.knowledge.choose.expiresChange' : 'specs.knowledge.choose.expires', { when: whenWords(shownPreview.expiresAt, Date.now(), locale) })}</p>
+                <p className="text-label-sm text-foreground/70">{t(keeps ? 'specs.knowledge.choose.expiresChange' : 'specs.knowledge.choose.expires', { when: whenWords(shownPreview.expiresAt, serverNow(), locale) })}</p>
               </>
             )}
           </>

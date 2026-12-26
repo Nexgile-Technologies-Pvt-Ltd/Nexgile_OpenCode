@@ -17,6 +17,7 @@
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DocumentLinkList } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import { platform } from '../../shell/platform'
 import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -100,7 +101,7 @@ export function loadLinks(client: Pick<SpecsClient, 'call'>, orgId: string, docu
     try {
       const list = await client.call('specs.designDocs.links', { params: { orgId, documentId } })
       set(documentId, { status: 'ready', list })
-      const delay = nextReadDelay(list, Date.now()) ?? pushReadDelay(list)
+      const delay = nextReadDelay(list, serverNow()) ?? pushReadDelay(list)
       if (delay !== null) readAt(client, orgId, documentId, Date.now() + delay)
     } catch (error) {
       set(documentId, { status: 'error', list: views.get(documentId)?.list ?? null, error })

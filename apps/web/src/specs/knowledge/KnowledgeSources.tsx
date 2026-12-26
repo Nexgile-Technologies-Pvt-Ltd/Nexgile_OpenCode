@@ -17,6 +17,7 @@
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -88,7 +89,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [rows, setRows] = useState<Readonly<Record<string, RowState>>>({})
   const { announcement, setAnnouncement, announceNews } = useAnnouncement()
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -109,14 +110,14 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       const said = next.flatMap((source) => {
         const news = newsOf(seen.current.find((s) => s.id === source.id), source)
         if (news === 'counted') return [t('specs.knowledge.sources.announce.counted', { source: source.name })]
-        return news === 'ended' ? [t('specs.knowledge.sources.announce.ended', { source: source.name, status: t(phaseWords(phaseOf(source, Date.now())).key) })] : []
+        return news === 'ended' ? [t('specs.knowledge.sources.announce.ended', { source: source.name, status: t(phaseWords(phaseOf(source, serverNow())).key) })] : []
       })
       if (said.length > 0) announceNews(said.join(' '))
       const differ = next.some((source) => filesDiffer(seen.current.find((s) => s.id === source.id), source))
       seen.current = next
       if (differ) told.current.onFilesChanged?.()
       setSources(next)
-      setNow(Date.now())
+      setNow(serverNow())
     },
     [t, announceNews],
   )
@@ -181,7 +182,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       seen.current = seen.current.map((s) => (s.id === after.id ? after : s))
       setSources((all) => (all ?? []).map((s) => (s.id === after.id ? after : s)))
       setScripts((all) => all.map((s) => (s.id === after.id ? after : s)))
-      setNow(Date.now())
+      setNow(serverNow())
       setRow(source.id, { busy: false })
       setAnnouncement(done(after))
       return true

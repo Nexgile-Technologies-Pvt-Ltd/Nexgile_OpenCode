@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { DeputyMissingRole, SpecDeputy } from '@nexgile/platform-client'
 import { timeZones, zoneName } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ROLE_KEYS, SpecsProblemNotice } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
@@ -31,12 +32,12 @@ export interface DeputyDialogProps {
 
 export function DeputyDialog({ client, orgId, me, scope, entry, people, onClose, onDone }: DeputyDialogProps) {
   const { t } = useTranslation()
-  const [draft, setDraft] = useState<DeputyDraft>(() => draftOf(entry, scope, me, Date.now()))
+  const [draft, setDraft] = useState<DeputyDraft>(() => draftOf(entry, scope, me, serverNow()))
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<DeputyProblem | null>(null)
   const running = useRef(false)
-  const faults = faultsOf(draft, Date.now())
+  const faults = faultsOf(draft, serverNow())
 
   async function submit() {
     setTouched(true)

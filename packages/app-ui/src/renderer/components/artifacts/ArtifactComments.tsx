@@ -23,6 +23,7 @@ import { ArrowUp, Check, ChevronDown, Eye, EyeOff, List, ListFilter, MessageCirc
 import type { ArtifactChangedEvent, ArtifactComment, ArtifactCommentRect, ArtifactCommentTarget, ArtifactConfig } from '@nexgile/core/types'
 import { commentTargetLabel, type ArtifactCommentsSent } from '@nexgile/shared/artifacts/comments'
 import type { ArtifactSelection } from '@nexgile/shared/artifacts/selection'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Button, IconButton } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -92,9 +93,9 @@ function Avatar({ name, className }: { name?: string; className?: string }) {
 /** "now", "5 min", "3 h", "2 d": how long ago `iso` was */
 function useAgo() {
   const { t } = useTranslation()
-  const [now, setNow] = React.useState(() => Date.now())
+  const [now, setNow] = React.useState(hostNow)
   React.useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    const timer = setInterval(() => setNow(hostNow()), 60_000)
     return () => clearInterval(timer)
   }, [])
   return React.useCallback((iso: string) => {

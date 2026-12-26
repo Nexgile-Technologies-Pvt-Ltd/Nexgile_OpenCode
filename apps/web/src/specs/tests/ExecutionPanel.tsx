@@ -29,6 +29,7 @@ import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecut
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { CommentMarkdown } from '../comments/markdown'
@@ -603,7 +604,7 @@ export function ExecutionPanel({
         projectKey={projectKey}
         answer={answer}
         people={people}
-        now={Date.now()}
+        now={serverNow()}
         busy={busy}
         problem={problem}
         flash={

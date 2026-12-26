@@ -19,6 +19,7 @@
  * it is now. It is read again when someone changes it.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { serverNow } from '../../server-clock'
 import { SPECS_LINK, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -474,7 +475,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           me={me}
           rights={rights}
           members={members}
-          now={Date.now()}
+          now={serverNow()}
           busy={busy}
           problem={problem}
           commentProblem={commentProblem}

@@ -7,6 +7,7 @@
  * Opening a thread marks it read (`specs.comments.markRead`), so its dot stays cleared after a reload. A failed post
  * keeps its draft with `specs.comments.errors.*` and Retry.
  */
+import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -190,7 +191,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; retry: () => void } | null>(null)
   const [copied, setCopied] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const [fromWord, setFromWord] = useState(false)
   // no file is made from a knowledge note (`documentFileShown`), so none comes back; a guest has no files (SGN-2.2)
   const offersWord = useFlag(RETURNED_FILES_FLAG, ctx.guest ? null : ctx.orgId) && !ctx.guest && ctx.kind !== 'knowledge' && ctx.allowed.includes('document.comment')
@@ -206,7 +207,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     if (!store.loaded()) void store.refresh()
   }, [store])
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    const timer = setInterval(() => setNow(serverNow()), 60_000)
     return () => clearInterval(timer)
   }, [])
 

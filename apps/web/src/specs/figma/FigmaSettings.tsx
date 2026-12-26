@@ -14,6 +14,7 @@ import { ExternalLink, Plus } from 'lucide-react'
 import type { FigmaFile, FigmaOfProject, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -153,14 +154,14 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
   const [dialog, setDialog] = useState<{ kind: 'add' } | { kind: 'remove'; file: FigmaFile } | null>(null)
   const [notice, setNotice] = useState<{ text: string; seq: number } | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const told = useRef<HTMLDivElement>(null)
   /** An answer that was asked for before a change, or by a page that is gone, is not shown. */
   const turn = useRef(0)
-  const problemOf = (error: unknown) => figmaProblem(error, (iso) => whenWords(iso, Date.now(), locale))
+  const problemOf = (error: unknown) => figmaProblem(error, (iso) => whenWords(iso, serverNow(), locale))
   const show = (next: FigmaOfProject) => {
     setFigma(next)
-    setNow(Date.now())
+    setNow(serverNow())
   }
 
   const refresh = useCallback(async () => {
@@ -195,7 +196,7 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
   const keep = (file: FigmaFile) => {
     turn.current += 1
     setFigma((before) => before && { ...before, files: before.files.some((f) => f.id === file.id) ? before.files.map((f) => (f.id === file.id ? file : f)) : [...before.files, file] })
-    setNow(Date.now())
+    setNow(serverNow())
   }
   const say = (text: string) => setNotice((before) => ({ text, seq: (before?.seq ?? 0) + 1 }))
 

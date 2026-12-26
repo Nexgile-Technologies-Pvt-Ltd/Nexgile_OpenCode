@@ -18,6 +18,7 @@
  *
  * The rules are in `new-workspace.ts`; names other people chose are React text (`nameProps`).
  */
+import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -413,7 +414,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
 
   const currentInstallation = installations?.find(i => i.id === current) ?? null
   // RPO-9: a workspace can be made while a relay is away, and does not get its repository until it is back
-  const relayStop = relayProblem(currentInstallation?.connection?.relay, i18n.language || 'en', Date.now())
+  const relayStop = relayProblem(currentInstallation?.connection?.relay, i18n.language || 'en', serverNow())
   const showNameError = (nameTouched || name.edited) && nameFault
   const nameError = problem?.field === 'name' ? t(problem.key) : showNameError ? t(NAME_FAULT_KEYS[nameFault]) : null
   const timeZoneError = problem?.field === 'timeZone' ? t(problem.key) : null

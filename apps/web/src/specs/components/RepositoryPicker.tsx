@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
 import { FolderGit2 } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -182,7 +183,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
 
   function relayNote(gitRepositoryId: string) {
     const relay = choices.status === 'ready' ? choices.repositories.find(r => r.id === gitRepositoryId)?.relay : undefined
-    const stop = relayProblem(relay, i18n.language || 'en', Date.now())
+    const stop = relayProblem(relay, i18n.language || 'en', serverNow())
     return stop && <span className="text-destructive" data-relay-problem={relay?.problem}>{t(stop.key, stop.values)}</span>
   }
 

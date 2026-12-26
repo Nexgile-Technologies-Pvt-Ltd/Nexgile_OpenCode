@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Anchor, CircleHelp } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -269,7 +270,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
           )}
         </div>
         <PointFiltersBar filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
-        <PointsSection list={list} filters={filters} at={at} now={Date.now()} mayAdd={rights.comment && on} view={view} onMore={() => void more()} onRetry={() => void read(false)} />
+        <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={rights.comment && on} view={view} onMore={() => void more()} onRetry={() => void read(false)} />
       </section>
       {adding && view === 'oddities' && (
         <AddOddityDialog client={client} at={at} projectId={project.id} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />

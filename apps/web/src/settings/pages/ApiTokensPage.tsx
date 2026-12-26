@@ -12,6 +12,7 @@
  */
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { KeyRound, Plus, UserRound } from 'lucide-react'
+import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
@@ -57,7 +58,7 @@ export default function ApiTokensPage() {
   const [service, serviceList] = usePagedList<ApiToken>(`tokens:${org.orgId}:service`, cursor => listOrgTokens(platform, org.orgId, 'service', cursor))
   const [personal, personalList] = usePagedList<ApiToken>(`tokens:${org.orgId}:personal`, cursor => listOrgTokens(platform, org.orgId, 'personal', cursor))
   const usage = settingsPath(org.slug, 'usage')
-  const now = new Date()
+  const now = new Date(serverNow())
 
   const day = (iso: string | null) => (iso ? formatDate(iso, locale) ?? '' : t('web.apiTokens.list.never'))
   const roles = tokenRolesFor(org.role)

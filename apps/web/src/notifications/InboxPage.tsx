@@ -10,6 +10,7 @@
  * (a focused button that becomes disabled drops the focus to the page in every browser), and when
  * the last page takes the button away the focus goes to the first new item.
  */
+import { serverNow } from '../server-clock'
 import { LoadingRows } from '../shell/LoadingState'
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -83,7 +84,7 @@ export default function InboxPage() {
       const key = dayKey(item.createdAt)
       const last = out[out.length - 1]
       if (last && last.key === key) last.items.push(item)
-      else out.push({ key, label: dayLabel(item.createdAt, new Date(), locale, { today: t('web.notifications.inbox.today'), yesterday: t('web.notifications.inbox.yesterday') }), items: [item] })
+      else out.push({ key, label: dayLabel(item.createdAt, new Date(serverNow()), locale, { today: t('web.notifications.inbox.today'), yesterday: t('web.notifications.inbox.yesterday') }), items: [item] })
     }
     return out
   }, [inbox.items, locale, t])
@@ -186,9 +187,9 @@ export default function InboxPage() {
 
 /** The current minute (ms), updated each minute while the page is open. */
 function useMinute(): number {
-  const [minute, setMinute] = useState(() => Math.floor(Date.now() / MINUTE) * MINUTE)
+  const [minute, setMinute] = useState(() => Math.floor(serverNow() / MINUTE) * MINUTE)
   useEffect(() => {
-    const timer = setInterval(() => setMinute(Math.floor(Date.now() / MINUTE) * MINUTE), MINUTE / 4)
+    const timer = setInterval(() => setMinute(Math.floor(serverNow() / MINUTE) * MINUTE), MINUTE / 4)
     return () => clearInterval(timer)
   }, [])
   return minute

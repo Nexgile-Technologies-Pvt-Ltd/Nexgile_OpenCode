@@ -25,6 +25,7 @@ import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type Au
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatRelative } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -477,7 +478,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     })
 
   const locale = i18n.language || 'en'
-  const now = Date.now()
+  const now = serverNow()
   const title = useMemo(() => (automation ? automation.name : t('specs.automations.editor.newTitle')), [automation, t])
   // the form has changes an update would replace
   const dirty = useMemo(() => (automation && draft ? JSON.stringify(draft) !== JSON.stringify(draftOf(automation, me, browserTimezone())) : false), [automation, draft, me])

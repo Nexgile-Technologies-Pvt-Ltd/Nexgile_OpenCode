@@ -13,6 +13,7 @@ import { ExternalLink, ImageOff } from 'lucide-react'
 import type { FrameVersion, RequirementSource, RequirementSourceFrame } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { whenWords } from '../knowledge/sources-model'
 import { differenceWords, frameStateWords, pictureSrc, readAgainIn } from './frame-model'
 import { StillRight } from './PassageChange'
@@ -109,7 +110,7 @@ export interface FrameViewProps {
 export function FrameView({ orgId, projectId, source, name, frame, onStillRight = null, busy = false }: FrameViewProps) {
   const { t, i18n } = useTranslation()
   const { seen, now } = frame
-  const said = frameStateWords(frame, formatDate, (iso) => whenWords(iso, Date.now(), i18n.language || 'en'))
+  const said = frameStateWords(frame, formatDate, (iso) => whenWords(iso, serverNow(), i18n.language || 'en'))
   const src = (version: number) => (projectId === null ? null : pictureSrc(orgId, projectId, frame.frameId, version))
   return (
     <div className="@container flex min-w-0 flex-col gap-1.5" data-frame={frame.frameId} data-frame-state={frame.state} data-frame-file={frame.fileState}>
@@ -145,7 +146,7 @@ export function useFrameWaits(sources: readonly Pick<RequirementSource, 'frame'>
   const latest = useRef(refresh)
   latest.current = refresh
   useEffect(() => {
-    const wait = readAgainIn(sources, Date.now())
+    const wait = readAgainIn(sources, serverNow())
     if (wait === null) return
     // while nobody looks at the page it is not asked for
     const timer = setInterval(() => {

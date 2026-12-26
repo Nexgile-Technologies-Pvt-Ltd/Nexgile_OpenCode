@@ -2,6 +2,7 @@
  * The form of a set of questions that is not sent yet (SCP-6): what it is called and whom it is for, the introduction,
  * the questions in their order, the people, and the last day of an answer. A new set and a draft share it.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -39,7 +40,7 @@ export interface SetFieldsProps {
 export function SetFields({ form, faults, busy, at, people, around, onChange }: SetFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [days] = useState(() => daysToAnswer(Date.now()))
+  const [days] = useState(() => daysToAnswer(serverNow()))
   const say = (fault: Fault | undefined) => (fault ? t(fault.key, fault.values) : null)
   const put = (over: Partial<SetForm>) => onChange({ ...form, ...over })
   const change = (key: string, over: Partial<QuestionForm>) => put({ questions: form.questions.map((q) => (q.key === key ? { ...q, ...over } : q)) })

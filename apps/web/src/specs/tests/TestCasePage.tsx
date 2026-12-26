@@ -42,6 +42,7 @@ import {
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
@@ -938,7 +939,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           comments={comments.items}
           people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
           specs={specs.items.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
-          now={Date.now()}
+          now={serverNow()}
           saving={saving}
           problem={problem}
           criteria={criteria}

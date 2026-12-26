@@ -7,13 +7,14 @@
 
 import { Cron } from 'croner'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 /**
  * Format a timestamp as a compact relative time string (e.g. "3m", "2h", "5d").
  * Used by both AutomationsListPanel (trailing timestamp) and AutomationEventTimeline.
  */
 export function formatShortRelativeTime(timestamp: number): string {
-  const diff = Date.now() - timestamp
+  const diff = hostNow() - timestamp
   const seconds = Math.floor(diff / 1000)
   const minutes = Math.floor(diff / 60000)
   const hours = Math.floor(diff / 3600000)

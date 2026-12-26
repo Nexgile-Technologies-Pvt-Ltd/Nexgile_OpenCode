@@ -17,6 +17,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUpRight, CreditCard, Layers } from 'lucide-react'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
@@ -119,7 +120,7 @@ export default function BillingPage() {
 
   const view = billing.state.status === 'ready' ? billing.state.data : null
   const disabled = (view && !view.enabled) || problem?.disabled === true
-  const overdue = pastDueWords(view ?? { graceEndsAt: null }, Date.now())
+  const overdue = pastDueWords(view ?? { graceEndsAt: null }, serverNow())
 
   async function go(kind: 'portal' | 'checkout', planId?: string) {
     if (busy || !view) return
@@ -190,7 +191,7 @@ export default function BillingPage() {
               )}
               <Row label={t('web.settings.billing.provider')}><span data-billing-provider={view.provider}>{view.provider}</span></Row>
             </dl>
-            {billingEnds(view) && Date.parse(view.currentPeriodEnd ?? '') > Date.now() && <p className="text-label-sm text-foreground/80" data-billing-cancels="">{t('web.settings.billing.cancelsAtPeriodEnd')}</p>}
+            {billingEnds(view) && Date.parse(view.currentPeriodEnd ?? '') > serverNow() && <p className="text-label-sm text-foreground/80" data-billing-cancels="">{t('web.settings.billing.cancelsAtPeriodEnd')}</p>}
             <ProblemNotice problem={problem && !problem.disabled ? problem : null} />
             {!disabled && <BillingEmail view={view} onSaved={email => billing.set({ ...view, billingEmail: email })} />}
           </SettingsCard>

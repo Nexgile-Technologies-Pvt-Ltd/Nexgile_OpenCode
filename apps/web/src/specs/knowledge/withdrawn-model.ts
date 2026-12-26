@@ -1,5 +1,6 @@
 /** TRC-3: the words for a knowledge file that was withdrawn, without React. */
 import { KNOWLEDGE_REASONS_BY_HAND, withdrawalAsksFrom, type KnowledgeReasonByHand, type KnowledgeWithdrawalReason, type KnowledgeWithdrawnMark } from '@nexgile/platform-client/schemas/knowledge-withdrawals'
+import { serverNow } from '../../server-clock'
 
 /** The kill switch: while off, no file shows as withdrawn and nobody can mark one. */
 export const KNOWLEDGE_WITHDRAWALS_FLAG = 'specs.knowledge_withdrawals'
@@ -16,7 +17,7 @@ const REASON_KEYS: Record<KnowledgeWithdrawalReason, string> = {
 export const withdrawnReasonKey = (reason: KnowledgeWithdrawalReason | null): string => (reason === null ? 'specs.knowledge.withdrawn.reason.notListed' : REASON_KEYS[reason])
 
 /** From when on people are asked about requirements that rest on it; null when that is already so. */
-export function asksLater(mark: KnowledgeWithdrawnMark, now = Date.now()): string | null {
+export function asksLater(mark: KnowledgeWithdrawnMark, now = serverNow()): string | null {
   const from = withdrawalAsksFrom({ at: mark.at, reason: mark.reason })
   return from.getTime() > now && mark.reason === 'no_access' ? from.toISOString() : null
 }

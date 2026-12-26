@@ -13,6 +13,7 @@ import type {
 } from '@nexgile/shared/pages/types'
 import { isPageGrantUsable } from '@nexgile/shared/pages/types'
 import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
+import { hostNow } from '@nexgile/ui/host-clock'
 import {
   PageActionRateLimiter,
   buildPageActionResultMessage,
@@ -140,7 +141,7 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
   // config updates (e.g. grants issued from another surface).
   // ------------------------------------------------------------------
   const usableConfigGrants = useCallback((): PageGrantSummary[] => {
-    const now = Date.now()
+    const now = hostNow()
     return (page.config.grants ?? [])
       .filter(g => isPageGrantUsable(g, lease.contentDigest, now))
       .map(toGrantSummary)

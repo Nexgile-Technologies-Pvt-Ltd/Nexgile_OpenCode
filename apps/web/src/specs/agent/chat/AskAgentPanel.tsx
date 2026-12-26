@@ -39,6 +39,7 @@
  * RPO-13: under the answer in which a recovery run ended, the offer to keep its documents in step with the code
  * (`automations/DriftOffer.tsx`), while no automation does; read again each time an answer ends.
  */
+import { serverNow } from '../../../server-clock'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { SpecsIcon } from '../../components/SpecsIcon'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
@@ -1758,7 +1759,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           source={share}
           chatId={sharing}
           place={place}
-          now={Date.now()}
+          now={serverNow()}
           locale={i18n.language}
           onClose={() => setSharing(null)}
           {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}

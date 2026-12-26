@@ -12,6 +12,7 @@ import { BookUp, ExternalLink, Plus } from 'lucide-react'
 import type { PublishTarget } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -173,7 +174,7 @@ export function PublishTargets() {
           <PublishTargetCard
             target={target}
             locale={i18n.language || 'en'}
-            now={Date.now()}
+            now={serverNow()}
             checking={checking === target.id}
             enabled={enabled}
             onAction={action => (action === 'check' ? void check(target) : open({ kind: action, target }))}

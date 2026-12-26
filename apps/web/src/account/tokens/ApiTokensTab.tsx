@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { ApiToken } from '@nexgile/platform-client'
 import { KeyRound, Plus } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -71,7 +72,7 @@ export default function ApiTokensTab() {
   const date = dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
   const day = (iso: string | null) => (iso ? date.format(new Date(iso)) : t('web.apiTokens.list.never'))
 
-  const now = new Date()
+  const now = new Date(serverNow())
   const rows = org && list.status === 'ready' ? tokensOf(list.items, org.orgId) : []
 
   const created = (answer: CreatedToken) => {

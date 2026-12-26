@@ -36,6 +36,7 @@ import type { Spec, SpecActivityEntry, SpecProjectDetail } from '@nexgile/platfo
 import { ArrowLeft, Copy, FileText, Plus } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { nameProps } from '../../shell/display'
@@ -342,7 +343,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         orgSlug={org.slug}
         projectKey={project.key}
         snapshot={snapshot}
-        now={Date.now()}
+        now={serverNow()}
         mayCreate={mayCreate}
         actions={part ? undefined : (
           <>
@@ -373,7 +374,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         />
       )}
       <div className="grid min-w-0 gap-4 md:grid-cols-2">
-        <NeedsAttentionView snapshot={home} place={place} now={Date.now()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
+        <NeedsAttentionView snapshot={home} place={place} now={serverNow()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
         <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
       </div>
       <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
@@ -381,7 +382,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
       <ActivityList
         snapshot={activity}
         lookup={lookup}
-        now={Date.now()}
+        now={serverNow()}
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />

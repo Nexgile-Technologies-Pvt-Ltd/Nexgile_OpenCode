@@ -9,6 +9,7 @@
  *
  * Names are plain text. The list is read again when the project's event stream says something changed.
  */
+import { serverNow } from '../../server-clock'
 import { ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -217,7 +218,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const [filters, setFilters] = useState<RunFilters>(() => runFiltersOf(readSearch()))
   const [list, setList] = useState<RunsList>(EMPTY_LIST)
   const [creating, setCreating] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const read = useRef(0)
   const systemsOn = useFlag('specs.rule_tests', org.orgId)
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
@@ -232,7 +233,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
-        const at = Date.now()
+        const at = serverNow()
         const { first, items, next } = await readAsLong(shown, (cursor) => client.call('specs.testRuns.list', { params: { orgId: org.orgId, projectId: project.id }, query: runListQuery(f, at, cursor) as unknown as TestRunListQuery }))
         if (n !== read.current) return
         setList({ status: 'ready', items, next, total: first.total, allowed: first.allowed, problem: null, more: false })

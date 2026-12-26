@@ -12,6 +12,7 @@ import { ExternalLink } from 'lucide-react'
 import type { KnowledgeConnection, KnowledgePairingCode } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -72,7 +73,7 @@ export function ConnectionPairDialog({ connection, onPaired, onClose }: PairDial
         if (wasPaired(before, now.relay)) {
           setStand('paired')
           onPaired(now)
-        } else if (Date.parse(made.expiresAt) <= Date.now()) setStand('over')
+        } else if (Date.parse(made.expiresAt) <= serverNow()) setStand('over')
       },
       // it is asked again in a moment, and the code goes on being shown
       () => undefined,

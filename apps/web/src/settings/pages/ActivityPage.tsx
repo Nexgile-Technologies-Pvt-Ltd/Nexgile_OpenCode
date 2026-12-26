@@ -7,6 +7,7 @@
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Activity, History } from 'lucide-react'
+import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
@@ -44,7 +45,7 @@ export default function ActivityPage() {
   const id = useId()
   const [workspaceId, setWorkspaceId] = useState('')
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
 
   const [snapshot, list] = usePagedList<ActivitySummary>(`activity:${org.orgId}:${workspaceId}`, cursor =>
     platform.call('activity.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(workspaceId ? { workspaceId } : {}), ...(cursor ? { cursor } : {}) } }),
@@ -67,7 +68,7 @@ export default function ActivityPage() {
 
   // The relative times move on while the page is open
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    const timer = setInterval(() => setNow(serverNow()), 60_000)
     return () => clearInterval(timer)
   }, [])
 

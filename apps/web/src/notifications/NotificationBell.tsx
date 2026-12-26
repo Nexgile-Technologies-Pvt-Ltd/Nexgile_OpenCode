@@ -7,6 +7,7 @@
  * A change of the count is read out by a polite live region. Titles and subjects are text.
  * It shows only once the tab knows who is signed in (it never asks for the session itself).
  */
+import { serverNow } from '../server-clock'
 import { LoadingRows } from '../shell/LoadingState'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useEffect, useRef, useState } from 'react'
@@ -72,7 +73,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
     previous.current = inbox.unread
   }, [inbox.unread, t])
 
-  const now = new Date()
+  const now = new Date(serverNow())
   const items = inbox.items.slice(0, BELL_ITEMS)
   const button =
     variant === 'topbar'

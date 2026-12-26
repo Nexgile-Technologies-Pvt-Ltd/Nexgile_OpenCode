@@ -12,6 +12,7 @@ import { Target } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import type { SessionGoalReport } from '@nexgile/shared/protocol'
 import { isLiveGoal } from '@nexgile/shared/slash-commands/goal'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { dispatchEditorCommandAtom } from '@/atoms/editor-commands'
 import { formatElapsed } from '@/components/app-shell/BackgroundTaskChip'
 import { cn } from '@/lib/utils'
@@ -65,11 +66,11 @@ export function GoalChip({ sessionId, isProcessing }: { sessionId?: string; isPr
   const goal = useSessionGoal(sessionId, isProcessing)
   const dispatchEditorCommand = useSetAtom(dispatchEditorCommandAtom)
   const live = isLiveGoal(goal)
-  const [now, setNow] = React.useState(() => Date.now())
+  const [now, setNow] = React.useState(hostNow)
   React.useEffect(() => {
     if (!live) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 15_000)
+    setNow(hostNow())
+    const timer = setInterval(() => setNow(hostNow()), 15_000)
     return () => clearInterval(timer)
   }, [live, goal?.setAt])
   if (!sessionId || !live) return null

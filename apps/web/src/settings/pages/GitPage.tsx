@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, Cable, GitBranch, Globe, KeyRound, LockKeyhole, Plus, RefreshCw, Unplug, Webhook, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { GIT_CONNECTION_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
 import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
@@ -353,12 +354,12 @@ function InstallationSection({ inst, name, canManage, relaysOn, onRemove, onRefr
     rereads.current.forEach(clearTimeout)
     if (typing.current) clearTimeout(typing.current)
   }, [])
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const reading = !inst.suspended && repositories.status === 'ready' && firstReading(inst, repositories.items.length, now)
   useEffect(() => {
     if (!reading) return
     const timer = setInterval(() => {
-      setNow(Date.now())
+      setNow(serverNow())
       void list.refresh()
     }, SYNC_REREAD_MS)
     return () => clearInterval(timer)
@@ -514,9 +515,9 @@ function InstallationSection({ inst, name, canManage, relaysOn, onRemove, onRefr
           {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { count: Math.ceil(wait.left / 60) })}</p>}
           {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued', { host: t(hostNameKey(inst.provider)) })}</p>}
           <ProblemNotice problem={problem} />
-          {inst.connection && relay && <RelayedConnection connection={{ ...inst.connection, relay }} isOn={relaysOn} now={Date.now()} />}
+          {inst.connection && relay && <RelayedConnection connection={{ ...inst.connection, relay }} isOn={relaysOn} now={serverNow()} />}
           {inst.connection && host && host !== 'relay' && (
-            <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} scoped={host === 'azure_devops' && pushesByScope(inst.connection)} />
+            <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={serverNow()} scoped={host === 'azure_devops' && pushesByScope(inst.connection)} />
           )}
           {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} />}
           {inst.connection?.limitReached && <p className="text-label-sm text-foreground/70" data-connection-full="">{t('web.settings.git.full', { number: formatNumber(GIT_CONNECTION_REPOSITORIES_MAX) })}</p>}

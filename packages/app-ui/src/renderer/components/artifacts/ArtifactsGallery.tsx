@@ -44,6 +44,7 @@ import { LoadingIndicator } from '@nexgile/ui'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useArtifactTypeLabel } from '@nexgile/ui/artifacts'
 import { artifactDownloadExtension } from '@nexgile/ui/artifacts/registry'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { openArtifactInBrowser } from './artifact-open'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
@@ -230,7 +231,7 @@ export function ArtifactsGallery() {
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
 
   const counts = React.useMemo(() => tabCounts(artifacts), [artifacts])
-  const items = React.useMemo(() => galleryItems(artifacts, state, Date.now(), type => typeLabel(type as ArtifactType)), [artifacts, state, typeLabel])
+  const items = React.useMemo(() => galleryItems(artifacts, state, hostNow(), type => typeLabel(type as ArtifactType)), [artifacts, state, typeLabel])
   const filterKey = `${state.tab}|${state.query}|${state.types}|${state.projectIds}|${state.madeIn}|${state.dateRange}|${state.sort}|${state.view}`
   const { count, sentinelRef } = useLazyCount(items.length, filterKey, scrollRef)
   const shown = items.slice(0, count)

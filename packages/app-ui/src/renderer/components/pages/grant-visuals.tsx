@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import type { PageActionDescriptor, PageActionGrant } from '@nexgile/shared/pages/types'
 import { isPageGrantUsable } from '@nexgile/shared/pages/types'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { formatShortAge } from '@/utils/session'
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string
@@ -43,7 +44,7 @@ export function describeGrantStatus(
   contentDigest: string | undefined,
   t: Translate,
 ): { label: string; usable: boolean } {
-  const now = Date.now()
+  const now = hostNow()
   if (isPageGrantUsable(grant, contentDigest, now)) {
     return { label: t('pages.grants.statusExpires', { when: formatShortAge(grant.expiresAt) }), usable: true }
   }

@@ -3,7 +3,10 @@
  * the words that count from the server's times.
  */
 import { afterEach, describe, expect, it, setSystemTime } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { setupI18n } from '@nexgile/shared/i18n'
+import { hostNow, setHostClock } from '@nexgile/ui/host-clock'
 import { formatRelative } from '../format'
 import { CLOCKS_AGREE_MS, noteServerDate, serverNow } from '../server-clock'
 import { createWebPlatformClient } from '../shell/platform'
@@ -66,5 +69,33 @@ describe("the server's clock", () => {
     })
     await client.call('orgs.list' as never, undefined as never).catch(() => {})
     expect(Math.abs(serverNow() - SERVER)).toBeLessThanOrEqual(500)
+  })
+
+  it('is the clock of the work in a workspace too: a chat that just ended on a computer that is minutes fast is no "12m" old', () => {
+    expect(readFileSync(join(import.meta.dir, '../main.tsx'), 'utf8')).toContain('setHostClock(serverNow)')
+    computerAt(SERVER + 12 * MINUTE)
+    setHostClock(serverNow)
+    try {
+      expect(hostNow() - SERVER).toBeLessThan(1000)
+    } finally {
+      setHostClock(() => Date.now())
+    }
+  })
+
+  it('is what every page counts a time of the server with, not this computer\'s own', () => {
+    // What the browser itself wrote down has the browser's clock: the last pages, and the board of a switch-over, which asks for the server's time itself
+    const own = /ContinueView|entries=\{recents\}/
+    const wrong = [
+      /\bnow=\{(?:Date\.now\(\)|new Date\(\))\}/,
+      /\bsetNow\(Date\.now\(\)\)/,
+      /const \[now(?:, setNow)?\] = useState\(\(\) => Date\.now\(\)\)/,
+      /\b(?:relativeTime|formatRelative|whenWords)\(.*(?:Date\.now\(\)|new Date\(\))/,
+      /Date\.parse\([^)]*\) *[<>]=? *Date\.now\(\)/,
+    ]
+    const src = join(import.meta.dir, '..')
+    const found = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
+      .filter(file => !file.split(/[\\/]/).includes('__tests__'))
+      .flatMap(file => readFileSync(join(src, file), 'utf8').split('\n').filter(line => !own.test(line) && wrong.some(w => w.test(line))).map(line => `${file}: ${line.trim()}`))
+    expect(found).toEqual([])
   })
 })

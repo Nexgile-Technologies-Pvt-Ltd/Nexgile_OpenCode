@@ -18,6 +18,7 @@
  */
 
 import * as React from 'react'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
 import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGalleryCard'
@@ -235,13 +236,13 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const [folded, setFolded] = useState<Partial<Record<SectionKey, boolean>>>({ resolved: true })
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(hostNow)
   // A snooze's time passing brings its row back without waiting for the next change.
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    const timer = setInterval(() => setNow(hostNow()), 30_000)
     return () => clearInterval(timer)
   }, [])
-  useEffect(() => { setNow(Date.now()) }, [state])
+  useEffect(() => { setNow(hostNow()) }, [state])
 
   const threads = state.threads
   const q = query.trim().toLowerCase()
@@ -494,7 +495,7 @@ function DeliveredFiles({ workspaceId, projectSlug, reloadKey, folded, onToggle 
     [entries],
   )
   if (delivered.length === 0 && artifacts.length === 0) return null
-  const now = Date.now()
+  const now = hostNow()
   return (
     <section aria-label={t('projectLibrary.title')} data-testid="threads-panel-files">
       <button
@@ -866,7 +867,7 @@ function SnoozeUntilField({ title, value, onChange, onSave, onCancel }: {
   const [error, setError] = useState(false)
   const save = () => {
     const iso = fromLocalInputValue(value)
-    if (!iso || Date.parse(iso) <= Date.now()) {
+    if (!iso || Date.parse(iso) <= hostNow()) {
       setError(true)
       return
     }

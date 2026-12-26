@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
 import { STUDIO_PAGE } from '../layout'
 import { ArrowLeft, Cable } from 'lucide-react'
@@ -87,7 +88,7 @@ function Runtimes({ client }: { client: StudioClient }) {
   // What was read last stays while the list is read again, and when that fails
   const [kept, setKept] = useState<{ list: StudioRuntimeList | null; error: unknown; at: number }>({ list: null, error: null, at: 0 })
   useEffect(() => {
-    if (!reading) setKept((last) => ({ list: value ?? last.list, error, at: Date.now() }))
+    if (!reading) setKept((last) => ({ list: value ?? last.list, error, at: serverNow() }))
   }, [reading, value, error])
   usePeriodicRefresh(() => {
     if (!reading) again()

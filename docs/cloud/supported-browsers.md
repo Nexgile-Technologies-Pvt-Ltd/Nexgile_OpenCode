@@ -62,6 +62,12 @@ A name, a comment or a message can be written with an input method, on the web a
 Enter, the arrow keys and Escape are its own: Enter picks the word and saves or sends nothing. The next Enter does what
 the field does (`packages/ui/src/lib/input-method.ts`).
 
+## A computer whose clock is wrong
+
+"5 minutes ago", "until 14:00" and the seconds of an answer are counted with the server's clock, which every answer of the
+platform names (`apps/web/src/server-clock.ts`). A computer that is some minutes, or a day, off shows the same as every
+other one. Dates and times are shown in the time zone that the computer is set to.
+
 ## Printing
 
 Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Specs or of the settings on paper as a whole:

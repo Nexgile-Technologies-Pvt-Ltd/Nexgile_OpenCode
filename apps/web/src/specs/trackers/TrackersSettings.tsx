@@ -15,6 +15,7 @@ import { Plus } from 'lucide-react'
 import type { SpecProjectDetail, Tracker, TrackerDetail, TrackerList } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -57,7 +58,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverNow)
   const told = useRef<HTMLDivElement>(null)
   const [removals, setRemovals] = useState(0)
   /** The project whose action ended last. */
@@ -94,7 +95,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
       if (said.length > 0) setAnnouncement(said.join(' '))
       seen.current = next.trackers
       setList(next)
-      setNow(Date.now())
+      setNow(serverNow())
     },
     [readDetail, t],
   )
@@ -152,7 +153,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
     const tracker = summaryOf(detail)
     seen.current = [...seen.current.filter((x) => x.id !== tracker.id), tracker]
     setList((before) => before && { ...before, trackers: [...before.trackers.filter((x) => x.id !== tracker.id), tracker].sort(byName) })
-    setNow(Date.now())
+    setNow(serverNow())
     if (open.current[tracker.id]?.detail) setCard(tracker.id, { detail })
   }
 

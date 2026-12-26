@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, OPEN_POINT_LIMITS, type CreateOpenPointBody, type OpenPoint, type OpenPointCodeBody } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
@@ -92,7 +93,7 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
   }, [])
   const submitter = useMemo(() => new Submitter((body: CreateOpenPointBody, idempotencyKey) => client.call('specs.openPoints.create', { params: { orgId: at.orgId, projectId }, body }, { idempotencyKey }), createIdempotencyKey), [at.orgId, client, projectId])
   const faults = textFaults(texts, true, t)
-  const dueOver = dueOn !== '' && dueOn < today(Date.now())
+  const dueOver = dueOn !== '' && dueOn < today(serverNow())
   const change = (next: Partial<OddityTexts>) => {
     setProblem(null)
     setTexts((now) => ({ ...now, ...next }))
@@ -169,7 +170,7 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t('specs.openPoints.due.label')}</label>
-            <input id={`${id}-due`} type="date" min={today(Date.now())} value={dueOn} disabled={busy} aria-invalid={tried && dueOver ? true : undefined} aria-describedby={tried && dueOver ? `${id}-due-fault` : undefined} onChange={(e) => setDueOn(e.target.value)} className={FIELD} data-point-due-input="" />
+            <input id={`${id}-due`} type="date" min={today(serverNow())} value={dueOn} disabled={busy} aria-invalid={tried && dueOver ? true : undefined} aria-describedby={tried && dueOver ? `${id}-due-fault` : undefined} onChange={(e) => setDueOn(e.target.value)} className={FIELD} data-point-due-input="" />
             {tried && dueOver && <p id={`${id}-due-fault`} role="alert" className="text-label-sm text-destructive">{t('specs.openPoints.add.dueOver')}</p>}
           </div>
           <div className="flex min-w-0 flex-col gap-1">

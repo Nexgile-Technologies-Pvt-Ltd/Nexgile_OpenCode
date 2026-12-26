@@ -7,6 +7,7 @@ import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { QuestionSet, QuestionSetList } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
@@ -47,7 +48,7 @@ export function SetEditor({ set, start, around, at, orgId, projectId, client, on
   const stored = set ? formOf(set) : null
   const changed = stored === null ? isChanged(form, start) : isChanged(form, stored)
   useUnsaved(changed)
-  const faults = faultsOf(form, Date.now())
+  const faults = faultsOf(form, serverNow())
   const none: typeof faults = { questions: new Map() }
 
   const wrong = () => {

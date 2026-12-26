@@ -9,6 +9,7 @@ import './no-eval'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
+import { setHostClock } from '@nexgile/ui/host-clock'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { initReactI18next } from 'react-i18next'
@@ -26,6 +27,7 @@ import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
 import { installTranslatedPage } from './translated-page'
 import { installViewportRoot } from './viewport'
+import { serverNow } from './server-clock'
 import { installDialogDismissal } from './dialog-dismissal'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
 import '@nexgile/ui/styles/fonts.css'
@@ -45,6 +47,9 @@ try {
 }
 // WEB-10: a policy that blocks something the page needs shows up as one csp_violation event
 installCspReporter({ crash: webCrashReporter })
+
+// The work of a workspace is in the cloud: its times count with the server's clock
+setHostClock(serverNow)
 
 const root = document.getElementById('root')!
 const cleanupViewport = installViewportRoot(root)

@@ -3,6 +3,7 @@
  * the address names (`views.ts`). When somebody saves a newer version, the page has it as soon as the person comes back to the window, and
  * a view that is live has it after a few seconds.
  */
+import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -94,7 +95,7 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   const [busy, setBusy] = useState(false)
   const { by, goneAt } = (detailsOf(error).deleted ?? {}) as { by?: { name?: string | null } | null; goneAt?: string }
   // The daily job deletes it for good some time after this moment, and from this moment on nobody can bring it back
-  const isOver = goneAt !== undefined && Date.parse(goneAt) <= Date.now()
+  const isOver = goneAt !== undefined && Date.parse(goneAt) <= serverNow()
   const failed = problem === null ? null : studioProblem(problem)
   useShellTitle('studio.project.deleted.title')
   // whoever deleted it here pressed a button that is gone with the project

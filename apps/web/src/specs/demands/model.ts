@@ -37,6 +37,7 @@ import {
   type DemandWorkbookSheet,
   type FillDemandWorkbookBody,
 } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
 import { demandsPath, featurePath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -417,7 +418,7 @@ export const unread = (list: Pick<DemandList, 'sections'>): number => list.secti
 // ---- contracts ----
 
 /** Today in UTC, as the API counts days that are due. */
-export const todayOf = (now: number = Date.now()): string => new Date(now).toISOString().slice(0, 10)
+export const todayOf = (now: number = serverNow()): string => new Date(now).toISOString().slice(0, 10)
 
 /** Whether a clause should have been handed over and is not. */
 export const isOverdue = (d: Pick<Demand, 'clause' | 'dueOn'>, today: string): boolean => d.clause !== null && d.dueOn !== null && d.dueOn < today && d.clause.delivery !== 'done' && d.clause.delivery !== 'accepted'

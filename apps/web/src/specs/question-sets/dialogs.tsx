@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AskPersonBody, Member, QuestionSet, QuestionSetList, QuestionSetSummary } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
@@ -14,7 +15,7 @@ import { daysToAnswer, GAP_WORDS, gapsBesideDate, lacksDate, looksLikeEmail, que
 function DayField({ value, busy, tried, label, hint, onChange }: { value: string; busy: boolean; tried: boolean; label: string; hint: string; onChange(day: string): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [days] = useState(() => daysToAnswer(Date.now()))
+  const [days] = useState(() => daysToAnswer(serverNow()))
   const fault = tried ? dayFault(value) : null
   return (
     <Labelled id={`${id}-day`} label={label} hint={hint} fault={fault ? t(fault) : null}>
@@ -22,7 +23,7 @@ function DayField({ value, busy, tried, label, hint, onChange }: { value: string
     </Labelled>
   )
 }
-export function dayFault(day: string, now = Date.now()): string | null {
+export function dayFault(day: string, now = serverNow()): string | null {
   const { min, max } = daysToAnswer(now)
   if (day === '') return 'specs.questionSets.form.dayMissing'
   return day < min ? 'specs.questionSets.form.dayOver' : day > max ? 'specs.questionSets.form.dayFar' : null
@@ -39,7 +40,7 @@ export function SendSetsDialog({ sets, onClose, onSend }: SendSetsDialogProps) {
   const { t } = useTranslation()
   const { busy, problem, run } = useOneAction(questionSetsProblem)
   const needsDay = sets.some((s) => lacksDate(s.gaps))
-  const [day, setDay] = useState(() => daysToAnswer(Date.now()).usual)
+  const [day, setDay] = useState(() => daysToAnswer(serverNow()).usual)
   const [tried, setTried] = useState(false)
   const lacking = sets.filter((s) => gapsBesideDate(s.gaps).length > 0)
   const people = sets.reduce((n, s) => n + s.people, 0)
@@ -86,7 +87,7 @@ export function SendSetsDialog({ sets, onClose, onSend }: SendSetsDialogProps) {
 export function UntilDialog({ set, onClose, onSave }: { set: Pick<QuestionSet, 'title' | 'dueOn' | 'state'>; onClose(): void; onSave(dueOn: string): Promise<void> }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useOneAction(questionSetsProblem)
-  const [day, setDay] = useState(() => (set.dueOn && !dayFault(set.dueOn) ? set.dueOn : daysToAnswer(Date.now()).usual))
+  const [day, setDay] = useState(() => (set.dueOn && !dayFault(set.dueOn) ? set.dueOn : daysToAnswer(serverNow()).usual))
   const [tried, setTried] = useState(false)
   const again = set.state === 'closed'
   return (

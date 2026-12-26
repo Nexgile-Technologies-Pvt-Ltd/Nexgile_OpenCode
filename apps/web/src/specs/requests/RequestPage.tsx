@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import type { ProjectRequest, ProjectRequestAct, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -120,7 +121,7 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
   const found = state.status === 'error' ? requestProblem(state.error) : null
   const request = state.status === 'ready' ? state.value : null
   if (found?.gone) return <NotFoundPage />
-  const today = todayOf(Date.now())
+  const today = todayOf(serverNow())
   const close = () => setOpen(null)
   const version = open?.request.version ?? 0
   return (
@@ -135,7 +136,7 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
           request={request}
           orgSlug={org.slug}
           projectKey={project.key}
-          now={Date.now()}
+          now={serverNow()}
           onAct={act => {
             setSaid('')
             setOpen({ act, request })

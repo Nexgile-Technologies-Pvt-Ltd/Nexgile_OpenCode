@@ -13,6 +13,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 
 type Takeover = NonNullable<BrowserInstanceInfo['takeover']>
@@ -37,10 +38,10 @@ interface BrowserTakeoverBannerProps {
 
 export function BrowserTakeoverBanner({ takeover, onDone, onSkip, onTakeOver, memberId, watchOnly = false }: BrowserTakeoverBannerProps) {
   const { t } = useTranslation()
-  const [now, setNow] = React.useState(() => Date.now())
+  const [now, setNow] = React.useState(hostNow)
   React.useEffect(() => {
     if (!takeover.expiresAt) return
-    const timer = setInterval(() => setNow(Date.now()), 5_000)
+    const timer = setInterval(() => setNow(hostNow()), 5_000)
     return () => clearInterval(timer)
   }, [takeover.expiresAt])
 
