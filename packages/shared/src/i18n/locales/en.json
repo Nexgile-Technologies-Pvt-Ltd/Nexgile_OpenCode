@@ -36650,7 +36650,7 @@
   "web.settings.connections.jira.projectsHint": "The keys of the only projects that may be read, one on a line, such as SHOP. Leave it empty to choose from every project the account sees.",
   "web.settings.connections.jira.removeDelete_one": "Delete {{number}} ticket",
   "web.settings.connections.jira.removeDelete_other": "Delete {{number}} tickets",
-  "web.settings.connections.jira.removeNone": "No tickets are read through it now. Copies that were kept when a Jira project was removed before stay.",
+  "web.settings.connections.jira.removeNone": "No tickets are read through it now. Copies that were kept when a project was removed before stay.",
   "web.settings.connections.jira.removeQuestion_one": "What happens to the {{number}} ticket that was copied from it?",
   "web.settings.connections.jira.removeQuestion_other": "What happens to the {{number}} tickets that were copied from it?",
   "web.settings.connections.jira.removedDeleted_one": "{{name}} is removed. Its ticket is being deleted.",
