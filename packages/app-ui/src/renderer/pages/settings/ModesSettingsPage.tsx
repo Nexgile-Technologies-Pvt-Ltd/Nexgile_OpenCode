@@ -166,7 +166,7 @@ export default function ModesSettingsPage() {
   const [formErrors, setFormErrors] = React.useState<ModeFieldErrors>({})
   const createForm = React.useRef<HTMLFormElement>(null)
   React.useEffect(() => { showFirstError(createForm.current) }, [formErrors])
-  const [deleteTarget, setDeleteTarget] = React.useState<{ slug: string; name: string; rulesFolderPath?: string; agentFilePaths?: string[] } | null>(null)
+  const [deleteTarget, setDeleteTarget] = React.useState<{ slug: string; name: string; rulesFolderPath?: string; agentFilePaths?: string[]; alsoGlobal?: true } | null>(null)
   const [importOpen, setImportOpen] = React.useState(false)
   const [importLevel, setImportLevel] = React.useState<CustomModeSource>('project')
   const [importing, setImporting] = React.useState(false)
@@ -267,7 +267,7 @@ export default function ModesSettingsPage() {
     if (!customMode) return
     try {
       const check = await window.electronAPI.checkDeleteCustomMode(workspaceId!, workingDirectory, customMode.slug)
-      setDeleteTarget({ slug: customMode.slug, name: customMode.name, rulesFolderPath: check.rulesFolderPath, agentFilePaths: check.agentFilePaths })
+      setDeleteTarget({ slug: customMode.slug, name: customMode.name, rulesFolderPath: check.rulesFolderPath, agentFilePaths: check.agentFilePaths, alsoGlobal: check.alsoGlobal })
     } catch (error) {
       toast.error(t('prompts.toast.deleteFailed', { error: errorText(error) }))
     }
@@ -721,6 +721,7 @@ export default function ModesSettingsPage() {
             <DialogTitle>{t('prompts.deleteMode.title')}</DialogTitle>
             <DialogDescription>
               {deleteTarget && t('prompts.deleteMode.message', { modeName: deleteTarget.name })}
+              {deleteTarget?.alsoGlobal && <span className="mt-2 block" data-testid="delete-mode-also-global">{t('prompts.deleteMode.alsoGlobal')}</span>}
               {deleteTarget?.rulesFolderPath && <span className="mt-2 block">{t('prompts.deleteMode.rulesFolder', { folderPath: deleteTarget.rulesFolderPath })}</span>}
               {deleteTarget?.agentFilePaths?.map(filePath => (
                 <span key={filePath} className="mt-2 block [overflow-wrap:anywhere]" data-testid="delete-mode-agent-file">{t('prompts.deleteMode.agentFile', { filePath })}</span>

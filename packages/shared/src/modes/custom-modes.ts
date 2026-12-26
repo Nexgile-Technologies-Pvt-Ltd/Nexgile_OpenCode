@@ -76,6 +76,8 @@ export interface ModeDeleteCheck {
   rulesFolderPath?: string;
   /** The mode's `agents/*.md` definition files (folder and global): moved to the trash with the mode */
   agentFilePaths?: string[];
+  /** The folder's file and the global one both hold the mode: the global one goes with it */
+  alsoGlobal?: true;
 }
 
 /** A built-in mode with its changed texts. Empty or missing texts keep the built-in one. */

@@ -4650,6 +4650,7 @@
   "prompts.customInstructions.resetToDefault": "Reset to default",
   "prompts.customInstructions.title": "Mode-specific Custom Instructions (optional)",
   "prompts.deleteMode.agentFile": "Its definition file {{filePath}} will be moved to the trash.",
+  "prompts.deleteMode.alsoGlobal": "The mode is saved for this folder and also under Global, for the whole workspace. Both are deleted.",
   "prompts.deleteMode.cancel": "Cancel",
   "prompts.deleteMode.confirm": "Delete",
   "prompts.deleteMode.message": "Are you sure you want to delete the mode \"{{modeName}}\"?",

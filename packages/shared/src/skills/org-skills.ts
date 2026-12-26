@@ -712,6 +712,12 @@ function checkedListing(value: unknown): LibrarySkillListing {
 }
 
 /**
+ * When this process last found a library's copy up to date, by entry id: such a sync writes nothing, and Settings must
+ * still say after "Sync now" that it was synced just now.
+ */
+const libraryCheckedAt = new Map<string, number>();
+
+/**
  * One library entry's sync: reads the list; when its revision is the one in use (and the copy is intact) does nothing
  * else and writes nothing; otherwise downloads the skills that changed (those whose SHA-256 is the same are copied from
  * the copy in use), checks each download's SHA-256 and the bundle rules, writes them out into
@@ -744,6 +750,7 @@ export async function syncLibrarySkills(
     const sameRevision = previous?.sha === revision && isDirectory(target);
     const intact = sameRevision && previous?.digest !== undefined && previous.digest === (await folderDigest(target).catch(() => undefined));
     if (intact) {
+      libraryCheckedAt.set(entry.id, attemptedAt);
       // Nothing to do, and nothing written (unless the last attempt had failed)
       if (previous?.lastError) await writeJsonAtomically(path.join(folder, 'state.json'), { ...previous, lastAttemptAt: attemptedAt, lastError: undefined } satisfies EntryStateFile);
       return { ...base, outcome: 'upToDate', sha: revision, skills: previousSkills };
@@ -1084,6 +1091,8 @@ export function getOrgSkillsState(env: OrgSkillsEnvironment = environment()): Or
     const state = readEntryState(env.root, entry);
     const dir = state?.sha ? checkoutFolder(env.root, entry, state.sha) : undefined;
     const inUse = dir !== undefined && isDirectory(dir);
+    const syncedAt = Math.max(state?.syncedAt ?? 0, libraryCheckedAt.get(entry.id) ?? 0);
+    const lastAttemptAt = Math.max(state?.lastAttemptAt ?? 0, syncedAt);
     repositories.push({
       id: entry.id,
       kind: 'library',
@@ -1095,8 +1104,8 @@ export function getOrgSkillsState(env: OrgSkillsEnvironment = environment()): Or
       setBy: 'account',
       status: !libraryAllowed ? 'notAllowed' : state?.lastError ? 'error' : inUse ? 'ok' : 'never',
       ...(inUse && state?.sha ? { sha: state.sha } : {}),
-      ...(state?.syncedAt ? { syncedAt: state.syncedAt } : {}),
-      ...(state?.lastAttemptAt ? { lastAttemptAt: state.lastAttemptAt } : {}),
+      ...(syncedAt ? { syncedAt } : {}),
+      ...(lastAttemptAt ? { lastAttemptAt } : {}),
       ...(!libraryAllowed ? { error: err('libraryOff') } : state?.lastError ? { error: state.lastError } : {}),
       skills: libraryAllowed && inUse && dir ? skillNamesIn(dir) : [],
       ...(libraryAllowed && state?.change ? { change: state.change } : {}),

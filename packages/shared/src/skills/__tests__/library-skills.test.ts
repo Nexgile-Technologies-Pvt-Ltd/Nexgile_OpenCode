@@ -245,8 +245,10 @@ describe('sync (syncLibrarySkills)', () => {
     expect(library.calls.bundle).toHaveLength(50);
     const before = statSync(join(entryDir(), 'state.json')).mtimeMs;
     const stateBefore = readFileSync(join(entryDir(), 'state.json'), 'utf8');
+    const firstSyncedAt = getOrgSkillsState().repositories[0]!.syncedAt!;
     library.calls.list = 0;
     library.calls.bundle = [];
+    await Bun.sleep(5);
 
     const [again] = await syncOrgSkills();
     expect(again).toMatchObject({ outcome: 'upToDate', sha: library.listing().revision });
@@ -255,6 +257,8 @@ describe('sync (syncLibrarySkills)', () => {
     expect(statSync(join(entryDir(), 'state.json')).mtimeMs).toBe(before);
     expect(readFileSync(join(entryDir(), 'state.json'), 'utf8')).toBe(stateBefore);
     expect(checkouts()).toEqual([library.listing().revision]);
+    // Settings says that it was synced now, not when the skills last changed
+    expect(getOrgSkillsState().repositories[0]!.syncedAt).toBeGreaterThan(firstSyncedAt);
   });
 
   it('a new revision downloads only what changed and keeps the previous checkout until the next sync', async () => {

@@ -4,11 +4,13 @@
  * skill that is for everyone already loads, so it has no switch; one with no approved version waits for one. The list
  * is read when opened (`skills:libraryCatalog`, with this computer's cloud account); a change is sent at once
  * (`skills:libraryInstallForMe`), after which the library entries sync and the section reads its state again.
+ * The web app leaves it out: there a skill's page of the Skills Library installs it for the person.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
+import { useHostCapabilities } from '@/host'
 import type { LibraryCatalogSkill, LibraryInstallErrorCode } from '@nexgile/shared/skills/library-install-types'
 
 /** The entry id of an organisation's library (`library-<orgId>`, SAG-03 step 6), or null for a git entry. */
@@ -32,6 +34,7 @@ type ListState = { status: 'closed' } | { status: 'loading' } | { status: 'ready
 
 export function LibraryInstallList({ orgId, orgName, onChanged }: { orgId: string; orgName: string; onChanged: () => Promise<void> }) {
   const { t } = useTranslation()
+  const offered = useHostCapabilities().isMethodAvailable('getLibraryCatalog')
   const listId = React.useId()
   const [state, setState] = React.useState<ListState>({ status: 'closed' })
   const [busy, setBusy] = React.useState<string | null>(null)
@@ -73,6 +76,7 @@ export function LibraryInstallList({ orgId, orgName, onChanged }: { orgId: strin
     }
   }
 
+  if (!offered) return null
   return (
     <div className="mt-1.5" data-library-install-list={orgId}>
       <button

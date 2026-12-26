@@ -119,6 +119,15 @@ describe('custom modes on disk', () => {
     await expect(deleteCustomMode('docs-writer', here.projectRoot())).rejects.toThrow('Mode not found');
   });
 
+  it('deleting a mode that the folder and Global both hold says so first', async () => {
+    saveCustomMode(REVIEWER.slug, { ...REVIEWER, source: 'global' }, here.projectRoot(), { isNew: true });
+    expect(checkDeleteCustomMode(REVIEWER.slug, here.projectRoot())).toEqual({});
+    writeFileSync(join(folder, '.nexgilemodes'), readFileSync(join(configDir, 'custom_modes.yaml'), 'utf-8'));
+    expect(checkDeleteCustomMode(REVIEWER.slug, here.projectRoot())).toEqual({ alsoGlobal: true });
+    await deleteCustomMode(REVIEWER.slug, here.projectRoot());
+    expect(loadCustomModes(here.projectRoot()).modes.map(m => m.slug)).toEqual([]);
+  });
+
   it('the rules links create the rules file (empty) and keep one that exists', () => {
     const modeFile = ensureRulesFile('docs-writer', 'project', here.projectRoot());
     expect(modeFile).toBe(join(folder, '.nexgile', 'rules-docs-writer', 'rules.md'));
@@ -232,6 +241,8 @@ describe('Export / Import', () => {
     expect(importModes('customModes: [', 'project', here.projectRoot())).toMatchObject({ ok: false, error: expect.stringContaining('Invalid YAML format') });
     expect(importModes('other: 1', 'project', here.projectRoot())).toMatchObject({ ok: false, error: expect.stringContaining("Expected 'customModes'") });
     expect(importModes('customModes:\n  - slug: "a b"\n    name: A\n    roleDefinition: r\n    groups: [read]\n', 'project', here.projectRoot()).ok).toBe(false);
+    // Each mistake names its field
+    expect(importModes('customModes:\n  - slug: notes\n    name: Notes\n', 'project', here.projectRoot()).error).toMatch(/for notes: roleDefinition: .+, groups: /);
     const evil = 'customModes:\n  - slug: safe\n    name: Safe\n    roleDefinition: r\n    groups: [read]\n    rulesFiles:\n      - relativePath: ../../escape.md\n        content: nope\n      - relativePath: ok.md\n        content: fine\n';
     expect(importModes(evil, 'project', here.projectRoot()).ok).toBe(true);
     expect(existsSync(join(dir, 'escape.md'))).toBe(false);

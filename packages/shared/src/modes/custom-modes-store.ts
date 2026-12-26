@@ -433,7 +433,18 @@ export function modeAgentFiles(slug: string, location: ModesLocation = {}): Arra
   });
 }
 
-/** What deleting a mode also removes (the confirmation names its rules folder and agent files). */
+/** The files of custom modes, the folder's and the global one, that hold the mode. */
+function modesFilesWith(slug: string, location: ModesLocation): string[] {
+  const holds = (file: string, source: CustomModeSource) => readModesFile(file, source).raw.some(m => entrySlug(m) === slug);
+  const folderFile = folderModesFile(location);
+  const globalFile = getGlobalCustomModesPath();
+  return [
+    ...(folderFile && holds(folderFile, 'project') ? [folderFile] : []),
+    ...(holds(globalFile, 'global') ? [globalFile] : []),
+  ];
+}
+
+/** What deleting a mode also removes (the confirmation names its rules folder, agent files and its global copy). */
 export function checkDeleteCustomMode(slug: string, location: ModesLocation = {}): ModeDeleteCheck {
   const mode = loadCustomModes(location).modes.find(m => m.slug === slug);
   if (!mode) throw new Error('Mode not found');
@@ -442,6 +453,7 @@ export function checkDeleteCustomMode(slug: string, location: ModesLocation = {}
   if (folder && existsSync(folder)) check.rulesFolderPath = folder;
   const agentFiles = modeAgentFiles(slug, location).map(entry => entry.file);
   if (agentFiles.length > 0) check.agentFilePaths = agentFiles;
+  if (modesFilesWith(slug, location).length > 1) check.alsoGlobal = true;
   return check;
 }
 
@@ -453,12 +465,10 @@ const removeFile = async (file: string) => { rmSync(file, { force: true }); };
  * another tool's file (`.roomodes`, `.kilocodemodes`) is deleted there.
  */
 export async function deleteCustomMode(slug: string, location: ModesLocation = {}, trash: (file: string) => Promise<void> = removeFile): Promise<void> {
-  const globalFile = getGlobalCustomModesPath();
-  const folderFile = folderModesFile(location);
-  const inGlobal = readModesFile(globalFile, 'global').raw.some(m => entrySlug(m) === slug);
-  const inFolder = folderFile ? readModesFile(folderFile, 'project').raw.some(m => entrySlug(m) === slug) : false;
+  const modesFiles = modesFilesWith(slug, location);
+  const inFolder = modesFiles.some(file => file !== getGlobalCustomModesPath());
   const agentFiles = modeAgentFiles(slug, location);
-  if (!inGlobal && !inFolder && agentFiles.length === 0) {
+  if (modesFiles.length === 0 && agentFiles.length === 0) {
     const definition = loadCustomModesWithDetails(location).definitions.get(slug);
     if (definition?.kind === 'foreign') {
       throw new Error(`The mode "${slug}" is defined in ${definition.file}. Delete it there.`);
@@ -466,8 +476,7 @@ export async function deleteCustomMode(slug: string, location: ModesLocation = {
     throw new Error('Mode not found');
   }
   const source: CustomModeSource = inFolder || agentFiles.some(entry => entry.source === 'project') ? 'project' : 'global';
-  if (inFolder && folderFile) updateModesInFile(folderFile, modes => modes.filter(m => entrySlug(m) !== slug));
-  if (inGlobal) updateModesInFile(globalFile, modes => modes.filter(m => entrySlug(m) !== slug));
+  for (const file of modesFiles) updateModesInFile(file, modes => modes.filter(m => entrySlug(m) !== slug));
   const rules = getModeRulesFolder(slug, source, location.projectRoot);
   if (rules && existsSync(rules)) rmSync(rules, { recursive: true, force: true });
   for (const { file } of agentFiles) {
@@ -618,7 +627,7 @@ export function importModes(yamlContent: string, source: CustomModeSource, locat
     const result = modeConfigSchema.safeParse({ ...config, source });
     if (!result.success) {
       const slug = typeof config.slug === 'string' ? config.slug : '?';
-      return { ok: false, error: `Invalid mode configuration for ${slug}: ${result.error.issues.map(issue => issue.message).join(', ')}` };
+      return { ok: false, error: `Invalid mode configuration for ${slug}: ${result.error.issues.map(issue => (issue.path.length > 0 ? `${issue.path.join('.')}: ${issue.message}` : issue.message)).join(', ')}` };
     }
     entries.push({ mode: { ...result.data, source }, rulesFiles: Array.isArray(rulesFiles) ? rulesFiles : [] });
   }

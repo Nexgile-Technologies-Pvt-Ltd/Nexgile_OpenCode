@@ -21,6 +21,7 @@ import { InputErrorBoundary } from '../../components/app-shell/input/InputErrorB
 import { FileThumbnail } from '../../components/right-sidebar/SessionFilesSection'
 import AppSettingsPage from '../../pages/settings/AppSettingsPage'
 import BrowserSettingsPage from '../../pages/settings/BrowserSettingsPage'
+import { LibraryInstallList } from '../../pages/settings/LibraryInstallList'
 import OutputSettingsPage from '../../pages/settings/OutputSettingsPage'
 import { AppShellProvider, type AppShellContextType } from '../../context/AppShellContext'
 import type { SessionFile } from '../../../shared/types'
@@ -255,5 +256,17 @@ describe('Settings > Output (WEB-12)', () => {
     const html = render()
     expect(html).toContain(FOLDER)
     expect(html).not.toContain(OPEN)
+  })
+})
+
+describe('Settings > Skills: Install for me under the organisation\'s Skills Library', () => {
+  const list = () => renderToStaticMarkup(<LibraryInstallList orgId="01a2a6bb-ca66-77d3-a4a9-453327db5c44" orgName="Acme" onChanged={async () => {}} />)
+
+  test('the desktop offers it; the web app, whose library page installs a skill, leaves it out', () => {
+    install()
+    expect(list()).toContain('library-install-toggle')
+    resetAppHostForTests()
+    install({ capabilities: { isMethodAvailable: name => name !== 'getLibraryCatalog' && name !== 'setLibraryInstallForMe' } })
+    expect(list()).toBe('')
   })
 })
