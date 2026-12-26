@@ -43,6 +43,9 @@ describe('summariseServerError', () => {
     // The proxy's refusal read as "Your account does not have access to this server"
     ['Proxy refused to open a tunnel: 403 Forbidden', 'blockedByPolicy'],
     ['Streamable HTTP error: Error POSTing to endpoint: Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.', 'blockedByPolicy'],
+    // What the agent's source test keeps for the row: it read as "Could not connect to this server", with no advice
+    ["The organisation's network does not allow localhost:4791", 'blockedByPolicy'],
+    ["The organisation's network does not allow mcp.example.test", 'blockedByPolicy'],
     ['MCP error -32000: Connection closed', 'stopped'],
     ['MCP error -32000: Connection closed\nnpm error 404 Not Found - GET https://registry.npmjs.org/x', 'stopped'],
     ['MCP error -32000: Connection closed (spawn npx ENOENT)', 'commandMissing'],

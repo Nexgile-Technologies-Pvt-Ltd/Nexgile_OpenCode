@@ -62,9 +62,10 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
   },
   {
     // A proxy refused to pass the request on (a cloud workspace's network rules, a company's proxy): the server never
-    // saw it, so its 403 says nothing about the account.
+    // saw it, so its 403 says nothing about the account. The agent's source test looks before it asks, and says so in
+    // words of its own (`source-test.ts` of session-tools-core).
     key: 'blockedByPolicy',
-    matches: refusedByNetworkRules,
+    matches: (text) => refusedByNetworkRules(text) || text.startsWith("the organisation's network does not allow "),
   },
   {
     // The sandbox's own words when the server's program is not there (`sandbox/bridge-script.ts`).
