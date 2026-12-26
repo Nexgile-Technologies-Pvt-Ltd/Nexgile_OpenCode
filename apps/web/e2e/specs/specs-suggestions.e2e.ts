@@ -155,7 +155,12 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   const commenter = team.people[COMMENTER]!.page
   await openDocument(commenter, team, target, 'requirements')
   const create = `**/api/v1/orgs/${team.orgId}/documents/${documentId}/suggestions`
-  await commenter.route(create, route => (route.request().method() === 'POST' ? route.abort('failed') : route.fallback()))
+  let tries = 0
+  await commenter.route(create, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    tries++
+    return route.abort('failed')
+  })
   team.people[COMMENTER]!.consoleGuard.allow(/suggestions|Failed to load resource|ERR_FAILED/)
 
   await caretAtEndOf(commenter, 'SHALL refuse it')
@@ -164,10 +169,14 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   await expect(draft).toContainText(en('specs.suggestions.errors.notSentYet'), { timeout: 30_000 })
   await expect(draft.locator('[data-suggest-draft-action="retry"]')).toHaveText(en('specs.suggestions.draft.retry'))
   expect(await pending(team, documentId)).toEqual([])
+  // the page tries again by itself after 1, 2 and 4 seconds, each time with three requests (`client.ts`), and then after
+  // 8 seconds: time to press Retry before it does
+  await expect.poll(() => tries, { timeout: 45_000 }).toBeGreaterThanOrEqual(12)
+  await expect(draft).toBeVisible()
 
   await commenter.unroute(create)
-  await draft.locator('[data-suggest-draft-action="retry"]').click()
-  await expect.poll(() => inserted(commenter), soon()).toBe(' and log it')
+  await draft.locator('[data-suggest-draft-action="retry"]').click({ timeout: 5_000 })
+  await expect.poll(() => inserted(commenter), soon(5_000)).toBe(' and log it')
   await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
   expect((await pending(team, documentId)).map(s => [s.kind, s.afterText])).toEqual([['insert', ' and log it']])
 })

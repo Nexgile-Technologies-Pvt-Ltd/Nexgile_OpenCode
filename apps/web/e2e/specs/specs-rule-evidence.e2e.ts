@@ -124,7 +124,8 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   await viewer.setViewportSize({ width: 1280, height: 800 })
 
   // a reworded rule keeps its id and its code
-  await editorContent(editor).getByText('Closing an account').click()
+  // on its first words: the middle of the line can be one of the marks behind them, by the letters of the browser
+  await editorContent(editor).getByText('Closing an account').click({ position: { x: 8, y: 8 } })
   await editor.keyboard.press('End')
   await editor.keyboard.type(' Always.')
   await expect.poll(() => storedMarkdown(team, feature.id), { timeout: 15_000 }).toContain(`- REQ-ACN-001: ${CLOSED} Always.`)
@@ -195,7 +196,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   await openShown(editor, team, refundsUrl(team), ready(editor))
   await expect(mark(editor, 'REQ-REF-001')).toHaveAccessibleName('1 source: Requirement REQ-REF-001')
   // the links of a text are read when somebody wrote it (a seeded one was written by nobody)
-  await editorContent(editor).getByText('A gift is paid').click()
+  await editorContent(editor).getByText('A gift is paid').click({ position: { x: 8, y: 8 } })
   await editor.keyboard.press('End')
   await editor.keyboard.type(' Always.')
   const text = RULES.replace('to the giver.', 'to the giver. Always.')

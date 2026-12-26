@@ -233,12 +233,16 @@ class TermCards {
 
   /**
    * After a redraw: the focus goes back to its word, and a card whose word is gone goes with it. The editor uses its
-   * elements again for other text, so an element that is still there may not be the word's any more.
+   * elements again for other text, so an element that is still there may not be the word's any more. Firefox leaves the
+   * focus on such an element until it draws the page, and only then takes it away.
    */
   update() {
     const { focused } = this
-    if (focused && focused.el === this.view.dom.ownerDocument.activeElement) focused.nth = this.stopsOf(focused.term).indexOf(focused.el)
-    else if (focused) this.refocus(focused)
+    if (focused) {
+      const nth = focused.el === this.view.dom.ownerDocument.activeElement ? this.stopsOf(focused.term).indexOf(focused.el) : -1
+      if (nth >= 0) focused.nth = nth
+      else this.refocus(focused)
+    }
     if (this.anchor && (!this.anchor.isConnected || this.termOf(this.anchor) !== this.anchor)) this.hide()
   }
 
@@ -247,7 +251,7 @@ class TermCards {
     const next = this.stopsOf(term)[nth]
     const { activeElement, body } = this.view.dom.ownerDocument
     // the focus is somewhere else by now
-    if (!next || (activeElement && activeElement !== body)) return
+    if (!next || (activeElement && activeElement !== body && activeElement !== el)) return
     // a card that Escape closed stays closed
     const open = this.card !== null && this.anchor === el
     this.refocusing = true

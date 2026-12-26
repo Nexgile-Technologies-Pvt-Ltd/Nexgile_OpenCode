@@ -115,7 +115,7 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(3)
   })
 
-  it('takes Firefox\'s words for a refused event stream of a project as the 403 or 404 that the others log', () => {
+  it('takes Firefox\'s words for an event stream of a project that did not open as the 403, 404 or network error that the others log', () => {
     const refused = (path: string) => message('error', `[JavaScript Error: "Firefox can’t establish a connection to the server at http://localhost:5180/api/v1/orgs/01a2/${path}." {file: "http://localhost:5180/assets/events-D8sxp55u.js" line: 1}]`, 'http://localhost:5180/assets/events-D8sxp55u.js')
     const left = (allow: Pattern | null, path = 'spec-projects/01a3/events?lastEventId=7') => {
       const p = page()
@@ -124,9 +124,10 @@ describe('ConsoleGuard', () => {
       p.emit('console', refused(path))
       return guard.problems().length
     }
-    for (const allow of [/status of 404/, /status of (403|404)/, 'status of 403', /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
+    for (const allow of [/status of 404/, /status of (403|404)/, 'status of 403', OFFLINE_ERRORS, /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
     for (const allow of [null, /status of (409|500)/, /\/design-documents$/]) expect([String(allow), left(allow)]).toEqual([String(allow), 1])
     expect(left(/status of 404/, 'spec-projects/01a3/files')).toBe(1)
+    expect(left(OFFLINE_ERRORS, 'spec-projects/01a3/files')).toBe(1)
   })
 
   it('allows WebKit\'s report of an app event stream a navigation cut off, not of another site or another error (#829)', () => {

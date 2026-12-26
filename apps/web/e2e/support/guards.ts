@@ -172,15 +172,16 @@ export type Pattern = string | RegExp
 
 /**
  * What browsers log for the page's requests while the test holds the context offline (`context.setOffline(true)`):
- * Chromium names the network error; WebKit says "internal error" for each request it refused. Firefox logs nothing.
+ * Chromium names the network error; WebKit says "internal error" for each request it refused. Firefox logs nothing
+ * but an event stream that it can not open again (`EVENTS_REFUSED`).
  * A test that goes offline allows these (`consoleGuard.allow(OFFLINE_ERRORS)`).
  */
 export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED|^Failed to load resource: WebKit encountered an internal error$/
 
 /**
- * A project's event stream that the server refuses, because the project is archived or the person lost it: Firefox says
- * so in its own words, with the address in the sentence and without the status (the others log the 403 or the 404). A
- * test that allows one of these, or the address, allows this too.
+ * A project's event stream that the server refuses, because the project is archived or the person lost it, or that has
+ * no connection: Firefox says so in its own words, with the address in the sentence and without the status (the others
+ * log the 403, the 404 or the network error). A test that allows one of these, or the address, allows this too.
  */
 const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at (https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(?:\?[^"\s]*)?)\." /
 
@@ -212,7 +213,7 @@ export interface RequestSource {
   on(event: 'request', listener: (request: RequestLike) => void): unknown
 }
 
-const REFUSALS = ['403 (Forbidden)', '404 (Not Found)'].map(status => `Failed to load resource: the server responded with a status of ${status}`)
+const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED']
 
 /** What the other browsers would have logged for Firefox's sentence about a refused event stream, and its address. */
 function inOtherWords(text: string): string[] {

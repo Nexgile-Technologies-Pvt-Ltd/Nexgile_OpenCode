@@ -302,7 +302,8 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
     const form = dialog(page, 'keep-rule')
     await expect(form.locator('[data-decide-rule]')).toContainText(GIFT)
     await openShown(editor, team, featureUrl(team), ready(editor))
-    await editorContent(editor).getByText('A gift is paid').click()
+    // on its first words: the middle of the line is one of the marks behind them, in the letters of some browsers
+    await editorContent(editor).getByText('A gift is paid').click({ position: { x: 8, y: 8 } })
     await editor.keyboard.press('End')
     await editor.keyboard.type(' In cash.')
     await expect.poll(() => storedMarkdown(team, world.feature.id), { timeout: 15_000 }).toContain(`${GIFT} In cash.`)
