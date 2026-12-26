@@ -17,9 +17,11 @@
  *   folders, the workspace or the worktree), a regular file or folder made after the thread was
  *   (a folder: every entry, at most `TEMP_ENTRIES_MAX`), or no longer there. There a `*` or `?` in
  *   the last part of a path (`/tmp/build-*`) is allowed too, when all that it matches is: a test
- *   run that was ended leaves folders with random names behind.
+ *   run that was ended leaves folders with random names behind;
+ * - or what the line itself has just made with `mktemp` and names by its variable (`T=$(mktemp -d); …;
+ *   rm -rf "$T"`), when nothing else can have given that variable a value.
  *
- * Anything else still asks: any other glob or a variable, a deletion the line does not name the files of
+ * Anything else still asks: any other glob or variable, a deletion the line does not name the files of
  * (`git clean`, `xargs rm`, inline code), one run as another user, a link, a folder change the
  * check cannot follow. The command is still checked as any other call is (rules,
  * auto mode's reviewer).
@@ -29,7 +31,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { shellDeletionTargets } from './always-ask.ts';
+import { shellDeletionTargets, variableName } from './always-ask.ts';
 import { shellPathToNative } from './shell-commands.ts';
 
 /** What a thread's own cleanup is judged against (from its Thread approvals grant). */
@@ -184,6 +186,29 @@ function ownGlob(word: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnClean
   return names.filter(name => matches.test(name)).every(name => ownTarget(join(folder, name), grant, ctx));
 }
 
+/** `T=$(mktemp -d)` as a statement of its own: before a command (`T=$(mktemp) rm "$T"`) and in a pipe it does not reach what follows. */
+const MKTEMP_ASSIGNMENT = /(?<![\w$'"`\\/=-])([A-Za-z_]\w*)=("?)(?:\$\(\s*mktemp(?:\s+[\w./=-]+)*\s*\)|`\s*mktemp(?:\s+[\w./=-]+)*\s*`)\2[ \t]*(?=\r?\n|;|&&|\|\||$)/g;
+/** What gives a variable a value that the line does not show, `mktemp` another meaning or folder, or the folder another content. */
+const OUT_OF_SIGHT = /(?<![\w-])(?:eval|source|alias|mount|TMPDIR|IFS)(?![\w-])|(?:^|[\s;&|(])\.\s|(?<!\w)mktemp\s*\(\)|function\s+mktemp|printf\s+-v/;
+/** Set by the shell itself, also where the app's own environment has none. */
+const OF_THE_SHELL = /^(?:HOME|PWD|OLDPWD|PATH|SHELL|DIRSTACK|BASH\w*|ZDOTDIR|_)$/;
+
+/**
+ * The variables of a shell line that hold a new file or folder of `mktemp`, or nothing: the line gives each a value once,
+ * and the environment has none of that name, so where the assignment did not run there is nothing to delete.
+ */
+function freshTempVariables(command: string): Set<string> {
+  const fresh = new Set<string>();
+  if (OUT_OF_SIGHT.test(command)) return fresh;
+  for (const [, name] of command.matchAll(MKTEMP_ASSIGNMENT)) {
+    if (process.env[name!] !== undefined || OF_THE_SHELL.test(name!)) continue;
+    // `T=/home`, `read T`, `for T in …` and `${T:=/home}` name it as the assignment does: without a `$`, or with more in the braces. `/tmp` names no `tmp`
+    const named = command.match(new RegExp(`(?<![\\w$/.-]|\\$\\{)${name}(?!\\w)|\\$\\{[#!]?${name}(?![\\w}])`, 'g')) ?? [];
+    if (named.length === 1) fresh.add(name!);
+  }
+  return fresh;
+}
+
 /**
  * Whether a thread's shell line deletes only files it made itself or that git keeps (see the module comment), so
  * its permanent-deletion ask is skipped. Never throws.
@@ -192,13 +217,17 @@ export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant |
   if (!grant || (!grant.worktree && grant.since === undefined)) return false;
   try {
     const found = shellDeletionTargets(command);
-    if (!found || found.opaque || found.words.length + found.globs.length === 0) return false;
+    if (!found || found.opaque || found.words.length + found.globs.length + found.variables.length === 0) return false;
+    const fresh = freshTempVariables(command);
+    if (!found.variables.every(name => fresh.has(name))) return false;
     if (!found.globs.every(word => ownGlob(word, grant, ctx))) return false;
     // A relative path is read from where the line runs, and from each folder it changes to: a
     // `cd` may run inside a subshell, so the check does not know which one `rm` sees, and every
     // reading must be the thread's own. A folder change it cannot follow asks.
     const bases = [ctx.workingDirectory];
     for (const args of found.folderChanges) {
+      // Into the folder it has just made, where all is its own; without one the line stays where it was
+      if (fresh.has(variableName(args[0] ?? '') ?? '')) continue;
       const to = args[0] ? shellPathToNative(expandHome(args[0])) : '';
       if (!to || !isAbsolute(to)) return false;
       bases.push(to);

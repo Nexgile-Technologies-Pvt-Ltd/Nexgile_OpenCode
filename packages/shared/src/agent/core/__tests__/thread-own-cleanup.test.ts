@@ -157,6 +157,58 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
     }
   });
 
+  // Found with a real model (#1119): a thread tried its tests against changed code in a folder of `mktemp`, and waited for a person to allow `rm -rf "$T"`
+  it('deletes what the line has just made with mktemp, by its variable', () => {
+    for (const command of [
+      'T=$(mktemp -d); cp -r src "$T/src"; rm -rf "$T"',
+      `cd ${q(worktree)} && bun test 2>&1 | tail -12\nset -e\nT=$(mktemp -d)\ncp -r src "$T/src"; cd "$T"\nrun() { bun test 2>&1; }\nsed -i 's/1/2/' src/a.ts; run\nrm -rf "$T"`,
+      `cd ${q(worktree)} && tmp="$(mktemp -d -t shop.XXXXXX)" && echo x > "$tmp/a" && rm -rf "\${tmp}"`,
+      'out=`mktemp`; sort README.md > $out; rm -f $out bin/app',
+      'T=$(mktemp -d) || exit 1; U=$(mktemp); rm -rf "$T" "$U"',
+      'T=$(mktemp -d); cd "$T" && touch a && rm -f a; rm -rf "$T"',
+    ]) {
+      expect({ command, own: threadOwnCleanup(command, grant(), ctx()) }).toEqual({ command, own: true });
+    }
+  });
+
+  it('asks where that variable may hold anything else', () => {
+    process.env.OWN_CLEANUP_SET = ELSEWHERE;
+    try {
+      for (const command of [
+        'rm -rf "$T"',
+        'T=/home; rm -rf "$T"',
+        'T=$(mktemp -d); T=/home; rm -rf "$T"',
+        'T=$(mktemp -d); read T < list; rm -rf "$T"',
+        'T=$(mktemp -d); printf -vT /home; rm -rf "$T"',
+        'T=$(mktemp -d); for T in /home/*; do rm -rf "$T"; done',
+        'T=$(mktemp -d); rm -rf "$T/"',
+        'T=$(mktemp -d); rm -rf "$T"/src',
+        'T=$(mktemp -d); rm -rf "$T" "$OUT"',
+        'T=$(mktemp -d); rm -rf "$T" /home/anna',
+        // The value from before this line is the one `rm` sees
+        'T=$(mktemp -d) rm -rf "$T"',
+        'T=$(mktemp -d) | cat; rm -rf "$T"',
+        'T=$(mktemp -d) & rm -rf "$T"',
+        'OWN_CLEANUP_SET=$(mktemp -d); rm -rf "$OWN_CLEANUP_SET"',
+        '(HOME=$(mktemp -d); true); rm -rf "$HOME"',
+        // Another mktemp, folder or value than the line shows
+        'mktemp() { echo /home; }; T=$(mktemp -d); rm -rf "$T"',
+        'export TMPDIR="/ home"; T=$(mktemp -d); rm -rf $T',
+        'T=$(mktemp -d); eval "$X"; rm -rf "$T"',
+        'T=$(mktemp -d); . ./env.sh; rm -rf "$T"',
+        'T=$(mktemp -d); mount --bind / "$T"; rm -rf "$T"',
+        'T=$(mktemp -d; echo /home); rm -rf "$T"',
+        "T='$(mktemp -d)'; rm -rf \"$T\"",
+        'T=$(mktemp -d "$OUT/x.XXXX"); rm -rf "$T"',
+        'T=$(mktemp -d); sudo rm -rf "$T"',
+      ]) {
+        expect({ command, own: threadOwnCleanup(command, grant(), ctx()) }).toEqual({ command, own: false });
+      }
+    } finally {
+      delete process.env.OWN_CLEANUP_SET;
+    }
+  });
+
   it('asks for a temp file made before the thread was', () => {
     writeFileSync(join(outside, 'old.txt'), 'x');
     expect(threadOwnCleanup(`rm ${q(join(outside, 'old.txt'))}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
