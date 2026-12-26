@@ -88,4 +88,19 @@ describe('hasPlaceholder', () => {
       '',
     ]) expect([text, hasPlaceholder(text)]).toEqual([text, false]);
   });
+
+  it('a part of a message that is quoted is none, also where the sentence says what it is', () => {
+    for (const text of [
+      'THE service SHALL write "Certificate ending soon: <base station>, serial <serial number>, ends <date and time> UTC"',
+      'THE service SHALL write "Ending soon: <base station>", where <base station> is the common name of the certificate',
+      'THE shop SHALL show “Order <number> is on its way”', 'DAS System SOLL „Guten Tag, <Name>“ zeigen', 'LE service DOIT afficher « Bonjour <nom> »',
+    ]) expect([text, hasPlaceholder(text)]).toEqual([text, false])
+  })
+
+  it('a quoted text that is still to be written is one, and so is a part of the templates beside a message', () => {
+    for (const text of [
+      'THE shop SHALL show "<message>"', 'THE shop SHALL show "<message>: <reason>"', 'THE shop SHALL show "Sorry: <response>"',
+      'WHEN <trigger> THEN THE shop SHALL show "Order <number> sent"', 'THE shop SHALL show "Hello" to <who>',
+    ]) expect([text, hasPlaceholder(text)]).toEqual([text, true])
+  })
 });

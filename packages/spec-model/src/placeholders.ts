@@ -84,13 +84,35 @@ export function withoutCodeSpans(line: string): string {
 /** Formatting that somebody writes as HTML in a sentence, such as `<b>` or `<a href="…">`; none is a word of a template. */
 const FORMATTING = /^(?:a|abbr|b|br|code|del|em|i|img|ins|kbd|mark|p|s|small|span|strong|sub|sup|u)(?:\s+[a-z-]+\s*=.*|\s*\/)?$/i
 
+const IN_BRACKETS = /(?<!\\)<(\p{L}[^<>\n]*)>/gu
+/** A text between quotation marks: "…", “…”, „…“, «…», »…«. */
+const QUOTED = /"([^"\n]*)"|[“„]([^“”„\n]*)[”“]|«([^«»\n]*)»|»([^«»\n]*)«/gu
+
+/**
+ * The parts that a text between quotation marks names: `"Certificate ends soon: <base station>, on <date>"` says what a
+ * message looks like, and the program fills them in. A quoted text that is nothing but one part (`"<message>"`) is still
+ * to be written, and so is a part of our own templates (`<response>`).
+ */
+function partsOfQuotedTexts(text: string): Set<string> {
+  const parts = new Set<string>()
+  for (const [, ...inside] of text.matchAll(QUOTED)) {
+    const quoted = inside.find((q) => q !== undefined) ?? ''
+    if (!/\p{L}/u.test(quoted.replace(IN_BRACKETS, ''))) continue
+    for (const [whole, part] of quoted.matchAll(IN_BRACKETS)) if (!ALL_TEMPLATE_PLACEHOLDERS.includes(whole)) parts.add(part!)
+  }
+  return parts
+}
+
 /**
  * Whether a sentence still has a part in angle brackets to fill in: `<trigger>`, or one of a team's own template. Not
- * one: a comparison ("< 5 kg and > 3 m/s"), an address (`<https://…>`), formatting (`<b>`) and code between backticks.
+ * one: a comparison ("< 5 kg and > 3 m/s"), an address (`<https://…>`), formatting (`<b>`), code between backticks, and
+ * a part of a message that the sentence quotes, also where the sentence then says what the part is.
  */
 export function hasPlaceholder(text: string): boolean {
-  for (const [, inside] of withoutCodeSpans(text).matchAll(/(?<!\\)<(\p{L}[^<>\n]*)>/gu)) {
-    if (!FORMATTING.test(inside!) && !/^\S+(?::\/\/|@)\S+$/.test(inside!)) return true
+  const plain = withoutCodeSpans(text)
+  const ofMessages = partsOfQuotedTexts(plain)
+  for (const [, inside] of plain.matchAll(IN_BRACKETS)) {
+    if (!FORMATTING.test(inside!) && !/^\S+(?::\/\/|@)\S+$/.test(inside!) && !ofMessages.has(inside!)) return true
   }
   return false
 }
