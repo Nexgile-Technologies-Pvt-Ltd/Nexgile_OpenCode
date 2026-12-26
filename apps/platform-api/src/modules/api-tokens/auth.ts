@@ -8,7 +8,8 @@
  *
  * `withApiTokens(inner)` wraps the session authenticator:
  * - `Authorization: Bearer …` together with the session cookie answers 400 `bad_request` (`ambiguous_credentials`);
- * - a bearer token on a route that is not `session_or_token` answers 401;
+ * - a bearer token on a route that is not `session_or_token` answers 401 (`session_only`), whatever the token is: the
+ *   answer says that the route takes no token, so nobody makes a new one for it;
  * - after 30 failed bearer authentications from one address in a minute, every bearer request from it answers 429,
  *   a valid token too;
  * - unknown, expired, revoked and malformed tokens all answer the same 401 with
@@ -121,6 +122,12 @@ export function createApiTokenAuth(deps: ApiTokenAuthDeps): ApiTokenAuth {
 
 const invalidToken = () => new ApiError('unauthenticated', undefined, { headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } })
 
+const sessionOnly = () =>
+  new ApiError('unauthenticated', 'This route takes a signed-in browser session, not an API token.', {
+    headers: { 'WWW-Authenticate': 'Bearer' },
+    details: { reason: 'session_only' },
+  })
+
 function limited(result: RateLimitResult, limit: number, now: number): ApiError {
   const retryAfter = Math.max(1, Math.ceil((result.resetAt - now) / 1000))
   return new ApiError('rate_limited', undefined, {
@@ -146,7 +153,7 @@ export function withApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps: Pi
         throw new ApiError('bad_request', 'Send a session cookie or a bearer token, not both.', { details: { reason: 'ambiguous_credentials' } })
       }
       // Token management, sign-out, secrets, billing and the gateway are session-only: a token cannot reach them.
-      if (route.auth !== 'session_or_token') throw invalidToken()
+      if (route.auth !== 'session_or_token') throw sessionOnly()
       const failedKey = `api_token_failed|ip:${input.clientIp}`
       const now = deps.now()
       const blocked = await deps.rateLimitStore.peek(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)

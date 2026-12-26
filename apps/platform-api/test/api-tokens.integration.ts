@@ -204,6 +204,9 @@ describe('bearer authentication and scopes', () => {
     for (const [method, path] of [['GET', '/api/v1/me'], ['POST', '/api/v1/orgs'], ['GET', `/api/v1/orgs/${o.org.id}/secrets`], ['DELETE', `/api/v1/orgs/${o.org.id}`]] as const) {
       const r = await app.call(null, method, path, method === 'POST' ? { name: 'x', slug: `x-${k}-${Date.now().toString(36)}` } : undefined, bearer(token))
       expect([method, path, r.status]).toEqual([method, path, 401])
+      // Not "invalid_token": the token is fine, and a new one would not help either
+      expect([r.body.error?.details, r.headers.get('www-authenticate')]).toEqual([{ reason: 'session_only' }, 'Bearer'])
+      expect(r.body.error?.message).toContain('not an API token')
     }
     // the organisation is still there
     expect((await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)

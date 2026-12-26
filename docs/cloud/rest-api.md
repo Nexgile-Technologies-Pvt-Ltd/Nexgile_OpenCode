@@ -61,7 +61,7 @@ a code goes by the status.
 
 Routes take a session cookie (`auth: 'session'`), or a session cookie or `Authorization: Bearer <token>`
 (`auth: 'session_or_token'`, the routes in [api-tokens.md](api-tokens.md#scopes)):
-- **Session-only routes:** a bearer token on one answers 401.
+- **Session-only routes:** a bearer token on one answers 401 with `details.reason` `session_only`, whatever the token.
 - **Both credentials:** a cookie and a bearer token together answer 400 (`ambiguous_credentials`).
 - **CSRF:** a bearer request without a cookie needs no CSRF token and no `Origin`: it carries no ambient credential,
   and it gets no CORS headers unless its origin is allowed. With any cookie the `Origin` check applies first (403

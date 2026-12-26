@@ -173,7 +173,7 @@ curl -s -H "Authorization: Bearer $TOKEN" https://<host>/api/v1/orgs/$ORG
 | The token's organisation is not the path's | 404, as for a non-member |
 | The route needs a scope the token lacks | 403 `forbidden`, `details: { requiredScopes }`, `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"` |
 | A session cookie and a bearer token together | 400 `bad_request`, `details: { reason: 'ambiguous_credentials' }` |
-| A bearer token on a session-only route | 401 |
+| A bearer token on a session-only route | 401 `unauthenticated`, `details: { reason: 'session_only' }`, whatever the token: another token does not help |
 
 A bearer request without a cookie needs no CSRF token and no `Origin` (it carries no ambient credential), and it gets
 no CORS headers unless its origin is allowed. With any cookie the `Origin` check applies first (403 `csrf_invalid`). A change made with a token is audited with `actor_type = 'api_token'` and `actor_id` the token's id.
