@@ -27,6 +27,8 @@ export interface WorkspaceMenuOptions {
   role: OrgRole
   /** Null until the person has opened a workspace in Cowork. */
   currentId: string | null
+  /** Given while Cowork shows without a running workspace: the person's own one, or null when they have none. */
+  notRunning?: { personal: Pick<Workspace, 'cowork'> | null }
   store?: WorkspacesStore
   client?: AgentsClient
   translate?: (key: string) => string
@@ -52,6 +54,15 @@ export function workspaceMenuItems(items: readonly Workspace[], options: Pick<Wo
     }))
 }
 
+/**
+ * Why Cowork has no workspace to show yet, for the person: theirs starts with their first message, this server cannot
+ * run one, they have others to choose from, or nobody has shared one with them.
+ */
+function withoutWorkspaceKey(personal: Pick<Workspace, 'cowork'> | null, items: readonly Workspace[]): string {
+  if (personal) return personal.cowork?.canRun ? 'cloud.cowork.firstMessage' : 'cloud.cowork.noRunnerHere'
+  return items.some(ws => workspaceActions(ws).includes('open')) ? 'cloud.cowork.chooseWorkspace' : 'cloud.agents.empty.descriptionNoCreate'
+}
+
 export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspaceMenu {
   const store = options.store ?? workspacesStoreFor(options.orgId)
   const allHref = agentsPath(options.orgSlug)
@@ -70,7 +81,9 @@ export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspac
       throw new Error(words(problem.key, problem.values))
     }
   }
+  const { notRunning } = options
   return {
+    ...(notRunning ? { withoutWorkspace: () => words(withoutWorkspaceKey(notRunning.personal, store.getSnapshot().items)) } : {}),
     useItems() {
       const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
       const current = items.find(ws => ws.id === options.currentId)

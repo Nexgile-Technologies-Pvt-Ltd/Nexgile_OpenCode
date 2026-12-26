@@ -214,7 +214,7 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   await expect(composer).toBeFocused()
   await expect(composer).toHaveValue('My unsent request')
   await expect(app.getByRole('button', { name: 'Send message', exact: true })).toBeDisabled()
-  await expect(app.getByText('Select a connected workspace to start a chat.')).toHaveCount(0)
+  await expect(app.getByText('Choose a workspace first.')).toHaveCount(0)
   await page.reload()
   await expect(composer).toBeVisible()
   await expect(starters).toHaveCount(0)
@@ -243,6 +243,65 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   expect(created).toHaveLength(1)
   expect(errors).toEqual([])
 })
+
+const REASONS = {
+  firstMessage: 'Your workspace starts with your first message. After that you find this page here.',
+  nothingShared: 'No workspace is shared with you yet. Ask an owner, admin or editor of this organisation to add you to one.',
+  choose: 'Choose a workspace first. Chats, creations and tools belong to a workspace.',
+}
+
+for (const [who, role, items, reason] of [
+  ['an editor before the first message', 'editor', [workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: true } })], REASONS.firstMessage],
+  ['a viewer whom nobody has shared a workspace with', 'viewer', [], REASONS.nothingShared],
+  ['a viewer who can open one of a colleague', 'viewer', [workspace({ name: 'price-match', myAccess: 'viewer' })], REASONS.choose],
+] as const) {
+  test(`without a running workspace every page says why, and settings offers only what works: ${who} (#1811)`, async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('**/api/**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/v1/me') return route.fulfill({ json: meBody({ memberships: [{ ...ACME, role }] }) })
+      if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true } } })
+      return route.fulfill({ json: { items: path.endsWith('/workspaces') ? items : [], nextCursor: null } })
+    })
+    await page.goto('/o/acme-dev/agents/open')
+    const app = page.locator('[data-workspace-app]')
+    const said = app.getByText(reason, { exact: true })
+    const start = role === 'viewer' ? said : app.getByRole('textbox', { name: 'Describe what you’d like to work on' })
+    await expect(start).toBeVisible()
+    // Through the menus: an address opens the start page until a workspace runs
+    const pages = [['Creations'], ['Workstreams'], ...['Sources', 'Skills', 'Specs', 'Automations', 'Hooks'].map(item => ['Toolkit', item]), ['More', 'Board'], ['More', 'Workflows']]
+    for (const [entry, item] of pages) {
+      await app.getByRole('button', { name: entry, exact: true }).click()
+      if (item) await page.getByRole('menuitem', { name: item, exact: true }).click()
+      await expect(app.getByRole('heading', { name: 'What should we work on?' }), item ?? entry).toHaveCount(0)
+      // A menu that closes gives the cursor back to its button
+      await expect(page.getByRole('menu'), item ?? entry).toHaveCount(0)
+      await expect(said, item ?? entry).toHaveCount(1)
+      await expect(said, item ?? entry).toBeVisible()
+    }
+    // A press on New answers with the same words, or puts the cursor in the first message
+    await app.getByText('New', { exact: true }).first().click()
+    if (role === 'viewer') await expect(page.locator('[data-sonner-toast]')).toHaveText(reason)
+    else await expect(start).toBeFocused()
+    await app.getByText('More', { exact: true }).first().click()
+    await expect(page.getByRole('menuitem', { name: 'Archived' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Statuses' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    await app.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settings = page.getByRole('navigation', { name: 'Settings' })
+    await expect(settings.getByRole('button')).toHaveText(['App', 'Appearance', 'Input', 'Shortcuts'])
+    await page.keyboard.press('Escape')
+
+    // On a phone the list of chats is the whole page: it says it there
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/o/acme-dev/agents/open')
+    await expect(role === 'viewer' ? said.first() : start).toBeInViewport({ ratio: 1 })
+    await expect(app.getByText('No sessions yet')).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+}
 
 function runnerAnswers(name: string, configured: boolean) {
   const session = { id: 'chat-42', workspaceId: 'engine', name: 'First chat', messages: [], lastMessageAt: Date.now() }

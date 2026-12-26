@@ -145,7 +145,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       if (props.current.givenHost) {
         host = props.current.givenHost
       } else if (!props.current.connection) {
-        host = createUnboundWebHost()
+        host = createUnboundWebHost(props.current.workspaceMenu?.withoutWorkspace)
       } else {
         const conn = props.current.connection()
         host = createWebHost(conn)

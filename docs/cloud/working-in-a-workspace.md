@@ -7,6 +7,7 @@ several people share a workspace, and what stays in the desktop app.
 
 - [What runs where](#what-runs-where)
 - [Opening a workspace](#opening-a-workspace)
+- [Cowork, before a workspace runs](#cowork-before-a-workspace-runs)
 - [Closing the tab](#closing-the-tab)
 - [Coming back and waking](#coming-back-and-waking)
 - [When the connection drops](#when-the-connection-drops)
@@ -69,6 +70,16 @@ or it was deleted) shows "Page not found": the page does not tell which of these
 
 The workspace has one name, everywhere: **Settings > Workspace** shows the name of the Agents page, and **Edit** there
 changes it for everybody (whoever may change the workspace's settings has the button).
+
+## Cowork, before a workspace runs
+
+**Cowork** in the top bar opens the app at once, without a repository. Someone who may create workspaces gets one of
+their own, **Personal Workspace**, which costs nothing until their first message starts it. Until then only the message
+box works: every other page says that the workspace starts with the first message, and Settings offers **App**,
+**Appearance**, **Input** and **Shortcuts**, which are kept in the browser.
+
+A Viewer gets no workspace of their own. Cowork tells them to choose one that somebody shared with them, or, when nobody
+has, whom to ask.
 
 ## Closing the tab
 

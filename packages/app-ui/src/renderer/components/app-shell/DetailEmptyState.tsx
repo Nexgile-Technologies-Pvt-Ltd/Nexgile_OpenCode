@@ -45,9 +45,10 @@ export function DetailEmptyState({ message }: { message: string }) {
 
 /**
  * Sessions: no session selected. With sessions it invites picking one up; in a workspace without
- * any it asks the new-chat question instead.
+ * any it asks the new-chat question instead. `noWorkspace` is the host's sentence for a person
+ * without one.
  */
-export function SessionsEmptyState({ hasSessions, noWorkspace = false }: { hasSessions: boolean; noWorkspace?: boolean }) {
+export function SessionsEmptyState({ hasSessions, noWorkspace }: { hasSessions: boolean; noWorkspace?: string }) {
   const { t } = useTranslation()
   const newChatHotkey = useActionLabel('app.newChat').hotkey
 
@@ -56,7 +57,7 @@ export function SessionsEmptyState({ hasSessions, noWorkspace = false }: { hasSe
       <h2 className="font-serif text-display text-foreground text-balance">
         {hasSessions ? t('session.emptyTitle') : t('session.emptyTitleFirst')}
       </h2>
-      {noWorkspace ? <p className="text-copy text-secondary">{t('cloud.cowork.chooseWorkspace')}</p> : newChatHotkey && (
+      {noWorkspace ? <p className="max-w-prose text-copy text-secondary text-balance">{noWorkspace}</p> : newChatHotkey && (
         <p className="text-copy text-secondary">
           <Trans
             i18nKey={hasSessions ? 'session.emptyHint' : 'session.emptyHintFirst'}

@@ -72,6 +72,7 @@ export function SidebarCustomizeMenu({
 }
 
 export function SidebarMoreMenu({
+  hasWorkspace = true,
   sessionStatuses,
   labelTree,
   hasUnseenReleaseNotes,
@@ -86,6 +87,8 @@ export function SidebarMoreMenu({
   onSendFeedback,
   onOutput,
 }: {
+  /** False while the app runs without a workspace, whose statuses and labels the first two entries list */
+  hasWorkspace?: boolean
   sessionStatuses: SessionStatus[]
   labelTree: LabelTreeNode[]
   hasUnseenReleaseNotes: boolean
@@ -106,36 +109,40 @@ export function SidebarMoreMenu({
   const { t } = useTranslation()
   return (
     <>
-      <DropdownMenuSub>
-        <StyledDropdownMenuSubTrigger>
-          <CheckCircle2 />
-          <span className="flex-1">{t("sidebar.statuses")}</span>
-        </StyledDropdownMenuSubTrigger>
-        <StyledDropdownMenuSubContent>
-          {sessionStatuses.map(state => (
-            <StyledDropdownMenuItem key={state.id} onClick={() => onStatus(state.id)}>
-              <span className="flex size-4 items-center justify-center" style={{ color: state.resolvedColor }}>
-                {state.icon}
-              </span>
-              <span className="flex-1">{t(`status.${state.id}`, state.label)}</span>
-            </StyledDropdownMenuItem>
-          ))}
-        </StyledDropdownMenuSubContent>
-      </DropdownMenuSub>
+      {hasWorkspace && (
+        <>
+          <DropdownMenuSub>
+            <StyledDropdownMenuSubTrigger>
+              <CheckCircle2 />
+              <span className="flex-1">{t("sidebar.statuses")}</span>
+            </StyledDropdownMenuSubTrigger>
+            <StyledDropdownMenuSubContent>
+              {sessionStatuses.map(state => (
+                <StyledDropdownMenuItem key={state.id} onClick={() => onStatus(state.id)}>
+                  <span className="flex size-4 items-center justify-center" style={{ color: state.resolvedColor }}>
+                    {state.icon}
+                  </span>
+                  <span className="flex-1">{t(`status.${state.id}`, state.label)}</span>
+                </StyledDropdownMenuItem>
+              ))}
+            </StyledDropdownMenuSubContent>
+          </DropdownMenuSub>
 
-      <DropdownMenuSub>
-        <StyledDropdownMenuSubTrigger>
-          <Tag />
-          <span className="flex-1">{t("sidebar.labels")}</span>
-        </StyledDropdownMenuSubTrigger>
-        <StyledDropdownMenuSubContent>
-          <StyledDropdownMenuItem onClick={() => onLabel("__all__")}>
-            <span className="flex-1">{t("sidebar.allLabels")}</span>
-          </StyledDropdownMenuItem>
-          {labelTree.length > 0 && <StyledDropdownMenuSeparator />}
-          <LabelItems nodes={labelTree} onLabel={onLabel} />
-        </StyledDropdownMenuSubContent>
-      </DropdownMenuSub>
+          <DropdownMenuSub>
+            <StyledDropdownMenuSubTrigger>
+              <Tag />
+              <span className="flex-1">{t("sidebar.labels")}</span>
+            </StyledDropdownMenuSubTrigger>
+            <StyledDropdownMenuSubContent>
+              <StyledDropdownMenuItem onClick={() => onLabel("__all__")}>
+                <span className="flex-1">{t("sidebar.allLabels")}</span>
+              </StyledDropdownMenuItem>
+              {labelTree.length > 0 && <StyledDropdownMenuSeparator />}
+              <LabelItems nodes={labelTree} onLabel={onLabel} />
+            </StyledDropdownMenuSubContent>
+          </DropdownMenuSub>
+        </>
+      )}
 
       <StyledDropdownMenuItem onClick={onPinned}>
         <Flag />

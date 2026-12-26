@@ -24,7 +24,7 @@ import { Panel } from './Panel'
 import { MultiSelectPanel } from './MultiSelectPanel'
 import { DetailEmptyState, SessionsEmptyState, StartNewSession } from './DetailEmptyState'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { peekAppHost } from '@/host'
+import { peekAppHost, withoutWorkspaceText } from '@/host'
 import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
 import { StoplightProvider } from '@/context/StoplightContext'
 import {
@@ -291,6 +291,17 @@ export function MainContentPanel({
           <SettingsPageComponent />
         </SettingsPageScope>
         {subpage !== requested && <UnavailableSettingsPageNotice requested={requested} />}
+      </Panel>
+    )
+  }
+
+  // Without a workspace every page but the chats' own has nothing to show or to change: one sentence says why
+  // (before the runner starts, a page would wait for its data for ever)
+  const noWorkspace = activeWorkspaceId ? undefined : withoutWorkspaceText()
+  if (noWorkspace && !(isSessionsNavigation(navState) && navState.viewMode !== 'board')) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <DetailEmptyState message={noWorkspace} />
       </Panel>
     )
   }
@@ -581,7 +592,7 @@ export function MainContentPanel({
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         {menu?.Composer ? <menu.Composer /> : menu
-          ? <SessionsEmptyState hasSessions={false} noWorkspace />
+          ? <SessionsEmptyState hasSessions={false} noWorkspace={noWorkspace ?? t('cloud.cowork.chooseWorkspace')} />
           : !isCompactMode && navState.filter.kind === 'allSessions'
           ? <StartNewSession />
           : <SessionsEmptyState hasSessions={sessionMetaMap.size > 0} />}
