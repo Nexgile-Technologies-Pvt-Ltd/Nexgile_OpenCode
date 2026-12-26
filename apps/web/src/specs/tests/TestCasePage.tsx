@@ -57,7 +57,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
-import { useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
+import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments } from '../items/ItemAttachments'
@@ -784,7 +784,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const { session } = useSession()
   const [state, setState] = useState<CaseState>({ status: 'loading', testCase: null, allowed: [], error: null })
   const [saving, setSaving] = useState(false)
-  const turns = useSaveTurns<CaseChange>()
+  const turns = useSaveTurns<CaseChange, TestsProblem>()
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const [drawn, drawAnew] = useDrawnAnew('[data-case-field="title"]')
   const [criteria, setCriteria] = useState<TestCaseViewProps['criteria']>(null)
@@ -868,7 +868,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         if (!alive.current) return true
         setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
         turns.settled(change)
-        if (!turns.unstored) setProblem(null)
+        setProblem(toAnswer(turns.reasons))
         void eventList.refresh()
         return true
       } catch (error) {
@@ -881,7 +881,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         // a conflict before it is still to be answered, and its answer sends this one too
         const isSecond = turns.unstored !== null
         setProblem((before) => (isSecond && before?.conflict ? before : p))
-        turns.refused(change, version)
+        turns.refused(change, version, p)
         return false
       }
     })
@@ -961,7 +961,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           }}
           onTitleBack={() => {
             turns.settled({ title: tc.title })
-            if (!turns.unstored) setProblem(null)
+            setProblem(toAnswer(turns.reasons))
           }}
           onReloadAndApply={() => {
             const open = turns.unstored

@@ -13,12 +13,15 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
  * - The fields that were not stored are kept (`unstored`), so that the page goes on saying so, until they are stored, set
  *   anew or given up. The field still shows what the person typed: a message that the next save took away left them in
  *   the belief that it is stored.
+ * - Why each of them was refused is kept with it (`reasons`): when a save behind it succeeds, or another one that was
+ *   refused too is answered, the page says again why the rest is not stored, not why the last one was refused.
  */
-export class SaveTurns<C extends object = Record<string, unknown>> {
+export class SaveTurns<C extends object = Record<string, unknown>, W = unknown> {
   /** `together`: fields that are one choice, such as a status and its reason. Setting one of them sets them all anew. */
   constructor(private readonly together: readonly (readonly (keyof C & string)[])[] = []) {}
 
   private open: { change: C; version: number } | null = null
+  private refusals: { change: object; reason: W }[] = []
   private last: Promise<unknown> = Promise.resolve()
   private waiting = 0
   private hasFailed = false
@@ -55,24 +58,36 @@ export class SaveTurns<C extends object = Record<string, unknown>> {
     return this.open
   }
 
+  /** Why what is `unstored` was refused, the last refusal last. */
+  get reasons(): readonly W[] {
+    return this.refusals.map(refusal => refusal.reason)
+  }
+
   /** `change`, whose fields began from the version `seen`, was not stored. */
-  refused(change: C, seen: number): void {
+  refused(change: C, seen: number, ...reason: W[]): void {
     const version = this.open?.version ?? seen
     this.settled(change)
     this.open = { change: this.open ? both(this.open.change, change) : change, version }
+    this.refusals = [...this.refusals, ...reason.map(why => ({ change, reason: why }))]
   }
 
   /** These fields are stored, or back at what is stored: what was not stored of them before does not count any more. */
   settled(change: Partial<C>): void {
     if (!this.open) return
     const again = this.together.filter(fields => fields.some(field => field in change)).flat()
-    const left = without(this.open.change, { ...Object.fromEntries(again.map(field => [field, null])), ...change })
+    const answered = { ...Object.fromEntries(again.map(field => [field, null])), ...change }
+    const left = without(this.open.change, answered)
     this.open = left && { ...this.open, change: left as C }
+    this.refusals = this.refusals.flatMap(({ change: refused, reason }) => {
+      const rest = without(refused, answered)
+      return rest ? [{ change: rest, reason }] : []
+    })
   }
 
   /** The person gives up what was not stored. */
   forget(): void {
     this.open = null
+    this.refusals = []
   }
 
   /** The version to name for a field that began from `seen`. */
@@ -87,6 +102,9 @@ export class SaveTurns<C extends object = Record<string, unknown>> {
     if (stored === named + 1) this.made.set(named, stored)
   }
 }
+
+/** What a page says of `reasons`: a conflict first, for its answer sends the others too. Otherwise the last refusal. */
+export const toAnswer = <W extends { conflict?: boolean }>(reasons: readonly W[]): W | null => reasons.find(reason => reason.conflict) ?? reasons.at(-1) ?? null
 
 type Fields = Record<string, unknown>
 /** A field with fields of its own, such as the parts of a description: each of them is set by itself. */
@@ -112,8 +130,8 @@ function without(change: object, other: Fields): Fields | null {
   return Object.keys(left).length > 0 ? left : null
 }
 
-export function useSaveTurns<C extends object = Record<string, unknown>>(together?: readonly (readonly (keyof C & string)[])[]): SaveTurns<C> {
-  const [turns] = useState(() => new SaveTurns<C>(together))
+export function useSaveTurns<C extends object = Record<string, unknown>, W = unknown>(together?: readonly (readonly (keyof C & string)[])[]): SaveTurns<C, W> {
+  const [turns] = useState(() => new SaveTurns<C, W>(together))
   return turns
 }
 

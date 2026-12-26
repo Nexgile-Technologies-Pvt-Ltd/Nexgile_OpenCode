@@ -52,7 +52,7 @@ import { useFlag } from '../../shell/flags'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
+import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -695,7 +695,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const { session } = useSession()
   const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
   const [saving, setSaving] = useState(false)
-  const turns = useSaveTurns<ItemChange>([['status', 'statusId', 'blockedReason']])
+  const turns = useSaveTurns<ItemChange, WorkItemProblem>([['status', 'statusId', 'blockedReason']])
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   /** What failed and sets no field, such as a link: Retry does it again. */
   const [failed, setFailed] = useState<(() => Promise<unknown>) | null>(null)
@@ -783,6 +783,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         }
         if (change) turns.settled(change.fields)
         if (!turns.failed && !turns.unstored) nothingFailed()
+        else if (!turns.failed) {
+          setProblem(toAnswer(turns.reasons))
+          setFailed(null)
+        }
         saved?.()
         void eventList.refresh()
         return true
@@ -794,7 +798,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         // what somebody else wrote is shown beside the person's own words, before they decide
         if (refused.conflict) void load()
         if (change) {
-          turns.refused(change.fields, change.version)
+          turns.refused(change.fields, change.version, refused)
           setTold((before: (() => void) | null) => (isSecond && before && before !== saved ? () => { before(); saved?.() } : saved))
         } else setFailed((before: (() => Promise<unknown>) | null) => (isSecond && before ? async () => { await before(); return op() } : op))
         return false

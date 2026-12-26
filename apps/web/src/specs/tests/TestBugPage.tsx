@@ -50,7 +50,7 @@ import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComm
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
-import { useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
+import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
@@ -669,7 +669,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const { t } = useTranslation()
   const [state, setState] = useState<BugState>({ status: 'loading', answer: null, error: null })
   const [saving, setSaving] = useState(false)
-  const turns = useSaveTurns<BugChange>([['status', 'declinedReason']])
+  const turns = useSaveTurns<BugChange, TestsProblem>([['status', 'declinedReason']])
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const [drawn, drawAnew] = useDrawnAnew('[data-bug-field="title"]')
   const [linkBusy, setLinkBusy] = useState(false)
@@ -781,14 +781,18 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
         if (!alive.current) return true
         settled(answer)
         turns.settled(change)
-        if (!turns.unstored) setProblem(null)
+        setProblem(toAnswer(turns.reasons))
         return true
       } catch (error) {
         if (!alive.current) return false
         // a conflict before it is still to be answered, and its answer sends this one too
         const isSecond = turns.unstored !== null
-        failed(error, (p) => setProblem((before) => (isSecond && before?.conflict ? before : p)))
-        turns.refused(change, version)
+        const reasons: TestsProblem[] = []
+        failed(error, (p) => {
+          reasons.push(p)
+          setProblem((before) => (isSecond && before?.conflict ? before : p))
+        })
+        turns.refused(change, version, ...reasons)
         isTaken = statusOf(error) !== 422
         return false
       }

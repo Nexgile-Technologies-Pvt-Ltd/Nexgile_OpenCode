@@ -1,6 +1,11 @@
 /** The saves of a page whose fields save one by one: in turn, each with the version that the one before it made. */
 import { describe, expect, test } from 'bun:test'
-import { SaveTurns } from '../save-turns'
+import { SaveTurns, toAnswer } from '../save-turns'
+
+interface Refusal {
+  key: string
+  conflict?: boolean
+}
 
 /** An item as the platform keeps it: a save that names another version is refused. */
 function item() {
@@ -38,6 +43,35 @@ interface Change {
   labels?: string[]
   description?: { purpose?: string; outOfScope?: string }
 }
+
+describe('why it was not stored', () => {
+  test('is said of what is still not stored, not of what was refused last', () => {
+    const turns = new SaveTurns<Change, string>()
+    turns.refused({ title: 'Mine', labels: ['late'] }, 7, 'too many labels')
+    turns.refused({ due: '2020-01-01' }, 7, 'in the past')
+    expect(turns.reasons).toEqual(['too many labels', 'in the past'])
+    turns.settled({ due: '2027-03-20' })
+    expect(turns.reasons).toEqual(['too many labels'])
+    turns.settled({ title: 'Mine' })
+    expect(turns.reasons).toEqual(['too many labels'])
+    turns.refused({ labels: ['later'] }, 8, 'no such label')
+    expect(turns.reasons).toEqual(['no such label'])
+    turns.settled({ labels: [] })
+    expect(turns.reasons).toEqual([])
+    turns.refused({ due: '2020-01-01' }, 9, 'in the past')
+    turns.forget()
+    expect(turns.reasons).toEqual([])
+  })
+
+  test('a conflict is answered first, for its answer sends the others too', () => {
+    const conflict: Refusal = { key: 'conflict', conflict: true }
+    const refused: Refusal = { key: 'refused' }
+    const again: Refusal = { key: 'refused again' }
+    expect(toAnswer([conflict, refused])).toBe(conflict)
+    expect(toAnswer([refused, again])).toBe(again)
+    expect(toAnswer([])).toBeNull()
+  })
+})
 
 describe('what was not stored', () => {
   test('is kept while other fields are stored, until its own field is stored or it is given up', () => {

@@ -259,6 +259,34 @@ test('#1120: a purpose that is refused, or that somebody else changed meanwhile,
   await expect(editor.locator('[data-item-problem]')).toHaveCount(0)
 })
 
+test('#1116: a parent that is refused stays said after another refusal was put right, and then in its own words', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'WX')
+  const create = (title: string) => clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title } })
+  const [made, other] = [await create('Two refusals'), await create('The one it waits for')]
+  const editor = team.people[EDITOR]!.page
+  await openItem(editor, team, target.project.key, made.key)
+  // the two refusals
+  team.people[EDITOR]!.consoleGuard.allow(/status of 4(00|04|09|22)/)
+  const problem = editor.locator('[data-item-problem]')
+
+  const parent = editor.getByLabel(en('specs.workItems.field.parent'), { exact: true })
+  await parent.fill(made.key)
+  await parent.press('Enter')
+  await expect(problem).toContainText(en('specs.workItems.errors.parent'))
+
+  const waitsFor = editor.getByLabel(en('specs.workItems.page.addDependency'))
+  await waitsFor.fill(made.key)
+  await waitsFor.press('Enter')
+  await expect(problem).toContainText(en('specs.workItems.errors.dependencyCycle'))
+  await waitsFor.fill(other.key)
+  await waitsFor.press('Enter')
+  await expect.poll(async () => (await itemOf(team, made.key)).waitsFor.map((item) => item.key)).toEqual([other.key])
+
+  await expect(problem).not.toContainText(en('specs.workItems.errors.dependencyCycle'))
+  await expect(problem).toContainText(en('specs.workItems.errors.parent'))
+})
+
 test('WI-7: an Editor links a web address with the keyboard; it shows its title and host and opens in a new tab; http and javascript: are refused; a Viewer only reads; Unlink', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'WX')
