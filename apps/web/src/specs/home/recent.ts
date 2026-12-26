@@ -8,9 +8,12 @@
  * - An entry keeps what the link needs: the kind, the thing's id, its words as they were when it was opened, and the
  *   path it was opened at (without a `?thread=` or `?chat=` that opened it). A thing whose page answers not found leaves
  *   the list (`forgetRecentHref`).
+ * - Signing out deletes the lists (`security/clear-browser-data.ts`): the next person at this computer does not read
+ *   the titles. A session that ended by itself keeps them for the same person.
  * - A browser that refuses storage, or a list that is not what this module wrote, only loses the list.
  */
 import { useEffect } from 'react'
+import { RECENT_LIST_PREFIX } from '../../security/clear-browser-data'
 
 export type RecentKind = 'document' | 'workItem'
 
@@ -38,12 +41,11 @@ export const RECENT_SHOWN = 5
 export const RECENT_KEPT = 20
 /** Characters of a label kept. */
 export const RECENT_LABEL_MAX = 300
-const PREFIX = 'nexgile.specs.recent.'
 
 type RecentStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 export function recentKey(scope: RecentScope): string {
-  return `${PREFIX}${scope.userId}.${scope.orgId}.${scope.projectId}`
+  return `${RECENT_LIST_PREFIX}${scope.userId}.${scope.orgId}.${scope.projectId}`
 }
 
 function safeStorage(): RecentStorage | null {

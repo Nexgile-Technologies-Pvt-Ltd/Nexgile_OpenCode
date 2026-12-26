@@ -314,7 +314,7 @@ To keep offline edits through a closed tab or a crash, the browser keeps a copy 
 the browser's storage (IndexedDB, one database per person and document, named `nexgile-spec-<userId>-<documentId>`).
 That copy holds the document's text, including edits not saved yet, on the person's device. It is deleted:
 
-- when the person signs out (`clearOfflineCopies`), in this tab or another one; a session that merely ended (it
+- when the person signs out, on any page, in this tab or another one; a session that merely ended (it
   expired or was revoked) keeps the copies, so that the same person's unsent edits are sent once they sign in again;
 - when a different person signs in on that browser;
 - when they lose access to the document, or it is deleted;

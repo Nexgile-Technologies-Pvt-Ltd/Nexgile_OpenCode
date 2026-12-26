@@ -7,8 +7,8 @@ import { describe, expect, test } from 'bun:test'
 import { parseSpecMarkdown, proposeSuggestion, specSchema } from '@nexgile/spec-editor'
 import { EditorState } from '@tiptap/pm/state'
 import { perfRequested } from '../editor-perf'
-import { forgetSpecsPerson, isPersonSignOut, noteSpecsPerson, OFFLINE_PERSON_KEY } from '../offline-copies'
-import { SESSION_ENDED_MESSAGE, SIGNED_OUT_MESSAGE } from '../../../shell/session'
+import { OFFLINE_PERSON_KEY } from '../../../security/clear-browser-data'
+import { noteSpecsPerson } from '../offline-copies'
 import { ANNOUNCE_EVERY_MS, CARET_REDRAW_MS, CARET_TYPING, coalescedAwareness, createAnnouncer, initialsOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, type CaretAwareness } from '../presence'
 import { outlineKeys } from '../Outline'
 import { editorReportOf } from '../report'
@@ -114,23 +114,6 @@ describe('offline copies', () => {
     await noteSpecsPerson('u2', s, clear)
     expect(cleared).toEqual(['u1'])
     expect(s.values.get(OFFLINE_PERSON_KEY)).toBe('u2')
-  })
-
-  test('another tab\'s sign-out removes the remembered person\'s copies and the record', async () => {
-    const s = storage()
-    const cleared: string[] = []
-    await forgetSpecsPerson(s, async id => void cleared.push(id))
-    expect(cleared).toEqual([])
-    s.setItem(OFFLINE_PERSON_KEY, 'u1')
-    await forgetSpecsPerson(s, async id => void cleared.push(id))
-    expect(cleared).toEqual(['u1'])
-    expect(s.values.has(OFFLINE_PERSON_KEY)).toBe(false)
-  })
-
-  test('the person\'s sign-out removes the copies; a session the platform ended keeps them for the same person', () => {
-    expect(isPersonSignOut(SIGNED_OUT_MESSAGE)).toBe(true)
-    expect(isPersonSignOut(SESSION_ENDED_MESSAGE)).toBe(false)
-    for (const other of [null, 'signed-out', { type: 'signed-in' }, {}]) expect(isPersonSignOut(other)).toBe(false)
   })
 
   test('a storage that refuses or a removal that fails never throws', async () => {

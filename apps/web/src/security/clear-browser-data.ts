@@ -6,14 +6,16 @@
  * - `localStorage`: every key the shared app writes (`craft-…`: drafts, sidebar and panel state,
  *   recent items, workspace colours) except `craft-theme`, the person's theme for this browser.
  *   The web app's own per-browser choices stay: `nexgile.web.notifications.v1` and
- *   `nexgile.web.crashReporting.v1` (WEB-02), which hold a yes or a no and no workspace data.
+ *   `nexgile.web.crashReporting.v1` (WEB-02), which hold a yes or a no and no workspace data. The list of the documents and
+ *   work items the person opened last (`RECENT_LIST_PREFIX`, with their titles) goes only when the person signs out.
  * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, and a
  *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2), which the page's "Use another account" saves just before it signs out so that the
  *   invitation is still there after the next sign-in. What somebody typed into a form of Studio and did not send
  *   (`STUDIO_UNSENT_PREFIX`) goes only when the person signs out, as the drafts below.
  * - IndexedDB: what somebody wrote in Studio's code editor and did not save (`STUDIO_DRAFTS_DATABASE`, STU-6). Only when the
  *   person signs out: when the platform ended the session, the same person goes on with it after the next sign-in, and nobody
- *   else is shown it.
+ *   else is shown it. The offline copies of spec documents (`OFFLINE_COPY_PREFIX`, SPC-02) go the same way, whichever page the
+ *   person signs out on: they hold the whole text of every document opened in this browser.
  * - Cache Storage: every cache. The web app registers no service worker and makes no cache itself;
  *   a browser extension or a later feature might.
  *
@@ -36,17 +38,27 @@ export const STUDIO_DRAFTS_DATABASE = 'nexgile-studio-drafts'
 /** The `sessionStorage` keys of `studio/unsent.ts`. The person's id follows. */
 export const STUDIO_UNSENT_PREFIX = 'nexgile.studio.unsent.'
 
+/** The databases of `@nexgile/spec-editor`'s offline copies: a person's id and a document's follow (`offlineDatabaseName`). */
+export const OFFLINE_COPY_PREFIX = 'nexgile-spec-'
+
+/** The person whose offline copies this browser holds (`specs/editor/offline-copies.ts`), an id only. */
+export const OFFLINE_PERSON_KEY = 'nexgile.specs.offlinePerson'
+
+/** The `localStorage` keys of `specs/home/recent.ts`: person, organisation and project follow. */
+export const RECENT_LIST_PREFIX = 'nexgile.specs.recent.'
+
 type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem' | 'clear'>
 type CachesLike = Pick<CacheStorage, 'keys' | 'delete'>
-type DatabasesLike = Pick<IDBFactory, 'deleteDatabase'>
+type DatabasesLike = Pick<IDBFactory, 'deleteDatabase'> & Partial<Pick<IDBFactory, 'databases'>>
 
 /** The storages to clear (default: the page's own); `null` skips one. */
 export interface ClearBrowserDataDeps {
   local?: StorageLike | null
   session?: StorageLike | null
   caches?: CachesLike | null
+  /** IndexedDB: Studio's drafts and the offline copies of documents. */
   drafts?: DatabasesLike | null
-  /** The session ended by itself: what the person did not send stays in the tab for them. */
+  /** The session ended by itself: what the person did not send, and what they opened last, stays for them. */
   keepsUnsent?: boolean
 }
 
@@ -81,7 +93,8 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
   if (local) {
     try {
       for (const key of keysOf(local)) {
-        if (key.startsWith(SHARED_APP_KEY_PREFIX) && !KEPT_LOCAL_KEYS.includes(key)) {
+        const theirs = !deps.keepsUnsent && (key.startsWith(RECENT_LIST_PREFIX) || key === OFFLINE_PERSON_KEY)
+        if (theirs || (key.startsWith(SHARED_APP_KEY_PREFIX) && !KEPT_LOCAL_KEYS.includes(key))) {
           local.removeItem(key)
           cleared.localKeys++
         }
@@ -114,8 +127,18 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
     }
   }
   const drafts = 'drafts' in deps ? deps.drafts : pageValue(() => (typeof window.indexedDB === 'undefined' ? null : window.indexedDB))
-  if (drafts) await forget(drafts, STUDIO_DRAFTS_DATABASE)
+  if (drafts) await Promise.all([STUDIO_DRAFTS_DATABASE, ...(await offlineCopies(drafts))].map(name => forget(drafts, name)))
   return cleared
+}
+
+/** The offline copies in this browser, everybody's: only the person who signs out, or one who used it before them, has any. */
+async function offlineCopies(databases: DatabasesLike): Promise<string[]> {
+  try {
+    return ((await databases.databases?.()) ?? []).flatMap(({ name }) => (name?.startsWith(OFFLINE_COPY_PREFIX) ? [name] : []))
+  } catch {
+    // Storage refused
+    return []
+  }
 }
 
 /** Another tab that writes at this moment holds the database a little longer: it goes as soon as that tab is done, and nobody waits for it. */

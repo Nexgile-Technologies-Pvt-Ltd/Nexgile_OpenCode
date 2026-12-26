@@ -5,7 +5,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PENDING_INVITATION_KEY } from '../../shell/invite-token'
-import { clearWorkspaceDataFromBrowser, STUDIO_DRAFTS_DATABASE } from '../clear-browser-data'
+import { offlineDatabaseName } from '@nexgile/spec-editor'
+import { recentKey } from '../../specs/home/recent'
+import { clearWorkspaceDataFromBrowser, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE } from '../clear-browser-data'
 
 /** A Map behind the Storage interface. */
 function storage(entries: Record<string, string>, options: { refuse?: boolean } = {}) {
@@ -68,6 +70,39 @@ describe('clearWorkspaceDataFromBrowser', () => {
     for (const answer of ['onsuccess', 'onblocked', 'onerror'] as const) await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: databases(answer) })
     expect(asked).toEqual([STUDIO_DRAFTS_DATABASE, STUDIO_DRAFTS_DATABASE, STUDIO_DRAFTS_DATABASE])
     await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: { deleteDatabase: () => { throw new DOMException('denied', 'SecurityError') } } })
+  })
+
+  test('IndexedDB: signing out deletes the offline copy of every spec document, whichever page the person is on', async () => {
+    const left = new Set([offlineDatabaseName('u1', 'd1'), offlineDatabaseName('u1', 'd2'), STUDIO_DRAFTS_DATABASE, 'another-app'])
+    const databases = {
+      databases: async () => [...left].map(name => ({ name, version: 1 })),
+      deleteDatabase(name: string) {
+        const request = {} as IDBOpenDBRequest
+        queueMicrotask(() => { left.delete(name); (request.onsuccess as unknown as () => void)() })
+        return request
+      },
+    }
+    // The session ended by itself: the session store passes no databases, so that the person's unsent words stay
+    await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: null, keepsUnsent: true })
+    expect(left.size).toBe(4)
+    await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: databases })
+    expect([...left]).toEqual(['another-app'])
+    // A browser that cannot list them, or refuses to, still loses the drafts
+    const asked: string[] = []
+    const refusing = { ...databases, databases: async () => { throw new DOMException('denied', 'SecurityError') }, deleteDatabase: (name: string) => { asked.push(name); return databases.deleteDatabase(name) } }
+    await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: refusing })
+    expect(asked).toEqual([STUDIO_DRAFTS_DATABASE])
+  })
+
+  test('local: the titles of what somebody opened last go when they sign out, and stay when the session ended by itself', async () => {
+    const recent = recentKey({ userId: 'u1', orgId: 'o1', projectId: 'p1' })
+    const entries = { [recent]: '[{"label":"A new price list: Requirements"}]', [OFFLINE_PERSON_KEY]: 'u1', 'nexgile.specs.agentDrawer': '{"open":true}' }
+    const ended = storage(entries)
+    await clearWorkspaceDataFromBrowser({ local: ended, session: null, caches: null, drafts: null, keepsUnsent: true })
+    expect([...ended.map.keys()]).toEqual(Object.keys(entries))
+    const signedOut = storage(entries)
+    await clearWorkspaceDataFromBrowser({ local: signedOut, session: null, caches: null, drafts: null })
+    expect([...signedOut.map.keys()]).toEqual(['nexgile.specs.agentDrawer'])
   })
 
   test('Cache Storage: every cache', async () => {

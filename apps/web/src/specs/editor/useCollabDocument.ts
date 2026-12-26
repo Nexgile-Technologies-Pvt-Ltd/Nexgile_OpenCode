@@ -22,7 +22,7 @@ import type { Doc as YDoc } from 'yjs'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabReadOnlyReason, type CollabSocket, type CollabStatus, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
-import { listenForSignOut, noteSpecsPerson } from './offline-copies'
+import { noteSpecsPerson } from './offline-copies'
 import { reportEditorProblem } from './report'
 
 /**
@@ -180,7 +180,6 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
     }
 
     void (async () => {
-      listenForSignOut()
       await noteSpecsPerson(userId)
       if (cancelled) return
       const doc = yjsAdapter.createDoc()

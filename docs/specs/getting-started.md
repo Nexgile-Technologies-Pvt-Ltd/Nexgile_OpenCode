@@ -171,8 +171,8 @@ activity it shows these things.
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
 - **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
-  This list is kept in your browser only, never on the server: another browser or computer starts with an empty one. A
-  thing whose page answers that it no longer exists leaves the list.
+  This list is kept in your browser only, never on the server: another browser or computer starts with an empty one,
+  and so does this one after you sign out. A thing whose page answers that it no longer exists leaves the list.
 
 **Recent activity**, below the specs, says who did what, newest first. Entries that follow each other and say the same
 are one line with their number.
