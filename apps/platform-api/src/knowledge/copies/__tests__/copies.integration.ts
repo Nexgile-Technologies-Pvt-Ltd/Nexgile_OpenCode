@@ -338,7 +338,10 @@ describe('this one counts', () => {
     expect(await decide(P.editor, newest, 'only_this', [oldest, middle])).toBe(204)
     await w.t.admin`update knowledge_files set status = 'refused' where id = ${newest}`
     expect((await file(P.viewer, oldest)).replacedBy).toBeNull()
-    expect((await search(P.viewer, at, 'aspen allowance')).filter((h) => h.fileId !== newest).map((h) => h.replacedBy)).toEqual([undefined, undefined])
+    const older = (await search(P.viewer, at, 'aspen allowance')).filter((h) => h.fileId !== newest)
+    expect(new Set(older.map((h) => h.fileId))).toEqual(new Set([oldest, middle]))
+    // each file is found by more than one of its passages
+    expect(older.filter((h) => h.replacedBy !== undefined)).toEqual([])
     expect(await decide(P.editor, newest, 'only_this', [oldest])).toBe('409 conflict not_found_by_search')
     await w.t.admin`update knowledge_files set status = 'ready' where id = ${newest}`
     expect((await file(P.viewer, oldest)).replacedBy.id).toBe(newest)
