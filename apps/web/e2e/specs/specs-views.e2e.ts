@@ -974,6 +974,8 @@ test('the table with the keyboard: the arrows move one Tab stop, Enter edits a c
     const priority = cell(page, 'KY-2', 'priority')
     const value = await priority.inputValue()
     await expect(priority).toHaveCSS('appearance', 'base-select')
+    // a cell is one line high: a long name (a status of the project's own, a person) is cut there, not wrapped over the rows
+    await expect(priority).toHaveCSS('-webkit-line-clamp', '1')
     await priority.click()
     await expect.poll(() => priority.evaluate(el => el.matches(':open'))).toBe(true)
     await page.keyboard.press('Escape')

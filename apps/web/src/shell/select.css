@@ -52,9 +52,10 @@
         display: none;
       }
 
-      /* A document location may be an entire sentence. Clamp only the closed
-       * value and reserve room for the chevron, leaving picker rows to wrap. */
-      &.select-long-label {
+      /* A document location may be an entire sentence, and a table's cell is one line high: a project's own status or a
+       * person's name can be longer. Clamp only the closed value and reserve room for the chevron, leaving picker rows
+       * to wrap. */
+      &:is(.select-long-label, [data-cell-edit]) {
         display: -webkit-box;
         position: relative;
         -webkit-box-orient: vertical;
@@ -71,6 +72,15 @@
           inset-inline-end: .75rem;
           top: 50%;
           translate: 0 -65%;
+        }
+      }
+
+      &[data-cell-edit] {
+        padding-inline-end: 1.5rem;
+        line-height: 1.875rem;
+
+        &::picker-icon {
+          inset-inline-end: .5rem;
         }
       }
 
