@@ -75,6 +75,11 @@ function issuesOf(steps: readonly CutoverStepToPropose[]): string[] {
 const notInPlan = (there: readonly unknown[], steps: readonly CutoverStepToPropose[]): string[] =>
   steps.flatMap((s, i) => (s.waitsForPlan ?? []).filter((n) => n > there.length).map((n) => `steps.${i}.waitsForPlan: the plan has no step ${n}, it has ${there.length}.`))
 
+/** The plan works out when a step starts: a time in its name is wrong as soon as a person leaves one out or changes a length. */
+const TIME_IN_NAME = /^\d{1,2}:\d{2}\b|\bUTC[+-]\d/
+const timedNames = (steps: readonly CutoverStepToPropose[]): string[] =>
+  steps.flatMap((s, i) => (TIME_IN_NAME.test(s.name.trim()) ? [`steps.${i}.name: leave the time out. The plan shows when each step starts, from waitsFor and minutes. When a step has to start at a set time, say so in its check.`] : []))
+
 /** What is accepted is added to the plan, so a step that it has already would stand in it twice. */
 function hadAlready(there: readonly { name: string }[], steps: readonly CutoverStepToPropose[]): string[] {
   const key = (name: string) => oneLine(name).normalize('NFC').toLowerCase()
@@ -86,7 +91,7 @@ export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps
   const place = await turnPlace(deps, ctx, 'propose_cutover')
   if (!cutoverToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', CUTOVER_OFF, { flag: CUTOVER_FLAG })
   const { steps } = input
-  const issues = steps ? issuesOf(steps) : []
+  const issues = steps ? [...issuesOf(steps), ...timedNames(steps)] : []
   if (issues.length > 0) throw new McpToolFailure('invalid_input', `Nothing was proposed. ${issues.slice(0, 10).join(' ')}`)
 
   const { key, plan, proposed } = await inOrg(deps, ctx, place.org, 'propose_cutover', async (tx) => {

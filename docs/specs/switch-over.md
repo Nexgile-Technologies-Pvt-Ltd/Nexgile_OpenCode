@@ -44,8 +44,8 @@ spec](data-migration.md), the [transition steps](transition.md) and the parity p
 proposal stands on the plan's page and changes nothing: take over all of it or the steps you tick, or refuse it. A step you
 leave out is left out of the order too: what waited for it waits for what it waited for. A newer proposal replaces one that
 nobody answered. The steps are added to those that the plan has: where it has some, the agent proposes what is missing and after which
-of them it comes, and says
-in its answer what it would change in the others.
+of them it comes, and says in its answer what it would change in the others. A proposed step has no time in its name: the plan
+works its time out, so it stays right when you take over only some of them.
 
 ## A rehearsal and the real run
 
@@ -79,7 +79,7 @@ A run that ended cannot be changed, by nobody: its log, its times and its copy o
 run for real cannot be deleted.
 
 The record of a real run is also a document of the project, under **Design**: a summary, each step with its planned and its
-real time, the exceptions, problems and decisions, and the whole log. Nobody can edit it or suggest a change to it. When the
+real time (with its date when the run was a week or more away from the plan), the exceptions, problems and decisions, and the whole log. Nobody can edit it or suggest a change to it. When the
 project has no room for another document, the run's page is the record.
 
 ## When Nexgile cannot be reached

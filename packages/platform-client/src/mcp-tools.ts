@@ -5898,7 +5898,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose steps of a switch-over',
     description:
-      'Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1; waitsForPlan numbers of steps the plan has. Say how to check and undo each, and name an owner only when a document or the person does. It starts and decides nothing in a run.',
+      'Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1; waitsForPlan those of steps in the plan. Say how to check and undo each, and name an owner only when a document or the person does. No times in names. It starts and decides nothing in a run.',
     input: ProposeCutoverInput,
     output: ProposeCutoverOutput,
   }),

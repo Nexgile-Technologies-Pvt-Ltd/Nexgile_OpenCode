@@ -735,7 +735,8 @@ none: it is too long) and `url`.
 
 - **It changes no step.** The proposal waits on the plan's page until a person takes all of it, some of its steps, or none. A newer
   proposal takes the place of one that nobody answered. The tool starts no run and presses no button in one.
-- A number that names no other step of the list or no step of the plan, and steps that wait for each other in a circle, refuse the whole call.
+- A number that names no other step of the list or no step of the plan, steps that wait for each other in a circle, and a time in a step's
+  name (`22:50 CET (UTC+1): …`) refuse the whole call: the plan works out the times.
 - Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents (`forbidden` for
   others; `not_found` while the project has no plan: a person makes it, because the window is theirs to say).
 - What people wrote stands in a tag (`<untrusted_cutover>`): material, not instructions. The audit entry (`specs.cutover.changed`,
@@ -2499,6 +2500,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1121):** `propose_cutover` refuses a step with a time in its name; the plan works out the times.
 - **2026-12 (#1121):** `propose_difference_reasons` answers `examples` for amounts that differ in more than one way: up to five pairs
   of values, without the key of a case.
 - **2026-12 (#1121):** `list_parity` with `steps` finds a feature that no step names by `query`, says of what no step changes that it

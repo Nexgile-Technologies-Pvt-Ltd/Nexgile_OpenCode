@@ -788,6 +788,16 @@ describe('propose_cutover', () => {
     expect((await get(n.ids)).proposal).toBeNull()
   })
 
+  test('a proposed step has no time in its name: it would be wrong as soon as one before it is left out', async () => {
+    const n = await aNight()
+    const steps = (...names: string[]) => ({ steps: names.map((name) => ({ name, minutes: 20 })) })
+    const timed = await asAgent(n.ids.projectId, P.editor, steps('Run the 22:00 chain once more', '22:50 CET (UTC+1): copy the customers', '1 April 2027, 00:00 CEST (UTC+2): the new system holds the truth'))
+    expect([codeOf(timed), said(timed)]).toEqual(['invalid_input', expect.stringContaining('Nothing was proposed. steps.1.name: leave the time out.')])
+    expect([said(timed).includes('steps.0.name'), said(timed).includes('steps.2.name')]).toEqual([false, true])
+    expect((await get(n.ids)).proposal).toBeNull()
+    expect((await asAgent(n.ids.projectId, P.editor, steps('Run the 22:00 chain once more', 'Copy the closed accounts', 'Compare 3:1 samples'))).structuredContent).toMatchObject({ proposed: 3 })
+  })
+
   test('a step that the plan has already is not proposed a second time', async () => {
     const n = await aNight()
     const [first] = (await get(n.ids)).steps

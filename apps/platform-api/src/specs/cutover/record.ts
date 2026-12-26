@@ -65,12 +65,19 @@ const ENTRY_KEYS = {
 
 const OUTCOME_KEYS = { done: 'specs.cutover.outcome.done', went_back: 'specs.cutover.outcome.wentBack', stopped: 'specs.cutover.outcome.stopped' } as const
 
-/** Writes moments as the clock in `zone` shows them, with the distance to UTC when it is changed between the first and the last of `moments`. */
-function clockOf(zone: string, moments: readonly number[]) {
-  const changes = clockChanges(Math.min(...moments), Math.max(...moments), zone)
+/** From here on the name of a weekday no longer says which day it is: a run a week after its plan would look like it was on time. */
+const NAMED_DAYS_MS = 6 * 24 * 60 * 60_000
+
+/**
+ * Writes moments as the clock in `zone` shows them, with the distance to UTC when it is changed between the first and the last of
+ * `moments`; `short` has the date only where the weekday is not enough.
+ */
+export function clockOf(zone: string, moments: readonly number[]) {
+  const [first, last] = [Math.min(...moments), Math.max(...moments)]
+  const changes = clockChanges(first, last, zone)
   const offset = changes ? ({ timeZoneName: 'shortOffset' } as const) : {}
   const full = new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...offset })
-  const short = new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...offset })
+  const short = new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', ...(last - first >= NAMED_DAYS_MS ? ({ day: 'numeric', month: 'short' } as const) : {}), hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...offset })
   return { full: (at: number) => full.format(at), short: (at: number) => short.format(at) }
 }
 
