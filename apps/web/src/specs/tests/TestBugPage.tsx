@@ -128,10 +128,14 @@ function TitleInput({ id, value, placeholder, disabled, invalid, describedBy, on
     setDraft(value)
     sent.current = null
   }, [value])
+  // what it was: the sentence about the text before it goes, and that text may be sent once more
+  const back = () => {
+    sent.current = null
+    onFaults([])
+  }
   const commit = () => {
     const next = draft.trim()
-    // typed back to what it was: the sentence about the text before it goes too
-    if (next === value.trim()) return onFaults([])
+    if (next === value.trim()) return back()
     if (next === sent.current) return
     const faults = bugFaults({ title: next })
     onFaults(faults)
@@ -155,7 +159,7 @@ function TitleInput({ id, value, placeholder, disabled, invalid, describedBy, on
         if (event.key === 'Enter') commit()
         if (event.key === 'Escape') {
           setDraft(value)
-          onFaults([])
+          back()
         }
       }}
       data-bug-field="title"

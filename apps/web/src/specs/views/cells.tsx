@@ -82,6 +82,8 @@ function CommitInput({ value, label, type, onCommit, busy, ...data }: { value: s
       dropped.current = false
       return
     }
+    // back to what it was: a value that was not saved may be sent once more
+    if (draft === value) sent.current = null
     if (draft === value || draft === sent.current) return
     sent.current = draft
     onCommit(draft)
@@ -101,6 +103,7 @@ function CommitInput({ value, label, type, onCommit, busy, ...data }: { value: s
         if (event.key === 'Enter') commit()
         if (event.key === 'Escape') {
           dropped.current = true
+          sent.current = null
           setDraft(value)
         }
       }}

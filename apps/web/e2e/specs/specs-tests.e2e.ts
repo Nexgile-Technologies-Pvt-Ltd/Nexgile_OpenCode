@@ -175,7 +175,8 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   await editor.keyboard.type('Dark theme stays on')
   await editor.keyboard.press('Enter')
   await expect(editor.locator('[data-test-case="TC-1"]')).toHaveAttribute('data-case-version', '2')
-  // one that is too long is refused in words, and they go once the title is what it was
+  // one that is too long is refused in words, and they go once the title is what it was; written again, it is refused again
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+$/)
   for (const back of ['typed', 'Escape']) {
     await titleField.fill('x'.repeat(310))
     await titleField.press('Enter')

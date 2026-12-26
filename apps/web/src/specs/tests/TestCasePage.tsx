@@ -160,9 +160,14 @@ function TextSave({ id, value, disabled, invalid, describedBy, onSave, onBack }:
     setDraft(value)
     sent.current = null
   }, [value])
+  // the title is what it was: a refused one is forgotten, so writing it once more asks (and answers) again
+  const back = () => {
+    sent.current = null
+    if (invalid) onBack()
+  }
   const commit = () => {
     const next = draft.trim()
-    if (next === value.trim()) return invalid ? onBack() : undefined
+    if (next === value.trim()) return back()
     if (next === sent.current) return
     sent.current = next
     onSave(next)
@@ -182,7 +187,7 @@ function TextSave({ id, value, disabled, invalid, describedBy, onSave, onBack }:
         if (event.key === 'Enter') commit()
         if (event.key !== 'Escape') return
         setDraft(value)
-        if (invalid) onBack()
+        back()
       }}
       data-case-field="title"
     />
