@@ -913,6 +913,23 @@
       "issue": 1800,
       "commit": "ae9f1120b1",
       "at": "2026-12-26T22:01:47.361Z"
+    },
+    "desktop/E9-plugins-agents": {
+      "outcome": "fixed",
+      "checked": "By hand with the shop's folder: a plugin with curl-to-bash and a private key path is held, a made-up plugin's command, MCP tool, keyword and agent used and uninstalled, a custom agent with quotes, emoji and tags; a workspace could not have a name without Latin letters, repaired; its tests in the desktop suite pass",
+      "issue": 1802,
+      "commit": "f264174660",
+      "at": "2026-12-26T22:25:36.847Z"
+    },
+    "desktop/E10-outputs-browser": {
+      "outcome": "pass",
+      "checked": "By hand: a workbook with formulas and a chart recalculated right in LibreOffice, a deck of four slides with notes as PowerPoint and PDF, a page the agent made, served and clicked three times in the built-in browser, server stopped from the terminal panel; its tests in the desktop suite pass",
+      "at": "2026-12-26T22:25:37.556Z"
+    },
+    "desktop/E11-background": {
+      "outcome": "pass",
+      "checked": "By hand: an automation described in words ran each minute, also with every window closed, counted 46 files right, was disabled, tried and deleted; tray and launch at login only by the desktop suite, on Linux",
+      "at": "2026-12-26T22:25:38.334Z"
     }
   },
   "unreachable": {
