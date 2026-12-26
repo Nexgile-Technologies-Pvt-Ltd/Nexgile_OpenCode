@@ -12,6 +12,7 @@ import { AlertTriangle, CheckCircle2, PenLine } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SkillsErrorNotice } from './SkillDetailView'
+import { skillsErrorDetail } from './skills-update-check'
 import { SkillScanCard, SkillScanOffNote, SkillScanProgressLine } from './SkillScanCard'
 import { skillScanAllows, skillScanGate, type SkillScanSummary } from '@nexgile/shared/skills/skill-scan'
 import type { SkillsPolicyScanLevel } from '@nexgile/shared/skills/skills-policy'
@@ -65,11 +66,13 @@ function ScanGateNotice({ status, onConfirm, onDismiss }: {
   // An update confirms the tree whose findings were read; without one there is nothing to confirm
   const canConfirm = error.code === 'findings' && gate.kind !== 'blocked' && (!isUpdate || Boolean(treeSha))
   const allowed = skillScanAllows(scan, scanPolicy, accepted)
+  const title = t(`skillsMarketplace.errors.${error.code}`)
+  const reason = skillsErrorDetail(error, title)
   return (
     <div role="alert" data-testid="skill-scan-gate-notice" data-error-code={error.code} className="flex flex-col gap-2 rounded-[8px] border border-info/40 px-3 py-2 text-label-sm">
       <div className="flex flex-col gap-1">
-        <span className="font-medium">{t(`skillsMarketplace.errors.${error.code}`)}</span>
-        {error.message && <span className="break-words text-secondary">{error.message}</span>}
+        <span className="font-medium">{title}</span>
+        {reason && <span className="break-words text-secondary">{reason}</span>}
       </div>
       {scan && (
         <SkillScanCard

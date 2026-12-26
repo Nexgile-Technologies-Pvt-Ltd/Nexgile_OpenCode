@@ -20,6 +20,8 @@ export interface FakeSkillSources {
   requests: string[]
   /** GitHub's API answers that its hourly limit is reached, until it is set back */
   rateLimited: boolean
+  /** While set, the files of a repository whose path holds this text are not answered */
+  heldFiles: string | null
   env(): Record<string, string>
   close(): Promise<void>
 }
@@ -38,6 +40,7 @@ export async function startFakeSkillSources(repos: Record<string, RepoFiles>, sm
     smithery,
     requests: [],
     rateLimited: false,
+    heldFiles: null,
     env: () => ({
       NEXGILE_GITHUB_API_URL: `${state.url}/api`,
       NEXGILE_GITHUB_RAW_URL: `${state.url}/raw`,
@@ -84,6 +87,7 @@ export async function startFakeSkillSources(repos: Record<string, RepoFiles>, sm
     if (url.pathname === '/api/search/repositories') return json(200, { total_count: 0, items: [] })
     m = url.pathname.match(/^\/raw\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/)
     if (m) {
+      if (state.heldFiles && url.pathname.includes(state.heldFiles)) return
       const content = files(m)?.[decodeURIComponent(m[4]!)]
       res.writeHead(content === undefined ? 404 : 200, { 'Content-Type': 'text/plain', Connection: 'close' })
       return res.end(content ?? '404: Not Found')

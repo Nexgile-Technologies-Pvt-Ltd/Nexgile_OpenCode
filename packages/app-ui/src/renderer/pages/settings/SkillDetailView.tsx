@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@nexgile/ui'
 import { SettingsCard } from '@/components/settings'
 import { cn } from '@/lib/utils'
-import { rateLimitResetTime } from './skills-update-check'
+import { rateLimitResetTime, skillsErrorDetail } from './skills-update-check'
 import type {
   MarketplaceSkill,
   MarketplaceSkillInstallScope,
@@ -49,6 +49,8 @@ export function SkillsErrorNotice({ error, headline, onDismiss, children }: {
 }) {
   const { t } = useTranslation()
   const resetTime = rateLimitResetTime(error)
+  const title = headline ?? t(`skillsMarketplace.errors.${error.code}`)
+  const reason = skillsErrorDetail(error, title)
   return (
     <div
       role="alert"
@@ -59,10 +61,9 @@ export function SkillsErrorNotice({ error, headline, onDismiss, children }: {
       <div className="flex items-start gap-2 text-destructive">
         <XCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="font-medium">{headline ?? t(`skillsMarketplace.errors.${error.code}`)}</span>
+          <span className="font-medium">{title}</span>
           {resetTime && <span>{t('skillsMarketplace.errors.rateLimitedReset', { time: resetTime })}</span>}
-          {/* GitHub's limit is said above with the reset in local time; the host's sentence would repeat it in UTC */}
-          {error.message && error.code !== 'rate_limited' && <span className="break-words text-secondary">{error.message}</span>}
+          {reason && <span className="break-words text-secondary">{reason}</span>}
         </div>
       </div>
       {(children || onDismiss) && (

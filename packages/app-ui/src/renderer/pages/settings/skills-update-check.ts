@@ -9,6 +9,16 @@ export function rateLimitResetTime(error: SkillsMarketplaceError): string | unde
 }
 
 /**
+ * What an error says besides its headline. GitHub's limit is told with the time in the clock of this computer, so the
+ * host's sentence with UTC stays away, and so does a sentence that only repeats the headline.
+ */
+export function skillsErrorDetail(error: SkillsMarketplaceError, headline: string): string | undefined {
+  if (error.code === 'rate_limited') return undefined
+  const message = error.message.trim()
+  return message && message !== headline.trim() ? message : undefined
+}
+
+/**
  * Why "Check for updates" could not check the skills installed from the marketplace: a line for each reason, with the
  * skills that it holds for. One limit of GitHub usually stops all of them, and is said once.
  */
