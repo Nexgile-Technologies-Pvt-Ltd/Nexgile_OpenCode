@@ -223,7 +223,8 @@ means. Until then the work item keeps its priority.
 
 **People.** Jira does not tell Nexgile the email address of a person, so you say once who each of them is. It counts for all
 projects of this Jira. **Fill in people with the same name** does it for names that only one of the people you can choose has;
-look at them before you save. You can choose everybody who may edit work items of the project: its members, and the Owners and
+look at them before you save. When two people have the same name in Jira, each row names one of their tickets, and you choose
+yourself. You can choose everybody who may edit work items of the project: its members, and the Owners and
 Admins of the organisation. A work item whose ticket is assigned to somebody who is nobody here yet has no assignee. The list
 has everybody who has a ticket of this project. For somebody who has none yet, assign one to them in Jira first.
 

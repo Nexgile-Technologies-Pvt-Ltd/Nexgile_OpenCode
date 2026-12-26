@@ -10,7 +10,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { FIELD_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Row, Section } from './parts'
-import { labelsProblem, nobodyYet, sameNames, type Member, type SyncDraft } from './sync-model'
+import { labelsProblem, nobodyYet, sameNames, sharedNames, type Member, type SyncDraft } from './sync-model'
 import { useTrackerWords } from './words'
 
 /** People shown at first, and with each press of the button below them. */
@@ -65,6 +65,7 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
   const nobody = nobodyYet(view, draft)
   const same = editable ? sameNames(view, draft, members) : {}
   const sameCount = Object.keys(same).length
+  const shared = sharedNames(view)
 
   return (
     <>
@@ -122,7 +123,7 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
               {sameCount > 0 && <SecondaryButton className="min-h-9 w-fit" disabled={busy} onClick={() => onChange({ people: { ...draft.people, ...same } })} data-sync-same-names={sameCount}>{t('specs.trackers.sync.sameNames', { count: sameCount, number: formatNumber(sameCount, { locale }) })}</SecondaryButton>}
               <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background" data-sync-people={view.people.length}>
                 {view.people.slice(0, shown).map((account) => (
-                  <Row key={account.accountId} id={account.accountId} name={account.name} facts={[tickets(account.tickets)]}>
+                  <Row key={account.accountId} id={account.accountId} name={account.name} facts={[shared(account.name) && account.ticket ? t('specs.trackers.sync.ticketsSuchAs', { tickets: tickets(account.tickets), key: account.ticket }) : tickets(account.tickets)]}>
                     {choice(t('specs.trackers.sync.personOf', { name: account.name }), draft.people[account.accountId] ?? '', [['', t('specs.trackers.sync.nobodyYet')], ...names], (picked) => onChange({ people: { ...draft.people, [account.accountId]: picked || null } }))}
                   </Row>
                 ))}

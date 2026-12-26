@@ -108,6 +108,21 @@ describe('the words and rules', () => {
     expect(sameNames(fay, draft, [{ userId: BEN, displayName: "Fay O'Neill" }])).toEqual({ 'acc-2': BEN })
   })
 
+  // Found in #1123: two colleagues have one name in Jira, and the rows were the same
+  test('two accounts with one name: each says one of its tickets, and no member is offered for them', () => {
+    const people = [
+      { accountId: 'acc-1', name: 'Ben Okoro', tickets: 2, ticket: 'SHOP-7', user: null },
+      { accountId: 'acc-2', name: 'ben  Okoro', tickets: 1, ticket: 'SHOP-9', user: null },
+      { accountId: 'acc-3', name: 'Ana Ito', tickets: 1, ticket: 'SHOP-3', user: null },
+    ]
+    const shown = view({ people })
+    expect(sameNames(shown, draftOf(shown), MEMBERS)).toEqual({ 'acc-3': ANA })
+    const html = section(form({ people }), 'people')
+    expect(textOf(row(html, 'acc-1'))).toContain(', such as SHOP-7')
+    expect(textOf(row(html, 'acc-2'))).toContain(', such as SHOP-9')
+    expect(textOf(row(html, 'acc-3'))).not.toContain('such as')
+  })
+
   test('each refusal has a sentence; the switch, a wrong person and what Jira does not allow have their own', () => {
     const failed = (code: string, details?: unknown) => syncProblem(new PlatformApiError({ status: code === 'validation_failed' ? 400 : 409, code: code as never, message: 'no', details } as never))
     expect(failed('conflict', { reason: 'not_allowed' }).key).toBe('specs.trackers.sync.errors.notAllowed')

@@ -110,8 +110,8 @@ export const TrackerSync = z.strictObject({
   owners: TrackerOwners,
   /** The names of priorities that its tickets have, and what each means here; null: nobody said it, and Nexgile does not know the name. */
   priorities: z.array(z.strictObject({ name: Name, tickets: Count, to: z.enum(WORK_ITEM_PRIORITIES).nullable(), decided: z.boolean() })).max(TRACKER_SYNC_LIMITS.priorities),
-  /** The accounts its tickets are assigned to, and who each is here; `user` null: nobody said it. */
-  people: z.array(z.strictObject({ accountId: AccountId, name: Name, tickets: Count, user: z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() }).nullable() })).max(TRACKER_SYNC_LIMITS.people),
+  /** The accounts its tickets are assigned to, the ticket of each that changed last (it tells two people with one name apart), and who each is here; `user` null: nobody said it. */
+  people: z.array(z.strictObject({ accountId: AccountId, name: Name, tickets: Count, ticket: z.string().max(200).optional(), user: z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() }).nullable() })).max(TRACKER_SYNC_LIMITS.people),
   /** Work items with a ticket: all of them, those whose ticket Jira does not show any more, and those where something could not be applied. */
   pairs: z.strictObject({ all: Count, gone: Count, problems: Count }),
   /** When a change from Jira last changed a work item. */

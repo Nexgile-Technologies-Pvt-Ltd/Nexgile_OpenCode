@@ -27614,6 +27614,7 @@
   "specs.trackers.sync.statuses": "Statuses in {{tracker}}",
   "specs.trackers.sync.statusesHelp": "Which status a ticket gets when its work item has this one. The workflow of your {{tracker}} still decides whether the ticket can go there.",
   "specs.trackers.sync.suggested": "Suggested by its name",
+  "specs.trackers.sync.ticketsSuchAs": "{{tickets}}, such as {{key}}",
   "specs.trackers.sync.title": "Work items and tickets of {{project}} in step",
   "specs.trackers.sync.turnOff": "Turn off",
   "specs.trackers.sync.turnOn": "Turn on",

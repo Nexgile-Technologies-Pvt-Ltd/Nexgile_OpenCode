@@ -85,9 +85,9 @@ export async function wordsOf(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'addre
   const priorities = await tx.named('trackers.sync.priorities')<{ name: string; tickets: number }>`
     select facts->>'priority' as name, count(*)::int as tickets from tracker_items
     where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and facts ? 'priority' group by 1 order by 2 desc, 1 limit ${TRACKER_SYNC_LIMITS.priorities}`
-  const people = await tx.named('trackers.sync.people')<{ accountId: string; name: string; tickets: number; userId: string | null; displayName: string | null }>`
-    select t.account_id as "accountId", t.name, t.tickets, p.user_id as "userId", left(u.display_name, 200) as "displayName"
-    from (select facts->>'assigneeId' as account_id, max(facts->>'assignee') as name, count(*)::int as tickets from tracker_items
+  const people = await tx.named('trackers.sync.people')<{ accountId: string; name: string; tickets: number; ticket: string; userId: string | null; displayName: string | null }>`
+    select t.account_id as "accountId", t.name, t.tickets, t.ticket, p.user_id as "userId", left(u.display_name, 200) as "displayName"
+    from (select facts->>'assigneeId' as account_id, max(facts->>'assignee') as name, count(*)::int as tickets, (array_agg(key order by changed_on desc, number desc nulls last))[1] as ticket from tracker_items
           where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and facts ? 'assigneeId' group by 1) t
     left join tracker_people p on p.org_id = ${tx.orgId} and p.address = ${tracker.address} and p.account_id = t.account_id left join users u on u.id = p.user_id
     order by t.tickets desc, lower(t.name), t.account_id limit ${TRACKER_SYNC_LIMITS.people}`

@@ -77,15 +77,23 @@ export interface Member {
 }
 /** The apostrophe of O'Neill is typed in two ways, and some names have two spaces: the same name all the same. */
 const nameKey = (name: string): string => name.normalize('NFKC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase()
-/** Members for the accounts that are nobody yet and have the same name as exactly one member. It is offered, not done. */
+/** Names that more than one account has: which of them somebody is, the name does not say. */
+export function sharedNames(view: Pick<TrackerSync, 'people'>): (name: string) => boolean {
+  const seen = new Map<string, number>()
+  for (const { name } of view.people) seen.set(nameKey(name), (seen.get(nameKey(name)) ?? 0) + 1)
+  return (name) => (seen.get(nameKey(name)) ?? 0) > 1
+}
+
+/** Members for the accounts that are nobody yet, whose name no other account has and exactly one member. It is offered, not done. */
 export function sameNames(view: Pick<TrackerSync, 'people'>, draft: Pick<SyncDraft, 'people'>, members: readonly Member[]): Record<string, string> {
   const byName = new Map<string, Member | null>()
   for (const member of members) {
     const name = nameKey(member.displayName ?? '')
     if (name) byName.set(name, byName.has(name) ? null : member)
   }
+  const shared = sharedNames(view)
   return Object.fromEntries(view.people.flatMap((p) => {
-    const member = (draft.people[p.accountId] ?? null) === null ? byName.get(nameKey(p.name)) : null
+    const member = !shared(p.name) && (draft.people[p.accountId] ?? null) === null ? byName.get(nameKey(p.name)) : null
     return member ? [[p.accountId, member.userId] as const] : []
   }))
 }

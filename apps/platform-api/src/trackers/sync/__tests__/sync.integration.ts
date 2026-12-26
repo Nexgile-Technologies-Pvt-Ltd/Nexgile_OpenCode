@@ -198,7 +198,7 @@ describe('fields', () => {
     await set(id, { people: [{ accountId: mia.accountId, userId: P.editor.userId }] })
     await settleAll()
     expect(await read(key)).toMatchObject({ assigneeId: P.editor.userId, ticket: { problems: [] } })
-    expect((await settings(id)).people).toEqual([{ accountId: mia.accountId, name: 'Mia at Jira', tickets: 1, user: { userId: P.editor.userId, displayName: expect.any(String) } }])
+    expect((await settings(id)).people).toEqual([{ accountId: mia.accountId, name: 'Mia at Jira', tickets: 1, ticket: expect.any(String), user: { userId: P.editor.userId, displayName: expect.any(String) } }])
     // the account may not edit items any more
     await w.t.admin`update spec_project_members set role = 'viewer' where project_id = ${project} and user_id = ${P.editor.userId}`
     try {
@@ -361,7 +361,7 @@ describe('the settings', () => {
     expect(await refused({ people: [{ accountId: mia.accountId, userId: P.outsider.userId }] })).toEqual([400, 'people.0.userId'])
     expect(await refused({ people: [{ accountId: mia.accountId, userId: null }, { accountId: mia.accountId, userId: P.editor.userId }] })).toEqual([400, 'people.1.accountId'])
     // nobody was named
-    expect((await settings(id)).people).toEqual([{ accountId: mia.accountId, name: 'Mia at Jira', tickets: 1, user: null }])
+    expect((await settings(id)).people).toEqual([{ accountId: mia.accountId, name: 'Mia at Jira', tickets: 1, ticket: expect.any(String), user: null }])
     expect((await call(P.owner, 'DELETE', `${one(id)}?copy=keep`)).status).toBeLessThan(300)
     expect(await refused({ on: true })).toEqual([409, 'conflict'])
   })
