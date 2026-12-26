@@ -8,7 +8,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { SourceControlStatusResult } from '@nexgile/shared/protocol'
-import { gitErrorKey } from './git-error'
+import { gitErrorKey, readingTime } from './git-error'
 
 /** How often the status refreshes while the pane is visible and the window focused */
 export const STATUS_POLL_MS = 3_000
@@ -115,9 +115,9 @@ export function useSourceControl(dir: string | undefined, onRepositoriesInside?:
     } catch (error) {
       const message = errorMessage(error)
       const key = gitErrorKey(message)
+      const text = key ? t(key) : message
       // two commands to copy or type: they stay longer than a line that is only read
-      if (key) toast.error(t(key), { duration: 30_000 })
-      else toast.error(message)
+      toast.error(text, { duration: key === 'sourceControl.noIdentity' ? 30_000 : readingTime(text) })
       return undefined
     } finally {
       busyRef.current = null

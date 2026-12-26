@@ -7707,6 +7707,7 @@
   "sourceControl.push": "Push",
   "sourceControl.pushed": "Pushed",
   "sourceControl.refresh": "Refresh",
+  "sourceControl.remoteAhead": "The remote has commits that are not here yet. Pull first, then push again.",
   "sourceControl.renamedOnly": "{{from}} is now {{file}}. Its content did not change.",
   "sourceControl.sameContent": "The content of {{file}} did not change, only its permissions",
   "sourceControl.stageAll": "Stage all changes",

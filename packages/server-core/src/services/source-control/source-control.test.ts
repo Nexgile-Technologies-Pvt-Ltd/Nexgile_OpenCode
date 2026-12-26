@@ -414,6 +414,10 @@ describe('sync with a remote', () => {
     sh(theirs, 'add', '.')
     sh(theirs, 'commit', '-q', '-m', 'feat: add e')
     sh(theirs, 'push', '-q', 'origin', 'topic')
+    // Pushing before pulling is refused in the words the view knows (`gitErrorKey` of app-ui), fetched or not
+    await expect(push(mine)).rejects.toThrow(/! \[rejected\].*\(fetch first\)/)
+    await fetchRemotes(mine)
+    await expect(push(mine)).rejects.toThrow(/! \[rejected\].*\(non-fast-forward\)/)
     await pull(mine)
     expect(existsSync(join(mine, 'e.txt'))).toBe(true)
 
