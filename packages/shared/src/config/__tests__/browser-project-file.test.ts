@@ -68,6 +68,30 @@ describe('parseBrowserProjectFile', () => {
     expect(unapprovedBlocks(parsed)).toContain('blocked.example.com')
   })
 
+  it('says that a mistake leaves the whole environment out, and names a misspelt field and the kinds there are', () => {
+    const errorsOf = (environments: unknown) => parseBrowserProjectFile(JSON.stringify({ environments })).errors
+    const out = (name: string) => `environments.${name} is left out, with all its accounts, until this is put right.`
+    const customer = { email: 'c@example.com', password: 'secret:c' }
+
+    expect(errorsOf({ staging: { kind: 'staging', url: 'https://staging.example.com', accounts: { customer, admin: { username: 'a', pasword: 'secret:a' } } } })).toEqual([
+      'environments.staging.accounts.admin: "pasword" is not a field here. An account has email, username, password, authenticator.',
+      out('staging'),
+    ])
+    expect(errorsOf({ staging: { kind: 'staging', adress: 'https://staging.example.com' } })).toEqual(['environments.staging: "adress" is not a field here.', out('staging')])
+    expect(errorsOf({ qa: { kind: 'test', url: 'https://qa.example.com' } })).toEqual(['environments.qa.kind: must be one of local, dev, staging, preview, production.', out('qa')])
+    expect(errorsOf({ staging: { kind: 'staging', accounts: { customer } } })).toEqual(['environments.staging.url: a staging environment needs its address.', out('staging')])
+    // one account with a mistake is left out alone
+    expect(errorsOf({ staging: { kind: 'staging', url: 'https://staging.example.com', accounts: { customer, admin: { password: 'hunter2' } } } }).some(e => e.includes('left out'))).toBe(false)
+  })
+
+  it('a name in another script is refused with the letters it may have', () => {
+    const parsed = parseBrowserProjectFile(JSON.stringify({
+      environments: { 测试: { kind: 'dev' }, staging: { kind: 'dev', accounts: { 顾客: { password: 'secret:c' } } } },
+    }))
+    expect(parsed.errors[0]).toStartWith('environments.测试: an environment name starts with a letter (A to Z)')
+    expect(parsed.errors.at(-1)).toStartWith('environments.staging.accounts.顾客: an account name starts with a letter (A to Z)')
+  })
+
   it('refuses a password written in the file', () => {
     const parsed = parseBrowserProjectFile(JSON.stringify({
       environments: { local: { kind: 'local', url: 'http://localhost:3000', accounts: { me: { password: 'hunter2' } } } },
