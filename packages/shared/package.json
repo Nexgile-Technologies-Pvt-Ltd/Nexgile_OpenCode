@@ -380,6 +380,8 @@
     "./personal-data": "./src/personal-data/index.ts",
     "./specs/types": "./src/specs/reexports/types.ts",
     "./specs/ears": "./src/specs/reexports/ears.ts",
+    "./specs/placeholders": "./src/specs/reexports/placeholders.ts",
+    "./specs/starter-left": "./src/specs/reexports/starter-left.ts",
     "./specs/bugfix": "./src/specs/reexports/bugfix.ts",
     "./specs/flows": "./src/specs/reexports/flows.ts",
     "./specs/analyze": "./src/specs/reexports/analyze.ts",

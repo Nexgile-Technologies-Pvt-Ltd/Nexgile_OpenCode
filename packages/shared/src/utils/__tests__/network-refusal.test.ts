@@ -8,7 +8,7 @@ import { fetchRegistryDocument } from '../../catalog/registry.ts'
 import { fetchLiveEntry } from '../../catalog/live.ts'
 import { gitErrorText } from '../../plugins/git.ts'
 import { fetchRawFile } from '../../skills/marketplace/github.ts'
-import { networkRefusalText, refusedByNetworkRules } from '../network-refusal.ts'
+import { networkProblemText, networkRefusalText, refusedByNetworkRules } from '../network-refusal.ts'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -49,6 +49,30 @@ describe('an address the network rules refuse', () => {
   it('a file of a skill on GitHub', async () => {
     refusing()
     await expect(fetchRawFile('alpine', 'skills', 'abc', 'SKILL.md')).rejects.toThrow(words('raw.githubusercontent.com'))
+  })
+})
+
+/** dev172, #1120: a mistyped name was told as "Proxy refused to open a tunnel: 502 Bad Gateway". */
+describe('an address where nobody answers', () => {
+  const nobody = (host: string) => `Nexgile could not reach ${host}. Check the address, or try again later.`
+  const answering = (error: string) => {
+    globalThis.fetch = (async () => {
+      throw new Error(error)
+    }) as unknown as typeof fetch
+  }
+
+  it('a registry, a live registry and a file of a skill name the host, not the proxy', async () => {
+    answering('Proxy refused to open a tunnel: 502 Bad Gateway')
+    await expect(fetchRegistryDocument('https://registry.alpine.test/registry.json')).rejects.toThrow(nobody('registry.alpine.test'))
+    await expect(fetchLiveEntry('mcp-registry', 'io.github.alpine/stock')).rejects.toThrow(nobody('registry.modelcontextprotocol.io'))
+    await expect(fetchRawFile('alpine', 'skills', 'abc', 'SKILL.md')).rejects.toThrow(nobody('raw.githubusercontent.com'))
+  })
+
+  it("a Git repository; a server's own 502 stays the server's", () => {
+    expect(gitErrorText("fatal: unable to access 'https://git.alpine.test/x.git/': CONNECT tunnel failed, response 504\n")).toBe(nobody('git.alpine.test'))
+    const own = "fatal: unable to access 'https://git.alpine.test/x.git/': The requested URL returned error: 502"
+    expect(gitErrorText(own)).toBe(own)
+    expect(networkProblemText('502 Bad Gateway', 'https://git.alpine.test')).toBeNull()
   })
 })
 

@@ -370,7 +370,7 @@ export function watchedPathsOverride(channel: string, deps: HandlerDeps): Channe
 
 /**
  * The folder picker. `~` is where it starts when the form names no folder yet: the checkouts folder, not the runner's
- * own home folder. A folder above the workspace's folders lists only the way to them, so the picker's path leads back
+ * own home folder, and with one repository that repository, since there is nothing to choose on the way to it. A folder above the workspace's folders lists only the way to them, so the picker's path leads back
  * up and into another repository; what else is there stays unsaid.
  */
 export function folderPickerOverride(deps: HandlerDeps, workspaceRoot: string | null): ChannelOverride {
@@ -381,7 +381,12 @@ export function folderPickerOverride(deps: HandlerDeps, workspaceRoot: string | 
     // The app's own folder of the workspace (its chats, sources and settings) is no folder to work in
     const own = ctx.workspaceId ? getWorkspaceByNameOrId(ctx.workspaceId)?.rootPath : undefined
     const folders = own ? allowed.filter(dir => !isInside(dir, own)) : allowed
-    const way = workspaceRoot && typeof asked === 'string' ? await wayToFolders(asked, workspaceRoot, folders) : null
+    let way = workspaceRoot && typeof asked === 'string' ? await wayToFolders(asked, workspaceRoot, folders) : null
+    while (dirPath === '~' && workspaceRoot && way?.entries.length === 1) {
+      const [only] = way.entries
+      if (!only!.onTheWay) return core(ctx, only!.path, ...rest)
+      way = await wayToFolders(only!.path, workspaceRoot, folders)
+    }
     if (!way) {
       pathRefused(ctx, RPC_CHANNELS.fs.LIST_DIRECTORY)
       throw new Error(OUTSIDE_WORKSPACE_REFUSED)
@@ -404,6 +409,7 @@ async function wayToFolders(asked: string, workspaceRoot: string, folders: strin
   const entries = [...names]
     .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
     .map(name => ({ name, path: join(currentPath, name), isSymlink: false }))
+    .map(entry => (folders.some(folder => resolve(folder) === entry.path) ? entry : { ...entry, onTheWay: true }))
   const breadcrumbs: DirectoryListingResult['breadcrumbs'] = []
   for (let path = currentPath; ; path = dirname(path)) {
     breadcrumbs.unshift({ name: basename(path) || path, path })
@@ -417,6 +423,7 @@ async function wayToFolders(asked: string, workspaceRoot: string, folders: strin
     truncated: false,
     totalEntries: entries.length,
     entries,
+    onTheWay: true,
   }
 }
 

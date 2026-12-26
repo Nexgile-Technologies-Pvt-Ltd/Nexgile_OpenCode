@@ -63,8 +63,8 @@ export function ServerDirectoryBrowser({
     return key ? t(key) : message || t('settings.server.directory.failed')
   }, [t])
 
-  // Navigate to a directory (for browse mode); its own path, or null when it could not be listed
-  const navigateTo = useCallback(async (dirPath: string): Promise<string | null> => {
+  // Navigate to a directory (for browse mode); what it holds, or null when it could not be listed
+  const navigateTo = useCallback(async (dirPath: string): Promise<DirectoryListingResult | null> => {
     setLoading(true)
     setError(null)
     setSelectedEntry(null)
@@ -72,7 +72,7 @@ export function ServerDirectoryBrowser({
       const result = await window.electronAPI.listServerDirectory(dirPath)
       setListing(result)
       setPathInput(result.currentPath)
-      return result.currentPath
+      return result
     } catch (err) {
       setError(wordsOf(err))
       return null
@@ -139,6 +139,13 @@ export function ServerDirectoryBrowser({
     }
   }, [pathInput, mode, navigateTo, onSelect, serverHomePath])
 
+  const wanted = directoryToSelect({
+    highlighted: selectedEntry,
+    typed: pathInput,
+    listed: listing?.currentPath ?? null,
+    onTheWay: path => (path === listing?.currentPath ? listing.onTheWay : listing?.entries.find(entry => entry.path === path)?.onTheWay) === true,
+  })
+
   // Handle selecting the current directory (or highlighted entry)
   const handleSelect = useCallback(() => {
     if (mode === 'manual') {
@@ -146,11 +153,10 @@ export function ServerDirectoryBrowser({
       return
     }
 
-    const wanted = directoryToSelect({ highlighted: selectedEntry, typed: pathInput, listed: listing?.currentPath ?? null })
     if (!wanted) return
     if (!wanted.open) onSelect(wanted.path)
-    else void navigateTo(wanted.path).then(opened => { if (opened) onSelect(opened) })
-  }, [mode, selectedEntry, listing, pathInput, onSelect, handlePathSubmit, navigateTo])
+    else void navigateTo(wanted.path).then(opened => { if (opened && wanted.take !== false && !opened.onTheWay) onSelect(opened.currentPath) })
+  }, [mode, wanted, onSelect, handlePathSubmit, navigateTo])
 
   // Handle double-click on an entry to navigate into it
   const handleEntryDoubleClick = useCallback((entryPath: string) => {
@@ -225,6 +231,12 @@ export function ServerDirectoryBrowser({
             </div>
           )}
 
+          {!loading && !error && listing?.onTheWay && (
+            <div className="border-b border-subtle px-3 py-2 text-label-sm text-tertiary">
+              {t('settings.server.directory.onTheWay')}
+            </div>
+          )}
+
           {!loading && !error && listing && listing.entries.length === 0 && (
             <div className="px-3 py-4 text-label text-secondary">
               No subdirectories. Use the path input above to navigate.
@@ -294,7 +306,7 @@ export function ServerDirectoryBrowser({
           <Button
             variant="primary"
             onClick={handleSelect}
-            disabled={mode === 'manual' ? !pathInput.trim() : (!listing && !pathInput.trim())}
+            disabled={mode === 'manual' ? !pathInput.trim() : !wanted}
           >
             Select
           </Button>

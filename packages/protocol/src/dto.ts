@@ -1070,7 +1070,12 @@ export interface DirectoryListingResult {
   /** Total number of matching child directories before truncation. */
   totalEntries: number
   /** Child directory entries. */
-  entries: Array<{ name: string; path: string; isSymlink: boolean }>
+  entries: Array<{ name: string; path: string; isSymlink: boolean; onTheWay?: boolean }>
+  /**
+   * The folder only leads to those of the workspace (a cloud workspace's folder of repositories, `/`): it can be
+   * walked through and not be taken. The same on an entry.
+   */
+  onTheWay?: boolean
 }
 
 // ---------------------------------------------------------------------------

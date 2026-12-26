@@ -492,7 +492,7 @@ describe('TaskRunner (Conductor)', () => {
       }),
     );
     const runner = makeRunner();
-    runner.run('st', { runId: 'r1' });
+    runner.run('st', { runId: 'r1', orchestratorSessionId: 'orch' });
     await tick();
 
     await runner.stop('st', 'r1');
@@ -500,6 +500,11 @@ describe('TaskRunner (Conductor)', () => {
     expect(snap.status).toBe('stopped');
     expect(snap.nodes.find((n) => n.id === 'a')!.state).toBe('cancelled');
     expect(host.cancelled).toContain('sess-a');
+    // Nothing works on them any more: the task's tile and its step stayed "In progress" for good (dev172, #1120)
+    for (const sessionId of ['orch', 'sess-a']) {
+      expect(host.columns.filter((c) => c.sessionId === sessionId).at(-1)).toEqual({ sessionId, column: 'todo' });
+      expect(host.statuses.filter((s) => s.sessionId === sessionId).at(-1)).toEqual({ sessionId, status: 'todo' });
+    }
   });
 
   it('resumes a run from the persisted run-log after a restart, reusing finished node outputs', async () => {

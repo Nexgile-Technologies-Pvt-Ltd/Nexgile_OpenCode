@@ -29,7 +29,7 @@ import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } fr
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
-import { refusedByNetworkRules } from '@nexgile/shared/utils/network-refusal'
+import { refusedByNetworkRules, unreachableBehindProxy } from '@nexgile/shared/utils/network-refusal'
 import { useHostCapabilities, useProviderHost } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
 
@@ -72,9 +72,10 @@ const EMPTY_OTEL_FORM: OtelForm = {
   resourceAttributes: '',
 }
 
-/** What went wrong with an export, for the page: a refusal of the network rules in words, anything else as it was reported. */
+/** What went wrong with an export, for the page: a refusal of the network rules or an address where nobody answers in words, anything else as it was reported. */
 export function exportErrorText(t: (key: string) => string, error: string): string {
-  return refusedByNetworkRules(error) ? t('settings.enterprise.otel.errorNetworkRules') : error
+  if (refusedByNetworkRules(error)) return t('settings.enterprise.otel.errorNetworkRules')
+  return unreachableBehindProxy(error) ? t('settings.enterprise.otel.errorUnreachable') : error
 }
 
 /** "Key: value" lines (headers) or "key=value" lines (attributes) into a record. */

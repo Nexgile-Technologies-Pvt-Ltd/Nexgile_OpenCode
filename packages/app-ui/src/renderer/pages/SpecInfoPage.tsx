@@ -20,6 +20,7 @@ import { Info_Page, Info_Section, Info_Markdown, Info_HeaderMenu } from '@/compo
 import { SpecMenu } from '@/components/specs/SpecMenu'
 import { SpecTypeIcon } from '@/components/specs/NewSpecDialog'
 import { EarsCheck } from '@/components/specs/EarsCheck'
+import { isStarterLeft } from '@nexgile/shared/specs/starter-left'
 import { BugfixCheck } from '@/components/specs/BugfixCheck'
 import { SpecWorkflowBar } from '@/components/specs/SpecWorkflowBar'
 import { RequirementsAnalysis } from '@/components/specs/RequirementsAnalysis'
@@ -329,6 +330,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
               <SpecWorkflowBar
                 workflow={spec.workflow}
                 docExists={kind => spec.docs.some(d => d.kind === kind && d.exists)}
+                docUnfinished={kind => isStarterLeft(kind, spec.contents[kind] ?? '', { type: spec.type, designLevel: spec.workflow?.designLevel })}
                 busy={gateBusy}
                 onApprove={phase => void handleApprove(phase)}
                 onReopen={phase => void handleReopen(phase)}

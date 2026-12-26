@@ -246,6 +246,7 @@ function formatSpan(ms: number): string {
 // silently produces nothing). The task editor now persists an explicit `defaults.permissionMode`, so
 // this constant only governs hand-authored specs that omit it — and it is never `ask`.
 const AUTONOMOUS_DEFAULT_MODE = 'allow-all' as const;
+const TODO_STATUS = 'todo';
 const RUNNING_STATUS = 'in-progress';
 const DONE_STATUS = 'done';
 // There is no 'failed' session status (the fixed set is todo|in-progress|needs-review|done|cancelled).
@@ -516,11 +517,19 @@ class ActiveRun {
       for (const sid of sessions) {
         if (!sid) continue;
         void this.deps.host.cancelProcessing(sid, true);
-        void this.deps.host.setKanbanColumn(sid, 'todo');
+        this.backToTodo(sid);
       }
     }
+    // Nothing works on the task any more: its own tile leaves "In progress" too, and Run starts it again
+    if (this.opts.orchestratorSessionId) this.backToTodo(this.opts.orchestratorSessionId);
     this.inFlight = 0;
     this.finalize();
+  }
+
+  /** A chat the stopped run was working in: to do again, on the board and in its status. */
+  private backToTodo(sessionId: string): void {
+    void this.deps.host.setKanbanColumn(sessionId, 'todo');
+    void this.deps.host.setSessionStatus(sessionId, TODO_STATUS);
   }
 
   /**

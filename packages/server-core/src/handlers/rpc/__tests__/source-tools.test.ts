@@ -224,6 +224,20 @@ describe('"Test now" of a source that could not connect once (#1235)', () => {
     expect(configOf('notes')).toMatchObject({ connectionStatus: 'connected', enabled: false })
   })
 
+  it('names the address where nobody answers, not the words of the proxy before it', async () => {
+    failed('plant', { type: 'api', isAuthenticated: true, api: { baseUrl: 'https://plant.alpine.test/api/', authType: 'bearer' } })
+    await getSourceCredentialManager().save(loadSource(root, 'plant')!, { value: 'good' })
+    const real = globalThis.fetch
+    globalThis.fetch = (async () => { throw new Error('Proxy refused to open a tunnel: 502 Bad Gateway') }) as unknown as typeof fetch
+    try {
+      const error = 'Nexgile could not reach plant.alpine.test. Check the address, or try again later.'
+      expect(await testSource({}, WORKSPACE, 'plant')).toEqual({ status: 'failed', error })
+      expect(configOf('plant').connectionError).toBe(error)
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+
   it('says so when the source was deleted meanwhile', async () => {
     expect(await testSource({}, WORKSPACE, 'gone')).toEqual({ status: 'failed', error: 'This source no longer exists.' })
   })

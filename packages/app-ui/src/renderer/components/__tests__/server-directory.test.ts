@@ -22,6 +22,17 @@ describe('directoryToSelect', () => {
     expect(directoryToSelect({ highlighted: null, typed: '', listed: '/data/workspace' })).toEqual({ path: '/data/workspace', open: false })
     expect(directoryToSelect({ highlighted: null, typed: ' ', listed: null })).toBeNull()
   })
+
+  test("a folder that only leads to the workspace's own is walked through, not taken", () => {
+    const onTheWay = (path: string) => path !== '/data/workspace/team/shop'
+    expect(directoryToSelect({ highlighted: null, typed: '/data/workspace', listed: '/data/workspace', onTheWay })).toBeNull()
+    expect(directoryToSelect({ highlighted: '/data/workspace/team', typed: '/data/workspace', listed: '/data/workspace', onTheWay }))
+      .toEqual({ path: '/data/workspace/team', open: true, take: false })
+    expect(directoryToSelect({ highlighted: '/data/workspace/team/shop', typed: '/data/workspace/team', listed: '/data/workspace/team', onTheWay }))
+      .toEqual({ path: '/data/workspace/team/shop', open: false })
+    expect(directoryToSelect({ highlighted: null, typed: '/data/workspace/team/shop', listed: '/data/workspace', onTheWay }))
+      .toEqual({ path: '/data/workspace/team/shop', open: true })
+  })
 })
 
 describe('openStartFolder', () => {

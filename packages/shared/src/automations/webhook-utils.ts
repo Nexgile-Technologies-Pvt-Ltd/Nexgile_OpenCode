@@ -10,7 +10,7 @@ import type { WebhookAction, WebhookActionResult } from './types.ts';
 import type { ScheduledRunThread } from '../threads/scheduled-tasks.ts';
 import { ENV_VAR_PATTERN, WEBHOOK_SECRET_PREFIX, expandEnvVars, expandEnvVarsInJson } from './utils.ts';
 import { BLOCKED_HEADER } from '../sandbox/egress-proxy.ts';
-import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
+import { networkProblemText } from '../utils/network-refusal.ts';
 import { DEFAULT_WEBHOOK_METHOD, HISTORY_FIELD_MAX_LENGTH } from './constants.ts';
 
 /**
@@ -356,7 +356,7 @@ export async function executeWebhookRequest(
     const error = isTimeout
       ? `Request timed out after ${timeoutMs}ms`
       // An https address refused on the way has no answer to read: the proxy's words name neither the host nor who can allow it
-      : refusedByNetworkRules(said) ? networkRefusalText(url) : said;
+      : networkProblemText(said, url) ?? said;
 
     return {
       type: 'webhook',

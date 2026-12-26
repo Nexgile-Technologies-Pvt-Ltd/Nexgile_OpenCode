@@ -10,13 +10,20 @@ export function directoryProblemKey(message: string): string | null {
 
 /**
  * What **Select** takes: the folder highlighted in the list, else the folder that is listed. A path that was typed and
- * not opened yet is opened first (`open`), so Select never takes another folder than the one the field says.
+ * not opened yet is opened first (`open`), so Select never takes another folder than the one the field says. A folder
+ * that only leads to the workspace's own (`onTheWay`) cannot be taken: highlighted, it is opened (`take: false`), and
+ * listed, there is nothing to select yet.
  */
-export function directoryToSelect(state: { highlighted: string | null; typed: string; listed: string | null }): { path: string; open: boolean } | null {
-  if (state.highlighted) return { path: state.highlighted, open: false }
+export function directoryToSelect(state: {
+  highlighted: string | null
+  typed: string
+  listed: string | null
+  onTheWay?: (path: string) => boolean
+}): { path: string; open: boolean; take?: false } | null {
+  if (state.highlighted) return state.onTheWay?.(state.highlighted) ? { path: state.highlighted, open: true, take: false } : { path: state.highlighted, open: false }
   const typed = state.typed.trim()
   if (typed && typed !== state.listed) return { path: typed, open: true }
-  return state.listed ? { path: state.listed, open: false } : null
+  return state.listed && !state.onTheWay?.(state.listed) ? { path: state.listed, open: false } : null
 }
 
 /**

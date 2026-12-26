@@ -330,10 +330,18 @@ describe.skipIf(!posix)('the folder picker', () => {
     expect(start.currentPath).toBe(root)
     expect(start.entries).toEqual([
       { name: 'repo', path: repo, isSymlink: false },
-      { name: 'team', path: join(root, 'team'), isSymlink: false },
+      { name: 'team', path: join(root, 'team'), isSymlink: false, onTheWay: true },
     ])
+    expect(start.onTheWay).toBe(true)
     expect(calls).toHaveLength(0)
     await expect(list(home)).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+  })
+
+  it('starts in the repository when the workspace has one: the folder above it would be refused', async () => {
+    const one = { sessionManager: { getSessions: () => [{ workingDirectory: join(root, 'team', 'old system'), additionalDirectories: [], sessionFolderPath: undefined }] } } as unknown as HandlerDeps
+    const { core, calls } = recorder()
+    await folderPickerOverride(one, root)(core)(ctx('ws-unknown-to-config'), '~')
+    expect(calls).toEqual([[join(root, 'team', 'old system')]])
   })
 
   it('leads from one repository up and into another, and names nothing else on the way', async () => {

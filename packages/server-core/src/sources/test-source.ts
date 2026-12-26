@@ -12,6 +12,7 @@ import { isMcpServersEnabled, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shar
 import type { SourceTestOutcome } from '@nexgile/shared/protocol'
 import { loadSource, saveSourceConfig, type LoadedSource } from '@nexgile/shared/sources'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
+import { networkProblemText, unreachableBehindProxy } from '@nexgile/shared/utils/network-refusal'
 import { handleSourceTest } from '@nexgile/session-tools-core'
 
 /** Why this source is not tested at all, or null. Nothing is stored then: it says nothing about the source. */
@@ -40,7 +41,12 @@ export async function testSource(workspace: { id: string; rootPath: string }, sl
   const tested = loadSource(workspace.rootPath, slug)?.config
   if (tested?.connectionStatus === 'connected') return { status: 'connected' }
   if (tested?.connectionStatus === 'needs_auth') return { status: 'needs_auth' }
-  return { status: 'failed', ...(tested?.connectionError ? { error: tested.connectionError } : {}) }
+  if (!tested?.connectionError) return { status: 'failed' }
+  const url = tested.api?.baseUrl ?? tested.mcp?.url
+  // Nobody at the source's address: the proxy's "502 Bad Gateway" reads as an answer of the source, here and on its page
+  const unreachable = url && unreachableBehindProxy(tested.connectionError) ? networkProblemText(tested.connectionError, url) : null
+  if (unreachable) saveSourceConfig(workspace.rootPath, { ...tested, connectionError: unreachable })
+  return { status: 'failed', error: unreachable ?? tested.connectionError }
 }
 
 /** A server that a chat or Settings > MCP Servers reached answers now: a failure an earlier test stored is over. */

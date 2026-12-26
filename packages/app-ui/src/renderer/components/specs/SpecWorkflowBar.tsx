@@ -20,6 +20,8 @@ export interface SpecWorkflowBarProps {
   workflow: SpecWorkflowState
   /** Whether each document exists (Approve needs the current one written) */
   docExists: (kind: SpecDocKind) => boolean
+  /** Whether a document still has blanks of the template in it: nobody wrote it to its end, so there is nothing to approve */
+  docUnfinished?: (kind: SpecDocKind) => boolean
   busy?: boolean
   onApprove: (phase: SpecDocKind) => void
   onReopen: (phase: SpecDocKind) => void
@@ -35,7 +37,7 @@ function flowLabelKey(flow: SpecWorkflowState['flow']): string {
   }
 }
 
-export function SpecWorkflowBar({ workflow, docExists, busy, onApprove, onReopen, onSelect }: SpecWorkflowBarProps) {
+export function SpecWorkflowBar({ workflow, docExists, docUnfinished, busy, onApprove, onReopen, onSelect }: SpecWorkflowBarProps) {
   const { t } = useTranslation()
   const gated = isGatedFlow(workflow.flow)
   const current = currentPhase(workflow)
@@ -63,7 +65,7 @@ export function SpecWorkflowBar({ workflow, docExists, busy, onApprove, onReopen
           {!gated
             ? t('specs.workflow.noGates')
             : current
-              ? t('specs.workflow.waiting', { file: SPEC_DOC_FILE_NAMES[current] })
+              ? t(docUnfinished?.(current) ? 'specs.workflow.unfinished' : 'specs.workflow.waiting', { file: SPEC_DOC_FILE_NAMES[current] })
               : t('specs.workflow.allApproved')}
         </div>
       </div>
@@ -72,6 +74,7 @@ export function SpecWorkflowBar({ workflow, docExists, busy, onApprove, onReopen
           const state = gated ? stateOf(phase) : 'approved'
           const file = SPEC_DOC_FILE_NAMES[phase]
           const written = docExists(phase)
+          const unfinished = written && docUnfinished?.(phase) === true
           return (
             <li
               key={phase}
@@ -104,8 +107,8 @@ export function SpecWorkflowBar({ workflow, docExists, busy, onApprove, onReopen
                   type="button"
                   size="sm"
                   variant="primary"
-                  disabled={busy || !written}
-                  title={written ? undefined : t('specs.workflow.notWritten', { file })}
+                  disabled={busy || !written || unfinished}
+                  title={!written ? t('specs.workflow.notWritten', { file }) : unfinished ? t('specs.workflow.unfinished', { file }) : undefined}
                   aria-label={t('specs.workflow.approve', { file })}
                   onClick={() => onApprove(phase)}
                 >

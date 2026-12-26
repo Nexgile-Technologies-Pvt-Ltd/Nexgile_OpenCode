@@ -14,13 +14,34 @@ export function refusedByNetworkRules(text: string): boolean {
     || lower.includes('blocked by the nexgile sandbox network policy')
 }
 
-/** What a person reads instead of the proxy's words: which address, and who can allow it. */
-export function networkRefusalText(url: string): string {
-  let host = url
+/**
+ * Whether the proxy in front of a request may pass it on and found nobody at the address: a host that does not exist
+ * (a mistyped name) or does not answer. Its 502 or 504 is the proxy's, not the server's.
+ */
+export function unreachableBehindProxy(text: string): boolean {
+  return /proxy refused to open a tunnel: 50[234]|connect tunnel failed, response 50[234]|proxy response \(50[234]\)/i.test(text)
+}
+
+function hostOf(url: string): string {
   try {
-    host = new URL(url).host || url
+    return new URL(url).host || url
   } catch {
     // Not an address: named as it is
+    return url
   }
-  return `The network rules do not let Nexgile reach ${host}. Ask an admin to allow this address.`
+}
+
+/** What a person reads instead of the proxy's words: which address, and who can allow it. */
+export function networkRefusalText(url: string): string {
+  return `The network rules do not let Nexgile reach ${hostOf(url)}. Ask an admin to allow this address.`
+}
+
+/**
+ * The words for a request to `url` that failed with `said` on its way: refused by the network rules, or nobody at the
+ * address. Null when the failure is another one, which the caller names itself.
+ */
+export function networkProblemText(said: string, url: string): string | null {
+  if (refusedByNetworkRules(said)) return networkRefusalText(url)
+  if (unreachableBehindProxy(said)) return `Nexgile could not reach ${hostOf(url)}. Check the address, or try again later.`
+  return null
 }

@@ -12,22 +12,13 @@ import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Info_Section } from '@/components/info'
-import { earsPatterns, lintEarsRequirements, parseRequirementsMd } from '@nexgile/shared/specs/ears'
+import { earsPatterns } from '@nexgile/shared/specs/ears'
+import { earsCount } from './ears-count'
 
 export function EarsCheck({ markdown }: { markdown: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = React.useState<string | null>(null)
-  const { total, ears, issues, language } = React.useMemo(() => {
-    const parsed = parseRequirementsMd(markdown)
-    const criteria = parsed.requirements.flatMap(r => r.criteria)
-    return {
-      total: criteria.length,
-      ears: criteria.filter(c => c.ears).length,
-      issues: lintEarsRequirements(parsed),
-      // the templates below are those of the document's language (LNG-3)
-      language: parsed.language ?? 'en',
-    }
-  }, [markdown])
+  const { total, ears, blanks, issues, language } = React.useMemo(() => earsCount(markdown), [markdown])
 
   const copy = async (id: string, text: string) => {
     try {
@@ -45,7 +36,10 @@ export function EarsCheck({ markdown }: { markdown: string }) {
         title={t('specs.ears.title')}
         description={total === 0 ? t('specs.ears.noCriteria') : t('specs.ears.summary', { ears: ears, total })}
       >
-        {issues.length === 0 ? (
+        {blanks > 0 && (
+          <p className="px-4 py-3 text-sm text-secondary" data-ears-status="blanks">{t('specs.ears.blanks', { count: blanks })}</p>
+        )}
+        {issues.length === 0 ? blanks === 0 && (
           <p className="px-4 py-3 text-sm text-secondary" data-ears-status="ok">
             {total === 0 ? t('specs.ears.noCriteriaHint') : t('specs.ears.allGood')}
           </p>

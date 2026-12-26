@@ -10,7 +10,7 @@ import { execFile } from 'child_process';
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, statSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { isAbsolute, join, normalize, resolve, sep } from 'path';
-import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
+import { networkProblemText } from '../utils/network-refusal.ts';
 
 /** A Git location: what to clone, which ref and which folder inside it */
 export interface GitPluginLocation {
@@ -89,10 +89,9 @@ export function describeGitUrl(url: string): string {
  * quit", which tells the person nothing.
  */
 export function gitErrorText(stderr: string): string {
-  if (refusedByNetworkRules(stderr)) {
-    const address = stderr.match(/unable to access '([^']+)'/)?.[1];
-    if (address) return networkRefusalText(address);
-  }
+  const address = stderr.match(/unable to access '([^']+)'/)?.[1];
+  const problem = address ? networkProblemText(stderr, address) : null;
+  if (problem) return problem;
   const lines = stderr.trim().split('\n').filter(Boolean);
   const said = lines.filter(line => !/^fatal: credential helper '.*' told us to quit$/.test(line.trim()));
   return (said.length > 0 ? said : lines).slice(-3).join(' ');

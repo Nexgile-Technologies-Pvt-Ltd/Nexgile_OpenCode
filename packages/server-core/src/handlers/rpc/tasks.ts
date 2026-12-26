@@ -348,9 +348,15 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
       thinkingLevel: GENERATE_THINKING_LEVEL,
     })
 
-    const askOrchestrator = (prompt: string) =>
+    // The prompts are the app's: the task's chat, which its card opens, shows the person's goal once in their place
+    const askOrchestrator = (prompt: string, shownAs?: string) =>
       waitForTurnReply(deps.sessionManager, sessionId, () =>
-        deps.sessionManager.sendMessage(sessionId, prompt, undefined, undefined, { thinkingLevel: GENERATE_THINKING_LEVEL }))
+        deps.sessionManager.sendMessage(sessionId, prompt, undefined, undefined, {
+          thinkingLevel: GENERATE_THINKING_LEVEL,
+          hidden: true,
+          ...(shownAs ? { shownAs } : {}),
+          appReadsAnswer: true,
+        }))
 
     // Run the generate→repair loop in the background and push the result when done. Awaiting
     // here would re-introduce the synchronous-RPC-over-WS timeout this async path exists to avoid.
@@ -367,7 +373,7 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
         let attempts = 0
         for (let attempt = 0; attempt < MAX_GENERATE_ATTEMPTS; attempt++) {
           attempts = attempt + 1
-          const finalText = await askOrchestrator(prompt)
+          const finalText = await askOrchestrator(prompt, attempt === 0 ? req.goal : undefined)
           yaml = extractYaml(finalText)
           parsed = parseTaskYaml(yaml)
           if (parsed.valid) break
