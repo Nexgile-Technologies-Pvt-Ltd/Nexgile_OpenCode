@@ -77,6 +77,20 @@ Everything else says what was left out: a field without a description, a file as
 
 In an answer, a whole number with 19 digits is a text with every digit. So is a number whose own example, default or step (`multipleOf`) has more than six digits behind the point, such as `48.1371079`.
 
+A draft takes every answer that the file allows, except where it can have only one of several kinds, and then a point says so. What the format cannot say about a field that is sent stands in its description, for the person or the model that fills it in:
+
+| In the file | In the draft |
+| --- | --- |
+| choices with an empty one, `["open", "paid", ""]`, also as Django writes it, with `BlankEnum` and `NullEnum` | in what is sent, the choices without the empty one. In an answer, any text, with the choices in the description and a point that says so |
+| choices of a number, `[0.07, 0.19]` | the same choices as decimal texts, sent as numbers |
+| `integer` or `number`, as FastAPI writes `int \| float` | a number |
+| more than, less than: `exclusiveMinimum` of an amount | the limit, and "It has to be more than 0." |
+| a `pattern` of a text that is sent | "It has to fit the pattern …", up to 120 characters |
+| only `true`, such as the consent of a form | "Only true is possible." |
+| two limits for the same field in `allOf` | the narrower one |
+| several alternatives of one kind, each with its own limits | one field that takes them all. The limits are gone, and the service still checks them |
+| several kinds, such as a text or a record | the simplest one, and a point that names it |
+
 ## Limits
 
 - **JSON only.** An operation that takes a form or a file, or a read that answers with something else, is left out with the reason. Stripe's file, for example, takes forms in every `POST`.

@@ -14,6 +14,7 @@ const SENTENCES: Record<NoteCode, (names: string, notes: readonly Note[]) => str
   circle: (names, notes) => `${names} would hold the same shape inside itself again. The draft leaves ${be(notes, 'it', 'them')} out.`,
   several_shapes: (names) => `${names} can have several forms. The draft has the fields of all of them, and needs only what all of them need.`,
   several_kinds: (names, notes) => `${names} can hold more than one kind of value. The draft takes the simplest: ${[...new Set(notes.map(({ more }) => more))].join(', ')}.`,
+  empty_choice: (names, notes) => `${names} ${be(notes, 'has', 'have')} a list of choices, and one of them is empty. A list of choices here cannot have an empty one, so the draft takes any text, and says in the description what it can be.`,
   one_of_them: (_, notes) => `At least one of these is needed: ${[...new Set(notes.map(({ more }) => more))].join('; ')}. The draft cannot say that, so a call without all of them is only refused by the service.`,
   no_names: (names, notes) => `The file does not say what ${names} ${be(notes, 'holds', 'hold')}. The draft leaves ${be(notes, 'it', 'them')} out.`,
   bad_name: (names, notes) => `${names} ${be(notes, 'has a name', 'have names')} that a field cannot have here. The draft leaves ${be(notes, 'it', 'them')} out.`,

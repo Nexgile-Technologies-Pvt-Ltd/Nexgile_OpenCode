@@ -3,6 +3,7 @@
  * "or nothing". Both mean the same, so no entry has a change. Then one thing is changed, and exactly that is told, to the entry that uses it.
  */
 import { expect, test } from 'bun:test'
+import { type Random, randomFrom } from '../../__tests__/random.ts'
 import { json, type Part } from '../../from-openapi/__tests__/api.ts'
 import { Calls, operationsOf } from '../../from-openapi/operations.ts'
 import { readApiFile } from '../../from-openapi/file.ts'
@@ -12,14 +13,6 @@ import { evidenceIn, packageOf } from './entries.ts'
 interface Node { type: 'text' | 'date' | 'integer' | 'number' | 'boolean' | 'list' | 'group'; empty?: boolean; words?: string; values?: (string | number)[]; least?: number; most?: number; only?: 'readOnly' | 'writeOnly'; items?: Node; fields?: Field[] }
 interface Field { name: string; node: Node; needed: boolean }
 interface Operation { method: string; path: string; words: string; query: Field[]; body: Node | null; bodyNeeded: boolean; answer: Node }
-
-/** The same numbers for the same seed. */
-function randomFrom(seed: number) {
-  let state = seed
-  const below = (n: number): number => { state = (Math.imul(state, 1103515245) + 12345) >>> 0; return Math.floor((((state >>> 8) & 0xffffff) / 0x1000000) * n) }
-  return { below, one: <T>(list: readonly T[]): T => list[below(list.length)]!, shuffle: <T>(list: readonly T[]): T[] => { const left = [...list]; return list.map(() => left.splice(below(left.length), 1)[0]!) } }
-}
-type Random = ReturnType<typeof randomFrom>
 
 const SINGLE = ['text', 'date', 'integer', 'number', 'boolean'] as const
 function nodeOf(random: Random, depth: number, type: Node['type'] = random.one(depth > 0 ? [...SINGLE, 'list', 'group', 'group'] : SINGLE)): Node {

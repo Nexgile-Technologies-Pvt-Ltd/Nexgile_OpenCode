@@ -134,7 +134,8 @@ export type NoCall = { code: 'bad_path' | 'body_not_json' | 'answer_not_json'; t
 export class Shapes {
   private readonly made = new Map<string, Shape>()
   private readonly flats = new WeakMap<object, ReturnType<typeof flatSchema>>()
-  constructor(readonly root: Fields) {}
+  /** `asWritten` as in `shapeOf`. */
+  constructor(readonly root: Fields, private readonly asWritten = false) {}
 
   flat(schema: Value | undefined): ReturnType<typeof flatSchema> {
     const key = fieldsOf(schema)
@@ -146,10 +147,10 @@ export class Shapes {
 
   of(schema: Value | undefined, use: Use, anyNameOnTop = false): Shape {
     const ref = fieldsOf(schema) && Object.keys(schema as Fields).length === 1 ? textOf(field(schema, '$ref')) : null
-    if (ref === null) return shapeOf(this.root, schema, use, { anyNameOnTop })
+    if (ref === null) return shapeOf(this.root, schema, use, { anyNameOnTop, asWritten: this.asWritten })
     const key = `${use} ${anyNameOnTop} ${ref}`
     let shape = this.made.get(key)
-    if (!shape) this.made.set(key, (shape = shapeOf(this.root, schema, use, { anyNameOnTop })))
+    if (!shape) this.made.set(key, (shape = shapeOf(this.root, schema, use, { anyNameOnTop, asWritten: this.asWritten })))
     return shape
   }
 }

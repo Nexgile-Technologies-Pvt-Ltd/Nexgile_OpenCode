@@ -23,6 +23,7 @@ export class DescribedService {
   private readonly shapes: Shapes
   private readonly signIn: ReadonlySet<string>
   private readonly members = new WeakMap<Fields, Members | null>()
+  private readonly items = new WeakMap<Fields, Value | undefined>()
   /** The path that stands in front of every path of the file. */
   private readonly base: string
 
@@ -38,7 +39,7 @@ export class DescribedService {
   private constructor(private readonly root: Fields, { operations, missing }: ReturnType<typeof operationsOf>, private readonly connectionPath: string) {
     for (const operation of operations) if (!this.byRoute.has(`${operation.method} ${routeOf(operation.path)}`)) this.byRoute.set(`${operation.method} ${routeOf(operation.path)}`, operation)
     this.elsewhere = new Set(missing.map(({ path }) => routeOf(path)))
-    this.shapes = new Shapes(root)
+    this.shapes = new Shapes(root, true)
     this.signIn = signInNames(root)
     const address = textOf(field(listOf(field(root, 'servers'))[0], 'url')) ?? ''
     this.base = address.includes('{') ? '' : address.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '')
@@ -248,9 +249,16 @@ export class DescribedService {
     return shape ? sortOf(shape) : this.sortOf(value)
   }
 
+  /** What stands in a list, in all its forms together. */
   private itemsOf(value: Value | undefined): Value | undefined {
     const schema = this.shapes.flat(value)?.schema
-    return field(schema, 'items') ?? this.choicesOf(schema).map((one) => this.itemsOf(one)).find((one) => one !== undefined)
+    if (!schema || this.items.has(schema)) return schema && this.items.get(schema)
+    // a form can lead back to itself: there it says nothing more
+    this.items.set(schema, undefined)
+    const forms = field(schema, 'items') === undefined ? this.choicesOf(schema).map((one) => this.itemsOf(one)).filter((one) => one !== undefined) : []
+    const found = field(schema, 'items') ?? (forms.length > 0 ? inOneSchema(forms) : undefined)
+    this.items.set(schema, found)
+    return found
   }
 
   /** The fields of a group, of all its forms together. Null when nothing says which ones there are. */
@@ -283,7 +291,7 @@ export class DescribedService {
   }
 }
 
-/** A field that several forms of a group have, each in its own way. */
+/** What several forms have, each in its own way: a field of a group, or what stands in a list. */
 function inOneSchema(values: Value[]): Value {
   const different = [...new Map(values.map((value) => [JSON.stringify(value), value])).values()]
   return different.length === 1 ? different[0]! : { anyOf: different }

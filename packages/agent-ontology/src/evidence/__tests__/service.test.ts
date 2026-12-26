@@ -329,3 +329,27 @@ test('a field that two forms of an answer have, each in its own way, has the par
   const lists = (inner: string) => fileOf({ '/invoices': { get: answers(group({ items: { oneOf: [{ type: 'null' }, { type: 'array', items: group({ [inner]: text }) }] } })) } })
   expect(told(rows, lists('total'), lists('gross'))).toContainEqual(expect.stringContaining('The field "total" of the answer of "GET /invoices" is gone.'))
 })
+
+const rows = needsFor({ reads: { list: { connection: 'ledgerly', call: { method: 'GET', path: '/invoices' }, input: input({}), output: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { id: text, total: text } } } } } } } })
+
+test('what a draft adds to a description is no word of the service, and the choices beside an empty one are watched', () => {
+  const file = (choices: string[]) => fileOf({ '/orders': { post: { ...takes(group({ price: { type: 'number', exclusiveMinimum: 0, description: 'The price.' } })), ...answers(group({ status: { type: 'string', enum: choices, description: 'How it stands.' } })) } } })
+  const order = needsFor({ actions: { order: { connection: 'ledgerly', call: { method: 'POST', path: '/orders', body: { price: '${input.price}' } }, input: input({ price: text }), output: { type: 'object', properties: { status: text } } } } })
+  const { facts } = factsOf(order, file(['', 'open', 'paid']))
+  expect(facts['POST /orders body.price']!.says).toEqual({ limits: 'not less than 0', words: 'The price.', needed: 'yes' })
+  expect(facts['POST /orders answer.status']!.says).toEqual({ values: '"open", "paid"', words: 'How it stands.' })
+  expect(told(order, file(['', 'open', 'paid']), file(['', 'open', 'late']))).toHaveLength(1)
+})
+
+test('a list that has several forms: the fields of a line are those of all of them', () => {
+  const lists = (...forms: Part[]) => fileOf({ '/invoices': { get: answers(group({ items: { anyOf: forms.map((items) => ({ type: 'array', items })) } })) } })
+  const both = lists(group({ id: text }), group({ id: text, total: text }))
+  expect(factsOf(rows, both).missing).toEqual([])
+  expect(told(rows, both, lists(group({ id: text }), group({ id: text, gross: text })))).toContainEqual(expect.stringContaining('The field "total" of the answer of "GET /invoices" is gone.'))
+})
+
+test('a form that only leads back to itself is read, and nothing is known about it', () => {
+  const round = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+  const file = fileOf({ '/invoices': { get: answers(round('Round')) } }, { components: { schemas: { Round: { oneOf: [round('Round')] } } } })
+  expect(factsOf(rows, file)).toMatchObject({ missing: [], facts: { 'GET /invoices answer': { sort: 'unknown' } } })
+})

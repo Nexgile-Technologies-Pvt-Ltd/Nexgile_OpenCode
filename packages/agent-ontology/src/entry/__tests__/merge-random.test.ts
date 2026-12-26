@@ -1,6 +1,7 @@
 /** Several rules can stand in one sentence. In whatever order a model finds them, and whatever is new beside them, each one keeps its entry. */
 import { expect, test } from 'bun:test'
 import type { Source } from '@nexgile/agent-spec/schema'
+import { randomFrom } from '../../__tests__/random.ts'
 import { changeContent, EMPTY_MAP, mergeDrafts, removeEntry, type Actor, type BusinessMap, type Find } from '../index.ts'
 
 const MACHINE = { kind: 'program', name: 'from-documents' } as const
@@ -26,13 +27,6 @@ test('a new rule that is found before the known one of the same sentence gets an
   // alone at the place, it is the known one with a new title
   expect((await merge(map, [answer])).report).toMatchObject({ added: [], updated: ['rule/limit'] })
 })
-
-/** The same numbers for the same seed. */
-function randomFrom(seed: number) {
-  let state = seed
-  const below = (n: number): number => { state = (Math.imul(state, 1103515245) + 12345) >>> 0; return Math.floor((((state >>> 8) & 0xffffff) / 0x1000000) * n) }
-  return { below, shuffle: <T>(list: readonly T[]): T[] => { const left = [...list]; return list.map(() => left.splice(below(left.length), 1)[0]!) } }
-}
 
 test('in any order, with rules that come, go and change, a rule keeps its entry, and what a person did stays', async () => {
   for (let seed = 1; seed <= 400; seed++) {
