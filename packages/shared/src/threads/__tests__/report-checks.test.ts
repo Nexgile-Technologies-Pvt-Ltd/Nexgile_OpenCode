@@ -146,6 +146,7 @@ describe("the coordinator's wake says what the app found (#343, #344, #345)", ()
     const noReport = withAppCheck(report({ outcome: 'blocked', summary: 'Nothing was implemented.' }), { kind: 'no_report', note: NO_REPORT_CHECK_NOTE })
     const text = threadReportEventText({ id: 't1', title: 'YAML parser' }, noReport)
     expect(text).toStartWith('Thread "YAML parser" (id t1) ended its turn without a report; the app records it blocked.')
+    expect(text).toContain('To let it go on, the person writes to it in its own chat, or tells you what it should do.')
     expect(text).toContain(`App check (no_report): ${NO_REPORT_CHECK_NOTE}`)
   })
 

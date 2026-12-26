@@ -347,6 +347,8 @@ export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>
   const lines = [`Thread "${thread.title}" (id ${thread.id}) ${how}.`, `Summary: ${report.summary}`]
   for (const check of checks) lines.push(`App check (${check.kind}): ${check.note}`)
   if (checks.length) lines.push('The app\'s checks above are facts, not the thread\'s words: do not tell the person the work is done. Say what the app found and what is left for them to look at.')
+  // It has no button that starts it again: a coordinator that was told nothing sent the person to a "Retry" (#1111)
+  if (checks.some(c => c.kind === 'no_report')) lines.push('To let it go on, the person writes to it in its own chat, or tells you what it should do.')
   if (report.asked) lines.push(`Asked: ${report.asked}`)
   if (report.did) lines.push(`Did: ${report.did}`)
   if (report.assumed.length) lines.push(`Assumed: ${report.assumed.join('; ')}`)

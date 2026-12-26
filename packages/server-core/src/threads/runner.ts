@@ -316,6 +316,8 @@ interface ThreadSession {
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
   /** Its "Done when" lines that were met when this turn began. */
   metBefore?: readonly string[]
+  /** Its turn ended without a word and without a report, and it was asked to go on (`GO_ON_MESSAGE`). */
+  askedToGoOn?: boolean
 }
 
 /**
@@ -326,6 +328,12 @@ export const DONE_WHEN_REMIND_AFTER_STEPS = 8
 
 /** The reminder (model-facing; the thread's chat does not show it). */
 export const DONE_WHEN_REMINDER = 'Your "Done when" checklist still shows no line started or met, and the person follows it live. Call `done_when_progress` now: `working_on` with the number of the line you are on, and `met` with every line that already holds. Then call it again each time you meet a line, not only at the end. It does not end your turn.'
+
+/**
+ * What a thread is told, once, when its turn ended with neither words nor a report (model-facing; the thread's chat does not show it).
+ * A model can end an answer after its thinking alone: a build stood still that had just installed its compiler (#1111).
+ */
+export const GO_ON_MESSAGE = 'Your last answer had no words and no tool call, so your turn ended in the middle of the work and nobody knows what is done. Go on with your task where you left off. When it is done, or when you cannot go on, call `report_to_project`.'
 
 /** How long a Restore or Edit in a thread's chat waits for the turn it stopped to end. */
 const STOP_SETTLE_MS = 7000
@@ -3332,6 +3340,19 @@ export class ThreadRunner {
         return
       }
     }
+    // It thought, and then neither wrote nor did anything: nothing says that the work has ended, so it is asked once to go on.
+    const budgetSpent = !!spent.budget && budgetReached(spent.budget)
+    const wasAsked = live.askedToGoOn
+    live.askedToGoOn = undefined
+    if (evt.reason === 'complete' && !evt.finalText?.trim() && !live.report && !stoppedByPerson && !wasAsked && !budgetSpent && !thread.resolvedAt && !this.isPaused(project)) {
+      live.askedToGoOn = true
+      this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} ended its turn without a word, and is asked to go on`)
+      void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, GO_ON_MESSAGE, FROM_THE_APP).catch((error: unknown) => {
+        if (!this.bySession.has(evt.sessionId)) return
+        this.ended({ sessionId: evt.sessionId, workspaceId: live.workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+      })
+      return
+    }
     // #344: its own report answers each of its "Done when" lines; one it left out is on it, not met
     // unless its report before this one said it is.
     const report = live.report && !stoppedByPerson
@@ -3341,7 +3362,6 @@ export class ThreadRunner {
     live.stopping = undefined
     // THR-14: a finished report that lists no screenshots after the thread changed what a page
     // shows is sent back once to take them (only when the project has a run command, and its budget is not spent).
-    const budgetSpent = !!spent.budget && budgetReached(spent.budget)
     if (report.outcome === 'finished' && !report.screenshots?.length && !thread.screenshotsAsked && !budgetSpent && threadAppCommand(project.config)) {
       live.checking = true
       void this.screenshotsDue(project, thread, report).catch(() => [] as string[]).then(async files => {

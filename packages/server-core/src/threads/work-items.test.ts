@@ -405,7 +405,7 @@ describe('startWorkItemThread: the API contracts of its spec (DSI-1)', () => {
     const thread = allThreads()[0]!
     const file = join(thread.worktree!, '.nexgile', 'contracts', 'orders', 'api', 'orders.yaml')
     writeFileSync(file, 'changed by the thread')
-    sessions.end(thread.sessionId!)
+    sessions.end(thread.sessionId!, 'complete', 'The contract is changed.')
     await service.runner.resolveThread('ws', result.projectId, thread.id)
     expect(existsSync(thread.worktree!)).toBe(false)
     await service.runner.reopenThread('ws', result.projectId, thread.id)

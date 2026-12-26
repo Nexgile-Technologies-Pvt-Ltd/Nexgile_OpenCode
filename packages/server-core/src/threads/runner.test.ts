@@ -25,7 +25,7 @@ import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/
 import { secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { fallbackReport, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
+import { fallbackReport, GO_ON_MESSAGE, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
 import type { ThreadCheckAsk } from './verify'
 
 class FakeSessions {
@@ -293,6 +293,38 @@ describe('ThreadRunner', () => {
       expect(chat[at + 1]).toMatchObject({ kind: 'thread_report', threadId: id })
     }
     expect(reports.map(r => `${r.title}:${r.outcome}`).sort()).toEqual(['Broken:failed', 'Done:blocked', 'Halted:stopped', 'Stuck:blocked'])
+  })
+
+  // OSS test (#1111): the thread had installed its JDK, thought about the build, and ended its turn with nothing: Blocked, for a person to press Retry
+  it('asks a thread once to go on when its turn ended with neither a word nor a report', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Quiet', 'Mute', 'Said'])
+    settings = { ...settings, maxAtOnce: 3 }
+    await runner.schedule('ws', project.id)
+    const [quiet, mute, words] = sessions.created.map(s => s.id)
+
+    sessions.end(quiet!, 'complete', ' ')
+    expect(sessions.sent.get(quiet!)).toBe(GO_ON_MESSAGE)
+    expect(states(project.slug).Quiet).toBe('working')
+    expect(thread(project.slug, 'Quiet').lastReport).toBeUndefined()
+    await getThreadReportCallbacks(quiet!)!.report({ outcome: 'finished', summary: 'The project builds.', did: 'Wrote the build.' })
+    // a report is the end of the work, also without another word
+    sessions.end(quiet!, 'complete')
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug).Quiet).toBe('finished')
+
+    // twice without a word: the person looks
+    sessions.end(mute!, 'complete')
+    sessions.sent.delete(mute!)
+    sessions.end(mute!, 'complete')
+    expect(sessions.sent.has(mute!)).toBe(false)
+    expect(thread(project.slug, 'Mute').lastReport?.report).toMatchObject({ outcome: 'blocked', summary: 'Ended without a report or a last message.' })
+
+    // words, a stop and a failure are what they were
+    sessions.sent.delete(words!)
+    sessions.end(words!, 'complete', 'All done.')
+    expect(sessions.sent.has(words!)).toBe(false)
+    expect(states(project.slug).Said).toBe('blocked')
   })
 
   it('runs a thread started in Chat mode in Chat, and an unknown mode in Code', async () => {
