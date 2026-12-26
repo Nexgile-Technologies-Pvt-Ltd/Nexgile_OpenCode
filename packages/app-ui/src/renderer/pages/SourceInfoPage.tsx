@@ -140,11 +140,12 @@ function buildMcpPermissionsData(config: PermissionsConfigFile): PermissionRow[]
 /**
  * Convert MCP tools to ToolRow[]
  */
-function buildToolsData(tools: McpToolWithPermission[]): ToolRow[] {
+export function buildToolsData(tools: McpToolWithPermission[], leftOut: readonly string[] = []): ToolRow[] {
   return tools.map((tool) => ({
     name: tool.name,
     description: tool.description || '',
     permission: tool.allowed ? 'allowed' : 'requires-permission',
+    ...(leftOut.includes(tool.name) ? { leftOut: true } : {}),
   }))
 }
 
@@ -394,8 +395,8 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   // Build data for ToolsDataTable
   const toolsData = useMemo(() => {
     if (!mcpTools) return []
-    return buildToolsData(mcpTools)
-  }, [mcpTools])
+    return buildToolsData(mcpTools, source?.config.mcpSettings?.disabledTools)
+  }, [mcpTools, source])
 
   // Handle opening URL (website or folder)
   const handleOpenUrl = useCallback(async () => {

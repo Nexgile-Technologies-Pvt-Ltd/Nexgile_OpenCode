@@ -75,6 +75,7 @@ import { artifactsAtom } from "@/atoms/artifacts"
 import { handOffReply, replyDraftsAtom, withReplyDraft } from "@/atoms/reply-drafts"
 import { dispatchFocusInputEvent } from "./input/focus-input-events"
 import { chatScrollTargetAtom } from "@/atoms/artifact-panel"
+import { sentMessageIndex } from "@/components/artifacts/artifact-navigation-model"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
 import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from "@/atoms/user-questions"
@@ -1667,7 +1668,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       return
     }
     if (!scrollTarget.turnId) return
-    const userIndex = allTurns.findIndex(turn => turn.type === 'user' && turn.message.id === scrollTarget.turnId)
+    const userIndex = sentMessageIndex(allTurns, scrollTarget.turnId)
     if (userIndex < 0) return
     let lastIndex = userIndex
     while (lastIndex + 1 < allTurns.length && allTurns[lastIndex + 1]!.type !== 'user') lastIndex++

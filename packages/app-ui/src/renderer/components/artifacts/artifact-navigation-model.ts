@@ -70,3 +70,12 @@ export function artifactChatTarget(config: ArtifactConfig, version?: Pick<Artifa
   }
   return { ...base, place: 'session' }
 }
+
+/**
+ * The place of the message `id` among a chat's turns, -1 without it. A message sent in this window keeps the id it was
+ * drawn with until the chat is loaded again; the id the workspace gave it, which a creation's version names, is its
+ * `serverId`.
+ */
+export function sentMessageIndex(turns: ReadonlyArray<{ type: string; message?: { id: string; serverId?: string } }>, id: string): number {
+  return turns.findIndex(turn => turn.type === 'user' && (turn.message?.id === id || turn.message?.serverId === id))
+}

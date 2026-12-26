@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import type { TFunction } from 'i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Info_DataTable, SortableHeader, INFO_TABLE_HEADER_CLASS, INFO_TABLE_SORTABLE_HEADER_CLASS } from './Info_DataTable'
+import { Info_Badge } from './Info_Badge'
 import { Info_StatusBadge } from './Info_StatusBadge'
 
 export type ToolPermission = 'allowed' | 'requires-permission'
@@ -20,6 +21,8 @@ export interface ToolRow {
   name: string
   description: string
   permission: ToolPermission
+  /** Left out of the prompt in Settings → MCP Servers: the agent is not offered it, whatever its rule */
+  leftOut?: boolean
 }
 
 interface ToolsDataTableProps {
@@ -34,7 +37,7 @@ interface ToolsDataTableProps {
 }
 
 /** Tools list (mockup `.tools-list`): mono tool name, its description, then the access chip. */
-function getColumns(t: TFunction): ColumnDef<ToolRow>[] {
+export function getColumns(t: TFunction): ColumnDef<ToolRow>[] {
   return [
     {
       accessorKey: 'name',
@@ -66,7 +69,9 @@ function getColumns(t: TFunction): ColumnDef<ToolRow>[] {
       header: ({ column }) => <SortableHeader column={column} title={t("table.access")} className={INFO_TABLE_SORTABLE_HEADER_CLASS} />,
       cell: ({ row }) => (
         <div className="p-1.5 pl-2.5 pr-3.5">
-          <Info_StatusBadge status={row.original.permission} className="whitespace-nowrap" />
+          {row.original.leftOut
+            ? <Info_Badge color="muted" dot className="whitespace-nowrap" title={t('table.statusLeftOutTip')}>{t('table.statusLeftOut')}</Info_Badge>
+            : <Info_StatusBadge status={row.original.permission} className="whitespace-nowrap" />}
         </div>
       ),
       minSize: 80,

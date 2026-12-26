@@ -16,6 +16,7 @@ import {
   StyledDropdownMenuSubContent,
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
+import { writeClipboard } from '@/lib/clipboard-write'
 import type { ArtifactExportMenuParts } from './ArtifactExportMenu'
 
 /** The viewer's and the chat card's menus. */
@@ -38,15 +39,15 @@ export const PLAIN_EXPORT_MENU_PARTS: ArtifactExportMenuParts = {
 
 /**
  * Copy (ART-36): a doc's Markdown, code's source, a visual type's PNG, after the secret check
- * on the server. Throws the refusal (naming where the secret is) or a clipboard error.
+ * on the server. Throws the refusal (naming where the secret is), or that the browser does not allow it.
  */
 export async function copyArtifactToClipboard(workspaceId: string, id: string, version: number): Promise<'text' | 'png'> {
   const copied = await window.electronAPI.copyArtifact(workspaceId, id, version)
   if (copied.kind !== 'png') {
-    await navigator.clipboard.writeText(copied.text)
+    await writeClipboard(async () => navigator.clipboard.writeText(copied.text))
     return 'text'
   }
   const bytes = Uint8Array.from(atob(copied.base64), c => c.charCodeAt(0))
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })])
+  await writeClipboard(async () => navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]))
   return 'png'
 }

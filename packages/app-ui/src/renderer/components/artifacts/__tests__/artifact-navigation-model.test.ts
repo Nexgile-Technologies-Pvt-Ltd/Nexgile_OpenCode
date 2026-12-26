@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'bun:test'
 import type { ArtifactConfig } from '@nexgile/core/types'
-import { artifactChatTarget, latestArtifact } from '../artifact-navigation-model'
+import { artifactChatTarget, latestArtifact, sentMessageIndex } from '../artifact-navigation-model'
 import { actions } from '../../../actions/definitions'
 import { hotkeysEqual } from '../../../actions/hotkeys'
 
@@ -126,5 +126,23 @@ describe('Ctrl+] (artifacts.openLatest)', () => {
     const clashes = Object.values(actions).filter(action =>
       action.id !== 'artifacts.openLatest' && action.defaultHotkey !== null && hotkeysEqual(action.defaultHotkey, 'ctrl+]'))
     expect(clashes.map(action => action.id)).toEqual([])
+  })
+})
+
+describe('the turn Open in chat goes to', () => {
+  const turns = [
+    { type: 'user', message: { id: 'drawn-1', serverId: 'kept-1' } },
+    { type: 'assistant' },
+    { type: 'user', message: { id: 'kept-2' } },
+  ]
+
+  it('is found for a message sent in this window, which keeps the id it was drawn with', () => {
+    expect(sentMessageIndex(turns, 'kept-1')).toBe(0)
+    expect(sentMessageIndex(turns, 'drawn-1')).toBe(0)
+  })
+
+  it('is found for a loaded message, and is -1 for one the chat does not have', () => {
+    expect(sentMessageIndex(turns, 'kept-2')).toBe(2)
+    expect(sentMessageIndex(turns, 'gone')).toBe(-1)
   })
 })
