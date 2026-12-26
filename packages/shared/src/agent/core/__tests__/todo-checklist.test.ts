@@ -23,6 +23,15 @@ describe('update_todo_list checklist (the Coding Agent\'s parseMarkdownChecklist
     expect(parseMarkdownChecklist(undefined)).toEqual([]);
   });
 
+  it('takes what it is doing off the lines that are not in progress', () => {
+    expect(parseMarkdownChecklist('[x] Add the table | Updating the schema\n[-] Run the tests | Running the tests\n[ ] Commit and push | Preparing the commit\n[ ] Choose A | B')).toEqual([
+      { content: 'Add the table', status: 'completed' },
+      { content: 'Run the tests', status: 'in_progress', activeForm: 'Running the tests' },
+      { content: 'Commit and push', status: 'pending' },
+      { content: 'Choose A | B', status: 'pending' },
+    ]);
+  });
+
   it('becomes TodoWrite input for the transcript\'s to-do list', () => {
     expect(PI_TOOL_NAME_MAP.update_todo_list).toBe('TodoWrite');
     expect(checklistInputAsTodoWrite({ todos: '[-] Fix | Fixing\n[ ] Ship', _intent: 'x' })).toEqual({

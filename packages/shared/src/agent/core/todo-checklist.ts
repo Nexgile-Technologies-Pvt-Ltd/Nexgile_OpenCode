@@ -77,7 +77,14 @@ function splitActiveForm(text: string): { content: string; activeForm?: string }
   return content && activeForm ? { content, activeForm } : { content: text };
 }
 
-/** The model's checklist as items; lines that are no checklist item are skipped (the Coding Agent's `parseMarkdownChecklist`). */
+/** "Running the tests": what the tool's description asks for after the ` | `. */
+const PRESENT_CONTINUOUS = /^[A-Za-z]+ing\b/;
+
+/**
+ * The model's checklist as items; lines that are no checklist item are skipped (the Coding Agent's `parseMarkdownChecklist`).
+ * Some models write ` | <what it is doing>` on every line, not only on the in-progress one: there it is taken off, so
+ * that the list does not show it as part of the step. A ` | ` followed by other words stays.
+ */
 export function parseMarkdownChecklist(md: unknown): ChecklistTodo[] {
   if (typeof md !== 'string') return [];
   const todos: ChecklistTodo[] = [];
@@ -87,8 +94,9 @@ export function parseMarkdownChecklist(md: unknown): ChecklistTodo[] {
     let status: ChecklistStatus = 'pending';
     if (match[1] === 'x' || match[1] === 'X') status = 'completed';
     else if (match[1] === '-' || match[1] === '~') status = 'in_progress';
-    const { content, activeForm } = status === 'in_progress' ? splitActiveForm(match[2]!) : { content: match[2]!, activeForm: undefined };
-    todos.push({ content, status, ...(activeForm ? { activeForm } : {}) });
+    const { content, activeForm } = splitActiveForm(match[2]!);
+    if (status === 'in_progress') todos.push({ content, status, ...(activeForm ? { activeForm } : {}) });
+    else todos.push({ content: activeForm && PRESENT_CONTINUOUS.test(activeForm) ? content : match[2]!, status });
   }
   return todos;
 }

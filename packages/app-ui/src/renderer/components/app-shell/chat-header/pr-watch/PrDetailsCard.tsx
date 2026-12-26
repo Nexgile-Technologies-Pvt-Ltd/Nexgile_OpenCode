@@ -122,10 +122,11 @@ export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenU
 
   const StateIcon = PR_STATE_ICON[summary.state]
   const stateTone = TONE_TEXT[prStateTone(summary.state)]
+  const live = summary.state === 'open' || summary.state === 'draft'
   const updatedLine = t('chat.prWatch.updated', { age: formatShortAge(summary.fetchedAt), via: summary.via })
   // The Fix control (with its auto-fix toggle) shows while there is review feedback to fix, and stays
   // while auto-fix is on — next to a more urgent action (Resolve, Fix CI) or the tick, if any.
-  const showFixControl = !!onSetAutoFix && (summary.state === 'open' || summary.state === 'draft') && (action === 'fix' || !!autoFix?.enabled)
+  const showFixControl = !!onSetAutoFix && live && (action === 'fix' || !!autoFix?.enabled)
   const hasTabs = !!tabs && tabs.entries.length > 1
 
   return (
@@ -187,13 +188,16 @@ export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenU
         >
           <ReviewBody decision={summary.reviewDecision} details={details} />
         </CardSection>
-        <CardSection title={t('chat.prWatch.merge.title')}>
-          <MergeLine state={summary.mergeState} />
-          {/* Keyed by PR: another tab starts without the previous PR's pending switch or refusal */}
-          {onSetAutoMerge && (summary.state === 'open' || summary.state === 'draft') && (
-            <AutoMergeRow key={summary.url} autoMerge={summary.autoMerge} blocked={summary.autoMergeBlocked} onSetAutoMerge={onSetAutoMerge} />
-          )}
-        </CardSection>
+        {/* GitHub works out no mergeability for a merged or closed pull request: there is nothing left to say */}
+        {live && (
+          <CardSection title={t('chat.prWatch.merge.title')}>
+            <MergeLine state={summary.mergeState} />
+            {/* Keyed by PR: another tab starts without the previous PR's pending switch or refusal */}
+            {onSetAutoMerge && (
+              <AutoMergeRow key={summary.url} autoMerge={summary.autoMerge} blocked={summary.autoMergeBlocked} onSetAutoMerge={onSetAutoMerge} />
+            )}
+          </CardSection>
+        )}
       </div>
 
       <footer className="flex items-center gap-0.5 border-t border-separator p-1.5">
