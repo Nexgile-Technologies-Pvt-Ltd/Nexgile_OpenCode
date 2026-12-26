@@ -108,6 +108,18 @@ describe('a text with lines of its own', () => {
     expect([refusal(waiting), textOf(waiting)]).toEqual(['invalid_input', expect.stringContaining('Number the new one 5')])
   })
 
+  // Found in #1123: the agent "renumbered" criteria, the numbers stayed as they were, and it said that they were in order
+  test('an item keeps its number: a new text for it with another number is refused, and with its own it is the item', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const other = await suggest(turn, doc, `5. ${LAST.replace('14', '7')}`, { kind: 'replace', quote: { exact: `3. ${LAST}` } })
+    expect([refusal(other), textOf(other)]).toEqual(['invalid_input', expect.stringContaining('it stays number 3')])
+    expect((await world.w.t.admin`select id from spec_suggestions where document_id = ${doc.id}`).length).toBe(0)
+    // the quote is without its number, and the text has it
+    good(await accept(await suggest(turn, doc, `3. ${LAST.replace('14', '7')}`, { kind: 'replace' })))
+    expect(await markdownOf(doc)).toContain(`\n3. ${LAST.replace('14', '7')}\n`)
+  })
+
   test('what has no place of its own is refused, and says how else', async () => {
     const doc = await newDoc(3)
     const turn = await writer()

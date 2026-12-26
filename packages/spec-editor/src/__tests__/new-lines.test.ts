@@ -287,3 +287,76 @@ describe('a text with lines of its own beside a quote', () => {
     expect(place(REQUIREMENTS, 'replace', 'WHEN nobody rings THE SYSTEM SHALL wait', 'WHEN nobody rings THE SYSTEM SHALL sleep')).toBe('inline')
   })
 })
+
+describe('the numbers of a list (#1123)', () => {
+  // what is left of a list when items went and others came: a list for each gap in the numbers
+  const GAPS = `# Requirements Document
+
+### Requirement 1: Door
+
+#### Acceptance Criteria
+
+1. WHEN a guest rings THE SYSTEM SHALL open the door
+2. WHEN nobody rings THE SYSTEM SHALL wait
+
+5. IF the door is stuck THEN THE SYSTEM SHALL call the porter
+
+8. IF the porter is away THEN THE SYSTEM SHALL ring the alarm
+
+### Requirement 2: Bell
+
+1. WHEN the bell rings THE SYSTEM SHALL log it
+`
+  const next = '\n9. WHEN the alarm rings THE SYSTEM SHALL log it'
+
+  test('a gap in the numbers does not end the list: a number of it is taken, and one below its last is passed', () => {
+    for (const quoted of ['nobody rings', 'the door is stuck', 'the porter is away', 'Acceptance Criteria']) {
+      expect(place(GAPS, 'insert', quoted, '\n8. WHEN the alarm rings THE SYSTEM SHALL log it')).toEqual({ refused: 'number_taken', number: 8, next: 9 })
+      expect(place(GAPS, 'insert', quoted, '\n6. WHEN the alarm rings THE SYSTEM SHALL log it')).toEqual({ refused: 'number_passed', number: 6, next: 9 })
+    }
+  })
+
+  test('a new item goes after the last one, whichever item was quoted', () => {
+    for (const quoted of ['nobody rings', 'the door is stuck', 'the porter is away', 'Acceptance Criteria']) {
+      expect(accepted(GAPS, [['insert', quoted, next]])).toContain('ring the alarm\n\n9. WHEN the alarm rings THE SYSTEM SHALL log it\n\n### Requirement 2')
+    }
+    // without its number it gets the next free one
+    expect(accepted(GAPS, [['insert', 'nobody rings', '\nWHEN the alarm rings THE SYSTEM SHALL log it']])).toContain('9. WHEN the alarm rings THE SYSTEM SHALL log it')
+    // and the next one goes after that, while it waits
+    expect(accepted(GAPS, [['insert', 'nobody rings', next], ['insert', 'a guest rings', '\n10. IF the log is full THEN THE SYSTEM SHALL say so']])).toContain('log it\n\n10. IF the log is full')
+  })
+
+  test('the lists that accepted suggestions left beside each other are one list', () => {
+    // as an open document holds them, until it is read from its Markdown again
+    const [first, second, third] = ['1. One\n2. Two\n', '10. Ten\n11. Eleven\n', '8. Eight\n'].map((markdown) => parseSpecMarkdown(markdown, 'knowledge').doc.content!)
+    const other = parseSpecMarkdown('1. Another list\n', 'knowledge').doc.content!
+    const doc = specSchema('knowledge').nodeFromJSON({ type: 'doc', content: [...first!, ...second!, ...third!, ...other] })
+    const insert = (quoted: string, text: string) => newLinesPlace(doc, { kind: 'insert', ...find(doc, quoted), text })
+    for (const quoted of ['Two', 'Ten', 'Eight']) {
+      expect(insert(quoted, '\n8. More')).toEqual({ refused: 'number_taken', number: 8, next: 12 })
+      expect(insert(quoted, '\n9. More')).toEqual({ refused: 'number_passed', number: 9, next: 12 })
+      expect(insert(quoted, '\n12. More')).toMatchObject({ from: doc.content.size - doc.lastChild!.nodeSize, markdown: '12. More\n' })
+    }
+    expect(insert('Another list', '\n2. More')).toMatchObject({ from: doc.content.size })
+    expect(newLinesPlace(doc, { kind: 'replace', ...find(doc, 'Eight'), text: '9. Eight, in other words' })).toEqual({ refused: 'number_kept', number: 8, given: 9 })
+  })
+
+  test('new words for an item that begin with another number are refused, alone and among others', () => {
+    const item = 'IF the door is stuck THEN THE SYSTEM SHALL call the porter'
+    expect(place(GAPS, 'replace', item, '3. IF the door is stuck THEN THE SYSTEM SHALL call for help')).toEqual({ refused: 'number_kept', number: 5, given: 3 })
+    const both = 'WHEN a guest rings THE SYSTEM SHALL open the door\nWHEN nobody rings THE SYSTEM SHALL wait'
+    expect(place(GAPS, 'replace', both, '2. WHEN a guest rings THE SYSTEM SHALL open the door\n1. WHEN nobody rings THE SYSTEM SHALL wait')).toEqual({ refused: 'number_kept', number: 1, given: 2 })
+  })
+
+  test('its own number does not become a part of its words, and the words of two items can change places', () => {
+    expect(accepted(GAPS, [['replace', 'IF the door is stuck THEN THE SYSTEM SHALL call the porter', '5. IF the door is stuck THEN THE SYSTEM SHALL call for help']])).toContain('\n5. IF the door is stuck THEN THE SYSTEM SHALL call for help\n')
+    const both = 'WHEN a guest rings THE SYSTEM SHALL open the door\nWHEN nobody rings THE SYSTEM SHALL wait'
+    expect(accepted(GAPS, [['replace', both, '1. WHEN nobody rings THE SYSTEM SHALL wait\n2. WHEN a guest rings THE SYSTEM SHALL open the door']])).toContain('1. WHEN nobody rings THE SYSTEM SHALL wait\n2. WHEN a guest rings')
+  })
+
+  test('a date is not a number, and a part of an item has none', () => {
+    const dates = '# Notes\n\n3. 9\\. January is a holiday\n4. The shop opens in May\n'
+    expect(place(dates, 'replace', '9. January is a holiday', '10. January is a holiday', 'knowledge')).toBe('inline')
+    expect(place(dates, 'replace', 'opens in May', '10. June is the opening', 'knowledge')).toBe('inline')
+  })
+})

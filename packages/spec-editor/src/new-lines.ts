@@ -5,8 +5,10 @@
  * one), so it is suggested as whole blocks beside the quoted one (`proposeBlockSuggestion`).
  *
  * A list is one block, and its items cannot be suggested one by one: a new item goes after the last one, with a number
- * the list does not have yet, since the ID of a criterion or a task never changes. Criteria that a program writes after a
- * line break without their numbers get the next free ones: as a soft line break they would become a part of the quoted one.
+ * above every one the list has, since the ID of a criterion or a task never changes. A list whose numbers have a gap is
+ * several blocks in the document, one beside the other, and one list to its reader. For the same reason a new text for an
+ * item that begins with another number is refused, and not written under the old one. Criteria that a program writes after
+ * a line break without their numbers get the next free ones: as a soft line break they would become a part of the quoted one.
  *
  * A quote of several lines (two items of a list) gets its new words line by line, each in the line it belongs to. In a
  * table the text is read as the Markdown it was written for: it takes the place of the quote in the table's Markdown, so
@@ -14,9 +16,11 @@
  */
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import { Transform } from '@tiptap/pm/transform'
+import type { JSONContent } from '@tiptap/core'
 import { isStrictEars } from '@nexgile/spec-model/ears'
 import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { serializeSpecDoc } from './codec.ts'
+import { itemNumbers } from './serialize.ts'
 import { atxHeading, FENCE_OPEN, indentOf, isBlank, isQuoteLine, listMarker, taskLine } from './lines.ts'
 import { N } from './nodes.ts'
 import { isSuggestionMark } from './suggestions.ts'
@@ -33,6 +37,10 @@ export type NewLinesPlace =
   | { refused: 'under_item' }
   /** The list has an item of this number; `next` is free. */
   | { refused: 'number_taken'; number: number; next: number }
+  /** The list goes on past this number, and a new item stands after the last one; `next` is free. */
+  | { refused: 'number_passed'; number: number; next: number }
+  /** The new words of an item begin with another number than the item has. */
+  | { refused: 'number_kept'; number: number; given: number }
   /** Criteria without a number, for a list whose items have none that could be counted on. */
   | { refused: 'no_number' }
   /** A replacement adds lines, and the quote is only a part of its block. */
@@ -91,10 +99,11 @@ const isPendingInsert = (node: ProseMirrorNode) => typeof node.attrs.suggestion 
 
 /** The numbers of a list's items (`4.`) and tasks (`- [ ] 4. …`), without what is nested. */
 function numbersOf(list: ProseMirrorNode): number[] {
+  // an item keeps the number that was written, also after a gap
+  if (list.type.name === N.orderedList) return itemNumbers(list.toJSON() as JSONContent)
   const out: number[] = []
-  list.forEach((item, _offset, index) => {
-    if (list.type.name === N.orderedList) out.push(Number(list.attrs.start ?? 1) + index)
-    else if (item.attrs.indent) return
+  list.forEach((item) => {
+    if (item.attrs.indent) return
     else if (item.type.name === N.specTaskItem) out.push(Number.parseInt(String(item.attrs.id ?? ''), 10))
     else if (/^\d/.test(String(item.attrs.marker ?? ''))) out.push(Number.parseInt(String(item.attrs.marker), 10))
   })
@@ -106,6 +115,50 @@ const numberOf = (line: string): number | null => {
   if (marker?.ordered) return marker.start
   const id = taskLine(line)?.id
   return id && /^\d+$/.test(id) ? Number(id) : null
+}
+
+/** The number of the item whose text begins at `pos`; null where no numbered item begins. */
+function itemNumberAt(doc: ProseMirrorNode, pos: number): number | null {
+  const $pos = doc.resolve(pos)
+  if ($pos.parentOffset !== 0) return null
+  for (let depth = $pos.depth - 1; depth > 0; depth--) {
+    const list = $pos.node(depth)
+    if (!LISTS.includes(list.type.name)) continue
+    // a further paragraph of the item, or a list in it
+    if ($pos.pos !== $pos.start(depth + 1) + ($pos.depth - depth - 1)) return null
+    if (list.type.name === N.orderedList) return itemNumbers(list.toJSON() as JSONContent)[$pos.index(depth)]!
+    const item = $pos.node(depth + 1)
+    const written = String((item.type.name === N.specTaskItem ? item.attrs.id : item.attrs.marker) ?? '')
+    return /^\d+[.)]?$/.test(written) ? Number.parseInt(written, 10) : null
+  }
+  return null
+}
+
+/** The number that new words of the text at `from`..`to` give it, when it has another one: a suggestion changes words, never a number. */
+function otherNumber(doc: ProseMirrorNode, range: { from: number; to: number }, line: string): Extract<NewLinesPlace, { refused: 'number_kept' }> | null {
+  const [number, given] = [itemNumberAt(doc, range.from), numberOf(line.trim())]
+  if (number === null || given === null || number === given) return null
+  // "9. January" is a date and not the item's number
+  return numberOf(doc.textBetween(range.from, range.to, '\n', '\n')) === null ? { refused: 'number_kept', number, given } : null
+}
+
+/**
+ * The first and the last of the lists beside each other that are one list to a reader, `index` being one of them: a list
+ * whose numbers have a gap is several blocks. One that begins with 1, or has no numbers, is another list.
+ */
+function listRun(doc: ProseMirrorNode, index: number): { first: number; last: number } {
+  const goesOn = (i: number) => i > 0 && i < doc.childCount && LISTS.includes(doc.child(i).type.name) && LISTS.includes(doc.child(i - 1).type.name) && (numbersOf(doc.child(i))[0] ?? 1) !== 1
+  let [first, last] = [index, index]
+  while (goesOn(first)) first--
+  while (goesOn(last + 1)) last++
+  return { first, last }
+}
+
+/** Where the block `index` ends. */
+function endOf(doc: ProseMirrorNode, index: number): number {
+  let end = 0
+  for (let i = 0; i <= index; i++) end += doc.child(i).nodeSize
+  return end
 }
 
 /**
@@ -209,7 +262,7 @@ function linesPlace(doc: ProseMirrorNode, input: { from: number; to: number; tex
   if (code || quoted.length < 2 || lines.length === 1) return 'inline'
   const paragraphs = text.split(/\n(?:[ \t]*\n)+/)
   const given = [lines, paragraphs].find((parts) => parts.length === quoted.length)
-  if (given) return { lines: quoted.map((range, i) => ({ ...range, text: wordsOf(given[i]!) })) }
+  if (given) return quoted.map((range, i) => otherNumber(doc, range, given[i]!)).find((refused) => refused !== null) ?? { lines: quoted.map((range, i) => ({ ...range, text: wordsOf(given[i]!) })) }
   const [first, last] = [doc.resolve(input.from), doc.resolve(input.to)]
   // whole paragraphs and headings become what the text says, however many it has
   if (first.depth === 1 && last.depth === 1 && first.parentOffset === 0 && last.parentOffset === last.parent.content.size && TEXTS.includes(first.parent.type.name) && TEXTS.includes(last.parent.type.name)) {
@@ -259,7 +312,7 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
       const [, ...more] = input.text.trim().split('\n')
       // two criteria in the place of one would be one criterion with two rules
       if (isList && more.some((line) => isCriterion(line.trim())) && !doc.textBetween(input.from, input.to, '\n', '\n').includes('\n')) return { refused: 'part_replaced' }
-      return markedPlace(doc, input)
+      return (isList && otherNumber(doc, input, input.text.trim().split('\n')[0]!)) || markedPlace(doc, input)
     }
     // the lines of one paragraph are replaced by what the program wrote for all of them; an item of a list stays one
     const items = input.text.trim().split('\n').slice(1).some((line) => indentOf(line) < 2 && listMarker(line) !== undefined)
@@ -275,14 +328,20 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   // its first line would go on in the quoted one, and a diagram or a list below it would become words of that line
   if (!lines) return hasMoreBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
   if (isList && indentOf(lines.first) >= 2) return { refused: 'under_item' }
-  const { next, to } = afterBlock(doc, index, start + block.nodeSize, lines.first)
   const number = numberOf(lines.first)
+  let place = afterBlock(doc, index, start + block.nodeSize, lines.first)
   if (number !== null || criteria) {
+    // the list the item is for: the quoted one, or the one below the quoted heading
+    const list = isList ? index : place.next < doc.childCount && LISTS.includes(doc.child(place.next).type.name) ? place.next : null
+    const run = list === null ? { first: index, last: index } : listRun(doc, list)
+    // a numbered item goes after the last one, also when the numbers of the list have a gap
+    if (list !== null) place = afterBlock(doc, run.last, endOf(doc, run.last), lines.first)
     const taken: number[] = []
-    for (let i = index; i <= next && i < doc.childCount; i++) if (LISTS.includes(doc.child(i).type.name)) taken.push(...numbersOf(doc.child(i)))
+    for (let i = run.first; i <= place.next && i < doc.childCount; i++) if (LISTS.includes(doc.child(i).type.name)) taken.push(...numbersOf(doc.child(i)))
     const free = Math.max(0, ...taken) + 1
-    if (criteria) return taken.length === 0 ? { refused: 'no_number' } : { from: to, to, markdown: criteria.map((line, i) => `${free + i}. ${line}\n`).join('') }
+    if (criteria) return taken.length === 0 ? { refused: 'no_number' } : { from: place.to, to: place.to, markdown: criteria.map((line, i) => `${free + i}. ${line}\n`).join('') }
     if (taken.includes(number!)) return { refused: 'number_taken', number: number!, next: free }
+    if (number! < free) return { refused: 'number_passed', number: number!, next: free }
   }
-  return { from: to, to, markdown: lines.markdown }
+  return { from: place.to, to: place.to, markdown: lines.markdown }
 }

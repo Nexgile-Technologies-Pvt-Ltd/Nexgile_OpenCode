@@ -582,7 +582,7 @@ function isItemNumber(value: unknown): value is number {
  * its own number as written (the grammar's criterion ids are the numbers written, so an edit never
  * renumbers an item it did not touch), and a new item takes the one after the item before it.
  */
-function itemNumbers(list: JSONContent): number[] {
+export function itemNumbers(list: JSONContent): number[] {
   const start = attrsOf(list).start
   const out: number[] = []
   ;(list.content ?? []).forEach((item, index) => {

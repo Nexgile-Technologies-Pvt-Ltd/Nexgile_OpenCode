@@ -19,6 +19,10 @@ function noPlace(out: Refused): string {
       return 'a line indented under a list item cannot be added on its own: it would become part of the line of the item. Write it into the item with kind replace, or add an item of its own.'
     case 'number_taken':
       return `the list has an item ${out.number} already, or one waits in another suggestion, and an item keeps its number. Number the new one ${out.next}: it goes after the last item.`
+    case 'number_passed':
+      return `the list goes up to ${out.next - 1} already, and a new item stands after the last one: number it ${out.next}. The number of a deleted item is not used again.`
+    case 'number_kept':
+      return `the quoted item is number ${out.number}, and it stays number ${out.number}: a suggestion changes the words of an item, never its number, since others may refer to it. Give the new words under ${out.number}. For another order, quote the items together and give each number the words it is to have; do not say that you renumbered them.`
     case 'no_number':
       return 'the new criterion would become a second line of the quoted one. Begin it as the other items of the list begin, with its mark and its ID.'
     case 'part_inserted':
