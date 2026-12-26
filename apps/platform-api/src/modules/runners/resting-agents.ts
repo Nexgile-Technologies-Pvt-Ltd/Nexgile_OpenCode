@@ -6,13 +6,18 @@
  * nobody is connected to its runner, the runner says it is not busy, and nothing used it for `AGENT_REST_MINUTES`
  * (`ensureRunning` notes each use, so a question that only just arrived keeps it). People's workspaces are never
  * stopped for this.
+ *
+ * A runner gets the organisation's list of allowed hosts when it starts. A person stops and starts their own workspace
+ * after a change; nobody can do that with an agent's. So an agent's workspace that has an old list is stopped as soon as
+ * it rests for `AGENT_NETWORK_REST_MINUTES`: by the idle check, and by `renewAgentNetwork` before a test run opens an
+ * address (testing/agent-run.ts), which could be the one that was just allowed.
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
-import { idleVerdict, workspaceActivitySource, type WorkspaceActivitySource } from './idle.ts'
+import { AGENT_NETWORK_REST_MINUTES, idleVerdict, workspaceActivitySource, type WorkspaceActivitySource } from './idle.ts'
 import type { RunnerQuota } from './quota.ts'
 import { RECONCILE_JOB, RECONCILER_ACTOR } from './reconciler.ts'
-import { setDesiredState } from './store.ts'
+import { getWorkspace, hasOldNetwork, lockWorkspace, setDesiredState } from './store.ts'
 
 /** How long an agent's workspace has to be unused before another one may take its place. */
 export const AGENT_REST_MINUTES = 2
@@ -48,15 +53,39 @@ export async function stopRestingAgent(tx: OrgTx, deps: RestingAgentsDeps): Prom
       now,
     })
     if (verdict !== 'idle') continue
-    await setDesiredState(tx, row.id, 'stopped', 'idle')
-    await deps.auditSink.record(
-      { action: 'workspace.stopped', orgId: tx.orgId, actor: RECONCILER_ACTOR, target: { type: 'workspace', id: row.id }, outcome: 'success', details: { reason: 'idle', from_state: 'running' } },
-      tx,
-    )
-    await deps.queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: row.id }, dedupeKey: `${RECONCILE_JOB}:${row.id}:room:${now.getTime()}` }, tx)
+    await askToStop(tx, deps, row.id, 'room')
     return true
   }
   return false
+}
+
+async function askToStop(tx: OrgTx, deps: RestingAgentsDeps, workspaceId: string, why: 'room' | 'network'): Promise<void> {
+  await setDesiredState(tx, workspaceId, 'stopped', 'idle')
+  await deps.auditSink.record(
+    { action: 'workspace.stopped', orgId: tx.orgId, actor: RECONCILER_ACTOR, target: { type: 'workspace', id: workspaceId }, outcome: 'success', details: { reason: 'idle', from_state: 'running' } },
+    tx,
+  )
+  await deps.queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: workspaceId }, dedupeKey: `${RECONCILE_JOB}:${workspaceId}:${why}:${deps.now()}` }, tx)
+}
+
+/**
+ * Asks an agent's workspace to stop when its runner has an old list of allowed hosts and rests; its next use starts it
+ * with the list of now. `current`: that next use gets the list of now anyway. `in_use`: somebody's work goes on in it, or
+ * it only just ended. `stopping`: it was asked to stop, and its runner still runs.
+ */
+export async function stopOldNetwork(tx: OrgTx, deps: RestingAgentsDeps, workspaceId: string): Promise<'current' | 'in_use' | 'stopping'> {
+  if (!(await hasOldNetwork(tx, workspaceId))) return 'current'
+  await lockWorkspace(tx, workspaceId)
+  const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
+  if (!ws || !['provisioning', 'starting', 'running'].includes(ws.state)) return 'current'
+  if (ws.desiredState !== 'running') return 'stopping'
+  if (ws.state !== 'running') return 'in_use'
+  const source = deps.activity ?? workspaceActivitySource()
+  const [openConnections, busy] = await Promise.all([source.openConnections(ws.id, tx.orgId), source.runnerBusy(ws.id, tx.orgId)])
+  const verdict = idleVerdict({ openConnections, busy, lastActiveAt: ws.lastActiveAt, runningSince: ws.stateChangedAt, idleStopMinutes: AGENT_NETWORK_REST_MINUTES, nextWakeAt: ws.nextWakeAt, now: new Date(deps.now()) })
+  if (verdict !== 'idle') return 'in_use'
+  await askToStop(tx, deps, ws.id, 'network')
+  return 'stopping'
 }
 
 /** `quota`, whose limit of running workspaces first takes the place of an agent that rests. */

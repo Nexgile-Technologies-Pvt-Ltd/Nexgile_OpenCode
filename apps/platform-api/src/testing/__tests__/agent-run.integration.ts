@@ -714,6 +714,26 @@ describe('a run of three executions, one turn each', () => {
     expect(requests.find((r) => r.runId === plain.id)!.prompt).not.toContain('one variant of the product')
   })
 
+  test('a run takes the allowed hosts of now before its first case, and only then', async () => {
+    const { run, executions } = await aRun(2)
+    const order: string[] = []
+    configureTestAgent({ ...env, runners: { ...runners, renewAgentNetwork: async (orgId, workspaceId) => (order.push(`network ${orgId} ${workspaceId}`), 'in_use') } })
+    try {
+      const agent = await started(P.editor, run.id)
+      plan = (request) => {
+        order.push(`case ${request.executionId}`)
+        return { record: { result: 'pass' }, files: [screenshot()], finish: { kind: 'done' } }
+      }
+      await drive()
+      const row = await agentRow(agent.id)
+      // others work in the agent's workspace: the run goes on all the same
+      expect(row).toMatchObject({ status: 'finished', position: 2 })
+      expect(order).toEqual([`network ${A} ${row.workspaceId}`, `case ${executions[0]!.id}`, `case ${executions[1]!.id}`])
+    } finally {
+      configureTestAgent(env)
+    }
+  })
+
   test('an execution recorded by a person meanwhile is passed over without a turn', async () => {
     const { run, executions } = await aRun(2)
     const agent = await started(P.editor, run.id)

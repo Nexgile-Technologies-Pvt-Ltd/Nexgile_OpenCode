@@ -203,7 +203,9 @@ four characters of a key. More in [organisation AI settings](organisation-ai.md)
 The hosts the organisation's cloud workspaces may reach besides the built-in ones, one to a line (`api.example.com`, or
 `*.example.com` for every name below it, also `a.b.example.com`, but not `example.com`), at most 200, without `https://`, a port or
 a path, and no IP address. Each wrong line is named under the list, and nothing is saved until all are right. A server that tests
-are run against, an MCP server or a package registry has to be listed here. A workspace takes the change when it next starts.
+are run against, an MCP server or a package registry has to be listed here. A workspace takes the change when it next starts. The
+agents of Specs have no Stop button: they take it by themselves once nobody has used them for a minute, and a test run with the
+agent waits for it.
 
 ## Single sign-on
 

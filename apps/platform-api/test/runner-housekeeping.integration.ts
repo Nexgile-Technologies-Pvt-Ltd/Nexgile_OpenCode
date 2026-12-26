@@ -242,6 +242,73 @@ describe('idle stop (step 8)', () => {
     busy.delete(id)
   })
 
+  test("an agent's workspace with an old list of allowed hosts stops once it rests for 45 seconds, and its next start has the list of now; a person's keeps running", async () => {
+    const { svc } = runnerServices()
+    const org = await freshOrg()
+    const agent = await running(svc, org, { idleStopMinutes: 30, kind: 'specs_agent' })
+    const person = await running(svc, org, { idleStopMinutes: 30 })
+    busy.set(agent, false)
+    busy.set(person, false)
+    const allow = async (hosts: string[]) => {
+      const r = await app.call(ctx.members.A.owner, 'PUT', `/api/v1/orgs/${org}/settings/egress`, { allowedHosts: hosts })
+      expect(r.status).toBe(200)
+    }
+    const t0 = w.clock.now
+    w.clock.now = t0 + minutes(3)
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([])
+    await allow(['staging.example.com'])
+    // somebody's question arrived a moment ago
+    await w.t.db.withOrg(org, (tx) => markWorkspaceActive(tx, [agent], new Date(w.clock.now)))
+    w.clock.now += 44_000
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([])
+    // work that goes on is never cut off
+    w.clock.now += 1000
+    busy.set(agent, true)
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([])
+    busy.set(agent, false)
+    w.clock.now += 45_000
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([agent])
+    await settle(svc, org, agent)
+    expect(await row(agent)).toMatchObject({ state: 'stopped', state_reason: 'idle' })
+
+    await w.t.db.withOrg(org, async (tx) => setDesiredState(tx, agent, 'running', 'platform_call'))
+    await settle(svc, org, agent)
+    w.clock.now += minutes(5)
+    // the same list saved again is no change
+    await allow(['staging.example.com'])
+    w.clock.now += minutes(5)
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([])
+    expect((await row(agent)).state).toBe('running')
+    expect((await row(person)).state).toBe('running')
+    busy.delete(agent)
+    busy.delete(person)
+  })
+
+  test('renewAgentNetwork: stops the runner with the old list and answers when it is gone; says in_use while others work in it; does nothing with the list of now', async () => {
+    const { svc } = runnerServices(cfg, { inProcess: true, ensurePollMs: 20 })
+    const org = await freshOrg()
+    const agent = await running(svc, org, { kind: 'specs_agent' })
+    busy.set(agent, false)
+    const first = (await instances(agent)).at(-1)!.id
+    w.clock.now += minutes(1)
+    expect(await svc.renewAgentNetwork(org, agent)).toBe('current')
+    expect((await row(agent)).state).toBe('running')
+    await w.t.admin`update organizations set settings = jsonb_set(settings, '{egress}', ${{ allowedHosts: ['staging.example.com'], changedAt: new Date(w.clock.now).toISOString() }}::jsonb) where id = ${org}`
+    w.clock.now += minutes(1)
+    busy.set(agent, true)
+    expect(await svc.renewAgentNetwork(org, agent, 100)).toBe('in_use')
+    expect((await row(agent)).state).toBe('running')
+    busy.set(agent, false)
+    expect(await svc.renewAgentNetwork(org, agent, 10_000)).toBe('current')
+    expect((await row(agent)).desired_state).toBe('stopped')
+    const again = await svc.ensureRunning(org, agent, 'platform_call')
+    expect(again.runnerInstanceId).not.toBe(first)
+    expect(await svc.renewAgentNetwork(org, agent)).toBe('current')
+    expect((await row(agent)).state).toBe('running')
+    await svc.idle()
+    busy.delete(agent)
+  })
+
   test('activity recorded between the check and the stop (PLT-08 or PLT-15 calling markWorkspaceActive) cancels the stop; a failing source keeps it running', async () => {
     const { svc } = runnerServices()
     const org = await freshOrg()

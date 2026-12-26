@@ -32,7 +32,7 @@ import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { issueBootstrapCredential } from './credentials.ts'
 import { runnerEnvContext, runnerSpec } from './env.ts'
-import { idleVerdict, workspaceActivitySource, type IdleVerdict, type WorkspaceActivitySource } from './idle.ts'
+import { AGENT_NETWORK_REST_MINUTES, idleVerdict, workspaceActivitySource, type IdleVerdict, type WorkspaceActivitySource } from './idle.ts'
 import { imageChoice, readRunnerImageSetting } from './image.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
 import type { RunnerProvider, RunnerStatus } from './provider.ts'
@@ -279,7 +279,8 @@ export class Reconciler {
 
   /**
    * Idle stop (step 8, idle.ts): every running workspace with no open connection, `busy: false`, no activity for
-   * `idle_stop_minutes` and no scheduled wake that is due is asked to stop with reason `idle` (`workspace.stopped`).
+   * `idle_stop_minutes` and no scheduled wake that is due is asked to stop with reason `idle` (`workspace.stopped`). An
+   * agent's workspace that has an old list of allowed hosts goes sooner (resting-agents.ts).
    * A workspace seen in use gets `last_active_at = now`. An activity source that fails counts as unknown (the
    * workspace keeps running).
    */
@@ -304,7 +305,7 @@ export class Reconciler {
         let verdict: IdleVerdict
         try {
           const [openConnections, busy] = await Promise.all([source.openConnections(w.id, w.orgId), source.runnerBusy(w.id, w.orgId)])
-          verdict = idleVerdict({ openConnections, busy, lastActiveAt: w.lastActiveAt, runningSince: w.stateChangedAt, idleStopMinutes: w.idleStopMinutes, nextWakeAt: w.nextWakeAt, now: at })
+          verdict = idleVerdict({ openConnections, busy, lastActiveAt: w.lastActiveAt, runningSince: w.stateChangedAt, idleStopMinutes: w.oldNetwork ? Math.min(AGENT_NETWORK_REST_MINUTES, w.idleStopMinutes) : w.idleStopMinutes, nextWakeAt: w.nextWakeAt, now: at })
         } catch (err) {
           verdict = 'unknown'
           this.o.logger.warn('The workspace activity source failed; the workspace keeps running', { event: 'runner_activity_source_failed', workspace_id: w.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300) })

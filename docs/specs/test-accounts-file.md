@@ -95,7 +95,9 @@ This is for a project admin, in the project's settings under **Test accounts**.
 2. Under **Named by the file, with no value yet**, press **Set value** for each key and type the password.
 3. Press **Approve this file**. A later change of the file has to be approved again.
 
-The test system must also be on the list under **Network access** in the settings of the organisation, and so must a sign-in server at another address.
+The test system must also be on the list under **Network access** in the settings of the organisation, and so must a sign-in server at
+another address. The next test run uses the new list; it may wait up to two minutes for it. The agent's browser reaches the usual web
+ports only, 80 and 443: an address such as `https://staging.shop.contoso.com:8443` cannot be tested.
 
 ## 6. Try it
 

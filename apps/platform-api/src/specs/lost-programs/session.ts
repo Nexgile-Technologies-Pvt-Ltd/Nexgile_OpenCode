@@ -57,6 +57,7 @@ import {
   RUNNER_FINISHED_PUSH,
   RUNNER_SERVICE,
   START_CALL_TIMEOUT_MS,
+  takeNewNetwork,
   testAgentEnv,
   testTurnTokenSeconds,
   trackWait,
@@ -264,6 +265,7 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
   try {
     const workspaceId = await turnWorkspace(env, session, turn, { session_id: session.id })
     if (workspaceId === null) return finish(env, session, { status: 'failed', error: 'runner_unavailable' }, 'no_project_owner')
+    await takeNewNetwork(env, session.orgId, workspaceId, { session_id: session.id })
     const target: RunnerCallTarget = { orgId: session.orgId, workspaceId }
     const actingFor = { userId: turn.startedBy }
     const runnerWs = await runnerWorkspaceId(env.runnerCalls, target, { service: RUNNER_SERVICE, actingFor })

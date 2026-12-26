@@ -125,7 +125,8 @@ building Java, .NET, Go, Rust, PHP and Ruby projects, conda-forge's packages or 
 Cypress needs (`network-model.ts`; each host was found by a real download). The page also lists,
 read only, the hosts every workspace reaches anyway (package registries, GitHub and the AI providers). The list is
 `GET` and `PUT /api/v1/orgs/:orgId/settings/egress` (a change is audited as `org.egress_changed` with the hosts added
-and removed); **a workspace gets it when it next starts**, so stop and start a running workspace after a change. A host
+and removed); **a workspace gets it when it next starts**, so stop and start a running workspace after a change (the
+agents of Specs start again by themselves). A host
 that resolves only to private addresses is still refused. When someone else saved the list while you edited it, Save puts
 their changes next to yours, says so, and saves nothing until you press it again.
 
