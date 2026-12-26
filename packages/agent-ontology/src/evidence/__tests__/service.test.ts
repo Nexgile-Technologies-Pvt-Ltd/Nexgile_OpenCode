@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { describe, expect, test } from 'bun:test'
 import { answers, draftsOf, fileOf, group, json, ref, takes, type Part } from '../../from-openapi/__tests__/api.ts'
-import { changesFor, DescribedService, needsOf, type Need, type ServiceNeed } from '../index.ts'
+import { changesFor, DescribedService, needsOf, type Facts, type Need, type ServiceNeed } from '../index.ts'
 import { evidenceIn, needsFor, packageOf, say, type Parts } from './entries.ts'
 
 const text = { type: 'string' }
@@ -189,16 +189,91 @@ describe('an object', () => {
 })
 
 test('what a read sends stands behind "?", what an action sends is its body, and what is written is the whole truth', () => {
-  const sends = (call: object, part: 'reads' | 'actions' = 'reads') => (needsFor({ [part]: { x: { connection: 'ledgerly', call: { path: '/x/{id}', ...call }, key_sent_as: { field: 'key' }, input: input({ id: text, a: text, b: text }), output: { type: 'object', properties: {} } } } })[0] as ServiceNeed).operations[0]!.sends!
-  expect(sends({ method: 'GET' })).toMatchObject({ query: ['a', 'b'], body: [] })
-  expect(sends({ method: 'GET', query: { q: '${input.a}' }, headers: { 'X-A': '1' } })).toMatchObject({ query: ['q'], body: [], headers: ['X-A'] })
-  expect(sends({ method: 'POST', body: { find: '${input.a}' } })).toMatchObject({ query: [], body: ['find'] })
-  expect(sends({ method: 'POST' }, 'actions')).toMatchObject({ query: [], body: ['a', 'b', 'key'] })
-  expect(sends({ method: 'POST', query: { q: '1' } }, 'actions')).toMatchObject({ query: ['q'], body: ['key'] })
-  expect(sends({ method: 'POST', body: '${input.a}' }, 'actions')).toMatchObject({ query: [], body: 'whole' })
-  expect(sends({ method: 'POST', body: ['${input.a}'] }, 'actions')).toMatchObject({ query: [], body: 'whole' })
+  const lines = { type: 'array', items: input({ article: text, price: text }) }
+  const sends = (call: object, part: 'reads' | 'actions' = 'reads', more: object = { key_sent_as: { field: 'key' } }) => (needsFor({ [part]: { x: { connection: 'ledgerly', call: { path: '/x/{id}', ...call }, input: input({ id: text, a: text, lines }), output: { type: 'object', properties: {} }, ...more } } })[0] as ServiceNeed).operations[0]!.sends!
+  const [one, all] = [{ fields: { article: null, price: null } }, { items: { fields: { article: null, price: null } } }]
+  expect(sends({ method: 'GET' })).toMatchObject({ query: ['a', 'lines'], body: 'nothing' })
+  expect(sends({ method: 'GET', query: { q: '${input.a}' }, headers: { 'X-A': '1' } })).toMatchObject({ query: ['q'], body: 'nothing', headers: ['X-A'] })
+  expect(sends({ method: 'POST', body: { find: '${input.a}' } })).toMatchObject({ query: [], body: { fields: { find: null } } })
+  const bodyOf = (call: object, more?: object) => { const { query, body } = sends({ method: 'POST', ...call }, 'actions', more); return [query, body] }
+  expect(bodyOf({})).toEqual([[], { fields: { a: null, lines: all, key: null } }])
+  expect(bodyOf({ query: { q: '1' } })).toEqual([['q'], { fields: { key: null } }])
+  // what is in a value, as far as the input says it
+  expect(bodyOf({ body: { order: { rows: '${input.lines}', first: ['${ input.lines }'], note: 'For ${input.a}', two: ['${input.a}', '1'], other: '${input.nothing}' } } }, {})).toEqual([[], { fields: { order: { fields: { rows: all, first: { items: all }, note: null, two: null, other: null } } } }])
+  expect(bodyOf({ body: '${input.lines}' })).toEqual([[], all])
+  expect(bodyOf({ body: '${input.a}' })).toEqual([[], null])
+  expect(bodyOf({ body: '${input.a.b}' })).toEqual([[], null])
+  expect(bodyOf({ body: '${input.order.line}' }, { input: input({ id: text, order: input({ line: lines.items }) }) })).toEqual([[], one])
+  // an action without anything to say sends nothing
+  expect(bodyOf({}, { input: input({ id: text }) })).toEqual([[], 'nothing'])
+  expect(bodyOf({ body: {} }, {})).toEqual([[], { fields: {} }])
   const { operations } = needsFor({ actions: { x: { ...REFUND.actions!['refund'], call: { method: 'POST', path: '/x', headers: { 'X-A': '1' } } } } })[0] as ServiceNeed
   expect(operations[0]!.sends!.headers).toEqual(['X-A', 'Idempotency-Key'])
+})
+
+describe('what an action sends', () => {
+  const action = (call: object, inputs: object, more: object = {}) => needsFor({ actions: { order: { connection: 'ledgerly', call: { method: 'POST', ...call }, key_sent_as: { header: 'Idempotency-Key' }, input: input(inputs), output: input({ id: text }), ...more } } })
+  const rows = { type: 'array', items: input({ article: text, price: text }) }
+  const order = action({ path: '/orders' }, { customer: text, lines: rows })
+  const close = action({ path: '/orders/{id}/close' }, { id: text })
+  const line = (more: Part = {}, needed: string[] = []) => group({ article: text, price: text, ...more }, needed)
+  const file = (body: Part, extra: Part = {}) => fileOf({
+    '/orders': { post: { ...takes(body), ...answers(group({ id: text })) } },
+    '/orders/{id}/close': { post: { parameters: [{ name: 'id', in: 'path', required: true, schema: text }], ...answers(group({ id: text })), ...extra } },
+  })
+  const with_ = (one: Part, more: Part = {}, needed: string[] = []) => file(group({ customer: text, lines: { type: 'array', items: one }, ...more }, needed))
+  const before = with_(line())
+
+  test('is watched inside of its groups and lists too', () => {
+    expect(told(order, before, before)).toEqual([])
+    expect(told(order, before, with_(group({ article: text, unitPrice: text }, [])))).toEqual(['broken: The field "lines[].price" that "POST /orders" takes is gone. Perhaps it is "unitPrice" now: that is new, and also "text".'])
+    expect(told(order, before, with_(line({ tax: text }, ['tax'])))).toEqual(['broken: "POST /orders" needs "lines[].tax" now, and the entry does not send it.'])
+    expect(told(order, before, with_(line({ tax: text })))).toEqual([])
+    expect(told(order, before, with_(line({ price: { type: 'number' } })))).toEqual(['broken: The field "lines[].price" that "POST /orders" takes was "text" and is "number" now.'])
+    expect(told(order, before, with_(line({}, ['price'])))).toEqual(['maybe: The field "lines[].price" that "POST /orders" takes has to be there now.'])
+    expect(told(order, before, file(group({ customer: text, lines: line() })))).toContainEqual('broken: The field "lines" that "POST /orders" takes was a list of group and is a group now.')
+    // of what only a run knows, nothing is said
+    expect(told(action({ path: '/orders', body: { customer: '${input.customer}', lines: [{ article: 'a' }, { price: '1' }] } }, { customer: text }), before, with_(line({ tax: text }, ['tax'])))).toEqual([])
+  })
+  test('can be a list as a whole', () => {
+    const many = action({ path: '/orders', body: '${input.lines}' }, { lines: rows })
+    const listed = (one: Part) => file({ type: 'array', items: one })
+    expect(told(many, listed(line()), listed(line()))).toEqual([])
+    expect(told(many, listed(line()), listed(line({ price: { type: 'integer' }, tax: text }, ['tax'])))).toEqual(['broken: The field "[].price" that "POST /orders" takes was "text" and is a whole number now.', 'broken: "POST /orders" needs "[].tax" now, and the entry does not send it.'])
+    expect(told(many, listed(line()), file(line()))).toEqual(['broken: What "POST /orders" takes was a list and is a group now.'])
+  })
+  test('has no field that the service fills in itself', () => {
+    const own = { ...text, readOnly: true }
+    expect(told(order, before, with_(line({ no: own }, ['no']), { createdAt: own }, ['createdAt']))).toEqual([])
+    expect(told(order, before, file(group({ customer: text, lines: { type: 'array', items: line() }, shop: { allOf: [ref('Shop')], readOnly: true } }, ['shop'])))).toEqual([])
+    expect(told(order, before, with_(line({ price: own })))).toEqual(['broken: The field "lines[].price" that "POST /orders" takes is gone. The service only gives it, and does not take it.'])
+    expect(told(order, null, with_(line({ price: own })))).toEqual(['maybe: The field "lines[].price" that "POST /orders" takes is not there. The service only gives it, and does not take it.'])
+  })
+  test('does not come back when the service only takes it', () => {
+    const secret = { ...text, writeOnly: true }
+    expect(told(get, now, described(paths(), group({ id: text, total: { ...(INVOICE.properties as Record<string, Part>)['total'], writeOnly: true }, status: { type: 'string', enum: ['open', 'paid'] }, code: secret })))).toEqual(['broken: The field "total" of the answer of "GET /invoices/{id}" is gone. The service only takes it, and does not give it.'])
+    const object = needsFor({ objects: { invoice: { ...source, key: ['id'], fields: { id: text, total: text } } } })
+    expect(told(object, now, described(paths(), group({ id: text, total: secret })))).toEqual(['broken: The field "total" in the answer of "GET /invoices/{id}" is gone.'])
+  })
+  test('is nothing, and a new body needs something of it only when the body has to be there', () => {
+    const reason = (required: boolean) => file(group({}), { requestBody: { ...(required ? { required } : {}), ...json(group({ reason: text, by: { ...text, readOnly: true } })) } })
+    expect(told(close, before, reason(false))).toEqual([])
+    expect(told(close, before, reason(true))).toEqual(['broken: "POST /orders/{id}/close" needs "reason" now, and the entry does not send it.'])
+    expect(told(close, reason(false), reason(true))).toHaveLength(1)
+  })
+  test('is asked about when nothing says any more what the operation takes, and when a field cannot be empty any more', () => {
+    const without = fileOf({ '/orders': { post: answers(group({ id: text })) } })
+    expect(told(order, before, without)).toEqual(['maybe: What "POST /orders" takes was a group, and nothing says any more what it is.'])
+    expect(told(order, null, without)).toEqual([])
+    const empty = file(group({ customer: { type: ['string', 'null'] }, lines: { type: 'array', items: line() } }, []))
+    expect(told(order, empty, before)).toEqual(['maybe: The field "customer" that "POST /orders" takes cannot be empty any more.'])
+    expect(told(order, before, empty)).toEqual([])
+  })
+  test('and facts of an earlier version of this program, which only looked at the top, are no change', () => {
+    const { facts, missing, wrong } = factsOf(order, with_(line({ tax: text }, ['tax']), { note: { type: ['string', 'null'] } }))
+    const earlier: Facts = Object.fromEntries(Object.entries(facts).filter(([place]) => !place.includes('[]')).map(([place, { says: { takes_empty: empty, ...says } = {}, ...fact }]) => [place, { ...fact, says: { ...says, ...(empty ? { empty } : {}) } }]))
+    expect(changesFor(earlier, { facts, missing, wrong })).toEqual([])
+  })
 })
 
 test('the address of the connection and that of the file can cut the path at different places', () => {

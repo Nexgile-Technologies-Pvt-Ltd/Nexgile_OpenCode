@@ -21,11 +21,13 @@ export interface TableNeed {
   /** The columns of another table that these ones mean. */
   link?: { columns: string[]; to: string; toColumns: string[] }
 }
+/** What an entry sends at one place, as deep as it says it: a group by its fields, or a list. Null: a single value, or one of which only a run knows what is in it. */
+export type Sent = { fields: Record<string, Sent> } | { items: Sent } | null
 export interface OperationNeed {
   method: string
   path: string
   /** What the entry sends, by where it stands. Null: the entry only comes from this operation and does not call it. */
-  sends: { query: string[]; body: string[] | 'whole'; headers: string[]; /** Null: it takes nothing over from the answer. */ answer: DataSchema | null } | null
+  sends: { query: string[]; body: Sent | 'nothing'; headers: string[]; /** Null: it takes nothing over from the answer. */ answer: DataSchema | null } | null
   /** Fields that the entry has from the answer, wherever they stand in it. */
   fields: string[]
 }
@@ -132,21 +134,23 @@ class Needs {
       // where one of the two is written, it is the whole truth (`request.ts` of the connector)
       const isWritten = call.query !== undefined || call.body !== undefined
       const query = call.query ? Object.keys(call.query) : isWritten ? [] : Object.keys(input.properties).filter((name) => !pathFields(call.path).includes(name))
-      this.operation(connection, { method: call.method, path: call.path, sends: { query, body: sentBy(call.body), headers: Object.keys(call.headers ?? {}), answer: output }, fields: [] })
+      this.operation(connection, { method: call.method, path: call.path, sends: { query, body: call.body === undefined ? 'nothing' : sentIn(call.body, input), headers: Object.keys(call.headers ?? {}), answer: output }, fields: [] })
     }
   }
 
   ofAction({ connection, call, input, output, key_sent_as: sentAs }: AgentPackage['actions'][string]): void {
     if (!('method' in call) || !this.isKind(connection, 'http')) return
     const isWritten = call.query !== undefined || call.body !== undefined
-    const body: string[] | 'whole' = isWritten ? sentBy(call.body) : Object.keys(input.properties).filter((name) => !pathFields(call.path).includes(name))
+    const others = Object.entries(input.properties).filter(([name]) => !pathFields(call.path).includes(name))
+    // an action without anything to say sends nothing (`request.ts` of the connector)
+    const body = call.body !== undefined ? sentIn(call.body, input) : isWritten || others.length === 0 ? 'nothing' : sentAsShape({ type: 'object', properties: Object.fromEntries(others) })
     const [header, field] = typeof sentAs !== 'object' ? [[], []] : 'header' in sentAs ? [[sentAs.header], []] : [[], [sentAs.field]]
     this.operation(connection, {
       method: call.method,
       path: call.path,
       sends: {
         query: Object.keys(call.query ?? {}),
-        body: body === 'whole' ? body : [...body, ...field],
+        body: field.length === 0 || body === null || (body !== 'nothing' && 'items' in body) ? body : { fields: { ...(body === 'nothing' ? {} : body.fields), [field[0]!]: null } },
         headers: [...Object.keys(call.headers ?? {}), ...header],
         answer: output ?? null,
       },
@@ -203,7 +207,24 @@ class Needs {
   }
 }
 
-const sentBy = (body: unknown): string[] | 'whole' => (body === undefined ? [] : typeof body === 'object' && body !== null && !Array.isArray(body) ? Object.keys(body) : 'whole')
+/** What a shape says about what is in it. */
+function sentAsShape(shape: DataSchema): Sent {
+  if (shape.type === 'object') return { fields: Object.fromEntries(Object.entries(shape.properties).map(([name, inner]) => [name, sentAsShape(inner)])) }
+  return shape.type === 'array' ? { items: sentAsShape(shape.items) } : null
+}
+
+/** What is sent for a value of a call: `{ lines: "${input.lines}" }` has in it what the input says about its lines. */
+function sentIn(value: unknown, input: DataSchema): Sent {
+  if (typeof value === 'string') {
+    const [, path] = /^\$\{\s*input((?:\.[A-Za-z_]\w*)+)\s*\}$/.exec(value) ?? []
+    let shape: DataSchema | undefined = path === undefined ? undefined : input
+    for (const name of path?.slice(1).split('.') ?? []) shape = shape?.type === 'object' && Object.hasOwn(shape.properties, name) ? shape.properties[name] : undefined
+    return shape === undefined ? null : sentAsShape(shape)
+  }
+  // of several things in a written list each can have other fields
+  if (Array.isArray(value)) return value.length === 1 ? { items: sentIn(value[0], input) } : null
+  return typeof value === 'object' && value !== null ? { fields: Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, sentIn(inner, input)])) } : null
+}
 
 /** `POST /refunds`, as the drafts write the place of an operation, and `GET /invoices/{id} customerId` for one field of its answer. */
 function operationAt(place: string | undefined): { method: string; path: string; field?: string } | null {

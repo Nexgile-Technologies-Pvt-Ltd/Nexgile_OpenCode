@@ -24,7 +24,7 @@ export type ChangeCode =
   | Saying
 
 /** What a source says about a part beside its sort. */
-export type Saying = 'type' | 'limits' | 'values' | 'empty' | 'needed' | 'unique' | 'reference' | 'goes_away' | 'words' | 'around' | 'text'
+export type Saying = 'type' | 'limits' | 'values' | 'empty' | 'takes_empty' | 'needed' | 'unique' | 'reference' | 'goes_away' | 'words' | 'around' | 'text'
 
 /** One part of a source, as it was at a look. */
 export interface Fact {
@@ -159,6 +159,7 @@ const SENTENCES: Record<Saying, (what: string, before: string | undefined, after
   limits: (what, before, after) => `${what} has other limits. ${after === undefined ? 'Now there are none.' : `Now: ${after}.`}${before === undefined ? '' : ` Before: ${before}.`}`,
   values: (what, before, after) => `${what} has other possible values. ${after === undefined ? 'Now there is no list of them.' : `Now: ${after}.`}${before === undefined ? '' : ` Before: ${before}.`}`,
   empty: (what, _, after) => (after === undefined ? null : `${what} can be empty now.`),
+  takes_empty: (what, _, after) => (after === undefined ? `${what} cannot be empty any more.` : null),
   needed: (what, _, after) => (after === undefined ? null : `${what} has to be there now.`),
   unique: (what, _, after) => (after === undefined ? `Nothing holds any more that ${lower(what)} is different in each row.` : null),
   reference: (what, _, after) => (after === undefined ? `The database does not hold any more that ${lower(what)} belong together.` : null),

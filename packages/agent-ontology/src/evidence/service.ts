@@ -2,9 +2,10 @@
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import { field, fieldsOf, listOf, partOf, readApiFile, textOf, type Fields, type Value } from '../from-openapi/file.ts'
 import { answerOf, jsonOf, NOT_ASKED, operationsOf, routeOf, Shapes, signInNames, type ApiOperation } from '../from-openapi/operations.ts'
+import type { Use } from '../from-openapi/shapes.ts'
 import { kept, NEEDS, UNKNOWN, type Evidence, type Fact } from './change.ts'
 import type { EvidenceOrNot } from './database.ts'
-import type { OperationNeed, ServiceNeed } from './needs.ts'
+import type { OperationNeed, Sent, ServiceNeed } from './needs.ts'
 import { saysOf, sortOf } from './shape.ts'
 
 /** Lists in lists and groups in groups that are looked through for the fields of an object. */
@@ -104,41 +105,65 @@ export class DescribedService {
       if (one) facts[`${place} path.${name}`] = this.factOf(one)
     }
 
-    const body = this.bodyOf(operation)
-    const members = body && this.membersOf(body.schema)
     const needed: Record<string, string> = {}
     for (const name of sends.query) this.addTaken({ facts, missing }, `${place} ?${name}`, taken.query.get(name), `the parameter "${name}" of "${place}"`, `${place} ?`)
     if (sends.query.length > 0) facts[`${place} ?`] = { what: `the parameters of "${place}"`, sort: 'parameters', names: Object.fromEntries([...taken.query].map(([name, one]) => [name, this.sortOf(one.schema)])) }
     for (const [name, one] of taken.query) if (one.isNeeded && !sends.query.includes(name)) needed[name] = 'parameter'
     for (const [name, one] of taken.header) if (one.isNeeded && !sends.headers.some((header) => header.toLowerCase() === name)) needed[one.what] = 'header'
-    if (sends.body !== 'whole' && members) {
-      const within = `${place} body`
-      facts[within] = { what: `what "${place}" takes`, sort: 'group', names: this.sortsOf(members.all) }
-      for (const name of sends.body) {
-        const schema = members.all.get(name)
-        const what = `the field "${name}" that "${place}" takes`
-        this.addTaken({ facts, missing }, `${within}.${name}`, schema === undefined ? undefined : { schema, isNeeded: members.needed.has(name), what }, what, within)
-      }
-      for (const name of members.needed) if (!sends.body.includes(name)) needed[name] = 'field'
-    } else if (body && sends.body !== 'whole' && sends.body.length > 0) facts[`${place} body`] = { what: `what "${place}" takes`, sort: UNKNOWN }
+    const body = this.bodyOf(operation)
+    // who sends nothing has nothing to do with a body that need not be there
+    if (sends.body !== 'nothing' || body?.isNeeded) Object.assign(needed, this.addBody({ facts, missing }, body?.schema, sends.body === 'nothing' ? { fields: {} } : sends.body, { place, own: `${place} body`, inside: '' }))
     facts[`${place} ${NEEDS}`] = { what: `"${place}"`, sort: NEEDS, names: needed }
   }
 
-  private addTaken({ facts, missing }: Pick<Evidence, 'facts' | 'missing'>, own: string, found: Taken | undefined, what: string, within: string): void {
+  /** Goes through all that the entry sends, as deep as both sides say it. Gives the needed fields at the top that the entry does not send. */
+  private addBody(evidence: Pick<Evidence, 'facts' | 'missing'>, value: Value | undefined, sent: Sent, at: { place: string; own: string; /** `lines[].tax` */ inside: string }): Record<string, string> {
+    if (sent === null) return {}
+    const { facts } = evidence
+    const { place, own, inside } = at
+    const what = inside === '' ? `what "${place}" takes` : `"${inside}" of what "${place}" takes`
+    if ('items' in sent) {
+      facts[own] ??= { what, sort: this.sortOf(value) }
+      const items = this.itemsOf(value)
+      if (items !== undefined) this.addBody(evidence, items, sent.items, { place, own: `${own}[]`, inside: `${inside}[]` })
+      return {}
+    }
+    const members = this.membersOf(value)
+    if (!members) {
+      if (inside === '' && Object.keys(sent.fields).length > 0) facts[own] = { what, sort: UNKNOWN }
+      return {}
+    }
+    const taken = this.partsFor(members, 'input')
+    facts[own] = { ...(facts[own] ?? { what, sort: 'group' }), names: this.sortsOf(taken) }
+    const nameOf = (name: string): string => (inside === '' ? name : `${inside}.${name}`)
+    for (const [name, inner] of Object.entries(sent.fields)) {
+      const schema = taken.get(name)
+      const field = `the field "${nameOf(name)}" that "${place}" takes`
+      this.addTaken(evidence, `${own}.${name}`, schema === undefined ? undefined : { schema, isNeeded: members.needed.has(name), what: field }, field, own, members.all.has(name) ? 'The service only gives it, and does not take it.' : undefined)
+      if (schema !== undefined) this.addBody(evidence, schema, inner, { place, own: `${own}.${name}`, inside: nameOf(name) })
+    }
+    const needed = Object.fromEntries([...members.needed].filter((name) => taken.has(name) && !Object.hasOwn(sent.fields, name)).map((name) => [nameOf(name), 'field']))
+    if (inside !== '') facts[`${own} ${NEEDS}`] = { what: `"${place}"`, sort: NEEDS, names: needed }
+    return needed
+  }
+
+  private addTaken({ facts, missing }: Pick<Evidence, 'facts' | 'missing'>, own: string, found: Taken | undefined, what: string, within: string, instead?: string): void {
     if (found) facts[own] = this.factOf(found)
-    else if (!missing.some(({ place }) => place === own)) missing.push({ place: own, what, within, isWhole: false, isUnproven: true })
+    else if (!missing.some(({ place }) => place === own)) missing.push({ place: own, what, within, isWhole: false, isUnproven: true, ...(instead === undefined ? {} : { instead }) })
   }
 
   private factOf({ schema, isNeeded, what }: Taken): Fact {
     const shape = this.shapes.of(schema, 'input').schema
-    return { what, sort: sortOf(shape), says: { ...(shape ? saysOf(shape) : {}), ...(isNeeded ? { needed: 'yes' } : {}) } }
+    // what comes back can be empty now: that is news. For what is sent, it is news when it cannot be any more
+    const { empty, ...says } = shape ? saysOf(shape) : {}
+    return { what, sort: sortOf(shape), says: { ...says, ...(empty ? { takes_empty: empty } : {}), ...(isNeeded ? { needed: 'yes' } : {}) } }
   }
 
-  private bodyOf({ raw }: ApiOperation): { schema: Value | undefined } | null {
+  private bodyOf({ raw }: ApiOperation): { schema: Value | undefined; isNeeded: boolean } | null {
     const part = partOf(this.root, field(raw, 'requestBody'))
     if (!part.ok) return null
     const content = field(part.part, 'content')
-    return jsonOf(content) ?? { schema: field(Object.values(fieldsOf(content) ?? {})[0], 'schema') }
+    return { ...(jsonOf(content) ?? { schema: field(Object.values(fieldsOf(content) ?? {})[0], 'schema') }), isNeeded: field(part.part, 'required') === true }
   }
 
   // --- What it takes over from the answer -------------------------------------------------------------------------------------
@@ -153,13 +178,14 @@ export class DescribedService {
     const members = this.membersOf(value)
     // nothing says what is in it, so nothing can be gone
     if (!members) return
-    const names = this.sortsOf(members.all)
+    const given = this.partsFor(members, 'output')
+    const names = this.sortsOf(given)
     evidence.facts[own] = { ...(evidence.facts[own] ?? { what: `the answer of "${place}"`, sort: 'group' }), names }
     for (const [name, inner] of Object.entries(shape.properties)) {
-      const found = members.all.get(name)
+      const found = given.get(name)
       const what = `the field "${name}" of the answer of "${place}"`
       if (found === undefined) {
-        evidence.missing.push({ place: `${own}.${name}`, what, within: own, isWhole: false, isUnproven: true })
+        evidence.missing.push({ place: `${own}.${name}`, what, within: own, isWhole: false, isUnproven: true, ...(members.all.has(name) ? { instead: 'The service only takes it, and does not give it.' } : {}) })
         continue
       }
       evidence.facts[`${own}.${name}`] = this.answerFact(found, what)
@@ -179,7 +205,8 @@ export class DescribedService {
         if (flat && seen.has(flat)) continue
         seen.add(flat)
         const members = this.membersOf(one)
-        if (members) { groups.push(members.all); next.push(...members.all.values()) }
+        const given = members && this.partsFor(members, 'output')
+        if (given) { groups.push(given); next.push(...given.values()) }
         const items = this.itemsOf(one)
         if (items !== undefined) next.push(items)
       }
@@ -243,6 +270,12 @@ export class DescribedService {
     for (const [name, found] of inForms) if (!all.has(name)) all.set(name, inOneSchema(found.map(([, inner]) => inner)))
     for (const name of forms[0]?.needed ?? []) if (forms.every((form) => form.needed.has(name))) needed.add(name)
     return all.size === 0 ? null : { all, needed: new Set([...needed].filter((name) => all.has(name))) }
+  }
+
+  /** Without the fields that only go the other way: the service fills in a `readOnly` one itself, and never gives a `writeOnly` one. */
+  private partsFor({ all }: Members, use: Use): Map<string, Value> {
+    const other = use === 'input' ? 'readOnly' : 'writeOnly'
+    return new Map([...all].filter(([, value]) => field(this.shapes.flat(value)?.schema ?? value, other) !== true))
   }
 
   private choicesOf(schema: Fields | undefined): Value[] {
