@@ -101,6 +101,8 @@ const MACHINE_CODE = 'workspace/';
 const MACHINE_LINK = /\[([^\]\n]{0,300})\]\((?:<(?:file:\/\/)?\/data\/([^>\n]{1,1000})>|(?:file:\/\/)?\/data\/([^)\s]{1,1000}))\)([ \t]*)/;
 /** A code span, a code reference, or a link to a file of the agent's machine. */
 const SPAN_OR_REFERENCE = new RegExp(`(\`+)([^\`\\n](?:[^\\n]*?[^\`\\n])?)\\1(?!\`)|${CODE_REFERENCE_PATTERN.source}|${MACHINE_LINK.source}`, 'g');
+/** A code span, or a Markdown link whose address is a citation: `[line 41]([code:acme/api/src/a.ts:41])`. */
+const SPAN_OR_CITED_LINK = /(`+)([^`\n](?:[^\n]*?[^`\n])?)\1(?!`)|\[([^[\]\n]{0,300})\]\([ \t]*<?(\[(?:doc|kb|code|item|file|web):[^\]\n]{1,600}\])>?[ \t]*\)/g;
 const ONE_REFERENCE = new RegExp(`^${CODE_REFERENCE_PATTERN.source}$`);
 
 function asCitation(kind: string, target: string): string | null {
@@ -151,16 +153,38 @@ function outsideFences(text: string, written: (line: string) => string): string 
 }
 
 /**
+ * An answer of the agent whose links lead to a citation (`[line 41]([code:acme/api/src/a.ts:41])`) with the citation
+ * itself: the marker is no address, so such a link would open nothing. The words of the link stay before the citation,
+ * unless they only say what the citation shows: the file, its line, the item's key. Code blocks and code spans keep
+ * their text.
+ */
+export function citedLinksAsCitations(text: string): string {
+  if (!/\]\([ \t]*<?\[/.test(text)) return text;
+  return outsideFences(text, (line) =>
+    line.replace(SPAN_OR_CITED_LINK, (whole: string, _ticks: string | undefined, span: string | undefined, words: string | undefined, marker: string | undefined) => {
+      if (span !== undefined || !marker) return whole;
+      const names = (words ?? '')
+        .replace(/[`*]/g, '')
+        .replace(/(?:^|[ \t,:]+|#)(?:lines?[ \t]*|L)?\d+(?:[ \t]*[-–][ \t]*L?\d+)?[ \t]*$/i, '')
+        .trim()
+        .toLowerCase();
+      return names === '' || (names.length > 1 && marker.toLowerCase().includes(names)) ? marker : `${words!.trim()} ${marker}`;
+    }),
+  );
+}
+
+/**
  * An answer of the agent with the code references of a document written as an answer writes them. `#[[file:…]]` is a link
  * in a document only; in a chat it would show as it is typed. A file of a named repository becomes the citation
  * `[code:<owner>/<repo>/<path>:<line>]`, which the service checks like any other; a folder, or a file without a
  * repository, becomes its path as code. A link to a file as the agent's machine names it (`/data/workspace/…`) leads
  * nowhere for a reader, so it becomes a citation too, and one to a guide of its own (`/data/config/…`) the guide's
- * name. Code blocks keep their text, and so do code spans that hold more than a reference.
+ * name. A link that has a citation as its address becomes that citation (`citedLinksAsCitations`). Code blocks keep their text, and so do code spans that hold more than a reference.
  */
 export function codeReferencesAsCitations(text: string): string {
-  if (!text.includes('#[[') && !text.includes(MACHINE_DISK)) return text;
-  return outsideFences(text, (line) =>
+  const cited = citedLinksAsCitations(text);
+  if (!cited.includes('#[[') && !cited.includes(MACHINE_DISK)) return cited;
+  return outsideFences(cited, (line) =>
     line.replace(SPAN_OR_REFERENCE, (whole: string, ...found: Array<string | number | undefined>) => {
       const [, span, kind, target, words, wide, narrow, space, offset] = found as [string?, string?, string?, string?, string?, string?, string?, string?, number?];
       const file = wide ?? narrow;

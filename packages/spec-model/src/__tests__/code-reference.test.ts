@@ -1,6 +1,6 @@
 /** RPO-1: the references that name a repository, `#[[file:owner/name//path#L10-L20]]`, and what is still a plain path. */
 import { describe, expect, test } from 'bun:test';
-import { CODE_REFERENCE_PATTERN, codeReferencesAsCitations, codeReferencesAsNames, codeReferenceTarget, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
+import { CODE_REFERENCE_PATTERN, citedLinksAsCitations, codeReferencesAsCitations, codeReferencesAsNames, codeReferenceTarget, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
 
 const LONG = `${'g'.repeat(255)}/${'n'.repeat(256)}`;
 
@@ -150,6 +150,25 @@ describe("a document's references in an answer of the agent", () => {
     expect(performance.now() - at).toBeLessThan(2_000);
     for (const same of ['`[a.ts](/data/workspace/acme/api/a.ts)`', '```\n[a.ts](/data/workspace/acme/api/a.ts)\n```', '[a](https://a.test/data/workspace/acme/api/a.ts)', 'in /data/workspace/acme/api'])
       expect(codeReferencesAsCitations(same)).toBe(same);
+  });
+
+  test('a link that has a citation as its address becomes the citation: the words stay where they say more than it', () => {
+    const cases: Array<[string, string]> = [
+      ['both ([Template.groovy line 32]([code:acme/api@r1/src/Template.groovy:32]), [line 41]([code:acme/api@r1/src/Template.groovy:41])).', 'both ([code:acme/api@r1/src/Template.groovy:32], [code:acme/api@r1/src/Template.groovy:41]).'],
+      ['[the pause between two calls]([code:acme/api/a.ts:155]) and [`a.ts:7-9`]( <[code:acme/api/a.ts:7]> )', 'the pause between two calls [code:acme/api/a.ts:155] and [code:acme/api/a.ts:7]'],
+      ['See [OP-2]([item:OP-2]), [the plan]([doc:0198#goal]) and []([kb:night-plan.md]).', 'See [item:OP-2], the plan [doc:0198#goal] and [kb:night-plan.md].'],
+      ['[Release 1]([doc:0198#goal]) | [a]([code:acme/api/a.ts])', 'Release 1 [doc:0198#goal] | a [code:acme/api/a.ts]'],
+    ];
+    for (const [text, expected] of cases) {
+      expect(codeReferencesAsCitations(text)).toBe(expected);
+      expect(citedLinksAsCitations(text)).toBe(expected);
+      // reading it again changes nothing
+      expect(codeReferencesAsCitations(expected)).toBe(expected);
+    }
+    for (const same of ['`[a]([code:acme/api/a.ts])`', '```\n[a]([code:acme/api/a.ts])\n```', '[a](https://a.test) [code:acme/api/a.ts]', '[a]([b])', '[a] ([code:acme/api/a.ts])']) expect(citedLinksAsCitations(same)).toBe(same);
+    const at = performance.now();
+    citedLinksAsCitations(`${'['.repeat(100_000)}${'[a]([code:'.repeat(20_000)}`);
+    expect(performance.now() - at).toBeLessThan(2_000);
   });
 
   test('code blocks, longer code spans and texts without a reference stay as they are', () => {

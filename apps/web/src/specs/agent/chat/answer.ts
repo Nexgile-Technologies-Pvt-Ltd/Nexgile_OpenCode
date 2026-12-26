@@ -16,7 +16,7 @@
  */
 import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
-import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
+import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { emphasisOf, parseCommentInline, type CommentInline } from '../../comments/markdown'
 import { knowledgeFilePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
@@ -54,6 +54,8 @@ const MARKED_MARKER = /[ \t]*(`{1,2}|\*{1,3})(?:[ \t]*\[(?:doc|kb|code|item|file
 const PARTIAL_MARKER = /\[(?:d(?:o(?:c)?)?|k(?:b)?|c(?:o(?:d(?:e)?)?)?|i(?:t(?:e(?:m)?)?)?|f(?:i(?:l(?:e)?)?)?|w(?:e(?:b)?)?)?(?::[^\]\n]{0,600})?$/
 /** Backticks or bold opened for a marker that is still arriving (the marker itself is gone by then). */
 const PARTIAL_MARKS = /(^|[ \t])(?:`{1,2}|\*{1,3})$/
+/** A link opened for a marker that is still arriving (`[line 41](`, the marker itself is gone by then). */
+const PARTIAL_LINK = /\[([^[\]\n]{0,300})\]\([ \t]*<?$/
 /** The same for a document's link (`#[[file:…`). */
 const PARTIAL_REFERENCE = /[ \t]*#\[(?:\[(?:[^\]\n]{0,600}\]?)?)?$/
 /** Placeholders for citations inside the text while it is read (never typed by anyone: a NUL). */
@@ -75,6 +77,7 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
     .replace(MARKER, '')
     .replace(PARTIAL_MARKER, '')
     .replace(PARTIAL_MARKS, '$1')
+    .replace(PARTIAL_LINK, '$1')
     .replace(/[ \t]+\n/g, '\n')
 }
 
@@ -163,7 +166,8 @@ function inline(text: string): AnswerInline[] {
 /** An answer's text as blocks, its citations' markers as `citation` parts (by their index in `citations`). */
 export function answerBlocks(text: string, citations: readonly Pick<AgentChatCitation, 'marker'>[] = []): AnswerBlock[] {
   // a NUL typed by anyone is dropped, so only the placeholders below are read as citations (and the bar's of a table)
-  let body = text.replace(/\r\n?/g, '\n').replace(/[\u0000\u0001]/g, '')
+  // an answer that was stored before the server read a link to a citation as that citation still has the link
+  let body = citedLinksAsCitations(text.replace(/\r\n?/g, '\n').replace(/[\u0000\u0001]/g, ''))
   citations.forEach((c, i) => {
     if (c.marker) body = body.split(c.marker).join(`\u0000${i}\u0000`)
   })

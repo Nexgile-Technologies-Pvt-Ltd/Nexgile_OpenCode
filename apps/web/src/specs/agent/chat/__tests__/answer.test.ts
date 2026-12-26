@@ -136,6 +136,13 @@ describe('citations', () => {
     expect(at(`\`lock ${cited.marker}\``)).toMatchObject([{ content: [{ type: 'code', text: 'lock ' }, { type: 'citation' }] }])
   })
 
+  test('a link that leads to a citation, in an answer stored before the server read it as one, is that chip and no link', () => {
+    const cited = code('https://github.com/acme/app/blob/abc/src/lock.ts#L12')
+    const parts = (answerBlocks(`- 40 minutes ([the limit](${cited.marker}), [line 12](${cited.marker})).`, [cited])[0] as AnswerList).items[0]!.content
+    expect(parts.map((p) => (p.type === 'text' ? p.text : p.type))).toEqual(['40 minutes (the limit ', 'citation', ', ', 'citation', ').'])
+    expect(JSON.stringify(parts)).not.toContain('\\u0000')
+  })
+
   test('each marker becomes a chip where it stands, bold text included; an unknown marker is plain text', () => {
     const blocks = answerBlocks(`The code is asked after the password ${doc().marker}. **Locked ${kb.marker}** after five tries.`, [doc(), kb])
     expect(blocks).toHaveLength(1)
@@ -251,6 +258,10 @@ describe('a streaming answer', () => {
     expect(visibleAnswerText('It calls `POST /purge` `[code:acme/api', true)).toBe('It calls `POST /purge` ')
     expect(visibleAnswerText('It calls `POST /purge` `', true)).toBe('It calls `POST /purge` ')
     expect(visibleAnswerText('It calls `Run`', true)).toBe('It calls `Run`')
+    // a link to a citation reads as its words, also while the marker is still arriving
+    expect(visibleAnswerText('Both ([the pause]([code:acme/api/a.ts:3])', true)).toBe('Both (the pause')
+    expect(visibleAnswerText('Both ([the pause]([code:acme/a', true)).toBe('Both (the pause')
+    expect(visibleAnswerText('Both ([the pause](', true)).toBe('Both (the pause')
     expect(visibleAnswerText('Done.\n\n```json\n{"proposals": [', true)).toBe('Done.')
     expect(visibleAnswerText(`Kept [doc:${DOC}#a]`, false)).toBe(`Kept [doc:${DOC}#a]`)
   })
