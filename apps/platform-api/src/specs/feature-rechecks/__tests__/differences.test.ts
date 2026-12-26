@@ -129,6 +129,28 @@ export function refund(
     expect(d.moved).toBe(true)
   })
 
+  test('of a condition that was turned round, each side is shown whole: what follows it went past it', () => {
+    const REFUSES = "    log('this voucher was used before')\n    return refuse(voucher.id, 'used before')\n  }"
+    const PAYS = '    voucher.usedAt = clock.now()\n    vouchers.save(voucher)'
+    const before = `function redeem(voucher) {\n  if (vouchers.isUsed(voucher.id)) {\n${REFUSES}\n${PAYS}\n  return paid(voucher)\n}`
+    const now = `function redeem(voucher) {\n  if (!vouchers.isUsed(voucher.id)) {\n${PAYS}\n    return paid(voucher)\n  }\n${REFUSES.replace(/\n  \}$/, '')}\n}`
+    const d = differencesOf([same('src/voucher.js', before, now)])
+    const side = (sign: string) => d.changed[0]!.hunks.flatMap((h) => h.lines.filter((l) => l[0] === ' ' || l[0] === sign).map((l) => l.slice(1).trim()))
+    expect(side('-').slice(0, 7)).toEqual(['function redeem(voucher) {', 'if (vouchers.isUsed(voucher.id)) {', "log('this voucher was used before')", "return refuse(voucher.id, 'used before')", '}', 'voucher.usedAt = clock.now()', 'vouchers.save(voucher)'])
+    expect(side('+').slice(0, 8)).toEqual(['function redeem(voucher) {', 'if (!vouchers.isUsed(voucher.id)) {', 'voucher.usedAt = clock.now()', 'vouchers.save(voucher)', 'return paid(voucher)', '}', "log('this voucher was used before')", "return refuse(voucher.id, 'used before')"])
+    expect(d.changed[0]!.hunks.flatMap((h) => h.numbers).filter(([was, is]) => was === null && is === null)).toEqual([])
+    expect(d.moved).toBe(true)
+  })
+
+  test('a block that went into a function of its own, or that moved with the changed line in it, still only moved', () => {
+    const LOGS = "    log('a second person has to say yes')\n    return waitFor(secondPerson, 'approval')"
+    const SENDS = '  const order = bank.orderOf(amount, account)\n  bank.send(order)\n  return bank.receiptOf(order)\n}'
+    const before = `function pay(amount) {\n  if (amount > limit) {\n${LOGS}\n  }\n${SENDS}`
+    const now = `function pay(amount) {\n  if (amount >= limit) return ask()\n${SENDS}\n\nfunction ask() {\n${LOGS}\n}`
+    expect(said(differencesOf([same('src/pay.js', before, now)]))).toEqual(['src/pay.js -if (amount > limit) {', 'src/pay.js +if (amount >= limit) return ask()', 'src/pay.js +function ask() {'])
+    expect(said(differencesOf([same('src/a.ts', `${REFUND}\n${LATE}`, `${LATE}\n${REFUND.replace('500', '700')}`)]))).toEqual(['src/a.ts -const limit = 500', 'src/a.ts +const limit = 700'])
+  })
+
   test('answers that changed places are a change: words that stand everywhere are not followed', () => {
     const before = 'function mayPay(a) {\n  if (a.blocked) return false\n  return true\n}'
     const now = 'function mayPay(a) {\n  if (a.blocked) return true\n  return false\n}'

@@ -36,7 +36,8 @@ default branch. You may leave the page.
    ([features.md](features.md)). Code that no feature describes is sorted by folder. Tests, settings, texts and
    [copied libraries](repository.md#folders-that-are-not-counted) are left out, unless a feature links them.
 3. **What only looks different is no difference**: another format, comments, imports, and lines that stand elsewhere in the
-   same code.
+   same code. Lines that went past a changed one count with it: what follows a changed condition says
+   when it happens.
 
 The table has the features down and the forks across:
 

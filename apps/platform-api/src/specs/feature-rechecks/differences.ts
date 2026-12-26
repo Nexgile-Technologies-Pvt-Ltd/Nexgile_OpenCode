@@ -14,7 +14,8 @@
  * 4. **Moves**: a run of lines that was taken out in one place and put in at another, in any of the files, is the same
  *    code when it says enough (`MOVED_SIGNS`): `return false` alone stands everywhere. Every line is used once, so of two
  *    equal blocks that became one the second counts as taken out. A run ends where a line ends on both sides: of a line
- *    that says more now, the agent sees what it said before as well.
+ *    that says more now, the agent sees what it said before as well. Lines that went past a line that changed are shown
+ *    after all (`showMovesPast`): what follows a changed `if` says when it happens.
  *
  * What is doubtful stays: it is better that the agent reads a line too many than that a changed rule is missed.
  * `others`: files that are not the feature's. They are looked at only for lines that went there or came from there; of one
@@ -215,6 +216,8 @@ interface Compared {
   before: Side
   after: Side
   steps: Step[]
+  /** The changed lines that stand at one place, by each of them. */
+  places: { before: Map<number, Place>; after: Map<number, Place> }
 }
 
 /** Languages without brackets around what belongs together. */
@@ -322,7 +325,8 @@ function compareFile(pair: FilePair, other: boolean): Compared {
       break
     }
   }
-  return { pair, other, before, after, steps }
+  const placesOf = (side: 'before' | 'after') => new Map(places.flatMap((p) => p[side].map((line) => [line, p] as const)))
+  return { pair, other, before, after, steps, places: { before: placesOf('before'), after: placesOf('after') } }
 }
 
 // ── lines that went elsewhere ───────────────────────────────────────────────
@@ -370,8 +374,15 @@ function commonSigns(a: string, from: number, b: string, to: number): number {
 const sameSteps = (a: Run, lines: readonly number[], b: Run, linesThere: readonly number[]): boolean =>
   lines.length !== linesThere.length || lines.every((line, k) => sameStep(a.file[a.side], lines[0]!, line, b.file[b.side], linesThere[0]!, linesThere[k]!))
 
-/** Marks runs of lines that were taken out here and put in there; answers those lines of each side of a file, and the files that exchanged lines with one of the feature's. */
-function findMoves(files: readonly Compared[]): { touched: Map<Side, number[]>; partners: Set<Compared> } {
+/** Lines that stand at another place of the same file now. */
+interface Move {
+  file: Compared
+  before: number[]
+  after: number[]
+}
+
+/** Marks runs of lines that were taken out here and put in there; answers those lines of each side of a file, the files that exchanged lines with one of the feature's, and the moves within a file. */
+function findMoves(files: readonly Compared[]): { touched: Map<Side, number[]>; partners: Set<Compared>; within: Move[] } {
   const places = new Map<string, Array<{ run: Run; line: number }>>()
   for (const run of files.flatMap((f) => runsOf(f, 'after'))) {
     run.starts.forEach((start, line) => {
@@ -384,7 +395,8 @@ function findMoves(files: readonly Compared[]): { touched: Map<Side, number[]>; 
   }
   const touched = new Map<Side, number[]>()
   const partners = new Set<Compared>()
-  if (places.size === 0) return { touched, partners }
+  const within: Move[] = []
+  if (places.size === 0) return { touched, partners, within }
   const take = (run: Run, first: number, last: number) => {
     const side = run.file[run.side]
     const lines = run.lines.slice(first, last + 1)
@@ -425,11 +437,43 @@ function findMoves(files: readonly Compared[]): { touched: Map<Side, number[]>; 
       if (!sameSteps(run, run.lines.slice(i, best.last + 1), best.at.run, best.at.run.lines.slice(best.at.line, there + 1))) continue
       if (there >= best.at.line) take(best.at.run, best.at.line, there)
       take(run, i, best.last)
+      if (there >= best.at.line && best.at.run.file === run.file) within.push({ file: run.file, before: run.lines.slice(i, best.last + 1), after: best.at.run.lines.slice(best.at.line, there + 1) })
       if (!run.file.other || !best.at.run.file.other) for (const file of [run.file, best.at.run.file]) partners.add(file)
       i = best.last
     }
   }
-  return { touched, partners }
+  return { touched, partners, within }
+}
+
+/**
+ * Shows lines that moved past a line that changed. Of `if (taken) { refuse } save` and `if (free) { save } refuse` the
+ * refusal only moved, but without it the first one reads as if it saved what is taken. A block that moved together with
+ * the changed line in it, or into a function of its own, still only moved.
+ */
+function showMovesPast(moves: readonly Move[]): void {
+  /** Whether the line next to these is one that reads otherwise now. */
+  const isBesideChange = (file: Compared, name: 'before' | 'after', from: number, step: 1 | -1): 'altered' | 'changed' | null => {
+    const { states } = file[name]
+    let i = from + step
+    while (states[i] === 'silent') i += step
+    if (states[i] !== 'changed') return null
+    const place = file.places[name].get(i)
+    return place && place.before.some((l) => file.before.states[l] === 'changed') && place.after.some((l) => file.after.states[l] === 'changed') ? 'altered' : 'changed'
+  }
+  const isPast = ({ file, before, after }: Move): boolean =>
+    ([-1, 1] as const).some((step) => {
+      const [was, now] = [isBesideChange(file, 'before', before.at(step === 1 ? -1 : 0)!, step), isBesideChange(file, 'after', after.at(step === 1 ? -1 : 0)!, step)]
+      return (was === 'altered' && now === null) || (now === 'altered' && was === null)
+    })
+  for (const { file, before, after } of moves.filter(isPast)) {
+    for (const [side, lines] of [[file.before, before], [file.after, after]] as const) {
+      // with the brackets among them and beside them
+      let [first, last] = [lines[0]!, lines.at(-1)!]
+      while (side.states[first - 1] === 'silent') first--
+      while (side.states[last + 1] === 'silent') last++
+      side.states.fill('changed', first, last + 1)
+    }
+  }
 }
 
 // ── what is left ────────────────────────────────────────────────────────────
@@ -492,7 +536,7 @@ export function differencesOf(files: readonly FilePair[], others: readonly FileP
 /** The same with the pair that each difference is of, and those of `others` that lines went to or came from. */
 export function differencesWith<P extends FilePair>(files: readonly P[], others: readonly P[] = []): Omit<Differences, 'changed'> & { changed: Array<{ pair: P; difference: Difference }>; used: P[] } {
   const compared = [...files.map((f) => compareFile(f, false)), ...others.map((f) => compareFile(f, true))]
-  const { touched, partners } = findMoves(compared)
+  const { touched, partners, within } = findMoves(compared)
   for (const file of compared) {
     if (!file.other) continue
     // the rest of a file that is not the feature's is somebody else's
@@ -503,6 +547,8 @@ export function differencesWith<P extends FilePair>(files: readonly P[], others:
       })
     }
   }
+  const moved = compared.some((f) => !f.other && [f.before, f.after].some((side) => side.states.some((s) => s === 'moved' || s === 'format')))
+  showMovesPast(within)
   const changed = compared.flatMap((file) => {
     if (!isLeftIn(file.before) && !isLeftIn(file.after)) return []
     const { path, previousPath } = file.pair
@@ -513,6 +559,6 @@ export function differencesWith<P extends FilePair>(files: readonly P[], others:
     changed,
     used: compared.flatMap((f) => (f.other && partners.has(f) ? [f.pair as P] : [])),
     lines: changed.reduce((n, { difference: c }) => n + c.hunks.reduce((m, h) => m + h.lines.filter((l) => l[0] !== ' ').length, 0), 0),
-    moved: compared.some((f) => !f.other && [f.before, f.after].some((side) => side.states.some((s) => s === 'moved' || s === 'format'))),
+    moved,
   }
 }
