@@ -26,6 +26,23 @@ export function formatShortRelativeTime(timestamp: number): string {
   return `${days}d ago`
 }
 
+/** One run of an automation's history, as the workspace's server sends it. */
+type HistoryRow = Pick<Awaited<ReturnType<typeof window.electronAPI.getAutomationHistory>>[number], 'ok' | 'prompt' | 'error' | 'skipped'> & {
+  webhook?: { method: string; url: string; attempts?: number }
+  script?: { script: string; exitCode: number | null }
+}
+
+/**
+ * What a row of the history says about its run: why it was skipped, the webhook or script it ran, else its prompt. A
+ * prompt that failed says why instead: every run has the same prompt, and it stands above the list.
+ */
+export function historyRowText(e: HistoryRow, t: (key: string, values: Record<string, unknown>) => string): string | undefined {
+  if (e.skipped) return t('automations.skippedSummary', { reason: e.skipped })
+  if (e.webhook) return `Webhook ${e.webhook.method} ${e.webhook.url}${e.webhook.attempts && e.webhook.attempts > 1 ? ` (${e.webhook.attempts} attempts)` : ''}`
+  if (e.script) return `Script ${e.script.script}${e.script.exitCode !== null && e.script.exitCode !== 0 ? ` (exit ${e.script.exitCode})` : ''}`
+  return e.ok ? e.prompt : e.error || e.prompt
+}
+
 const WEEKDAY_PLURALS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
 const WEEKDAY_ABBREVIATIONS: Record<string, number> = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 }
 

@@ -333,10 +333,17 @@ export function buildWebhookEnv(event: AutomationEvent, payload: BaseEventPayloa
  * - HOME/USERPROFILE: bun/uv cache + python interpreter installs
  * - SYSTEMROOT/WINDIR/SYSTEMDRIVE/COMSPEC/PATHEXT/TEMP/TMP: Windows can't
  *   spawn or do DNS/socket work without these
+ * - UV_PYTHON_INSTALL_DIR/UV_CACHE_DIR: where uv's Python and packages are. A cloud workspace has
+ *   them in its image: without the first, uv took the links in HOME for its own Python and stopped
+ *   at the read-only file system, so no python3 script started there
  */
-const SCRIPT_ENV_PLATFORM_ESSENTIALS = process.platform === 'win32'
-  ? ['USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP']
-  : ['HOME'];
+const SCRIPT_ENV_PLATFORM_ESSENTIALS = [
+  ...(process.platform === 'win32'
+    ? ['USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP']
+    : ['HOME']),
+  'UV_PYTHON_INSTALL_DIR',
+  'UV_CACHE_DIR',
+];
 
 export interface ScriptEnvOptions {
   /** Workspace root, exposed as NEXGILE_WORKSPACE_PATH */

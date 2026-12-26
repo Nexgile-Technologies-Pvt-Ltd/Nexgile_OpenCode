@@ -69,4 +69,20 @@ describe('automation prompt batches', () => {
     expect(started).toEqual(['plain', 'conditioned'])
     expect((await history()).map(entry => entry.sessionId).sort()).toEqual(['s-conditioned', 's-plain'])
   })
+
+  it('counts a run whose turn ended in an error as failed, and one that got over an error as done', async () => {
+    const chats: Record<string, Array<{ role: string; content: string }>> = {
+      failed: [{ role: 'user', content: 'go' }, { role: 'assistant', content: 'I look.' }, { role: 'error', content: 'Connection Error: Could not reach the AI service.' }],
+      retried: [{ role: 'user', content: 'go' }, { role: 'error', content: 'Connection Error' }, { role: 'assistant', content: 'Done.' }],
+    }
+    for (const [id, messages] of Object.entries(chats)) (sm as any).sessions.set(id, { id, messages })
+    ;(sm as any).executePromptAutomation = async (opts: { prompt: string }) => ({ sessionId: opts.prompt })
+
+    await (sm as any).runReadyPrompts('ws', tmpRoot, [pending('m1', 'failed'), pending('m2', 'retried')])
+
+    const runs = Object.fromEntries((await history()).map(entry => [entry.prompt, entry]))
+    expect(runs.failed).toMatchObject({ ok: false, sessionId: 'failed', error: 'Connection Error: Could not reach the AI service.' })
+    expect(runs.retried).toMatchObject({ ok: true, sessionId: 'retried' })
+    expect(runs.retried.error).toBeUndefined()
+  })
 })

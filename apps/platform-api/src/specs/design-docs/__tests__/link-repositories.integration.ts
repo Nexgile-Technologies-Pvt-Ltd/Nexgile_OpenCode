@@ -696,6 +696,16 @@ describe('links that are missing here, looked up in the other repositories', () 
     expect(await elsewhere(m)).toEqual({ ...NOTHING, several: 1, nowhere: 1 })
   })
 
+  test('a skill of the project is no document of its design: the paths in its text are examples, counted and looked up by nobody', async () => {
+    const m = await aProject(['web', 'api'])
+    const id = await aDesign(m.projectId, 'For example `src/api.ts`, so #[[file:src/api.ts]] and #[[file:src/gone.ts]].\n', { kind: 'skill', scope: undefined })
+    await runChecks()
+    expect(Object.values(statusesOf(await links(id)))).toEqual(['missing', 'missing'])
+    expect(await missingHere(m)).toBeUndefined()
+    expect(await elsewhere(m)).toEqual(NOTHING)
+    expect(await suggestionsOf(id)).toEqual([])
+  })
+
   test('a repository GitHub cannot read is named and the others are looked in; asked again it is read', async () => {
     const m = await aProject(['web', 'mobile', 'infra'])
     const one = await aDesign(m.projectId, '# One\n\nSee #[[file:src/mobile.ts]].\n')

@@ -14,6 +14,10 @@ only the owner is offered `/schedule` in a chat, which opens the form for a new 
 one when the owner asks for it, and tells anybody else to ask the owner. An **editor** can press **Run now**. A
 **viewer** reads the tasks, their next run and their history.
 
+In the history a run that made a chat of its own stands as failed, with the reason, when the chat ended in an error, for
+example because the AI connection's key was revoked during the night. A task that fails stays switched on: its next run is
+at the next scheduled time.
+
 ## What a run may do
 
 A workstream's task runs as a thread, with the workstream's permission. A task made with `/schedule` in a chat outside a

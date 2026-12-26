@@ -2,10 +2,15 @@
  * The windows that are open are remembered while the app runs, not only when it quits: a crash, a killed process or a
  * power cut never reaches `before-quit`, and the next start opened the chat of the last proper quit.
  */
-import { afterEach, describe, expect, it, mock } from 'bun:test'
+import { afterAll, afterEach, describe, expect, it, mock } from 'bun:test'
 
 const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
-mock.module('../logger', () => ({ mainLog: log, default: log }))
+const actualLogger = { ...(await import('../logger')) }
+mock.module('../logger', () => ({ ...actualLogger, mainLog: log, default: log }))
+// Put the real module back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('../logger', () => actualLogger)
+})
 
 const { keepWindowStateSaved } = await import('../window-state')
 type WindowState = Parameters<Parameters<typeof keepWindowStateSaved>[1] & object>[0]

@@ -122,7 +122,11 @@ window.parent.postMessage({
   grantId: 'grant_1a2b3c4d',               // an approved grant on this page
   invocation: { kind: 'api', method: 'GET', path: '/health' }  // must match the grant
 }, '*');
-// Result arrives as an 'action-result' message (match by requestId).
+// The answer is a message to the page. Its fields are inside payload.result, not in payload itself:
+//   { protocol: 'craft-pages/v1', type: 'action-result',
+//     payload: { result: { requestId, ok, status?, body?, error?, durationMs } } }
+// Match it by msg.payload.result.requestId. It always comes: also after an error, a time limit or a cancel
+// (ok: false, error: 'Cancelled'), so end the "running" state of a button there.
 ```
 
 ### Requesting grants from inside the page
@@ -185,7 +189,7 @@ window.parent.postMessage({
   grantId: scriptGrant.id,
   invocation: { kind: 'script' }              // nothing else — the page cannot pass args
 }, '*');
-// action-result body → { exitCode, stdout, stderr }. ok === (exitCode === 0),
+// msg.payload.result.body → { exitCode, stdout, stderr }. msg.payload.result.ok === (exitCode === 0),
 // but stdout/stderr are returned even on a non-zero exit.
 ```
 
