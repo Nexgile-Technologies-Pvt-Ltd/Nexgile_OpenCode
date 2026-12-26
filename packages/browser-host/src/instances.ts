@@ -112,6 +112,8 @@ export interface HeadlessInstance {
   browserSession: string
   /** The member whose profile `main` uses (RUN-01's principal sub); null: the workspace's. */
   member: string | null
+  /** Its cookies and storage are the profile on disk; false: they live in `memoryState` as long as the browser does. */
+  savedProfile: boolean
   createdAt: number
   lastUsedAt: number
 
@@ -121,7 +123,7 @@ export interface HeadlessInstance {
   /** Where the page was, to open it there again after parking. */
   url: string
   title: string
-  /** A named session's cookies and storage while parked (main's are on disk). */
+  /** The cookies and storage of a browser without a saved profile, while it is parked. */
   memoryState?: StorageState
   /** Calls on the page under way: a busy browser is never parked. */
   busy: number
@@ -183,7 +185,7 @@ export interface HeadlessInstance {
   stepChanged: (step: BrowserStep) => void
 }
 
-export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionId' | 'workspaceId' | 'browserSession' | 'member'> & {
+export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionId' | 'workspaceId' | 'browserSession' | 'member' | 'savedProfile'> & {
   now: number
   viewport: { width: number; height: number }
   ownerType?: HeadlessInstance['ownerType']

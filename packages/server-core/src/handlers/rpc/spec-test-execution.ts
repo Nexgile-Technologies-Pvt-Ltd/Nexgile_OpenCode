@@ -8,6 +8,7 @@
  *   commands, no file edits), memory off, in the checkouts folder when the project has repositories (its
  *   `.nexgile/browser.json` names the test accounts). One session per run, kept for `idleMs` (30 minutes) after its
  *   turn, so the browser keeps its page and sign-ins from one execution to the next; one execution of a run at a time.
+ *   The browser of a run starts empty, and its cookies and storage go with the run (#1743, `browser/own-storage.ts`).
  * - The Specs tools: the runner first asks `mcp.url` to `initialize` with the token (5 s). When it does not answer, no
  *   turn runs (the agent could not record a result): the start says `toolsReachable: false` and the result is
  *   `tools_unreachable`. Otherwise the run gets one source of its own, `specs-testrun-<the run id's last 12 hex digits>`,
@@ -74,6 +75,7 @@ import {
   type SpecTestExecutionUsage,
 } from '@nexgile/shared/specs/test-execution-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { keepBrowserStorageToSession } from '@nexgile/server-core/browser/own-storage'
 import { clearRealSystem, guardRealSystem } from '@nexgile/server-core/browser/real-system'
 import { clearProjectTestAccounts, setProjectTestAccounts } from '@nexgile/server-core/browser/typed-secrets'
 import type { IBrowserPaneManager } from '../browser-pane-manager-interface'
@@ -272,6 +274,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     clearRealSystem(kept.sessionId)
     setSessionUnwatched(kept.sessionId, false)
     setSessionVerbatim(kept.sessionId, false)
+    keepBrowserStorageToSession(kept.sessionId, false)
     try {
       // the browser, its recordings and its step files (screenshots of pages, traces) go with the session
       browser?.destroyForSession(kept.sessionId)
@@ -399,6 +402,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       keepSpecAgentSessionApart(session.id, true)
       // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
       setSessionVerbatim(session.id, true)
+      // #1743: no sign-in and no basket of an earlier run, and none of this one for a later run
+      keepBrowserStorageToSession(session.id, true)
       kept = { runId: req.runId, workspaceRoot: root, sessionId: session.id, slug, fileBugs, program, idle: null, running: null, closing: false }
       runs.set(req.runId, kept)
     }

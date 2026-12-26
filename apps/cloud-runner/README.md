@@ -1414,7 +1414,8 @@ method table, the limits and the counters). Chromium starts on the first browser
 and closes after 10 minutes with no page open; the runner's stop saves every profile and closes it before the
 sessions flush. Each member's `main` browser keeps its own profile at
 `$NEXGILE_CONFIG_DIR/browser/profiles/<member sub>/main/storage.json` (the member is the session's `startedBy`,
-the principal that created it; a session nobody started, such as a scheduled task, uses `profiles/workspace`),
+the principal that created it; a session nobody started, such as a scheduled task, uses `profiles/workspace`; the
+browser of a test run by the agent starts empty and is kept nowhere),
 and a chat sees and drives only its own browsers. The site rules are Settings' lists and the approved rules of
 the project's `.nexgile/browser.json` (the project folder from the session's workspace and working directory).
 

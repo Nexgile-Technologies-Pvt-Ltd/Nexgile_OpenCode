@@ -49,7 +49,8 @@ and a config folder.
   context of its own. A chat's `main` session keeps its member's profile (cookies and local
   storage) at `<config>/browser/profiles/<member sub>/main/storage.json`, saved every 60 s and when
   it closes; a session nobody started (a scheduled task) uses `profiles/workspace/main`. Named
-  sessions (BRW-02) live in memory only, as on desktop.
+  sessions (BRW-02) live in memory only, as on desktop, and so does the browser of a test run by the agent,
+  which starts empty (server-core's `browser/own-storage.ts`).
 - **Pages are parked** after 10 minutes without use (the context closes, the profile is saved) and
   open again where they were on the next call.
 - **Every request is checked** before it leaves (`BrowserNetwork.check`): pages, frames,

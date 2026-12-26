@@ -8,7 +8,8 @@
  * - the turn's WebM (and a GIF in the kept session's next execution) and the final PNG screenshot are handed back,
  *   read in parts through the evidence channel, and gone from the browser's own step files;
  * - an address the browser may not open still runs the turn (`navigate_failed`), and closing the run removes the
- *   session's browser files.
+ *   session's browser files;
+ * - a run's sign-ins stay from one execution to the next and end with the run (#1743).
  *
  * Without a Chromium for this Playwright the whole file is skipped with the reason.
  */
@@ -25,6 +26,7 @@ import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { registerSpecTestExecutionHandlers } from '@nexgile/server-core/handlers/rpc/spec-test-execution'
 import { HeadlessBrowserPaneManager } from '../manager'
 import { loopbackOnlyNetwork } from '../network'
+import { mainProfileFile } from '../profiles'
 import { NO_SITE_RULES } from '../site-policy'
 import { probeChromium, recordingLauncher, sayProbe } from './sealed-helpers'
 
@@ -37,11 +39,20 @@ const EXECUTION_1 = '0193c000-0000-7000-9000-000000000001'
 const EXECUTION_2 = '0193c000-0000-7000-9000-000000000002'
 const RUN_BLOCKED = '0193c000-0000-7000-8000-000000000002'
 const EXECUTION_3 = '0193c000-0000-7000-9000-000000000003'
+const RUN_SIGNED_IN = '0193c000-0000-7000-8000-000000000003'
+const EXECUTION_4 = '0193c000-0000-7000-9000-000000000004'
+const EXECUTION_5 = '0193c000-0000-7000-9000-000000000005'
+const RUN_AFTER = '0193c000-0000-7000-8000-000000000004'
+const EXECUTION_6 = '0193c000-0000-7000-9000-000000000006'
 const TOKEN = ['nxa', 'testrun', 'chromium', 'token', '0123456789'].join('_')
 
 const SHOP = (title: string, body: string) => `<!doctype html><html><head><title>${title}</title></head><body style="font:16px sans-serif">${body}</body></html>`
+/** The cookies each visit of the cart came with. */
+const cartCookies: string[] = []
 const fixture = (req: Request): Response => {
   const path = new URL(req.url).pathname
+  if (path === '/sign-in') return new Response(SHOP('Signed in', '<h1>Hello Carla</h1><script>localStorage.basket = "40"</script>'), { headers: { 'content-type': 'text/html', 'set-cookie': 'customer=carla; Path=/; Max-Age=86400' } })
+  if (path === '/cart') cartCookies.push(req.headers.get('cookie') ?? '')
   if (path === '/cart') return new Response(SHOP('Cart', '<h1>Your cart</h1><p id="total">Total: 12.00</p>'), { headers: { 'content-type': 'text/html' } })
   return new Response(SHOP('Fixture shop', '<h1>Fixture shop</h1><a href="/cart">Cart</a>'), { headers: { 'content-type': 'text/html' } })
 }
@@ -208,4 +219,27 @@ describe.skipIf(!probe.available)('a test execution in the runner\'s real browse
     expect(result.evidence.map((e) => e.name)).toEqual(['recording.webm', 'final-screenshot.png'])
     await call(RPC_CHANNELS.specs.CLOSE_TEST_RUN, WORKSPACE_ID, RUN_BLOCKED)
   }, 90_000)
+
+  test('a sign-in stays for the run\'s next execution, and a later run begins without it', async () => {
+    const profile = mainProfileFile(configDir, null)
+    rmSync(profile, { force: true })
+    await call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(RUN_SIGNED_IN, EXECUTION_4, { idleMs: 120_000 }))
+    const first = await ended(EXECUTION_4)
+    expect(cartCookies.at(-1)).toBe('')
+    const browserId = await manager.createForSessionAsync(first.sessionId!, { workspaceId: WORKSPACE_ID })
+    await manager.navigate(browserId, `${origin}/sign-in`)
+
+    await call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(RUN_SIGNED_IN, EXECUTION_5, { idleMs: 120_000 }))
+    await ended(EXECUTION_5)
+    expect(cartCookies.at(-1)).toBe('customer=carla')
+    await call(RPC_CHANNELS.specs.CLOSE_TEST_RUN, WORKSPACE_ID, RUN_SIGNED_IN)
+    // a profile would be written when the browser closes
+    await Bun.sleep(1_000)
+    expect(existsSync(profile)).toBe(false)
+
+    await call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(RUN_AFTER, EXECUTION_6, { idleMs: 120_000 }))
+    await ended(EXECUTION_6)
+    expect(cartCookies.at(-1)).toBe('')
+    await call(RPC_CHANNELS.specs.CLOSE_TEST_RUN, WORKSPACE_ID, RUN_AFTER)
+  }, 120_000)
 })

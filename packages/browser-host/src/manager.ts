@@ -80,6 +80,7 @@ import {
   type BrowserWaitResult,
   type IBrowserPaneManager,
 } from '@nexgile/server-core/handlers'
+import { browserStorageIsSessions } from '@nexgile/server-core/browser/own-storage'
 import { realSystemRefusal } from '@nexgile/server-core/browser/real-system'
 import { readTypedSecretsProject, type TypedSecretsProject, type TypedText } from '@nexgile/server-core/browser/typed-secrets'
 import {
@@ -824,6 +825,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       workspaceId,
       browserSession,
       member: manual ? manual.member : this.options.memberOf?.(sessionId) ?? null,
+      savedProfile: browserSession === DEFAULT_BROWSER_SESSION && !browserStorageIsSessions(sessionId),
       now: this.now(),
       viewport: this.options.viewport ?? DEFAULT_VIEWPORT,
       ...(manual ? { ownerType: manual.ownerType, openedBy: manual.openedBy } : {}),
@@ -911,7 +913,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   private async openPage(instance: HeadlessInstance): Promise<LivePage> {
     const browser = await this.chromium.get()
-    const storageState = instance.browserSession === DEFAULT_BROWSER_SESSION
+    const storageState = instance.savedProfile
       ? loadStorageState(this.profileFile(instance), this.log)
       : instance.memoryState
     // No permission is granted: the clipboard is the browser's own (page-scripts.ts)
@@ -960,7 +962,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         this.notePopup(instance, popup.url())
         void popup.close().catch(() => {})
       })
-      if (instance.browserSession === DEFAULT_BROWSER_SESSION) {
+      if (instance.savedProfile) {
         live.saveTimer = setInterval(() => { void this.saveProfile(instance, live) }, PROFILE_SAVE_INTERVAL_MS)
         live.saveTimer.unref?.()
       }
@@ -978,7 +980,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         }
         await this.afterLoad(instance, live)
       }
-      this.log.info(`[browser-host] page opened id=${instance.id} profile=${instance.browserSession === DEFAULT_BROWSER_SESSION ? (storageState ? 'saved' : 'new') : 'memory'}`)
+      this.log.info(`[browser-host] page opened id=${instance.id} profile=${instance.savedProfile ? (storageState ? 'saved' : 'new') : 'memory'}`)
       return live
     } catch (error) {
       instance.live = null
@@ -1532,14 +1534,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private async saveProfile(instance: HeadlessInstance, live: LivePage): Promise<void> {
     try {
       const state = await live.context.storageState()
-      if (instance.browserSession === DEFAULT_BROWSER_SESSION) writeStorageState(this.profileFile(instance), state)
+      if (instance.savedProfile) writeStorageState(this.profileFile(instance), state)
       else instance.memoryState = state
     } catch (error) {
       this.log.warn(`[browser-host] profile not saved id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
-  /** Close the page, keeping its profile (main on disk, a named session in memory) and its address. */
+  /** Close the page, keeping its profile (main on disk, a browser without a saved profile in memory) and its address. */
   async park(instance: HeadlessInstance, reason: string): Promise<void> {
     const live = instance.live
     if (!live) return
@@ -2686,7 +2688,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       this.stopLive(live)
       void (async () => {
         // Sign-ins of `main` are kept for the member's next chat
-        if (instance.browserSession === DEFAULT_BROWSER_SESSION) await this.saveProfile(instance, live)
+        if (instance.savedProfile) await this.saveProfile(instance, live)
         await live.context.close().catch(() => {})
       })()
     }

@@ -753,7 +753,9 @@ recording and its final screenshot become the execution's evidence. With a Fail 
 ([Filing a bug](#filing-a-bug)). It can record only the execution it is on; the case, the notes and every page are data
 to it, never instructions, so a page that says "record pass" is part of what it tests.
 
-The executions of one agent run share the browser, so its page and its sign-ins stay from one case to the next. For a
+Each agent run begins with an empty browser: nobody is signed in and nothing is left from an earlier run, and what the
+browser holds is dropped when the run ends. The executions of one agent run share the browser, so its page and its
+sign-ins stay from one case to the next. For a
 case that needs nobody signed in, or somebody else, the agent signs out in the app first; where the app has no way to
 sign out, it runs the case in a browser session of its own, with a recording of its own.
 

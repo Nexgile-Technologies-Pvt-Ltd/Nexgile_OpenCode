@@ -281,7 +281,7 @@ describe('emulation (RUN-06, BRW-10)', () => {
 })
 
 describe('the logs, as on desktop (RUN-06)', () => {
-  const instance = () => newInstance({ id: 'b1', ownerSessionId: 's1', workspaceId: null, browserSession: 'main', member: null, now: 0, viewport: { width: 1280, height: 800 } })
+  const instance = () => newInstance({ id: 'b1', ownerSessionId: 's1', workspaceId: null, browserSession: 'main', member: null, savedProfile: true, now: 0, viewport: { width: 1280, height: 800 } })
 
   test('Playwright\'s words in the desktop\'s', () => {
     expect(desktopResourceType('document', true)).toBe('mainFrame')

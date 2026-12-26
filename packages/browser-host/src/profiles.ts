@@ -6,7 +6,7 @@
  * storage), at `<config>/browser/profiles/<member sub>/main/storage.json`, saved every 60 s and when
  * the context closes, so members of a shared workspace never share cookies. A session nobody started
  * (a scheduled task) uses `profiles/workspace/main`. Named sessions are kept in memory only, as on
- * desktop. Downloads go to the session folder's `downloads`, as on desktop.
+ * desktop, and so is the browser of a test run by the agent, which starts empty (server-core's `browser/own-storage.ts`). Downloads go to the session folder's `downloads`, as on desktop.
  */
 
 import { createHash } from 'node:crypto'
