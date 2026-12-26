@@ -100,6 +100,7 @@ const AS_OWNER: Record<string, string> = {
   knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
   shared_requirement_places: 'counts the places that use a shared requirement, by project, for the publishing project (SGN-6): no route of it is in AREA_ROUTES',
   decider_name: 'the name, and nothing else, of a person who approved, decided or froze something (#1323), asked for an id in a row that the route read first as the person',
+  idempotency_keep: 'writes the answer to a request that carries a key into the row of that request, and says only whether it did (#1687): it reads nothing of a project',
   // guests, who are decided by their own grants
   guest_stay: 'a guest\'s own stay',
   guest_orgs: 'a guest\'s own organisations',

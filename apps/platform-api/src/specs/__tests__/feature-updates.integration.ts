@@ -431,7 +431,8 @@ describe('DOC-1.2: corner cases', () => {
     script = () => ({ reply: replyWith('# Kept\n\nDone.\n') })
     await setStatus(item.id, 'done')
     await settle()
-    expect((await updateJobs(spec.id)).map((j) => j.payload.documentId)).toEqual([gone.id, kept.id, kept.id])
+    // the first two were queued in one transaction, at the same time
+    expect((await updateJobs(spec.id)).map((j) => j.payload.documentId).sort()).toEqual([gone.id, kept.id, kept.id].sort())
     expect(await agentJobs(kept.id)).toHaveLength(1)
 
     // the spec deleted before its update starts
