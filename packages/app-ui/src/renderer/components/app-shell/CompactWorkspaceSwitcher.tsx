@@ -147,7 +147,7 @@ function LocalCompactWorkspaceSwitcher({
   const handleWorkspaceCreated = (workspace: Workspace) => {
     setShowCreationScreen(false)
     setFullscreenOverlayOpen(false)
-    toast.success(t('toast.createdWorkspace', { name: workspace.name }))
+    toast.success(t(workspace.cloud ? 'toast.openedWorkspace' : 'toast.createdWorkspace', { name: workspace.name }))
     onWorkspaceCreated?.(workspace)
     onSelect(workspace.id)
   }

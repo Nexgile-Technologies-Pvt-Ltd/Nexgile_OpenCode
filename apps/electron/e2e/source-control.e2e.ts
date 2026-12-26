@@ -236,6 +236,10 @@ test('KR-12: initializes a repository in a plain folder and makes its first comm
   const folder = join(profile.home, 'plain')
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'index.js'), 'console.log(1)\n')
+  // #1121: a file deep in a Java project, whose folder is far longer than the panel is wide
+  const deep = 'municipal-services/calculator/src/main/java/org/example/tax/calculator/service'
+  mkdirSync(join(folder, deep), { recursive: true })
+  writeFileSync(join(folder, deep, 'PayService.java'), 'class PayService {}\n')
   const { app, window, pageErrors } = await launch()
   await setUpCustomEndpoint(window)
   await app.evaluate(({ dialog }, dir) => {
@@ -256,6 +260,10 @@ test('KR-12: initializes a repository in a plain folder and makes its first comm
   expect(existsSync(join(folder, '.git'))).toBe(true)
   // Without a name for the commits, on each system: git guesses one from the computer's on some
   git(folder, 'config', 'user.useConfigOnly', 'true')
+  // A changed file's name is there in full, its folder is what gets shorter
+  const name = pane.getByText('PayService.java', { exact: true })
+  await expect(name).toBeVisible()
+  expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 
   // Stage everything from the ··· menu, commit from the keyboard
   await pane.getByRole('button', { name: 'More actions' }).click()

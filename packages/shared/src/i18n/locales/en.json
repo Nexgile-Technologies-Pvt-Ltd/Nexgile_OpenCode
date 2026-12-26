@@ -34607,6 +34607,7 @@
   "toast.movedChats_many": "Moved {{count}} chats",
   "toast.movedChats_one": "Moved {{count}} chat",
   "toast.movedChats_other": "Moved {{count}} chats",
+  "toast.openedWorkspace": "Opened workspace \"{{name}}\"",
   "toast.pageClaudeArtifactFailed": "Couldn't publish the Claude artifact",
   "toast.pageClaudeArtifactPublished": "Published as a Claude artifact",
   "toast.pageDeleteFailed": "Failed to delete page",

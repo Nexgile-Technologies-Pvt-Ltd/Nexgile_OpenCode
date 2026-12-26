@@ -166,6 +166,7 @@ test.describe('HND-05: a cloud workspace opened from the desktop', () => {
       await screenshot(window, 'hnd05-1-open-cloud-step')
       await workspaces.getByText(name).click()
       await window.getByTestId('open-cloud-open').click()
+      await expect(window.getByText(`Opened workspace "${name}"`)).toBeVisible()
 
       // The window shows the cloud workspace, with its badge in the switcher
       await expect(switcher).toContainText(name, { timeout: 60_000 })
