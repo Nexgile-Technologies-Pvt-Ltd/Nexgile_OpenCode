@@ -87,7 +87,7 @@ function countingGit(answer?: (args: readonly string[]) => Awaited<ReturnType<Co
 
 function deps(f: Fixture, git: CodeIndexGit = spawnCodeIndexGit()): AgentJobCheckoutDeps & { logs: string[] } {
   const logs: string[] = []
-  return { workspaceRoot: f.root, repositories: () => [{ path: f.clone }], git, log: (m) => logs.push(m), logs }
+  return { workspaceRoot: f.root, repositories: () => [{ path: f.clone }], git, log: (m) => logs.push(m), logs, fetchAgainMs: 1 }
 }
 
 /** The clone as the thread sees it: HEAD, branches, status (no temporary ref, no change). */
@@ -278,7 +278,7 @@ describe('prepareAgentJobCheckout', () => {
     git(f.clone, 'remote', 'set-url', 'origin', join(tmp, 'no-such-remote.git'))
     try {
       const unreachable = await prepareAgentJobCheckout(d, 'job-gone', { repositoryPath: f.clone, ref: 'refs/heads/main' })
-      expect(unreachable).toEqual({ ok: false, error: 'fetch_failed', detail: 'fetch' })
+      expect(unreachable).toEqual({ ok: false, error: 'fetch_failed', detail: 'fetch: other' })
       // A code only: never Git's text or a path
       expect(JSON.stringify(unreachable)).not.toContain(tmp)
     } finally {
@@ -289,6 +289,36 @@ describe('prepareAgentJobCheckout', () => {
     expect(worktrees(f)).toBe(1)
     // Every git call took its arguments as an array, the ref as one argument
     expect(counter.calls.some(c => c.includes('+refs/heads/no-such-branch:refs/nexgile/agent-jobs/job-gone/head'))).toBe(true)
+  })
+
+  it('a fetch that fails for a moment is tried once more; a refusal, a missing ref and a second failure are not', async () => {
+    const f = fixture()
+    const failing = (stderr: string, times: number, of = '/head') => {
+      let left = times
+      return countingGit(args => args.includes('fetch') && args.at(-1)!.endsWith(of) && left-- > 0 ? { code: 128, stdout: '', stderr, timedOut: false, cut: false } : null)
+    }
+    const fetches = (g: ReturnType<typeof countingGit>, of = '/head') => g.calls.filter(c => c.includes('fetch') && c.at(-1)!.endsWith(of)).length
+    const req = { repositoryPath: f.clone, ref: 'refs/heads/main', diffBase: 'main' }
+    // two checks that began at the same time: the other one's fetch held the lock
+    for (const [stderr, kind] of [["fatal: Unable to create '/w/.git/shallow.lock': File exists.", 'lock'], ['error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502', 'network'], ['fatal: something new', 'other']] as const) {
+      for (const of of ['/head', '/base']) {
+        const once = failing(stderr, 1, of)
+        const d = deps(f, once.run)
+        expect(await prepareAgentJobCheckout(d, 'job-again', req)).toMatchObject({ ok: true })
+        expect(fetches(once, of)).toBe(2)
+        expect(d.logs).toEqual([`SPECS_AGENT_JOB: ${of === '/head' ? 'fetch' : 'base_fetch'} failed (${kind}), once more`])
+        await removeAgentJobCheckout(d, 'job-again', f.clone)
+      }
+      const always = failing(stderr, 9)
+      expect(await prepareAgentJobCheckout(deps(f, always.run), 'job-again', req)).toEqual({ ok: false, error: 'fetch_failed', detail: `fetch: ${kind}` })
+      expect(fetches(always)).toBe(2)
+    }
+    const refused = failing("fatal: Authentication failed for 'https://github.com/acme/app.git/'", 9)
+    expect(await prepareAgentJobCheckout(deps(f, refused.run), 'job-again', req)).toEqual({ ok: false, error: 'fetch_failed', detail: 'fetch: refused' })
+    const gone = failing("fatal: couldn't find remote ref refs/heads/main", 9)
+    expect(await prepareAgentJobCheckout(deps(f, gone.run), 'job-again', req)).toEqual({ ok: false, error: 'ref_not_found', detail: 'fetch' })
+    expect([fetches(refused), fetches(gone)]).toEqual([1, 1])
+    expect(tempRefs(f)).toBe('')
   })
 
   it('ends with a code when git times out or the worktree cannot be added, and cleans up', async () => {

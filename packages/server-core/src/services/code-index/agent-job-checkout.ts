@@ -18,7 +18,9 @@
  * prompt). With `diffBase` (SAG-06) the base branch is fetched too and the changed files since the merge base are
  * summarised for `{{DIFF_STAT}}`.
  *
- * Errors carry short codes only, never Git's text (it can hold paths or a remote's message).
+ * A fetch that fails is tried once more: another fetch of the same clone can hold a lock for a moment, and a Git host
+ * drops a connection now and then. Errors carry short codes only, never Git's text (it can hold paths or a remote's
+ * message); the log says of which kind the failure was.
  */
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -40,6 +42,8 @@ export const AGENT_JOB_REF_PREFIX = 'refs/nexgile/agent-jobs/'
 const FETCH_TIMEOUT_MS = 90_000
 const WORKTREE_TIMEOUT_MS = 120_000
 const LOCAL_TIMEOUT_MS = 30_000
+/** Before the second try of a fetch. */
+const FETCH_AGAIN_MS = 1_500
 
 export interface AgentJobCheckoutDeps {
   /** `NEXGILE_WORKSPACE_ROOT`: the checkouts live below it, the jobs' worktrees in `<root>/.agent-jobs`. */
@@ -58,6 +62,8 @@ export interface AgentJobCheckoutDeps {
   openReading?(repositoryPath: string, jobId: string): Promise<{ ok: boolean } | null>
   git: CodeIndexGit
   log?: (message: string) => void
+  /** Before the second try of a fetch that failed (tests). */
+  fetchAgainMs?: number
 }
 
 export type PreparedAgentJobCheckout =
@@ -94,6 +100,28 @@ export function connectedRepositoryOf(deps: Pick<AgentJobCheckoutDeps, 'reposito
 /** `ref_not_found` when the remote has no such ref, else `fetch_failed`: a code, never Git's text. */
 function fetchError(stderr: string): SpecAgentCheckoutError {
   return /couldn't find remote ref|not our ref|no such ref|unknown revision|invalid refspec/i.test(stderr) ? 'ref_not_found' : 'fetch_failed'
+}
+
+/** What kind of failure it was, for the log: a word of ours, never Git's text. */
+function fetchFailureKind(stderr: string): 'lock' | 'refused' | 'network' | 'other' {
+  if (/\.lock'?: File exists|cannot lock ref|unable to (create|update|lock)|shallow file has changed/i.test(stderr)) return 'lock'
+  if (/authentication failed|could not read username|permission denied|access denied|returned error: 40[134]|repository not found/i.test(stderr)) return 'refused'
+  if (/could not resolve host|failed to connect|couldn't connect|connection (was )?(reset|refused|timed out|closed)|early EOF|hung up|RPC failed|returned error: 5\d\d|TLS|SSL/i.test(stderr)) return 'network'
+  return 'other'
+}
+
+/** Fetches one ref into a temporary one, and tries once more when that failed in another way than by its time. */
+async function fetchInto(deps: AgentJobCheckoutDeps, repo: string, from: string, to: string, step: string): Promise<{ error: SpecAgentCheckoutError; detail: string } | null> {
+  for (let last = false; ; last = true) {
+    const run = await deps.git(['-C', repo, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', `+${from}:${to}`], { timeoutMs: FETCH_TIMEOUT_MS })
+    if (run.code === 0) return null
+    if (run.timedOut) return { error: 'fetch_failed', detail: `${step}_timeout` }
+    const [error, kind] = [fetchError(run.stderr), fetchFailureKind(run.stderr)]
+    if (error === 'ref_not_found') return { error, detail: step }
+    if (last || kind === 'refused') return { error, detail: `${step}: ${kind}` }
+    deps.log?.(`SPECS_AGENT_JOB: ${step} failed (${kind}), once more`)
+    await new Promise((done) => setTimeout(done, deps.fetchAgainMs ?? FETCH_AGAIN_MS))
+  }
 }
 
 /** A path from Git's output as a line of the summary: no control character (a name cannot forge a line), no data tag. */
@@ -223,16 +251,16 @@ export async function prepareAgentJobCheckout(
     await removeAgentJobCheckout(deps, jobId, repo)
     return { ok: false, error, detail }
   }
-  const fetched = await deps.git(['-C', repo, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', `+${req.ref}:${tempRef(jobId)}`], { timeoutMs: FETCH_TIMEOUT_MS })
-  if (fetched.code !== 0) return fail(fetchError(fetched.stderr), fetched.timedOut ? 'fetch_timeout' : 'fetch')
+  const noHead = await fetchInto(deps, repo, req.ref, tempRef(jobId), 'fetch')
+  if (noHead) return fail(noHead.error, noHead.detail)
   const head = await deps.git(['-C', repo, 'rev-parse', '--verify', '--quiet', `${tempRef(jobId)}^{commit}`], { timeoutMs: LOCAL_TIMEOUT_MS })
   const commit = head.stdout.trim()
   if (head.code !== 0 || !COMMIT.test(commit)) return fail('ref_not_found', 'no_commit')
 
   let diffStat: string | undefined
   if (req.diffBase !== undefined) {
-    const base = await deps.git(['-C', repo, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', `+refs/heads/${req.diffBase}:${baseRef(jobId)}`], { timeoutMs: FETCH_TIMEOUT_MS })
-    if (base.code !== 0) return fail(fetchError(base.stderr), base.timedOut ? 'base_fetch_timeout' : 'base_fetch')
+    const noBase = await fetchInto(deps, repo, `refs/heads/${req.diffBase}`, baseRef(jobId), 'base_fetch')
+    if (noBase) return fail(noBase.error, noBase.detail)
     const mb = await deps.git(['-C', repo, 'merge-base', baseRef(jobId), commit], { timeoutMs: LOCAL_TIMEOUT_MS })
     const mergeBase = mb.stdout.trim()
     if (mb.code !== 0 || !COMMIT.test(mergeBase)) return fail('ref_not_found', 'no_merge_base')
