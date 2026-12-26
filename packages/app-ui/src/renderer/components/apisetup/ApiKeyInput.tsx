@@ -18,6 +18,7 @@ import { Command as CommandPrimitive } from "cmdk"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { menuSearchFocus } from "@/components/ui/menu-search-focus"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -364,8 +365,6 @@ export function ApiKeyInput({
   const [cheapModel, setCheapModel] = useState('')
   const [openTier, setOpenTier] = useState<string | null>(null)
   const [tierFilter, setTierFilter] = useState('')
-  const [tierDropdownPosition, setTierDropdownPosition] = useState<{ top: number; left: number; width: number } | null>(null)
-  const tierFilterInputRef = useRef<HTMLInputElement>(null)
   const hydratedTierProviderRef = useRef<string | null>(null)
 
   // PRV-01 catalog provider state
@@ -975,7 +974,6 @@ export function ApiKeyInput({
     { label: 'Balanced', desc: 'good for everyday use', value: defaultModel, onChange: setDefaultModel },
     { label: 'Fast', desc: 'summarization & utility', value: cheapModel, onChange: setCheapModel },
   ]
-  const activeTierConfig = openTier ? tierConfigs.find(t => t.label === openTier) : null
 
   return (
     <form id={formId} onSubmit={handleSubmit} className="space-y-6">
@@ -1539,97 +1537,80 @@ export function ApiKeyInput({
             </div>
           ) : (
             <>
-              {tierConfigs.map(({ label, desc, value }) => (
+              {tierConfigs.map(({ label, desc, value, onChange }) => (
                 <div key={label} className="space-y-1.5">
                   <Label className="text-label-sm font-normal text-secondary">
                     {label}{' '}
                     <span className="text-tertiary">· {desc}</span>
                   </Label>
-                  <button
-                    type="button"
-                    disabled={isDisabled}
-                    onClick={(e) => {
-                      if (openTier === label) {
-                        setOpenTier(null)
-                        setTierFilter('')
-                      } else {
-                        const rect = e.currentTarget.getBoundingClientRect()
-                        setTierDropdownPosition({ top: rect.bottom + 4, left: rect.left, width: rect.width })
-                        setOpenTier(label)
-                        setTierFilter('')
-                        setTimeout(() => tierFilterInputRef.current?.focus(), 0)
-                      }
+                  <Popover
+                    open={openTier === label}
+                    onOpenChange={(open) => {
+                      setOpenTier(open ? label : null)
+                      setTierFilter('')
                     }}
-                    className={cn(
-                      "field-surface flex h-9 w-full items-center justify-between rounded-md px-3 text-label",
-                      isDisabled && "opacity-50 pointer-events-none"
-                    )}
                   >
-                    <span className="truncate text-foreground">
-                      {piModels.find(m => m.id === value)?.name ?? 'Select model...'}
-                    </span>
-                    <ChevronDown className="size-3 shrink-0 text-tertiary" />
-                  </button>
+                    <PopoverTrigger
+                      disabled={isDisabled}
+                      className={cn(
+                        "field-surface flex h-9 w-full items-center justify-between rounded-md px-3 text-label",
+                        isDisabled && "opacity-50 pointer-events-none"
+                      )}
+                    >
+                      <span className="truncate text-foreground">
+                        {piModels.find(m => m.id === value)?.name ?? 'Select model...'}
+                      </span>
+                      <ChevronDown className="size-3 shrink-0 text-tertiary" />
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="start"
+                      aria-label={label}
+                      className="z-floating-menu w-[var(--radix-popover-trigger-width)] overflow-hidden p-0 text-foreground"
+                    >
+                      <CommandPrimitive
+                        className="flex max-h-[var(--radix-popover-content-available-height)] flex-col"
+                        shouldFilter={false}
+                      >
+                        <div className="shrink-0 border-b border-subtle px-3 py-2">
+                          <CommandPrimitive.Input
+                            value={tierFilter}
+                            onValueChange={setTierFilter}
+                            aria-label={t("apiSetup.searchModels")}
+                            placeholder={t("apiSetup.searchModels")}
+                            className="w-full bg-transparent text-label outline-none placeholder:text-tertiary placeholder:select-none"
+                          />
+                        </div>
+                        <CommandPrimitive.List className="max-h-[240px] overflow-y-auto overscroll-contain p-1">
+                          {searchItems(piModels, tierFilter, m => [m.name, m.id])
+                            .map((model) => (
+                              <CommandPrimitive.Item
+                                key={model.id}
+                                value={model.id}
+                                onSelect={() => {
+                                  onChange(model.id)
+                                  setOpenTier(null)
+                                  setTierFilter('')
+                                }}
+                                className={cn(
+                                  "flex min-h-row-menu cursor-pointer select-none items-center justify-between gap-3 rounded-md px-3 text-label",
+                                  "outline-none data-[selected=true]:bg-fill-hover"
+                                )}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="truncate">{model.name}</span>
+                                  {model.reasoning && (
+                                    <span className="shrink-0 text-caption text-tertiary">reasoning</span>
+                                  )}
+                                </div>
+                                <Check className={cn("size-3 shrink-0", value === model.id ? "opacity-100" : "opacity-0")} />
+                              </CommandPrimitive.Item>
+                            ))}
+                        </CommandPrimitive.List>
+                      </CommandPrimitive>
+                    </PopoverContent>
+                  </Popover>
                 </div>
               ))}
-              {activeTierConfig && tierDropdownPosition && (
-                <>
-                  <div
-                    className="fixed inset-0 z-floating-backdrop"
-                    onClick={() => { setOpenTier(null); setTierFilter('') }}
-                  />
-                  <div
-                    className="popover-styled fixed z-floating-menu min-w-[200px] overflow-hidden text-foreground"
-                    style={{
-                      top: tierDropdownPosition.top,
-                      left: tierDropdownPosition.left,
-                      width: tierDropdownPosition.width,
-                    }}
-                  >
-                    <CommandPrimitive
-                      className="min-w-[200px]"
-                      shouldFilter={false}
-                    >
-                      <div className="border-b border-subtle px-3 py-2">
-                        <CommandPrimitive.Input
-                          ref={tierFilterInputRef}
-                          value={tierFilter}
-                          onValueChange={setTierFilter}
-                          placeholder={t("apiSetup.searchModels")}
-                          autoFocus
-                          className="w-full bg-transparent text-label outline-none placeholder:text-tertiary placeholder:select-none"
-                        />
-                      </div>
-                      <CommandPrimitive.List className="max-h-[240px] overflow-y-auto p-1">
-                        {searchItems(piModels, tierFilter, m => [m.name, m.id])
-                          .map((model) => (
-                            <CommandPrimitive.Item
-                              key={model.id}
-                              value={model.id}
-                              onSelect={() => {
-                                activeTierConfig.onChange(model.id)
-                                setOpenTier(null)
-                                setTierFilter('')
-                              }}
-                              className={cn(
-                                "flex min-h-row-menu cursor-pointer select-none items-center justify-between gap-3 rounded-md px-3 text-label",
-                                "outline-none data-[selected=true]:bg-fill-hover"
-                              )}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="truncate">{model.name}</span>
-                                {model.reasoning && (
-                                  <span className="shrink-0 text-caption text-tertiary">reasoning</span>
-                                )}
-                              </div>
-                              <Check className={cn("size-3 shrink-0", activeTierConfig.value === model.id ? "opacity-100" : "opacity-0")} />
-                            </CommandPrimitive.Item>
-                          ))}
-                      </CommandPrimitive.List>
-                    </CommandPrimitive>
-                  </div>
-                </>
-              )}
               {modelError && (
                 <p className="text-xs text-destructive">{modelError}</p>
               )}

@@ -45,7 +45,7 @@ function ProductNavFor({ org, userId, area }: { org: Membership; userId: string;
   return <ProductLinks slug={org.slug} current={area} specsOn={specsOn} studioOn={studioOn} />
 }
 
-const LINK_CLASS = 'block h-7 max-w-18 truncate rounded-md px-2 text-label-sm font-medium leading-7 no-underline max-[22.5rem]:px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:max-w-40 sm:px-3 sm:leading-8'
+const LINK_CLASS = 'block h-7 max-w-20 truncate rounded-md px-2 text-label-sm font-medium leading-7 no-underline max-[22.5rem]:px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:max-w-40 sm:px-3 sm:leading-8'
 
 /** The links themselves, for an organisation slug, the current product and the answers of the flags. */
 export function ProductLinks({ slug, current, specsOn, studioOn = false }: { slug: string; current: ProductArea | null; specsOn: boolean; studioOn?: boolean }) {
