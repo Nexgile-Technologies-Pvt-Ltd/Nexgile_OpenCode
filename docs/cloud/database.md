@@ -1575,6 +1575,9 @@ The base tables:
   the business map. Expand only.
 - `0383_studio_release_links.sql` (#1697, no transaction) gives `studio_releases` an index for the release before and one for the report, which
   a deletion looks for. Expand only.
+- `0384_references_of_what_goes.sql` (#1717, no transaction) gives 23 references an index: PostgreSQL looks for them when a feedback item, a work
+  item, a document, a spec or a workspace goes, and read all rows of the organisation each time. `privacy-schema.integration.ts` finds the next
+  reference without one. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

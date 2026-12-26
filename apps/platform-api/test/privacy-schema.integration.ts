@@ -6,6 +6,8 @@
  * - every foreign key to `users`, `organizations` and `workspaces` cascades or sets null (a set-null column can be
  *   null), except `workspaces.owner_user_id`, which the job empties itself first (a person's workspaces are deleted
  *   or handed over, never left without an owner);
+ * - what goes with an organisation is found by an index: a statement has 15 seconds, and without an index the time grows with the square of
+ *   the rows (#1717);
  * - the audit log's guard lets a recent row be deleted only by the transaction erasing that row's organisation.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -48,6 +50,31 @@ async function tablesWithOrgId(): Promise<string[]> {
   return rows.map((r) => r.table)
 }
 
+/**
+ * References without an index of their own, each with why the deletion can afford to read all rows of the organisation in `table` for each
+ * row of the table it names: that one has few.
+ */
+const FEW: Readonly<Record<string, string>> = {
+  spec_projects: 'an organisation has some hundred projects',
+  spec_project_repositories: 'a project has a few repositories',
+  repositories: 'an organisation has some hundred repositories',
+  design_standard_rules: 'an organisation has a few hundred rules',
+  knowledge_connections: 'an organisation has a few connections',
+  knowledge_labels: 'an organisation has a few labels',
+  relays: 'an organisation has a few relays',
+  feature_retirements: 'a project retires some features once',
+  parity_plans: 'a project has a plan or two',
+  publish_targets: 'a project publishes to a few places',
+  question_sets: 'a project asks some hundred times',
+  studio_runtimes: 'an organisation has 50 Runtimes at most',
+  studio_signing_keys: 'an organisation has a new key once in a while',
+}
+/** The same where the table with the reference has few rows, whatever it names. */
+const SHORT_LIVED: Readonly<Record<string, string>> = {
+  automation_debounce: 'a row waits for minutes',
+  source_sign_ins: 'a sign-in is open for minutes',
+}
+
 describe('the schema walk', () => {
   test('every table with an org_id goes with its organisation', async () => {
     const fks = await foreignKeys()
@@ -68,6 +95,32 @@ describe('the schema walk', () => {
     expect(tables.filter((table) => !covered.has(table))).toEqual([])
     // The audit log too: its guard (below) lets the cascade through only while the organisation is being erased.
     expect(covered.has('audit_events')).toBe(true)
+  })
+
+  test('what names a row that goes with an organisation is found by an index, or the reason why not stands here', async () => {
+    const fks = await foreignKeys()
+    const goes = new Set(['organizations'])
+    for (let before = 0; before !== goes.size; ) {
+      before = goes.size
+      for (const fk of fks) if (fk.on_delete === 'c' && goes.has(fk.ref_table)) goes.add(fk.table)
+    }
+    // An index helps when it holds every row with a value, and begins with a column of the reference that says more than the organisation
+    const indexes = (await t.admin`
+      select i.indrelid::regclass::text as table, coalesce(pg_get_expr(i.indpred, i.indrelid), '') as only,
+        array(select coalesce(a.attname::text, '') from unnest(i.indkey::int2[]) with ordinality k(n, at) left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.n order by k.at) as columns
+      from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and i.indisvalid`) as Array<{ table: string; only: string; columns: string[] }>
+    const helps = (fk: ForeignKey) => indexes.some((index) => {
+      const [first, second] = index.columns
+      return index.table === fk.table && (index.only === '' || fk.columns.some((column) => index.only === `(${column} IS NOT NULL)`))
+        && fk.columns.includes((first === 'org_id' ? second : first) ?? '')
+    })
+    const inside = fks.filter((fk) => goes.has(fk.ref_table) && fk.ref_table !== 'organizations')
+    expect(inside.length).toBeGreaterThan(300)
+    const without = inside.filter((fk) => !helps(fk))
+    expect(without.filter((fk) => !(fk.ref_table in FEW) && !(fk.table in SHORT_LIVED)).map((fk) => `${fk.table}(${fk.columns.join(', ')}) -> ${fk.ref_table}`)).toEqual([])
+    // A reason that nothing needs any more goes
+    expect(Object.keys(FEW).filter((table) => !without.some((fk) => fk.ref_table === table))).toEqual([])
+    expect(Object.keys(SHORT_LIVED).filter((table) => !without.some((fk) => fk.table === table))).toEqual([])
   })
 
   test('every foreign key to users, organizations and workspaces cascades or sets a nullable column to null', async () => {
