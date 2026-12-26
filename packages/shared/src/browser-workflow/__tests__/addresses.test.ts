@@ -70,6 +70,29 @@ describe('a recorded test with such an address', () => {
     expect(() => new Bun.Transpiler({ loader: 'ts' }).transformSync(file)).not.toThrow()
   })
 
+  it("fits every environment's account: the email it reads from a variable is not checked in the address", () => {
+    const { file } = buildJourneyTest({
+      name: 'Clerks',
+      steps: [
+        navigateStep('http://localhost:8451/', 0),
+        { type: 'fill', target: { role: 'text box', name: 'Email' }, value: 'Clerk@riverbend.test', at: 1 },
+        { type: 'fill', target: { role: 'password field', name: 'Password' }, value: '', secret: true, at: 2 },
+        { type: 'fill', target: { role: 'text box', name: 'District' }, value: 'north', at: 3 },
+        { type: 'click', target: { role: 'button', name: 'Sign in' }, at: 4 },
+        { ...navigateStep('http://localhost:8451/home?email=clerk%40riverbend.test&pw=made-up&district=north', 5, new Set(['pw'])), caused: true },
+        { type: 'click', target: { role: 'link', name: 'My page' }, at: 6 },
+        { ...navigateStep('http://localhost:8451/me?user=clerk%40riverbend.test', 7), caused: true },
+      ],
+    })
+    expect(file).toContain("getByRole('textbox', { name: 'Email', exact: true }).fill(process.env.E2E_CLERK_EMAIL!)")
+    expect(file).not.toContain('riverbend')
+    const [home, me] = [...file.matchAll(/toHaveURL\(\/(.+)\/\)/g)].map(match => new RegExp(match[1]!))
+    expect(home!.test('https://staging.a.example/home?email=other%40b.test&pw=x&district=north')).toBe(true)
+    expect(home!.test('https://staging.a.example/home?email=other%40b.test&pw=x&district=south')).toBe(false)
+    expect(me!.test('https://staging.a.example/me?user=other%40b.test')).toBe(true)
+    expect(me!.test('https://staging.a.example/you?user=other%40b.test')).toBe(false)
+  })
+
   it('keeps the address of another site whole', () => {
     expect(new RegExp(addressPattern('https://pay.example/ok?token=', ['token']).slice(1, -1)).test('https://pay.example/ok?token=1')).toBe(true)
     expect(new RegExp(addressPattern('https://pay.example/ok?token=', ['token']).slice(1, -1)).test('https://other.example/ok?token=1')).toBe(false)

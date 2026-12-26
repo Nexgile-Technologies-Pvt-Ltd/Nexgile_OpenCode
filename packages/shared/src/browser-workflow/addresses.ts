@@ -59,6 +59,22 @@ export function navigateStep(url: string, at: number, secretFields?: ReadonlySet
   return { type: 'navigate', url: clean.url, ...(clean.withheld.length ? { withheld: clean.withheld } : {}), at }
 }
 
+/**
+ * `address` with the values left out that a rerun types from its own test account (`email=clerk%40shop.test`: the test
+ * fills in `E2E_CLERK_EMAIL`), and the names of those parameters.
+ */
+export function withoutAccounts(address: string, typed: ReadonlySet<string>): { address: string; left: string[] } {
+  const left: string[] = []
+  const start = address.search(/[?#]/)
+  if (start < 0 || typed.size === 0) return { address, left }
+  const query = address.slice(start).replace(PARAMETER, (all, mark: string, raw: string, value: string) => {
+    if (!typed.has(decoded(value).trim().toLowerCase())) return all
+    left.push(decoded(raw))
+    return `${mark}${raw}=`
+  })
+  return { address: address.slice(0, start) + query, left }
+}
+
 /** `the value of "pw"`, `the values of "code" and "state"` */
 export function withheldValues(names: readonly string[]): string {
   const quoted = names.map(name => `"${name}"`)
