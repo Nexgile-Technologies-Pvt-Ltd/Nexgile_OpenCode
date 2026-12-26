@@ -20,3 +20,19 @@ export function toastBottomOver(
     && windowHeight - box.bottom < ROOM_UNDER_DIALOG)
   return Math.max(TOAST_BOTTOM, ...under.map(box => Math.round(windowHeight - box.top) + 8))
 }
+
+/**
+ * Where a dialog is open: under it when there is room, else just inside its lower edge, above its row of buttons. A
+ * notice that stays until it is answered ("Review MCP servers") lay over that row and hid what it asked.
+ * Returns the toasts' distance from the window's bottom.
+ */
+export function toastBottomOverDialog(
+  dialog: Pick<DOMRect, 'bottom'>,
+  buttons: Pick<DOMRect, 'top' | 'height'> | null,
+  windowHeight: number,
+): number {
+  const below = windowHeight - dialog.bottom
+  if (below >= ROOM_UNDER_DIALOG) return TOAST_BOTTOM
+  if (buttons && buttons.height > 0) return Math.max(TOAST_BOTTOM, Math.round(windowHeight - buttons.top) + 8)
+  return Math.max(TOAST_BOTTOM, Math.round(below) + 12)
+}

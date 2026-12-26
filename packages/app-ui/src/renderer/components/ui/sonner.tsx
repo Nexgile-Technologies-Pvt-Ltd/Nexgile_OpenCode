@@ -6,7 +6,7 @@ import { Spinner } from "@nexgile/ui"
 import { useTheme } from "@/context/ThemeContext"
 import { watchToastFocus } from "@/lib/toast-focus"
 import { watchToastHover } from "@/lib/toast-hover"
-import { ROOM_UNDER_DIALOG, TOAST_BOTTOM, TOAST_INSET, toastBottomOver } from "@/lib/toast-place"
+import { TOAST_BOTTOM, TOAST_INSET, toastBottomOver, toastBottomOverDialog } from "@/lib/toast-place"
 
 /** Compact layout (≤ 767px): toasts move to the top because the composer owns the bottom. */
 const COMPACT_QUERY = "(max-width: 767px)"
@@ -55,7 +55,7 @@ function rootLength(name: string, fallback: number): number {
  * With a dialog open (Settings, a confirmation, New project…) the content card's corner is under
  * the dialog's overlay, and a toast there sat across the dialog's edge. Toasts then center on the
  * dialog (dialogs are centered in the window): under it when there is room, else just inside its
- * lower edge. Returns the toasts' distance from the window's bottom, over the dialog (null with no dialog open) and in
+ * lower edge and above its row of buttons. Returns the toasts' distance from the window's bottom, over the dialog (null with no dialog open) and in
  * the content card's corner (`toastBottomOver`).
  */
 function useToastBottom(): { dialog: number | null; card: number } {
@@ -90,8 +90,8 @@ function useToastBottom(): { dialog: number | null; card: number } {
         return
       }
       watch([dialog])
-      const below = window.innerHeight - dialog.getBoundingClientRect().bottom
-      setBottom(below >= ROOM_UNDER_DIALOG ? 16 : Math.max(16, Math.round(below) + 12))
+      const buttons = dialog.querySelector('[data-slot="dialog-footer"]')
+      setBottom(toastBottomOverDialog(dialog.getBoundingClientRect(), buttons?.getBoundingClientRect() ?? null, window.innerHeight))
     }
     function schedule() {
       if (!frame) frame = requestAnimationFrame(measure)
