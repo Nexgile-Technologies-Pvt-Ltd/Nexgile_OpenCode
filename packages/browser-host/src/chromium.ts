@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
 import type { BrowserHostLog } from './log'
 import { keepBunChildPipes } from './bun-child-pipes'
+import { dropLateMessages } from './late-messages'
 
 export { keepBunChildPipes, keptChildHandleCount } from './bun-child-pipes'
 
@@ -130,6 +131,7 @@ export class ChromiumHost {
   private async start(): Promise<Browser> {
     const launch = this.options.launch ?? ((options: LaunchOptions) => chromium.launch(options))
     const started = this.now()
+    dropLateMessages(chromium, this.options.log)
     const browser = await launch(this.launchOptions())
     this.browser = browser
     browser.once('disconnected', () => {
