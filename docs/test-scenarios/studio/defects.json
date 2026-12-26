@@ -1,5 +1,6 @@
 [
  { "issue": 1778, "severity": "Medium", "area": "tries", "title": "A try of a draft with a mistake says \"Its files are damaged\"", "effect": "Whoever tries the draft does not learn which file and line to mend.", "scenario": "GRD-101", "state": "Fixed", "commit": "91b87df6a" },
  { "issue": 1779, "severity": "Medium", "area": "guard", "title": "A model whose answer is held back gives the same answer again", "effect": "The step fails although the model could have answered without the word.", "scenario": "GRD-203", "state": "Fixed", "commit": "91b87df6a" },
- { "issue": 1781, "severity": "Medium", "area": "tables", "title": "A decision table cuts off the parts of a second of a moment without a word", "effect": "The rule decides with another moment than the one that was written.", "scenario": "TAB-103", "state": "Fixed", "commit": "b0fedbb6e" }
+ { "issue": 1781, "severity": "Medium", "area": "tables", "title": "A decision table cuts off the parts of a second of a moment without a word", "effect": "The rule decides with another moment than the one that was written.", "scenario": "TAB-103", "state": "Fixed", "commit": "b0fedbb6e" },
+ { "issue": 1787, "severity": "Medium", "area": "ground", "title": "A question in another language than the documents finds nothing, and the agent gives up", "effect": "A customer who writes in German hears \"I do not know\", although the English document says it.", "scenario": "GND-206", "state": "Fixed", "commit": "69a480e24" }
 ]
