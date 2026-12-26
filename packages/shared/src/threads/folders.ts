@@ -152,6 +152,35 @@ export interface ThreadFolderAccess {
   closed: string[]
   /** The app's own folders a session may always read (its config and session data, temp). */
   always: string[]
+  /**
+   * Folders that hold the person's files (their home, the folder the project's own folder is in, a cloud workspace's folder).
+   * A shell command that reads there is held to the same rule as the Read tool; the rest of the computer (its programs,
+   * `/proc`) is not, and neither are hidden folders of these (`~/.m2`, where tools keep what they need).
+   */
+  personal?: string[]
+}
+
+/** The shell's own ways to read, list and search files, and git, which reads another repository (`git -C`). */
+const READING_PROGRAMS = new Set([
+  'cat', 'tac', 'nl', 'bat', 'less', 'more', 'head', 'tail', 'ls', 'tree', 'find', 'fd', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'awk', 'wc',
+  'stat', 'file', 'cut', 'sort', 'uniq', 'diff', 'cmp', 'comm', 'strings', 'od', 'xxd', 'hexdump', 'jq', 'yq', 'cp', 'tar', 'git',
+  'type', 'dir', 'get-content', 'gc', 'get-childitem', 'gci', 'select-string', 'sls', 'copy-item',
+])
+
+/** A path a shell command names, absolute, and the program it is given to. */
+export interface CommandPath {
+  path: string
+  program?: string
+}
+
+/** Whether a command reads `path` of the person's files although the thread was not given it. */
+function readsPersonalFile({ path, program }: CommandPath, access: ThreadFolderAccess): boolean {
+  if (!program || !READING_PROGRAMS.has(program.toLowerCase().replace(/\.exe$/, ''))) return false
+  if (insideAny(path, [...access.own, ...access.read, ...access.always])) return false
+  return (access.personal ?? []).some((root) => {
+    const inside = folderHolds(root, path) ? normalFolder(path).slice(normalFolder(root).length + 1) : ''
+    return inside !== '' && !inside.startsWith('.')
+  })
 }
 
 /** The tools that only read, list or search files (SDK names and the Pi backend's). */
@@ -166,7 +195,8 @@ function toolPaths(input: Record<string, unknown>): string[] {
 /**
  * Why a thread session may not run this tool, or null. A tool that reads, lists or searches is
  * refused outside the thread's own folders, those it was allowed to read and the app's own; any
- * tool whose paths, or whose command, name a folder it asked for and was not allowed is refused.
+ * tool whose paths, or whose command, name a folder it asked for and was not allowed is refused. So is a command that
+ * reads, lists or searches the person's files there (`cat ~/notes/plan.md`): `named` are the paths it names.
  * `expand` makes a path absolute (`~`, relative to the working folder).
  */
 export function threadFolderRefusal(
@@ -174,6 +204,7 @@ export function threadFolderRefusal(
   input: Record<string, unknown>,
   access: ThreadFolderAccess,
   expand: (path: string) => string,
+  named: readonly CommandPath[] = [],
 ): string | null {
   const paths = toolPaths(input).map(expand)
   for (const path of paths) {
@@ -187,13 +218,10 @@ export function threadFolderRefusal(
     }
   }
   // A thread with no folder of its own (a Chat thread of a project without one) is not fenced in.
-  if (READ_TOOLS.has(toolName) && access.own.length > 0) {
-    const allowed = [...access.own, ...access.read, ...access.always]
-    for (const path of paths) {
-      if (!insideAny(path, allowed)) return `${path} is outside your folders. If your task needs it, ask the person for it with request_folder (access "read"), then wait for their answer.`
-    }
-  }
-  return null
+  if (access.own.length === 0) return null
+  const allowed = [...access.own, ...access.read, ...access.always]
+  const outside = (READ_TOOLS.has(toolName) ? paths.find((path) => !insideAny(path, allowed)) : undefined) ?? named.find((path) => readsPersonalFile(path, access))?.path
+  return outside ? `${outside} is outside your folders. If your task needs it, ask the person for it with request_folder (access "read"), then wait for their answer.` : null
 }
 
 /** Whether a shell command names `folder` (its path, as is or in `~` form). */

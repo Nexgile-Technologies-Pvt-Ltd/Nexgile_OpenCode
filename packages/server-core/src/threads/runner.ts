@@ -46,7 +46,7 @@ import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve as resolvePath } from 'node:path'
+import { dirname, join, resolve as resolvePath } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
@@ -3411,8 +3411,12 @@ export class ThreadRunner {
     // The skills the app ships: the skill list points a thread at their SKILL.md, which a thread
     // was refused as "outside your folders" (wcag-audit, found in the app)
     const builtinSkills = builtinSkillsDir()
+    // Where the person keeps their files: their home, what lies beside the project, and all of a cloud workspace.
+    const beside = thread.folder && thread.folder !== 'none' ? dirname(expandPath(thread.folder)) : undefined
+    const personal = [home, beside, process.env.NEXGILE_WORKSPACE_ROOT].filter((folder): folder is string => !!folder && dirname(folder) !== folder)
     return {
       own: this.ownFoldersOf(project, thread),
+      personal: personal.map(normalFolder),
       read: (thread.readFolders ?? []).map(normalFolder),
       closed: closedFolders(thread),
       always: [CONFIG_DIR, tmpdir(), project.workspaceRootPath, join(home, '.agents'), join(home, '.claude'), ...(builtinSkills ? [builtinSkills] : [])].map(normalFolder),

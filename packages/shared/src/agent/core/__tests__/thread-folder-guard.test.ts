@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
@@ -91,6 +91,27 @@ describe('a thread reads only its own folders and those it was given', () => {
     const outside = runPreToolUseChecks(ctx(THREAD, 'Read', { file_path: join(lib, 'a.ts') }));
     expect(outside.type).toBe('block');
     expect(outside.type === 'block' && outside.reason).toContain('request_folder');
+  });
+
+  /** `cat` read the notes beside the repositories of a cloud workspace, and the person was never asked. */
+  it('does not read the person\'s files with a command either, and leaves the rest of the computer to it', () => {
+    const beside = dirname(lib);
+    writeFileSync(join(lib, 'a b.md'), 'notes');
+    const access = { own: [project], read: [], closed: [], always: [configDir], personal: [homedir(), beside] };
+    setThreadFolderAccess(THREAD, access);
+    const run = (command: string) => runPreToolUseChecks(ctx(THREAD, 'Bash', { command }));
+    for (const command of [`cat ${lib}/index.ts`, `cd ${lib} && ls -la && cat index.ts`, `git status; git -C ${lib} log -3`, `cat "${lib}/a b.md" | head -3`, 'grep -rn price ~/notes', `timeout 5 cat ${lib}/index.ts`, `bash -c 'head -5 ${lib}/index.ts'`]) {
+      const refused = run(command);
+      expect([command, refused.type]).toEqual([command, 'block']);
+      expect(refused.type === 'block' && refused.reason).toContain('request_folder');
+    }
+    for (const command of [
+      'cat src/a.ts', `cat ${project}/a.ts`, `ls ${configDir}`, 'cat /proc/meminfo', 'ls /usr/lib/jvm', 'ls ~', 'ls ~/.m2/repository', 'mvn -q test', `echo "see ${lib}/index.ts"`,
+      `cat > README.md <<'EOF'\nFrom ${lib}/index.ts\nEOF`, `PATH=~/tools/bin:$PATH ~/tools/bin/build --fast`,
+    ]) expect([command, run(command).type]).not.toEqual([command, 'block']);
+
+    setThreadFolderAccess(THREAD, { ...access, read: [lib] });
+    expect(run(`cat ${lib}/index.ts`).type).not.toBe('block');
   });
 
   it('leaves a session that is not a thread alone', () => {

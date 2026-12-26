@@ -16,12 +16,14 @@ import { findGitRepositoryRoot } from '../../prompts/developer-context.ts';
 import { isDirectory } from '../../utils/paths.ts';
 import { parseBash } from '../bash-parse.ts';
 import { changedDirectory } from './folder-scope.ts';
-import { collectShellCommands, commandBaseName, nestedScript, normalizeAmpersandRedirects, separateHeredocs, shellPathToNative, unquote } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, nestedScript, normalizeAmpersandRedirects, separateHeredocs, shellPathToNative, unquote, unwrapCommand } from './shell-commands.ts';
 
 export interface ShellPathArgument {
   path: string;
   /** The folder a relative `path` starts at. */
   cwd: string;
+  /** The program that is given it (`cat`), without its folder; none for the target of a redirect or a loop's list. */
+  program?: string;
 }
 
 interface ShellAstNode {
@@ -43,6 +45,7 @@ class ShellLine {
   private folders: string[];
   /** Every folder it was in, for `cd -` and `popd`. */
   private readonly visited: Set<string>;
+  private program: string | undefined;
 
   constructor(cwd: string, private readonly platform: NodeJS.Platform) {
     this.folders = [cwd];
@@ -115,6 +118,7 @@ class ShellLine {
     const program = commandBaseName(argv[0] ?? '');
     let words = [...others, ...(argv[0]?.includes('=') ? [argv[0]] : [])];
     const folders = this.folders;
+    this.program = commandBaseName(unwrapCommand(argv).argv[0] ?? '') || undefined;
     if (program === 'git') {
       let rest = argv.slice(1);
       for (; rest[0] === '-C' && rest[1]; rest = rest.slice(2)) {
@@ -127,6 +131,7 @@ class ShellLine {
       words = [...words, ...argv.slice(1)];
     }
     for (const word of words) this.name(word);
+    this.program = undefined;
     this.folders = folders;
     this.move(program, argv);
   }
@@ -161,7 +166,7 @@ class ShellLine {
   }
 
   private keep(path: string, cwd: string): void {
-    this.found.set(`${cwd}\0${path}`, { path, cwd });
+    this.found.set(`${this.program ?? ''}\0${cwd}\0${path}`, { path, cwd, ...(this.program ? { program: this.program } : {}) });
   }
 }
 

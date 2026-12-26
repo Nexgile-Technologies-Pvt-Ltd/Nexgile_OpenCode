@@ -73,6 +73,7 @@ import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeo
 import { wrapCommandForBashHost, type TerminalProfile } from '../../terminal/profiles.ts';
 import { charsetBlockReason } from './charset-guard.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
+import { shellPathArguments } from './shell-path-arguments.ts';
 import { readScopeRefusal } from './read-scope.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
@@ -1252,7 +1253,9 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const folderAccess = isThreadSession(sessionId) ? getThreadFolderAccess(sessionId) : undefined;
   if (folderAccess) {
     const base = workingDirectory ?? workspaceRootPath;
-    const folderRefusal = threadFolderRefusal(toolName, input, folderAccess, (path) => resolve(base, expandPath(path, base)));
+    const absolute = (path: string, cwd = base) => resolve(cwd, expandPath(path, cwd));
+    const named = typeof input.command === 'string' ? shellPathArguments(input.command, base).map(({ path, cwd, program }) => ({ path: absolute(path, cwd), program })) : [];
+    const folderRefusal = threadFolderRefusal(toolName, input, folderAccess, (path) => absolute(path), named);
     if (folderRefusal) {
       onDebug?.(`Thread: blocking ${toolName} — ${folderRefusal}`);
       return { type: 'block', reason: folderRefusal };

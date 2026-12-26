@@ -12,8 +12,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { getThreadReportCallbacks, isThreadSession, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
@@ -196,6 +196,22 @@ describe('ThreadRunner', () => {
     expect(states(project.slug)).toEqual({ One: 'working', Two: 'working', Three: 'working', Four: 'queued' })
     expect(reports).toEqual([])
   }, 30_000)
+
+  // `cat` read notes beside the repositories of a cloud workspace without a question to the person
+  it("counts the home folder, what lies beside the thread's folder and a cloud workspace as the person's files", () => {
+    const before = process.env.NEXGILE_WORKSPACE_ROOT
+    process.env.NEXGILE_WORKSPACE_ROOT = '/data/workspace'
+    try {
+      const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+      const [th] = addThreads(project.slug, ['Audit'])
+      const personal = (thread: typeof th) => runner.folderAccessOf(loadProject(root, project.slug)!, thread!).personal
+      expect(personal({ ...th!, folder })).toEqual([homedir(), dirname(folder), '/data/workspace'].map(normalFolder))
+      expect(personal({ ...th!, folder: '/repo' })).toEqual([homedir(), '/data/workspace'].map(normalFolder))
+    } finally {
+      if (before === undefined) delete process.env.NEXGILE_WORKSPACE_ROOT
+      else process.env.NEXGILE_WORKSPACE_ROOT = before
+    }
+  })
 
   it('lets a thread read the skills the app ships', () => {
     const shipped = join(dir, 'app', 'resources', 'skills')
