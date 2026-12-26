@@ -16,6 +16,8 @@
  * stderr handling, so its commands get the limits from RUN-16's sandbox launcher.
  */
 
+import { existsSync } from 'node:fs'
+
 export type ChildCommandRole = 'command' | 'agent'
 
 let wrapper: readonly string[] = []
@@ -49,4 +51,13 @@ export function wrapChildCommand(command: string, args: readonly string[], role:
   const prefix = childCommandWrapper(role)
   if (!prefix.length) return { command, args: [...args] }
   return { command: prefix[0]!, args: [...prefix.slice(1), command, ...args] }
+}
+
+/**
+ * Why a child process did not start. The system blames the program (`ENOENT … posix_spawn '<program>'`) when the
+ * folder it was to start in is gone, so a missing folder is named instead.
+ */
+export function childStartFailure(error: unknown, cwd: string | undefined): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return cwd && !existsSync(cwd) ? `the folder ${cwd} does not exist` : message
 }

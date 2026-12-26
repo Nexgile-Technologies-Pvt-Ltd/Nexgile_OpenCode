@@ -154,6 +154,55 @@ describe('ThreadWorktrees', () => {
     expect(existsSync(join(place.workDir, 'index.ts'))).toBe(true)
   })
 
+  it('refuses a folder whose files its base does not have, starts in an empty one, and takes one whose changes follow', async () => {
+    const start = (threadId: string, folder: string, more: { changesFollow?: boolean } = {}) => worktrees.prepare({ projectId: 'p', threadId, title: 'tools', folder, ...more })
+    const tools = join(repo, 'packages', 'tools')
+    mkdirSync(tools, { recursive: true })
+    // Git keeps no empty folder: the thread still has one to start in
+    const empty = await start('thr_e0000000', tools)
+    if (empty.kind !== 'worktree') throw new Error('expected a worktree')
+    expect(empty.workDir).toBe(join(empty.worktree, 'packages', 'tools'))
+    expect(existsSync(empty.workDir)).toBe(true)
+    // Ignored files alone are nothing a commit could bring
+    writeFileSync(join(tools, 'run.log'), 'x')
+    expect((await start('thr_e1111111', tools)).kind).toBe('worktree')
+
+    writeFileSync(join(tools, 'index.ts'), 'export {}\n')
+    const refused = 'The folder packages/tools is not in origin/main, which the thread starts from: commit it and push it, then start the thread again'
+    await expect(start('thr_e2222222', tools)).rejects.toThrow(refused)
+    sh(repo, ['add', '.'])
+    sh(repo, ['commit', '-qm', 'tools'])
+    await expect(start('thr_e2222222', tools)).rejects.toThrow(refused)
+    // Nothing of the refused thread stays behind
+    expect((await worktrees.threadWorktreesOf(repo)).length).toBe(2)
+    expect(sh(repo, ['branch', '--list', 'nexgile/*']).split('\n').length).toBe(2)
+    // A chat that moves to a thread brings its uncommitted files along
+    const moved = await start('thr_e3333333', tools, { changesFollow: true })
+    if (moved.kind !== 'worktree') throw new Error('expected a worktree')
+    expect(existsSync(moved.workDir)).toBe(true)
+    sh(repo, ['push', '-q'])
+    const place = await start('thr_e4444444', tools)
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    expect(existsSync(join(place.workDir, 'index.ts'))).toBe(true)
+  })
+
+  it('brings back a worktree with the empty folder the thread works in', async () => {
+    const tools = join(repo, 'tools')
+    mkdirSync(tools)
+    const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_abababab0000', title: 'tools', folder: tools })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    sh(repo, ['worktree', 'remove', '--force', '--force', place.worktree])
+    await worktrees.reopen({ projectId: 'p', thread: { id: 'thr_abababab0000', worktree: place.worktree, branch: place.branch, folder: tools } })
+    expect(existsSync(place.workDir)).toBe(true)
+  })
+
+  it('names the folder when a setup command has none to run in', async () => {
+    const gone = join(dir, 'gone')
+    const setup = await worktrees.runSetup('echo hi', gone, {})
+    expect(setup.state).toBe('failed')
+    expect(setup.output).toContain(`the folder ${gone} does not exist`)
+  })
+
   it('copies the ignored files .worktreeinclude lists, and nothing else', async () => {
     mkdirSync(join(repo, 'node_modules', 'left-pad'), { recursive: true })
     writeFileSync(join(repo, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1\n')
@@ -161,7 +210,7 @@ describe('ThreadWorktrees', () => {
     writeFileSync(join(repo, 'debug.log'), 'noise\n')
     writeFileSync(join(repo, 'wip.ts'), 'my own work\n')
     writeFileSync(join(repo, '.worktreeinclude'), 'node_modules/\n.env\nwip.ts\n')
-    const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_eeeeeeee0000', title: 'x', folder: repo })
+    const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_e0000000', title: 'x', folder: repo })
     if (place.kind !== 'worktree') throw new Error('expected a worktree')
     expect(readFileSync(join(place.worktree, 'node_modules', 'left-pad', 'index.js'), 'utf8')).toBe('module.exports = 1\n')
     expect(readFileSync(join(place.worktree, '.env'), 'utf8')).toBe('SECRET=1\n')

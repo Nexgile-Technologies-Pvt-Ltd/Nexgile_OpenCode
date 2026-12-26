@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { childCommandWrapper, setChildCommandWrapper, wrapChildCommand } from '../child-command-wrapper.ts'
+import { childCommandWrapper, childStartFailure, setChildCommandWrapper, wrapChildCommand } from '../child-command-wrapper.ts'
 import { runHookCommand } from '../../hooks/engine.ts'
 import { CraftMcpClient } from '../../mcp/client.ts'
 import { validateStdioMcpConnection } from '../../mcp/validation.ts'
@@ -146,5 +146,16 @@ describe('spawn sites', () => {
     const result = await runHookCommand({ command: process.execPath, args: ['-e', 'process.stdout.write("ok")'], cwd: tmpdir(), env: { ...process.env } as Record<string, string>, timeoutMs: 10_000 })
     expect(result.stdout).toBe('ok')
     expect(() => readFileSync(wrapper.log, 'utf8')).toThrow()
+  })
+})
+
+describe('childStartFailure', () => {
+  it('names the folder that is gone instead of the program, and keeps any other reason', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'child-start-'))
+    const error = new Error("ENOENT: no such file or directory, posix_spawn '/opt/nexgile/bin/limit-run'")
+    expect(childStartFailure(error, dir)).toBe(error.message)
+    expect(childStartFailure(error, undefined)).toBe(error.message)
+    rmSync(dir, { recursive: true })
+    expect(childStartFailure(error, dir)).toBe(`the folder ${dir} does not exist`)
   })
 })

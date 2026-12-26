@@ -10,7 +10,7 @@ import { UPDATE_TODO_LIST_TOOL_NAME } from '../core/todo-checklist.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
-import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
+import { childStartFailure, wrapChildCommand } from '../../utils/child-command-wrapper.ts'
 import { bunStartFlags } from '../../utils/bun-start-flags.ts'
 import { readLines } from '../../utils/json-lines.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
@@ -295,7 +295,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     });
   } catch (error) {
     keyGrant?.revoke();
-    throw error;
+    throw new Error(childStartFailure(error, cwd), { cause: error });
   }
 
   this.subprocess = child;
@@ -331,11 +331,12 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   });
 
   child.on('error', (error) => {
+    const reason = childStartFailure(error, cwd);
     this.debug(`Subprocess error: ${error.message}`);
     // e.g. the runtime could not be started at all: nothing will ever report ready
-    this.subprocessReadyReject?.(new Error(`Pi subprocess could not start: ${error.message}`));
+    this.subprocessReadyReject?.(new Error(`Pi subprocess could not start: ${reason}`));
     this.resetSubprocessErrorDedup();
-    this.eventQueue.enqueue({ type: 'error', message: `Pi subprocess error: ${error.message}` });
+    this.eventQueue.enqueue({ type: 'error', message: `Pi subprocess error: ${reason}` });
     this.eventQueue.complete();
   });
 

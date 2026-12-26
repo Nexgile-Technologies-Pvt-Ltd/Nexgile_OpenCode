@@ -1896,7 +1896,7 @@ export class ThreadsService {
     // A worktree on a new branch from the branch the folder is on, with the changes put in.
     let made
     try {
-      made = await this.runner.worktrees.prepare({ projectId: config.id, threadId, title, folder, base: targets.branch })
+      made = await this.runner.worktrees.prepare({ projectId: config.id, threadId, title, folder, base: targets.branch, changesFollow: true })
       if (made.kind !== 'worktree') throw new Error(`${folder} is not a git repository`)
       if (saved) await review.restoreInto(made.worktree, saved.commit)
     } catch (error) {

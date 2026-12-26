@@ -35,6 +35,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
 import { commandSecrets } from '@nexgile/shared/agent/secret-output'
+import { childStartFailure } from '@nexgile/shared/utils/child-command-wrapper'
 import type { ThreadRecord, ThreadSetup, ThreadWorktreeKept } from '@nexgile/shared/threads/types'
 import {
   MAX_BRANCH_ORDINAL,
@@ -278,9 +279,10 @@ export class ThreadWorktrees {
    * Where a new thread works: a new worktree and branch of the repository `folder` is in, or the
    * folder itself when it is not in git. The project folder may be a subfolder of the
    * repository: the thread then works in the same subfolder of its worktree. `base`: the branch to
-   * start from (default: the repository's default branch, `resolveBase`).
+   * start from (default: the repository's default branch, `resolveBase`). `changesFollow`: the
+   * folder's uncommitted files are put into the worktree afterwards.
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string }): Promise<ThreadWorkplace> {
+  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
@@ -318,7 +320,24 @@ export class ThreadWorktrees {
     if (!locked.ok) this.log(`could not lock ${worktree}: ${gitReason(locked.stderr)}`)
     await fillWorktreeSubmodules(worktree)
     await this.copyIncluded(repoRoot, worktree)
-    return { kind: 'worktree', repoRoot, worktree, workDir: this.workDirIn(repoRoot, worktree, request.folder), branch, base, ...(after.length ? { startedFrom: after } : {}) }
+    const workDir = this.workDirIn(repoRoot, worktree, request.folder)
+    if (!existsSync(workDir)) {
+      if (!request.changesFollow && await this.holdsFiles(repoRoot, request.folder)) {
+        await git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+        await git(repoRoot, ['branch', '-D', branch])
+        const from = after.length === 1 ? after[0]! : base
+        throw new Error(`The folder ${relative(worktree, workDir).split(sep).join('/')} is not in ${from}, which the thread starts from: commit it${from.startsWith('origin/') ? ' and push it' : ''}, then start the thread again`)
+      }
+      // Git keeps no empty folder: the thread still starts in it
+      mkdirSync(workDir, { recursive: true })
+    }
+    return { kind: 'worktree', repoRoot, worktree, workDir, branch, base, ...(after.length ? { startedFrom: after } : {}) }
+  }
+
+  /** Whether `folder` of the repository holds a file git has or could take (ignored ones do not count). */
+  private async holdsFiles(repoRoot: string, folder: string): Promise<boolean> {
+    const listed = await git(repoRoot, ['ls-files', '--cached', '--others', '--exclude-standard', '--', resolve(folder)])
+    return !!listed.stdout.trim()
   }
 
   /**
@@ -451,7 +470,7 @@ export class ThreadWorktrees {
           ? spawn(plan.file, plan.args, { cwd, env: plan.env, windowsHide: true, detached: process.platform !== 'win32' })
           : spawn(command, { cwd, env: { ...process.env, ...env }, shell: true, windowsHide: true, detached: process.platform !== 'win32' })
       } catch (error) {
-        output = error instanceof Error ? error.message : String(error)
+        output = childStartFailure(error, cwd)
         done({ state: 'failed', output, at: new Date().toISOString() })
         return
       }
@@ -476,7 +495,7 @@ export class ThreadWorktrees {
         setTimeout(() => finish('timed_out'), SETUP_KILL_GRACE_MS).unref?.()
       }, timeoutMs)
       child.on('error', (error) => {
-        add(Buffer.from(`${error.message}\n`))
+        add(Buffer.from(`${childStartFailure(error, cwd)}\n`))
         finish('failed')
       })
       child.on('close', (code) => {
@@ -716,6 +735,8 @@ export class ThreadWorktrees {
     }
     await fillWorktreeSubmodules(worktree)
     await this.copyIncluded(repoRoot, worktree)
+    // An empty folder it works in is in no commit
+    mkdirSync(this.workDirIn(repoRoot, worktree, thread.folder), { recursive: true })
     this.log(`brought back ${worktree}`)
     return { worktree }
   }
