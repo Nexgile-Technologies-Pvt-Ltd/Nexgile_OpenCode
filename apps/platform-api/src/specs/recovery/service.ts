@@ -44,7 +44,7 @@ import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store
 import { estimateOf, MEASURED_FROM, timeLeftOf } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
-import { countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readMerges, sumDocuments, type DocumentRow } from './work-store.ts'
+import { countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
 import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
@@ -145,6 +145,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
     estimate,
     timeLeft: estimate && run.state !== 'planned' && left > 0 && areas.done >= MEASURED_FROM ? await timeLeft(tx, run, estimate, left, at, await day()) : null,
+    noMachine: run.state === 'running' && areas.running === 0 && withoutMachine(await readJobs(tx, run.id)) !== null,
     ...proposed,
     questions,
     areasMark: `${mark}.${proposed.created}`,

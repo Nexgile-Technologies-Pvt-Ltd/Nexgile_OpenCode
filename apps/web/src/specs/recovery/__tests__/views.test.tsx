@@ -63,6 +63,15 @@ describe('where a run is', () => {
 
   const facts = (over: Partial<RecoveryRun>, areas: RecoveryArea[] = []) => textOf(render(createElement(RunFacts, { run: run(over), areas, onReview: nothing })))
 
+  test('one without a free machine says what it waits for, and not that the next area starts soon', () => {
+    const areas = { waiting: 6, running: 0, done: 0, failed: 0, left_out: 0 }
+    expect(said({ areas, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
+    // also when only the comparison of the features is left
+    expect(said({ areas: { ...areas, waiting: 0, done: 6 }, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
+    const row = textOf(list(run(), [area(1, { state: 'waiting', tries: 0, lastError: 'running_limit' })]))
+    expect(row).toContain('This is no failed try.')
+    expect(row).not.toContain('Tried 0')
+  })
   test('its cost, and what the whole run and the time are worked out from', () => {
     const text = facts({})
     for (const words of ['Cost so far', '$4.50 of $40.00', '$7.00 to $12.50', 'Worked out from 3 finished areas.', '20 to 45 minutes', 'Works for', 'Eddie Editor', '6 proposed, 2 created.', 'Show the 2 areas to look at', '3 questions']) expect(text).toContain(words)

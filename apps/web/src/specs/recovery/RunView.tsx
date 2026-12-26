@@ -115,7 +115,7 @@ export function useStateText(userId: string) {
     if (state === 'planning') return t('specs.recovery.now.planning')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
-    if (state === 'running') return isComparing(run) ? t('specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t('specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
+    if (state === 'running') return isComparing(run) && !run.noMachine ? t('specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (state === 'done') return t('specs.recovery.now.done')
     if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
     return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])

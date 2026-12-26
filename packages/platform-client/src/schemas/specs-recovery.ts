@@ -293,6 +293,8 @@ export const RecoveryRun = z.strictObject({
   estimate: RecoveryEstimate.nullable(),
   /** Of a run that works or is paused, once three of its areas are done. */
   timeLeft: RecoveryTimeLeft.nullable(),
+  /** It works on nothing, because as many workspaces of the organisation run as its plan allows. It goes on by itself. */
+  noMachine: z.boolean(),
   /** What its areas proposed and asked, and how many of the documents a person created. */
   documents: Count,
   created: Count,

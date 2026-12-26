@@ -72,7 +72,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
           {withRepository && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
           {peopleOf && <AreaOwners area={area} peopleOf={peopleOf} />}
-          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError))} {t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}</p>}
+          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>
         <AreaBadge state={area.state} over={isOver({ state: runState })} />

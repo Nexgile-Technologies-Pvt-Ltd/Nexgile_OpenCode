@@ -58,6 +58,7 @@ export const run = (over: Partial<RecoveryRun> = {}): RecoveryRun => ({
   repositories: [repository()],
   estimate: { lowUsd: 7, highUsd: 12.5, basis: 'measured', areas: 3 },
   timeLeft: { lowMinutes: 20, highMinutes: 45, areas: 3, dailyLimitUsd: null },
+  noMachine: false,
   documents: 6,
   created: 2,
   questions: 3,

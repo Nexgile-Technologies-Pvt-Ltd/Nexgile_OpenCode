@@ -377,6 +377,9 @@ describe('no answer yet', () => {
       [new RunnerCallError('refused', 'handshake', 'handshake_refused'), { state: 'unavailable', reason: 'no_answer' }],
       [new RunnerCallError('timeout', 'slow'), { state: 'unavailable', reason: 'timeout' }],
       [new RunnerCallError('workspace_unavailable', 'stopped a moment ago'), { state: 'starting' }],
+      // the first clone of a big repository takes minutes, and the machine answers nobody until it is over
+      [new RunnerCallError('disconnected', 'nothing listens yet', 'starting'), { state: 'starting' }],
+      [new RunnerCallError('timeout', 'nothing listens yet', 'starting'), { state: 'starting' }],
       [new RunnerCallError('disconnected', 'lost'), { state: 'unavailable', reason: 'no_answer' }],
       [new RunnerCallError('runner_error', 'The runner answered codeGraph:uses with an error: unknown_repository: No such repository.', 'HANDLER_ERROR'), { state: 'starting' }],
     ] as const) {

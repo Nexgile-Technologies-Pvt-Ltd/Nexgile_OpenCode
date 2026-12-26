@@ -138,6 +138,7 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   code_unavailable: 'specs.recovery.failed.codeUnavailable',
   context_full: 'specs.recovery.failed.contextFull',
   repository_removed: 'specs.recovery.failed.repositoryRemoved',
+  running_limit: 'specs.recovery.failed.runningLimit',
   canceled: 'specs.recovery.failed.canceled',
 }
 export const areaErrorKey = (code: string): string => (Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other')

@@ -43,6 +43,8 @@ const L = OLD_SPEC_LIMITS
 export const WAITING_EVERY_MS = 900_000
 /** After a failed run nothing starts for this long, after two in a row twice as long: a fault that passes costs few tries. */
 export const FAILED_WAIT_MS = 60_000
+/** How long after a run that found no free machine the next one is tried. */
+export const NO_MACHINE_WAIT_MS = 5 * 60_000
 /** A run needs at least this much, in US dollars: with less left the budget is spent. */
 export const RUN_LEAST_USD = 0.05
 /** What must be on for the agent to compare anything. */
@@ -247,7 +249,9 @@ export async function onRunFinished(env: OldSpecsEnv, entry: SpecsActivityEntry)
       const compared = mine.length - left.length
       const unavailable = job?.status === 'refused' || UNAVAILABLE.has(job?.error ?? '')
       const canceled = !unavailable && job?.status === 'canceled'
-      const calledOff = unavailable || canceled
+      // as many workspaces run as the plan allows: that says nothing about the files, and is no failed run
+      const noMachine = job?.status === 'failed' && job.error === 'running_limit'
+      const calledOff = unavailable || canceled || noMachine
       const share = mine.length > 0 ? usd(cost / mine.length) : 0
       await writeFiles(
         tx,
@@ -268,7 +272,7 @@ export async function onRunFinished(env: OldSpecsEnv, entry: SpecsActivityEntry)
       await said(tx, env.events, null, plan, 'compared', { files: compared, run: plan.runs })
       if (next.state !== plan.state) await said(tx, env.events, null, plan, 'stopped')
       if (unavailable) await pause(env, tx, next, 'agent_unavailable', job?.error ?? 'no_ai_connection')
-      await queueWork(tx, plan.id, failures > 0 ? new Date(at.getTime() + failures * FAILED_WAIT_MS) : undefined)
+      await queueWork(tx, plan.id, noMachine ? new Date(at.getTime() + NO_MACHINE_WAIT_MS) : failures > 0 ? new Date(at.getTime() + failures * FAILED_WAIT_MS) : undefined)
     },
     { name: 'specs.old_specs.run_finished', files: 'platform' },
   )

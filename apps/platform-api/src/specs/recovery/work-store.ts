@@ -46,6 +46,8 @@ export interface JobRow {
   /** The same try of its area goes on in the next answer. */
   goesOn: boolean
   began: boolean
+  /** With `failed`, why. */
+  error: string | null
   maxCostUsd: number
   costUsd: number | null
   leaseUntil: Date
@@ -55,8 +57,16 @@ export interface JobRow {
 }
 
 const JOB = (tx: OrgTx) => tx.fragment`
-  id, run_id as "runId", kind, area_id as "areaId", chat_id as "chatId", message_id as "messageId", state, goes_on as "goesOn", began, max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd",
+  id, run_id as "runId", kind, area_id as "areaId", chat_id as "chatId", message_id as "messageId", state, goes_on as "goesOn", began, error, max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd",
   lease_until as "leaseUntil", commit_sha as "commitSha", started_at as "startedAt", finished_at as "finishedAt"`
+
+/** The answer could not begin, because as many workspaces run as the plan allows. It says nothing about the area, so it is no failed try. */
+export const NO_MACHINE = 'running_limit'
+/** The last answer, when it found no free machine. */
+export function withoutMachine(jobs: readonly JobRow[]): JobRow | null {
+  const last = jobs.at(-1)
+  return last?.state === 'failed' && last.error === NO_MACHINE ? last : null
+}
 
 export async function insertJob(tx: OrgTx, job: { id: string; projectId: string; runId: string; kind: RecoveryJobKind; areaId: string | null; chatId: string; messageId: string; maxCostUsd: number }, at: Date): Promise<void> {
   await tx.named('specs.recovery.job_insert')`

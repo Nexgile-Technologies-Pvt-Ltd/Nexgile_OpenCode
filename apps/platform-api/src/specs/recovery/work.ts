@@ -8,7 +8,7 @@
  * - **What ended is settled:** what it cost, also of a try that failed; the area is done, goes on in another answer (it ran
  *   out of time with something written), waits for its next try, or failed after three.
  * - **The run pauses** when the agent cannot work (`agent_unavailable`), after five tries that failed one after another
- *   (`failures`), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
+ *   (`failures`; one that found no free machine is none), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
  *   (`daily_limit`: it goes on the next day by itself). What works then still ends, but for the first.
  * - **Areas start** in the order of the plan, those that failed before after the others, at most two at a time and each in
  *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
@@ -39,7 +39,7 @@ import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf } 
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { readArea, readAreas, readRun, writeArea, writeRun, type AreaRow, type RunRow } from './store.ts'
-import { endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, type JobRow } from './work-store.ts'
+import { endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
 
 export interface RecoveryWorkEnv {
   db: Db
@@ -66,6 +66,8 @@ export const ROUNDS_PER_TRY = 6
 /** A try goes on only with at least this part of the area's limit left. */
 const ROUND_LEAST = 0.1
 export const MERGE_TRIES = 2
+/** The longest wait between two looks for a free machine. The first one is after a minute, the next after two, and so on. */
+const NO_MACHINE_WAITS = 10
 
 /** What must be on for the agent to write an area's documents. */
 const SWITCHES = [RECOVERY_FLAG, 'specs.agent_chat', 'specs.mcp', 'specs.agent_writes'] as const satisfies readonly FlagKey[]
@@ -168,13 +170,17 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   if (run.spentUsd >= run.budgetUsd!) return pause('budget')
 
   const jobs = await readJobs(tx, run.id)
+  const without = withoutMachine(jobs)
+  if (without && at.getTime() < without.finishedAt!.getTime() + Math.min(jobs.length - 1 - jobs.findLastIndex((j) => j.error !== NO_MACHINE), NO_MACHINE_WAITS) * FAILED_WAIT_MS) return plan
   const failedAt = Math.max(0, ...jobs.filter((j) => j.state === 'failed').map((j) => j.finishedAt!.getTime()))
   if (run.failures > 0 && at.getTime() < failedAt + run.failures * FAILED_WAIT_MS) return plan
+  // one at a time asks whether a machine is free by now
+  const atOnce = without ? 1 : RECOVERY_LIMITS.areasAtOnce
   let reserved = running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
   const next = merge ? [null] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
   for (const area of next) {
-    if (running.length + plan.starts.length >= RECOVERY_LIMITS.areasAtOnce || usd(run.spentUsd + reserved) >= run.budgetUsd!) break
+    if (running.length + plan.starts.length >= atOnce || usd(run.spentUsd + reserved) >= run.budgetUsd!) break
     if (area && busy.has(area.repositoryId)) continue
     const day = await dayHasRoom(env, tx, run, at)
     // what works now holds money of the day that it may not need: it is looked at again when that ended
@@ -242,6 +248,7 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     if (!error && !calledOff && own.length === 0 && !run.withCovered) error = message!.toolsUnreachable ? 'tools_unreachable' : 'no_documents'
     const changed: AreaRow = { ...area, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
     if (calledOff) changed.state = 'waiting'
+    else if (error === NO_MACHINE) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
     else if (!error) {
       Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
       next.failures = 0
@@ -275,7 +282,7 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
 async function wantsMerge(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<boolean> {
   if (areas.length < 2 || run.spentUsd >= run.budgetUsd!) return false
   const jobs = await readJobs(tx, run.id, { kind: 'merge' })
-  if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed').length >= MERGE_TRIES) return false
+  if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
   return new Set((await readDocuments(tx, run.id)).filter((d) => d.kind === 'feature').map((d) => d.areaId)).size > 1
 }
 

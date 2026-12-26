@@ -27,6 +27,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpe
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsRecoveryConfig } from '../../config.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
+import { ApiError } from '../../http/errors.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { agentChatEnvOf, configureAgentChat } from '../agent-chat/env.ts'
 import { personTurnsToday } from '../agent-chat/limits.ts'
@@ -716,6 +717,29 @@ describe('an area that fails (RPO-7.2)', () => {
     const blind = await started(areasOf(1))
     await pass(blind, 10, isOver(blind))
     expect((await jobs(blind)).map((j) => [j.state, j.error])).toEqual([['failed', 'code_unavailable'], ['done', null]])
+  })
+
+  test('no free machine is no failed try: the run says that it waits, looks again later each time, and goes on by itself', async () => {
+    // as many workspaces of the organisation run as its plan allows
+    const full = new RunnerCallError('workspace_unavailable', 'The workspace could not start', 'quota_exceeded', { cause: new ApiError('quota_exceeded', undefined, { details: { limitKey: 'runners.running.max' } }) })
+    refuse = () => full
+    try {
+      const ids = await started(areasOf(4))
+      await pass(ids, 45)
+      expect(await run(ids)).toMatchObject({ state: 'running', pause: null, noMachine: true, spentUsd: 0, areas: { waiting: 4, running: 0, failed: 0 } })
+      const asked = await jobs(ids)
+      expect(new Set(asked.map((j) => `${j.state} ${j.error}`))).toEqual(new Set(['failed running_limit']))
+      // one at a time once it is known, and later each time: not one a minute
+      expect(asked.length).toBeLessThan(14)
+      const all = await areas(ids)
+      expect([all.map((a) => a.tries), all.some((a) => a.lastError === 'running_limit')]).toEqual([[0, 0, 0, 0], true])
+      refuse = () => null
+      await pass(ids, 40, isOver(ids))
+      expect(await run(ids)).toMatchObject({ state: 'done', noMachine: false, areas: { done: 4, failed: 0 } })
+      expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual([[1, null], [1, null], [1, null], [1, null]])
+    } finally {
+      refuse = () => null
+    }
   })
 
   test('a worker that dies in the middle leaves its area to be tried again once its lease is over, not before, with what it wrote', async () => {

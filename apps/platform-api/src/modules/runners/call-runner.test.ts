@@ -301,10 +301,13 @@ describe('callRunner', () => {
 
     it('is disconnected at once for a caller that does not wait, and when the wait is over', async () => {
       const { h } = await cloning()
-      expect(await failure(h.calls.callRunner(target, 'test:echo', [], asUser))).toMatchObject({ reason: 'disconnected', detail: 'network' })
+      expect(await failure(h.calls.callRunner(target, 'test:echo', [], asUser))).toMatchObject({ reason: 'disconnected', detail: 'starting' })
       const t0 = performance.now()
-      expect(await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, startingMs: 600 }))).toMatchObject({ reason: 'disconnected', detail: 'network' })
+      expect(await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, startingMs: 600 }))).toMatchObject({ reason: 'disconnected', detail: 'starting' })
       expect(performance.now() - t0).toBeGreaterThan(550)
+      // and in its first seconds, when the time of the call is over before anything listens
+      const early = await cloning(() => ({ readyAt: new Date() }))
+      expect(await failure(early.h.calls.callRunner(target, 'test:echo', [], { ...asUser, timeoutMs: 300 }))).toMatchObject({ reason: 'timeout', detail: 'starting' })
     })
 
     it('is given up when the caller stops waiting, when the workspace stops, and when it has started and still does not listen', async () => {

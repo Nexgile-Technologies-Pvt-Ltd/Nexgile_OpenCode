@@ -66,6 +66,8 @@ export async function machineOf(tx: OrgTx, projectId: string, repositoryId: stri
 
 /** The answer for a runner that did not give one. */
 export function notAnswered(err: RunnerCallError): NotAnswered {
+  // it still fetches the repositories: the first clone of a big one takes minutes
+  if (err.detail === 'starting') return { state: 'starting' }
   if (err.reason === 'timeout') return { state: 'unavailable', reason: 'timeout' }
   if (err.reason === 'workspace_unavailable') return { state: 'starting' }
   // a runner from before DBR-4 has no such channel, or its list of what the service may call is older

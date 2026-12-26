@@ -20,7 +20,8 @@
  *    opened again, with a new token and a short backoff: nothing was sent yet;
  *    A runner whose repositories are cloned for the first time opens its listener only when they are there, which takes
  *    minutes for a very large one. A caller that can wait says how long (`startingMs`): the connection is then opened
- *    again until the instance takes it or its heartbeat says that the clone is over, and `timeoutMs` counts from there;
+ *    again until the instance takes it or its heartbeat says that the clone is over, and `timeoutMs` counts from there.
+ *    For the others the call fails with the detail `starting`, so that a page says that the agent starts;
  * 4. answers within `timeoutMs` (default 30 s, counted from when the runner is reached) or rejects with
  *    `RunnerCallError`. A call is never sent after its time is up.
  *
@@ -458,13 +459,17 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     const service = String(opts.service)
     let actSub: string | null = null
     let runnerInstanceId: string | null = null
+    /** Known to be still starting, and it took no connection yet. */
+    let starting = false
     try {
       actSub = checkPlatformCall(services, service, channel, 'channel', opts.actingFor).actSub
       const timeoutMs = callTimeoutOf(opts.timeoutMs)
       const running = await reachStarted(target, service, actSub, opts)
       runnerInstanceId = running.runnerInstanceId
+      starting = running.starting === true
       const result = await within(timeoutMs, channel, async (expired) => {
         const conn = await connect(target, running, service, actSub!, expired)
+        starting = false
         conn.calls++
         try {
           // The caller was told `timeout` while the connection opened: the call is not sent.
@@ -480,7 +485,8 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
       record(target, service, channel, actSub, runnerInstanceId, started, 'ok', null)
       return result
     } catch (err) {
-      const e = runnerCallErrorOf(err, channel)
+      const failed = runnerCallErrorOf(err, channel)
+      const e = starting && (failed.reason === 'timeout' || (failed.reason === 'disconnected' && failed.detail === 'network')) ? new RunnerCallError(failed.reason, 'The runner is still starting', 'starting', { cause: failed }) : failed
       record(target, service, channel, actSub, runnerInstanceId, started, e.reason, e.detail)
       throw e
     }

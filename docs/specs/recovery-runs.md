@@ -112,6 +112,9 @@ workspace could not get the repository, most often because its sign-in no longer
 A repository that the workspace is still copying for the first time is no failure: the area waits for it, up to 11 minutes, and its
 own time counts from then on.
 
+Nor is it one when as many workspaces run as the [plan](../cloud/billing.md) allows. The page says that the agent waits for a free machine, the
+run looks again after a minute, then after two, at the latest every ten, and no try is counted.
+
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
 (3 minutes).
