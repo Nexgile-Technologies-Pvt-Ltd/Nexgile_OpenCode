@@ -13,9 +13,9 @@ How a change to platform-api, the cloud runner or the web app gets from a pull r
 ## Cloud CI (`cloud-ci.yml`)
 
 Runs on pull requests that touch the cloud services, the web app, a workspace package any of them loads, `infra/`,
-the stack and deploy scripts, the lockfile or the workflow itself, on every push to `main` (pushes to `main` are never
-cancelled, and each has a concurrency group of its own commit, so none waits behind another and is dropped: gate G02 of
-OPS-10 reads the last 10 runs there, and Main health opens "main is failing" when one fails), and by hand. Every job runs with `contents: read`; only `migrations` adds `deployments: read`.
+the stack and deploy scripts, the lockfile or the workflow itself, on every push to `main` (a running run on
+`main` is never cancelled, and the newest push waits for it in place of the ones before it: gate G02 of
+OPS-10 reads the last 10 runs there that were not replaced, and Main health opens "main is failing" when one fails), and by hand. Every job runs with `contents: read`; only `migrations` adds `deployments: read`.
 
 | Job | What it runs | Fails when |
 |---|---|---|

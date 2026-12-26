@@ -66,11 +66,12 @@ on:
 permissions:
   contents: read
 
-# One group per pull request, where a new push cancels the run before it. A push to main gets a group of its own
-# commit: GitHub keeps one pending run per group and cancels the older one, so a shared group would cancel queued
-# main runs.
+# One group per pull request, where a new push cancels the run before it, and one for main, where the running run
+# finishes and the newest push waits for it (GitHub keeps one waiting run per group). With a group for each commit, a
+# thousand runs waited on 26 December 2026 and GitHub dropped their jobs after 24 hours, so no commit had a result.
+# A run by hand is never replaced.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('cloud-ci-{0}', github.ref) || format('cloud-ci-{0}', github.sha) }}
+  group: cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

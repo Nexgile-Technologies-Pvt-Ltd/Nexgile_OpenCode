@@ -71,8 +71,8 @@ describe('cloud-ci.yml', () => {
     expect(workflow.on.push.branches).toEqual(['main'])
     expect(workflow.on).toHaveProperty('workflow_dispatch')
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
-    // GitHub keeps one waiting run per group and cancels the older one: a push to main gets the group of its commit.
-    expect(workflow.concurrency.group).toBe("${{ github.event_name == 'pull_request' && format('cloud-ci-{0}', github.ref) || format('cloud-ci-{0}', github.sha) }}")
+    // One waiting run on main, so that the queue does not grow with every push; a run by hand is never replaced
+    expect(workflow.concurrency.group).toBe("cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}")
     expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
   })
 
