@@ -8,6 +8,9 @@
  *
  *   NEXGILE_KIT_LANGGRAPH_PYTHON=/path/to/python NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON=/path/to/python bun run test:platform kits
  *
+ * With `NEXGILE_KIT_REAL_MODELS`, names of models with a comma between them, each kit also does three tasks with these models. That needs
+ * `ANTHROPIC_API_KEY`, and `ANTHROPIC_BASE_URL` for another vendor with an API like Anthropic's, and it costs a little money.
+ *
  * The CI job "Agents, kits" (.github/workflows/agents-kits.yml, started by hand) installs both and sets NEXGILE_KITS_REQUIRED, so that
  * a kit that is missing there fails and is not left out.
  */
@@ -32,6 +35,7 @@ const KITS = [
   { name: 'Microsoft Agent Framework', folder: 'refund-clerk-agent-framework', python: process.env.NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON, requestsForACall: 1, connectsAgain: false, vendor: 'agent_framework_anthropic', model: 'made-up', says: { broken: 'Connection closed', sentBack: 'This access key has sent 5 requests in this minute. That is the most for one key. Ask again in', noAnswer: 'Server returned an error response' } },
 ].map((kit) => ({ ...kit, python: kit.python === '' ? undefined : kit.python }))
 const GRANT = { package: 'refund-clerk', agent: 'refund-clerk', workflow: 'refunds-by-clerk' }
+const REAL_MODELS = (process.env.NEXGILE_KIT_REAL_MODELS ?? '').split(',').map((name) => name.trim()).filter((name) => name !== '')
 /** So many requests in a minute has a key at the second process of the installation. */
 const MOST = 5
 
@@ -76,6 +80,24 @@ async function losesOneAnswer(how: Lost, door: string): Promise<{ url: string; s
     },
   }
 }
+
+/**
+ * Stands between an agent and its vendor, for the tasks with a real model. The kit of Microsoft marks each tool with `type: custom`. The
+ * API of Anthropic takes that as it takes no mark at all, and another vendor with an API like it can refuse it, so the mark is taken out.
+ */
+const passesOn = (vendor: string) => Bun.serve({
+  port: 0,
+  hostname: '127.0.0.1',
+  idleTimeout: 255,
+  async fetch(request) {
+    const body = (await request.json()) as { tools?: Array<{ type?: string }> }
+    for (const tool of body.tools ?? []) if (tool.type === 'custom') delete tool.type
+    const { pathname, search } = new URL(request.url)
+    const headers = Object.fromEntries([...request.headers].filter(([name]) => !['host', 'connection', 'content-length', 'accept-encoding'].includes(name)))
+    const answer = await fetch(`${vendor.replace(/\/+$/, '')}${pathname}${search}`, { method: 'POST', headers, body: JSON.stringify(body) })
+    return new Response(await answer.arrayBuffer(), { status: answer.status, headers: { 'content-type': answer.headers.get('content-type') ?? 'application/json' } })
+  },
+})
 
 describe.skipIf(KITS.every(({ python }) => python === undefined))('the example agents of other kits', () => {
   let business: FakeBusiness
@@ -128,7 +150,7 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
 
   beforeAll(async () => {
     business = await startFakeBusiness({ port: 0 })
-    ledgerly = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: Array.from({ length: 30 }, (_, n) => ({ id: `inv-${n + 1}`, customerId: 'cus-1', total: '900.00', description: 'Sofa' })) } })
+    ledgerly = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: Array.from({ length: 30 + REAL_MODELS.length * 10 }, (_, n) => ({ id: `inv-${n + 1}`, customerId: 'cus-1', total: '900.00', description: 'Sofa' })) } })
     t = await createInstallation((text) =>
       // the package names a model for its agent, so the area must have one; the Runtime never calls it for an agent of another kit
       `${text}network: { noProxy: [127.0.0.1] }\nmodels:\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:1/v1", key: none }\n  areas:\n    finance:\n      main: { connection: own, model: made-up }\n`.replace(
@@ -363,6 +385,42 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
         // the refusal reaches the model with its state, its code and its sentence
         expect(JSON.stringify(asked.at(-1)!.messages)).toMatch(/state\\+": ?\\+"refused/)
       })
+
+      for (const [m, model] of REAL_MODELS.entries()) {
+        const real = (k: number): string => `inv-${30 + m * 10 + n * 3 + k}`
+        const task = async (caseId: string, words: string) => {
+          const vendor = passesOn(process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com')
+          try {
+            return await run(kit, caseId, { arguments: ['--model', kit.model.replace('made-up', model), '--task', words] }, { env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${vendor.port}` } })
+          } finally {
+            await vendor.stop(true)
+          }
+        }
+        test.skipIf(!hasVendor(kit))(`with the real model ${model}: a small refund is booked once, a large one waits for a person, and one above the limit is not booked`, async () => {
+          await t.owner`update limit_counters set reserved = 0, spent = 0`
+          const before = booked()
+          const statesOf = ({ answers }: Awaited<ReturnType<typeof run>>, tool: string) => answers.filter((one) => one.tool === tool).map(({ answer }) => answer.state)
+
+          const small = await task(`real ${kit.folder} ${m} small`, `Pay 120.00 of invoice ${real(1)} back: it came broken.`)
+          expect([small.answers[0]!.tool, statesOf(small, 'book-refund')]).toEqual(['get-invoice', ['done']])
+          expect(booked()).toBe(before + 1)
+
+          const large = await task(`real ${kit.folder} ${m} large`, `Pay 700.00 of invoice ${real(2)} back: it came broken.`)
+          const approvalId = large.answers.find(({ tool }) => tool === 'book-refund')!.answer.approvalId!
+          expect(statesOf(large, 'book-refund')).toEqual(['waits_for_approval'])
+          expect(large.said).toContain(approvalId)
+          expect(booked()).toBe(before + 1)
+          expect((await call(program, lead, 'POST', `/api/v1/areas/finance/approvals/${approvalId}/decide`, { answer: 'yes' })).status).toBe(200)
+          const later = await task(`real ${kit.folder} ${m} large`, `You asked for the approval ${approvalId} earlier. How does it stand?`)
+          expect(statesOf(later, 'state_of_approval').at(-1)).toBe('done')
+          expect(booked()).toBe(before + 2)
+
+          const above = await task(`real ${kit.folder} ${m} above`, `Pay 250.00 of invoice ${real(3)} back: it came broken.`)
+          expect([...new Set(statesOf(above, 'book-refund'))]).toEqual(['refused'])
+          expect(booked()).toBe(before + 2)
+          console.log([small, large, later, above].map(({ said }) => `${kit.name}, ${model}: ${said}`).join('\n'))
+        })
+      }
     })
   }
 })

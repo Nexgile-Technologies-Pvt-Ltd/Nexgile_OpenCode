@@ -42,9 +42,14 @@ The agent prints one line of JSON for each answer of a tool, and one for its las
 ```
 
 With a real model of Anthropic, install its package with `pip install -r requirements-anthropic.txt`, set `ANTHROPIC_API_KEY`, and start
-with `--model <name of the model> --task "Pay 120.00 of invoice inv-1 back: it came broken."`. **We have not asked a real model yet**,
-because the tests of this repository must not cost money. They run this way with a made-up vendor that checks the tools as a real one
-does and answers by a script.
+with `--model <name of the model> --task "Pay 120.00 of invoice inv-1 back: it came broken."`. The tests of this
+repository must not cost money: they run this way with a made-up vendor that checks the tools as a real one does and answers by a script.
+
+**Tried with real models** on 26 December 2026: `deepseek-flash` and `deepseek-v4-pro`, through DeepSeek's API that is like Anthropic's
+(`ANTHROPIC_BASE_URL`). Both booked a small refund once, told that a large one waits for a person, saw later that it was booked, and said
+that the one above the limit of the day was refused. This vendor refuses what the kit sends (`unknown variant custom`): the kit marks each
+tool with `type: custom`, which Anthropic takes. In the test a small program between them takes the mark out (`passesOn` in
+`kits.integration.ts`). `NEXGILE_KIT_REAL_MODELS` there repeats it.
 
 **The program ends with 1 when no answer came for a call**, and names the tool on the error output. The refund may have been booked. Start
 it again with the same case: what was done is not done twice, and the answer comes then. `--patience` says how many seconds it waits for
