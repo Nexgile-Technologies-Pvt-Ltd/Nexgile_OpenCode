@@ -761,6 +761,12 @@
       "issue": 1611,
       "commit": "d62f0216b076b09aacc804d25d0245551e57c1c0",
       "at": "2026-12-26T01:55:41.584Z"
+    },
+    "specs/merge-products": {
+      "outcome": "fixed",
+      "checked": "Two real products into one: 12 rows, joined and split, described by the model, choices with reasons, 15 features made in two steps through an API failure, parity lists, roles, double press. Copied texts linked code that the new product does not have",
+      "commit": "84a84f65254f20e8df37a8fc0f5d2c2fc3674c97",
+      "at": "2026-12-26T02:23:50.049Z"
     }
   },
   "unreachable": {},
@@ -1175,6 +1181,7 @@
       "specs.forks.compare",
       "specs.forks.get",
       "specs.forks.set",
+      "specs.forks.start",
       "specs.goals.document",
       "specs.goals.get",
       "specs.guests.endGrant",
@@ -1330,6 +1337,7 @@
       "specs.phases.sendBack",
       "specs.phases.update",
       "specs.phases.withdrawApproval",
+      "specs.places.add",
       "specs.places.get",
       "specs.places.ofFeature",
       "specs.productMerges.answer",
@@ -1634,6 +1642,8 @@
       "specs.urgentFixes.list",
       "specs.urgentFixes.reopen",
       "specs.variants.get",
+      "specs.variants.put",
+      "specs.variants.state",
       "specs.versions.compare",
       "specs.versions.create",
       "specs.versions.download",

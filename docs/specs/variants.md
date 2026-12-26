@@ -29,7 +29,7 @@ other.
 
 ## A rule for some only
 
-Put the cursor in a rule and choose **Variants and values** in the toolbar, under **Insert**. **This rule is** says for whom:
+Put the cursor in a rule and choose **Variants and values** in the toolbar (in a spec, under **Insert**). **This rule is** says for whom:
 
 | Choice | What it means |
 |---|---|
