@@ -143,7 +143,8 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - with Jira Cloud, makes one small call for each scope, so that it can name one that is missing, and asks to make a ticket
   without a project, which Jira never does, to find out from the answer whether the token could write. No ticket is made.
   You may see this request in your logs,
-- with Jira Data Center, asks Jira which permissions the account has in each chosen project.
+- with Jira Data Center, asks Jira which permissions the account has in each chosen project, or in any project when none was
+  named. An account that may also change tickets is said to your colleague before the token is stored.
 
 ## What Nexgile keeps, and for how long
 

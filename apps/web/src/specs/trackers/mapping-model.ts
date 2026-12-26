@@ -77,6 +77,7 @@ export function numberRows({ propose, imported, done, features, leftOut }: Track
 /** The sentence of a failed read or save of this page. With a `field` it belongs under the set's name. */
 export function mappingProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
+  if (code === 'version_conflict') return { key: 'specs.trackers.mapping.errors.changed' }
   if (code === 'limit_reached' && detailString(error, 'limit') === 'tracker_mapping_sets_per_org') return { key: 'specs.trackers.mapping.errors.setsFull', values: { max: TRACKER_LIMITS.mappingSets }, field: 'name' }
   if (code === 'conflict' && detailString(error, 'reason') === 'name_taken') return { key: 'specs.trackers.mapping.errors.nameTaken', field: 'name' }
   if (invalidFields(error).includes('mapping')) return { key: 'specs.trackers.mapping.errors.fieldGone' }

@@ -122,6 +122,24 @@ test('an Owner changes what a type becomes, saves it as a set, the numbers follo
     await expect(page.locator('[data-mapping-since]')).toHaveValue('2020-01-01')
   })
 
+  await test.step('somebody else saved meanwhile: the person is told, keeps their choice, and saves again', async () => {
+    const at = { params: { orgId: team.orgId, trackerId } }
+    const { mapping } = await clientOf(team).call('specs.trackers.mapping', at)
+    const { types, statuses, resolutions, fields, notChangedSince } = mapping
+    const kept = { types: types.map(({ id, name, to }) => ({ id, name, to })), statuses: statuses.map(({ id, name, to }) => ({ id, name, to })), resolutions: resolutions.map(({ name, dropped }) => ({ name, dropped })), fields, notChangedSince, groupBy: 'epic' as const }
+    await clientOf(team).call('specs.trackers.saveMapping', { ...at, body: { mapping: kept } })
+    await choice(page, 'Bug').selectOption('bug')
+    await page.locator('[data-mapping-save]').click()
+    await expect(part(page, 'save').getByRole('alert')).toContainText(m('errors.changed'))
+    await expect(choice(page, 'Bug')).toHaveValue('bug')
+    await page.locator('[data-mapping-discard]').click()
+    await expect(choice(page, 'Bug')).toHaveValue('left_out')
+    await expect(page.locator('[data-mapping-group="epic"]')).toBeChecked()
+    await page.locator('[data-mapping-group="component"]').check()
+    await page.locator('[data-mapping-save]').click()
+    await expect(page.locator('[data-mapping-notice]')).toHaveText(m('saved'))
+  })
+
   await test.step('the second project fills its page in from the set, and saves it', async () => {
     await openShown(page, team, tab(team, 'SEC'), link)
     await link.click()

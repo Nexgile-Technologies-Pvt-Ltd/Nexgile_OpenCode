@@ -4,6 +4,7 @@
  * - Everyone who sees the project reads it; who manages the project changes it.
  * - What somebody chose and did not save stays while the browser tab is open (`drafts`), also when they look at another
  *   page meanwhile. **Discard changes** takes it back.
+ * - What two people save at the same time is not lost: the second is told, and saves again when that is meant.
  * - **Sets** keep a mapping by a name for the other projects of the organisation. Filling the page in from one saves
  *   nothing.
  */
@@ -13,6 +14,7 @@ import { ArrowLeft } from 'lucide-react'
 import { TRACKER_LIMITS, type SpecProjectDetail, type Tracker, type TrackerMappingSet, type TrackerMappingView } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { codeOf } from '../../shell/errors'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -23,8 +25,8 @@ import { ImportButton } from './ImportButton'
 import { differ, draftOf, mappingOf, mappingProblem, type MappingDraft } from './mapping-model'
 import { MappingForm } from './MappingForm'
 
-/** What was chosen and not saved, by the tracker project's id. */
-const drafts = new Map<string, MappingDraft>()
+/** What was chosen and not saved, by the tracker project's id, with the save it was chosen from (`savedAt`). */
+const drafts = new Map<string, { draft: MappingDraft; savedAt: string | null }>()
 
 /** Today where the person is, as a date field has it. */
 const todayHere = (now = new Date()): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -36,6 +38,8 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
   const [view, setView] = useState<TrackerMappingView | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [draft, setDraft] = useState<MappingDraft | null>(null)
+  /** The save that `draft` was chosen from: one that somebody else made since then is not replaced without a word. */
+  const [from, setFrom] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState<'save' | 'fill' | null>(null)
@@ -51,8 +55,10 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
     setLoadProblem(null)
     try {
       const { mapping } = await client.call('specs.trackers.mapping', { params: { orgId, trackerId } })
+      const kept = drafts.get(trackerId)
       setView(mapping)
-      setDraft(drafts.get(trackerId) ?? draftOf(mapping))
+      setDraft(kept?.draft ?? draftOf(mapping))
+      setFrom(kept ? kept.savedAt : mapping.savedAt)
     } catch (error) {
       setLoadProblem(mappingProblem(error))
     }
@@ -68,8 +74,11 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
     const mine = { ...draft, ...next }
     setNotice(null)
     setDraft(mine)
-    if (differ(mine, draftOf(view))) drafts.set(trackerId, mine)
-    else drafts.delete(trackerId)
+    if (differ(mine, draftOf(view))) drafts.set(trackerId, { draft: mine, savedAt: from })
+    else {
+      drafts.delete(trackerId)
+      setFrom(view.savedAt)
+    }
   }
 
   /** One request at a time; what it refuses stands beside the buttons. */
@@ -94,10 +103,19 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
   const save = () =>
     run('save', async () => {
       const saveAs = name.trim()
-      const { mapping } = await client.call('specs.trackers.saveMapping', { params, body: { mapping: mappingOf(draft!), ...(saveAs ? { saveAs } : {}) } })
+      const { mapping } = await client.call('specs.trackers.saveMapping', { params, body: { mapping: mappingOf(draft!), savedAt: from, ...(saveAs ? { saveAs } : {}) } }).catch(async (error: unknown) => {
+        if (codeOf(error) !== 'version_conflict') throw error
+        // what they saved is read, so that Discard changes shows it; what this person chose stays, and is theirs to save now
+        const theirs = (await client.call('specs.trackers.mapping', { params })).mapping
+        setView(theirs)
+        setFrom(theirs.savedAt)
+        drafts.set(trackerId, { draft: draft!, savedAt: theirs.savedAt })
+        throw error
+      })
       drafts.delete(trackerId)
       setView(mapping)
       setDraft(draftOf(mapping))
+      setFrom(mapping.savedAt)
       setName('')
       setNotice(saveAs ? t('specs.trackers.mapping.savedAs', { name: saveAs }) : t('specs.trackers.mapping.saved'))
     })
@@ -108,7 +126,7 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
       const set = mapping.sets.find((one) => one.id === picked)
       const filled = draftOf(mapping)
       setDraft(filled)
-      drafts.set(trackerId, filled)
+      drafts.set(trackerId, { draft: filled, savedAt: from })
       setNotice(t('specs.trackers.mapping.sets.used', { name: set?.name ?? '' }))
     })
 
@@ -177,6 +195,7 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
                     onClick={() => {
                       drafts.delete(trackerId)
                       setDraft(draftOf(view))
+                      setFrom(view.savedAt)
                       setProblem(null)
                       setNotice(null)
                       told.current?.focus()

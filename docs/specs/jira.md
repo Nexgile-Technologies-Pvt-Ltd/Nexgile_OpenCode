@@ -123,6 +123,9 @@ whether a type holds other tickets, not by the words alone, so it works for a Ji
 somebody saves it, the import follows the suggestion. A type or status that Jira gets later appears as **New since this was
 saved**, with a suggestion too.
 
+When somebody else saved it while you had the page open, nothing of yours is saved yet and the page says so: **Discard changes**
+shows what they saved, **Save** replaces it.
+
 **What happens to the tickets** counts them with what is saved. Each ticket is in exactly one row, so the rows always add up to
 the tickets that are copied:
 

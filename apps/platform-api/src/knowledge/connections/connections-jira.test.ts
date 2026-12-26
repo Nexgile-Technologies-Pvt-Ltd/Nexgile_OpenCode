@@ -125,7 +125,11 @@ describe('the check', () => {
 
   test('Data Center: an account that may change tickets is told, without a try', async () => {
     const found = await check('jira_datacenter', undefined, 'writes')
-    expect(found.places.map((p) => p.writable)).toEqual([true])
+    expect([found.places.map((p) => p.writable), found.excessRights]).toEqual([[true], []])
+    // no project named: every project can be chosen, so what the account may do in any of them is said by name
+    const anywhere = await check('jira_datacenter', configOf('jira_datacenter', []), 'writes')
+    expect([anywhere.problem, anywhere.places, anywhere.excessRights]).toEqual([null, [], ['Create Issues', 'Edit Issues', 'Transition Issues', 'Add Comments', 'Delete Issues', 'Administer Projects']])
+    expect((await check('jira_datacenter', configOf('jira_datacenter', []))).excessRights).toEqual([])
     expect(server.seen.every((r) => r.method === 'GET')).toBe(true)
   })
 

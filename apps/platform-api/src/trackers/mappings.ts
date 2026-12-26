@@ -146,10 +146,15 @@ const strangeField = (mapping: TrackerMapping, tracker: TrackerRow): string | nu
   return (['acceptance', 'estimate', 'requirement'] as const).find((name) => mapping.fields[name] !== null && !copied.has(mapping.fields[name].id)) ?? null
 }
 
-/** Keeps the mapping of a project, and with `saveAs` also as a set. What the body does not name keeps Nexgile's proposal. */
+/**
+ * Keeps the mapping of a project, and with `saveAs` also as a set. What the body does not name keeps Nexgile's proposal. With
+ * `savedAt` only when nobody kept another one since the page was read.
+ */
 export async function saveMapping(tx: OrgTx, deps: MappingDeps, caller: ConnectionCaller, trackerId: string, body: TrackerMappingBody, by: Pick<MappingViewer, 'admin'>): Promise<void> {
   const tracker = await lockTracker(tx, trackerId)
   if (!tracker) throw new ApiError('not_found')
+  if (body.savedAt !== undefined && ((await keptMapping(tx, trackerId))?.savedAt.getTime() ?? null) !== (body.savedAt === null ? null : Date.parse(body.savedAt)))
+    throw new ApiError('version_conflict', 'Somebody else saved this meanwhile; nothing was changed.')
   const strange = strangeField(body.mapping, tracker)
   if (strange) throw new ApiError('validation_failed', undefined, { details: [{ path: `mapping.fields.${strange}`, message: 'is not an own field that is copied' }] })
   const now = new Date(deps.now())

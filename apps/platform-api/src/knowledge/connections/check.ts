@@ -312,8 +312,22 @@ const JIRA_SCOPE_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.jira
   'read:jira-work': '/rest/api/3/project/search?maxResults=1',
   'read:jira-user': '/rest/api/3/myself',
 }
-/** The permissions of a project with which an account changes something in it. */
-const JIRA_WRITES = ['CREATE_ISSUES', 'EDIT_ISSUES', 'TRANSITION_ISSUES', 'ADD_COMMENTS', 'DELETE_ISSUES', 'ADMINISTER_PROJECTS'] as const
+/** The permissions of a project with which an account changes something in it, by the names that Jira's permission schemes show. */
+const JIRA_WRITES = {
+  CREATE_ISSUES: 'Create Issues',
+  EDIT_ISSUES: 'Edit Issues',
+  TRANSITION_ISSUES: 'Transition Issues',
+  ADD_COMMENTS: 'Add Comments',
+  DELETE_ISSUES: 'Delete Issues',
+  ADMINISTER_PROJECTS: 'Administer Projects',
+} as const
+
+/** Which of them the account of a Data Center has in the project of this key; without a key, in any project that it sees. */
+async function jiraWrites(session: ConnectionSession, projectKey?: string): Promise<string[]> {
+  const may = await session.request(`/rest/api/2/mypermissions${projectKey === undefined ? '' : `?projectKey=${encodeURIComponent(projectKey)}`}`)
+  const permissions = (may.status === 200 ? objectOf(may)?.permissions : null) as Record<string, { havePermission?: unknown }> | null | undefined
+  return Object.entries(JIRA_WRITES).flatMap(([key, name]) => (permissions?.[key]?.havePermission === true ? [name] : []))
+}
 
 async function checkJira(session: ConnectionSession): Promise<Found> {
   const { places } = session.config
@@ -333,6 +347,8 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
     const all = await session.request(cloud ? `${base}/project/search?maxResults=1` : `${base}/project`)
     const some = all.status === 200 && listOf(cloud ? objectOf(all)?.values : all.json()).length > 0
     if (!some && rights.missingRights.length === 0) throw new ConnectionProblem('places_closed', 'The account sees no project of this Jira.')
+    // no project is named that could say it of itself, so the rights of the whole account are told
+    if (!cloud) rights = { ...rights, excessRights: await jiraWrites(session) }
   }
   const read = await eachOf(places, async (place) => {
     const res = await session.request(`${base}/project/${encodeURIComponent(place.ref)}`)
@@ -340,9 +356,7 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
     const id = text(project?.id, 100)
     const key = text(project?.key, 255)
     if (!id || !key) return closed(place)
-    const may = cloud ? null : await session.request(`${base}/mypermissions?projectKey=${encodeURIComponent(key)}`)
-    const permissions = (may?.status === 200 ? objectOf(may)?.permissions : null) as Record<string, { havePermission?: unknown }> | null
-    return { ...place, ref: key, id, name: text(project?.name, 255), access: 'read' as const, writable: JIRA_WRITES.some((p) => permissions?.[p]?.havePermission === true) }
+    return { ...place, ref: key, id, name: text(project?.name, 255), access: 'read' as const, writable: !cloud && (await jiraWrites(session, key)).length > 0 }
   })
   const address = cloud || me?.status !== 200 ? null : text(objectOf(me)?.emailAddress, 320)
   return { places: read, ...rights, ...(address ? { accountAddress: address } : {}) }

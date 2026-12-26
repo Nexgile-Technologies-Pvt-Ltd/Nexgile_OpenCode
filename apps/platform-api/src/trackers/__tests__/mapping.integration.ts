@@ -160,6 +160,23 @@ describe('keeping a mapping', () => {
     expect(rows.map((r) => r.details)).toEqual([{ project_id: project, types: saved.types.length, statuses: saved.statuses.length, changed: 0, by_age: true, group_by: 'epic' }])
   })
 
+  test('two people save at the same time: the second is told, and saves again when that is meant', async () => {
+    const t = await laden()
+    const opened = await view(t.id)
+    const left = (v: TrackerMappingView, name: string) => keep(v, { types: keep(v).types.map((x) => (x.name === name ? { ...x, to: 'left_out' as const } : x)) })
+    // both opened the page before anybody saved
+    expect((await put(t.id, left(opened, 'Fehler'), P.owner, { savedAt: opened.savedAt })).status).toBe(200)
+    const late = await put(t.id, left(opened, 'Aufgabe'), P.admin, { savedAt: opened.savedAt, saveAs: 'Zu spät' })
+    expect([late.status, late.body.error.code]).toEqual([409, 'version_conflict'])
+    const theirs = await view(t.id)
+    expect([to(theirs).Fehler, to(theirs).Aufgabe, theirs.sets]).toEqual(['left_out', 'task', []])
+    // what the first saved is read now, so the second can replace it, and the first is told in turn
+    w.clock.now += 1000
+    expect((await put(t.id, left(opened, 'Aufgabe'), P.admin, { savedAt: theirs.savedAt })).status).toBe(200)
+    expect((await put(t.id, left(theirs, 'Aufgabe'), P.owner, { savedAt: theirs.savedAt })).status).toBe(409)
+    expect(to(await view(t.id))).toMatchObject({ Fehler: 'bug', Aufgabe: 'left_out' })
+  })
+
   test('works while the switch is off: nothing calls Jira', async () => {
     const t = await laden()
     const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.trackers', { enabled: false }]])), logger: capture.logger })

@@ -27372,6 +27372,7 @@
   "specs.trackers.mapping.becomesOf": "{{name}} becomes",
   "specs.trackers.mapping.built": "Built",
   "specs.trackers.mapping.discard": "Discard changes",
+  "specs.trackers.mapping.errors.changed": "Somebody else saved this since you opened it, so nothing of yours is saved yet. What you chose is still here. Discard changes shows what they saved; Save replaces it.",
   "specs.trackers.mapping.errors.fieldGone": "One of these own fields is not copied any more. Load the page again and choose another.",
   "specs.trackers.mapping.errors.nameTaken": "Somebody else made a set with this name. Choose another name.",
   "specs.trackers.mapping.errors.setsFull": "There are {{max}} sets, which is the most. Delete one first.",
