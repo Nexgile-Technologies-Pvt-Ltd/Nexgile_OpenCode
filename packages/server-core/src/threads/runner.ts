@@ -391,22 +391,31 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
   )
 }
 
+/** A text of a tool call; undefined when it says nothing. Some models write a null that the tool asks for as the word. */
+const said = (text: unknown): string | undefined => {
+  const trimmed = typeof text === 'string' ? text.trim() : ''
+  return trimmed && !/^(null|undefined|none|n\/a)\.?$/i.test(trimmed) ? trimmed : undefined
+}
+
 /** A `report_to_project` call as a thread report. */
 export function reportFromTool(thread: Pick<ThreadRecord, 'task' | 'scheduled'>, input: ReportToProjectToolInput): ThreadReport {
   if (!['finished', 'blocked', 'failed'].includes(input.outcome)) throw new Error('outcome must be finished, blocked or failed')
   const summary = input.summary?.trim()
   if (!summary) throw new Error('A report needs a summary')
-  const list = (items: unknown) => (Array.isArray(items) ? items.filter((s): s is string => typeof s === 'string' && !!s.trim()).map(s => s.trim()) : [])
+  const list = (items: unknown, of: (s: unknown) => string | undefined = said) => (Array.isArray(items) ? items.flatMap(s => of(s) ?? []) : [])
+  const [waitsOn, question] = [said(input.waits_on), said(input.question?.text)]
+  // "None" is an answer that a person may give
+  const suggestions = list(input.question?.suggestions, s => (typeof s === 'string' && s.trim() ? s.trim() : undefined))
   return {
     outcome: input.outcome,
     summary,
-    asked: input.asked?.trim() || cutText(thread.task, 300),
+    asked: said(input.asked) ?? cutText(thread.task, 300),
     did: input.did?.trim() ?? '',
     assumed: list(input.assumed),
     couldNotReach: list(input.could_not_reach),
-    ...(input.waits_on?.trim() ? { waitsOn: input.waits_on.trim() } : {}),
-    ...(input.outcome === 'blocked' && input.question?.text?.trim()
-      ? { question: { text: input.question.text.trim(), suggestions: [...new Set(list(input.question.suggestions))].slice(0, THREAD_QUESTION_SUGGESTIONS_MAX) } }
+    ...(waitsOn ? { waitsOn } : {}),
+    ...(input.outcome === 'blocked' && question
+      ? { question: { text: question, suggestions: [...new Set(suggestions)].slice(0, THREAD_QUESTION_SUGGESTIONS_MAX) } }
       : {}),
     // THR-20: only a scheduled run's finished report says it found nothing new.
     ...(input.outcome === 'finished' && input.nothing_new === true && thread.scheduled ? { nothingNew: true } : {}),

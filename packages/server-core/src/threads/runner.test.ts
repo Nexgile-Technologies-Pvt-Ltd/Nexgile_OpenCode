@@ -371,6 +371,15 @@ describe('reports', () => {
     expect(() => reportFromTool(th, { outcome: 'stopped' as never, summary: 'x', did: '' })).toThrow('outcome')
   })
 
+  it('takes a null that a model wrote as a word for nothing', () => {
+    const report = reportFromTool(th, { outcome: 'finished', summary: 'Done.', asked: 'null', did: 'Added it.', assumed: ['none'], could_not_reach: ['None.', 'npm'], waits_on: 'null', question: { text: 'null' } })
+    expect(report).toEqual({ outcome: 'finished', summary: 'Done.', asked: 'Add GET /health', did: 'Added it.', assumed: [], couldNotReach: ['npm'], doneWhen: [] })
+    expect(reportFromTool(th, { outcome: 'blocked', summary: 'Waits.', did: '', waits_on: ' None of the hosts answers ', question: { text: 'null' } })).toMatchObject({ waitsOn: 'None of the hosts answers' })
+    expect(reportFromTool(th, { outcome: 'blocked', summary: 'Waits.', did: '', question: { text: 'null' } }).question).toBeUndefined()
+    // an answer that is this word can be suggested
+    expect(reportFromTool(th, { outcome: 'blocked', summary: 'Waits.', did: '', question: { text: 'Which one?', suggestions: ['None', 'The first'] } }).question?.suggestions).toEqual(['None', 'The first'])
+  })
+
   it('falls back by how the turn ended', () => {
     // #343: a turn that ended without a report is never Finished, whatever its last message says.
     expect(fallbackReport(th, { reason: 'complete', finalText: 'All done.' }, false)).toMatchObject({ outcome: 'blocked', summary: 'All done.', appChecks: [{ kind: 'no_report' }] })
