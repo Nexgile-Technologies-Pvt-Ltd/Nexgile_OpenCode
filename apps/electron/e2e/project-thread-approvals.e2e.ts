@@ -342,7 +342,10 @@ test("in auto mode, a sub-task's ask the screen leaves with the person shows on 
   // A thread in auto mode delegates at once; its Reviewer's deletion asks the person
   const ask = card(window, 'Review and tidy').getByTestId('thread-ask')
   await expect(ask).toHaveCount(1, { timeout: 60_000 })
-  await expect(ask.getByTestId('thread-ask-line')).toHaveText(`Approve: run ${REVIEWER_DELETE}`)
+  // Why it asks stands between the question and the command
+  await expect(ask.getByTestId('thread-ask-line')).toContainText('Approve: run')
+  await expect(ask.getByTestId('thread-ask-reason')).toContainText('Permanently deletes')
+  await expect(ask.getByTestId('thread-ask-line').locator('pre').first()).toHaveText(REVIEWER_DELETE)
   await expect(ask.getByTestId('thread-ask-subtask')).toHaveText('Asked by its Reviewer sub-task, which the thread waits for')
   await expect(card(window, 'Review and tidy').locator('[data-thread-state]').first()).toHaveText('Needs you')
   expect(existsSync(join(folder, 'old-notes.txt'))).toBe(true)
