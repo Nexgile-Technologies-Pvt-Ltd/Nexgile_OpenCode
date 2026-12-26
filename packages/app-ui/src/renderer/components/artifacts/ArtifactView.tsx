@@ -97,7 +97,7 @@ import { DeleteArtifactDialog } from './DeleteArtifactDialog'
 import { ArtifactPermissions } from './ArtifactPermissions'
 import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
 import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
-import { APP_COMMENT_SPLIT_IDS, ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, CommentSplit } from './ArtifactComments'
+import { APP_COMMENT_SPLIT_IDS, ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, CommentSplit, showCommentPart } from './ArtifactComments'
 import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
 import { merge3 } from '@nexgile/shared/artifacts/merge3'
@@ -596,8 +596,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     // Comments are pinned on what the app draws, not on its code
     if (next === 'code') setCommentMode(false)
   }, [])
+  const commented = React.useRef(config)
+  commented.current = config
   const focusComment = React.useCallback((id: string) => {
     setFocusedComment(id)
+    if (commented.current) showCommentPart(contentRef.current, commented.current, id)
     document.querySelector(`[data-testid="artifact-comment-pin"][data-comment-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', inline: 'nearest' })
   }, [])
   React.useEffect(() => {

@@ -392,9 +392,15 @@ export interface ArtifactCommentRect {
  */
 export type ArtifactCommentTarget =
   | { kind: 'part'; selection: { kind: string; [key: string]: unknown } }
-  | { kind: 'element'; selector: string; text: string }
-  | { kind: 'region' }
+  | { kind: 'element'; selector: string; text: string; shown?: ArtifactShownPart }
+  | { kind: 'region'; shown?: ArtifactShownPart }
   | { kind: 'whole' };
+
+/** What was on the screen when somebody pointed at a deck or a sheet: they draw one slide, one tab at a time. */
+export interface ArtifactShownPart {
+  slideId?: string;
+  sheet?: string;
+}
 
 /** One comment, as the record keeps it (ART-40). */
 export interface ArtifactComment {

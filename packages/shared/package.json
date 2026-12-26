@@ -169,6 +169,7 @@
     "./pages/claude-artifact": "./src/pages/claude-artifact.ts",
     "./artifact-types/office": "./src/artifact-types/office/index.ts",
     "./artifact-types/sheet": "./src/artifact-types/sheet/index.ts",
+    "./artifact-types/sheet-refs": "./src/artifact-types/sheet/refs.ts",
     "./artifact-types/design": "./src/artifact-types/design/index.ts",
     "./artifact-types/whiteboard": "./src/artifact-types/whiteboard/index.ts",
     "./artifact-types/inline-visual": "./src/artifact-types/inline-visual/index.ts",

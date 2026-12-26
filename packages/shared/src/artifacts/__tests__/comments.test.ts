@@ -7,6 +7,7 @@ import {
   commentDestinationOf,
   commentMessageText,
   commentReference,
+  commentTargetWords,
   commentsGiven,
   commentsNamed,
   parseCommentInput,
@@ -34,6 +35,24 @@ describe('parseCommentInput', () => {
     expect(parseCommentInput({ version: 1, text: 'x', target: { kind: 'part', selection: { kind: 'html' } } })).toMatchObject({ ok: false })
     expect(parseCommentInput({ version: 1, text: 'x' })).toMatchObject({ ok: true, input: { send: 'hold', target: { kind: 'whole' } } })
     expect(parseCommentInput({ version: 0, text: 'x' })).toMatchObject({ ok: false })
+  })
+
+  it('keeps which slide or tab was shown, for a part that has no name of its own', () => {
+    const target = (value: unknown) => {
+      const parsed = parseCommentInput({ version: 1, text: 'x', target: value })
+      return parsed.ok ? parsed.input.target : null
+    }
+    expect(target({ kind: 'region', shown: { slideId: 's3' } })).toEqual({ kind: 'region', shown: { slideId: 's3' } })
+    expect(target({ kind: 'element', selector: 'img', text: '', shown: { sheet: 'Rules', more: 1 } })).toEqual({ kind: 'element', selector: 'img', text: '', shown: { sheet: 'Rules' } })
+    for (const shown of [undefined, 's3', {}, { slideId: 3 }, { slideId: 'x'.repeat(101) }]) expect(target({ kind: 'region', shown })).toEqual({ kind: 'region' })
+  })
+
+  it('tells the agent on which slide or tab a region is', () => {
+    const at = { x: 40, y: 60, width: 200, height: 80 }
+    expect(commentTargetWords({ kind: 'region', shown: { slideId: 's3' } }, at)).toBe('on slide “s3”, on a region of it (x 40, y 60, 200 × 80 px)')
+    expect(commentTargetWords({ kind: 'region', shown: { sheet: 'Rules' } }, { ...at, width: 0, height: 0 })).toBe('on the tab “Rules”, at a point of it (x 40, y 60 px, as drawn)')
+    expect(commentTargetWords({ kind: 'element', selector: 'img', text: '', shown: { slideId: 's3' } })).toBe('on slide “s3”, on the element `img`')
+    expect(commentTargetWords({ kind: 'region' }, at)).toBe('on a region of it (x 40, y 60, 200 × 80 px)')
   })
 })
 

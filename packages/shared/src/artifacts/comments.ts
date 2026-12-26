@@ -35,6 +35,7 @@ import type {
   ArtifactCommentSend,
   ArtifactCommentTarget,
   ArtifactConfig,
+  ArtifactShownPart,
 } from '@nexgile/core/types'
 import { parseArtifactSelection, type ArtifactSelection } from './selection'
 
@@ -56,6 +57,15 @@ const finite = (value: unknown, max = 1_000_000): value is number => typeof valu
 // Reading what the app sends, and what the record holds
 // ============================================================
 
+/** The slide or the tab that was shown, checked; nothing when neither is named. */
+function parseShownPart(value: unknown): { shown?: ArtifactShownPart } {
+  if (!isObject(value)) return {}
+  const name = (text: unknown) => (typeof text === 'string' && text.trim() && text.length <= 100 ? text : undefined)
+  const slideId = name(value.slideId)
+  const sheet = name(value.sheet)
+  return slideId || sheet ? { shown: { ...(slideId ? { slideId } : {}), ...(sheet ? { sheet } : {}) } } : {}
+}
+
 /** A comment target the app sent, checked; null when it is not one. */
 export function parseCommentTarget(value: unknown): ArtifactCommentTarget | null {
   if (!isObject(value)) return null
@@ -67,10 +77,10 @@ export function parseCommentTarget(value: unknown): ArtifactCommentTarget | null
     case 'element': {
       if (typeof value.selector !== 'string' || !value.selector.trim() || value.selector.length > COMMENT_SELECTOR_MAX) return null
       const text = typeof value.text === 'string' ? value.text.replace(/\s+/g, ' ').trim().slice(0, COMMENT_ELEMENT_TEXT_MAX) : ''
-      return { kind: 'element', selector: value.selector.trim(), text }
+      return { kind: 'element', selector: value.selector.trim(), text, ...parseShownPart(value.shown) }
     }
     case 'region':
-      return { kind: 'region' }
+      return { kind: 'region', ...parseShownPart(value.shown) }
     case 'whole':
       return { kind: 'whole' }
     default:
@@ -278,6 +288,13 @@ function quote(text: string, max = QUOTE_MAX): string {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one
 }
 
+/** "on slide “s3”, " before what was pointed at there: a deck and a sheet draw one slide, one tab at a time. */
+function shownPartWords(shown: ArtifactShownPart | undefined): string {
+  if (shown?.slideId) return `on slide “${quote(shown.slideId, 100)}”, `
+  if (shown?.sheet) return `on the tab “${quote(shown.sheet, 100)}”, `
+  return ''
+}
+
 /** What a comment is on, in words, its quoted parts marked as such. */
 export function commentTargetWords(target: ArtifactCommentTarget, at?: ArtifactCommentRect): string {
   switch (target.kind) {
@@ -295,12 +312,12 @@ export function commentTargetWords(target: ArtifactCommentTarget, at?: ArtifactC
       return 'on part of it'
     }
     case 'element':
-      return `on the element \`${quote(target.selector, 200).replace(/`/g, "'")}\`${target.text ? ` that reads “${quote(target.text, 160)}”` : ''}`
+      return `${shownPartWords(target.shown)}on the element \`${quote(target.selector, 200).replace(/`/g, "'")}\`${target.text ? ` that reads “${quote(target.text, 160)}”` : ''}`
     case 'region':
-      if (at && at.width < 1 && at.height < 1) return `at a point of it (x ${Math.round(at.x)}, y ${Math.round(at.y)} px, as drawn)`
+      if (at && at.width < 1 && at.height < 1) return `${shownPartWords(target.shown)}at a point of it (x ${Math.round(at.x)}, y ${Math.round(at.y)} px, as drawn)`
       return at
-        ? `on a region of it (x ${Math.round(at.x)}, y ${Math.round(at.y)}, ${Math.round(at.width)} × ${Math.round(at.height)} px)`
-        : 'on a region of it'
+        ? `${shownPartWords(target.shown)}on a region of it (x ${Math.round(at.x)}, y ${Math.round(at.y)}, ${Math.round(at.width)} × ${Math.round(at.height)} px)`
+        : `${shownPartWords(target.shown)}on a region of it`
     case 'whole':
       return 'on the whole artifact'
   }

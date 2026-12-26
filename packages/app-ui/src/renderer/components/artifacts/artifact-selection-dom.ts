@@ -6,6 +6,8 @@
  * root element (`data-current-slide-id`, `data-sheet-range`/`data-sheet-tab`, `data-design-selected`).
  */
 
+import type { ArtifactCommentTarget, ArtifactShownPart } from '@nexgile/core/types'
+import { normalizeRange, parseCellKey, rangeKey } from '@nexgile/shared/artifact-types/sheet-refs'
 import type { ArtifactSelection, SlideField } from '@nexgile/shared/artifacts/selection'
 
 export interface PickedText {
@@ -92,6 +94,69 @@ export function sheetCellAt(element: Element): Extract<ArtifactSelection, { kind
   const grid = range ? element.closest<HTMLElement>('[data-sheet-range]') : null
   if (!range || !grid) return null
   return { kind: 'cells', range, ...(grid.dataset.sheetTab ? { sheet: grid.dataset.sheetTab } : {}) }
+}
+
+/** The cells a drag went over, from one cell to another of the same tab ("B2:C4"), so a comment names them and not an area. */
+export function sheetCellsBetween(from: Element | null, to: Element | null): Extract<ArtifactSelection, { kind: 'cells' }> | null {
+  const start = from && sheetCellAt(from)
+  const end = to && sheetCellAt(to)
+  if (!start || !end || start.sheet !== end.sheet) return null
+  const a = parseCellKey(start.range)
+  const b = parseCellKey(end.range)
+  return a && b ? { ...start, range: rangeKey(normalizeRange(a, b)) } : null
+}
+
+/** The slide or the tab that `container` shows now: a deck draws one slide at a time, a sheet one tab. */
+export function shownPart(container: HTMLElement): ArtifactShownPart | undefined {
+  const slideId = container.querySelector<HTMLElement>('[data-current-slide-id]')?.dataset.currentSlideId
+  const sheet = container.querySelector<HTMLElement>('[data-sheet-tab]')?.dataset.sheetTab
+  return slideId ? { slideId } : sheet ? { sheet } : undefined
+}
+
+/** A box on the screen, as `getBoundingClientRect` gives it. */
+export type ScreenBox = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
+
+/**
+ * Where the part of a comment is drawn now: `null` while it is not in view (its cell is scrolled away, another tab or
+ * slide is shown), `undefined` where the page does not say, so the place kept with the comment counts. A sheet scrolls
+ * in a box of its own and draws only the rows near its scroll position, so a kept place would point at another cell.
+ */
+export function commentPartNow(container: HTMLElement, target: ArtifactCommentTarget): ScreenBox | null | undefined {
+  if (target.kind === 'element' || target.kind === 'region') {
+    const now = shownPart(container)
+    if (!now || !target.shown) return undefined
+    return now.slideId === target.shown.slideId && now.sheet === target.shown.sheet ? undefined : null
+  }
+  if (target.kind !== 'part' || target.selection.kind !== 'cells') return undefined
+  const { range, sheet } = target.selection as Extract<ArtifactSelection, { kind: 'cells' }>
+  const grid = container.querySelector<HTMLElement>('[data-sheet-tab]')
+  if (!grid) return undefined
+  if (sheet && grid.dataset.sheetTab !== sheet) return null
+  const [first = '', last = first] = range.split(':')
+  const boxes = [first, last].flatMap(key => {
+    const cell = grid.querySelector<HTMLElement>(`[data-cell="${CSS.escape(key)}"]`)
+    return cell ? [cellInView(grid, cell)].filter(box => box !== null) : []
+  })
+  if (boxes.length === 0) return null
+  const left = Math.min(...boxes.map(box => box.left))
+  const top = Math.min(...boxes.map(box => box.top))
+  return { left, top, width: Math.max(...boxes.map(box => box.left + box.width)) - left, height: Math.max(...boxes.map(box => box.top + box.height)) - top }
+}
+
+/** The visible part of a sheet's cell: below the column letters and the frozen rows, right of the row numbers. */
+function cellInView(grid: HTMLElement, cell: HTMLElement): ScreenBox | null {
+  const port = cell.closest('[role="grid"]')?.parentElement?.getBoundingClientRect()
+  if (!port) return null
+  const letters = grid.querySelector('[role="columnheader"]')?.getBoundingClientRect()
+  const numbers = cell.parentElement?.querySelector('[role="rowheader"]')?.getBoundingClientRect()
+  const frozen = grid.querySelector('[data-sheet-frozen]')
+  const above = frozen && !frozen.contains(cell) ? frozen.getBoundingClientRect() : letters
+  const box = cell.getBoundingClientRect()
+  const left = Math.max(box.left, port.left, numbers?.right ?? 0)
+  const top = Math.max(box.top, port.top, above?.bottom ?? 0)
+  const right = Math.min(box.right, port.right)
+  const bottom = Math.min(box.bottom, port.bottom)
+  return right - left > 1 && bottom - top > 1 ? { left, top, width: right - left, height: bottom - top } : null
 }
 
 /** The attributes `readPartSelection` reads (to watch for the person moving to another part). */

@@ -29,6 +29,7 @@ import {
   formatCellValue,
   isSheetError,
   normalizeRange,
+  parseRangeKey,
   pasteTsv,
   rangeKey,
   rangeToTsv,
@@ -45,6 +46,7 @@ import {
   type SheetFormat,
 } from '@nexgile/shared/artifact-types/sheet'
 import { COMMON_CURRENCIES, currencyPrefix, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
+import { useShowPart } from '../../../lib/show-part'
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
 
@@ -339,6 +341,17 @@ export function SheetGrid({
     setFocus(clamped)
     if (!extend) setAnchor(clamped)
   }, [])
+
+  // Somebody points at cells from outside (a comment on them): their tab, and they are selected, which scrolls to them
+  useShowPart(rootRef, ({ range, sheet: tab }) => {
+    const index = tab ? content.sheets.findIndex((s) => s.name === tab) : activeIndex
+    const cells = range ? parseRangeKey(range) : undefined
+    if (index < 0 || (index === activeIndex && !cells)) return
+    if (editing) commitEdit()
+    setSheetIndex(index)
+    setAnchor(cells?.end ?? { row: 0, col: 0 })
+    setFocus(cells?.start ?? { row: 0, col: 0 })
+  })
 
   const startEdit = (text: string | undefined, where: Editing['in'] = 'cell') => {
     if (readOnly) return
@@ -701,7 +714,7 @@ export function SheetGrid({
             ))}
           </div>
           {frozenRows > 0 && (
-            <div className="sticky z-[2] bg-background" style={{ top: HEADER_HEIGHT, height: frozenRows * SHEET_ROW_HEIGHT, width: totalWidth }}>
+            <div data-sheet-frozen="" className="sticky z-[2] bg-background" style={{ top: HEADER_HEIGHT, height: frozenRows * SHEET_ROW_HEIGHT, width: totalWidth }}>
               {Array.from({ length: frozenRows }, (_, row) => renderRow(row, true))}
             </div>
           )}

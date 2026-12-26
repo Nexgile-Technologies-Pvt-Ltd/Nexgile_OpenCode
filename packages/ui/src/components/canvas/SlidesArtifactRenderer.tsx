@@ -14,6 +14,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { NotebookText, Play } from 'lucide-react'
+import { useShowPart } from '../../lib/show-part'
 import { cn } from '../../lib/utils'
 import { CanvasSpecError, compileCanvasSpec, type CanvasTheme, type CompiledCanvas } from './canvas-spec'
 import { useCanvasImages } from './useCanvasImages'
@@ -102,6 +103,12 @@ export function SlidesArtifactRenderer({
   }, [count, controlledIndex, ownIndex, setIndex])
 
   useSlideKeys(keyboard === 'window' && !presenting && count > 0, count, setIndex, false)
+
+  // Somebody points at a slide from outside (a comment on it)
+  useShowPart(rootRef, ({ slideId }) => {
+    const at = canvas?.frames.findIndex(f => f.id === slideId) ?? -1
+    if (at >= 0) setIndex(at)
+  }, count > 0)
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (keyboard !== 'focus' || presenting || e.metaKey || e.ctrlKey || e.altKey) return

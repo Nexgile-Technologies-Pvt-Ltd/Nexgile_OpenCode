@@ -20,8 +20,9 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ArrowUp, Check, ChevronDown, Eye, EyeOff, List, ListFilter, MessageCircle, Send, Trash2, X } from 'lucide-react'
-import type { ArtifactChangedEvent, ArtifactCommentRect, ArtifactCommentTarget, ArtifactConfig } from '@nexgile/core/types'
+import type { ArtifactChangedEvent, ArtifactComment, ArtifactCommentRect, ArtifactCommentTarget, ArtifactConfig } from '@nexgile/core/types'
 import { commentTargetLabel, type ArtifactCommentsSent } from '@nexgile/shared/artifacts/comments'
+import type { ArtifactSelection } from '@nexgile/shared/artifacts/selection'
 import { Button, IconButton } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -33,9 +34,10 @@ import { cn } from '@/lib/utils'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { PAGE_PICK_MESSAGE, parsePagePick, parsePageRect, type PageRect } from '@nexgile/shared/artifacts/page-pick'
+import { showPart } from '@nexgile/ui/show-part'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
 import { useMemberId } from '@/host'
-import { sheetCellAt } from './artifact-selection-dom'
+import { commentPartNow, sheetCellAt, sheetCellsBetween, shownPart, type ScreenBox } from './artifact-selection-dom'
 import { otherAuthor } from '@/lib/message-author'
 import {
   DRAG_THRESHOLD,
@@ -215,6 +217,44 @@ export function CommentSplit({ active, count, listOpen, disabled, label = true, 
 // Pins (inside the scrolling content, so they move with it)
 // ============================================================
 
+/** Runs `redraw` when a part may stand elsewhere: something in the content scrolled, another tab or slide is shown, new rows are drawn. */
+function useContentMoves(contentRef: React.RefObject<HTMLElement | null>, redraw: () => void) {
+  React.useEffect(() => {
+    const root = contentRef.current
+    if (!root) return
+    // Captured: a sheet scrolls in a box of its own, and a scroll event does not bubble
+    root.addEventListener('scroll', redraw, { passive: true, capture: true })
+    const size = new ResizeObserver(redraw)
+    size.observe(root)
+    const drawn = new MutationObserver(redraw)
+    drawn.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-current-slide-id', 'data-sheet-tab'] })
+    return () => {
+      root.removeEventListener('scroll', redraw, { capture: true })
+      size.disconnect()
+      drawn.disconnect()
+    }
+  }, [contentRef, redraw])
+}
+
+/** Brings a comment's part into view in a sheet or a deck: another tab or slide may be shown, its cell scrolled away. */
+export function showCommentPart(root: HTMLElement | null, artifact: ArtifactConfig, commentId: string) {
+  const target = commentRows(artifact, artifact.currentVersion).find(row => row.comment.id === commentId)?.comment.target
+  if (!target) return
+  if (target.kind === 'element' || target.kind === 'region') {
+    if (target.shown) showPart(root, target.shown)
+  } else if (target.kind === 'part' && target.selection.kind === 'cells') {
+    const { range, sheet } = target.selection as Extract<ArtifactSelection, { kind: 'cells' }>
+    showPart(root, { range, ...(sheet ? { sheet } : {}) })
+  }
+}
+
+/** Where a comment's part stands now, in the content's own pixels: `null` while it is not in view, else at least the place kept with it. */
+function commentPlace(root: HTMLElement | null, comment: ArtifactComment): ArtifactComment['at'] | null {
+  const now = root ? commentPartNow(root, comment.target) : undefined
+  if (now === null) return null
+  return root && now ? { ...contentBox(root, now), viewWidth: root.clientWidth } : comment.at
+}
+
 export function ArtifactCommentPins({ artifact, shown, contentRef, focused, onFocus }: {
   artifact: ArtifactConfig
   shown: number
@@ -224,20 +264,14 @@ export function ArtifactCommentPins({ artifact, shown, contentRef, focused, onFo
 }) {
   const { t } = useTranslation()
   const rows = commentRows(artifact, shown)
-  const [width, setWidth] = React.useState(0)
-  React.useLayoutEffect(() => {
-    const root = contentRef.current
-    if (!root) return
-    const update = () => setWidth(root.clientWidth)
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(root)
-    return () => observer.disconnect()
-  }, [contentRef])
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0)
+  React.useLayoutEffect(redraw, [redraw])
+  useContentMoves(contentRef, redraw)
+  const root = contentRef.current
   return (
     <div className="pointer-events-none absolute left-0 top-0 z-10 h-0 w-0" data-testid="artifact-comment-pins">
       {rows.map(row => {
-        const place = pinPlace(row.comment.at, width)
+        const place = pinPlace(commentPlace(root, row.comment) ?? undefined, root?.clientWidth ?? 0)
         if (!place) return null
         return (
           <button
@@ -287,7 +321,7 @@ function contentPoint(root: HTMLElement, clientX: number, clientY: number): { x:
 }
 
 /** An element's box in the content's own pixels. */
-function contentBox(root: HTMLElement, rect: DOMRect | { left: number; top: number; width: number; height: number }): ArtifactCommentRect {
+function contentBox(root: HTMLElement, rect: ScreenBox): ArtifactCommentRect {
   const a = contentPoint(root, rect.left, rect.top)
   return { x: Math.round(a.x), y: Math.round(a.y), width: Math.round(rect.width), height: Math.round(rect.height) }
 }
@@ -377,7 +411,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
   const [text, setText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   // Redraws the boxes and the card as the content scrolls or changes size
-  const [, setTick] = React.useState(0)
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0)
   const inFrame = commentInFrame(artifact.type)
   const pickRef = React.useRef(pick)
   pickRef.current = pick
@@ -418,18 +452,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
   }, [focusedRow])
 
   // The content scrolls or changes size: the boxes and the card move with it
-  React.useEffect(() => {
-    const root = contentRef.current
-    if (!root) return
-    const redraw = () => setTick(n => n + 1)
-    root.addEventListener('scroll', redraw, { passive: true })
-    const observer = new ResizeObserver(redraw)
-    observer.observe(root)
-    return () => {
-      root.removeEventListener('scroll', redraw)
-      observer.disconnect()
-    }
-  }, [contentRef])
+  useContentMoves(contentRef, redraw)
 
   // ── A page or an app: its frame's pick script points ──
   React.useEffect(() => {
@@ -525,7 +548,8 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       if (started.moved) {
         const box = boxFrom(started.start, contentPoint(root, e.clientX, e.clientY))
         setHover(null)
-        setPick({ target: { kind: 'region' }, at: box })
+        const cells = sheetCellsBetween(started.element, pickableAt(root, e.target))
+        setPick({ target: cells ? { kind: 'part', selection: cells } : { kind: 'region', shown: shownPart(root) }, at: box })
         return
       }
       const element = started.element
@@ -538,7 +562,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       }
       const { tag, ...target } = elementTarget(element, root)
       setPick({
-        target: { kind: 'element', ...target },
+        target: { kind: 'element', ...target, shown: shownPart(root) },
         tag,
         at: contentBox(root, element.getBoundingClientRect()),
       })
@@ -611,7 +635,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
     ? { width: list ? Math.min(bounds.clientWidth, list.getBoundingClientRect().left - bounds.getBoundingClientRect().left) : bounds.clientWidth, height: bounds.clientHeight }
     : null
   // A pin's card: beside the part its comment is on (made at another width, scaled as its pin is)
-  const focusedAt = focusedRow && !pick ? focusedRow.comment.at : undefined
+  const focusedAt = focusedRow && !pick ? commentPlace(root, focusedRow.comment) : undefined
   const focusedBox = focusedAt
     ? inBounds((() => {
         const scale = focusedAt.viewWidth > 0 && viewWidth() > 0 ? viewWidth() / focusedAt.viewWidth : 1
@@ -619,9 +643,10 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       })())
     : null
   // The part picked, or the pin's card's part, is boxed; the frame boxes what is picked in it itself
-  const boxed = pick ? (inFrame ? null : inBounds(pick.at)) : focusedBox && (focusedBox.width > 0 || focusedBox.height > 0) ? focusedBox : hover && !inFrame ? inBounds(hover) : null
-  const anchor = pick ? inBounds(pick.at) : null
-  const place = anchor && room ? placeBeside(anchor, room) : null
+  const pickNow = pick && root ? commentPartNow(root, pick.target) : undefined
+  const pickedBox = pick ? inBounds(root && pickNow ? contentBox(root, pickNow) : pick.at) : null
+  const boxed = pick ? (inFrame || pickNow === null ? null : pickedBox) : focusedBox && (focusedBox.width > 0 || focusedBox.height > 0) ? focusedBox : hover && !inFrame ? inBounds(hover) : null
+  const place = pickedBox && room ? placeBeside(pickedBox, room) : null
   const cardPlace = focusedRow && !pick && room
     ? focusedBox
       ? placeBeside(focusedBox, room)
