@@ -63,7 +63,8 @@ feature that is approved takes no suggestion: the page names the rule, and someb
 
 The agent works for the person who owes the spec, with the project's AI connection and its limits
 ([agent-jobs.md](agent-jobs.md)). When it cannot, the page says why and offers **Try again**. Nexgile looks once a day
-for merges that no webhook told it about, and tries again where a daily limit stopped the draft.
+for merges that no webhook told it about, and tries again where a daily limit stopped the draft. A second draft adds to the
+record: the rules that the first one changed stay listed as long as the features say so, also when the second one fails.
 
 Without a pull request there is nothing to read. Then write the spec by hand and say where when you finish.
 

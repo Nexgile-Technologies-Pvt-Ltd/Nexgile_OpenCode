@@ -817,6 +817,33 @@ describe('after the merge the agent writes the draft', () => {
     expect([done.status, done.body?.test?.path]).toEqual([200, 'tests/Pay.FunctionalTests/LimitTests.cs'])
   })
 
+  test('a second draft keeps the rules the first one changed; one that was refused is not kept', async () => {
+    const reply = { ...NEW_LIMIT, changes: [...NEW_LIMIT.changes, { action: 'remove', rule: 'REQ-PAY-002', why: 'no cheque in the code' }, { action: 'add', feature: 'checkout', section: 'behaviour', text: 'A payment above 500 euros is refused.', why: 'the limit' }] }
+    const { fix, featureId } = await drafted({ reply })
+    expect(fix.report!.changes.map((c) => c.action)).toEqual(['change', 'remove', 'add'])
+    await decide(featureId, 'accept')
+    script = () => answer({ behaviour: ['Buyers pay up to 500 euros by card.'], changes: [], tests: [] })
+    expect((await post(fix.id, 'draft', { version: (await get(fix.id)).version })).status).toBe(200)
+    await settle()
+    const again = await get(fix.id)
+    expect(again).toMatchObject({ draft: { state: 'ready', pending: 0 }, report: { behaviour: ['Buyers pay up to 500 euros by card.'], changes: fix.report!.changes } })
+    // the third try finds a further change: it stands after what is there
+    script = () => answer({ behaviour: ['Buyers pay up to 600 euros by card.'], changes: [{ action: 'change', rule: 'REQ-PAY-001', text: 'The system shall take card payments up to 600 euros.', why: 'the difference' }], tests: [] })
+    expect((await post(fix.id, 'draft', { version: again.version })).status).toBe(200)
+    await settle()
+    expect((await get(fix.id)).report!.changes.map((c) => [c.action, c.after])).toEqual([...fix.report!.changes.map((c) => [c.action, c.after]), ['change', 'The system shall take card payments up to 600 euros.']])
+    await decide(featureId, 'reject')
+    script = () => answer({ behaviour: ['Nothing more.'], changes: [], tests: [] })
+    expect((await post(fix.id, 'draft', { version: (await get(fix.id)).version })).status).toBe(200)
+    await settle()
+    expect((await get(fix.id)).report!.changes).toEqual(fix.report!.changes)
+    // a try that fails takes nothing away
+    script = () => ({ reply: 'I could not decide.' })
+    expect((await post(fix.id, 'draft', { version: (await get(fix.id)).version })).status).toBe(200)
+    await settle()
+    expect(await get(fix.id)).toMatchObject({ draft: { state: 'failed', reason: 'no_verdict' }, report: { changes: fix.report!.changes } })
+  })
+
   test('the changed file is read whole: who calls the changed function is in the prompt, and a file that cannot be read keeps no draft away', async () => {
     const project = await aLabelledProject()
     await aFeature(project.id)

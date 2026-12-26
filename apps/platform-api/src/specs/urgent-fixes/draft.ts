@@ -14,12 +14,14 @@
  * - The answer may name only rules the prompt listed and files the pull request changed (`parseUrgentFixReply`); a test
  *   file it did not name is added from the pull request itself (`testFilesOf`). An
  *   approved feature takes no suggestion: its changes are named in the report alone. The report is kept with the fix
- *   (`urgent_fixes.draft`), because the job's own is cleared after 90 days and an audit asks later.
+ *   (`urgent_fixes.draft`), because the job's own is cleared after 90 days and an audit asks later. A second draft adds to
+ *   it: what the first one changed and still stands is kept (`standingChanges`).
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { UrgentFixReport } from '@nexgile/platform-client'
 import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { parseFeatureRules, ruleKey, type FeatureRule } from '@nexgile/spec-model/feature-rules'
 import { applyUrgentFixChanges, buildUrgentFixPrompt, parseUrgentFixReply, URGENT_FIX_REPLY, type UrgentFixDraft, type UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -39,7 +41,7 @@ import { isConnectedHost } from '../repo-sync/host-error-types.ts'
 import { settledFeatureText } from '../rule-ids.ts'
 import { readChangedFiles, readPullRequest, withWholeFiles, type HostRepository, type UrgentFixHost } from './host.ts'
 import { namesOf, type UrgentFixWrites } from './service.ts'
-import { lockFix, readFix, URGENT_FIXES_FLAG, type UrgentFixRow } from './store.ts'
+import { lockFix, readFix, reportOf, URGENT_FIXES_FLAG, type UrgentFixRow } from './store.ts'
 
 export const URGENT_FIX_KIND = 'urgent_fix'
 export const DRAFT_JOB = 'specs.urgent_fix.draft'
@@ -127,8 +129,9 @@ export async function startDraft(env: UrgentFixesEnv, orgId: string, fixId: stri
           if (err instanceof ApiError) throw new Refused(err)
           throw err
         }
+        // `draft` stays: an earlier report is kept until the new one takes over what still stands of it, also when this one fails
         await tx.named('specs.urgent_fixes.draft_started')`
-          update urgent_fixes set draft_state = 'started', draft_reason = null, draft_job_id = ${job.id}, draft = null, draft_at = ${at()}, updated_at = ${at()} where org_id = ${tx.orgId} and id = ${fixId}`
+          update urgent_fixes set draft_state = 'started', draft_reason = null, draft_job_id = ${job.id}, draft_at = ${at()}, updated_at = ${at()} where org_id = ${tx.orgId} and id = ${fixId}`
         await recordSpecsEvent(tx, env.events, { projectId: row.projectId, verb: 'specs.urgent_fix.draft_started', objectType: 'urgent_fix', objectId: fixId, source: 'system', actorUserId: null, data: { project_id: row.projectId, job_id: job.id } })
         return { kind: 'started', jobId: job.id }
       },
@@ -210,11 +213,29 @@ export function testFilesOf(named: readonly string[], files: readonly UrgentFixF
   return [...new Set([...named, ...brought])].slice(0, URGENT_FIX_REPLY.tests)
 }
 
-/** The report as it is stored and shown: masked, with the words before and after, small enough for its column. */
-export function reportFor(draft: UrgentFixDraft, features: readonly Pick<Feature, 'documentId' | 'name' | 'title'>[], suggested: ReadonlySet<number>): UrgentFixReport {
+/**
+ * What an earlier draft changed and what stands in the features now. A second draft reads the documents as they are, so it
+ * finds nothing left to change where the first one's suggestions were accepted: without these lines the record would say
+ * that the fix changed no rule.
+ */
+export function standingChanges(earlier: UrgentFixReport | null, features: readonly Pick<Feature, 'documentId' | 'markdown'>[]): UrgentFixReport['changes'] {
+  if (!earlier) return []
+  const rules = new Map(features.map((f) => [f.documentId, parseFeatureRules(f.markdown)]))
+  const saysNow = (rule: FeatureRule, words: string) => ruleKey(mask(rule.text)) === ruleKey(words)
+  return earlier.changes.filter((c) => {
+    const now = c.feature.documentId ? rules.get(c.feature.documentId) : undefined
+    if (!now) return false
+    if (c.action === 'remove') return !now.some((r) => (c.ref ? r.ref === c.ref : saysNow(r, c.before ?? '')))
+    return now.some((r) => (!c.ref || r.ref === c.ref) && saysNow(r, c.after ?? ''))
+  })
+}
+
+/** The report as it is stored and shown: masked, with the words before and after, small enough for its column. `standing` comes from an earlier draft and stands first. */
+export function reportFor(draft: UrgentFixDraft, features: readonly Pick<Feature, 'documentId' | 'name' | 'title'>[], suggested: ReadonlySet<number>, standing: UrgentFixReport['changes'] = []): UrgentFixReport {
+  const kept = standing.slice(0, URGENT_FIX_REPLY.changes - draft.changes.length)
   const build = (max: number): UrgentFixReport => ({
     behaviour: draft.behaviour.map((b) => cut(mask(b), 500)),
-    changes: draft.changes.map((c) => {
+    changes: [...kept.map((c) => ({ ...c, before: c.before && cut(c.before, max), after: c.after && cut(c.after, max) })), ...draft.changes.map((c) => {
       const f = features[c.feature]!
       return {
         action: c.action,
@@ -226,7 +247,7 @@ export function reportFor(draft: UrgentFixDraft, features: readonly Pick<Feature
         why: cut(mask(c.why), 500),
         suggested: suggested.has(c.feature),
       }
-    }),
+    })],
     tests: draft.tests,
   })
   const whole = build(4_000)
@@ -301,7 +322,7 @@ export function urgentFixKind(envOf: () => UrgentFixesEnv | null): AgentJobKind 
         if ('error' in outcome) env.logger.warn('An urgent fix made only some of its suggestions', { event: 'specs.urgent_fix.suggestions_stopped', org_id: job.orgId, urgent_fix_id: c.fixId, error_code: outcome.error })
       }
 
-      const report = reportFor({ ...draft, tests: testFilesOf(draft.tests, c.files) }, c.features, suggested)
+      const report = reportFor({ ...draft, tests: testFilesOf(draft.tests, c.files) }, c.features, suggested, standingChanges(reportOf(still), c.features))
       await saveReport(jobs, job, (r) => ({ ...r, counts: { behaviour: report.behaviour.length, changes: report.changes.length, tests: report.tests.length, suggestions: made } }))
       const at = new Date(env.now())
       await env.db.withOrg(

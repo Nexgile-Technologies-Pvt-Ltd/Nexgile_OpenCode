@@ -67,7 +67,8 @@ export function DraftSection({ fix, orgSlug, projectKey, busy, onDraft }: { fix:
   const id = useId()
   const part = draftPartOf(fix)
   const sentence = draftPartKey(fix)
-  const report = part === 'ready' ? fix.report : null
+  // a second try that failed leaves what the first one wrote
+  const report = part === 'ready' || part === 'failed' ? fix.report : null
   const reason = part === 'failed' && fix.draft ? reasonWords(fix.draft) : null
   const again = fix.allowed.includes('draft') && <div><SecondaryButton onClick={onDraft} disabled={busy} data-urgent-draft="">{t(fix.draft ? 'specs.urgentFixes.draft.again' : 'specs.urgentFixes.draft.start')}</SecondaryButton></div>
   return (

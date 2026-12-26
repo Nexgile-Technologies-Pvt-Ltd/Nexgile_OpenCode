@@ -229,6 +229,12 @@ describe('the screens', () => {
     expect(draft({ ...failed, allowed: [] })).not.toContain('data-urgent-draft=""')
   })
 
+  test('a second try that failed says why and leaves the rules the first one changed', () => {
+    const html = draft(fix({ draft: draftState({ state: 'failed', reason: 'cost_limit' }) }))
+    expect(textOf(html)).toContain(en('specs.urgentFixes.reason.costLimit'))
+    expect([...html.matchAll(/data-urgent-change="(\w+)"/g)].map((m) => m[1])).toEqual(['change', 'remove', 'add'])
+  })
+
   test('a closed fix waits for nothing: neither the reading of its pull request nor a draft is announced any more', () => {
     const waiting = fix({ report: null, draft: null, pullRequest: { ...fix({}).pullRequest!, state: null } })
     expect(textOf(draft(waiting))).toContain(en('specs.urgentFixes.draft.reading'))
