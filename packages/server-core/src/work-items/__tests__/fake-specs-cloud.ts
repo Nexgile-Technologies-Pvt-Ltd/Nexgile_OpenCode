@@ -445,7 +445,7 @@ export class FakeSpecsCloud {
           const item = this.find(String(args.item), args.organisation)
           if (!item) return refuse('not_found', `No work item ${String(args.item)}.`)
           this.pullRequests.push({ key: item.key, url: String(args.url) })
-          return ok({ link: { id: uuidOf(1000 + this.pullRequests.length), url: String(args.url), state: 'open' } })
+          return ok({ link: { id: uuidOf(1000 + this.pullRequests.length), url: String(args.url), state: 'open' }, version: item.version })
         })
       case 'add_comment':
         return this.written(args, () => {

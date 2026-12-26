@@ -214,10 +214,10 @@ export async function startFakeSpecsMcp(given: FakeSpecsItem): Promise<FakeSpecs
         if (pr.repo.toLowerCase() !== spec.repository.toLowerCase()) throw new ToolFailure('repository_not_connected', "This pull request's repository is not connected to the project.")
         const url = `https://github.com/${spec.repository}/pull/${pr.number}`
         const existing = state.links.find(l => l.url === url)
-        if (existing) return { link: { id: existing.id, url: existing.url, state: existing.state } }
+        if (existing) return { link: { id: existing.id, url: existing.url, state: existing.state }, version: state.version }
         const link = { id: randomUUID(), url, state: 'open' as const }
         state.links.push(link)
-        return { link }
+        return { link, version: state.version }
       }
       case 'search_knowledge': {
         if (input.project !== undefined && input.project !== PROJECT.key && input.project !== PROJECT.id) throw new ToolFailure('not_found', `The project ${input.project} was not found, or you cannot open it.`)
