@@ -153,9 +153,9 @@
     },
     "cloud/working-in-a-workspace": {
       "outcome": "fixed",
-      "checked": "Chats, project chat, threads with commit and pull request, Plan mode, attachments (12.2 MB and empty refused by name), the first answers compared with the code: of 53 claims 52 hold and 1 holds by half; once the agent said wrongly that it had not asked for anything after six requests for approval. Phone at 390 px and dark. Repaired: a thread that merged its own pull request stayed open and its finished work was counted as undone; the first chat now starts in the only repository.",
-      "commit": "e7fda1c6",
-      "at": "2026-12-24T12:48:32.492Z"
+      "checked": "Chats, project chat, threads with commit and pull request, Plan mode, attachments (12.2 MB and empty refused by name), the first answers compared with the code: of 53 claims 52 hold and 1 holds by half. Phone at 390 px and dark. Repaired: a thread that merged its own pull request stayed open (e7fda1c6); the project chat said 'the turn was stopped' when the AI service refused the key: seen live with a refused key, it now names the key and who can repair it, and Retry with another model answered after one second.",
+      "commit": "97359d4fe4",
+      "at": "2026-12-26T11:15:22.904Z"
     },
     "cloud/browser-and-terminal": {
       "outcome": "fixed",
@@ -817,8 +817,8 @@
     },
     "specs/project-requests": {
       "outcome": "pass",
-      "checked": "Four projects ask each other on the screens: CIV asked CHK for 'late' in its answer (title with emoji, a tag and Arabic) for CIV-40; a missing day, yesterday, CIV-9999, 301 characters, 18 kB, a project that turned requests off and the project itself are refused; accepted for February 1 instead of January 15 with the warning on both sides, CHK-8 made with the words and the day; the day moved on CHK-8 moved the promise; cancelled, restored, done after a question (it waits itself), opened again: the request followed each time. A circle CIV-40, CHK-8, CIV-1 is refused twice, on accepting and as a dependency, naming both projects. Refused with a reason after a yes. The board card says 'Waits for 1 item', Run in cloud names the request first. Mails name key, dates and the other project, not the need or the reason. A viewer reads without buttons and gets 403, another organisation 404. The programme's release counts the one late request. Browser test passed.",
-      "at": "2026-12-26T07:26:15.551Z"
+      "checked": "Asked, accepted, refused, asked again, done, opened again on the screens of four projects; missing day, past day, closed or unknown item, too long text refused; a request set back by a month in the database: marked No answer for five working days on both sides, listed under Late ones, one notice and mail for each on the asking side, a second run sent none; promise follows the item's day; circles refused naming both projects; viewer gets 403, another organisation 404; mails name key and dates only",
+      "at": "2026-12-26T11:51:45.561Z"
     },
     "specs/places": {
       "outcome": "fixed",
@@ -828,9 +828,9 @@
     },
     "specs/programmes": {
       "outcome": "fixed",
-      "checked": "Programme of four projects as owner, editor, viewer, outsider: names, keys and double clicks; which project publishes; a release frozen in one go, left out, taken back, plan deleted; numbers of all four compared with their lists; private project without name link; CSV; weekly page by two people and by the agent. Open points of the release were counted wrongly: repaired; frozen release, unpublished numbers and the agent's words too.",
+      "checked": "Programme of four projects as owner, editor, viewer, outsider: names, keys, double clicks; a release frozen in one go, left out, taken back; numbers of all four compared with their lists; one late dependency stands in the frozen release; a project left from its own settings: gone from the waiting weekly page also in an open tab, its numbers kept in the frozen release, added again it keeps its numbers to itself; private project without name; CSV; weekly page by two people and by the agent. Open points were counted wrongly: repaired",
       "commit": "a7c0f9adf8",
-      "at": "2026-12-26T08:10:07.943Z"
+      "at": "2026-12-26T11:51:56.167Z"
     },
     "specs/product-forks": {
       "outcome": "fixed",
@@ -840,15 +840,15 @@
     },
     "specs/variants": {
       "outcome": "fixed",
-      "checked": "Five countries and two editions as owner, editor, viewer and two people at once: codes and names refused at their field, values with Bengali and Arabic numbers, Show for on the page and as a file, a suggestion instead of an edit, test cases and a run for Madagascar counted for it alone, a copy brought together by the agent with 3 right marks. A colleague's new name was overwritten and a lost code taken apart: both repaired and seen again.",
+      "checked": "Five countries and two editions as owner, editor, viewer and two people at once; a rule for three of five countries with a value left out for Zambia: text and file of Zambia say no value, checks name the line, the list counts it, Bangladesh's text leaves the rule out; Show for, a suggestion instead of an edit, Madagascar added later with a run for it alone, a copy brought together with 3 right marks. A colleague's new name was overwritten and a lost code taken apart: both repaired",
       "commit": "d5176c9683",
-      "at": "2026-12-26T08:24:14.077Z"
+      "at": "2026-12-26T11:51:44.209Z"
     },
     "specs/merge-products": {
       "outcome": "fixed",
-      "checked": "opencrvs, the citizen portal and the birth check brought together in a new project as owner, editor without the portal, viewer and org admin: names with accents in one row, 3 joined, split, wrong numbers refused, contract clauses named before a drop, 9 features added with their text, sums and parity lists right, agent's difference right against 7 rules. A colleague's choice was written over silently: repaired and seen again.",
+      "checked": "opencrvs, the citizen portal and the birth check brought together as owner, editor without the portal, viewer and org admin: names with accents in one row, joined, split, contract clauses named before a drop, a feature with 0 customers dropped without a warning and one without a number says that nobody has said how many use it, 9 features added with their text, sums right, agent's difference right against 7 rules. A colleague's choice was written over silently: repaired",
       "commit": "c4d955d1c6",
-      "at": "2026-12-26T08:35:05.034Z"
+      "at": "2026-12-26T11:51:44.843Z"
     },
     "specs/shared-requirements": {
       "outcome": "pass",
@@ -857,14 +857,15 @@
     },
     "specs/goals": {
       "outcome": "fixed",
-      "checked": "Five goals in the project's product document, the agent linked 16 of 28 requirements in 125 s, all links and reasons right; accepted, declined by two people at once, linked by hand in page and document; goal changed, old words back, capitals only, removed; kept, to be changed, dropped, decided again, open work cancelled and kept; viewer without buttons; phone. Repaired: the agent put IDs inside one sentence, where they count nowhere; asked again it made a list",
+      "checked": "Five goals in the product document, agent linked 16 of 28 requirements, all right; goal changed, old words back, removed; kept, to be changed, dropped, open work cancelled and kept; two people at once, viewer, phone. A goal belongs to one project: GOAL-1 changed in one of six projects put 5 more requirements there up for a decision and none in the others, also not in the one with its own GOAL-1. Repaired: the agent put IDs inside one sentence, where they count nowhere",
       "commit": "0eca605a23",
-      "at": "2026-12-26T08:54:30.697Z"
+      "at": "2026-12-26T11:51:46.266Z"
     },
     "specs/areas": {
-      "outcome": "pass",
-      "checked": "A supplier got Editor on one feature of the private portal: saw one of six features, one of four specs, own items only; 17 pages and addresses outside answered not found, activity, search, members and the agent named nothing outside (agent refused PRT-2 and the French feature); item waits for a hidden one shows none; Commenter only suggests; moving a feature asked who gains; removed: open page closed after 0.5 s, item unassigned; not offered in a project everybody reads",
-      "at": "2026-12-26T08:59:26.419Z"
+      "outcome": "fixed",
+      "checked": "Developer got Editor on one feature of the private portal: saw 1 of 6 work items, 2 of 6 features, one spec; the CSV holds PRT-6 only, Markdown and Word of the part are made, zip of the project, change requests and urgent fixes answer 404; told of a mention and an item inside, mention and item outside refused in words without a notice; activity and bell name nothing outside; removed: open page closed in 0.3 s, open items unassigned. The dialog said all items are unassigned, finished ones keep the name: words repaired",
+      "commit": "1be383129a",
+      "at": "2026-12-26T11:51:43.564Z"
     },
     "desktop/E0-independence": {
       "outcome": "fixed",
