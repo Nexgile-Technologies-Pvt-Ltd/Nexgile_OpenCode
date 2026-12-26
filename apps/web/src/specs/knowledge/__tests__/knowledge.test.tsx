@@ -708,6 +708,14 @@ describe('the parts of the page', () => {
       expect(['slack', 'teams', 'sharepoint'].map(versions)).toEqual(['1 version', '1 version', '12 versions'])
     })
 
+    test('the button counts the versions that are left, not the number of the newest: version 22 of a file that keeps 20', () => {
+      const versions = (overrides: Partial<KnowledgeFile>) => textOf(render(<FileRow {...rowProps({ file: file({ currentVersion: 22, ...overrides }) })} />)).match(/\d+ versions?/)?.[0]
+      expect(versions({ keptVersions: 20 })).toBe('20 versions')
+      expect(versions({ keptVersions: 1 })).toBe('1 version')
+      // an answer of a server that does not count them yet
+      expect(versions({})).toBe('22 versions')
+    })
+
     test('says the source, when the original was changed there, and links to it in a new tab without a referrer', () => {
       const html = row()
       expect(textOf(html)).toMatch(/From Company handbook, changed there on [^.]*2026/)

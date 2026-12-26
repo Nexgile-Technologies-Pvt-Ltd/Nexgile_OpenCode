@@ -104,6 +104,8 @@ export interface FileRow extends RecordingColumn, StateRow, WithdrawnRow, Validi
   kind: 'file' | 'note'
   status: KnowledgeFile['status'] | 'deleted'
   currentVersion: number
+  /** The rows of `knowledge_versions` it has: fewer than `currentVersion` once the oldest went (`pruneVersions`). */
+  keptVersions: number
   description: string | null
   refusedReason: string | null
   failedReason: KnowledgeFile['failedReason']
@@ -207,6 +209,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     kind: r.kind,
     status: r.status === 'deleted' ? 'failed' : r.status,
     currentVersion: r.currentVersion,
+    keptVersions: Math.max(1, r.keptVersions),
     contentType: r.contentType,
     sizeBytes: Number(r.sizeBytes),
     description: r.description,
@@ -251,6 +254,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
   if (rows.length === 0) return null
   const found = await tx.named('knowledge.files.get')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
+      (select count(*)::int from knowledge_versions k where k.org_id = f.org_id and k.file_id = f.id) as "keptVersions",
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",
       v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
@@ -671,6 +675,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
+      (select count(*)::int from knowledge_versions k where k.org_id = f.org_id and k.file_id = f.id) as "keptVersions",
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",
       v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",

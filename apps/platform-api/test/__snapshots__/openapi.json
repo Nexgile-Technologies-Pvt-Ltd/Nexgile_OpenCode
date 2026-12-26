@@ -1808,6 +1808,11 @@
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
+                          "keptVersions": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
                           "contentType": {
                             "type": "string",
                             "enum": [
@@ -3236,6 +3241,11 @@
                             ]
                           },
                           "currentVersion": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "keptVersions": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -9774,6 +9784,11 @@
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
+                        "keptVersions": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
                         "contentType": {
                           "type": "string",
                           "enum": [
@@ -11468,6 +11483,11 @@
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
+                        "keptVersions": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
                         "contentType": {
                           "type": "string",
                           "enum": [
@@ -13096,6 +13116,11 @@
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
+                        "keptVersions": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
                         "contentType": {
                           "type": "string",
                           "enum": [
@@ -14700,6 +14725,11 @@
                           ]
                         },
                         "currentVersion": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "keptVersions": {
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
@@ -21597,6 +21627,11 @@
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
+                          "keptVersions": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
                           "contentType": {
                             "type": "string",
                             "enum": [
@@ -23035,6 +23070,11 @@
                             ]
                           },
                           "currentVersion": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "keptVersions": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -26404,6 +26444,11 @@
                           ]
                         },
                         "currentVersion": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "keptVersions": {
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991

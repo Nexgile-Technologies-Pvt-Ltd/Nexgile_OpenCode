@@ -335,8 +335,11 @@ export function DescriptionForm(p: { name: string; initial: string | null; busy:
   )
 }
 
-/** Of a thread that was saved from a chat only the newest version is kept (SRC-13); of any other file all of them. */
-const keptVersions = (file: KnowledgeFile) => (file.source && isChatKind(file.source.kind) ? 1 : file.currentVersion)
+/**
+ * Of a thread that was saved from a chat only the newest version is kept (SRC-13). Of any other file as many as the server
+ * says are left: past the deployment's limit the oldest go, so version 22 can be one of 20. An older server does not say.
+ */
+const keptVersions = (file: KnowledgeFile) => (file.source && isChatKind(file.source.kind) ? 1 : (file.keptVersions ?? file.currentVersion))
 
 /** One file of the list. */
 export function FileRow(p: FileRowProps) {

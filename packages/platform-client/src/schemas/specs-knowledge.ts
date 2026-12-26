@@ -597,6 +597,11 @@ export const KnowledgeFile = z.strictObject({
   kind: z.enum(['file', 'note']),
   status: z.enum(KNOWLEDGE_FILE_STATUSES),
   currentVersion: z.number().int().min(1),
+  /**
+   * How many versions the file still has: the current one, version 1 and the newest between them, as many as the deployment
+   * keeps (`KNOWLEDGE_VERSIONS_KEPT`). Less than `currentVersion` once older ones went. Not in an answer of an older server.
+   */
+  keptVersions: z.number().int().min(1).optional(),
   /** The current version's type and size. */
   contentType: KnowledgeFileContentTypeSchema,
   sizeBytes: z.number().int().min(0),

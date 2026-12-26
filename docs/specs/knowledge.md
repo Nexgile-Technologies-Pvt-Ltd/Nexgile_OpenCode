@@ -39,7 +39,7 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   the newest version. Earlier versions stay downloadable: open **versions** on the row. **Compare with now** shows there what
   the text of an earlier version said and what it says now, for versions that were replaced since December 2026. When a
   requirement quotes a passage that changed, it is listed under **Sources to check** ([sources.md](sources.md#sources-to-check)). A file keeps 20 versions; past
-  that the oldest go, except version 1 and the current one.
+  that the oldest go, except version 1 and the current one. The row counts the versions that are left: version 22 of a file reads **20 versions**.
 - **Rename** beside a file's name gives it another one; Editors and above see it. Its ending, such as `.pdf`, stays, and so do its
   versions, its folder and what was said about it. A file from a source, and one that came in an email, is renamed there.
 - The row says who added the version the file has now, and when. Another folder, owner or state changes neither.

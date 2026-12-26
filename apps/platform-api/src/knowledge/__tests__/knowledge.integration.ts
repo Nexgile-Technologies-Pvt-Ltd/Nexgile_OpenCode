@@ -37,6 +37,7 @@ import { createObjectsService, type ObjectsService } from '../../modules/storage
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
+import { fileDetail } from '../files.ts'
 import { createExtractService } from '../extract-service.ts'
 import { ExtractError, ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler, SWITCH_OFF_WAIT_MS, type IngestDeps } from '../ingest.ts'
@@ -302,6 +303,9 @@ describe('versions', () => {
     }
     const versions = (await t.admin`select version from knowledge_versions where file_id = ${made[0]!.fileId} order by version`).map((r: { version: number }) => r.version)
     expect(versions).toEqual([1, 3, 4])
+    // the file says how many it has left, so that its row does not count version 2 too
+    const detail = await t.db.withOrg(A(), (tx) => fileDetail(tx, made[0]!.fileId), { userId: editor() })
+    expect([detail.file.currentVersion, detail.file.keptVersions, detail.versions.map((v) => v.version)]).toEqual([4, 3, [4, 3, 1]])
     expect((await t.admin`select state from objects where id = ${made[1]!.objectId}`)[0]?.state).toBe('deleting')
     for (const i of [0, 2, 3]) expect((await t.admin`select state from objects where id = ${made[i]!.objectId}`)[0]?.state).toBe('ready')
   }, 60_000)
