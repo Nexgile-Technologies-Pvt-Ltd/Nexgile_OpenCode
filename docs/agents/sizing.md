@@ -28,6 +28,8 @@ This page helps you to choose the size of an installation: how many programs of 
 
 **Cases in an hour** is the highest rate at which the gateway added at most 100 ms to 95 of 100 calls, and no work piled up. It is where the installation is at its end, not where you should run it. Take a size whose number is at least twice what comes in your busiest hour, because work does not come evenly.
 
+The medium size was measured once more on the next day, with everything that had changed in the Runtime until then: 68,344 cases in an hour, at most 419 MiB, and the gateway added 16 ms to a read and 41 ms to an action. Two measurements of the same version can lie as far apart, so do not plan with the last few percent of a number.
+
 10,000 cases in eight hours are 1,250 an hour, which the small size carries many times over. **Take two programs all the same.** The second one is not for the speed. It goes on when the machine of the first one fails, and while you [update](install.md#updates).
 
 In the values of the chart, the sizes are:
@@ -131,12 +133,13 @@ Every Monday the first scenario runs in our own CI, at a fifth of its size. When
 
 ## How it was measured
 
-One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine.
+One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine.
 
 | Result | Commit | File in [infra/load/results](../../infra/load/results) |
 | --- | --- | --- |
 | Small | `1c765f3d4d` | `2026-12-25-A1-local-small.json` |
 | Medium | `1c765f3d4d` | `2026-12-25-A1-local-medium.json` |
+| Medium, a day later | `248d00fd98` | `2026-12-26-A1-local-medium.json` |
 | Large | `1c765f3d4d` | `2026-12-25-A1-local-large.json` |
 | Two programs, one processor for PostgreSQL | `1c765f3d4d` | `2026-12-25-A1-local-two-programs-small-database.json` |
 | A slower disk | `e8f481237f` | `2026-12-25-A1-local-slower-disk.json` |
