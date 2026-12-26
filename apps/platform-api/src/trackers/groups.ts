@@ -6,6 +6,8 @@
  * - **The numbers** of the groups add up to the tickets of the copy: each ticket is in one group, and in one number of it
  *   (`outcomeOf`). The database counts tickets that are alike, and the mapping then says what they are, so 40,000 tickets are
  *   counted without being carried here.
+ * - **An epic in an epic** (a Feature of Azure DevOps in its Epic) is a group of its own, and its tickets are not in the
+ *   numbers of the one above. `epicsAbove` says which one that is, so that a group without tickets does not look empty.
  * - **Imported** is a ticket that a work item of the project links and that is not canceled: by the ticket's address, with
  *   the key it has now or one it had before it was moved.
  */
@@ -137,6 +139,15 @@ export async function ticketCounts(tx: OrgTx, query: GroupQuery, by: TrackerGrou
     with ${grouped(tx, query, by)}
     select grp as "group", type_id as "typeId", type, status_id as "statusId", status, category, resolution, old, imported, count(*)::int as tickets
     from g group by grp, type_id, type, status_id, status, category, resolution, old, imported`
+}
+
+/** The epic that each epic of the copy is in, by their keys, when it is in the copy too. */
+export async function epicsAbove(tx: OrgTx, { trackerId, mapping }: Pick<GroupQuery, 'trackerId' | 'mapping'>): Promise<Map<string, string>> {
+  const rows = await tx.named('trackers.epics_above')<{ key: string; parent: string }>`
+    with features as materialized (select value as id from jsonb_array_elements_text(${JSON.stringify(featureTypes(mapping))}::text::jsonb))
+    select i.key, p.key as parent from tracker_items i join tracker_items p on p.org_id = i.org_id and p.tracker_id = i.tracker_id and p.key = i.parent_key and p.state = 'here'
+    where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.state = 'here' and i.type_id in (select id from features) and p.type_id in (select id from features) and p.key <> i.key`
+  return new Map(rows.map((r) => [r.key, r.parent]))
 }
 
 /** The titles of the epics that are tickets of the copy. */

@@ -167,6 +167,10 @@ goes through the copied tickets, one epic (or component) after the other, and th
 **Nothing exists until you press Create**, and nothing changes in Jira. You can stop after any group and ask for the next one
 later.
 
+**An epic that holds other epics**, such as an Epic with Features in Azure DevOps or an initiative in Jira, is a group for itself, and
+each of the epics in it is another one with its own numbers. When you ask for the upper one only, the agent goes through the ones in it
+too.
+
 **A group again.** Change what a type becomes, or the day, save, and ask: "Import the group SHOP-1 again." Only the tickets that
 have no work item yet are proposed. A ticket never gets a second work item: when two chats propose the same one, the second
 **Create work items** leaves it out and names the item that is there. A work item that was **canceled** does not count, so its

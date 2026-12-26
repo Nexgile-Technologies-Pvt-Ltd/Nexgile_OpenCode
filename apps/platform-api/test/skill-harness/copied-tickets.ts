@@ -14,7 +14,7 @@ import type { QuotePassage } from '@nexgile/spec-model'
 import type { TrackerMapping } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
-import { groupsPage, trackerItemsAnswer, type CopiedProject } from '../../src/mcp/tools/list-tracker-items.ts'
+import { groupsInside, groupsPage, trackerItemsAnswer, type CopiedProject } from '../../src/mcp/tools/list-tracker-items.ts'
 import { trackerItemAnswer } from '../../src/mcp/tools/read-tracker-item.ts'
 import { asideOf, commentRuleOf } from '../../src/trackers/comments.ts'
 import { passagesOf, ticketPassages } from '../../src/trackers/quotes.ts'
@@ -65,7 +65,9 @@ export function copiedTicketsAnswer(
 
   const copied: CopiedProject & { address: string } = { id: tracker.id, kind: 'jira_cloud', key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address }
   const titles = new Map(tracker.tickets.map((t) => [t.key, t.title]))
-  const answer = (view: NonNullable<Parameters<typeof trackerItemsAnswer>[0]['chosen']>['view']) => trackerItemsAnswer({ project, trackers: [copied], url, chosen: { tracker: copied, mapping, ready: null, by, numbers, titles, view } }).result
+  const isEpic = (key: string | null) => key !== null && byKey.has(key) && epicOf(byKey.get(key)!) === key
+  const above = new Map(by === 'epic' ? tracker.tickets.flatMap((t) => (isEpic(t.key) && isEpic(t.parent) ? [[t.key, t.parent!] as const] : [])) : [])
+  const answer = (view: NonNullable<Parameters<typeof trackerItemsAnswer>[0]['chosen']>['view']) => trackerItemsAnswer({ project, trackers: [copied], url, chosen: { tracker: copied, mapping, ready: null, by, numbers, titles, above, view } }).result
   if (input.group === undefined && input.ticket === undefined) return answer(groupsPage(groups, input.cursor))
 
   const group = groups.find((g) => g.id === input.group) ?? null
@@ -76,6 +78,7 @@ export function copiedTicketsAnswer(
   const page = rest.slice(0, SPECS_MCP_LIMITS.trackerTickets)
   return answer({
     group,
+    inside: group ? groupsInside(groups, above, group.id) : [],
     page: {
       tickets: page.map(({ ticket: t, facts, outcome }): GroupTicket => ({ comments: t.comments?.length ?? 0, key: t.key, title: t.title, type: facts.type, status: facts.status, resolution: t.resolution, parentKey: t.parent, body: t.text, leftOut: t.leftOut ?? null, labels: t.labels, components: t.components, fields: t.fields ?? {}, changedOn: new Date(`${t.changed}T12:00:00Z`), outcome, workItem: linked.get(t.key) ?? null })),
       total: shown.length,

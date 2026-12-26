@@ -9737,6 +9737,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       ],
                       "type": "object",
                     },
+                    "parent": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
                     "title": {
                       "type": [
                         "string",
@@ -9747,6 +9753,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "required": [
                     "id",
                     "title",
+                    "parent",
                     "numbers",
                   ],
                   "type": "object",
@@ -9827,6 +9834,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     ],
                     "type": "object",
                   },
+                  "parent": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
                   "title": {
                     "type": [
                       "string",
@@ -9837,6 +9850,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "required": [
                   "id",
                   "title",
+                  "parent",
                   "numbers",
                 ],
                 "type": "object",

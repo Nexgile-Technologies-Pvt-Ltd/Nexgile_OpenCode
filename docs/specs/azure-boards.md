@@ -55,7 +55,8 @@ A project of Azure DevOps is made with one of four processes. Nexgile knows them
 | **CMMI** | Requirement, Change Request, Bug, Task, Issue, Review | Nothing |
 | **Basic** | Issue, Task | Nothing |
 
-In each of them **Epic** and **Feature** are features with the tickets in them, and a **Risk** is left out. A state goes by its
+In each of them **Epic** and **Feature** are features with the tickets in them, and a **Risk** is left out. The agent imports each
+Feature as a group of its own; asked for an Epic, it goes through the Features in it. A state goes by its
 category in Azure DevOps: proposed is Backlog, in progress is In progress, resolved is In review, completed is done, and removed is
 left out. A work item that was closed as a duplicate, as designed or for another such reason counts as not built. Priority 1 is
 urgent, 2 high, 3 medium and 4 low.

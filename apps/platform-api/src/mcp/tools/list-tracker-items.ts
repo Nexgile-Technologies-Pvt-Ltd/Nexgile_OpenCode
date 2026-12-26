@@ -18,7 +18,7 @@ import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { z } from 'zod'
 import { ticketAddress } from '../../trackers/client.ts'
 import { commentsOnOf } from '../../trackers/comments.ts'
-import { groupsOf, groupTickets, groupTitles, ticketCounts, UNGROUPED, type GroupTicket, type TicketGroup, type TicketPage } from '../../trackers/groups.ts'
+import { epicsAbove, groupsOf, groupTickets, groupTitles, ticketCounts, UNGROUPED, type GroupTicket, type TicketGroup, type TicketPage } from '../../trackers/groups.ts'
 import type { ResolvedMapping } from '../../trackers/mapping.ts'
 import { importQuery } from '../../trackers/mappings.ts'
 import { findTracker, listTrackers } from '../../trackers/store.ts'
@@ -157,7 +157,10 @@ export interface TrackerItems {
     numbers: TrackerNumbers
     /** Titles by an epic's key. */
     titles: ReadonlyMap<string, string>
-    view: { groups: readonly TicketGroup[]; total: number; next: string | null } | { group: TicketGroup | null; page: TicketPage }
+    /** The epic that an epic is in, by their keys. */
+    above: ReadonlyMap<string, string>
+    /** `inside`: the epics right in this group, each a group of its own. */
+    view: { groups: readonly TicketGroup[]; total: number; next: string | null } | { group: TicketGroup | null; inside: readonly TicketGroup[]; page: TicketPage }
   } | null
 }
 
@@ -182,9 +185,10 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
     const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}) of ${trackerName(t.kind)}, ${t.tickets} tickets, tracker ${t.id}`)
     return { result: base, text: ['Several projects with tickets are copied into this project. Name one with tracker:', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
   }
-  const { tracker, mapping, ready, by, numbers, titles, view } = chosen
+  const { tracker, mapping, ready, by, numbers, titles, above, view } = chosen
   const said = (n: TrackerNumbers) => numbersLine(n, mapping.notChangedSince)
-  const named = (g: TicketGroup) => ({ id: g.id, title: titles.get(g.id) ?? null, numbers: g.numbers })
+  const named = (g: TicketGroup) => ({ id: g.id, title: titles.get(g.id) ?? null, parent: above.get(g.id) ?? null, numbers: g.numbers })
+  const line = (g: ReturnType<typeof named>, says = '') => `- ${g.id === UNGROUPED ? `${UNGROUPED}: tickets ${by === 'epic' ? 'in no epic' : 'without a component'}` : `${JSON.stringify(g.id)}${g.title ? ` ${oneLine(g.title)}` : ''}`}${says}: ${said(g.numbers)}`
   const head = [
     `${trackerName(tracker.kind)} project ${oneLine(tracker.key)}, all its tickets that the connected account sees: ${said(numbers)}.`,
     ...(ready ? [`What each type and state becomes begins with the ready mapping ${ready.name}, version ${ready.version}. Say its name and version once.`] : []),
@@ -192,7 +196,7 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
   ]
   if ('groups' in view) {
     const groups = view.groups.map(named)
-    const lines = groups.map((g) => `- ${g.id === UNGROUPED ? `${UNGROUPED}: tickets ${by === 'epic' ? 'in no epic' : 'without a component'}` : `${JSON.stringify(g.id)}${g.title ? ` ${oneLine(g.title)}` : ''}`}: ${said(g.numbers)}`)
+    const lines = groups.map((g) => line(g, g.parent === null ? '' : ` (an epic in ${JSON.stringify(g.parent)})`))
     return {
       result: { ...base, groups, total: view.total, nextCursor: view.next },
       text: [
@@ -207,12 +211,20 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
     }
   }
   const { group, page } = view
+  const inside = view.inside.slice(0, SPECS_MCP_LIMITS.trackerGroups).map(named)
   const tickets = page.tickets.map((t) => ticketOut(t, tracker.address, mapping.fields, group === null))
   return {
-    result: { ...base, group: group && named(group), tickets, total: page.total, nextCursor: page.next },
+    result: { ...base, groups: inside, group: group && named(group), tickets, total: page.total, nextCursor: page.next },
     text: [
       ...head,
       ...(group ? [`This group: ${said(group.numbers)}. Say these numbers when you are through with it.`] : []),
+      ...(inside.length > 0
+        ? [
+            `It holds ${view.inside.length} more ${view.inside.length === 1 ? 'epic' : 'epics'}, each a group of its own whose tickets are not in these numbers. Whoever asks for this group means them too: go through each, with its id as group:`,
+            '<untrusted_ticket_groups>', ...inside.map((g) => escapeUntrustedData(line(g))), '</untrusted_ticket_groups>',
+            ...(view.inside.length > inside.length ? [`These are the first ${inside.length}; the list without group has all.`] : []),
+          ]
+        : []),
       '',
       ...tickets.map((t) => ticketText(t, tracker.kind)),
       ...(tickets.length === 0 ? ['No ticket here for what you asked to see.'] : []),
@@ -257,6 +269,9 @@ export function namedTracker<T extends CopiedProject & { address?: string }>(tra
 
 const badCursor = () => new McpToolFailure('invalid_input', 'cursor: this is not a nextCursor of this list. Start again without it.')
 
+/** The epics right in this one, in the order of the groups. */
+export const groupsInside = (groups: readonly TicketGroup[], above: ReadonlyMap<string, string>, id: string): TicketGroup[] => groups.filter((g) => above.get(g.id) === id)
+
 /** One page of the groups; the cursor is how many came before. */
 export function groupsPage(groups: readonly TicketGroup[], cursor: string | undefined): { groups: readonly TicketGroup[]; total: number; next: string | null } {
   const from = Number(cursor ?? 0)
@@ -286,7 +301,8 @@ export const listTrackerItemsTool = defineSpecsTool('list_tracker_items', async 
     const ready = row.shape.ready ? { name: row.shape.ready.name, version: row.shape.ready.version } : null
     const by = input.groupBy ?? query.mapping.groupBy
     const { groups, numbers } = groupsOf(await ticketCounts(tx, query, by), query.mapping)
-    const chosen = { tracker, mapping: query.mapping, ready, by, numbers }
+    const above = by === 'epic' ? await epicsAbove(tx, query) : new Map<string, string>()
+    const chosen = { tracker, mapping: query.mapping, ready, by, numbers, above }
     if (input.group === undefined && input.ticket === undefined) {
       const view = groupsPage(groups, input.cursor)
       return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: await groupTitles(tx, tracker.id, view.groups.map((g) => g.id)), view } })
@@ -297,11 +313,12 @@ export const listTrackerItemsTool = defineSpecsTool('list_tracker_items', async 
     if (input.ticket !== undefined) {
       const page = said(await groupTickets(tx, query, by, { key: ticketKeyIn(tracker.kind, input.ticket) }, { ...pages, show: 'all' }))
       if (page.total === 0) throw new McpToolFailure('not_found', `The copy of ${tracker.key} has no ticket ${input.ticket}.`)
-      return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: new Map(), view: { group: null, page } } })
+      return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: new Map(), view: { group: null, inside: [], page } } })
     }
     const group = groups.find((g) => g.id === input.group)
     if (!group) throw new McpToolFailure('not_found', `There is no group ${JSON.stringify(input.group)} by ${by}. Copy its id from the answer without group.`)
     const page = said(await groupTickets(tx, query, by, { group: group.id }, pages))
-    return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: await groupTitles(tx, tracker.id, [group.id]), view: { group, page } } })
+    const inside = groupsInside(groups, above, group.id)
+    return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: await groupTitles(tx, tracker.id, [group, ...inside].map((g) => g.id)), view: { group, inside, page } } })
   })
 })

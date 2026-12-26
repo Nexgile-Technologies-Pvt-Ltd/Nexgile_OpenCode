@@ -857,6 +857,8 @@ const TrackerTicket = z.strictObject({
 /** JSY-4: a mapping that is part of Nexgile, by its name and version. */
 const ReadyMappingUsed = z.strictObject({ name: z.string(), version: z.number().int().min(1) })
 
+/** `parent`: the epic of the copy that this epic is in, such as the Epic of a Feature in Azure DevOps. It is a group too, without this one's tickets. */
+const TrackerGroup = z.strictObject({ id: z.string(), title: z.string().nullable(), parent: z.string().nullable(), numbers: TrackerNumbers })
 const ListTrackerItemsOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string(), name: z.string() }),
   /** `reading`: it is read just now, so the numbers may still change. */
@@ -869,8 +871,9 @@ const ListTrackerItemsOutput = z.strictObject({
   notChangedSince: z.string().nullable(),
   /** Of every ticket of the copied project. */
   numbers: TrackerNumbers.nullable(),
-  groups: z.array(z.strictObject({ id: z.string(), title: z.string().nullable(), numbers: TrackerNumbers })).max(SPECS_MCP_LIMITS.trackerGroups),
-  group: z.strictObject({ id: z.string(), title: z.string().nullable(), numbers: TrackerNumbers }).nullable(),
+  /** Without a group: a page of all. With one: the epics right in it, each a group of its own. */
+  groups: z.array(TrackerGroup).max(SPECS_MCP_LIMITS.trackerGroups),
+  group: TrackerGroup.nullable(),
   tickets: z.array(TrackerTicket).max(SPECS_MCP_LIMITS.trackerTickets),
   /** The groups, or the tickets for this `show`. */
   total: z.number().int().min(0),

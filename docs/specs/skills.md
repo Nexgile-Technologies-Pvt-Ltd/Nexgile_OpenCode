@@ -1565,7 +1565,7 @@ agent:
 
 ### Import from Jira or old documents
 
-`import-from-jira` (category General, BRN-6, issue #717; version 4 since JSY-4) brings a team's Jira project (or old documents
+`import-from-jira` (category General, BRN-6, issue #717; version 5 since #1116) brings a team's Jira project (or old documents
 such as a PRD) into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
 work items, each linked to its ticket. It has two sources: a file attached to the question, or, without a file, the
 tickets that are copied from the organisation's Jira or Azure DevOps ([below](#from-the-connection-to-jira)).
