@@ -113,10 +113,8 @@ test('a reload returns to the same view, and Back moves through the shared app w
   expect(new URL(page.url()).searchParams.get('route')).toBe(view)
   expect(seen.runnerSockets).toHaveLength(2)
 
-  // Move inside the shared app (Creations, then Workstreams), then Back: the shared app moves
-  // through its own history on the same page, over the same connection. Its first Back after a
-  // navigation stays on the newer view, as in the desktop app: NavigationContext writes the new
-  // route over the current history entry before it adds the next one (see the WEB-01 issue comment).
+  // Move inside the shared app (Creations, then Workstreams), then Back: the shared app moves one page at a time
+  // through its own history on the same page, over the same connection.
   await page.evaluate(() => {
     (document.querySelector('[data-workspace-app]') as HTMLElement & { __mark?: string }).__mark = 'before-back'
   })
@@ -128,11 +126,13 @@ test('a reload returns to the same view, and Back moves through the shared app w
   const seq = () => page.evaluate(() => (history.state as { seq?: number } | null)?.seq ?? 0)
   const newest = await seq()
   await page.goBack()
+  await expect.poll(route).toBe('artifacts')
   await expect.poll(seq).toBe(newest - 1)
   await page.goBack()
+  await expect.poll(route).toBe(view)
   await expect.poll(seq).toBe(newest - 2)
-  await expect.poll(route).toBe('artifacts')
   await page.goForward()
+  await expect.poll(route).toBe('artifacts')
   await expect.poll(seq).toBe(newest - 1)
   const mark = await page.evaluate(() => (document.querySelector('[data-workspace-app]') as HTMLElement & { __mark?: string }).__mark)
   expect(mark, 'the page element survived Back (no re-mount)').toBe('before-back')
