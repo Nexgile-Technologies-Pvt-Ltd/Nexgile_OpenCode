@@ -86,7 +86,7 @@ export default function ReleasesView({ project, version, read, client = platform
   const newest = useMemo(() => ({ version, model: read.package.model }), [version, read])
   const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, heading, hrefOf, onMove, onArrived, onSay }
   return (
-    <div className={SCROLLS} data-releases-view={place.release ? 'release' : where}>
+    <div className={SCROLLS} data-keeps-place="page" data-releases-view={place.release ? 'release' : where}>
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
         {where !== 'all' && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-releases-back="">{t('studio.releases.back')}</ShellLink></p>}
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:hidden" data-release-done="">{done?.words}</p>

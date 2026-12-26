@@ -153,6 +153,12 @@ long as the name is not read yet, so that a screen reader does not hear the name
 
 `e2e/studio/addresses.e2e.ts` opens all of them.
 
+"Back", "forward" and a reload bring the place in a long list again: how far down it was, how much of it had been asked for with "Show more" (up
+to 1,000 lines), what was unfolded, and the keyboard is at the link that was followed. A visit by a link begins at the top.
+`apps/web/src/studio/kept-place.ts` keeps it for each entry of the browser's history, in the tab. A new list that scrolls gets the attribute
+`data-keeps-place`; one that comes in pages reads `keptCount` at first and says with `useKeepPlace` how long it is. `e2e/studio/places.e2e.ts`
+goes through all of them.
+
 ## How large, how fast
 
 Measured on 25 December 2026 with the production build and Chromium on a machine with 4 cores (`code-large.e2e.ts`, `code-findings.e2e.ts`,

@@ -11,6 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
+import { useKeptOpen } from '../kept-place'
 import { comparisonPath, type Pair } from './comparison'
 import { FOCUS, LINK, makerWords, Problem, Reading, SCROLLS } from './parts'
 import { usePages, type Pages } from './use-pages'
@@ -88,7 +89,7 @@ export function VersionRows({ versions, ...context }: RowContext & { versions: r
 function SittingRow({ sitting, openWith, ...context }: RowContext & { sitting: StudioSitting; openWith(sitting: StudioSitting): ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setIsOpen] = useKeptOpen(`versions.open.${sitting.first}`)
   const { first, last, before, startedAt, versions, changes, marks } = sitting
   const range = { first, last: last.version }
   return (
@@ -174,7 +175,7 @@ function EachVersion({ client, orgId, projectId, first, last, ...context }: List
     const items = versions.filter(({ version }) => version >= first)
     return { items, more: more && items.length === versions.length && items.at(-1)!.version > first }
   }, [client, orgId, projectId, first, last])
-  return <Paged pages={usePages(read, numberOf)}>{(versions) => <VersionRows versions={versions} {...context} />}</Paged>
+  return <Paged pages={usePages(`versions.${first}`, read, numberOf)}>{(versions) => <VersionRows versions={versions} {...context} />}</Paged>
 }
 
 export function VersionList({ client, orgId, orgSlug, projectId, newest }: ListProps & { orgSlug: string; newest: number }) {
@@ -186,9 +187,9 @@ export function VersionList({ client, orgId, orgSlug, projectId, newest }: ListP
     const { sittings, more } = await client.call('studio.versions.sittings', { params: { orgId, projectId }, query: before === undefined ? {} : { before } }, { signal })
     return { items: sittings, more }
   }, [client, orgId, projectId, newest]) // eslint-disable-line react-hooks/exhaustive-deps
-  const pages = usePages(read, firstOf)
+  const pages = usePages('versions', read, firstOf)
   return (
-    <div className={SCROLLS} data-version-list="">
+    <div className={SCROLLS} data-keeps-place="page" data-version-list="">
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
         <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.changes.versions.title')}</h2>
         {newest > 1 && <ChoosePair key={newest} newest={newest} pair={{ from: newest - 1, to: newest }} onCompare={(pair) => navigateShell(context.pathOf(pair))} />}

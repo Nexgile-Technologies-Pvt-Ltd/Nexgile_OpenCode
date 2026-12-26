@@ -168,7 +168,8 @@ when they sign out, on whichever page; a session that ended by itself keeps both
 not save is kept in IndexedDB for that person, for at most 30 days
 ([code-editor.md](../agents/code-editor.md#nothing-is-lost)). What they typed into another form of Studio and did not send is
 kept in the tab's `sessionStorage` under `nexgile.studio.unsent.<user id>.`
-([what stays](../agents/code-editor.md#what-was-typed-into-a-form)). Signing out deletes both, and a session that ended by itself does not.
+([what stays](../agents/code-editor.md#what-was-typed-into-a-form)). Signing out deletes both, and a session that ended by itself does not. Studio
+also keeps there, under `nexgile.studio.places`, how far down its long lists were: numbers, ids and addresses, and no text of anybody.
 
 ### Reading a violation report
 

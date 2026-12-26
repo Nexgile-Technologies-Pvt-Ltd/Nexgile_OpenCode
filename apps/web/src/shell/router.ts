@@ -113,8 +113,29 @@ export function navigateShell(path: string, opts: { replace?: boolean } = {}): v
 function move(path: string, opts: { replace?: boolean }): void {
   const { pathname, search, hash } = window.location
   if (opts.replace || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
-  else window.history.pushState(null, '', path)
+  else {
+    places?.leave()
+    window.history.pushState(null, '', path)
+    places?.arrive(false)
+  }
   window.dispatchEvent(new Event(PATH_CHANGE))
+}
+
+/** Who keeps the place in the lists of a page for "back" (`studio/kept-place.ts`). It is told before anything of the page is drawn anew. */
+export interface Places {
+  /** What is drawn is still the page of the entry of the history that the person leaves. */
+  leave(): void
+  /** `isBack`: by "back" or "forward", to an entry that was there before. */
+  arrive(isBack: boolean): void
+  /** "Back" was taken back, because the page asks first: the same page has another entry of the history now. */
+  stay(): void
+}
+let places: Places | null = null
+export function keepPlaces(keeper: Places): () => void {
+  places = keeper
+  return () => {
+    if (places === keeper) places = null
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -133,7 +154,15 @@ const pageAt = (address: string): string => {
 const currentPage = () => pageAt(`${window.location.pathname}${window.location.search}`)
 let onBack: ((event: PopStateEvent) => void) | null = null
 // A window calls the listeners of `popstate` in the order in which they came, also those that ask to be first. This one comes with the module.
-if (typeof window !== 'undefined') window.addEventListener('popstate', event => onBack?.(event))
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', (event) => {
+    places?.leave()
+    onBack?.(event)
+    // True as well when `onBack` has stopped it
+    if (event.cancelBubble) places?.stay()
+    else places?.arrive(true)
+  })
+}
 
 const askFirst = (ask: Ask, go: () => void, signsOut: boolean): void => ask(() => {
   stopAsking(ask)

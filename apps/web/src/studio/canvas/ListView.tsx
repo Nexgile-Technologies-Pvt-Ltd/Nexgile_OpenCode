@@ -102,7 +102,7 @@ export function ListView(props: ListProps) {
   const { t } = useTranslation()
   const { picture, onStart } = props
   return (
-    <div role="group" aria-label={t('studio.canvas.listOf', { title: picture.title })} className="min-w-0 flex-1 bg-navigator p-3 sm:p-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" data-canvas-list="">
+    <div role="group" aria-label={t('studio.canvas.listOf', { title: picture.title })} data-keeps-place="page" className="min-w-0 flex-1 bg-navigator p-3 sm:p-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" data-canvas-list="">
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-3">
         <div className="min-w-0 rounded-lg border border-[color:var(--border-control)] bg-raised p-3">
           <p className="flex items-center gap-1.5 text-label-sm font-medium text-secondary"><START_ICON aria-hidden="true" className="size-4" />{t('studio.canvas.start.word')}</p>

@@ -3,7 +3,7 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { currentPath, guardLeaving, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath } from '../router'
+import { currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
 const RESERVED: Array<[path: string, name: string, params: Record<string, string>]> = [
@@ -217,6 +217,33 @@ describe('navigateShell', () => {
     // useShellPath's snapshot: the same value, so React does not re-render the shell
     expect(Object.is(currentPath(), before)).toBe(true)
     expect(matchShellRoute(currentPath()).name).toBe('workspace')
+  })
+})
+
+describe('who keeps the place in the lists of a page', () => {
+  let fake: FakeWindow
+  const original = (globalThis as { window?: unknown }).window
+  beforeEach(() => {
+    fake = new FakeWindow()
+    ;(globalThis as { window?: unknown }).window = fake
+  })
+  afterEach(() => {
+    ;(globalThis as { window?: unknown }).window = original
+  })
+
+  test('hears of a new entry of the history before and after, and always before the page does', () => {
+    const told: string[] = []
+    const stop = keepPlaces({ leave: () => told.push(`leave ${currentPath()}`), arrive: (isBack) => told.push(`arrive ${currentPath()} ${isBack}`), stay: () => told.push('stay') })
+    fake.addEventListener('nexgile:shell-path', () => told.push('the page'))
+    navigateShell('/o/acme/studio')
+    expect(told.splice(0)).toEqual(['leave /', 'arrive /o/acme/studio false', 'the page'])
+    // The same entry of the history: the step that is open, a filter
+    navigateShell('/o/acme/studio?step=a', { replace: true })
+    navigateShell('/o/acme/studio?step=a')
+    expect(told.splice(0)).toEqual(['the page', 'the page'])
+    stop()
+    navigateShell('/o/acme/agents')
+    expect(told).toEqual(['the page'])
   })
 })
 

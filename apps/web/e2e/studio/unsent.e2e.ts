@@ -255,11 +255,13 @@ test('the session ends by itself: the same person goes on, and nobody else is sh
     }
 
     // signing out is another thing: nothing of it stays in the browser
-    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('nexgile.studio.')).length)).toBe(places.length)
+    const kept = () => page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('nexgile.studio.')))
+    expect((await kept()).filter((key) => key.startsWith('nexgile.studio.unsent.'))).toHaveLength(places.length)
+    expect(await kept()).toContain('nexgile.studio.places')
     await page.locator('[data-org-switcher]').click()
     await page.getByRole('menuitem', { name: en('web.signOut.action') }).click()
     await expect(page).toHaveURL(`${stack.web}/sign-in`)
-    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('nexgile.studio.')))).toEqual([])
+    expect(await kept()).toEqual([])
   } finally {
     await context.close()
   }

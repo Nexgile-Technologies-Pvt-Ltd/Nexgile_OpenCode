@@ -87,10 +87,10 @@ export function ComparisonPage({ client, orgId, orgSlug, projectId, pair: { from
           </p>
         </div>
       </div>
-      {form === 'files' ? <div className={SCROLLS}>{files}</div>
+      {form === 'files' ? <div className={SCROLLS} data-keeps-place="page">{files}</div>
       : error !== null ? <div className={SCROLLS}>{isTooLarge ? <p className="text-label" data-too-large="">{t('studio.changes.note.tooLarge')} <ShellLink href={pathOf({ form: 'files' })} className={LINK}>{t('studio.changes.note.toFiles')}</ShellLink></p> : <Problem error={error} onRetry={again} />}</div>
       : !comparison || !talk ? <div className={SCROLLS}><Reading text={t('studio.changes.reading')} /></div>
-      : form === 'words' ? <div className={SCROLLS}><InWords comparison={comparison} talk={talk} titles={titles} /></div>
+      : form === 'words' ? <div className={SCROLLS} data-keeps-place="page"><InWords comparison={comparison} talk={talk} titles={titles} /></div>
       : <InPicture client={client} orgId={orgId} projectId={projectId} comparison={comparison} newest={newest} talk={talk} titles={titles} place={{ workflow: query.get('workflow'), step: query.get('step'), side }} pathOf={pathOf} />}
     </div>
   )

@@ -27,7 +27,7 @@ function later<T>() {
 
 describe('the list', () => {
   /** A map of so many entries, in pages of the size that was asked for. */
-  const paged = (count: number, over: (index: number) => Partial<StudioMapItem> = () => ({})) => {
+  const paged = (count: number, over: (index: number) => Partial<StudioMapItem> = () => ({}), atFirst = 0) => {
     const all = Array.from({ length: count }, (_, index) => item(`r-${index}`, over(index)))
     const { client, requests, asked } = setUp(({ path }) => {
       const query = new URL(path, 'http://a.test').searchParams
@@ -36,7 +36,7 @@ describe('the list', () => {
       const whole = list(all)
       return ok({ ...whole, entries: all.slice(from, to), next: to < all.length ? String(to) : null } satisfies StudioMapList)
     })
-    return { all, requests, asked, store: new MapStore(client, IDS.acme, IDS.created) }
+    return { all, requests, asked, store: new MapStore(client, IDS.acme, IDS.created, atFirst) }
   }
 
   test('comes page by page; two presses on "more" are one request, and nothing is there twice', async () => {
@@ -54,6 +54,15 @@ describe('the list', () => {
     await store.read(NO_FILTERS)
     expect([store.getSnapshot().entries.length, new Set(store.getSnapshot().entries.map(({ id }) => id)).size]).toEqual([120, 120])
     expect(asked()).toEqual(['GET ?state=open&limit=100', 'GET ?state=open&limit=100&after=100'])
+  })
+
+  test('who comes back to it has as many as before at once, and other filters begin again', async () => {
+    const { store, asked } = paged(400, undefined, 320)
+    await store.read({ ...NO_FILTERS, kind: 'rule' })
+    expect(store.getSnapshot().entries.length).toBe(400)
+    expect(asked().length).toBe(4)
+    await store.read(NO_FILTERS)
+    expect(store.getSnapshot().entries.length).toBe(50)
   })
 
   test('an entry that moved to the next page meanwhile is there once', async () => {

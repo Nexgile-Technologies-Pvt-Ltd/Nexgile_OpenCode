@@ -185,7 +185,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   useNameInTitle(chatId === null ? null : summary?.title ?? null)
   if (chatId === null) {
     return (
-      <div className={SCROLLS} data-studio-assistant="" data-ready={about ? '' : undefined}>
+      <div className={SCROLLS} data-keeps-place="page" data-studio-assistant="" data-ready={about ? '' : undefined}>
         <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.assistant.title')}</h2>

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { STUDIO_TESTS_LIMITS, type StudioTestCase } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
+import { keptCount, useKeepPlace } from '../kept-place'
 import { LIST_QUERY, type CaseList } from './place'
 
 export interface Cases {
@@ -24,8 +25,11 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
   const [shown, setShown] = useState<{ cases: readonly StudioTestCase[] | null; more: boolean; error: unknown; reading: boolean }>({ cases: null, more: false, error: null, reading: true })
   /** Counts the reads, so that a late answer for another list changes nothing. */
   const turn = useRef(0)
-  const count = useRef(0)
-  count.current = shown.cases?.length ?? 0
+  const name = `cases.${setId}.${list}`
+  useKeepPlace(name, shown.cases?.length ?? keptCount(name))
+  /** How many are read when the list is read again. */
+  const most = useRef<number>(PAGE)
+  if (shown.cases) most.current = Math.max(PAGE, Math.min(shown.cases.length, MOST_AGAIN))
   /** What this person decided. A page that was read before it, and arrives after it, still has what stood there. */
   const decided = useRef(new Map<string, StudioTestCase>())
 
@@ -55,14 +59,15 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
 
   useEffect(() => {
     setShown({ cases: null, more: false, error: null, reading: true })
-    count.current = 0
-  }, [setId, list])
+    // Who comes back gets as many as they had
+    most.current = Math.max(PAGE, keptCount(name))
+  }, [name])
   useEffect(() => {
-    void read(null, Math.min(Math.max(count.current, PAGE), MOST_AGAIN), [])
+    void read(null, most.current, [])
     return () => { turn.current += 1 }
   }, [read, version])
 
-  const again = useCallback(() => read(null, Math.min(Math.max(count.current, PAGE), MOST_AGAIN), []), [read])
+  const again = useCallback(() => read(null, most.current, []), [read])
   const next = useCallback(() => {
     if (shown.cases && !shown.reading) void read(shown.cases.at(-1)?.id ?? null, PAGE, shown.cases)
   }, [read, shown])

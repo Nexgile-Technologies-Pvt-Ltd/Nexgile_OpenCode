@@ -56,7 +56,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
 
   const shared = { client, params, hrefOf, onMove, heading }
   return (
-    <div className={SCROLLS} data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
+    <div className={SCROLLS} data-keeps-place="page" data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label has-[div[data-side-by-side]]:max-w-[120rem]">
         {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
         {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />

@@ -40,7 +40,8 @@ export class MapStore {
   /** The entries that the person decided about or left for later, so that "the next one" is never one of them. */
   private readonly passed = new Set<string>()
 
-  constructor(private readonly client: StudioClient, private readonly orgId: string, private readonly projectId: string) {}
+  /** `atFirst`: so many entries are read at first, because the person comes back to them. */
+  constructor(private readonly client: StudioClient, private readonly orgId: string, private readonly projectId: string, private atFirst = 0) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -63,7 +64,7 @@ export class MapStore {
     const turn = ++this.turn
     this.adding = null
     this.set({ ...this.snapshot, filters, reading: true })
-    const wanted = isSame ? Math.min(this.snapshot.entries.length, MOST_AGAIN) : 0
+    const wanted = Math.max(this.atFirst, isSame ? Math.min(this.snapshot.entries.length, MOST_AGAIN) : 0)
     try {
       const entries: StudioMapItem[] = []
       let list: StudioMapList
@@ -74,6 +75,7 @@ export class MapStore {
       } while (list.next !== null && entries.length < wanted)
       const { entries: _entries, next, ...about } = list
       this.isOfOthers = false
+      this.atFirst = 0
       this.set({ about, entries, next, filters, error: null, reading: false })
     } catch (error) {
       if (turn !== this.turn) return

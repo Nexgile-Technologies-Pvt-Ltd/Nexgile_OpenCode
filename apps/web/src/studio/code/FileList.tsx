@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, FOCUS_INSIDE } from '../changes/parts'
+import { keptPlace, useKeepPlace } from '../kept-place'
 import type { FileGroup, FileGroupName, FileMark } from './file-groups'
 
 export interface FileListProps {
@@ -22,7 +23,8 @@ const MARK: Readonly<Record<FileMark, { sign: string; color: string }>> = { new:
 export const FileList = memo(function FileList({ groups, toRepair, toDecide, open, hrefOf, onOpen }: FileListProps) {
   const { t } = useTranslation()
   /** Groups that the person opened or closed. Until then, the one with the open file is open, and so is a short list. */
-  const [chosen, setChosen] = useState<ReadonlyMap<FileGroupName, boolean>>(new Map())
+  const [chosen, setChosen] = useState<ReadonlyMap<FileGroupName, boolean>>(() => new Map((keptPlace('code.groups') ?? []) as [FileGroupName, boolean][]))
+  useKeepPlace('code.groups', [...chosen])
   const isShort = groups.reduce((sum, { files }) => sum + files.length, 0) <= 40
   const click = (event: MouseEvent, path: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -30,7 +32,7 @@ export const FileList = memo(function FileList({ groups, toRepair, toDecide, ope
     onOpen(path)
   }
   return (
-    <nav aria-label={t('studio.code.files')} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" data-code-files="">
+    <nav aria-label={t('studio.code.files')} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" data-code-files="" data-keeps-place="files">
       {groups.map(({ name, files }) => {
         const isOpen = chosen.get(name) ?? (isShort || files.some(({ path }) => path === open))
         return (

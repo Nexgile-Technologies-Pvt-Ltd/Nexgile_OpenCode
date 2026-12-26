@@ -54,7 +54,7 @@ export default function TablesView({ project, version, files, read, findings, ma
   /** Rules that nobody can read are not in the package, and one of them may have the table that is looked for. */
   const broken = [...read.package.broken].filter((path) => path.startsWith(pathOfRule('').replace(/\.yaml$/, '')))
   return (
-    <div className={SCROLLS} data-tables={tables.length} data-ready="">
+    <div className={SCROLLS} data-keeps-place="page" data-tables={tables.length} data-ready="">
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
         <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">

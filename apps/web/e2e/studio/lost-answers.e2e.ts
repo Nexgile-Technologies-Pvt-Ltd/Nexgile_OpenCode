@@ -31,7 +31,8 @@ test.beforeEach(async ({ page, org, consoleGuard }) => {
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const ADMIN = 'admin@acme.test', EDITOR = 'editor@acme.test'
-const toasts = (page: Page) => page.locator('[data-sonner-toast]')
+/** Not the ones of the inbox: the tests beside this one write to the same person. */
+const toasts = (page: Page) => page.locator('[data-sonner-toast][data-type="error"]')
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const words = (page: Page, name: string) => page.locator(`[data-release-words="${name}"]`)
 const release = (page: Page) => page.locator('article[data-release]')

@@ -8,6 +8,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
+import { keptCount, useKeepPlace } from '../kept-place'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { Needs } from './Needs'
@@ -112,10 +113,21 @@ function AllReleases({ client, params, first, next, hrefOf, onMove }: Pick<Relea
   const [older, setOlder] = useState<{ releases: readonly StudioRelease[]; next: string | null } | null>(null)
   const { busy, error, run } = useStep()
   const before = older ? older.next : next
-  const more = () => run('more', async () => {
-    const page = await client.call('studio.releases.list', { params, query: { before: before! } })
-    setOlder((last) => ({ releases: [...(last?.releases ?? []), ...page.releases], next: page.next }))
+  const more = (count = 1) => run('more', async () => {
+    const releases: StudioRelease[] = []
+    let from = before
+    while (from !== null && releases.length < count) {
+      const page = await client.call('studio.releases.list', { params, query: { before: from } })
+      releases.push(...page.releases)
+      from = page.next
+    }
+    setOlder((last) => ({ releases: [...(last?.releases ?? []), ...releases], next: from }))
   })
+  // Who comes back finds the older ones that they had asked for
+  const [again] = useState(() => keptCount('releases.older'))
+  useKeepPlace('releases.older', older ? older.releases.length : again)
+  const readAgain = useRef(() => { if (again > 0) void more(again) })
+  useEffect(() => readAgain.current(), [])
   const shown = [...first, ...(older?.releases ?? []).filter(({ id }) => !first.some((one) => one.id === id))]
   return (
     <Part title={t('studio.releases.all.title')} name="all">

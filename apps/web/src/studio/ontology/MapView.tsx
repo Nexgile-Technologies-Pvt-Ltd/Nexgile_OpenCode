@@ -15,6 +15,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
+import { keptCount, useKeepPlace } from '../kept-place'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { Decisions } from './Decisions'
@@ -42,9 +43,10 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const mayDecide = roleAllows(org.role, 'studio.entry.approve')
 
-  const list = useMemo(() => new MapStore(client, params.orgId, params.projectId), [client, params])
+  const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])
   const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])
   const listed = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
+  useKeepPlace('map', listed.about ? listed.entries.length : keptCount('map'))
   const shown = useSyncExternalStore(one.subscribe, one.getSnapshot, one.getSnapshot)
   const [chosen, setChosen] = useState<ReadonlyMap<string, StudioMapItem>>(new Map())
   /** What the person just did, for them to read and for a screen reader to say. */
@@ -180,7 +182,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
         </p>
       </div>
-      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="">
+      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" className="empty:hidden">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">

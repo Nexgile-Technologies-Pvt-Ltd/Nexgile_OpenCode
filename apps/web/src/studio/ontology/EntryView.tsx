@@ -8,6 +8,7 @@ import type { StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, Stu
 import { formatDate, formatDateTime, formatPercent } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
+import { useKeptOpen } from '../kept-place'
 import { changeLines, PART, withSide } from './entry-changes'
 import { checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
@@ -43,7 +44,7 @@ function Rows({ rows }: { rows: readonly EntryRow[] }) {
 
 function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
   const { t } = useTranslation()
-  const [isWhole, setIsWhole] = useState(false)
+  const [isWhole, setIsWhole] = useKeptOpen(`entry.${field}`)
   const shown = isWhole || lines.length <= MOST_LINES ? lines : lines.slice(0, MOST_LINES)
   const List = ordered ? 'ol' : 'ul'
   return (

@@ -64,7 +64,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
   const testedTitle = set && (tests!.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id)
   const shared = { client, params, hrefOf, onMove, heading }
   return (
-    <div className={SCROLLS} data-tests-view={place.page ?? (place.set ? 'set' : 'all')} data-ready={tests ? '' : undefined}>
+    <div className={SCROLLS} data-keeps-place="page" data-tests-view={place.page ?? (place.set ? 'set' : 'all')} data-ready={tests ? '' : undefined}>
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
         {(place.set !== null || place.page !== null) && (
           <p><ShellLink href={place.set !== null && place.page !== null ? hrefOf({ set: place.set }) : hrefOf({})} onClick={onMove} className={LINK} data-tests-back="">{place.set !== null && place.page !== null ? t('studio.tests.backToSet') : t('studio.tests.back')}</ShellLink></p>

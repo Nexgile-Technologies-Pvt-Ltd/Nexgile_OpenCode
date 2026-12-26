@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { KEPT_AT_MOST, keptCount, useKeepPlace } from '../kept-place'
 import { useRead } from './use-read'
 
 export interface PageOf<T> {
@@ -18,11 +19,23 @@ export interface Pages<T> {
 
 /**
  * A list that comes in pages, the newest first. `read` gets the number that the last page ended with (`endOf`); keep both of them stable.
- * Another `read` begins again from the first page, and what was there stays until it answers.
+ * Another `read` begins again, with as much as there was, and that stays until it answers. `name`: under it the length of the list is kept
+ * for whoever comes back to it.
  */
-export function usePages<T>(read: (before: number | undefined, signal: AbortSignal) => Promise<PageOf<T>>, endOf: (last: T) => number): Pages<T> {
-  const first = useRead(useCallback((signal: AbortSignal) => read(undefined, signal), [read]))
+export function usePages<T>(name: string, read: (before: number | undefined, signal: AbortSignal) => Promise<PageOf<T>>, endOf: (last: T) => number): Pages<T> {
   const [shown, setShown] = useState<PageOf<T> | null>(null)
+  const count = shown?.items.length ?? keptCount(name)
+  useKeepPlace(name, count)
+  const wanted = useRef(count)
+  wanted.current = Math.min(count, KEPT_AT_MOST)
+  const first = useRead(useCallback(async (signal: AbortSignal) => {
+    let { items, more } = await read(undefined, signal)
+    while (more && items.length > 0 && items.length < wanted.current) {
+      const next = await read(endOf(items.at(-1)!), signal)
+      ;[items, more] = [[...items, ...next.items], next.more]
+    }
+    return { items, more }
+  }, [read, endOf]))
   useEffect(() => {
     if (first.value) setShown(first.value)
   }, [first.value])
