@@ -543,7 +543,7 @@ These are the places where an issue describes something that is not on `main`, o
 |---|---|---|---|
 | 240.1 | Create an artifact | v1 stored in `versions/0001`, then the record written | unit store.test.ts › stores v1 under artifacts/{id}/versions/0001 and writes the record |
 | 240.2 | Each of the 10 types | Accepted | unit store.test.ts › accepts every one of the 10 types |
-| 240.3 | Bad name (not 2 to 4 words), description (not one sentence), icon (not one word) or unknown type | Refused, the error names the field; all problems listed | unit store.test.ts › refuses a bad name, description, icon or type naming the field; › validateArtifactMeta lists every problem |
+| 240.3 | Bad name from the agent (not 2 to 4 words; a person may use any words, up to 80 characters on one line), description (not one sentence), icon (not one word) or unknown type | Refused, the error names the field; all problems listed | unit store.test.ts › refuses a bad name, description, icon or type naming the field; › validateArtifactMeta lists every problem |
 | 240.4 | Create + two updates | Three version folders; earlier folders' bytes (sha256) never change; each version's `digest` matches | unit store.test.ts › create + two updates leave three version folders whose bytes never change |
 | 240.5 | Update with `base: 1` when current is 2 | Refused `stale_base`, with v2's content handed back; retry with base 2 succeeds | unit store.test.ts › refuses base 1 when current is 2 with stale_base and v2 content |
 | 240.6 | Edit pairs `{old,new}` | Applied to the base content in order, changing only matched text | unit store.test.ts › applies edit pairs to the base content…; › applyTextEdits applies pairs in order and reports a miss |
@@ -948,7 +948,7 @@ The search palette (`SearchPalette.tsx`) has an **Artifacts** tab and lists arti
 | 264.2 | Save on a `slides` block creates a `slides` artifact with the same canvas JSON; saving again makes v2. | ✅ e2e step 2: block toolbar; JSON equal; second save shows "Save version 2", same id, one slides artifact |
 | 264.3 | The artifact's Open in chat returns to that message. | ✅ e2e step 3: viewer → Open in chat; the answer's turn is in view and ringed |
 | 264.4 | Works on a chat restored from before this release. | ✅ e2e step 4: app restart, the chat is read from disk, Save again on the old answer writes v2 (nothing is stored on the answer) |
-| 264.5 | Name: first heading, else first words; one word gets a type noun; always 2 to 4 words; the dialog refuses other lengths. | ✅ unit (deriveSavedArtifactName); e2e (Save disabled for "Summary") |
+| 264.5 | Name: first heading, else first words; one word gets a type noun; always 2 to 4 words; the person may write any name of up to 80 characters. | ✅ unit (deriveSavedArtifactName); e2e (Save disabled without a name, enabled for "Summary") |
 | 264.6 | Block to type: slides→slides, design→design, mermaid→mermaid, datatable/spreadsheet→sheet, html-preview→html. | ✅ unit |
 | 264.7 | A table becomes sheet content (labels in row 1, currency/percent formats, frozen header) that the sheet type reads; a table read from a file saves the rows the block shows. | ✅ unit |
 | 264.8 | An html preview saves its page, never its file path; a block with nothing loaded saves nothing. | ✅ unit |

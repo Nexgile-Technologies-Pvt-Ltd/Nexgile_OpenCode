@@ -513,7 +513,7 @@ Keep an answer from the chat, or one of its decks, designs, diagrams or tables, 
 
 - **An answer**: hover it, open its **…** menu (beside Copy) and choose **Save as artifact**. It becomes a document with the answer's text.
 - **A block** in an answer: **Save as artifact** on the block's toolbar. A `slides` block becomes slides, `design` a design, `mermaid` a diagram, a `datatable` or `spreadsheet` a sheet (column names in row 1), an `html-preview` the page it shows, and an inline visual ([below](#visuals-inside-a-reply)): `chart` a data dashboard with that chart, `table` a sheet, `timeline` a document with the timeline in it.
-- The name starts from the first heading (or the block's title) and you can change it before saving: 2 to 4 words.
+- The name starts from the first heading (or the block's title) and the person can change it before saving: one line, up to 80 characters.
 - A card then shows under the answer, and the artifact is listed in Artifacts (and under the project for a project chat or a thread).
 - Saving the same answer or block again makes its next version ("Save version 2"), never a second artifact.
 - **Open in chat** on an artifact saved this way brings that answer back into view.

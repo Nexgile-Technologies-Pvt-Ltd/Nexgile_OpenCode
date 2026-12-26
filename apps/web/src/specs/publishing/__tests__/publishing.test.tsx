@@ -55,7 +55,8 @@ describe('the line on the page of a spec', () => {
       expect([targetProblem, en(key, values)]).toEqual([targetProblem, sentence])
     }
     const waits = line({ state: 'failed', problem: 'locked', nextTryAt: '2026-12-23T12:05:00.000Z' })
-    expect(textOf(waits)).toMatch(/Somebody has the file open there\..*It is tried again .*05/)
+    // #1118: "It is tried again 6:43 AM." lacked a word
+    expect(textOf(waits)).toMatch(/Somebody has the file open there\..*It is tried again at .*05/)
     expect(waits).not.toContain('text-destructive')
     expect(line({ state: 'failed', problem: 'refused' })).toContain('text-destructive')
   })

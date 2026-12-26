@@ -55,12 +55,14 @@ describe('blockDraft', () => {
 })
 
 describe('names', () => {
-  it('accepts 2 to 4 words', () => {
+  it('a person names a creation as they like, on one line of up to 80 characters', () => {
     expect(isValidArtifactName('Launch plan')).toBe(true)
     expect(isValidArtifactName(' One two three four ')).toBe(true)
-    expect(isValidArtifactName('Plan')).toBe(false)
-    expect(isValidArtifactName('one two three four five')).toBe(false)
-    // As the store: a name in a script without spaces between words
+    expect(isValidArtifactName('Plan')).toBe(true)
+    expect(isValidArtifactName('Kopie 🎁 / <b>望</b> "x" für den Sommer')).toBe(true)
+    expect(isValidArtifactName('x'.repeat(81))).toBe(false)
+    expect(isValidArtifactName('  ')).toBe(false)
+    expect(isValidArtifactName('one\ntwo')).toBe(false)
     expect(isValidArtifactName('週次レポート')).toBe(true)
   })
 })

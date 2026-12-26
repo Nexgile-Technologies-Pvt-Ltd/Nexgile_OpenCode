@@ -273,7 +273,11 @@ describe('restore, patch, delete', () => {
     const { config } = await make('v1');
     const renamed = await patchArtifactConfig(root, config.id, { name: 'Shorter launch plan', pinned: true });
     expect(renamed).toMatchObject({ name: 'Shorter launch plan', pinned: true, currentVersion: 1 });
-    await expect(patchArtifactConfig(root, config.id, { name: 'x' })).rejects.toMatchObject({ field: 'name' });
+    await expect(patchArtifactConfig(root, config.id, { name: ' ' })).rejects.toMatchObject({ field: 'name' });
+    // A person names it as they like; 2 to 4 words is the agent's rule
+    expect((await patchArtifactConfig(root, config.id, { name: 'Budget' })).name).toBe('Budget');
+    expect((await patchArtifactConfig(root, config.id, { name: 'Plan for the summer sale in Graz 🎁' })).name).toBe('Plan for the summer sale in Graz 🎁');
+    await patchArtifactConfig(root, config.id, { name: 'Shorter launch plan' });
     const unpinned = await patchArtifactConfig(root, config.id, { pinned: false });
     expect(unpinned.pinned).toBeUndefined();
   });
