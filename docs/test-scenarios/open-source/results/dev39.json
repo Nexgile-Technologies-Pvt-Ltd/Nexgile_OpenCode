@@ -963,6 +963,13 @@
       "checked": "All 69 test files run on Linux under Xvfb (artifacts, design systems, sheets, slides, documents, sharing, app data, safety, the outputs beside a chat). One waited for a person because the agent wrote its draft into the temp folder: repaired. The others that failed in the long run beside Gradle builds passed again by themselves on the newest build. Not run: the tests that need an installed package",
       "commit": "d3e1df30f1",
       "at": "2026-12-26T11:45:25.256Z"
+    },
+    "specs/test-accounts-file": {
+      "outcome": "fixed",
+      "checked": "Pushed a browser.json with one of each mistake to the test repository and pressed Check the file: every mistake is named with its place, a password written in the file is not shown, a production environment is named as never opened. Set three secret values, approved the file, and ran five cases with the agent against a site that sends the sign-in to another address: password, one-time code after signing out as somebody else, a new account with a generated password, a case written in Chinese, and an account whose password only the seed command makes (Blocked, with the reason). A changed file types no secret until it is approved again; a wrong password ends in Blocked; a viewer cannot set a value. No value in the runner's files, its log or the service's log. Repaired: a host allowed after the agent's machine had started stayed unreachable in the next run, and the agent tried a refused password five times (ddfd98f5f2: now twice at most).",
+      "issue": 1111,
+      "commit": "43ec50fe81",
+      "at": "2026-12-26T14:20:24.376Z"
     }
   },
   "unreachable": {

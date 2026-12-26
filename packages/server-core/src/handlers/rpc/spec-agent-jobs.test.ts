@@ -420,6 +420,64 @@ describe('specs:runAgentJob', () => {
     expect(await h.finished()).toMatchObject({ ok: true, reply: '' })
   })
 
+  describe('an answer without the code block that the prompt asks for', () => {
+    const ASKS = `${PROMPT}\n\n## Answer\n\nAnswer with exactly one fenced code block tagged \`markdown\` that holds the whole of the requirements document, and nothing after it.\n`
+    const DOCUMENT = 'Here it is:\n\n```markdown\n# Requirements\n```'
+    /** Says one of `replies` each time it is asked. */
+    const saying = (...replies: Array<string | (() => void)>) => {
+      let n = 0
+      return (t: FakeTurn) => {
+        const reply = replies[n++]
+        t.setUsage({ inputTokens: 100 * n, outputTokens: 10 * n, costUsd: 0.1 * n })
+        if (typeof reply === 'string') t.finish(reply)
+        else if (reply) reply()
+        else t.fail()
+      }
+    }
+
+    it('is asked for once more in the same session, and both turns are paid for', async () => {
+      for (const first of ['I have read the documents of the project.', '# Requirements\n\n```mermaid\nflowchart LR\n```\n', '']) {
+        const h = harness(saying(first, DOCUMENT))
+        await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+        expect(await h.finished()).toMatchObject({ ok: true, reply: DOCUMENT, usage: { inputTokens: 200, outputTokens: 20, costUsd: 0.2 } })
+        expect(h.sent.map(x => x.id)).toEqual(['s1', 's1'])
+        expect(h.sent[1]!.message).toContain('no code block tagged `markdown`')
+        expect(h.created).toHaveLength(1)
+        expect(h.deleted).toEqual(['s1'])
+        expect(h.logs.join('\n')).not.toContain('I have read')
+      }
+    })
+
+    it('goes out as it is when the second answer has none either, or the second turn fails', async () => {
+      for (const second of ['I cannot do that.', undefined]) {
+        const h = harness(second === undefined ? saying('Nothing to say.') : saying('Nothing to say.', second))
+        await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+        expect(await h.finished()).toMatchObject({ ok: true, reply: 'Nothing to say.' })
+        expect(h.sent).toHaveLength(2)
+      }
+    })
+
+    it('is not asked for twice when the answer is there, or when the prompt asks for no block', async () => {
+      for (const [prompt, reply] of [[ASKS, DOCUMENT], [ASKS, '```markdown\n# Cut o'], [PROMPT, 'A sentence.'], [ASKS.replace('markdown', 'json'), '{"findings":[]}']] as const) {
+        const h = harness(saying(reply, 'never asked'))
+        await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt }))
+        expect(await h.finished()).toMatchObject({ ok: true, reply })
+        expect(h.sent).toHaveLength(1)
+      }
+    })
+
+    it('ends canceled, or at the cost cap, while it is asked for', async () => {
+      const canceled = harness(saying('Nothing.', () => {}))
+      await canceled.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+      while (canceled.sent.length < 2) await Bun.sleep(2)
+      expect(await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toEqual({ stopped: true })
+      expect(await canceled.finished()).toMatchObject({ ok: false, error: 'canceled' })
+      const dear = harness(saying('Nothing.', () => {}))
+      await dear.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, maxCostUsd: 0.15 }))
+      expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+    })
+  })
+
   posixFolderIt('refuses a bad request, an unknown workspace and a missing folder before any session', async () => {
     const h = harness(() => {})
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ permissionMode: 'allow-all' }))).rejects.toThrow('unknown field: permissionMode')

@@ -190,7 +190,7 @@ export interface TestAgentEnv {
   /** PLT-15's runner calls. */
   runnerCalls: RunnerCallDeps
   /** PLT-07's project agent workspace. */
-  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'renewAgentNetwork' | 'setAgentWorkspaceRepositories'>
   /**
    * BRN-4: the repositories the person who started the run may have the agent read, when their organisation limits the
    * agent to them (specs/agent-jobs/person-scope.ts). Absent: every connected repository, as before.
@@ -792,6 +792,15 @@ export async function turnWorkspace(env: Pick<TestAgentEnv, 'db' | 'logger' | 'r
   return id
 }
 
+/**
+ * Before the first page of a run or a session: a host that an admin allowed a moment ago is unknown to a workspace that runs
+ * since before, and every case would end Blocked. Others may work in it for longer: then the run goes on with the old list.
+ */
+export async function takeNewNetwork(env: Pick<TestAgentEnv, 'logger' | 'runners'>, orgId: string, workspaceId: string, ids: Record<string, string>): Promise<void> {
+  const network = await env.runners.renewAgentNetwork(orgId, workspaceId)
+  if (network === 'in_use') env.logger.warn("The agent's workspace is in use and keeps the allowed hosts it started with", { event: 'tests.agent_run.old_network', org_id: orgId, workspace_id: workspaceId, ...ids })
+}
+
 async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<void> {
   const { row } = turn
   let workspaceId: string
@@ -799,6 +808,7 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
     const found = await turnWorkspace(env, row, turn, { agent_run_id: row.id })
     if (found === null) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
     workspaceId = found
+    if (row.position === 0) await takeNewNetwork(env, row.orgId, workspaceId, { agent_run_id: row.id })
   } catch (err) {
     return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
   }
@@ -1467,7 +1477,7 @@ export function testAgentEnvOf(deps: {
   logger: Logger
   flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository' | 'specs.lost_programs', ctx: { orgId: string; userId?: string }): boolean }
   runnerCalls: RunnerCallDeps
-  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'renewAgentNetwork' | 'setAgentWorkspaceRepositories'>
   objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
   tests: () => TestsEnv
   keys?: Pick<KeyServices, 'decryptForOrg'>

@@ -186,7 +186,7 @@ export function usePull({ stage, card, picture, pulling }: { stage: RefObject<HT
     stop.current = null
   }, [])
 
-  // The browser asks at the first touch whether a move may be stopped, so this listener is there before
+  // The browser asks at the first touch whether a move may be stopped, so these listeners are there before
   const canPull = pulling !== null
   useEffect(() => {
     const element = stage.current
@@ -194,8 +194,19 @@ export function usePull({ stage, card, picture, pulling }: { stage: RefObject<HT
     const onTouchMove = (event: TouchEvent) => {
       if (store.name !== null && event.cancelable) event.preventDefault()
     }
+    // A finger that meets a view that still rolls belongs to that scroll: the browser lets no page keep it, and takes it away with its first
+    // move. So it is no press, or the step would be shown in the hand and be gone again
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.cancelable || store.name !== null) return
+      stop.current?.()
+      stop.current = null
+    }
+    element.addEventListener('touchstart', onTouchStart, { passive: false })
     element.addEventListener('touchmove', onTouchMove, { passive: false })
-    return () => element.removeEventListener('touchmove', onTouchMove)
+    return () => {
+      element.removeEventListener('touchstart', onTouchStart)
+      element.removeEventListener('touchmove', onTouchMove)
+    }
   }, [store, stage, canPull])
 
   const hands = useMemo<PullHands>(() => ({

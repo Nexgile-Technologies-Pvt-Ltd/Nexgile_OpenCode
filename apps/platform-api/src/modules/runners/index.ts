@@ -53,7 +53,7 @@ import type { WorkspaceActivitySource } from './idle.ts'
 import { mayStartAfterFailure } from './lifecycle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
-import { makingRoom, stopRestingAgent } from './resting-agents.ts'
+import { makingRoom, stopOldNetwork, stopRestingAgent } from './resting-agents.ts'
 import { getWorkspace, lockOrgLimits, lockWorkspace, markWorkspaceActive, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 
@@ -150,6 +150,12 @@ export interface RunnerServices {
   createStudioWorkspace(orgId: string): Promise<WorkspaceRow>
   /** Make a project agent workspace's repositories its spec project's connected ones (SAG-01; agent-workspace.ts). */
   setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[], readingIds?: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
+  /**
+   * Before an agent opens an address: when its workspace runs with a list of allowed hosts from before the last change,
+   * stops it as soon as it rests, so that the caller's next `ensureRunning` starts it with the list of now
+   * (resting-agents.ts). Waits up to `waitMs` (default `AGENT_NETWORK_WAIT_MS`); `in_use` when others still work in it.
+   */
+  renewAgentNetwork(orgId: string, workspaceId: string, waitMs?: number): Promise<'current' | 'in_use'>
   /** BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (agent-workspace.ts). */
   retireAccessWorkspaces(orgId: string, by: { userId: string; requestId?: string | null }): Promise<number>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
@@ -163,6 +169,10 @@ export interface RunnerServices {
  * `workspace_state` notification (PLT-02's `Db.listen`); the poll is what guarantees an answer.
  */
 export const ENSURE_RUNNING_POLL_MS = 500
+
+/** How long `renewAgentNetwork` waits for an agent's workspace to rest: its last use may be a moment ago, and its runner needs time to stop. */
+export const AGENT_NETWORK_WAIT_MS = 120_000
+const AGENT_NETWORK_POLL_MS = 3_000
 
 export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: Pick<HttpMetrics, 'runnerTlsCaExpiry'>): RunnerProvider | null {
   switch (config.runners.provider) {
@@ -267,9 +277,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   const { config, db, logger } = options
   const now = options.now ?? Date.now
   const queue = createJobQueue(db)
-  const quota = makingRoom(options.quota ?? settingsRunnerQuota(config.runners), (tx) =>
-    stopRestingAgent(tx, { now, auditSink: options.auditSink, queue, ...(options.activity ? { activity: options.activity } : {}) }),
-  )
+  const restingDeps = { now, auditSink: options.auditSink, queue, ...(options.activity ? { activity: options.activity } : {}) }
+  const quota = makingRoom(options.quota ?? settingsRunnerQuota(config.runners), (tx) => stopRestingAgent(tx, restingDeps))
   const provider = options.provider !== undefined ? options.provider : providerFor(config, logger, options.metrics)
   const readiness = options.readiness ?? defaultReadinessChecks
   const reconciler = provider
@@ -463,6 +472,18 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds, readingIds) {
       return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds, readingIds)
+    },
+    async renewAgentNetwork(orgId, workspaceId, waitMs = AGENT_NETWORK_WAIT_MS) {
+      if (!provider || !reconciler) return 'current'
+      listenForStates()
+      const deadline = Date.now() + waitMs
+      for (;;) {
+        const found = await db.withOrg(orgId, (tx) => stopOldNetwork(tx, restingDeps, workspaceId), { name: 'runners.renew_agent_network' })
+        if (found === 'current') return found
+        if (found === 'stopping') await services.kick(orgId, workspaceId)
+        if (Date.now() >= deadline) return 'in_use'
+        await waitForState(workspaceId, Math.min(options.ensurePollMs ?? AGENT_NETWORK_POLL_MS, Math.max(1, deadline - Date.now())))
+      }
     },
     retireAccessWorkspaces(orgId, by) {
       return retireAccessWorkspaces(agentDeps, orgId, by)

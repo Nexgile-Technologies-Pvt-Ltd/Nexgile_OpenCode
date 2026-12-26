@@ -17,6 +17,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { codeOf } from '../../shell/errors'
+import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { STATUS_KEYS as JOB_STATUS_KEYS } from '../agent/model'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -161,7 +162,10 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
         {/* the thread's own words: why it failed, or the answer of one that opened no pull request */}
         {work.cloudRun?.errorMessage && (
           <Line label={t('specs.automations.run.cloudReport')} field="cloud-report">
-            <span className="whitespace-pre-line">{work.cloudRun.errorMessage}</span>
+            {/* the answer is Markdown, as in the chat; why it failed can be the output of a command, line by line */}
+            {work.cloudRun.status === 'finished'
+              ? <AnswerMarkdown text={work.cloudRun.errorMessage} citations={[]} place={null} />
+              : <span className="whitespace-pre-line">{work.cloudRun.errorMessage}</span>}
           </Line>
         )}
         {automation.action.type === 'webhook' && (run.webhookStatus !== null || waitsToSend) && (

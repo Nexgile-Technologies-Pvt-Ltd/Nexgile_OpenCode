@@ -936,6 +936,15 @@ describe('the run detail', () => {
     expect(textOf(failed)).toContain('The thread failed.')
     expect(failed).toContain('data-run-field="cloud-report"')
     expect(failed).toContain('The folder src/&lt;b&gt;pause&lt;/b&gt; does not exist.')
+    // the answer of a finished one is Markdown, drawn as in the chat
+    const answered = detail(run({ threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: false } }), {
+      job: null,
+      specSlug: null,
+      cloudRun: { status: 'finished', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', mayOpen: true, runnerProjectId: null, errorMessage: '**Routes** of <b>the API</b>\n\n| Path | Line |\n|---|---|\n| `/lookup` | 16 |' },
+    })
+    expect(textOf(answered)).toContain('Routes of <b>the API</b>')
+    expect(answered).toContain('<td')
+    expect(textOf(answered)).not.toMatch(/[|`]|\*\*/)
     const hook = detail(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 403 }), automation({ action: { type: 'webhook', url: 'https://hooks.example.com/secret-path?token=abc', method: 'POST', headers: {}, bodyTemplate: '{}' } }))
     expect(textOf(hook)).toContain('The endpoint answered 403.')
     expect(textOf(hook)).toContain('The endpoint refused the webhook (403).')

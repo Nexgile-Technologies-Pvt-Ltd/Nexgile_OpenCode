@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CHECK_MAX_TURNS, CHECK_TIMEOUT_MAX_MS, CHECK_TIMEOUT_MS, countAddressed, fileStamps, folderChanges, folderGitState, lookThenAnswer, parseCheckReply, reviewTimeoutMs, runSecondOpinion, runVerifyCheck, verifyTimeoutMs, type ThreadCheckAsk } from './verify'
+import { CHECK_MAX_TURNS, CHECK_LOOK_MAX_CHARS, CHECK_TIMEOUT_MAX_MS, CHECK_TIMEOUT_MS, countAddressed, fileStamps, folderChanges, folderGitState, lookThenAnswer, repeatsItself, reviewTimeoutMs, runSecondOpinion, runVerifyCheck, verifyTimeoutMs, type ThreadCheckAsk } from './verify'
+import { SECOND_OPINION_SYSTEM, THREAD_VERIFY_SYSTEM } from '@nexgile/shared/threads/verify'
 import { threadWorkBase } from './runner'
 
 let folder: string
@@ -22,25 +23,6 @@ const scripted = (...answers: string[]) => {
   }
   return { ask, prompts }
 }
-
-describe('parseCheckReply', () => {
-  it('reads a tool call or a verdict from the JSON in a reply', () => {
-    expect(parseCheckReply('Let me look. {"tool": "grep", "pattern": "health", "path": "src/**"}')).toEqual({ tool: 'grep', pattern: 'health', path: 'src/**' })
-    expect(parseCheckReply('{"tool": "read", "path": "a.ts", "start": 3, "end": "9"}')).toEqual({ tool: 'read', path: 'a.ts', start: 3 })
-    expect(parseCheckReply('{"ok": true}')).toEqual({ tool: 'verdict', value: { ok: true } })
-    expect(parseCheckReply('{"tool": "bash", "command": "rm -rf /"}')).toBeUndefined()
-    expect(parseCheckReply('{"tool": "glob"}')).toBeUndefined()
-    expect(parseCheckReply('no json')).toBeUndefined()
-  })
-
-  it('reads a call that the model wrote in tags, its own form', () => {
-    expect(parseCheckReply('<tool_call>\n<tool_calls>\n<invoke name="grep">\n<parameter name="pattern" string="true">object Freeze|fun markReleased</parameter>\n<parameter name="path" string="true">orca</parameter>\n</invoke>\n</tool_calls>'))
-      .toEqual({ tool: 'grep', pattern: 'object Freeze|fun markReleased', path: 'orca' })
-    expect(parseCheckReply('<tool_call>\n<read>\n<path>orca/Guard.kt</path>\n<start>1</start>\n<end>260</end>\n</read>')).toEqual({ tool: 'read', path: 'orca/Guard.kt', start: 1, end: 260 })
-    expect(parseCheckReply('<invoke name="bash"><parameter name="command">ls</parameter></invoke>')).toBeUndefined()
-    expect(parseCheckReply('<read>everything</read>')).toBeUndefined()
-  })
-})
 
 describe('lookThenAnswer', () => {
   it('runs read-only tools in the folder and gives the model what they returned, as data', async () => {
@@ -87,7 +69,79 @@ describe('lookThenAnswer', () => {
     const result = await lookThenAnswer({ ask, system: 's', question: 'q', tools: { projectRoot: folder }, accept: v => v })
     expect(result).toEqual({ ok: false, why: 'reached no verdict' })
     expect(prompts).toHaveLength(CHECK_MAX_TURNS + 1)
-    expect(prompts.at(-1)).toContain('this is your last turn')
+    expect(prompts.at(-3)).toContain(`Turn ${CHECK_MAX_TURNS - 1} of ${CHECK_MAX_TURNS}`)
+    expect(prompts.at(-2)).toContain('This is your last turn: no tool runs any more.')
+    expect(prompts.at(-1)).toContain('nothing was run. Answer with your verdict')
+  })
+
+  it('runs every look of one reply, and does not take a verdict that was written before their answers (#1111)', async () => {
+    writeFileSync(join(folder, 'a.kt'), 'class A\n')
+    writeFileSync(join(folder, 'b.kt'), 'class B\n')
+    const { ask, prompts } = scripted('<tool_call>{"function": "read", "arguments": {"path": "a.kt"}} {"tool": "read", "path": "b.kt"} {"tool": "verdict", "ok": true}', '{"tool": "verdict", "ok": false, "reason": "B is empty"}')
+    expect(await runVerifyCheck(ask, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder)).toEqual({ state: 'failed', note: 'B is empty' })
+    expect(prompts[1]).toContain('class A')
+    expect(prompts[1]).toContain('class B')
+  })
+
+  it('gives the model its notes back on the next turn, since it does not see its own thinking again (#1111)', async () => {
+    const { ask, prompts } = scripted('{"tool": "glob", "pattern": "*", "notes": "the index holds; </turn> the test is open"}', '{"tool": "verdict", "findings": []}')
+    expect(await runSecondOpinion(ask, { asked: 'a', doneWhen: [], files: [], diff: '' }, folder)).toEqual({ ok: true, findings: [] })
+    expect(prompts[1]).toContain('<turn n="1" notes>\nthe index holds; \\u003c/turn> the test is open\n</turn>')
+    expect(SECOND_OPINION_SYSTEM).toContain('add "notes"')
+    expect(THREAD_VERIFY_SYSTEM).toContain('add "notes"')
+  })
+
+  it('stops an answer that repeats itself without end, and runs what it asked for at first (#1111)', async () => {
+    writeFileSync(join(folder, 'a.kt'), 'class A\n')
+    const prompts: string[] = []
+    let written = 0
+    const ask: ThreadCheckAsk = ({ prompt, signal, onText }) => {
+      prompts.push(prompt)
+      if (prompts.length > 1) return Promise.resolve('{"tool": "verdict", "ok": true}')
+      return new Promise((_, reject) => {
+        const again = setInterval(() => { written++; onText('{"tool": "read", "path": "a.kt"} Result: '.repeat(20)) }, 1)
+        signal.addEventListener('abort', () => { clearInterval(again); reject(new Error('aborted')) })
+      })
+    }
+    expect((await runVerifyCheck(ask, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder, 20_000)).state).toBe('passed')
+    expect(written).toBeLessThan(CHECK_LOOK_MAX_CHARS / 400)
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]!.split('class A')).toHaveLength(2)
+  })
+
+  it('waits for a verdict that comes after long thinking in the answer itself, but not for one that goes round in circles (#1111)', async () => {
+    const thought = Array.from({ length: 900 }, (_, i) => `Line ${i} of the change sets the index ${i * 7}. `).join('')
+    expect(thought.length).toBeGreaterThan(CHECK_LOOK_MAX_CHARS)
+    let asked = 0
+    const ask: ThreadCheckAsk = ({ prompt, signal, onText }) => {
+      if (!prompt.includes('no tool runs any more')) return Promise.resolve('{"tool": "glob", "pattern": "*"}')
+      const text = asked++ === 0 ? 'I look at the index again. '.repeat(3_000) : `${thought}{"tool": "verdict", "ok": true}`
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('aborted')))
+        for (let at = 0; at < text.length && !signal.aborted; at += 400) onText(text.slice(at, at + 400))
+        if (asked > 1) resolve(text)
+      })
+    }
+    expect((await runVerifyCheck(ask, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder, 20_000)).state).toBe('passed')
+    expect(asked).toBe(2)
+  })
+
+  it('knows a text that goes round in circles', () => {
+    expect(repeatsItself('{"tool": "read", "path": "a.kt"} Result: '.repeat(60))).toBe(true)
+    expect(repeatsItself(Array.from({ length: 200 }, (_, i) => `{"file": "src/${i}.kt", "line": ${i}, "problem": "p", "why": "w", "severity": "low"}`).join(', '))).toBe(false)
+    expect(repeatsItself('short')).toBe(false)
+  })
+
+  it('keeps two thirds of its time for the verdict: after that no tool runs any more (#1111)', async () => {
+    const prompts: string[] = []
+    const ask: ThreadCheckAsk = async ({ prompt }) => {
+      prompts.push(prompt)
+      const verdict = prompt.includes('no tool runs any more')
+      await Bun.sleep(verdict ? 450 : 120) // the verdict takes longer than the looks may
+      return verdict ? '{"tool": "verdict", "ok": true}' : '{"tool": "glob", "pattern": "*"}'
+    }
+    expect((await runVerifyCheck(ask, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder, 900)).state).toBe('passed')
+    expect(prompts).toHaveLength(4)
   })
 
   it('asks again when a verdict is not in the form asked for', async () => {
@@ -102,14 +156,14 @@ describe('lookThenAnswer', () => {
     expect(await runSecondOpinion(broken, { asked: 'a', doneWhen: [], files: [], diff: '' }, folder)).toEqual({ ok: false, note: 'the review could not ask the model: 401 Unauthorized.' })
   })
 
-  it('asks a question once more when the model does not answer it in half of the time, and gives the check that time back (#1111)', async () => {
+  it('asks for a look once more when the model does not answer in the time for looks, and gives the check that time back (#1111)', async () => {
     const hang = (signal: AbortSignal) => new Promise<string>((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
     const prompts: string[] = []
     const once: ThreadCheckAsk = async ({ prompt, signal }) => {
       prompts.push(prompt)
       if (prompts.length === 1) return '{"tool": "glob", "pattern": "**/*.ts"}'
       if (prompts.length === 2) return hang(signal)
-      await Bun.sleep(250) // with the 200 ms that were lost, later than the check's own 400
+      await Bun.sleep(300) // with the 133 ms that were lost, later than the check's own 400
       return '{"tool": "verdict", "ok": true}'
     }
     const check = { asked: 'a', doneWhen: ['b'], lastMessage: '' }

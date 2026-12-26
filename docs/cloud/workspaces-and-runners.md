@@ -172,6 +172,13 @@ longest is asked to stop in the same transaction (`idle`, audited like any idle 
 time a service asks for a runner that runs). Its next question or job starts it again. The workspaces people opened are never stopped for
 this: when only those and working agents are left, the answer is 402 `quota_exceeded`.
 
+**A changed list of allowed hosts** (`resting-agents.ts`). A runner gets the organisation's list when it starts, and nobody
+can stop and start an agent's workspace by hand. So an agent workspace whose runner started before the list last changed
+(`settings.egress.changedAt`) is stopped by the idle check after 45 seconds of rest (`AGENT_NETWORK_REST_MINUTES`) and not
+after its `idle_stop_minutes`. A run with the test agent and a session with a lost program ask for this before their first
+page (`renewAgentNetwork`): they wait up to 2 minutes for the agent to rest. When others work in it for longer, they go on
+with the old list (`tests.agent_run.old_network` in the log).
+
 **Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
 (`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged
 `workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's

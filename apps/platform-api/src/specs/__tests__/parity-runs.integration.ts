@@ -368,11 +368,17 @@ describe('expected differences', () => {
   test('a rule can come first, names an item of the plan, and closes what is open', async () => {
     const p = await aPlan()
     await bring(p, '2026-12-20', [['INV-1', 'Tax', '1.00', '1.01'], ['INV-2', 'Total', '1.00', '1.01']])
-    const [item] = (await w.t.admin`select id, old_name as name from parity_items where plan_id = ${p.planId} and old_name is not null`) as Array<{ id: string; name: string }>
+    const [item] = (await w.t.admin`select id, old_name as name from parity_items where plan_id = ${p.planId} and level = 'feature' and old_name is not null`) as Array<{ id: string; name: string }>
     const runs = await addRule(p, { itemId: item!.id })
     expect(runs.rules[0]!.item).toEqual(item!)
     expect(kinds(runs.open)).toEqual(['Total | 1.00>1.01 | open | 1'])
     expect(pathsOf(await call(P.editor, 'specs.parityRuns.addRule', p, rule({ itemId: crypto.randomUUID() })))).toEqual([400, ['body.itemId']])
+    // a rule of a feature is named with its key: the feature alone would not say which one it is (#1752)
+    const [ofRule] = (await w.t.admin`
+      insert into parity_items (id, org_id, project_id, plan_id, level, parent_id, position, old_name, old_ref, old_text, state)
+      select gen_random_uuid(), org_id, project_id, plan_id, 'rule', id, position + 1, old_name, 'REQ-INV-007', 'The tax is rounded per line.', 'open' from parity_items where id = ${item!.id} returning id`) as Array<{ id: string }>
+    const more = await addRule(p, { field: 'Total', itemId: ofRule!.id })
+    expect(more.rules.map((r) => r.item)).toContainEqual({ id: ofRule!.id, name: `${item!.name}: REQ-INV-007` })
     // an item of another plan is none of this one
     const other = await aPlan()
     expect(pathsOf(await call(P.editor, 'specs.parityRuns.addRule', other, rule({ itemId: item!.id })))).toEqual([400, ['body.itemId']])

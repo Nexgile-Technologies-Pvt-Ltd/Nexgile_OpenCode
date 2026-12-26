@@ -39,13 +39,14 @@ project, on its default branch. Copy this example and change the address and the
 }
 ```
 
-- **The environment** has a name of your choice, here `staging`. It starts with a letter and has up to 32 letters, digits, `-` and
-  `_`. A file can have several.
+- **The environment** has a name of your choice, here `staging`. It starts with a letter from A to Z and has up to 32 of those
+  letters, digits, `-` and `_`. A file can have several.
 - **`kind`** is one of `dev`, `staging` or `preview` for a test system. The agent never opens an environment of the kind
   `production`. `local` is the machine of a developer, which a test run in the cloud does not reach.
 - **`url`** is the address of the application. The accounts are used on the pages of this address only.
-- **Each account** has a name of your choice, here `customer` and `admin`. Write the words that your test cases use: the agent finds the
-  right account by its name.
+- **Each account** has a name of your choice, here `customer` and `admin`, with the same letters as the name of an environment. Write
+  the words that your test cases use: the agent finds the right account by its name. When your test cases are not in English, take the
+  English word: the agent finds `customer` for a case that says 顾客.
 
 ## 3. The fields of an account
 
@@ -89,16 +90,20 @@ such as `["*.preview.contoso.com"]`.
 This is for a project admin, in the project's settings under **Test accounts**.
 
 1. Press **Check the file**. The page lists the environments and accounts, and each problem of the file with its place. A change that
-   was just merged can take a minute to arrive.
+   was just merged can take a minute to arrive. What has a mistake is left out until it is put
+   right: one account, or the whole environment when a field is misspelt.
 2. Under **Named by the file, with no value yet**, press **Set value** for each key and type the password.
 3. Press **Approve this file**. A later change of the file has to be approved again.
 
-The test system must also be on the list under **Network access** in the settings of the organisation, and so must a sign-in server at another address.
+The test system must also be on the list under **Network access** in the settings of the organisation, and so must a sign-in server at
+another address. The next test run uses the new list; it may wait up to two minutes for it. The agent's browser reaches the usual web
+ports only, 80 and 443: an address such as `https://staging.shop.contoso.com:8443` cannot be tested.
 
 ## 6. Try it
 
 Open a test run, press **Run with agent**, enter the address and choose the environment of the file. Begin with one case that needs an
-account. When the agent could not sign in, it records the case as **Blocked** and says why.
+account. When the agent could not sign in, it records the case as **Blocked** and says why. To run a case again, set its
+result back to **Untested** first.
 
 ## What a test run does not use
 
@@ -109,7 +114,7 @@ The same file also serves the Nexgile app on a developer's computer. A test run 
 | `start`, `seed`, `reset` | Commands. A test run starts no command of the file. |
 | `"password": "seed"` | The password that the `seed` command gives the account. Write `secret:` and a key instead. |
 | `op://…` and `vault:…` | Passwords from 1Password or from another store on a computer. Write `secret:` and a key instead. |
-| `env:…` | Values of a file `.env`, which is not in a repository as a rule. Write `secret:` and a key instead. |
+| `env:…` | Values of a file `.env`. A test run finds them only when that file is in the repository, where a password should not be. Write `secret:` and a key instead. |
 | `"network"` | The sign-in that a web server asks for in a small window before the page appears, and client certificates. A test run cannot answer them: let the test system open without them for the test agent, or test it by hand. |
 | `secret:` with a slash in the key | Only the app on a computer can keep such a value. Write the key without a slash. |
 

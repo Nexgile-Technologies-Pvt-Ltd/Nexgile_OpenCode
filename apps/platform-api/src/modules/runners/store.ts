@@ -606,6 +606,8 @@ export interface RunningWorkspace {
   /** The active runner instance's last heartbeat (PLT-15), and when it became ready. */
   lastHeartbeatAt: Date | null
   readyAt: Date | null
+  /** An agent's workspace whose runner started before the organisation's list of allowed hosts last changed (resting-agents.ts). */
+  oldNetwork: boolean
 }
 
 /** Workspaces that run and should run: what the idle check looks at. */
@@ -622,8 +624,12 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         state_changed_at: Date
         last_heartbeat_at: Date | null
         ready_at: Date | null
+        old_network: boolean
       }>`
-        select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.next_wake_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at from workspaces w
+        select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.next_wake_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at,
+          coalesce(w.kind in ('specs_agent', 'studio_agent') and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz, false) as old_network
+        from workspaces w
+        join organizations o on o.id = w.org_id
         left join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
         where w.state = 'running' and w.desired_state = 'running'
         order by w.id`
@@ -637,10 +643,22 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         stateChangedAt: r.state_changed_at,
         lastHeartbeatAt: date(r.last_heartbeat_at),
         readyAt: date(r.ready_at),
+        oldNetwork: r.old_network,
       }))
     },
     { name: 'runners.idle_candidates' },
   )
+}
+
+/** Whether the runner of an agent's workspace started before the organisation's list of allowed hosts last changed. */
+export async function hasOldNetwork(tx: OrgTx, workspaceId: string): Promise<boolean> {
+  const rows = await tx.named('runners.old_network')<{ id: string }>`
+    select w.id from workspaces w
+    join organizations o on o.id = w.org_id
+    join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.kind in ('specs_agent', 'studio_agent')
+      and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz`
+  return rows.length > 0
 }
 
 /** Activity seen at `at` (never moves `last_active_at` back). PLT-08 and PLT-15 may call it too. */

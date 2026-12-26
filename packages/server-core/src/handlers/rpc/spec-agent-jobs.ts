@@ -17,6 +17,8 @@
  * - `specs:agentJobFinished` (workspaceId, SpecAgentJobResult) goes to the connection that asked last, never to other
  *   clients: it carries the agent's raw answer, which platform-api parses and turns into suggestions. Then the session
  *   is deleted. Nothing here writes into the checkout.
+ * - An answer without the code block that the prompt's `## Answer` asks for is asked for once more in the same session,
+ *   within the same time and cost (`askForSpecAgentAnswer`); when that brings none either, the first answer goes out.
  * - KB-1.2: a request with `mcp` (the Specs read tools: HND-01's `/mcp` and a `specs:read` token of the person who
  *   asked) first asks `mcp.url` to `initialize` with the token (5 s). When it answers, the session gets one source of
  *   the job's own, `specs-job-<the id's last 12 letters and digits>` (`specAgentJobSourceSlug`), made as a chat's is
@@ -39,7 +41,10 @@ import { setSessionForSpecsAgent, setSessionPromptOnly } from '@nexgile/shared/a
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
+  askForSpecAgentAnswer,
   checkSpecAgentJobRequest,
+  holdsSpecAgentAnswer,
+  specAgentAnswerTag,
   specAgentJobSourceSlug,
   SPEC_AGENT_DIFF_STAT_PLACEHOLDER,
   SPEC_AGENT_RAW_REPLY_MAX_CHARS,
@@ -398,12 +403,18 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     void (async () => {
       let reply: string | undefined
       let failure: unknown
+      const waits = { idleMs: req.timeoutMs + WAIT_GRACE_MS, maxMs: req.timeoutMs + WAIT_GRACE_MS, mayGoOn: () => !stopReason }
+      const say = (text: string) => waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), waits)
       try {
-        reply = await waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, prompt), {
-          idleMs: req.timeoutMs + WAIT_GRACE_MS,
-          maxMs: req.timeoutMs + WAIT_GRACE_MS,
-          mayGoOn: () => !stopReason,
-        })
+        reply = await say(prompt)
+        // Nobody watches this turn who could ask for the answer that is missing. One more message, in the same time and
+        // for the same money; when it brings none either, platform-api words the first one
+        const tag = specAgentAnswerTag(prompt)
+        if (tag && !stopReason && !holdsSpecAgentAnswer(reply, tag)) {
+          log.info(`SPECS_AGENT_JOB: job ${req.jobId} ended without its answer (${reply.length} characters) and is asked for it`)
+          const second = await say(askForSpecAgentAnswer(tag)).catch(() => '')
+          if (holdsSpecAgentAnswer(second, tag)) reply = second
+        }
       } catch (err) {
         failure = err
       } finally {

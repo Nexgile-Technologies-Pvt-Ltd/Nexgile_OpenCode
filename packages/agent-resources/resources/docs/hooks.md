@@ -66,7 +66,10 @@ One file per scope:
   - Exit 2: blocks on an event that can block. The reason is stderr, or stdout
     when stderr is empty, so `sh -c "pnpm lint || exit 2"` blocks with the lint
     output. On PostToolUse and PostToolUseFailure the reason goes to the agent
-    with the result; on file events it is shown as a notice.
+    with the result; on file events it is shown as a notice. After a blocked
+    PreToolUse the agent is told not to reach the same result another way (a
+    script, another tool) unless the reason names the way to take, so name it
+    there when there is one ("Use pnpm").
   - Any other exit (1 included) never blocks: it is reported as a broken hook
     and handled by `failureMode` (`warn` by default).
 - **JSON answers:** both vocabularies are read.

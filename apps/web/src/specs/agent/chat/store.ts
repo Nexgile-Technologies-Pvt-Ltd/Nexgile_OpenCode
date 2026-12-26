@@ -407,6 +407,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let listPoll: unknown = null
   let listGen = 0
   let readSeq = 0
+  /** What the list's last read failed with, as it is shown: the next read that works takes it away again. */
+  let listProblem: AgentProblem | null = null
   const readAt = new Map<string, number>()
   // GRN-7: the Plan first switch as set on this page, per chat; and the new chat's, until its first question starts it
   const planByChat = new Map<string, boolean>()
@@ -783,10 +785,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     }
   }
 
-  /** AGT-5: reads the list again in 5 s while a view shows it and an answer of a chat not open is being written. */
+  /**
+   * AGT-5: reads the list again in 5 s while a view shows it and an answer of a chat not open is being written, or the
+   * last read got no answer: a passing break of the connection must not stay on the page as "No connection".
+   */
   const pollList = () => {
     if (listPoll !== null || stopped || viewers === 0) return
-    if (!(state.chats ?? []).some((c) => c.streaming && c.id !== state.chatId)) return
+    if (listProblem?.key !== 'specs.agent.errors.offline' && !(state.chats ?? []).some((c) => c.streaming && c.id !== state.chatId)) return
     listPoll = setTimer(() => {
       listPoll = null
       // a hidden tab reads it when it comes back into view
@@ -806,10 +811,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       // a chat marked read while the list was on its way stays read
       const items = page.items.map((c) => (c.unread && (readAt.get(c.id) ?? 0) > startedAt ? { ...c, unread: false } : c))
       const current = state.current ? items.find((c) => c.id === state.current?.id) : undefined
-      set({ chats: items, nextCursor: page.nextCursor, ...(current ? { current } : {}) })
+      const over = listProblem !== null && state.problem === listProblem
+      listProblem = null
+      set({ chats: items, nextCursor: page.nextCursor, ...(current ? { current } : {}), ...(over ? { problem: null } : {}) })
     } catch (error) {
       if (stopped || gen !== listGen) return
-      set({ chats: state.chats ?? [], problem: problemOf(error) })
+      listProblem = problemOf(error)
+      set({ chats: state.chats ?? [], problem: listProblem })
     }
     pollList()
   }

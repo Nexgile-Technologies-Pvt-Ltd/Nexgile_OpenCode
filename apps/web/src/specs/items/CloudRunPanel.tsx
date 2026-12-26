@@ -16,6 +16,7 @@ import type { CloudRun } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -125,7 +126,10 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
       )}
       {run.status === 'finished' && run.mode === 'chat' && <p className="text-label-sm" data-run-answered="">{t('specs.cloudRun.panel.answered')}</p>}
       {run.status === 'finished' && run.mode !== 'chat' && !run.prUrl && !lookingForPr && run.errorMessage && (
-        <p className="whitespace-pre-line break-words text-label-sm" data-run-no-pr="">{t('specs.cloudRun.panel.noPullRequest', { summary: run.errorMessage })}</p>
+        <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-run-no-pr="">
+          <p>{t('specs.cloudRun.panel.noPullRequest')}</p>
+          <AnswerMarkdown text={run.errorMessage} citations={[]} place={null} />
+        </div>
       )}
       {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
       {goesOn === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}

@@ -352,6 +352,22 @@ describe.skipIf(!hasPyright)('Python (Pyright)', () => {
     expect(inClosed.line).toBe(4)
     expect(inClosed.source?.toLowerCase()).toContain('pyright')
   }, 120_000)
+
+  it('takes an error back once somebody else, such as the agent, adds the missing file', async () => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-lsp-py-disk-')))
+    execFileSync('git', ['init', '-q'], { cwd: dir })
+    const open = join(dir, 'use.py')
+    const text = 'from leaks import litres\n\nprint(litres(3))\n'
+    writeFileSync(open, text)
+    recorder = new Recorder()
+    recorder.manager.didOpen('client-1', { root: dir, path: open, languageId: 'python', version: 1, text })
+    await recorder.waitFor(() => recorder!.latest(open, 'python')?.diagnostics.some(d => d.message.includes('could not be resolved')), 'the missing import')
+
+    writeFileSync(join(dir, 'leaks.py'), 'def litres(minutes: int) -> int:\n    return minutes * 7\n')
+    await recorder.waitFor(() => recorder!.latest(open, 'python')?.diagnostics.length === 0, 'the import to be found', 30_000)
+    const answer = await recorder.manager.ask({ root: dir, path: open, feature: 'definition', line: 3, column: 8 })
+    expect(answer.places?.map(place => place.path)).toEqual([join(dir, 'leaks.py')])
+  }, 120_000)
 })
 
 describe('servers that cannot start', () => {

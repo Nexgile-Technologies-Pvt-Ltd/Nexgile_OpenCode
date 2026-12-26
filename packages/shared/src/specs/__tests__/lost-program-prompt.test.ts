@@ -17,7 +17,7 @@ describe('the prompt of a session', () => {
 
   test('asks for both sides of a limit, for made-up values, and for nothing that was not seen', () => {
     const prompt = buildLostProgramPrompt(input())
-    for (const words of ['on both sides of its limits', 'type 999999999 into every field for a number', 'leave it empty', 'Use only values that you make up', 'Record nothing that you did not see', 'compared with the words of the pages', 'the browser does not open them', 'Use one browser session']) {
+    for (const words of ['on both sides of its limits', 'type 999999999 into every field for a number', 'leave it empty', 'Use only values that you make up', 'Record nothing that you did not see', 'compared with the words of the pages', 'the browser does not open them', 'Use one browser session', 'What people set aside (`aside`) you leave alone', 'press every button and link but those that people set aside']) {
       expect([words, prompt.includes(words)]).toEqual([words, true])
     }
   })

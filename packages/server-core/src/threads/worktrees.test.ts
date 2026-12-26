@@ -11,11 +11,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadCommandEnv } from '@nexgile/shared/agent'
+import { setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -24,6 +25,7 @@ import { threadBranch, threadIdKey, threadSlug, threadTrailer, threadWorktreeNam
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import { folderChanges } from './verify'
 import { ThreadWorktrees } from './worktrees'
 import { setWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
 
@@ -139,6 +141,18 @@ describe('ThreadWorktrees', () => {
     expect(await worktrees.namedBase(repo, 'main')).toBe('origin/main')
   })
 
+  it('starts from the commit of a checkout that is on no branch, so that what the thread changes counts', async () => {
+    sh(repo, ['remote', 'remove', 'origin'])
+    sh(repo, ['checkout', '-q', '--detach'])
+    const a = await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId: 'thr_detached0000', title: 'Detached', folder: repo })
+    if (a.kind !== 'worktree') throw new Error('expected a worktree')
+    expect(a.base).toBe(sh(repo, ['rev-parse', 'HEAD']))
+    writeFileSync(join(a.worktree, 'count.ts'), 'export const n = 33\n')
+    sh(a.worktree, ['add', '.'])
+    sh(a.worktree, ['commit', '-qm', 'count'])
+    expect((await folderChanges(a.worktree, a.base))?.files).toEqual([{ path: 'count.ts', added: 1, removed: 0 }])
+  })
+
   it('works in the folder itself outside git, and in the same subfolder of its worktree', async () => {
     const plain = join(dir, 'plain')
     mkdirSync(plain)
@@ -241,6 +255,45 @@ describe('ThreadWorktrees', () => {
     // A commit outside the thread's commands carries none.
     sh(repo, ['commit', '-q', '--allow-empty', '-m', 'mine'])
     expect(sh(repo, ['log', '-1', '--format=%B'])).not.toContain('Nexgile-Thread')
+  })
+
+  it('refuses a commit that holds the value of a secret of the thread\'s commands, also with --no-verify', async () => {
+    const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_5ec0000000', title: 'x', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    const secrets = { DEPLOY_TOKEN: 'nw-7f3a9c$HOME "x"', SIGNING_KEY: '-----BEGIN KEY-----\nabc123def456\n-----END KEY-----', STAGE: 'staging', PLAIN: 'postgres' }
+    const names = [...Object.keys(secrets), 'NOT_SET', 'not a name; touch hacked']
+    const env = { ...secrets, ...worktrees.commandEnv('p', 'thr_5ec0000000', {}, names) }
+    const commit = (args: string[]) => spawnSync('git', ['commit', '-q', ...args], { cwd: place.worktree, env: { ...process.env, ...env }, encoding: 'utf8' })
+    const head = () => sh(place.worktree, ['rev-parse', 'HEAD']).trim()
+    const before = head()
+
+    mkdirSync(join(place.worktree, 'Größe und mehr'))
+    writeFileSync(join(place.worktree, 'Größe und mehr', 'deploy.env'), `A=1\nTOKEN=${secrets.DEPLOY_TOKEN}\n`)
+    sh(place.worktree, ['add', '-A'])
+    for (const args of [['-m', 'settings'], ['--no-verify', '-m', 'settings']]) {
+      const refused = commit(args)
+      expect(refused.status).not.toBe(0)
+      expect(refused.stderr).toContain('the value of the secret DEPLOY_TOKEN stands in Größe und mehr/deploy.env.')
+      expect(refused.stderr).not.toContain('nw-7f3a9c')
+    }
+    expect(head()).toBe(before)
+
+    writeFileSync(join(place.worktree, 'Größe und mehr', 'deploy.env'), secrets.SIGNING_KEY)
+    expect(commit(['-am', 'key']).stderr).toContain('the secret SIGNING_KEY stands in Größe und mehr/deploy.env.')
+
+    // The names of the variables, and values that ordinary text could hold, are no secret
+    writeFileSync(join(place.worktree, 'Größe und mehr', 'deploy.env'), 'TOKEN=${DEPLOY_TOKEN}\nstage: staging\ndb: postgres\n')
+    expect(commit(['-am', 'settings'])).toMatchObject({ status: 0, stderr: '' })
+
+    // A value that is in the repository already can be taken out, and does not hold back another change of its file
+    writeFileSync(join(place.worktree, 'old.env'), `TOKEN=${secrets.DEPLOY_TOKEN}\n`)
+    sh(place.worktree, ['add', '-A'])
+    sh(place.worktree, ['commit', '-qm', 'by hand'])
+    writeFileSync(join(place.worktree, 'old.env'), `TOKEN=${secrets.DEPLOY_TOKEN}\nB=2\n`)
+    expect(commit(['-am', 'another line'])).toMatchObject({ status: 0, stderr: '' })
+    writeFileSync(join(place.worktree, 'old.env'), 'TOKEN=${DEPLOY_TOKEN}\n')
+    expect(commit(['-am', 'taken out'])).toMatchObject({ status: 0, stderr: '' })
+    expect(existsSync(join(place.worktree, 'hacked'))).toBe(false)
   })
 
   it('runs the setup command with a timeout and keeps its output', async () => {
@@ -505,6 +558,21 @@ describe('ThreadRunner with worktrees', () => {
     const index = Number(env.GIT_CONFIG_COUNT) - 1
     expect(env[`GIT_CONFIG_KEY_${index}`]).toBe('core.hooksPath')
     expect(env[`GIT_CONFIG_VALUE_${index}`]).toBe(worktrees.hooksDir(a.id))
+  })
+
+  it('tells a thread\'s git which variables hold secrets: the workspace\'s and the project\'s', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    updateProject(root, project.slug, { environment: { variables: [{ name: 'STAGE', value: 'staging' }], secretNames: ['PROJECT_TOKEN'] } })
+    const thread = add(project.slug, 'Edit app')
+    setExtraCommandEnv(() => ({ WORKSPACE_TOKEN: 'made-up-value-1' }))
+    try {
+      await runner.schedule('ws', project.id)
+    } finally {
+      setExtraCommandEnv(null)
+    }
+    const hook = readFileSync(join(worktrees.hooksDir(thread.id), 'prepare-commit-msg'), 'utf8')
+    expect(hook).toContain('for name in WORKSPACE_TOKEN PROJECT_TOKEN; do')
+    expect(hook).not.toContain('made-up-value-1')
   })
 
   it('runs the setup command first; a failed one waits on Retry setup or Start anyway', async () => {

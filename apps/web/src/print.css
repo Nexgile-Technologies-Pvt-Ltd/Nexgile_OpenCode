@@ -41,6 +41,12 @@
       position: static !important;
     }
 
+    /* the rows of a long list, which are laid over it at their place, follow each other (all are drawn: `printing.ts`) */
+    & #main [role="rowgroup"] > [role="row"] {
+      position: relative !important;
+      transform: none !important;
+    }
+
     & #main * {
       box-shadow: none !important;
       text-shadow: none !important;
@@ -53,7 +59,7 @@
       color: #000 !important;
     }
 
-    & #main :is(tr, li, h1, h2, h3, h4, img, svg, figure) {
+    & #main :is(tr, [role="row"], li, h1, h2, h3, h4, img, svg, figure) {
       break-inside: avoid;
     }
 

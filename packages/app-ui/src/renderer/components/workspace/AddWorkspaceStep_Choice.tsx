@@ -68,7 +68,7 @@ export function AddWorkspaceStep_Choice({
     <AddWorkspaceContainer>
       <div className="mt-2" />
       <AddWorkspaceStepHeader
-        title={t("workspace.addWorkspace")}
+        title={t("workspace.addTitle")}
         description={t("workspace.addWorkspaceDesc")}
       />
 

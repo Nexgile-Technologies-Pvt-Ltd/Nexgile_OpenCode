@@ -63,7 +63,7 @@ export const listLiveFeaturesTool = defineSpecsTool('list_live_features', async 
     text.push(`**${nameOf(place, all.places.findIndex((p) => p.id === place.id))}**, ${project.key}: ${place.live} of ${all.features} features live${place.pilot > 0 ? `, ${place.pilot} in pilot` : ''}.${page.variant ? ` The rules of the new system are those for ${oneLine(page.variant.name)} (${page.variant.code}).` : ''}`, '')
     if (page.features.length === 0) text.push(input.query ? 'No feature has these words.' : 'Nothing more to show.')
     text.push(...page.features.flatMap(lines))
-    if (page.next !== null) text.push(`${page.features.length} of ${page.total}: call again with cursor = nextCursor for more.`)
+    if (page.next !== null) text.push(`${page.features.length} of ${page.total}: call again with cursor ${page.next} for more.`)
   } else {
     if (!named && all.places.length > 0) text.push('The names of the places are only for people with a role on the project.')
     if (all.places.length === 0) text.push('The project has no places yet: a person adds them on the page below.')

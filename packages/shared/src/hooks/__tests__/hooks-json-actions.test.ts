@@ -29,7 +29,7 @@ import {
 } from '../hooks-file.ts';
 import { HookSession, type HookEmitInput } from '../session.ts';
 import type { HookModelAsk } from '../model-actions.ts';
-import { HOOK_VERIFIER_MAX_REQUESTS, buildPromptHookContent, parsePromptHookReply, parseVerifierReply } from '../model-actions.ts';
+import { HOOK_VERIFIER_MAX_REQUESTS, buildPromptHookContent, parsePromptHookReply } from '../model-actions.ts';
 import { httpHookUrlAllowed, interpolableEnvNames, interpolateHeaderValue, substituteMcpToolInput, type HookMcpToolCaller } from '../network-actions.ts';
 import { verifierGrep, verifierPath, verifierRead } from '../verifier-tools.ts';
 import { computeHooksJsonFingerprint } from '../trust.ts';
@@ -285,13 +285,29 @@ describe('verifier hooks (MSH-13)', () => {
     expect(outcome.notices.join()).toContain('reached no verdict');
   });
 
+  it('runs every look of a reply that holds several, and says on the last turn that no tool runs any more', async () => {
+    const prompts: string[] = [];
+    const { session } = sessionWith([loaded({ id: 'v', event: 'BeforeTaskComplete', type: 'verifier', prompt: 'Done?' })], {
+      ask: async ({ prompt }) => {
+        prompts.push(prompt);
+        if (prompts.length === HOOK_VERIFIER_MAX_REQUESTS) return '{"tool": "verdict", "ok": false, "reason": "a TODO is left"}';
+        return '<tool_call>{"tool": "grep", "pattern": "TODO"} {"function": "read", "arguments": {"path": "src/app.ts"}}</tool_call>';
+      },
+    });
+    const outcome = await session.emit('BeforeTaskComplete', { fields: {} });
+    expect(prompts[1]).toContain('src/app.ts:2');
+    expect(prompts[1]).toContain('return 1;');
+    expect(prompts.at(-2)).toContain('no tool runs any more');
+    expect(prompts.at(-1)).toContain('nothing was run. Answer with your verdict');
+    expect(outcome.reason).toContain('a TODO is left');
+  });
+
   it('its tools stay read-only inside the project, away from secrets', async () => {
     const ctx = { projectRoot: ROOT };
     expect(verifierPath(ctx, '../outside.txt').ok).toBe(false);
     expect(verifierPath(ctx, '.env').ok).toBe(false);
     expect(verifierRead(ctx, 'src/app.ts', 2, 2)).toContain('TODO');
     expect(await verifierGrep(ctx, 'SECRET')).not.toContain('.env');
-    expect(parseVerifierReply('{"tool": "read", "path": "a.ts", "start": 1}')).toEqual({ tool: 'read', path: 'a.ts', start: 1 });
   });
 });
 

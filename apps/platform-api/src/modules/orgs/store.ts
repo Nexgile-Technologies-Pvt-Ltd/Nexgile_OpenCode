@@ -413,7 +413,8 @@ export class OrgStore {
   }
 
   /**
-   * Replace the egress allow list (duplicates removed, first order kept); `org.egress_changed` with what changed.
+   * Replace the egress allow list (duplicates removed, first order kept); `org.egress_changed` with what changed, and
+   * `changedAt` beside the list, by which a project agent's workspace that still has the old one is known (resting-agents.ts).
    * `expected`: the list the change was made from; when somebody changed the stored one since, 409 and nothing changes.
    */
   async setEgressHosts(tx: OrgTx, actor: Actor, hosts: readonly string[], expected?: readonly string[]): Promise<string[]> {
@@ -427,9 +428,11 @@ export class OrgStore {
     const next = [...new Set(hosts)]
     const added = next.filter((h) => !before.includes(h))
     const removed = before.filter((h) => !next.includes(h))
-    const egress = { allowedHosts: next }
-    await tx.named('orgs.egress_set')`update organizations set settings = jsonb_set(settings, '{egress}', ${egress}::jsonb, true) where id = ${tx.orgId}`
-    if (added.length > 0 || removed.length > 0) {
+    const changed = added.length > 0 || removed.length > 0
+    const egress = { allowedHosts: next, ...(changed ? { changedAt: this.clock().toISOString() } : {}) }
+    await tx.named('orgs.egress_set')`
+      update organizations set settings = jsonb_set(settings, '{egress}', coalesce(settings->'egress', '{}'::jsonb) || ${egress}::jsonb, true) where id = ${tx.orgId}`
+    if (changed) {
       await this.record(tx, actor, 'org.egress_changed', { type: 'organization', id: tx.orgId }, { added, removed, count: next.length })
     }
     return next

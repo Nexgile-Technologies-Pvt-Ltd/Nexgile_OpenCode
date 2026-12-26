@@ -36,6 +36,12 @@ export const IDLE_CHECK_SECONDS = 60
  */
 export const IDLE_WAKE_GUARD_SECONDS = 2 * IDLE_CHECK_SECONDS
 
+/**
+ * The idle time of an agent's workspace whose runner started before the organisation's list of allowed hosts changed
+ * (resting-agents.ts): longer than the 30 seconds between two heartbeats, by which the runner says that it works.
+ */
+export const AGENT_NETWORK_REST_MINUTES = 0.75
+
 const DEFAULTS: WorkspaceActivitySource = {
   openConnections: async () => 0,
   runnerBusy: async () => null,

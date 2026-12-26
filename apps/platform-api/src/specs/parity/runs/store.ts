@@ -339,11 +339,13 @@ export async function bugNumbered(tx: OrgTx, projectId: string, number: number):
     select id, number, status in ('resolved', 'declined') as resolved from test_bugs where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number} and deleted_at is null`
   return row ?? null
 }
-/** The names of these items as the plan shows them; one it does not have is left out. */
+/** The names of these items as the plan shows them, a rule with the key it has in its feature; one it does not have is left out. */
 export async function itemNames(tx: OrgTx, planId: string, ids: readonly string[]): Promise<Map<string, string | null>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('specs.parity_runs.items')<{ id: string; name: string | null }>`
-    select i.id, coalesce(i.old_name, (select t.name from parity_targets t where t.org_id = i.org_id and t.item_id = i.id order by t.id limit 1)) as name
+    select i.id, coalesce(
+      i.old_name || coalesce(': ' || i.old_ref, ''),
+      (select t.name || case when i.level = 'rule' then coalesce(': ' || t.ref, '') else '' end from parity_targets t where t.org_id = i.org_id and t.item_id = i.id order by t.id limit 1)) as name
     from parity_items i where i.org_id = ${tx.orgId} and i.plan_id = ${planId} and i.id = any(${uuidArray(ids)}::uuid[])`
   return new Map(rows.map((r) => [r.id, r.name]))
 }

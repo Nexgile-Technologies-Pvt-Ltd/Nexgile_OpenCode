@@ -79,6 +79,34 @@ export const THREAD_HOOK_NAMES = [
 /** The hooks that add the trailer: `prepare-commit-msg` (which `--no-verify` does not skip) and `commit-msg` (what an editor left). */
 const TRAILER_HOOKS = new Set(['prepare-commit-msg', 'commit-msg'])
 
+/**
+ * The part of a thread's `prepare-commit-msg` that keeps secrets out of the repository: a thread works alone and opens
+ * a pull request at the end, so a value it wrote into a settings file or a test would be read by everyone who can read
+ * the repository, and stay in its history. Like the mask of what commands print (`agent/secret-output.ts`) it is against
+ * accidents, and leaves out the same values, those that ordinary text could hold.
+ *
+ * `-S` finds the files where the value stands more or less often than before, `git grep` the ones that still hold it: a
+ * commit that takes a value out goes through. So does a merge, whose other side is in the repository already.
+ */
+function secretCheckLines(names: readonly string[]): string[] {
+  const known = [...new Set(names)].filter(name => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
+  if (known.length === 0) return []
+  return [
+    `if [ "$2" != merge ]; then for name in ${known.join(' ')}; do`,
+    '  eval "value=\\${$name-}"',
+    '  case $value in *[!A-Za-z]*) least=8 ;; *) least=16 ;; esac',
+    '  [ "${#value}" -ge "$least" ] || continue',
+    '  held=$(git -c core.quotePath=false diff --cached --name-only --no-renames --no-ext-diff --diff-filter=d -S"$value" | while IFS= read -r file; do',
+    '    if git grep -q --cached -F -e "$value" -- ":(top,literal)$file"; then printf \'%s \' "$file"; fi',
+    '  done)',
+    '  if [ -n "$held" ]; then',
+    '    echo "Nothing was committed: the value of the secret $name stands in ${held% }. Everyone who can read the repository could read it there, for good. Take the value out and read the variable $name where it is needed, then commit again. If a person wants the value in the repository, they commit it themselves." >&2',
+    '    exit 1',
+    '  fi',
+    'done; fi',
+  ]
+}
+
 export interface GitRun {
   ok: boolean
   code: number | null
@@ -517,8 +545,11 @@ export class ThreadWorktrees {
    * found as git finds it without the thread's setting, so the repository's hooks still run and
    * can still refuse the commit; `prepare-commit-msg` and `commit-msg` then add the trailer) and
    * returns the environment that points git at it, for every command the thread runs.
+   *
+   * `secretNames`: the variables of its commands that hold secrets. `prepare-commit-msg`, which `--no-verify`
+   * does not skip, refuses a commit that puts the value of one into a file (`secretCheckLines`).
    */
-  commandEnv(projectId: string, threadId: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  commandEnv(projectId: string, threadId: string, env: NodeJS.ProcessEnv = process.env, secretNames: readonly string[] = []): Record<string, string> {
     const dir = this.hooksDir(threadId)
     mkdirSync(dir, { recursive: true })
     const existing = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10)
@@ -536,6 +567,7 @@ export class ThreadWorktrees {
           `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
           `  "$hooks_dir/${name}" "$@" || exit $?`,
           'fi',
+          ...(name === 'prepare-commit-msg' ? secretCheckLines(secretNames) : []),
           `git interpret-trailers --in-place --if-exists addIfDifferent ${trailers.map(trailer => `--trailer '${trailer}'`).join(' ')} "$1" || exit $?`,
           'exit 0',
         )

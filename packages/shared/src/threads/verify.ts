@@ -155,7 +155,7 @@ export function withAppCheck(report: ThreadReport, check: ThreadAppCheck): Threa
 }
 
 /** #343: a turn that ended without `report_to_project`. */
-export const NO_REPORT_CHECK_NOTE = 'It ended its turn without calling report_to_project, so nothing it said marks the work done. Its last message is the summary.'
+export const NO_REPORT_CHECK_NOTE = 'It ended its turn without a report, so nothing it said marks the work done. Its last message is the summary.'
 
 /** #344: a Finished report of a thread that edits files, with no change in its worktree. */
 export const NO_CHANGE_CHECK_NOTE = 'It reported Finished, but its worktree holds no change since its base: no file was added, changed or removed.'
@@ -269,6 +269,9 @@ const gitLines = (git: ThreadGitState | undefined): string[] => {
  */
 const READS_BEFORE_IT_CLAIMS = 'You cannot build or run anything here. Before you say that code does not compile, that something does not exist or that a test cannot pass, read the definition of what is used: what you did not read is no finding.'
 
+/** Each turn is a request of its own, so what a model thought in one is lost to the next unless it writes it down. */
+const NOTES_BETWEEN_TURNS = 'You see what the tools returned again on every turn, but not your own thinking: add "notes": "<what holds and what does not, with file and line>" to a tool call, and you have them on the next one. Do not go through again what your notes settle.'
+
 /** The instructions the check's model is given. */
 export const THREAD_VERIFY_SYSTEM = [
   "You check a coding thread's work before the person is told it is finished.",
@@ -277,6 +280,7 @@ export const THREAD_VERIFY_SYSTEM = [
   '{"tool": "glob", "pattern": "<glob such as src/**/*.ts>"} finds files by name,',
   '{"tool": "read", "path": "<file>", "start": <first line>, "end": <last line>} returns a range of lines,',
   '{"tool": "verdict", "ok": true} or {"tool": "verdict", "ok": false, "reason": "<what is missing, line by line>"} answers.',
+  NOTES_BETWEEN_TURNS,
   'Look only as far as the lines need. On your last turn you can only answer.',
   'Before you fail a line for a name, an address or a value, look up what it is for: two that are alike can be two things (the address of a page and the one of an API). The design of a spec, when the task names one, is in the workspace.',
   READS_BEFORE_IT_CLAIMS,
@@ -405,6 +409,7 @@ export const SECOND_OPINION_SYSTEM = [
   '{"tool": "glob", "pattern": "<glob such as src/**/*.ts>"} finds files by name,',
   '{"tool": "read", "path": "<file>", "start": <first line>, "end": <last line>} returns a range of lines,',
   '{"tool": "verdict", "findings": [{"file": "<path>", "line": <number>, "problem": "<what is wrong>", "why": "<why it matters>", "severity": "high" | "medium" | "low"}]} answers; an empty list when nothing is wrong.',
+  NOTES_BETWEEN_TURNS,
   'Report real defects only (bugs, a missed requirement, a security problem, a broken test), not style. On your last turn you can only answer.',
   READS_BEFORE_IT_CLAIMS,
   '',

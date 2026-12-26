@@ -181,9 +181,13 @@ describe('list_open_points', () => {
     const project = await w.t.db.withOrg(A, (tx) => createProject(tx, sctx, { userId: owner.userId, source: 'person' }, { name: 'Many', key: 'OPM', description: '', visibility: 'private' }), { userId: owner.userId })
     await w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source) select gen_random_uuid(), ${A}, ${project.id}, g, 'contradiction', 'open', 'Point ' || g, 'person' from generate_series(1, 23) g`
     await withTurn(owner, async (client) => {
-      const first = (await call(client, 'list_open_points', { project: 'OPM' })).structuredContent
+      const answer = await call(client, 'list_open_points', { project: 'OPM' })
+      const first = answer.structuredContent
       expect([first.points.length, first.total, first.points[0].key]).toEqual([20, 23, 'OP-23'])
-      const next = (await call(client, 'list_open_points', { project: 'OPM', cursor: first.nextCursor })).structuredContent
+      // the agent of the product reads the text alone: the cursor stands there too (#1751)
+      const [, cursor] = /3 more in all: call again with cursor (\S+)\.$/.exec(textOf(answer)) ?? []
+      expect(cursor).toBe(first.nextCursor)
+      const next = (await call(client, 'list_open_points', { project: 'OPM', cursor })).structuredContent
       expect([next.points.map((p: { key: string }) => p.key), next.nextCursor]).toEqual([['OP-3', 'OP-2', 'OP-1'], null])
     })
   })

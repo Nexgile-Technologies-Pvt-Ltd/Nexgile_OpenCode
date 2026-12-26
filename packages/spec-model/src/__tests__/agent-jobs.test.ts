@@ -10,7 +10,10 @@ import {
   LONG_KNOWLEDGE_FILE_RULES,
   buildSpecAgentJobPrompt,
   checkSpecAgentJobRequest,
+  askForSpecAgentAnswer,
   explainSpecAgentDocumentReply,
+  holdsSpecAgentAnswer,
+  specAgentAnswerTag,
   parseSpecAgentDocumentReply,
   SPEC_AGENT_CODE_SNIPPETS_MAX,
   SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS,
@@ -746,6 +749,20 @@ describe('parseSpecAgentDocumentReply', () => {
     expect(explainSpecAgentDocumentReply('```ts\nconst a = 1\n```')).toEqual({ ok: false, problem: 'missing' });
     expect(explainSpecAgentDocumentReply('No block at all.')).toEqual({ ok: false, problem: 'missing' });
     expect(explainSpecAgentDocumentReply('')).toEqual({ ok: false, problem: 'missing' });
+  });
+
+  it('says whether a reply holds the block that its prompt asks for', () => {
+    const asks = (tag: string) => `# Specs agent job\n\n## Answer\n\nAnswer with one fenced code block tagged \`other\` …\n\n## Answer\n\nAnswer with exactly one fenced code block tagged \`${tag}\` that holds it, and nothing after it.\n`;
+    expect(specAgentAnswerTag(asks('markdown'))).toBe('markdown');
+    expect(specAgentAnswerTag(asks('nexgile-second-look').replace('exactly ', ''))).toBe('nexgile-second-look');
+    expect(specAgentAnswerTag('Answer with one fenced code block tagged `json`')).toBeNull();
+    expect(specAgentAnswerTag('# Job\n\n## Answer\n\nIn one sentence.\n')).toBeNull();
+    // a document written without its fence, or with a diagram only, is none; the readers of JSON take it bare too
+    const none = ['', 'I have read it.', '# Doc\n\n1. A line.\n', '# Doc\n\n```mermaid\nflowchart LR\n```\n', '{"a":1}'];
+    expect(none.map((reply) => holdsSpecAgentAnswer(reply, 'markdown'))).toEqual(none.map(() => false));
+    expect(none.map((reply) => holdsSpecAgentAnswer(reply, 'json'))).toEqual([false, false, false, true, true]);
+    for (const reply of ['```markdown\n# Doc\n```', 'So:\n~~~md\n# Doc\n~~~\n', '```markdown\n# Half a docu']) expect(holdsSpecAgentAnswer(reply, 'markdown')).toBe(true);
+    expect(askForSpecAgentAnswer('markdown')).toContain('no code block tagged `markdown`');
   });
 
   it('refuses a cut-off block', () => {

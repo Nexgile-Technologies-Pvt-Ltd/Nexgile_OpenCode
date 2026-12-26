@@ -5,7 +5,7 @@
 The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinnaker) at `26f6fa2ab56b` (Java, Kotlin, Groovy, TypeScript), which replaces
 [Netflix/asgard](https://github.com/Netflix/asgard) (Groovy, GSP). How it is done: [README](../README.md).
 
-101 pages pass, 74 were repaired, 0 are blocked, 0 are not checked yet.
+101 pages pass, 75 were repaired, 0 are blocked, 0 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 8 of 8 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 16 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -241,6 +241,7 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | Page | Result | What was checked |
 | --- | --- | --- |
 | [specs/tests](../../../../docs/specs/tests.md) | fixed (`b19c4caa7`) | 11 test cases of the freeze board (import, rules proposed by the agent, limits), two rounds: by people with bug, picture, script results and CSV, and by the agent against a test site: 4 of 4 right, both deliberate faults found, production address refused; accounts approved, secret set, deleted, approval revoked; viewer refused everywhere. Repaired: a regression test takes over the rules of its case; the accounts page says production is never opened. Then also: 69 cases of the new service in two runs with the results of a script (66 pass, 3 blocked with their reason): four cases that a change request had made wrong were corrected and five new ones written by the agent, taken over by a person; a failed build reported as a bug, made into a work item, repaired by a cloud run and merged. |
+| [specs/test-accounts-file](../../../../docs/specs/test-accounts-file.md) | fixed (#1111, `43ec50fe8`) | Pushed a browser.json with one of each mistake to the test repository and pressed Check the file: every mistake is named with its place, a password written in the file is not shown, a production environment is named as never opened. Set three secret values, approved the file, and ran five cases with the agent against a site that sends the sign-in to another address: password, one-time code after signing out as somebody else, a new account with a generated password, a case written in Chinese, and an account whose password only the seed command makes (Blocked, with the reason). A changed file types no secret until it is approved again; a wrong password ends in Blocked; a viewer cannot set a value. No value in the runner's files, its log or the service's log. Repaired: a host allowed after the agent's machine had started stayed unreachable in the next run, and the agent tried a refused password five times (ddfd98f5f2: now twice at most). |
 | [cloud/billing](../../../../docs/cloud/billing.md) | pass | Made-up payment provider: checkout cancelled, paid, payment failed with notice and email, resumed, cancelled, second checkout 409, members and viewers 403, 4th workspace over the plan's limit 402, plan put back |
 | [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | pass | Meters and the split by model, person and workspace compared with the database (22 agent jobs), CSV export, limits of the plan |
 | [cloud/limits](../../../../docs/cloud/limits.md) | pass | A second API with factor 1: search 120 a minute, sign-in methods 60, codes 5 per address in 15 minutes, waitlist 5 an hour, each 429 with the right Retry-After; bodies over 1 MiB, 16 KiB and 4 KiB answer 413 |

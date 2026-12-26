@@ -534,9 +534,9 @@
     },
     "specs/agent-jobs": {
       "outcome": "fixed",
-      "checked": "Every job by hand: analyze requirements, refine a selection, review with the agent, check against the code, cancel; a passage in which a suggestion waits lost every change",
-      "commit": "54f1f07ee",
-      "at": "2026-12-24T21:07:48.181Z"
+      "checked": "Every job by hand: analyze requirements, refine a selection, review with the agent, check against the code, cancel; a passage in which a suggestion waits lost every change. Again on 26 December with the real model: about 1 of 17 drafts ended without a document; the agent is now asked for it once more (repaired)",
+      "commit": "fc97ee18ae",
+      "at": "2026-12-26T13:44:55.132Z"
     },
     "specs/skills": {
       "outcome": "fixed",
@@ -1044,6 +1044,12 @@
       "checked": "Every load run of the page from L1 to L9 and GA on the local stack with DeathStarBench beside it: all pass, among them the ten-minute endurance run (no leaked runner, runners grow 3.4 % and 0.9 %) and the restart of the API with 80 tabs (back in 19.6 s after the load tool gives up an unanswered connection as the web app does). With the cap at one runner a second workspace is refused with 503 capacity_full, its page says that the cloud is at capacity, and Start works again when there is room. With a limit of one minute a hanging answer is stopped after 60 s, the chat now says why instead of 'the turn was stopped', and the next message is answered. Not checked: staging's numbers and the prices of a real invoice.",
       "commit": "4d5a12d27c",
       "at": "2026-12-26T09:07:42.441Z"
+    },
+    "specs/test-accounts-file": {
+      "outcome": "fixed",
+      "checked": "Both examples of the guide pushed as they stand there, then a file with every kind of entry, one with every mistake (names, kinds, addresses, a password written out, keys of 100 and 101 characters) and an address list with a star, each read on the Test accounts page as an Owner and compared with the guide; approved, and three cases run by the test agent with the real model: signed in with the account named in the case, Blocked with the missing key named, refused sign-in. Repaired: a star as address goes without a warning, a key that is too long is not told so",
+      "commit": "2fd34f1028",
+      "at": "2026-12-26T13:44:54.408Z"
     }
   },
   "unreachable": {

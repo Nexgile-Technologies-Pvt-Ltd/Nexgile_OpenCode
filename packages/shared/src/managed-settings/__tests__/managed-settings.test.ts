@@ -58,7 +58,8 @@ describe('parseManagedSettings', () => {
       UpdateChannel: 'Beta',
       SomethingElse: 1,
     }, 'test');
-    expect(problems).toEqual([]);
+    // Only the key nobody knows is named
+    expect(problems.map(p => p.key)).toEqual(['SomethingElse']);
     expect(settings).toEqual({
       defaultPermissionMode: 'ask',
       allowedModels: ['claude-sonnet-*', 'deepseek-chat'],
@@ -85,6 +86,22 @@ describe('parseManagedSettings', () => {
     expect(settings).toEqual({ allowedMcpServers: [] });
     expect(problems.map(p => p.key)).toEqual(['defaultPermissionMode', 'allowedModels', 'updateChannel']);
     expect(problems.every(p => p.location === 'policy.json')).toBe(true);
+  });
+
+  it('names a key it does not know, so that a misspelled allow-list does not look enforced', () => {
+    const { settings, problems } = parseManagedSettings({
+      allowedModel: ['claude-*'],
+      update_channel: 'beta',
+      'artifacts.enabled': true,
+      $schema: 'https://example.com/schema.json',
+      _comment: 'Night shift',
+      PayloadOrganization: 'Lighthouse',
+    }, 'policy.json');
+    expect(settings.allowedModels).toBeUndefined();
+    expect(settings.updateChannel).toBe('beta');
+    expect(problems).toEqual([
+      { location: 'policy.json', key: 'allowedModel', message: 'This version knows no setting of this name, so it has no effect.' },
+    ]);
   });
 
   it('accepts a JSON array written as a string (MDM tools with string fields only)', () => {

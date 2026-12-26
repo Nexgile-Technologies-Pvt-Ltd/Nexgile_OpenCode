@@ -415,6 +415,8 @@ describe('reports', () => {
   it('falls back by how the turn ended', () => {
     // #343: a turn that ended without a report is never Finished, whatever its last message says.
     expect(fallbackReport(th, { reason: 'complete', finalText: 'All done.' }, false)).toMatchObject({ outcome: 'blocked', summary: 'All done.', appChecks: [{ kind: 'no_report' }] })
+    // the note stands on the person's card: it names no tool
+    expect(fallbackReport(th, { reason: 'complete', finalText: 'All done.' }, false).appChecks?.[0]?.note).not.toContain('_')
     expect(fallbackReport(th, { reason: 'complete' }, false)).toMatchObject({ outcome: 'blocked', summary: 'Ended without a report or a last message.' })
     expect(fallbackReport(th, { reason: 'interrupted' }, false).outcome).toBe('stopped')
     expect(fallbackReport(th, { reason: 'complete' }, true).outcome).toBe('stopped')

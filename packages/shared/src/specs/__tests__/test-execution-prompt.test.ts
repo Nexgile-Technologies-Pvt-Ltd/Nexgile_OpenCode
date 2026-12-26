@@ -125,6 +125,7 @@ describe('buildTestExecutionPrompt (TST-4.2)', () => {
     expect(prompt).toContain('the environment "staging &quot;eu&quot;" of the project\'s `.nexgile/browser.json`');
     expect(prompt).toContain("type an account's fill name");
     expect(prompt).toContain('You never see a password or a code, and you never type, read out or write one');
+    expect(prompt).toContain('When the app refuses an account, try it once more at most');
     expect(prompt).not.toContain('No test accounts were chosen');
   });
 

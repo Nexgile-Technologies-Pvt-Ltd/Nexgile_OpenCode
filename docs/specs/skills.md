@@ -1935,7 +1935,7 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
   |---|---|
   | `skill_front_matter_invalid` | Fix what the row says about the front matter (description, category or rules). |
   | `name_taken` (`details.target`) | The library has a coding agent skill, or another Specs agent skill, of that name: rename the skill. |
-  | `bundle_invalid` with rule `secret` | The text holds what looks like a key, a token or a password: remove it from the line the page names. |
+  | `bundle_invalid` with rule `secret` | The text holds what looks like a credential: a key or a token of a known shape, a private key, or a password in a connection string or an address. Remove it from the line the page names. The check knows shapes, not every secret: a value that only stands next to its name (`password = …`) is for the reviewer to see. |
   | `scan_blocked` | The scan found a high finding and the organisation refuses them: change the lines the page names. |
   | `rate_limited` | 20 publishes a person an hour. |
 

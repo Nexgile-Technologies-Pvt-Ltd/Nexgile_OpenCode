@@ -10,7 +10,7 @@ import { describe, expect, test } from 'bun:test'
 import { TEST_ACCOUNTS_FILE_STATES, type TestAccountsFile, type TestAccountsFileAnswer } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
-import { checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem, withoutApproval } from '../TestAccountsSettings'
+import { accountsNotReady, checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem, withoutApproval } from '../TestAccountsSettings'
 
 const DIGEST = 'ab'.repeat(32)
 const FILE: TestAccountsFile = {
@@ -140,6 +140,28 @@ describe('the file as the tab shows it', () => {
       expect(markup).not.toContain('data-test-accounts-approve')
       expect(markup).not.toContain('data-test-accounts-environment')
     }
+  })
+
+  test('approved: it names the accounts that still cannot sign in, and says "every account" only when all can', () => {
+    const [staging] = FILE.environments
+    const only = (accounts: (typeof FILE)['environments'][number]['accounts'], extra: TestAccountsFile['environments'] = []): TestAccountsFile => ({ ...FILE, environments: [{ ...staging!, accounts }, ...extra] })
+    const account = (name: string, ...fields: Array<TestAccountsFile['environments'][number]['accounts'][number]['fields'][number]>) => ({ name, fields })
+    const field = (source: 'secret' | 'seed' | 'op' | 'vault' | 'env' | 'generate', ref: string | null) => ({ field: 'password' as const, source, ref, fillName: 'X' })
+    const every = en('specs.tests.accounts.state.approved')
+
+    const some = textOf(view(answer('approved')))
+    expect(some).toContain(en('specs.tests.accounts.state.approvedSome', { accounts: 'staging.admin, staging.mistake' }))
+    expect(some).not.toContain(every)
+    // before the approval the sentence is about the approval
+    expect(textOf(view(answer('not_approved')))).toContain(en('specs.tests.accounts.state.notApproved'))
+
+    const ready = only([account('a', field('secret', 'secret:staging-admin')), account('b', field('generate', 'generate')), account('c', field('env', 'env:PW'))])
+    expect(textOf(view(answer('approved', ready)))).toContain(every)
+    // production is never opened, and a run in the cloud does not reach a developer's computer: theirs are no news
+    const elsewhere = only(ready.environments[0]!.accounts, (['production', 'local'] as const).map((kind) => ({ ...staging!, name: kind, kind, accounts: [account('x', field('secret', 'secret:none'))] })))
+    expect(accountsNotReady(elsewhere, new Set(['staging-admin']))).toEqual([])
+    expect(accountsNotReady(only([account('s', field('seed', 'seed')), account('o', field('op', 'op://a/b/c')), account('v', field('vault', 'vault:a/b'))]), new Set())).toEqual(['staging.s', 'staging.o', 'staging.v'])
+    expect(accountsNotReady(null, new Set())).toEqual([])
   })
 
   test('after the approval is revoked the file is not approved, also one that had changed since; the other states stay', () => {

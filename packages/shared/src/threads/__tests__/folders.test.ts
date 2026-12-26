@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   closedFolders,
+  deniedOnlyChange,
   folderAnswerText,
   folderHolds,
   folderRequestRefusal,
@@ -99,6 +100,22 @@ describe('folder requests', () => {
     expect(closedFolders({ folderGrants: [{ path: '/work/lib', access: 'denied', at: AT }, { path: '/work/lib', access: 'read', at: AT }] })).toEqual([])
     // Asking to change a folder it may read leaves reading it open.
     expect(closedFolders({ folderRequest: { ...request, access: 'change' }, readFolders: ['/work/lib'] })).toEqual([])
+  })
+
+  it('denying a change leaves the reading that was allowed before', () => {
+    const read = { path: '/work/lib', access: 'read' as const, at: AT }
+    const denied = { path: '/work/lib', access: 'denied' as const, at: AT }
+    const thread = { folderGrants: [read, denied], readFolders: ['/work/lib'] }
+    expect(closedFolders(thread)).toEqual([])
+    expect(deniedOnlyChange(thread, 1)).toBe(true)
+    // a folder inside the allowed one
+    expect(closedFolders({ folderGrants: [read, { ...denied, path: '/work/lib/src' }], readFolders: ['/work/lib'] })).toEqual([])
+    // denied before the folder around it was allowed: it stays closed
+    const later = { folderGrants: [{ ...denied, path: '/work/lib/private' }, read], readFolders: ['/work/lib'] }
+    expect(closedFolders(later)).toEqual(['/work/lib/private'])
+    expect(deniedOnlyChange(later, 0)).toBe(false)
+    expect(folderAnswerText({ path: '/work/lib' }, 'deny', undefined, true)).toContain('You may still read')
+    expect(folderRequestWaitText('/work/lib', true)).toContain('read that folder, as before, but not change it')
   })
 
   it('tells the thread to wait, and then what the person allowed', () => {

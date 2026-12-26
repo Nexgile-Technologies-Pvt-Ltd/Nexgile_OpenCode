@@ -4,6 +4,8 @@
  */
 
 import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   approvedAllows,
   browserProjectCommands,
@@ -68,6 +70,30 @@ describe('parseBrowserProjectFile', () => {
     expect(unapprovedBlocks(parsed)).toContain('blocked.example.com')
   })
 
+  it('says that a mistake leaves the whole environment out, and names a misspelt field and the kinds there are', () => {
+    const errorsOf = (environments: unknown) => parseBrowserProjectFile(JSON.stringify({ environments })).errors
+    const out = (name: string) => `environments.${name} is left out, with all its accounts, until this is put right.`
+    const customer = { email: 'c@example.com', password: 'secret:c' }
+
+    expect(errorsOf({ staging: { kind: 'staging', url: 'https://staging.example.com', accounts: { customer, admin: { username: 'a', pasword: 'secret:a' } } } })).toEqual([
+      'environments.staging.accounts.admin: "pasword" is not a field here. An account has email, username, password, authenticator.',
+      out('staging'),
+    ])
+    expect(errorsOf({ staging: { kind: 'staging', adress: 'https://staging.example.com' } })).toEqual(['environments.staging: "adress" is not a field here.', out('staging')])
+    expect(errorsOf({ qa: { kind: 'test', url: 'https://qa.example.com' } })).toEqual(['environments.qa.kind: must be one of local, dev, staging, preview, production.', out('qa')])
+    expect(errorsOf({ staging: { kind: 'staging', accounts: { customer } } })).toEqual(['environments.staging.url: a staging environment needs its address.', out('staging')])
+    // one account with a mistake is left out alone
+    expect(errorsOf({ staging: { kind: 'staging', url: 'https://staging.example.com', accounts: { customer, admin: { password: 'hunter2' } } } }).some(e => e.includes('left out'))).toBe(false)
+  })
+
+  it('a name in another script is refused with the letters it may have', () => {
+    const parsed = parseBrowserProjectFile(JSON.stringify({
+      environments: { 测试: { kind: 'dev' }, staging: { kind: 'dev', accounts: { 顾客: { password: 'secret:c' } } } },
+    }))
+    expect(parsed.errors[0]).toStartWith('environments.测试: an environment name starts with a letter (A to Z)')
+    expect(parsed.errors.at(-1)).toStartWith('environments.staging.accounts.顾客: an account name starts with a letter (A to Z)')
+  })
+
   it('refuses a password written in the file', () => {
     const parsed = parseBrowserProjectFile(JSON.stringify({
       environments: { local: { kind: 'local', url: 'http://localhost:3000', accounts: { me: { password: 'hunter2' } } } },
@@ -78,6 +104,27 @@ describe('parseBrowserProjectFile', () => {
   it('warns that ready-made groups are not available', () => {
     const parsed = parseBrowserProjectFile(JSON.stringify({ groups: ['google'] }))
     expect(parsed.warnings.some(w => w.includes('google'))).toBe(true)
+  })
+
+  it('warns when the passwords of an environment may be typed on any address', () => {
+    const of = (sites: string[], accounts: Record<string, unknown> = { admin: { password: 'secret:shop-admin' } }) =>
+      parseBrowserProjectFile(JSON.stringify({ environments: { staging: { kind: 'staging', url: 'https://staging.example.com', sites, accounts } } }))
+    const open = of(['login.example.com', ' * '])
+    expect(open.warnings).toEqual([expect.stringMatching(/^environments\.staging\.sites: "\*" is every address/)])
+    expect(open.environments).toHaveLength(1)
+    expect(of(['login.example.com', '*.example.com']).warnings).toEqual([])
+    // without an account nothing is typed there
+    expect(of(['*'], {}).warnings).toEqual([])
+  })
+
+  it('reads the examples of the guide on the file as they stand there', () => {
+    const guide = readFileSync(join(import.meta.dir, '../../../../../docs/specs/test-accounts-file.md'), 'utf8')
+    const examples = [...guide.matchAll(/^```\n(\{\n[\s\S]*?\n\})\n```$/gm)].map(m => parseBrowserProjectFile(m[1]))
+    expect(examples).toHaveLength(2)
+    for (const parsed of examples) {
+      expect(parsed).toMatchObject({ valid: true, errors: [], warnings: [] })
+      expect(parsed.environments.map(e => [e.name, e.kind, Object.keys(e.accounts)[0]])).toEqual([['staging', 'staging', 'customer']])
+    }
   })
 })
 

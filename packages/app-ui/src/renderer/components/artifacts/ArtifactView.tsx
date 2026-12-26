@@ -107,6 +107,7 @@ import { ArtifactBrowserToolbar, type BrowserThemeChoice } from './ArtifactBrows
 import { ArtifactPreviewStage } from './ArtifactPreviewStage'
 import { compareChoices, comparePair, restoreState, versionChoices, versionCaption, type PreviewWidth } from './artifact-browser-model'
 import { openCommentCount } from './artifact-comments-model'
+import { isValidArtifactName } from './save-as-artifact-model'
 
 export interface ArtifactViewProps {
   artifactId: string
@@ -398,6 +399,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     const next = (nameDraft ?? '').trim()
     setNameDraft(null)
     if (!activeWorkspaceId || !config || !next || next === config.name) return
+    if (!isValidArtifactName(next)) { toast.error(t('artifacts.viewer.renameFailed'), { description: t('artifacts.viewer.renameRule') }); return }
     try {
       await window.electronAPI.renameArtifact(activeWorkspaceId, config.id, next)
       setChangeStamp(n => n + 1)

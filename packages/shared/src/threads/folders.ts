@@ -127,16 +127,36 @@ export function mayChangeFolder(thread: Pick<ThreadRecord, 'folderGrants'>, fold
   return foldersToChange(thread).includes(normalFolder(folder))
 }
 
+/** Whether a thread may read `folder` with what the person gave it (not its own folders). */
+export function mayReadFolder(thread: Pick<ThreadRecord, 'readFolders'>, folder: string): boolean {
+  return insideAny(folder, thread.readFolders ?? [])
+}
+
+/**
+ * Whether the answer at `index` of the thread's grants denied only a change: the person had allowed
+ * reading the folder before, and that stays as it was.
+ */
+export function deniedOnlyChange(thread: Pick<ThreadRecord, 'folderGrants' | 'readFolders'>, index: number): boolean {
+  const grants = thread.folderGrants ?? []
+  const grant = grants[index]
+  if (!grant || grant.access !== 'denied') return false
+  const allowed = (some: typeof grants) => new Set(some.filter(g => g.access !== 'denied').map(g => normalFolder(g.path)))
+  const before = allowed(grants.slice(0, index))
+  const after = allowed(grants.slice(index + 1))
+  const readable = (thread.readFolders ?? []).map(normalFolder).filter(path => before.has(path) || !after.has(path))
+  return insideAny(grant.path, readable)
+}
+
 /**
  * The folders a thread may not use: the one it asked for (still waiting) and those the person
- * denied and never allowed since.
+ * denied and never allowed since. A request to change a folder it may read already leaves its
+ * reading as it is, while it waits and when it is denied.
  */
 export function closedFolders(thread: Pick<ThreadRecord, 'folderRequest' | 'folderGrants' | 'readFolders'>): string[] {
-  const last = new Map<string, string>()
-  for (const grant of thread.folderGrants ?? []) last.set(normalFolder(grant.path), grant.access)
-  const closed = [...last].filter(([, access]) => access === 'denied').map(([path]) => path)
-  // A request to change a folder it may read already leaves its reading as it is.
-  if (thread.folderRequest && !insideAny(thread.folderRequest.path, thread.readFolders ?? [])) closed.push(normalFolder(thread.folderRequest.path))
+  const last = new Map<string, { access: string; index: number }>()
+  for (const [index, grant] of (thread.folderGrants ?? []).entries()) last.set(normalFolder(grant.path), { access: grant.access, index })
+  const closed = [...last].filter(([, { access, index }]) => access === 'denied' && !deniedOnlyChange(thread, index)).map(([path]) => path)
+  if (thread.folderRequest && !mayReadFolder(thread, thread.folderRequest.path)) closed.push(normalFolder(thread.folderRequest.path))
   return [...new Set(closed)]
 }
 
@@ -244,8 +264,8 @@ function commandNames(command: string, folder: string): boolean {
 
 export type FolderAnswer = 'read' | 'change' | 'deny'
 
-/** What the thread is told once the person answered its folder request. */
-export function folderAnswerText(request: Pick<ThreadFolderRequest, 'path'>, answer: FolderAnswer, given?: { worktree: string; branch: string; base: string }): string {
+/** What the thread is told once the person answered its folder request (`mayRead`: it could read the folder before it asked to change it). */
+export function folderAnswerText(request: Pick<ThreadFolderRequest, 'path'>, answer: FolderAnswer, given?: { worktree: string; branch: string; base: string }, mayRead = false): string {
   if (answer === 'read') {
     return `The person allowed you to read ${request.path}. You may read, list and search files there now; editing there and running commands there still ask. Carry on with your task.`
   }
@@ -259,12 +279,15 @@ export function folderAnswerText(request: Pick<ThreadFolderRequest, 'path'>, ans
   if (answer === 'change') {
     return `The person allowed changes in ${request.path}. You may read, search and edit files there by their full path and run commands there, as in your own folder. It is the folder itself, not a copy: change only what your task needs. Carry on with your task.`
   }
+  if (mayRead) {
+    return `The person did not allow changes in ${request.path}. You may still read, list and search files there, as before. Carry on without changing it, and say in your report what you could not do.`
+  }
   return `The person did not allow ${request.path}. Carry on without it, and say in your report what you could not reach.`
 }
 
 /** The words a request waits with (the tool's answer to the thread). */
-export function folderRequestWaitText(path: string): string {
-  return `Your request for ${path} is waiting for the person. End your turn now: you are told their answer when they give it. Until then you may not use that folder.`
+export function folderRequestWaitText(path: string, mayRead = false): string {
+  return `Your request for ${path} is waiting for the person. End your turn now: you are told their answer when they give it. Until then you may ${mayRead ? 'read that folder, as before, but not change it' : 'not use that folder'}.`
 }
 
 // ─── Several repositories: pull requests that link each other ───────────────

@@ -120,6 +120,21 @@ export function secretKeysOfFile(file: TestAccountsFile | null): string[] {
   return keys
 }
 
+/**
+ * The accounts that an approved file still does not sign in with, as `staging.admin`: a `secret:` without a value, or a
+ * value from where a test run in the cloud cannot read it. The agent opens no production environment, and does not reach
+ * a `local` one, so theirs are not named.
+ */
+export function accountsNotReady(file: TestAccountsFile | null, secretKeys: ReadonlySet<string>): string[] {
+  const ready = (field: TestAccountsFileField) => {
+    if (field.source === 'secret') return !!field.ref && secretKeys.has(field.ref.slice('secret:'.length))
+    return field.source === 'literal' || field.source === 'generate' || field.source === 'env'
+  }
+  return (file?.environments ?? [])
+    .filter((environment) => environment.kind !== 'production' && environment.kind !== 'local')
+    .flatMap((environment) => environment.accounts.filter((account) => !account.fields.every(ready)).map((account) => `${environment.name}.${account.name}`))
+}
+
 export interface TestAccountsProblem extends SpecsProblem {
   /** 409 `test_accounts_file_changed`: the file is read again. */
   fileChanged?: boolean
@@ -462,9 +477,10 @@ export function FileView({ answer, secretKeys, mayManage, approving, onApprove }
   const { state, file } = answer
   const approvable = APPROVABLE.includes(state) && !!file?.digest
   const production = file?.environments.some((e) => e.kind === 'production') ?? false
+  const notReady = state === 'approved' ? accountsNotReady(file, secretKeys) : []
   return (
     <div className="flex flex-col gap-4" data-test-accounts-file={state}>
-      <Notice tone={state === 'changed' ? 'error' : 'info'}>{t(FILE_STATE_KEYS[state])}</Notice>
+      <Notice tone={state === 'changed' ? 'error' : 'info'}>{notReady.length > 0 ? t('specs.tests.accounts.state.approvedSome', { accounts: notReady.join(', ') }) : t(FILE_STATE_KEYS[state])}</Notice>
       {file && file.exists && (
         <>
           <p className="min-w-0 break-all text-label-sm" data-test-accounts-path="">

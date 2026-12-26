@@ -360,7 +360,11 @@ describe('events BaseAgent fires', () => {
     const agent = agentIn(root);
     const refused = await agent.runHooksJsonPreToolUse('Write', { file_path: join(root, 'src/gen/a.ts'), content: 'x' }, 'toolu_1');
     // the hook's words alone would read as the output of a command that never ran
-    expect(refused.blockReason).toBe('A PreToolUse hook of the user ("protect-gen") blocked this call, so it did not run: generated code is read-only');
+    const [said, meaning] = refused.blockReason!.split('\n');
+    expect(said).toBe('A PreToolUse hook of the user ("protect-gen") blocked this call, so it did not run: generated code is read-only');
+    // nor may the agent write the same file with a script in the shell, which this hook does not look at
+    expect(meaning).toStartWith('It is a rule of the user. Unless these words name the way to take instead, do not try to reach the same result another way');
+    expect(meaning).toEndWith('tell the user what was blocked and why.');
     const allowed = await agent.runHooksJsonPreToolUse('Write', { file_path: join(root, 'src/a.ts'), content: 'x' }, 'toolu_2');
     expect(allowed.blockReason).toBeNull();
     agent.destroy();

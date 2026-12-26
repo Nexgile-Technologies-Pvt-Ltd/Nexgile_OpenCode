@@ -56,6 +56,7 @@ import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
+import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, noteDoneWhenTurn, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, takeBackAsked, type RewindMessage } from '@nexgile/shared/threads/rewind'
@@ -140,6 +141,7 @@ import {
   foldersBeside,
   foldersToChange,
   linksAll,
+  mayReadFolder,
   normalFolder,
   threadFolderWait,
   threadOwnFolders,
@@ -870,7 +872,7 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     const thread = this.threadOf(project, threadId)
     if (!thread.worktree || thread.worktreeRemovedAt) throw new Error('This thread has no worktree: Reopen it first')
-    const result = await this.worktrees.updateFromBase(thread, this.worktrees.commandEnv(config.id, thread.id))
+    const result = await this.worktrees.updateFromBase(thread, this.threadCommandEnv(config, thread.id))
     appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
       at: new Date().toISOString(),
@@ -1891,6 +1893,11 @@ export class ThreadRunner {
     }
   }
 
+  /** What git gets in the thread's commands: its hooks, which know the names of the secrets those commands have. */
+  private threadCommandEnv(config: LoadedProject['config'], threadId: string): Record<string, string> {
+    return this.worktrees.commandEnv(config.id, threadId, process.env, [...Object.keys(getExtraCommandEnv()), ...(config.environment?.secretNames ?? [])])
+  }
+
   /**
    * Runs the project's setup command in a thread's worktree, in the background; the thread takes a
    * place meanwhile. Done: the thread starts (`thenStart`); failed or too long: it waits on the
@@ -1910,14 +1917,14 @@ export class ThreadRunner {
       const env = await this.host.setupEnv?.(workspaceId, project).catch(() => ({})) ?? {}
       const cwd = thread.workDir ?? thread.worktree!
       this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} runs its setup command in ${cwd}`)
-      let setup = await this.worktrees.runSetup(command, cwd, { ...env, ...this.worktrees.commandEnv(config.id, thread.id) })
+      let setup = await this.worktrees.runSetup(command, cwd, { ...env, ...this.threadCommandEnv(config, thread.id) })
       // THR-13: and in each of its worktrees in its other repositories, one after the other.
       const repos = (readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id)?.repos ?? thread.repos ?? [])
         .filter(repo => !repo.removedAt && repo.worktree && existsSync(repo.worktree))
       for (const repo of repos) {
         if (setup.state !== 'done') break
         this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} runs its setup command in ${repo.worktree}`)
-        const more = await this.worktrees.runSetup(command, repo.worktree, { ...env, ...this.worktrees.commandEnv(config.id, thread.id) })
+        const more = await this.worktrees.runSetup(command, repo.worktree, { ...env, ...this.threadCommandEnv(config, thread.id) })
         const output = [setup.output, more.output ? `${repo.worktree}:\n${more.output}` : undefined].filter(Boolean).join('\n\n')
         setup = { ...more, ...(output ? { output } : {}) }
       }
@@ -1981,7 +1988,7 @@ export class ThreadRunner {
       return true
     }
     // THR-05: in git, every commit it makes carries its trailer.
-    if (place.kind === 'worktree' || place.git) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
+    if (place.kind === 'worktree' || place.git) setThreadCommandEnv(sessionId, this.threadCommandEnv(config, thread.id))
 
     this.attach(workspaceId, project, thread, sessionId, place.dir === 'none' ? undefined : place.dir)
 
@@ -2117,7 +2124,7 @@ export class ThreadRunner {
     // A thread started before threads kept their mode is locked once it is taken up again
     this.host.sessions.lockSessionMode?.(sessionId)
     // THR-15: a thread with a branch, taken up again, still signs its commits.
-    if (thread.branch) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
+    if (thread.branch) setThreadCommandEnv(sessionId, this.threadCommandEnv(config, thread.id))
     // THR-22: Thread approvals, as they are when it starts or is taken up again.
     // Read again: a thread starting has just been given its worktree (#347 reads it from the grant).
     const current = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(t => t.id === thread.id) ?? thread
@@ -3623,7 +3630,7 @@ export class ThreadRunner {
     this.fenceFolders(sessionId, project, saved)
     this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} asks to ${access} ${path}`)
     this.host.changed(live.workspaceId, config.id)
-    return { message: folderRequestWaitText(path) }
+    return { message: folderRequestWaitText(path, mayReadFolder(thread, path)) }
   }
 
   /** The thread's turn ended with its folder request waiting: Needs you, its place freed. */
@@ -3669,6 +3676,7 @@ export class ThreadRunner {
     }
     const at = new Date().toISOString()
     const access = answer === 'deny' ? 'denied' as const : answer
+    const couldRead = mayReadFolder(thread, request.path)
     const saved = this.patch(project, threadId, th => {
       th.folderRequest = undefined
       if (answer !== 'deny' && !repo) th.readFolders = [...new Set([...(th.readFolders ?? []), request.path])].slice(-20)
@@ -3676,13 +3684,13 @@ export class ThreadRunner {
       th.folderGrants = [...(th.folderGrants ?? []), { path: request.path, access, at, ...(given ? { worktree: given.worktree, branch: given.branch } : {}) }].slice(-50)
       th.lastActivityAt = at
     }) ?? thread
-    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access })
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access === 'denied' && couldRead ? 'changeDenied' : access })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} ${access === 'denied' ? 'was denied' : `may ${access}`} ${request.path}`)
     if (saved.sessionId) this.fenceFolders(saved.sessionId, project, saved)
     if (saved.sessionId && answer === 'change' && !repo) this.openToChanges(saved.sessionId, config.slug, threadId, request.path)
     this.host.changed(workspaceId, config.id)
     if (saved.sessionId) {
-      const text = folderAnswerText(request, answer, given)
+      const text = folderAnswerText(request, answer, given, couldRead)
       const sessionId = saved.sessionId
       if (saved.running && this.bySession.has(sessionId)) {
         void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
@@ -3984,7 +3992,7 @@ export class ThreadRunner {
     if (own) return own
     const ask = this.host.sessions.askSessionModel
     if (!ask) return undefined
-    return ({ systemPrompt, prompt, signal, timeoutMs }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, timeoutMs, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
+    return request => ask.call(this.host.sessions, sessionId, { ...request, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
   }
 
   /**

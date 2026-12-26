@@ -107,6 +107,7 @@ function accountsLines(env: string | null): string[] {
   return [
     `Sign in with the test accounts of the environment "${untrustedAttr(oneLine(env))}" of the project's \`.nexgile/browser.json\`: type an account's fill name (as the browser tools list them) where the value goes, and the browser puts the value in.`,
     'You never see a password or a code, and you never type, read out or write one: not in a field, not in a comment, not in a bug. If a sign-in needs a value no fill name gives, record **blocked** with that reason.',
+    'When the app refuses an account, try it once more at most: many systems lock an account after a few wrong passwords, and then nobody can use it. Refused twice: record **blocked** with the words of the page, and look for no way around the sign-in.',
   ];
 }
 

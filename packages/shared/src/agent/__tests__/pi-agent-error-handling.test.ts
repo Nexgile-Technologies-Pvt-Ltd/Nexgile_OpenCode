@@ -89,6 +89,8 @@ describe('PiAgent subprocess error handling', () => {
     }
 
     expect(enqueued).toHaveLength(3)
+    // a person reads this line in the chat: no word of the app's insides
+    expect(enqueued[0]).toEqual({ type: 'error', message: 'The agent stopped with an error: EFAULT: broken pipe' })
     expect(enqueued.every((event) => event.type === 'error' || event.type === 'typed_error')).toBe(true)
 
     agent.destroy()

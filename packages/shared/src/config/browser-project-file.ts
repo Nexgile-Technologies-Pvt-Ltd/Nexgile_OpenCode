@@ -290,10 +290,21 @@ function salvageBlocks(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
+/** What is wrong with one field, in the words of the file: a misspelt field, a kind that does not exist, else zod's sentence. */
+function issueText(issue: z.core.$ZodIssue): string {
+  if (issue.code === 'unrecognized_keys') {
+    const names = issue.keys.map((key) => `"${key.slice(0, 80)}"`).join(', ')
+    const ofAccount = issue.path[0] === 'accounts' && issue.path.length === 2
+    return `${names} is not a field here.${ofAccount ? ` An account has ${ACCOUNT_FIELDS.join(', ')}.` : ''}`
+  }
+  if (issue.code === 'invalid_value') return `must be one of ${issue.values.map(String).join(', ')}.`
+  return issue.message
+}
+
 function issuesOf(error: z.ZodError, label: string): string[] {
   return error.issues.slice(0, 5).map((issue) => {
     const where = [label, ...issue.path.map(String)].filter(Boolean).join('.')
-    return `${where}: ${issue.message}`
+    return `${where}: ${issueText(issue)}`
   })
 }
 
@@ -333,7 +344,7 @@ function checkAccounts(accounts: Record<string, BrowserAccountConfig>, label: st
   if (names.length > BROWSER_ACCOUNTS_MAX) errors.push(`${label}: at most ${BROWSER_ACCOUNTS_MAX} accounts.`)
   for (const name of names.slice(0, BROWSER_ACCOUNTS_MAX)) {
     if (!BROWSER_NAME_PATTERN.test(name)) {
-      errors.push(`${label}.${name}: an account name starts with a letter and has only letters, digits, - and _ (at most 32).`)
+      errors.push(`${label}.${name}: an account name starts with a letter (A to Z) and has only those letters, digits, - and _ (at most 32).`)
       continue
     }
     const account = accounts[name]!
@@ -355,7 +366,7 @@ function checkAccounts(accounts: Record<string, BrowserAccountConfig>, label: st
 function toEnvironment(name: string, config: BrowserEnvironmentConfig, errors: string[], warnings: string[]): BrowserEnvironment | undefined {
   const label = `environments.${name}`
   if (!BROWSER_NAME_PATTERN.test(name)) {
-    errors.push(`${label}: an environment name starts with a letter and has only letters, digits, - and _ (at most 32).`)
+    errors.push(`${label}: an environment name starts with a letter (A to Z) and has only those letters, digits, - and _ (at most 32).`)
     return undefined
   }
   let url: string | undefined
@@ -390,6 +401,9 @@ function toEnvironment(name: string, config: BrowserEnvironmentConfig, errors: s
     return undefined
   }
   checkSites(config.sites ?? [], `${label}.sites`, errors)
+  if ((config.sites ?? []).some((site) => site.trim() === '*') && Object.keys(config.accounts ?? {}).length > 0) {
+    warnings.push(`${label}.sites: "*" is every address, so the browser may type the passwords of this environment's accounts on any page. List the addresses that it needs.`)
+  }
   checkSites(config.block ?? [], `${label}.block`, errors)
   return {
     name,
@@ -406,6 +420,9 @@ function toEnvironment(name: string, config: BrowserEnvironmentConfig, errors: s
     ...(config.network ? { network: config.network } : {}),
   }
 }
+
+/** Said after the mistake that drops a whole environment: without it, one misspelt field looks like a small matter and the accounts are just gone. */
+const leftOut = (name: string): string => `environments.${name} is left out, with all its accounts, until this is put right.`
 
 /**
  * Parse `.nexgile/browser.json`'s text, keeping every part that is valid and a message for every
@@ -461,7 +478,7 @@ export function parseBrowserProjectFile(text: string | undefined): ParsedBrowser
     } else {
       for (const [name, command] of Object.entries(file.vaults as Record<string, unknown>)) {
         const parsed = browserVaultCommandSchema.safeParse(command)
-        if (!BROWSER_NAME_PATTERN.test(name)) errors.push(`vaults.${name}: a vault name starts with a letter and has only letters, digits, - and _.`)
+        if (!BROWSER_NAME_PATTERN.test(name)) errors.push(`vaults.${name}: a vault name starts with a letter (A to Z) and has only those letters, digits, - and _.`)
         else if (!parsed.success) errors.push(`vaults.${name}: a vault command is a list of strings, such as ["bw", "get", "password", "{key}"].`)
         else result.vaults[name] = parsed.data
       }
@@ -477,14 +494,17 @@ export function parseBrowserProjectFile(text: string | undefined): ParsedBrowser
       for (const [name, value] of entries.slice(0, BROWSER_ENVIRONMENTS_MAX)) {
         const parsed = browserEnvironmentConfigSchema.safeParse(value)
         if (!parsed.success) {
-          errors.push(...issuesOf(parsed.error, `environments.${name}`))
+          errors.push(...issuesOf(parsed.error, `environments.${name}`), leftOut(name))
           // Its blocks still apply: a typo in an account must not reopen a blocked site.
           result.block.push(...salvageBlocks((value as { block?: unknown } | null)?.block))
           continue
         }
         const environment = toEnvironment(name, parsed.data, errors, result.warnings)
         if (environment) result.environments.push(environment)
-        else result.block.push(...(parsed.data.block ?? []))
+        else {
+          errors.push(leftOut(name))
+          result.block.push(...(parsed.data.block ?? []))
+        }
       }
     }
   }

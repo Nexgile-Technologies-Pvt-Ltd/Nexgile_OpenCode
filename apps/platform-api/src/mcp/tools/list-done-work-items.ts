@@ -90,7 +90,7 @@ export const listDoneWorkItemsTool = defineSpecsTool('list_done_work_items', asy
   const lines = items.map((i) => `- **${i.key}** ${i.title} (done ${day(new Date(i.doneAt))}; ${i.pullRequests.length === 0 ? 'no pull request' : i.pullRequests.map(prWords).join(', ')})`)
   const span = `${range.from.toISOString()} to ${range.to.toISOString()}`
   const head = items.length === 0 ? `No work item of ${found.hit.key} moved to Done from ${span}.` : `${items.length} work item${items.length === 1 ? '' : 's'} of ${found.hit.key} done from ${span}, oldest first:`
-  const more = nextCursor ? '\n\nMore items follow: call again with `cursor`.' : ''
+  const more = nextCursor ? `\n\nMore items follow: call again with cursor ${nextCursor}.` : ''
   return {
     result: { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name.slice(0, 200) }, from: range.from.toISOString(), to: range.to.toISOString(), items, nextCursor },
     text: `${[head, ...lines].join('\n')}${more}`,

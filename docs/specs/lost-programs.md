@@ -52,6 +52,7 @@ that refusal in a line of its own.
 The list says what the screens leave open: a screen that a button leads to and nobody described, a button that nobody pressed, a
 limit of which one side is missing, a number of which no large one was tried, a field that nobody left empty, a screen without a picture. Each entry opens the form for it,
 or is **set aside** with a reason. A button of a menu that stands on every screen is asked for until it opened the same screen from two of them. People add what they want looked at; the agent reads that first.
+What is set aside the agent leaves alone, also in its next session, and it is told the reason.
 
 ### Pictures and recordings
 
@@ -76,7 +77,7 @@ also when the browser had gone on before the agent wrote it down.
   on with what is still open. The same person starts at most 20 in an hour.
 - It has four tools and nothing else ([mcp.md](mcp.md#read_program)): no files, no code, no other project.
 - **It stops at the real system.** When the browser is about to show a page or a frame at an address that is marked, the page is not
-  shown and the session ends. Two things this does not cover: a test system that forwards a request to the real one by itself
+  shown and the session ends. When a button leads there, set it aside: the next session leaves it alone. Two things this does not cover: a test system that forwards a request to the real one by itself
   reaches it that once, and what a page of the test system calls in the background is not looked at. Separate the systems in your
   network when that matters.
 - New windows that a page opens are closed and not looked at. One browser is used, so what two people do at the same time is not
