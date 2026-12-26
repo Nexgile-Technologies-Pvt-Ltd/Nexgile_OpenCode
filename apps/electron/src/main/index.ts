@@ -137,7 +137,7 @@ import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/servi
 import { createApplicationMenu, registerBrowserPanelMenu } from './menu'
 import { powerShellModuleAnalysisCachePath } from './terminal/shell'
 import { WindowManager } from './window-manager'
-import { loadWindowState, saveWindowState } from './window-state'
+import { keepWindowStateSaved, loadWindowState, saveWindowState, type WindowState } from './window-state'
 import { getWorkspaces, getWorkspaceByNameOrId, loadStoredConfig, addWorkspace, saveConfig } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { getDefaultWorkspacesDir } from '@nexgile/shared/workspaces'
@@ -472,6 +472,7 @@ async function createInitialWindows(): Promise<void> {
 
   // Load saved window state
   const savedState = loadWindowState()
+  lastFocusedWorkspaceId = savedState?.lastFocusedWorkspaceId
   let workspaces = getWorkspaces()
 
   // If no workspaces exist, create default "My Workspace" on first run
@@ -1037,6 +1038,9 @@ app.whenReady().then(async () => {
       } else {
         await createInitialWindows()
       }
+      // A crash never reaches before-quit: the open windows are remembered while the app runs, too
+      const manager = windowManager
+      keepWindowStateSaved(() => (isQuitting || isUpdating() ? null : currentWindowState(manager)))
       // Tray / menu-bar icon (open window, new session, status, pause schedules, quit)
       setupAppTray()
     }
@@ -1206,8 +1210,19 @@ app.on('window-all-closed', () => {
 // Track if we're in the process of quitting (to avoid re-entry)
 let isQuitting = false
 
+// The workspace whose window had the focus last: while another program is in front, no window of ours has it.
+let lastFocusedWorkspaceId: string | undefined
+
+/** The open windows, as they are remembered for the next start. */
+function currentWindowState(manager: WindowManager): WindowState {
+  const focusedWindow = BrowserWindow.getFocusedWindow()
+  if (focusedWindow) lastFocusedWorkspaceId = manager.getWorkspaceForWindow(focusedWindow.webContents.id) ?? lastFocusedWorkspaceId
+  return { windows: manager.getWindowStates(), lastFocusedWorkspaceId }
+}
+
 /**
  * Capture the current multi-window state and persist it to disk.
+ * While the app runs, `keepWindowStateSaved` keeps the file up to date (a crash never gets here).
  * Called from two sites:
  *   - before-quit (normal quit path, reason='before-quit')
  *   - installUpdate hook (auto-update path, reason='pre-update'), because
@@ -1218,14 +1233,10 @@ let isQuitting = false
  */
 function captureAndSaveWindowState(reason: 'before-quit' | 'pre-update'): number {
   if (!windowManager) return -1
-  const windows = windowManager.getWindowStates()
-  const focusedWindow = BrowserWindow.getFocusedWindow()
-  const lastFocusedWorkspaceId = focusedWindow
-    ? windowManager.getWorkspaceForWindow(focusedWindow.webContents.id) ?? undefined
-    : undefined
-  saveWindowState({ windows, lastFocusedWorkspaceId })
-  mainLog.info('[window-state] saved', { windowCount: windows.length, reason })
-  return windows.length
+  const state = currentWindowState(windowManager)
+  saveWindowState(state)
+  mainLog.info('[window-state] saved', { windowCount: state.windows.length, reason })
+  return state.windows.length
 }
 
 // Flush sessions and release all quit-time resources. Shared by the normal quit
