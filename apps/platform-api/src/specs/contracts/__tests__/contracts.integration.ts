@@ -96,7 +96,7 @@ describe('adding a contract', () => {
     // a download has the contract's own file name and its bytes, also of a version
     const windows = list.items.find((c) => c.name === 'windows.yaml')!
     const file = await x.call(x.owner, 'GET', `/documents/${windows.id}/markdown?download=1`)
-    expect([file.headers.get('content-disposition'), file.text]).toEqual(['attachment; filename="windows.yaml"', texts['windows.yaml']])
+    expect([file.headers.get('content-disposition'), file.text]).toEqual([`attachment; filename="windows.yaml"; filename*=UTF-8''windows.yaml`, texts['windows.yaml']])
     // it is a file already: there is no Word file of it, as there is of the design document beside it
     const design = before.documents.find((d: { kind: string }) => d.kind === 'design')
     const word = async (id: string) => (await x.call(x.owner, 'POST', `/documents/${id}/files`, { format: 'docx' })).status

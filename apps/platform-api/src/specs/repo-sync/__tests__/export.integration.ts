@@ -561,10 +561,10 @@ describe('the routes', () => {
     const res = await off.call(P.editor, 'POST', exportsPath(m), { repositoryId: m.repositoryId })
     expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
     const md = await off.call(P.commenter, 'GET', `/api/v1/orgs/${A}/documents/${m.docs.requirements}/markdown?download=1`)
-    expect([md.status, md.headers.get('content-disposition'), md.text]).toEqual([200, 'attachment; filename="requirements.md"', await markdownOf(m.docs.requirements!)])
+    expect([md.status, md.headers.get('content-disposition'), md.text]).toEqual([200, `attachment; filename="requirements.md"; filename*=UTF-8''requirements.md`, await markdownOf(m.docs.requirements!)])
     expect((await off.call(P.commenter, 'GET', `/api/v1/orgs/${A}/documents/${m.docs.requirements}/markdown`)).headers.get('content-disposition')).toBeNull()
     const zip = await off.fetch(`http://localhost:8080/api/v1/orgs/${A}/spec-projects/${m.projectId}/archive.zip`, { headers: { cookie: P.commenter.cookie } })
-    expect([zip.status, zip.headers.get('content-type'), zip.headers.get('content-disposition')]).toEqual([200, 'application/zip', `attachment; filename="${m.key.toLowerCase()}.zip"`])
+    expect([zip.status, zip.headers.get('content-type'), zip.headers.get('content-disposition')]).toEqual([200, 'application/zip', `attachment; filename="${m.key.toLowerCase()}.zip"; filename*=UTF-8''${m.key.toLowerCase()}.zip`])
     // the spec's files, and the project's built-in skills (SSK-2's writing rules, SSK-3's catalogue) as every skill
     expect(Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer()))).sort()).toEqual([
       ...BUILTIN_SKILLS.map((s) => `.nexgile/skills/${s.name}/SKILL.md`).sort(),

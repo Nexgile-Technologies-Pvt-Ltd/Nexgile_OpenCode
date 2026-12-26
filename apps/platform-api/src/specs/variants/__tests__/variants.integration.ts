@@ -254,6 +254,15 @@ describe('the text of one variant', () => {
     expect(both.headers.get('content-disposition')).toContain('-at-pro.md')
   })
 
+  test('the file of a feature is called like the feature, with the code in the letters it is written in', async () => {
+    const project = await withVariants({ name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: '日本', name: 'Japan' }] })
+    const id = await inA(async (tx) => (await createProjectDoc(tx, sctx, owner(), project.id, { kind: 'feature', name: 'returns', title: 'Returns' })).id)
+    const nameOf = async (query: string) => (await markdown(id, query)).headers.get('content-disposition')
+    expect(await nameOf('?download=1')).toBe(`attachment; filename="returns.md"; filename*=UTF-8''returns.md`)
+    expect(await nameOf('?variant=DE&download=1')).toBe(`attachment; filename="returns-de.md"; filename*=UTF-8''returns-de.md`)
+    expect(await nameOf(`?variant=${encodeURIComponent('日本')}&download=1`)).toBe(`attachment; filename="returns-__.md"; filename*=UTF-8''returns-${encodeURIComponent('日本')}.md`)
+  })
+
   test('a variant that the project does not have, and more than one of a dimension', async () => {
     const project = await withVariants(COUNTRIES, EDITIONS)
     const { documentId } = await aSpec(project.id)

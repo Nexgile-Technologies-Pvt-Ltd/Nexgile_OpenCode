@@ -147,7 +147,7 @@ describe('the Design page', () => {
     const res = await download(P.viewer, project.id, 'module=design')
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toStartWith('text/markdown')
-    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-design.md"`)
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-design.md"; filename*=UTF-8''${project.key.toLowerCase()}-design.md`)
     expect(res.headers.get('x-content-type-options')).toBe('nosniff')
     expect(res.headers.get('cache-control')).toBe('private, no-store')
     const file = res.text
@@ -219,7 +219,7 @@ describe('the Specs page', () => {
 
     const all = await download(P.viewer, project.id, 'module=specs')
     expect(all.status).toBe(200)
-    expect(all.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-specs.md"`)
+    expect(all.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-specs.md"; filename*=UTF-8''${project.key.toLowerCase()}-specs.md`)
     expect(headingsOf(all.text)).toEqual([
       `# Ledger ${n - 1}: Specs`,
       '## Contents',
@@ -244,7 +244,7 @@ describe('the Specs page', () => {
     expect(headingsOf(requirements.text)).toEqual([`# Ledger ${n - 1}: Requirements`, '## Contents', '## Crash on save', '### Bugfix Requirements Document', '#### Introduction', '## Sign in', '### Requirements Document', '#### Introduction'])
     expect(requirements.text).not.toContain('A form.')
     expect(requirements.text).not.toContain('Guard the save.')
-    expect(requirements.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-requirements.md"`)
+    expect(requirements.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-requirements.md"; filename*=UTF-8''${project.key.toLowerCase()}-requirements.md`)
 
     // the filter's ids, repeated or comma separated; a deleted spec, another project's and an unknown id are left out
     const filtered = await download(P.viewer, project.id, `module=requirements&specIds=${first.id},${removed.id}&specIds=${elsewhere.id}&specIds=${crypto.randomUUID()}`)
@@ -273,7 +273,7 @@ describe('the Product page', () => {
     expect(headingsOf(res.text)).toEqual([`# Ledger ${n}: Product documents`, '## Contents', '## Audience', '## Vision', '## Tech'])
     // front matter is settings, not text
     expect(res.text).not.toContain('inclusion')
-    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-product.md"`)
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="${project.key.toLowerCase()}-product.md"; filename*=UTF-8''${project.key.toLowerCase()}-product.md`)
   })
 })
 

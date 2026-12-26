@@ -14,6 +14,7 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { githubNotConfigured } from '../../modules/git/index.ts'
+import { contentDisposition } from '../../modules/storage/object-store.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { approvalsEnv } from '../approvals.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
@@ -248,7 +249,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
 }
 
 function attachmentHeaders(headers: Headers, fileName: string): void {
-  headers.set('Content-Disposition', `attachment; filename="${fileName}"`)
+  headers.set('Content-Disposition', contentDisposition(fileName))
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('Cache-Control', 'private, no-store')
 }

@@ -11,6 +11,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { contentDisposition } from '../modules/storage/object-store.ts'
 import { translator } from './doc-files/words.ts'
 import { actorOf, documentJson, READS, sharedDocumentResource, traceProject } from './http.ts'
 import { getDocument } from './reads.ts'
@@ -70,7 +71,7 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
         ctx.responseHeaders.set('ETag', `"${text === doc.markdown ? doc.markdownSha256 : new Bun.CryptoHasher('sha256').update(text).digest('hex')}"`)
         ctx.responseHeaders.set('Cache-Control', 'private, no-cache')
         if (download) {
-          ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${variantFileName(markdownFileName(doc), variant)}"`)
+          ctx.responseHeaders.set('Content-Disposition', contentDisposition(variantFileName(markdownFileName(doc), variant)))
           ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         }
         return { body: text, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
@@ -81,6 +82,6 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
 
 /** The file name of a document's download: its name in a repository (layout.ts), without the folders. */
 export function markdownFileName(doc: Pick<SpecDocumentRow, 'kind' | 'name'>): string {
-  if (doc.kind === 'contract' && doc.name) return doc.name
-  return projectDocumentPath({ steeringRoot: '.' }, doc)?.slice(2) ?? `${doc.kind}.md`
+  const path = doc.kind === 'contract' && doc.name ? doc.name : (projectDocumentPath({ steeringRoot: '.' }, doc) ?? `${doc.kind}.md`)
+  return path.slice(path.lastIndexOf('/') + 1)
 }

@@ -93,7 +93,7 @@ export function variantWords(variants: ProjectVariants, codes: readonly string[]
 
 /** `requirements.md` as `requirements-de-pro.md`: with the codes a file name can have everywhere. */
 export function variantFileName(name: string, variant: Pick<ChosenVariant, 'codes'> | null): string {
-  const codes = (variant?.codes ?? []).filter((code) => /^[\w.-]+$/.test(code)).map((code) => `-${code.toLowerCase()}`)
+  const codes = (variant?.codes ?? []).filter((code) => /^[\p{L}\p{M}\p{N}._-]+$/u.test(code)).map((code) => `-${code.toLowerCase()}`)
   return name.replace(/(\.[a-z]+)?$/, (extension) => `${codes.join('')}${extension}`)
 }
 
