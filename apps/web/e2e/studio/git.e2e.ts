@@ -10,12 +10,13 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import type { StudioGitConnect, StudioSaved } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test, type FakeGithubHelpers } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { closeMessages, leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

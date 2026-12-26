@@ -18,13 +18,14 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { actionDraft, mapPath, objectDraft, ruleDraft, sendDrafts, type Draft } from './support/map.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeMessages, closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

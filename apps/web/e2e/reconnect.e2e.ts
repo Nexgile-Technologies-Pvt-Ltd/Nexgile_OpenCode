@@ -377,7 +377,9 @@ test.describe('offline and other tabs', () => {
     await expect(projectHeading(page)).toBeVisible()
   })
 
-  test('signing out in another tab shows the sign-in page within 5 s', async ({ page, context, org, fakeGithub, fakeModel }) => {
+  test('signing out in another tab shows the sign-in page within 5 s', async ({ page, context, org, fakeGithub, fakeModel, signInAs }) => {
+    // A session of its own: signed out, the owner's shared one would be gone from the tests that run beside this one
+    await signInAs(page, org.owner.email, '/account', { fresh: true })
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     // The sign-out goes to the platform only (no message between the tabs): the gateway closes this page's socket
     const other = await context.newPage()

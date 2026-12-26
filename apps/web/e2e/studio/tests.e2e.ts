@@ -13,11 +13,12 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
-import { closeMessages, leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 import { file, from, GERMAN, keep, makeSet, means, refunds, source, testsPath, windows } from './support/tests.ts'
 
 test.beforeEach(async ({ page, org }) => {

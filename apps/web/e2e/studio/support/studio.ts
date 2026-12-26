@@ -46,12 +46,3 @@ export async function expectNoSidewaysScroll(page: Page, what: string): Promise<
   const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main, [data-shell-frame] > header')].map(e => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
   for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client + 1)
 }
-
-/**
- * Closes the messages that come while a test runs. One about another test of the same person covers the buttons of a phone, and it stays while
- * the mouse is over it. Without a press of the mouse, because after that a page rightly leaves the focus alone.
- */
-export async function closeMessages(page: Page): Promise<void> {
-  // The next one can be there before this one is gone
-  await page.addLocatorHandler(page.locator('[data-sonner-toast]').first(), (message) => message.locator('[data-close-button]').dispatchEvent('click'), { noWaitAfter: true })
-}

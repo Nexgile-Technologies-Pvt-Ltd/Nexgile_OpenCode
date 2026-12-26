@@ -49,6 +49,7 @@ import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from 
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { RealModel, ScriptedModel } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
@@ -414,6 +415,9 @@ test.describe('agent drafting with runner containers', () => {
     }
     const editor = team.people[EDITOR]!.page
     const owner = team.owner.page
+    // the three other jobs finish while this one is reviewed, and each says so in a notice over the panel's buttons
+    await closeMessages(editor)
+    await closeMessages(owner)
     await openDocument(editor, team, sessionSpec, 'requirements')
     await openDocument(owner, team, sessionSpec, 'requirements')
     await expectDocumentAction(editor, 'agent.draft', en('specs.agent.actions.draft'))

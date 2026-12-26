@@ -326,7 +326,10 @@ test.describe('with runner containers', () => {
     await expect(waiting).toHaveCount(0)
     await dialog(page).locator('[data-past-versions-close]').click()
     await expect(entries(page)).toHaveCount(3)
-    await expect(entries(page).first()).toContainText('Approved by J. Moreau on Apr 3, 2023, as written in the document. It stands for: Works council.')
+    // the day is the person's word and not the document's, and the entry says so
+    await expect(entries(page).first()).toContainText('Approved by J. Moreau on Apr 3, 2023, as a person wrote it down. It stands for: Works council.')
+    await expect(entries(page).first()).toContainText('Not as in the original, corrected by the person who took it over: Day of the approval.')
+    await expect(entries(page).nth(1)).toContainText('on Mar 14, 2023, as written in the document. It stands for: Product owner.')
     expect(await approvals()).toEqual(before)
   })
 })
