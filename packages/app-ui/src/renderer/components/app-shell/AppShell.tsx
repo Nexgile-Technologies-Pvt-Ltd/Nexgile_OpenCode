@@ -191,6 +191,7 @@ import { useSpecs, useSpecsList } from "@/hooks/useSpecs"
 import { useSpecsFolder } from "@/hooks/useSpecsFolder"
 import { folderName } from "@/lib/specs-folder"
 import { resolveToolkitFolder } from "@/lib/toolkit-folder"
+import { useLastFolder } from "@/hooks/useLastFolder"
 import { getRecentWorkingDirs, normalizeRecentWorkingDirs } from "./input/working-directory-history"
 import { SteeringListPanel, NewSteeringFileButton, GenerateSteeringDocsButton } from "./SteeringListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
@@ -1530,9 +1531,12 @@ function AppShellContent({
   // Reload skills when active session's workingDirectory changes (for project-level skills)
   // Skills are loaded from: global (~/.nexgile-opencode/skills/ and ~/.agents/skills/), workspace, and the folder ({workingDirectory}/.nexgile/skills/ and .agents/skills/)
   const selectedChat = session.selected ? sessionMetaMap.get(session.selected) : undefined
-  // Without a chat (after a reload, or an address opened directly) the Toolkit and the settings show the folder that
-  // new chats start in; the Specs navigator below has its own rule for that
-  const activeSessionWorkingDirectory = resolveToolkitFolder({ chat: selectedChat, startFolder })
+  // Without a chat the Toolkit and the settings show the folder of the chat or workstream that was open last, and after
+  // a reload, or at an address opened directly, the one that new chats start in; the Specs navigator below has its own rule for that
+  const openWorkstreamSlug = isProjectsNavigation(navState) && navState.details?.type === 'project' ? navState.details.projectSlug : null
+  const openWorkstreamFolder = openWorkstreamSlug ? projects.find(p => p.config.slug === openWorkstreamSlug)?.config.workingDirectory : undefined
+  const lastFolder = useLastFolder(activeWorkspaceId, selectedChat?.workspaceId === activeWorkspaceId ? selectedChat?.workingDirectory : openWorkstreamFolder)
+  const activeSessionWorkingDirectory = resolveToolkitFolder({ chat: selectedChat, lastFolder, startFolder })
   // The settings' pages (MCP servers, the marketplaces) ask the server about the folder of this chat
   const setActiveSessionId = useSetAtom(activeSessionIdAtom)
   useEffect(() => { setActiveSessionId(session.selected) }, [session.selected, setActiveSessionId])
