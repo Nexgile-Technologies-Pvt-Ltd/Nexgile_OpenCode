@@ -28,6 +28,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { expandPath } from '../../utils/paths.ts';
+import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import {
   detectConfigFileType,
   detectAppConfigFileType,
@@ -104,7 +105,6 @@ import { getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals,
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
 import { threadOwnCleanup } from './thread-own-cleanup.ts';
-import { resolveConfigDir } from '../../config/paths.ts';
 import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
@@ -201,6 +201,14 @@ export const LABELS_BLOCKED_FILE_TOOLS = new Set(['Read', 'Write', 'Edit']);
 // PATH EXPANSION
 // ============================================================
 
+/** The app's own docs as the prompts and the guides name them, also where the app keeps its state elsewhere (NEXGILE_CONFIG_DIR). */
+const APP_DOCS = `~/${DEFAULT_CONFIG_DIR_NAME}/docs`;
+
+function expandToolPath(path: string): string {
+  if (path === APP_DOCS || path.startsWith(`${APP_DOCS}/`)) return join(resolveConfigDir(), 'docs', path.slice(APP_DOCS.length + 1));
+  return expandPath(path);
+}
+
 /**
  * Expand ~ paths in file tool inputs.
  *
@@ -227,21 +235,21 @@ export function expandToolPaths(
 
   // Expand file_path if present and starts with ~
   if (typeof input.file_path === 'string' && input.file_path.startsWith('~')) {
-    const expandedPath = expandPath(input.file_path);
+    const expandedPath = expandToolPath(input.file_path);
     onDebug?.(`Expanding path: ${input.file_path} → ${expandedPath}`);
     updatedInput = { ...input, file_path: expandedPath };
   }
 
   // Expand notebook_path if present and starts with ~
   if (typeof input.notebook_path === 'string' && input.notebook_path.startsWith('~')) {
-    const expandedPath = expandPath(input.notebook_path);
+    const expandedPath = expandToolPath(input.notebook_path);
     onDebug?.(`Expanding notebook path: ${input.notebook_path} → ${expandedPath}`);
     updatedInput = { ...(updatedInput || input), notebook_path: expandedPath };
   }
 
   // Expand path if present and starts with ~ (for Glob, Grep)
   if (typeof input.path === 'string' && input.path.startsWith('~')) {
-    const expandedPath = expandPath(input.path);
+    const expandedPath = expandToolPath(input.path);
     onDebug?.(`Expanding search path: ${input.path} → ${expandedPath}`);
     updatedInput = { ...(updatedInput || input), path: expandedPath };
   }
