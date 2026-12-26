@@ -8,7 +8,7 @@
  */
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
-import { SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
+import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces } from '@nexgile/shared/config'
 import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
@@ -204,6 +204,26 @@ export async function askWorkspaceModel(request: {
   }
 }
 
+type PageRequest = Parameters<AgentInstance['queryLlm']>[0] & { maxTokens: number }
+
+/**
+ * `maxTokens` of a page is the room for its answer ("one sentence": 120). A model that thinks first spends it on
+ * thinking and writes nothing, so it is asked once more with room for that too.
+ */
+export async function queryWithRoomToThink(
+  agent: Pick<AgentInstance, 'queryLlm'>,
+  request: PageRequest,
+  options: Parameters<AgentInstance['queryLlm']>[1],
+): ReturnType<AgentInstance['queryLlm']> {
+  try {
+    const result = await agent.queryLlm(request, options)
+    if (result.text.trim()) return result
+  } catch (error) {
+    if (!(error instanceof Error && error.message.includes(NO_ANSWER_WITHIN_LIMIT))) throw error
+  }
+  return agent.queryLlm({ ...request, maxTokens: request.maxTokens + SIDE_REQUEST_MAX_TOKENS }, options)
+}
+
 /**
  * ART-76: one plain request for an artifact page's `ai.complete`: on the connection of the chat that
  * made the artifact while that chat is loaded (its model), else on the workspace's default
@@ -221,7 +241,8 @@ export async function askArtifactModel(
     if (mini) {
       try {
         const model = managed.model ?? mini.agent.getModel?.()
-        const result = await mini.agent.queryLlm(
+        const result = await queryWithRoomToThink(
+          mini.agent,
           { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens },
           options,
         )
@@ -251,7 +272,8 @@ export async function askArtifactModel(
   }, buildBackendHostRuntimeContext()) as AgentInstance
   try {
     await agent.postInit()
-    const result = await agent.queryLlm(
+    const result = await queryWithRoomToThink(
+      agent,
       { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens },
       options,
     )

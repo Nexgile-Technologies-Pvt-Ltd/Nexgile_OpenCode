@@ -66,6 +66,9 @@ export const SIDE_REQUEST_MAX_TOKENS = 8_192;
  */
 export const LONG_SIDE_REQUEST_MAX_TOKENS = 64_000;
 
+/** The error of a side request whose model wrote nothing before its output limit: it thinks first, and used all of it. */
+export const NO_ANSWER_WITHIN_LIMIT = 'The model reached its output limit before it answered: it used all of it on thinking. Try again, or use another model.';
+
 /**
  * Host-side options of one queryLlm call. They are callbacks and signals, so they never travel
  * inside the (serializable) LLMQueryRequest.

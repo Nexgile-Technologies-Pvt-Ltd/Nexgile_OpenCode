@@ -111,7 +111,7 @@ import {
 import { readLines } from '../../shared/src/utils/json-lines.ts';
 import { handleLargeResponse, estimateTokens, resultTokenLimit, setLargeResultFilter } from '../../shared/src/utils/large-response.ts';
 import { getSessionPlansPath, getSessionPath } from '../../shared/src/sessions/storage.ts';
-import { buildCallLlmRequest } from '../../shared/src/agent/llm-tool.ts';
+import { buildCallLlmRequest, NO_ANSWER_WITHIN_LIMIT } from '../../shared/src/agent/llm-tool.ts';
 import type { LLMQueryRequest, LLMQueryResult } from '../../shared/src/agent/llm-tool.ts';
 import { PI_TOOL_NAME_MAP, THINKING_TO_PI } from '../../shared/src/agent/backend/pi/constants.ts';
 import { getDefaultSummarizationModel } from '../../shared/src/config/models.ts';
@@ -1496,9 +1496,6 @@ async function queryLlm(
   }, runQueryWithModel);
   return { ...result, ...usage };
 }
-
-/** A side request whose model wrote nothing before its output limit: a model that thinks first, on a long question. */
-const NO_ANSWER_WITHIN_LIMIT = 'The model reached its output limit before it answered: it used all of it on thinking. Try again, or use another model.';
 
 function runEphemeralLlmQuery(
   id: string,

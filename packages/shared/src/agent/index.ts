@@ -227,7 +227,7 @@ export {
 export * from './core/index.ts';
 
 // The output limit of side requests with a short answer (auto mode's review, a thread's check)
-export { LONG_SIDE_REQUEST_MAX_TOKENS, SIDE_REQUEST_MAX_TOKENS } from './llm-tool.ts';
+export { LONG_SIDE_REQUEST_MAX_TOKENS, NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS } from './llm-tool.ts';
 
 // Export browser tool name normalization helpers
 export {
