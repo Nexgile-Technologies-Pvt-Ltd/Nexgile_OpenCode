@@ -59,7 +59,8 @@ export function DownloadLink({ href, get, fallback, className, children, client 
   return (
     <>
       <a href={href} download={fallback} className={className} aria-busy={busy} onClick={(event) => void press(event)} {...data}>{children}</a>
-      {problem && <div className="basis-full empty:hidden"><SpecsProblemNotice problem={problem} /></div>}
+      {/* its words take the width there is and never ask for more: a row that grows with them squeezes what stands beside it */}
+      {problem && <div className="basis-full contain-inline-size empty:hidden"><SpecsProblemNotice problem={problem} /></div>}
     </>
   )
 }

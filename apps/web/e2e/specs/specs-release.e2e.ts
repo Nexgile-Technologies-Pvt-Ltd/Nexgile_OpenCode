@@ -159,6 +159,16 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
   for (const [, sum, name] of sums) expect(createHash('sha256').update(files[name!]!).digest('hex'), name).toBe(sum!)
   expect(new TextDecoder().decode(files['.nexgile/specs/checkout/requirements.md'])).toContain('charge the card once.')
 
+  // a download that is refused says why under the buttons, and the row keeps its form
+  await viewer.route('**/export.zip', (route) => route.fulfill({ status: 422, json: { error: { code: 'secret_in_export', message: 'x', details: { path: '.nexgile/specs/checkout/requirements.md', line: 17 } } } }))
+  const nameWidth = async () => (await row(viewer, NAME).locator('[data-release-link]').boundingBox())!.width
+  const wide = await nameWidth()
+  await press(viewer, '[data-release-download]')
+  await expect(row(viewer, NAME).getByRole('alert')).toContainText('requirements.md')
+  expect(await nameWidth()).toBe(wide)
+  expect(await fits(viewer)).toBe(true)
+  await viewer.unroute('**/export.zip')
+
   // ---- 320 px ----
   await viewer.setViewportSize({ width: 320, height: 640 })
   for (const url of [releasesUrl(team), inRelease, `${inRelease.split('/').slice(0, -1).join('/')}/compare`]) {

@@ -81,7 +81,8 @@ export function DownloadRelease({ orgId, release, client = platform, save = save
         <Download aria-hidden="true" className="size-4 shrink-0" />
         {busy ? t('specs.releases.download.busy') : t('specs.releases.download.button')}
       </SecondaryButton>
-      {problem && <div className="basis-full empty:hidden"><SpecsProblemNotice problem={problem} /></div>}
+      {/* its words take the width there is and never ask for more: a row that grows with them squeezes what stands beside it */}
+      {problem && <div className="basis-full contain-inline-size empty:hidden"><SpecsProblemNotice problem={problem} /></div>}
     </>
   )
 }

@@ -96,7 +96,8 @@ An address can be shared: it opens the same release, document and heading for ev
 
 ### What changed
 
-**Compare** puts a frozen release beside the project now, or beside another frozen release:
+**Compare** puts a frozen release beside the project now, or beside another frozen release. Of two releases the one that
+was frozen first is always the state before, whichever of the two you start from.
 
 - **Documents**: added, removed, renamed (with the name before), moved under another feature, or with a new text. A
   document is the same one by its identity, not by its name, so a renamed one is never one removed and one added. One

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CreateReleaseBody, PlatformApiError, RELEASE_LIMITS, RELEASE_WARNINGS, Release, ReleaseCompare, ReleaseContents } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { branchMissing, changeKeys, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
+import { branchMissing, changeKeys, compareSides, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
 import { check, compare, contents, documentChange, documents, held, release, requirementChange, specs, uid } from './fixtures'
 
 const failed = (status: number, code: string, details?: Record<string, unknown>) => new PlatformApiError({ status, code, message: 'no', ...(details ? { details } : {}) } as ConstructorParameters<typeof PlatformApiError>[0])
@@ -14,6 +14,20 @@ test('a branch is missing when no name is the same, and unknown while more names
   expect(branchMissing(page(['Release/5', 'release/50']), 'release/5')).toBe(true)
   expect(branchMissing(page(['release/5', 'release/50']), 'release/5')).toBe(false)
   expect(branchMissing(page(['release/50'], 'more'), 'release/5')).toBe(false)
+})
+
+test('of two releases the older one is the state before, whichever page the comparison starts from', () => {
+  const june = { id: uid(1), frozenAt: '2026-06-30T10:00:00.000Z' }
+  const july = { id: uid(2), frozenAt: '2026-07-31T10:00:00.000Z' }
+  const all = { status: 'ready' as const, value: [july, june] }
+  expect(compareSides(june, july.id, all)).toEqual({ from: june.id, to: july.id, reversed: false })
+  expect(compareSides(july, june.id, all)).toEqual({ from: june.id, to: july.id, reversed: true })
+  // the project now is always after; nothing is asked while the other side's time is not known, and one that is not found stays as asked
+  expect(compareSides(july, null, { status: 'loading' })).toEqual({ from: july.id, to: null, reversed: false })
+  expect(compareSides(july, june.id, { status: 'loading' })).toBeNull()
+  expect(compareSides(null, june.id, all)).toBeNull()
+  expect(compareSides(july, uid(9), all)).toEqual({ from: july.id, to: uid(9), reversed: false })
+  expect(compareSides(july, june.id, { status: 'error', error: new Error('no') })).toEqual({ from: july.id, to: june.id, reversed: false })
 })
 
 test('the test data is what the API answers', () => {

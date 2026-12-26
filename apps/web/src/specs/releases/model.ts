@@ -5,6 +5,7 @@
 import { RELEASE_LIMITS, RELEASE_WARNINGS, type CreateReleaseBody, type Release, type ReleaseCheck, type ReleaseCompare, type ReleaseDocument, type ReleaseDocumentChange, type ReleaseKind, type ReleaseRepositoryInput, type ReleaseRequirementChange, type ReleaseScope, type ReleaseSpec, type ReleaseWarning } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import type { Loaded } from './useFrozenRelease'
 
 // ---- words ----
 
@@ -289,4 +290,17 @@ export function requirementGroups(compare: Pick<ReleaseCompare, 'documents' | 'r
 export function sameEverywhere(c: ReleaseCompare): boolean {
   const { documents: d, approvals: a, scope = 0 } = c.counts
   return d.added + d.removed + d.changed + a.gained + a.lost + scope === 0
+}
+
+/**
+ * The two sides of a comparison, the older one first, so that "before" and "after" are what they were: a release that
+ * was frozen earlier than the one the page is about is the state before it. Null while the other one is not known yet.
+ */
+export function compareSides(release: Pick<Release, 'id' | 'frozenAt'> | null, to: string | null, other: Loaded<Pick<Release, 'id' | 'frozenAt'>[]>): { from: string; to: string | null; reversed: boolean } | null {
+  if (!release) return null
+  const forward = { from: release.id, to, reversed: false }
+  if (to === null) return forward
+  if (other.status === 'loading') return null
+  const at = other.status === 'ready' ? other.value.find((r) => r.id === to)?.frozenAt : undefined
+  return at && release.frozenAt && Date.parse(at) < Date.parse(release.frozenAt) ? { from: to, to: release.id, reversed: true } : forward
 }

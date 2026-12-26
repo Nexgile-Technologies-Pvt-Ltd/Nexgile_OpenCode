@@ -4,7 +4,8 @@
  * rewritten; the requirements that are new, changed, gone or renumbered, by their ids; the approvals given and lost;
  * and what was decided differently about a requirement's importance, value and effort (SCP-11). A document opens in the compare view of two versions (`CompareView.tsx`).
  *
- * The choice of the other side and the open document live in the address, so a copied link, a reload and Back show the
+ * The older side is always the state before: comparing with a release that was frozen earlier says what changed up to
+ * the one of the page. The choice of the other side and the open document live in the address, so a copied link, a reload and Back show the
  * same comparison. The counts are always the whole numbers; a list that was cut says so. **Compare the code** asks the
  * agent for the same of the code the two sides name (RPO-10).
  */
@@ -28,7 +29,7 @@ import { ScopeChangeRow } from '../scope/frozen'
 import { CompareBody } from '../versions/CompareView'
 import { useVersionTimes } from '../versions/parts'
 import { CompareCode } from './AskAgentButtons'
-import { changeKeys, releaseProblem, REQUIREMENT_CHANGE_KEYS, requirementGroups, retryUnlessGone, sameEverywhere } from './model'
+import { changeKeys, compareSides, releaseProblem, REQUIREMENT_CHANGE_KEYS, requirementGroups, retryUnlessGone, sameEverywhere } from './model'
 import { ReleaseKindBadge, type ReleasesClient } from './parts'
 import { BackToReleases, useDocumentName, usePhaseWords } from './ReleasePage'
 import { useLoaded } from './useFrozenRelease'
@@ -72,7 +73,8 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
   const documentId = askedDocument && isDocumentId(askedDocument) ? askedDocument : null
   const [release, retryRelease] = useLoaded(`${org.orgId}:${releaseId}`, () => client.call('specs.releases.get', { params: { orgId: org.orgId, releaseId } }))
   const [others] = useLoaded(`${org.orgId}:${project.id}`, () => frozenReleases(client, org.orgId, project.id))
-  const [compare, retryCompare] = useLoaded(`${releaseId}:${to ?? 'current'}`, () => client.call('specs.releases.compare', { params: { orgId: org.orgId, releaseId }, query: { to: to ?? 'current' } }))
+  const sides = compareSides(release.status === 'ready' ? release.value.release : null, to, others)
+  const [compare, retryCompare] = useLoaded(sides && `${sides.from}:${sides.to ?? 'current'}`, () => client.call('specs.releases.compare', { params: { orgId: org.orgId, releaseId: sides!.from }, query: { to: sides!.to ?? 'current' } }))
   const listHeading = useRef<HTMLHeadingElement>(null)
   const wasOpen = useRef(false)
   // back from a document: the reader is at the list again
@@ -86,7 +88,7 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
   const name = release.status === 'ready' ? release.value.release.name : ''
   const go = (nextTo: string | null, nextDocument: string | null) => navigateShell(releaseComparePath(org.slug, project.key, releaseId, nextTo, nextDocument))
   const other = others.status === 'ready' ? others.value.find((r) => r.id === to) : undefined
-  const otherName = to === null ? null : other?.name ?? (compare.status === 'ready' ? compare.value.to.name : null) ?? (compare.status === 'loading' ? '…' : t('specs.releases.compare.unknown'))
+  const otherName = to === null ? null : other?.name ?? (compare.status === 'ready' && !sides?.reversed ? compare.value.to.name : null) ?? (compare.status === 'loading' ? '…' : t('specs.releases.compare.unknown'))
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="releases" title={t('specs.releases.compare.title')}>
       <BackToReleases orgSlug={org.slug} projectKey={project.key} />
@@ -96,7 +98,7 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
         <div className="flex min-w-0 flex-col gap-5" data-release-compare-page={releaseId}>
           <div className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-end`}>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-label-sm text-foreground/70">{t('specs.releases.compare.from')}</span>
+              <span className="text-label-sm text-foreground/70">{t(sides?.reversed ? 'specs.releases.compare.until' : 'specs.releases.compare.from')}</span>
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <ShellLink href={releasePath(org.slug, project.key, releaseId)} className="min-w-0 text-label font-semibold underline underline-offset-2 wrap-anywhere" data-compare-from=""><span {...nameProps(name, 100)} /></ShellLink>
                 <ReleaseKindBadge kind={release.value.release.kind} />
@@ -112,10 +114,10 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
               </select>
               {others.status === 'error' && <SpecsProblemNotice problem={releaseProblem(others.error)} />}
             </div>
-            {(to === null || other) && <CompareCode orgId={org.orgId} from={release.value.release} to={other ?? null} />}
+            {(to === null || other) && <CompareCode orgId={org.orgId} from={sides?.reversed && other ? other : release.value.release} to={sides?.reversed ? release.value.release : other ?? null} />}
           </div>
-          {documentId !== null ? (
-            <DocumentCompare key={`${to ?? ''}:${documentId}`} org={org} projectKey={project.key} releaseId={releaseId} to={to} documentId={documentId} client={client} names={{ from: name, to: sideName(otherName) }} change={compare.status === 'ready' ? compare.value.documents.find((d) => d.documentId === documentId) : undefined} onBack={() => go(to, null)} />
+          {documentId !== null && sides ? (
+            <DocumentCompare key={`${to ?? ''}:${documentId}`} org={org} projectKey={project.key} releaseId={sides.from} to={sides.to} documentId={documentId} client={client} names={sides.reversed ? { from: sideName(otherName), to: name } : { from: name, to: sideName(otherName) }} change={compare.status === 'ready' ? compare.value.documents.find((d) => d.documentId === documentId) : undefined} onBack={() => go(to, null)} />
           ) : (
             <>
               {compare.status === 'loading' && <SkeletonRows rows={6} label={t('specs.releases.compare.loading')} />}
