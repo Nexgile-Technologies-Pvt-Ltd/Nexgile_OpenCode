@@ -766,6 +766,26 @@ describe('propose_cutover', () => {
     expect([codeOf(await asAgent(empty, P.editor, {})), said(await asAgent(empty, P.editor, {}))]).toEqual(['not_found', expect.stringContaining('A person starts one')])
   })
 
+  test('a step is put behind steps of the plan by their numbers, also when one of those is deleted before a person answers', async () => {
+    const n = await aNight()
+    const { steps: own } = await get(n.ids)
+    const last = own.at(-1)!
+    const told = await asAgent(n.ids.projectId, P.editor, { steps: [{ name: 'Read the report of the copy', kind: 'check', minutes: 600, waitsForPlan: [own.length, own.length, 2] }, { name: 'Send the list', minutes: 5, waitsFor: [1] }] })
+    // it begins when the last step of the plan has ended, not at the start of the window
+    expect(told.structuredContent).toMatchObject({ proposed: 2, ends: '2027-03-28T12:25+02:00' })
+    const { proposal } = await get(n.ids)
+    expect(proposal!.steps.map((s) => s.waitsForPlan)).toEqual([[last.id, own[1]!.id], undefined])
+
+    ok(await call(P.editor, 'specs.cutover.deleteStep', { ...n.ids, stepId: own[1]!.id }))
+    const { steps } = ok(await call(P.editor, 'specs.cutover.acceptProposal', n.ids, { proposalId: proposal!.id }))
+    const [report, list] = steps.slice(-2)
+    expect([report!.name, report!.waitsFor, list!.waitsFor]).toEqual(['Read the report of the copy', [last.id], [report!.id]])
+
+    const wrong = await asAgent(n.ids.projectId, P.editor, { steps: [{ name: 'B', minutes: 5, waitsForPlan: [1, 99] }] })
+    expect([codeOf(wrong), said(wrong)]).toEqual(['invalid_input', expect.stringContaining(`steps.0.waitsForPlan: the plan has no step 99, it has ${steps.length}.`)])
+    expect((await get(n.ids)).proposal).toBeNull()
+  })
+
   test('a step that the plan has already is not proposed a second time', async () => {
     const n = await aNight()
     const [first] = (await get(n.ids)).steps

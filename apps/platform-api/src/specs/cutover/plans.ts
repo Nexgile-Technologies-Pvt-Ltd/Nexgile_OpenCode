@@ -301,8 +301,10 @@ export async function acceptProposal(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
       conditions: s.conditions,
     }
   })
+  const there = new Set(steps.map((s) => s.id))
   proposal.steps.forEach((s, n) => {
-    all[n]!.waitsFor = [...new Set(s.waitsFor)].map((w) => all[w - 1]!.id)
+    // a step of the plan that was deleted since holds nothing up
+    all[n]!.waitsFor = [...new Set([...s.waitsFor.map((w) => all[w - 1]!.id), ...(s.waitsForPlan ?? []).filter((id) => there.has(id))])].slice(0, CUTOVER_LIMITS.waitsFor)
   })
   const left = body.steps ? new Set(all.filter((_, n) => !body.steps!.includes(n + 1)).map((s) => s.id)) : new Set<string>()
   const taken = without(all, left)

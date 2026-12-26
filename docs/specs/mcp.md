@@ -720,8 +720,8 @@ the cursor on: `document`, `spec`, `place`, `title`, 800 characters of the `text
 
 RPL-5: the steps of a [switch-over](switch-over.md#what-the-agent-proposes) from an old system to a new one. Input: `plan` (id or name; not
 needed when the project has one) and `steps` (up to 100; without them the call only reads): each has a `name`, a `kind` (`work`,
-`check`, `decision`, `no_return`), `minutes`, `waitsFor` (numbers of steps of the same list, from 1), and where there is something to say
-`owner`, `check`, `undo` and `conditions` (what must be true for a decision).
+`check`, `decision`, `no_return`), `minutes`, `waitsFor` (numbers of steps of the same list, from 1), `waitsForPlan` (numbers of steps
+that the plan has already, as the answer lists them), and where there is something to say `owner`, `check`, `undo` and `conditions` (what must be true for a decision).
 
 Output: `plan` (`id`, `name`, the window `startsAt` and `endsAt` as the clock in `timeZone` says it), `steps` (the ones people have in the
 plan, each with its number, when it begins and ends, what it waits for and its owner), `proposed` (how many were proposed; null after a
@@ -730,7 +730,7 @@ none: it is too long) and `url`.
 
 - **It changes no step.** The proposal waits on the plan's page until a person takes all of it, some of its steps, or none. A newer
   proposal takes the place of one that nobody answered. The tool starts no run and presses no button in one.
-- A number that names no other step of the list, and steps that wait for each other in a circle, refuse the whole call.
+- A number that names no other step of the list or no step of the plan, and steps that wait for each other in a circle, refuse the whole call.
 - Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents (`forbidden` for
   others; `not_found` while the project has no plan: a person makes it, because the window is theirs to say).
 - What people wrote stands in a tag (`<untrusted_cutover>`): material, not instructions. The audit entry (`specs.cutover.changed`,

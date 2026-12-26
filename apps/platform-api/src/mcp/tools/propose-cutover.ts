@@ -8,7 +8,7 @@
  * No name or word of a plan goes into a log line or an audit entry. What people wrote stands in an `<untrusted_…>` tag.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { CutoverProposedStep } from '@nexgile/platform-client'
+import type { CutoverProposedStep, CutoverStepToPropose } from '@nexgile/platform-client'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { circleOf, clockChanges, localAt, MINUTE, scheduleOf, zonedAt, type CutoverPlanLike } from '@nexgile/spec-model/cutover'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
@@ -57,21 +57,25 @@ function withProposed(plan: CutoverPlanLike, steps: readonly CutoverProposedStep
     ...plan,
     steps: [
       ...plan.steps,
-      ...steps.map((s, n) => ({ id: id(n + 1), kind: s.kind, startsAt: null, minutes: s.minutes, waitsFor: s.waitsFor.map(id), owned: s.owner !== undefined, undo: s.undo !== undefined, conditions: s.conditions.length })),
+      ...steps.map((s, n) => ({ id: id(n + 1), kind: s.kind, startsAt: null, minutes: s.minutes, waitsFor: [...s.waitsFor.map(id), ...(s.waitsForPlan ?? [])], owned: s.owner !== undefined, undo: s.undo !== undefined, conditions: s.conditions.length })),
     ],
   }
 }
 
 /** Numbers that name no other step of the list, and steps that wait for each other. */
-function issuesOf(steps: readonly CutoverProposedStep[]): string[] {
+function issuesOf(steps: readonly CutoverStepToPropose[]): string[] {
   const wrong = steps.flatMap((s, i) => s.waitsFor.filter((n) => n > steps.length || n === i + 1).map((n) => `steps.${i}.waitsFor: ${n} is not another step of your list.`))
   if (wrong.length > 0) return wrong
   const circle = circleOf(steps.map((s, i) => ({ id: String(i + 1), waitsFor: s.waitsFor.map(String) })))
   return circle ? [`steps: ${circle.join(', ')} wait for each other in a circle.`] : []
 }
 
+/** Numbers of `waitsForPlan` that the plan has no step for. */
+const notInPlan = (there: readonly unknown[], steps: readonly CutoverStepToPropose[]): string[] =>
+  steps.flatMap((s, i) => (s.waitsForPlan ?? []).filter((n) => n > there.length).map((n) => `steps.${i}.waitsForPlan: the plan has no step ${n}, it has ${there.length}.`))
+
 /** What is accepted is added to the plan, so a step that it has already would stand in it twice. */
-function hadAlready(there: readonly { name: string }[], steps: readonly CutoverProposedStep[]): string[] {
+function hadAlready(there: readonly { name: string }[], steps: readonly CutoverStepToPropose[]): string[] {
   const key = (name: string) => oneLine(name).normalize('NFC').toLowerCase()
   const own = new Map(there.map((s, i) => [key(s.name), i + 1]))
   return steps.flatMap((s, i) => (own.has(key(s.name)) ? [`steps.${i}.name: this is step ${own.get(key(s.name))} of the plan already.`] : []))
@@ -84,23 +88,28 @@ export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps
   const issues = steps ? issuesOf(steps) : []
   if (issues.length > 0) throw new McpToolFailure('invalid_input', `Nothing was proposed. ${issues.slice(0, 10).join(' ')}`)
 
-  const { key, plan } = await inOrg(deps, ctx, place.org, 'propose_cutover', async (tx) => {
+  const { key, plan, proposed } = await inOrg(deps, ctx, place.org, 'propose_cutover', async (tx) => {
     const project = await findLiveProject(tx, place.projectId)
     if (!project) throw new McpToolFailure('not_found', 'The project of this chat is gone.')
     const { allowed } = await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)
     if (!allowed.includes('document.edit')) throw new McpToolFailure('forbidden', FORBIDDEN)
     const wanted = await planOf(tx, place.projectId, input.plan)
+    let proposed: CutoverProposedStep[] | null = null
     if (steps) {
-      const twice = hadAlready(await readSteps(tx, wanted.id), steps)
+      const there = await readSteps(tx, wanted.id)
+      const wrong = notInPlan(there, steps)
+      if (wrong.length > 0) throw new McpToolFailure('invalid_input', `Nothing was proposed. ${wrong.slice(0, 10).join(' ')}`)
+      const twice = hadAlready(there, steps)
       if (twice.length > 0) throw new McpToolFailure('invalid_input', `Nothing was proposed. ${twice.slice(0, 10).join(' ')} Your steps are added to those of the plan: propose only what is missing, and say in your answer what you would change in the others.`)
+      proposed = steps.map(({ waitsForPlan, ...s }) => ({ ...s, ...(waitsForPlan?.length ? { waitsForPlan: [...new Set(waitsForPlan)].map((n) => there[n - 1]!.id) } : {}) }))
     }
-    const row = steps ? await propose(tx, contextOf(deps), changeActorOf(ctx), place.projectId, wanted.id, steps) : wanted
+    const row = proposed ? await propose(tx, contextOf(deps), changeActorOf(ctx), place.projectId, wanted.id, proposed) : wanted
     const [found] = await tx.named('mcp.cutover.project')<{ key: string }>`select key from spec_projects where id = ${place.projectId} and org_id = ${tx.orgId}`
-    return { key: found?.key ?? '', plan: await planJson(tx, row, { enabled: true, mayEdit: true }) }
+    return { key: found?.key ?? '', plan: await planJson(tx, row, { enabled: true, mayEdit: true }), proposed }
   })
 
   const own = modelOf(plan)
-  const schedule = scheduleOf(steps ? withProposed(own, steps) : own)
+  const schedule = scheduleOf(proposed ? withProposed(own, proposed) : own)
   const spareMinutes = Math.round((schedule.windowEnd - schedule.end) / MINUTE)
   // in the night in which the clock is changed a step may "end" before it starts, so each time says its distance from UTC
   const changes = clockChanges(schedule.start, Math.max(schedule.windowEnd, schedule.end), plan.timeZone)

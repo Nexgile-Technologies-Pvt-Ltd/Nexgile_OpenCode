@@ -79,7 +79,7 @@ import { PROGRAMME_LIMITS } from './schemas/specs-programmes.ts'
 import { CLOSING_KINDS, CLOSING_LIMITS, ClosingProposedPoint } from './schemas/specs-closing.ts'
 import { API_VERSION_STATES, PLATFORM_LIMITS, PLATFORM_READ_NOTES, PLATFORM_RISKS, PLATFORM_WAYS, PLATFORMS, UPGRADE_LISTS, UPGRADE_VERDICTS } from './schemas/specs-platform-upgrades.ts'
 import { MERGE_SIDES, MergeDifferenceText, PRODUCT_MERGE_LIMITS } from './schemas/specs-product-merges.ts'
-import { CUTOVER_KINDS, CUTOVER_LIMITS, CutoverProposedStep } from './schemas/specs-cutover.ts'
+import { CUTOVER_KINDS, CUTOVER_LIMITS, CutoverStepToPropose } from './schemas/specs-cutover.ts'
 import { PLACE_LIMITS, PLACE_STATES } from './schemas/specs-places.ts'
 import { ProposedQuestionSet, QUESTION_SET_LIMITS } from './schemas/specs-question-sets.ts'
 import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_PROBLEMS, TRANSITION_SHARES, TRANSITION_USES } from './schemas/specs-transition.ts'
@@ -967,7 +967,7 @@ const ReadParityFolderInput = z.strictObject({
 
 const ProposeCutoverInput = z.strictObject({
   plan: ParityPlanRef.optional().describe('The id or the name of the plan; not needed when the project has one'),
-  steps: z.array(CutoverProposedStep).min(1).max(CUTOVER_LIMITS.proposedSteps).optional(),
+  steps: z.array(CutoverStepToPropose).min(1).max(CUTOVER_LIMITS.proposedSteps).optional(),
   requestId: RequestId.optional(),
 })
 
@@ -5885,7 +5885,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose steps of a switch-over',
     description:
-      'Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1. Say how to check and undo each, and name an owner only when a document or the person does. It starts and decides nothing in a run.',
+      'Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1; waitsForPlan numbers of steps the plan has. Say how to check and undo each, and name an owner only when a document or the person does. It starts and decides nothing in a run.',
     input: ProposeCutoverInput,
     output: ProposeCutoverOutput,
   }),

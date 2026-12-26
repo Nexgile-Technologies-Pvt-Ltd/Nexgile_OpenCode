@@ -88,7 +88,7 @@ function TimeLine({ step, state, forecast, clock, at }: Pick<CardProps, 'step' |
   const over = is.startedAt !== null && is.endedAt === null && is.state !== 'no_go' ? Math.floor((at - is.startedAt) / MINUTE) - step.minutes : 0
   return (
     <p className="text-label-sm text-foreground/80 wrap-anywhere">
-      {is.startedAt === null ? null : is.endedAt === null ? <span className="font-medium text-foreground">{t('specs.cutover.run.since', { time: clock.full(is.startedAt) })} </span> : <span className="font-medium text-foreground">{clock.range({ start: is.startedAt, end: is.endedAt })} </span>}
+      {is.startedAt === null ? null : is.endedAt === null ? <span className="font-medium text-foreground">{t('specs.cutover.run.since', { time: clock.full(is.startedAt) })} </span> : <span className="font-medium text-foreground">{t('specs.cutover.run.took', { time: clock.range({ start: is.startedAt, end: is.endedAt }) })} </span>}
       {over > 0 && <span className="font-medium text-foreground" data-cutover-over={over}>{t('specs.cutover.run.longer', { length: length(over) })} </span>}
       <span>{t('specs.cutover.run.planned', { time: planned })}</span>
       {is.undoneAt !== null && <span className="font-medium text-foreground"> {t('specs.cutover.file.undoneAt', { time: clock.full(is.undoneAt) })}</span>}
@@ -123,7 +123,7 @@ export function RunStep({ step, number, state, now, forecast, clock, at, names, 
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <h4 className="min-w-0 font-semibold wrap-anywhere"><StepTitle number={number} name={step.name} /></h4>
         <span className="flex flex-wrap items-center gap-2">
-          {is.state !== 'waiting' && <span className={`rounded px-1.5 py-0.5 text-label-sm font-medium ${is.state === 'problem' || is.state === 'no_go' ? 'border border-destructive text-destructive' : 'bg-accent-tint text-accent'}`}>{t(STATE_KEYS[is.state])}</span>}
+          {is.undoneAt !== null ? <span className="rounded border border-border px-1.5 py-0.5 text-label-sm font-medium">{t('specs.cutover.group.undone')}</span> : is.state !== 'waiting' && <span className={`rounded px-1.5 py-0.5 text-label-sm font-medium ${is.state === 'problem' || is.state === 'no_go' ? 'border border-destructive text-destructive' : 'bg-accent-tint text-accent'}`}>{t(STATE_KEYS[is.state])}</span>}
           <KindBadge kind={step.kind} />
         </span>
       </div>
@@ -276,6 +276,7 @@ export function RunView({ org, project, client, planId, runId, seq, planHref, on
   // on the way back the steps are undone in the order of that list
   const inOrder = (list: typeof cards) => (back.length === 0 ? list : list.toSorted((a, b) => back.indexOf(a.step) - back.indexOf(b.step)))
   const ended = run.endedAt !== null
+  const wentBack = state.phase === 'going_back' || state.outcome === 'went_back'
   const last = run.entries.at(-1)
   const common = { state, forecast, clock, at: about.now, names, act, onStale: () => void read(), onAsk: setQuestion }
 
@@ -333,8 +334,8 @@ export function RunView({ org, project, client, planId, runId, seq, planHref, on
       <p role="status" className="text-label-sm text-foreground/80 wrap-anywhere empty:hidden" data-cutover-last={last?.n ?? 0}>{last && !ended ? t('specs.cutover.run.last', { time: clock.full(Date.parse(last.at)), name: person(last.by), what: words(last)[0] }) : null}</p>
 
       <Group id="cutover-now" title={t(state.phase === 'going_back' ? 'specs.cutover.group.undo' : 'specs.cutover.group.now')} count={ended ? 0 : of('now').length}>{inOrder(of('now')).map((c) => <RunStep key={c.step.id} {...common} {...c} />)}</Group>
-      <Group id="cutover-later" title={t(state.phase === 'going_back' ? 'specs.cutover.group.nothingToUndo' : ended ? 'specs.cutover.group.notOver' : 'specs.cutover.group.later')} count={ended ? cards.length - of('over').length : of('later').length}>{(ended ? cards.filter((c) => c.now.place !== 'over') : of('later')).map((c) => <RunStep key={c.step.id} {...common} {...c} />)}</Group>
-      <Group id="cutover-over" title={t(state.phase === 'going_back' ? 'specs.cutover.group.undone' : 'specs.cutover.group.over')} count={of('over').length}>{of('over').map((c) => <RunStep key={c.step.id} {...common} {...c} />)}</Group>
+      <Group id="cutover-later" title={t(wentBack ? 'specs.cutover.group.nothingToUndo' : ended ? 'specs.cutover.group.notOver' : 'specs.cutover.group.later')} count={ended ? cards.length - of('over').length : of('later').length}>{(ended ? cards.filter((c) => c.now.place !== 'over') : of('later')).map((c) => <RunStep key={c.step.id} {...common} {...c} />)}</Group>
+      <Group id="cutover-over" title={t(wentBack ? 'specs.cutover.group.undone' : 'specs.cutover.group.over')} count={of('over').length}>{of('over').map((c) => <RunStep key={c.step.id} {...common} {...c} />)}</Group>
       <Log run={run} names={names} clock={clock} />
       <div className="flex min-w-0 flex-wrap gap-2">
         <SecondaryButton className="gap-2" onClick={() => window.print()} data-cutover-print=""><Printer aria-hidden="true" className="size-4 shrink-0" />{t('specs.cutover.print')}</SecondaryButton>

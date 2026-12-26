@@ -7,7 +7,7 @@ import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, Bot, Link2, Pencil, Play, Plus, Printer, Rocket, Trash2, TriangleAlert } from 'lucide-react'
-import type { CutoverPlan, CutoverPlanList, CutoverRunKind, CutoverRunSummary, CutoverStep, SpecProjectDetail } from '@nexgile/platform-client'
+import type { CutoverPlan, CutoverPlanList, CutoverProposedStep, CutoverRunKind, CutoverRunSummary, CutoverStep, SpecProjectDetail } from '@nexgile/platform-client'
 import { cutoverFindings, instantOf, MINUTE, scheduleOf, type CutoverFinding, type CutoverSchedule } from '@nexgile/spec-model/cutover'
 import { formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -113,6 +113,9 @@ export function Proposal({ plan, client, params, onSaved, onStale }: { plan: Cut
   const proposal = plan.proposal!
   const [left, setLeft] = useState<ReadonlySet<number>>(new Set())
   const chosen = proposal.steps.map((_, n) => n + 1).filter((n) => !left.has(n))
+  // the steps of the plan that it waits for; one that was deleted since is not among them
+  const names = new Map(plan.steps.map((s, n) => [s.id, t('specs.cutover.stepOf', { number: formatNumber(n + 1), name: s.name })]))
+  const after = (s: CutoverProposedStep) => (s.waitsForPlan ?? []).flatMap((id) => names.get(id) ?? [])
   return (
     <section aria-labelledby="cutover-proposal" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} data-cutover-proposal={proposal.steps.length}>
       <div>
@@ -142,6 +145,7 @@ export function Proposal({ plan, client, params, onSaved, onStale }: { plan: Cut
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <p className="font-medium wrap-anywhere"><StepTitle number={n} name={s.name} /></p>
                 <p className="text-foreground/80 wrap-anywhere">{[t(KIND_KEYS[s.kind]), length(s.minutes), ...(s.owner ? [s.owner] : []), ...(s.waitsFor.length > 0 ? [t('specs.cutover.proposal.after', { numbers: formatList(s.waitsFor.map((w) => formatNumber(w))) })] : [])].join(' · ')}</p>
+                {after(s).length > 0 && <p className="text-foreground/80 wrap-anywhere" data-cutover-proposed-after="">{t('specs.cutover.proposal.afterPlan', { steps: formatList(after(s)) })}</p>}
                 {s.conditions.length > 0 && <ul className="list-disc pl-5" aria-label={t('specs.cutover.step.conditions')}>{s.conditions.map((c, m) => <li key={m} className="wrap-anywhere">{c}</li>)}</ul>}
                 <StepWords step={{ check: s.check ?? null, undo: s.undo ?? null }} />
               </div>

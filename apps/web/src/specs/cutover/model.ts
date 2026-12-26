@@ -163,6 +163,8 @@ export function stepNow(steps: readonly CutoverStep[], state: CutoverRunState, s
   const mine = viewer.mine.includes(step.id)
   const may = viewer.enabled && (viewer.mayRun || mine) && state.phase !== 'ended'
   const nothing = { buttons: [], closed: null, ticks: false }
+  // nothing waits in a run that is over: a step was done or undone, or it was not
+  if (state.phase === 'ended') return { ...nothing, place: is.undoneAt !== null || is.state === 'done' ? 'over' : 'later' }
   if (state.phase === 'going_back') {
     const back = toUndo(modelSteps(steps), state).some((s) => s.id === step.id)
     if (!back) return { place: 'later', ...nothing }

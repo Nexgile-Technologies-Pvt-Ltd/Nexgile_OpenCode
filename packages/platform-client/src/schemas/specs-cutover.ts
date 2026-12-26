@@ -191,7 +191,7 @@ export const CutoverPlanList = z.strictObject({
 })
 export type CutoverPlanList = z.infer<typeof CutoverPlanList>
 
-/** A step the agent proposes; `waitsFor` counts the proposal's own steps from 1. */
+/** A step the agent proposes; `waitsFor` counts the proposal's own steps from 1, `waitsForPlan` holds steps that the plan has already. */
 export const CutoverProposedStep = z.strictObject({
   name: Name,
   kind: z.enum(CUTOVER_KINDS).default('work'),
@@ -201,8 +201,14 @@ export const CutoverProposedStep = z.strictObject({
   check: text(CUTOVER_LIMITS.textChars).optional(),
   undo: text(CUTOVER_LIMITS.textChars).optional(),
   conditions: Conditions.default([]),
+  waitsForPlan: z.array(Id).max(CUTOVER_LIMITS.waitsFor).optional(),
 })
 export type CutoverProposedStep = z.infer<typeof CutoverProposedStep>
+/** The same as the agent sends it: it knows the steps of the plan by their numbers. */
+export const CutoverStepToPropose = CutoverProposedStep.extend({
+  waitsForPlan: z.array(z.number().int().min(1).max(CUTOVER_LIMITS.steps)).max(CUTOVER_LIMITS.waitsFor).optional(),
+})
+export type CutoverStepToPropose = z.infer<typeof CutoverStepToPropose>
 
 export const CutoverPlan = z.strictObject({
   id: Id,

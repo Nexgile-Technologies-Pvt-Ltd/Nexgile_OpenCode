@@ -49,12 +49,14 @@ describe('a plan', () => {
   test('the proposal of the agent is only words until somebody who edits takes it', () => {
     const steps = [
       { name: EVIL, kind: 'work' as const, minutes: 90, waitsFor: [], conditions: [], undo: 'Back' },
-      { name: 'Decide', kind: 'decision' as const, minutes: 10, waitsFor: [1], conditions: ['All there'], owner: 'The product owner' },
+      { name: 'Decide', kind: 'decision' as const, minutes: 10, waitsFor: [1], conditions: ['All there'], owner: 'The product owner', waitsForPlan: [STEPS[1]!.id, uid(99)] },
     ]
     const of = (mayEdit: boolean) => render(createElement(Proposal, { plan: plan({ mayEdit, proposal: { id: uid(30), at: at(0), steps } }), client, params: { orgId: uid(1), projectId: uid(2), planId: uid(10) }, onSaved: nothing, onStale: nothing }))
     const html = of(true)
     expect(textOf(html)).toContain('The agent proposes 2 steps')
     expect(textOf(html)).toContain('Decision · 10 min · The product owner · after 1')
+    // the step of the plan by its name; one that was deleted since is not there
+    expect([...html.matchAll(/data-cutover-proposed-after=""[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual([`After these steps of the plan: 2. ${STEPS[1]!.name}`])
     expect(html).toContain('data-cutover-accept="2"')
     expect([...html.matchAll(/type="checkbox"[^>]*checked/g)]).toHaveLength(2)
     expect(html).not.toContain('<img')
@@ -101,6 +103,21 @@ describe('a step of a run', () => {
     // Go on is off until then; the other answer is always there
     expect(decision).toMatch(/<button[^>]*disabled=""[^>]*data-cutover-press="go"/)
     expect(decision).not.toMatch(/<button[^>]*disabled=""[^>]*data-cutover-press="no_go"/)
+  })
+
+  test('of a run that is over it says what became of it: undone, done, or not done, and waits for nothing', () => {
+    const undone = run([['started', 0, S.close], ['done', 12, S.close], ['started', 12, S.copy], ['going_back', 20], ['undone', 25, S.copy], ['undone', 26, S.close], ['finished', 30]])
+    for (const [id, words] of [[S.copy, 'Undone'], [S.close, 'Undone']] as const) {
+      const html = card(undone, id)
+      expect(textOf(html)).toContain(words)
+      expect(textOf(html)).not.toMatch(/Under way|Done/)
+      expect(pressed(html)).toEqual([])
+    }
+    expect(textOf(card(undone, S.close))).toContain('[0-12]. Planned: ')
+    expect(textOf(card(undone, S.open))).not.toMatch(/Waits for|Closed until/)
+    const stopped = run([['started', 0, S.close], ['stopped', 5]])
+    expect([S.close, S.copy].map((id) => stepNow(stopped.plan.steps, stateOf(stopped), stopped.plan.steps.find((s) => s.id === id)!, stopped).place)).toEqual(['later', 'later'])
+    expect(textOf(card(stopped, S.close))).toContain('Under way')
   })
 
   test('a reader sees it without buttons, and cannot tick', () => {

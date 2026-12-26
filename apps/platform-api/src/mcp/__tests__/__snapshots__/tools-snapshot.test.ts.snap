@@ -25245,7 +25245,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose steps of a switch-over",
     },
-    "description": "Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1. Say how to check and undo each, and name an owner only when a document or the person does. It starts and decides nothing in a run.",
+    "description": "Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1; waitsForPlan numbers of steps the plan has. Say how to check and undo each, and name an owner only when a document or the person does. It starts and decides nothing in a run.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -25307,6 +25307,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "default": [],
                 "items": {
                   "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer",
+                },
+                "maxItems": 50,
+                "type": "array",
+              },
+              "waitsForPlan": {
+                "items": {
+                  "maximum": 200,
                   "minimum": 1,
                   "type": "integer",
                 },
