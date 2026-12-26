@@ -28,7 +28,7 @@ import { RoutedClient } from '@nexgile/app-ui/transport/routed-client'
 import { cloudWorkspaceRpcUrl } from '@nexgile/shared/cloud/config'
 import type { CloudGatewayToken } from '@nexgile/shared/cloud/types'
 import type { CloudWorkspaceTarget } from '@nexgile/core/types'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type ConnectionMember } from '@nexgile/shared/protocol'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import {
@@ -169,6 +169,7 @@ const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailabl
 
 // HND-05: the active cloud workspace (null for a local one), for the host's capabilities and the switcher
 ;(api as any).getActiveCloudWorkspace = (): CloudWorkspaceTarget | null => client.getCloudTarget()
+;(api as any).getActiveCloudMember = (): ConnectionMember | null => client.getCloudMember()
 ;(api as any).onActiveCloudWorkspaceChanged = (callback: (cloud: CloudWorkspaceTarget | null) => void) => client.onCloudTargetChanged(callback)
 
 ;(api as any).getRuntimeEnvironment = (): 'electron' | 'web' => 'electron'

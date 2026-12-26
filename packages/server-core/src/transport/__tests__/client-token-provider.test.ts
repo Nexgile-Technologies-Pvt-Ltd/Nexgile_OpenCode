@@ -25,10 +25,10 @@ class FakeSocket {
   close(): void {
     this.readyState = 3
   }
-  accept(clientId: string): void {
+  accept(clientId: string, member?: { id: string; role: string }): void {
     this.readyState = 1
     this.onopen?.()
-    this.onmessage?.({ data: JSON.stringify({ id: 'ack', type: 'handshake_ack', clientId }) })
+    this.onmessage?.({ data: JSON.stringify({ id: 'ack', type: 'handshake_ack', clientId, member }) })
   }
   closedBy(code: number, reason = ''): void {
     this.readyState = 3
@@ -63,6 +63,21 @@ afterEach(() => {
 })
 
 describe('WsRpcClient with a tokenProvider', () => {
+  test('the state names the person the server named, and follows a role that changed at a reconnect', async () => {
+    const c = client(async () => 'tok')
+    c.connect()
+    await settle()
+    expect(c.getConnectionState().member).toBeUndefined()
+    FakeSocket.made[0]!.accept('c1', { id: 'mira', role: 'editor' })
+    expect(c.getConnectionState().member).toEqual({ id: 'mira', role: 'editor' })
+
+    FakeSocket.made[0]!.closedBy(4103, 'runner_disconnected')
+    expect(c.getConnectionState().member).toEqual({ id: 'mira', role: 'editor' })
+    await Bun.sleep(60)
+    FakeSocket.made[1]!.accept('c1', { id: 'mira', role: 'viewer' })
+    expect(c.getConnectionState().member).toEqual({ id: 'mira', role: 'viewer' })
+  })
+
   test('each attempt asks for a token before its socket opens, and its handshake carries that token', async () => {
     let n = 0
     const c = client(async () => `tok-${++n}`)

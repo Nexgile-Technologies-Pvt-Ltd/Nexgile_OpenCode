@@ -62,6 +62,17 @@ export interface MessageEnvelope {
   serverVersion?: string
   /** Largest message the server accepts, in bytes (handshake_ack); a bigger one closes the connection. See message-limits.ts. */
   maxMessageBytes?: number
+  /**
+   * Whose connection this is and what their role in the workspace allows, sent in handshake_ack by the runner gateway of
+   * a workspace that several people share. Absent on this computer's own server and from an older gateway.
+   */
+  member?: ConnectionMember
+}
+
+/** The person of a connection to a shared workspace, as its runner knows them (the author of their messages). */
+export interface ConnectionMember {
+  id: string
+  role: 'owner' | 'editor' | 'viewer'
 }
 
 export interface WireError {

@@ -386,6 +386,25 @@ describe('RoutedClient with a cloud workspace (HND-05)', () => {
     expect(local.on).toHaveBeenCalledWith(RPC_CHANNELS.terminal.DATA, cb)
   })
 
+  it('names the person of the cloud workspace once it connected, and nobody for a workspace on this computer', async () => {
+    const cloud = cloudStub()
+    const { routed } = routedWithCloud(cloud)
+    made.push(routed)
+    expect(routed.getCloudMember()).toBeNull()
+    const seen: unknown[] = []
+    routed.onConnectionStateChanged(() => { seen.push(routed.getCloudMember()) })
+    await routed.invoke(SWITCH_CHANNEL, LOCAL_ID)
+    expect(routed.getCloudMember()).toBeNull()
+
+    ;(cloud as any)._setState({ status: 'connected', member: { id: 'mira', role: 'viewer' } })
+    expect(routed.getCloudMember()).toEqual({ id: 'mira', role: 'viewer' })
+    expect(seen.at(-1)).toEqual({ id: 'mira', role: 'viewer' })
+
+    await routed.invoke(SWITCH_CHANNEL, 'ws-plain')
+    expect(routed.getCloudMember()).toBeNull()
+    expect(seen.at(-1)).toBeNull()
+  })
+
   it('answers NOT_OFFERED_IN_CLOUD for a channel RUN-10 does not offer on the runner, and its listeners wait', async () => {
     const notOffered = ALL_CHANNELS.filter(ch => !staysLocal(ch) && !isAvailableOnRunner(ch))
     expect(notOffered.length).toBeGreaterThan(0)

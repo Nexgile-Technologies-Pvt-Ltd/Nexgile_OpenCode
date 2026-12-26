@@ -542,7 +542,7 @@ export class GatewayConnection {
         this.state = 'open'
         this.reachedOpen = true
         this.ackAtMs = Date.now()
-        if (!this.sendBrowser(filterHandshakeAck(env, this.data.role, this.ctx.config.maxMessageBytes, this.ctx.table))) return
+        if (!this.sendBrowser(filterHandshakeAck(env, { id: this.data.userId, role: this.data.role }, this.ctx.config.maxMessageBytes, this.ctx.table))) return
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'handshake_ack' })
         this.ctx.opened(this)
         const queued = this.queue

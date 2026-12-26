@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Workspace } from '@nexgile/platform-client'
 import { hostRoleAllows, installAppHost, resetAppHostForTests, useRoleAllows, useSharedWorkspace, useWorkspaceAccess } from '@/host'
+import { answerOf } from '@/host/test/hook-answer'
 import type { HostCapabilities, HostWorkspaceMenu } from '@/host/types'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { channelMinRole, roleChanged, sharedAppHost, workspaceAccessOf } from '../shared-app-host'
@@ -29,7 +30,7 @@ describe('sharedAppHost', () => {
     expect(host.workspaceMenu).toBe(menu)
     expect(host.workspaceAccess).toBe('viewer')
     installAppHost(host)
-    expect(useWorkspaceAccess()).toBe('viewer')
+    expect(answerOf(useWorkspaceAccess)).toBe('viewer')
   })
 
   test('the signed-in person\'s user id reaches the shared app as the runner\'s member id (WEB-08); none without one', () => {
@@ -39,9 +40,9 @@ describe('sharedAppHost', () => {
 
   test('without a role the shared app reads the owner (the development runner page, as on the desktop)', () => {
     installAppHost(sharedAppHost(web, { workspaceMenu: menu }))
-    expect(useWorkspaceAccess()).toBe('owner')
-    expect(useSharedWorkspace()).toBe(false)
-    expect(useRoleAllows('sources:delete')).toBe(true)
+    expect(answerOf(useWorkspaceAccess)).toBe('owner')
+    expect(answerOf(useSharedWorkspace)).toBe(false)
+    expect(answerOf(() => useRoleAllows('sources:delete'))).toBe(true)
   })
 })
 
@@ -63,15 +64,15 @@ describe('the Sources screens\' controls follow RUN-10\'s roles (WEB-16 step 6, 
     for (const channel of editor) expect([allows('owner', channel), allows('editor', channel), allows('viewer', channel)]).toEqual([true, true, false])
     for (const channel of viewer) expect([allows('owner', channel), allows('editor', channel), allows('viewer', channel)]).toEqual([true, true, true])
     installAppHost(sharedAppHost(web, { workspaceAccess: 'editor' }))
-    expect(useRoleAllows('oauth:start')).toBe(true)
-    expect(useRoleAllows('sources:delete')).toBe(false)
-    expect(useSharedWorkspace()).toBe(true)
+    expect(answerOf(() => useRoleAllows('oauth:start'))).toBe(true)
+    expect(answerOf(() => useRoleAllows('sources:delete'))).toBe(false)
+    expect(answerOf(useSharedWorkspace)).toBe(true)
   })
 
   test('without an installed host (a screen\'s own test) every control shows, as on the desktop', () => {
     resetAppHostForTests()
-    expect(useRoleAllows('sources:delete')).toBe(true)
-    expect(useSharedWorkspace()).toBe(false)
+    expect(answerOf(() => useRoleAllows('sources:delete'))).toBe(true)
+    expect(answerOf(useSharedWorkspace)).toBe(false)
   })
 })
 

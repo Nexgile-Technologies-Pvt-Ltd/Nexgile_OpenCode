@@ -92,19 +92,25 @@ describe('filterHandshakeAck', () => {
     'a:window': { host: 'none', status: 'available', kind: 'invoke', note: '' },
   }
   const ACK = { id: 'h1', type: 'handshake_ack', clientId: 'c-1', protocolVersion: '1.0', registeredChannels: ['a:read', 'a:write', 'a:service', 'a:window', 'b:unknown'], maxMessageBytes: 100 * 1024 * 1024, reconnected: true, stale: false }
+  const MIRA = { id: '01a00000-0000-7000-8000-000000000001', role: 'owner' as const }
+  const VERA = { id: '01a00000-0000-7000-8000-000000000002', role: 'viewer' as const }
 
   test("registeredChannels are cut to the role's channels; the other fields pass through", () => {
-    expect(JSON.parse(filterHandshakeAck(ACK, 'viewer', 16 * 1024 * 1024, TABLE))).toEqual({ ...ACK, registeredChannels: ['a:read'], maxMessageBytes: 16 * 1024 * 1024 })
-    expect(JSON.parse(filterHandshakeAck(ACK, 'owner', 16 * 1024 * 1024, TABLE)).registeredChannels).toEqual(['a:read', 'a:write'])
+    expect(JSON.parse(filterHandshakeAck(ACK, VERA, 16 * 1024 * 1024, TABLE))).toEqual({ ...ACK, registeredChannels: ['a:read'], maxMessageBytes: 16 * 1024 * 1024, member: VERA })
+    expect(JSON.parse(filterHandshakeAck(ACK, MIRA, 16 * 1024 * 1024, TABLE)).registeredChannels).toEqual(['a:read', 'a:write'])
+  })
+
+  test('the ack names the person of the connection, whatever the runner wrote there', () => {
+    expect(JSON.parse(filterHandshakeAck({ ...ACK, member: { id: 'somebody-else', role: 'owner' } }, VERA, 2048, TABLE)).member).toEqual(VERA)
   })
 
   test("maxMessageBytes is the smaller of the runner's and the gateway's", () => {
-    expect(JSON.parse(filterHandshakeAck({ ...ACK, maxMessageBytes: 1024 }, 'owner', 2048, TABLE)).maxMessageBytes).toBe(1024)
-    expect(JSON.parse(filterHandshakeAck({ ...ACK, maxMessageBytes: undefined }, 'owner', 2048, TABLE)).maxMessageBytes).toBe(2048)
-    expect(JSON.parse(filterHandshakeAck({ ...ACK, maxMessageBytes: -1 }, 'owner', 2048, TABLE)).maxMessageBytes).toBe(2048)
+    expect(JSON.parse(filterHandshakeAck({ ...ACK, maxMessageBytes: 1024 }, MIRA, 2048, TABLE)).maxMessageBytes).toBe(1024)
+    expect(JSON.parse(filterHandshakeAck({ ...ACK, maxMessageBytes: undefined }, MIRA, 2048, TABLE)).maxMessageBytes).toBe(2048)
+    expect(JSON.parse(filterHandshakeAck({ ...ACK, maxMessageBytes: -1 }, MIRA, 2048, TABLE)).maxMessageBytes).toBe(2048)
   })
 
   test('an ack without registeredChannels gets an empty list', () => {
-    expect(JSON.parse(filterHandshakeAck({ type: 'handshake_ack' }, 'owner', 2048, TABLE)).registeredChannels).toEqual([])
+    expect(JSON.parse(filterHandshakeAck({ type: 'handshake_ack' }, MIRA, 2048, TABLE)).registeredChannels).toEqual([])
   })
 })

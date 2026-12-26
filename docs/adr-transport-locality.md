@@ -63,6 +63,8 @@ HND-05 (#470) lets the desktop app open a workspace that runs in Nexgile Cloud (
 
 The desktop host's capabilities follow the same rule (`createDesktopCapabilities`, `isMethodOfferedInCloud`): in a cloud workspace a method is offered only when its channel stays local or the runner offers it, the flags about this computer (local folders, native dialogs, language servers, debugger, editor extensions, Office add-ins, computer use, the local OAuth callback) are off, and `providerHost` is `cloud`. Nothing in that list is written by hand: it is derived from the two tables (`host.test.ts`, `routed-client.test.ts`).
 
+**The person.** Several people share a cloud workspace, so the screens need to know who the person is (their own messages, reactions, queued words and empty chats against a colleague's) and what their role allows. The web app's page tells the shared screens (`AppHost.memberId`, `workspaceAccess`); on the desktop the gateway names both in its `handshake_ack` (`member`), and the desktop host reads them from the window's connection (`createDesktopMember`). They change with the workspace, so the host says when (`onMemberChanged`). A workspace on this computer has neither: one person has it alone. An older gateway sends no `member`, and the desktop then treats the workspace as before.
+
 The LOCAL_ONLY groups that stay on this computer in a cloud workspace, and why (each group's comment in `packages/protocol/src/routing.ts` says the same):
 
 | Groups | Why they stay on this computer |

@@ -162,18 +162,28 @@ export interface AppHost {
   hotkeyDefaults?: ActionOverrides
   /** The host's workspace menu (WEB-04); not set on desktop, whose switchers list its local workspaces. */
   workspaceMenu?: HostWorkspaceMenu
-  /** The person's role in this workspace (WEB-05); not set on desktop, which screens read as `'owner'` (`useWorkspaceAccess`). */
+  /**
+   * The person's role in this workspace (WEB-05), which also says that several people share it. On desktop it is set
+   * while the window shows a cloud workspace (HND-05); not set for a local one, which screens read as `'owner'`
+   * (`useWorkspaceAccess`).
+   */
   workspaceAccess?: WorkspaceAccess
   /**
    * The person as the workspace's runner knows them (WEB-08): the gateway's `sub`, the platform user id. The Browser
-   * panel compares it with the member who has a cloud browser (RUN-14's `takeover.holder.sub`). Not set on desktop.
+   * panel compares it with the member who has a cloud browser (RUN-14's `takeover.holder.sub`). On desktop it is set
+   * while the window shows a cloud workspace (HND-05).
    */
   memberId?: string
+  /**
+   * Called when `workspaceAccess` or `memberId` changed: the desktop's window goes from one workspace to another
+   * without a new page. Not set where they never change (the web app).
+   */
+  onMemberChanged?: (callback: () => void) => () => void
   /** Drawn at the top bar's right end, also in the compact layout (WEB-15: the web's notification bell); not set on desktop. */
   topBarEnd?: ComponentType
   /**
    * The lowest role that may call a channel (RUN-10's table, WEB-16), so a screen hides what the person's role cannot
-   * do (`useRoleAllows`); undefined: any role. Not set on desktop.
+   * do (`useRoleAllows`); undefined: any role.
    */
   minRoleOf?: (channel: string) => WorkspaceAccess | undefined
   /**

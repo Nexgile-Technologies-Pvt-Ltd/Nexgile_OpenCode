@@ -3,13 +3,16 @@
  * hook, and the desktop and test hosts' fixed values.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities, useWorkspaceAccess } from '../index'
+import { getAppHost, hostOffersMethod, hostRoleAllows, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities, useSharedWorkspace, useWorkspaceAccess } from '../index'
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
 import { CLOUD_LIVE_VIEW_METHODS, createDesktopCapabilities, createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform, isMethodOfferedInCloud } from '../desktop'
+import { channelMinRole } from '../channel-roles'
 import { CHANNEL_MAP } from '../../../transport/channel-map'
+import { staysLocal } from '../../../transport/routed-client'
 import { isLocalOnly } from '@nexgile/shared/protocol'
-import { isAvailableOnRunner } from '@nexgile/shared/protocol/cloud-availability'
+import { CLOUD_CHANNELS, isAvailableOnRunner } from '@nexgile/shared/protocol/cloud-availability'
 import { createTestHost, TEST_CAPABILITIES } from '../test'
+import { answerOf } from '../test/hook-answer'
 import { BROWSER_PAGE_CAPABILITIES, createBrowserPageHost } from '../browser-page'
 import type { AppHost, HostCapabilities, HostCapabilityFlag, HostLogger } from '../types'
 import type { ElectronAPI } from '../../../shared/types'
@@ -149,28 +152,29 @@ describe('useHostCapabilities', () => {
 })
 
 describe('useWorkspaceAccess (WEB-05)', () => {
-  test('a host that gives no role (the desktop) reads as the owner', () => {
+  test('a host that gives no role (the desktop with a workspace of this computer) reads as the owner', () => {
     stubPlatform('MacIntel')
     g.window = { electronAPI: { probe: true } }
     const host = createDesktopHost()
-    expect('workspaceAccess' in host).toBe(false)
+    expect(host.workspaceAccess).toBeUndefined()
     installAppHost(host)
-    expect(useWorkspaceAccess()).toBe('owner')
+    expect(answerOf(useWorkspaceAccess)).toBe('owner')
+    expect(answerOf(useSharedWorkspace)).toBe(false)
   })
 
   test.each(['owner', 'editor', 'viewer'] as const)('a host that gives %p is read as it is', (access) => {
     installAppHost({ ...hostWith({}), workspaceAccess: access })
-    expect(useWorkspaceAccess()).toBe(access)
+    expect(answerOf(useWorkspaceAccess)).toBe(access)
   })
 
   test('the test host passes it on, and leaves it unset unless given', () => {
     expect('workspaceAccess' in createTestHost()).toBe(false)
     installAppHost(createTestHost({ workspaceAccess: 'viewer' }))
-    expect(useWorkspaceAccess()).toBe('viewer')
+    expect(answerOf(useWorkspaceAccess)).toBe('viewer')
   })
 
   test('throws the clear error before a host is installed', () => {
-    expect(() => useWorkspaceAccess()).toThrow('App host not installed')
+    expect(() => answerOf(useWorkspaceAccess)).toThrow('App host not installed')
   })
 })
 
@@ -387,5 +391,42 @@ describe('the desktop in a cloud workspace (HND-05)', () => {
     cloud = CLOUD
     expect(host.capabilities.providerHost).toBe('cloud')
     expect(host.capabilities.localFolders).toBe(false)
+  })
+
+  test('the person and their role follow the window: known in a cloud workspace, not in one on this computer', () => {
+    let member: { id: string; role: 'owner' | 'editor' | 'viewer' } | null = null
+    const callbacks: Array<() => void> = []
+    g.window = {
+      electronAPI: {
+        getActiveCloudMember: () => member && { ...member },
+        onActiveCloudWorkspaceChanged: (callback: () => void) => { callbacks.push(callback); return () => {} },
+        onTransportConnectionStateChanged: (callback: () => void) => { callbacks.push(callback); callback(); return () => {} },
+      },
+    }
+    const host = createDesktopHost()
+    let told = 0
+    const stop = host.onMemberChanged!(() => { told += 1 })
+    const editorsOnly = Object.keys(CLOUD_CHANNELS).find(channel => !staysLocal(channel) && channelMinRole(channel) === 'editor')!
+    const ofThisComputer = Object.keys(CLOUD_CHANNELS).find(channel => staysLocal(channel))!
+    // A workspace on this computer: nobody else, every control
+    expect([host.memberId, host.workspaceAccess]).toEqual([undefined, undefined])
+    expect(hostRoleAllows(host, editorsOnly)).toBe(true)
+
+    member = { id: 'vera', role: 'viewer' }
+    for (const callback of callbacks) callback()
+    expect([host.memberId, host.workspaceAccess, told]).toEqual(['vera', 'viewer', 1])
+    expect(hostRoleAllows(host, editorsOnly)).toBe(false)
+    expect(hostRoleAllows(host, ofThisComputer)).toBe(true)
+
+    // Her role changed: told once, not again for the same person
+    member = { id: 'vera', role: 'editor' }
+    for (const callback of callbacks) callback()
+    expect([host.workspaceAccess, told]).toEqual(['editor', 2])
+    expect(hostRoleAllows(host, editorsOnly)).toBe(true)
+
+    stop()
+    member = null
+    for (const callback of callbacks) callback()
+    expect([host.memberId, host.workspaceAccess, told]).toEqual([undefined, undefined, 2])
   })
 })

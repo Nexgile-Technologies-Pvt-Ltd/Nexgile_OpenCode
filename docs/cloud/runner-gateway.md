@@ -121,7 +121,8 @@ a runner token the gateway could not sign).
    runner), `webContentsId` removed, and `clientCapabilities` cut to those RUN-10's `CLOUD_CLIENT_CAPABILITIES`
    marks `providedBy: 'web'` (`client:browser:invoke` is not). The runner's `handshake_ack` reaches the browser with
    `registeredChannels` cut to the channels the policy lets this role call and `maxMessageBytes` =
-   min(runner value, `GATEWAY_MAX_MESSAGE_BYTES`). Browser messages sent meanwhile wait in a queue of at most 64.
+   min(runner value, `GATEWAY_MAX_MESSAGE_BYTES`), and with `member`: the connection's person (`id`) and their
+   workspace role (`role`), which the desktop app has from nowhere else. Browser messages sent meanwhile wait in a queue of at most 64.
 6. **Open.** Logged `gateway_connection_opened`, audited `workspace.connected` (`connection_id`,
    `runner_instance_id`, `role`), one trace span `gateway.connection` with ids only.
 

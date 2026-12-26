@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (670 of the app's 900 client methods go to it). Another 77 are answered by the browser tab itself:
+run on the cloud runner (670 of the app's 901 client methods go to it). Another 77 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -62,7 +62,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (153 methods)
+## What is not in the browser (154 methods)
 
 The controls for these are not shown in the web app.
 
@@ -72,6 +72,7 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
+| app | `getActiveCloudMember` | Who the person is in the cloud workspace of the desktop window; the web app's page knows it (`memberId`, `workspaceAccess`). |  |
 | app | `getActiveCloudWorkspace` | Whether the desktop window shows a cloud workspace. |  |
 | app | `onActiveCloudWorkspaceChanged` | Whether the desktop window shows a cloud workspace. |  |
 | app | `revealSessionPopup` | Session pop-up windows of the desktop app. |  |

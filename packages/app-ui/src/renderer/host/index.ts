@@ -11,6 +11,7 @@
  * `contextBridge` before any renderer code runs, so on desktop it stays as it is (and the desktop
  * host's `api` is that same object).
  */
+import { useSyncExternalStore } from 'react'
 import type { ElectronAPI } from '../../shared/types'
 import type { AppHost, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
@@ -66,12 +67,19 @@ export function useHostCapabilities(): HostCapabilities {
   return getAppHost().capabilities
 }
 
+const NEVER_CHANGES = () => () => {}
+
+/** What the host says about the person, read again when it says that changed (the desktop, HND-05). */
+function useOfMember<T extends string | boolean | undefined>(read: () => T): T {
+  return useSyncExternalStore(peekAppHost()?.onMemberChanged ?? NEVER_CHANGES, read, read)
+}
+
 /**
- * The person's role in this workspace (WEB-05): the host's `workspaceAccess`, `'owner'` when it gives none (the
- * desktop). Like the capabilities it never changes after the host is installed, so this needs no React state.
+ * The person's role in this workspace (WEB-05): the host's `workspaceAccess`, `'owner'` when it gives none (a
+ * workspace on this computer).
  */
 export function useWorkspaceAccess(): WorkspaceAccess {
-  return getAppHost().workspaceAccess ?? 'owner'
+  return useOfMember(() => getAppHost().workspaceAccess ?? 'owner')
 }
 
 const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
@@ -79,11 +87,11 @@ const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, edit
 /**
  * Whether the person's role may call `channel` (WEB-16, D11): RUN-10's lowest role for it, from the host, against
  * `useWorkspaceAccess()`. Screens hide the controls that would be refused (`FORBIDDEN_ROLE`); the runner still decides.
- * Always true on desktop.
+ * Always true for a workspace on this computer.
  */
 export function useRoleAllows(channel: string): boolean {
   // Read without throwing: screens with these controls are also rendered by tests that install no host
-  return hostRoleAllows(peekAppHost(), channel)
+  return useOfMember(() => hostRoleAllows(peekAppHost(), channel))
 }
 
 /** `useRoleAllows` for a given host (null: none installed, as on desktop). */
@@ -128,9 +136,9 @@ export function featureOnNow(key: HostFeatureKey): Promise<boolean> {
   return flags?.refresh ? flags.refresh(key) : Promise.resolve(true)
 }
 
-/** The person as the workspace's runner knows them (WEB-08, the gateway's `sub`); undefined on desktop. */
+/** The person as the workspace's runner knows them (WEB-08, the gateway's `sub`); undefined in a workspace on this computer. */
 export function useMemberId(): string | undefined {
-  return peekAppHost()?.memberId
+  return useOfMember(() => peekAppHost()?.memberId)
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */
@@ -150,15 +158,15 @@ export function useDevEndpointHosts(): readonly string[] {
  * tests also render without a host (Settings > AI, the provider form, WEB-06).
  */
 export function useWorkspaceAccessOrOwner(): WorkspaceAccess {
-  return peekAppHost()?.workspaceAccess ?? 'owner'
+  return useOfMember(() => peekAppHost()?.workspaceAccess ?? 'owner')
 }
 
 /**
  * Whether the app shows a workspace that several people share (the cloud, WEB-05): a source's sign-in then serves
- * every member, which the sign-in controls say (WEB-16). False on desktop.
+ * every member, which the sign-in controls say (WEB-16). False for a workspace on this computer.
  */
 export function useSharedWorkspace(): boolean {
-  return peekAppHost()?.workspaceAccess !== undefined
+  return useOfMember(() => peekAppHost()?.workspaceAccess !== undefined)
 }
 
 /** Only for tests: forget the installed host so the next test can install its own. */

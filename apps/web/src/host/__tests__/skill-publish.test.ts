@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type LibraryPublishResult, type PlatformErrorCode } from '@nexgile/platform-client'
-import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { createSkillPublish, publishRefusal } from '../methods/skill-publish'
 import { METHOD_DISPOSITIONS } from '../method-dispositions'
 import { setupHost } from './fakes'
@@ -17,13 +17,13 @@ const OTHER_ORG = '00000000-0000-4000-8000-0000000000a2'
 const WORKSPACE = '00000000-0000-4000-8000-00000000d001'
 const SKILL = '00000000-0000-4000-8000-00000000c001'
 const T0 = '2026-12-10T09:00:00.000Z'
-const messages = LOCALE_REGISTRY.en.messages as Record<string, string>
+setupI18n()
+const english = i18n.getFixedT('en')
 
-/** The English words, with `{{x}}` filled in (enough for these sentences). */
+/** The English words, as the app writes them. */
 const t = (key: string, values: Record<string, unknown> = {}) => {
-  const text = messages[key]
-  if (text === undefined) throw new Error(`missing key ${key}`)
-  return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name] ?? ''))
+  if (!i18n.exists(key, { lng: 'en' })) throw new Error(`missing key ${key}`)
+  return english(key, values)
 }
 
 const ANSWER: LibraryPublishResult = {
@@ -107,7 +107,7 @@ describe('Publish to organisation in a cloud workspace', () => {
       [apiError(403, 'forbidden'), { code: 'forbidden', message: t('specs.skillsLibrary.publish.forbidden') }],
       [apiError(404, 'not_found'), { code: 'not_found', message: t('specs.skillsLibrary.publish.notFound') }],
       [apiError(409, 'conflict', { reason: 'workspace_not_running' }), { code: 'failed', message: t('specs.skillsLibrary.publish.notRunning') }],
-      [apiError(429, 'rate_limited', undefined, { retryAfterSeconds: 120 }), { code: 'failed', message: 'Too many publishes in the last hour. Try again in 120 seconds.' }],
+      [apiError(429, 'rate_limited', undefined, { retryAfterSeconds: 120 }), { code: 'failed', message: 'Too many publishes in the last hour. Try again in 2 minutes.' }],
       [apiError(503, 'unavailable'), { code: 'unreachable', message: t('specs.skillsLibrary.publish.unreachable') }],
       [apiError(0, 'network'), { code: 'unreachable', message: t('specs.skillsLibrary.publish.unreachable') }],
       [new TypeError('Failed to fetch'), { code: 'unreachable', message: t('specs.skillsLibrary.publish.unreachable') }],

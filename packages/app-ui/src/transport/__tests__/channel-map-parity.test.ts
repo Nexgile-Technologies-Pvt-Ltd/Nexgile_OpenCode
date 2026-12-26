@@ -33,6 +33,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'onTransportConnectionStateChanged'
   | 'reconnectTransport'
   | 'getActiveCloudWorkspace' // HND-05: the routed client's own state, no IPC
+  | 'getActiveCloudMember' // HND-05: the person of the routed client's connection, no IPC
   | 'onActiveCloudWorkspaceChanged' // HND-05: the routed client's own listener, no IPC
   | 'isChannelAvailable'
   | 'getSystemWarnings' // reads env var set at startup — no IPC needed

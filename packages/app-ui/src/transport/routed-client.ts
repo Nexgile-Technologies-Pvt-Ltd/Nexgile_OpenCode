@@ -35,7 +35,7 @@
 import type { WsRpcClient, TransportConnectionState } from './client'
 import type { RpcClient } from '@nexgile/server-core/transport'
 import type { CloudWorkspaceTarget } from '@nexgile/core/types'
-import { CodedError, isLocalOnly, RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CodedError, isLocalOnly, RPC_CHANNELS, type ConnectionMember } from '@nexgile/shared/protocol'
 import { isAvailableOnRunner } from '@nexgile/shared/protocol/cloud-availability'
 
 // ---------------------------------------------------------------------------
@@ -174,6 +174,12 @@ export class RoutedClient implements RpcClient {
   /** HND-05: the active cloud workspace, or null. */
   getCloudTarget(): CloudWorkspaceTarget | null {
     return this.cloud
+  }
+
+  /** HND-05: the person of the cloud workspace's connection and their role; null for a local one and until it connected. */
+  getCloudMember(): ConnectionMember | null {
+    if (!this.cloud || this.workspaceClient === this.localClient) return null
+    return this.workspaceClient.getConnectionState().member ?? null
   }
 
   /** HND-05: called with the cloud workspace (or null) after each switch. */

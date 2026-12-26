@@ -10,14 +10,17 @@ import type { AppHost } from '../types'
 import { createDesktopCapabilities, desktopFilesPlatform } from './capabilities'
 import { createDesktopCrashReporter } from './crash'
 import { createDesktopLogger } from './logger'
+import { createDesktopMember } from './member'
 
 export { CLOUD_LIVE_VIEW_METHODS, DESKTOP_CAPABILITIES, createDesktopCapabilities, desktopFilesPlatform, isMethodOfferedInCloud } from './capabilities'
 export { createDesktopCrashReporter } from './crash'
 export { createDesktopLogger } from './logger'
+export { createDesktopMember } from './member'
 
 export function createDesktopHost(): AppHost {
   const api = (window as unknown as { electronAPI?: ElectronAPI }).electronAPI
   if (!api) throw new Error('The desktop preload did not expose window.electronAPI')
+  const person = createDesktopMember(api)
   return {
     api,
     // HND-05: they follow the window's workspace (a cloud workspace offers what RUN-10's table puts on the runner)
@@ -25,6 +28,11 @@ export function createDesktopHost(): AppHost {
     logger: createDesktopLogger(),
     crash: createDesktopCrashReporter(),
     filesPlatform: desktopFilesPlatform(),
+    // HND-05: who the person is in a cloud workspace, and their role there
+    get workspaceAccess() { return person.workspaceAccess },
+    get memberId() { return person.memberId },
+    minRoleOf: person.minRoleOf,
+    onMemberChanged: person.onMemberChanged,
     // No hotkeyDefaults: each action's defaultHotkey applies, as before
   }
 }

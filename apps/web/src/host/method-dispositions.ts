@@ -555,6 +555,7 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   // HND-05: which of the desktop's workspaces is a cloud workspace opened from Nexgile Cloud; the web app is always in one
   getActiveCloudWorkspace: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
   onActiveCloudWorkspaceChanged: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
+  getActiveCloudMember: { kind: 'hidden', reason: 'desktop-only', note: 'Who the person is in the cloud workspace of the desktop window; the web app\'s page knows it (`memberId`, `workspaceAccess`).' },
 } as const satisfies Record<PreloadOnlyMethod, Disposition>
 
 /**

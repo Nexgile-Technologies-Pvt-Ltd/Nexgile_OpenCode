@@ -18,6 +18,7 @@ import {
   SEQUENCE_ACK_INTERVAL_MS,
   requestTimeoutMs,
   isErrorCode,
+  type ConnectionMember,
   type ErrorCode,
   type MessageEnvelope,
 } from '@nexgile/shared/protocol'
@@ -78,6 +79,8 @@ export interface TransportConnectionState {
   lastClose?: TransportCloseInfo
   /** Largest message the connected server accepts (from handshake_ack); absent for older servers */
   maxMessageBytes?: number
+  /** The person of this connection, from handshake_ack; absent where the server names none (a local workspace) */
+  member?: ConnectionMember
   updatedAt: number
 }
 
@@ -668,6 +671,7 @@ export class WsRpcClient implements RpcClient {
           lastClose: undefined,
           // Replaced on every handshake, so a server switch never keeps the previous limit
           maxMessageBytes: envelope.maxMessageBytes,
+          member: envelope.member,
         })
         this.startAckTimer()
         this.resolveReady?.()

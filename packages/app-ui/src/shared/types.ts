@@ -280,6 +280,8 @@ export interface TransportConnectionState {
   lastClose?: TransportCloseInfo
   /** Largest message the connected server accepts (from handshake_ack); absent for older servers */
   maxMessageBytes?: number
+  /** The person of this connection, from handshake_ack; absent where the server names none (a local workspace) */
+  member?: import('@nexgile/shared/protocol').ConnectionMember
   updatedAt: number
 }
 
@@ -583,6 +585,11 @@ export interface ElectronAPI {
   getActiveCloudWorkspace?(): import('@nexgile/core/types').CloudWorkspaceTarget | null
   /** Preload-local (HND-05): called after each switch with the cloud workspace, or null. */
   onActiveCloudWorkspaceChanged?(callback: (cloud: import('@nexgile/core/types').CloudWorkspaceTarget | null) => void): () => void
+  /**
+   * Preload-local (HND-05): who the person is in the active cloud workspace and their role there, null for a local
+   * workspace and until the first connection. It changes with the workspace and with the connection's state.
+   */
+  getActiveCloudMember?(): import('@nexgile/shared/protocol').ConnectionMember | null
 
   /** Fired after a WebSocket reconnect. isStale=true means buffer was evicted — full refresh needed. */
   onReconnected(callback: (isStale: boolean) => void): () => void

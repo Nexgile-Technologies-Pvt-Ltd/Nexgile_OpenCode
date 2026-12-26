@@ -23,7 +23,7 @@ export const WEB_HOST_LOG_PREFIX = '[web-host]'
  * `getActiveCloudWorkspace`, which the shared app reads while it renders (`useActiveCloudWorkspace`); answered
  * `undefined`, the shared app reads "no desktop cloud workspace", as before the method existed.
  */
-export const SYNC_HIDDEN_METHODS: ReadonlySet<string> = new Set(['revealSessionPopup', 'getActiveCloudWorkspace'])
+export const SYNC_HIDDEN_METHODS: ReadonlySet<string> = new Set(['revealSessionPopup', 'getActiveCloudWorkspace', 'getActiveCloudMember'])
 
 /** Hidden methods whose error says more than `web.host.unavailable`. */
 export const HIDDEN_METHOD_MESSAGES: Readonly<Record<string, string>> = {

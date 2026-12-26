@@ -224,6 +224,17 @@ test.describe('HND-05: a cloud workspace opened from the desktop', () => {
       await expect(transcriptMessage(window, secondReply).last()).toBeVisible({ timeout: 180_000 })
       await screenshot(window, 'hnd05-4-cloud-reply-after-switch')
 
+      // The workspace is shared: an empty chat that somebody made in the browser stays when this window leaves it, and
+      // the person's own messages carry no name
+      const emptyChat = await runnerCall(webPage, owner.orgId, workspaceId!, 'sessions:create', [((await runnerCall(webPage, owner.orgId, workspaceId!, 'workspaces:get')) as Array<{ id: string }>)[0]!.id, {}]) as { id: string }
+      await window.getByText('New chat', { exact: true }).first().click()
+      await expect(transcriptMessage(window, secondReply)).toHaveCount(0)
+      await window.locator('[data-session-id]', { hasNotText: 'New chat' }).first().click()
+      await expect(transcriptMessage(window, firstReply).or(transcriptMessage(window, secondReply)).last()).toBeVisible({ timeout: 60_000 })
+      await expect(window.getByTestId('user-message-author')).toHaveCount(0)
+      const left = await runnerCall(webPage, owner.orgId, workspaceId!, 'sessions:get') as Array<{ id: string }>
+      expect(left.map(s => s.id), 'the empty chat made in the browser').toContain(emptyChat.id)
+
       // The chats ran on the runner's model, never on this computer's
       const cloudChats = apiKey ? (upstream as RealModelProxy).responses.filter(r => r.status === 200).length : (upstream as FakeLlmServer).requests.filter(r => r.method === 'POST').length
       expect(cloudChats, 'requests the cloud workspace\'s model answered').toBeGreaterThanOrEqual(2)

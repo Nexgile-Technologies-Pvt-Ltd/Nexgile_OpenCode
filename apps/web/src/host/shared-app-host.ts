@@ -12,9 +12,9 @@
  * the workspace's organisation's Skills Library (`libraryOrganisation`, SAG-03) when the person may publish there.
  */
 import type { ComponentType } from 'react'
+import { channelMinRole } from '@/host/channel-roles'
 import type { AppHost, HostFeatureFlags, HostOrganisation, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import type { Workspace } from '@nexgile/platform-client'
-import { cloudChannel } from '@nexgile/shared/protocol/cloud-availability'
 import type { WebHost } from './create-web-host'
 import { webCrashReporter, webLogger } from './shell-host'
 import { SOURCE_CALLBACK_PATH } from './source-oauth'
@@ -64,10 +64,7 @@ function callbackOf(origin = typeof location === 'undefined' ? undefined : locat
   return origin ? { sourceCallbackUrl: origin + SOURCE_CALLBACK_PATH } : {}
 }
 
-/** The lowest workspace role RUN-10's table gives a channel; undefined for a channel it does not limit. */
-export function channelMinRole(channel: string): WorkspaceAccess | undefined {
-  return cloudChannel(channel)?.minRole
-}
+export { channelMinRole }
 
 /** The role the shared app gets for `workspaces.get`'s `myAccess`; `manage` and anything else never reach the app. */
 export function workspaceAccessOf(access: Workspace['myAccess'] | undefined): WorkspaceAccess | undefined {
