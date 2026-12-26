@@ -698,6 +698,18 @@ describe('links that are missing here, looked up in the other repositories', () 
     expect((await suggestionsOf(id)).map((s) => [s.beforeText, s.afterText])).toEqual([['src/web.ts', 'octo-org/web//src/web.ts']])
   })
 
+  test('a fork counts for a file of its own, not for one that the product has too', async () => {
+    const m = await aProject(['web', 'api', 'mobile'])
+    await pushFiles('mobile', { 'src/api.ts': '// the same in the fork\n', 'src/own.ts': '// only in the fork\n' })
+    await w.t.admin`insert into project_forks (org_id, project_id, repository_id, base_id, name, position) values (${A}, ${m.projectId}, ${m.at.mobile!}, ${m.at.api!}, 'Mobile shop', 1)`
+    const id = await aDesign(m.projectId, '# Forks\n\nIn both: #[[file:src/api.ts]].\n\nIn the fork: #[[file:src/own.ts]].\n')
+    await runChecks()
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 2 })
+    const [suggestion] = await suggestionsOf(id)
+    expect(suggestion!.note).toContain('`src/api.ts` is in `octo-org/api`')
+    expect(suggestion!.note).toContain('`src/own.ts` is in `octo-org/mobile`')
+  })
+
   test('more documents than one request writes to: the rest with the next one; one with nothing to find does not stand in the way', async () => {
     const m = await aProject(['web', 'api'])
     for (let i = 0; i < ELSEWHERE_LIMITS.documents; i++) await aDesign(m.projectId, `# None ${i}\n\n#[[file:src/none-${i}.ts]]\n`)

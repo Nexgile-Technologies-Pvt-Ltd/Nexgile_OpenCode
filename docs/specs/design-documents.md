@@ -330,6 +330,9 @@ branch of the other connected repositories:
   (in place of a text that spells its path, else in brackets after its text), with its line anchor;
 - **in more than one, or in none**: only counted, for a person to settle.
 
+A [fork of the product](product-forks.md) has the files of the product too, so it counts only for a file that the product
+does not have.
+
 A document whose suggestions of an earlier press wait for a review gets no second ones, at most 25 documents get
 suggestions in one press (press again for the rest), and a repository that cannot be read is named.
 

@@ -174,9 +174,10 @@ export async function checkElsewhere(env: ElsewhereEnv, input: { orgId: string; 
       // its file is there: the link is missing for its lines, or the push that brought it back is not checked yet
       if (doc.repositoryId && has(trees.get(doc.repositoryId), p)) continue
       const places = repositories.flatMap((r) => {
-        // a fork has the same file as its base (RPO-15)
-        const kind = r.id === doc.repositoryId || r.forkOf ? null : has(trees.get(r.id), p)
-        return kind ? [{ repository: r.fullName, kind }] : []
+        const kind = r.id === doc.repositoryId ? null : has(trees.get(r.id), p)
+        // a fork has the files of its base (RPO-15), so it counts only for a file of its own; not when the base is not read
+        const own = !r.forkOf || (trees.has(r.forkOf) && !has(trees.get(r.forkOf), p))
+        return kind && own ? [{ repository: r.fullName, kind }] : []
       })
       if (places.length === 1) found.set(p, places[0]!)
       if (places.length === 0) out.nowhere++
