@@ -26,14 +26,14 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, NOBODY_ANSWERED, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
-import { questionOf } from '../observations/index.ts'
+import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -42,7 +42,7 @@ import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
-import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
+import type { Accounts, DocumentRead, DocumentReads, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { AccessMissing, Refused, RefusedForNow, SystemSilent, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
@@ -387,9 +387,9 @@ export class Gateway implements ActionGateway {
     const own = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
     let claim = own
     const isAsked = this.needsApproval(p, tool, input, who.timeZone)
-    const reads = await this.documentReads(p)
+    const documents = await this.documentReads(p)
     // what an agent does itself is not held to any document, also when it was told what a step before has decided
-    const hasOpenDocuments = reads.length > 0 && (request.agentId !== null || reads.some(({ isDecided }) => !isDecided))
+    const hasOpenDocuments = documents.reads.length > 0 && (request.agentId !== null || documents.reads.some(({ isDecided }) => !isDecided))
     let isHeld = isAsked || input.raisesApproval || hasOpenDocuments
     let takenBack: LedgerAttempt | null = null
     let doneBefore: LedgerAttempt | null = null
@@ -432,9 +432,13 @@ export class Gateway implements ActionGateway {
       const ended = afterRestore && (await this.beforeRestore(p, tool, input, claim, policies, afterRestore, doneBefore?.output ?? null))
       if (ended) return ended
 
+      if (request.observationIds.length >= MOST_OBSERVATIONS) {
+        const most = MOST_OBSERVATIONS.toLocaleString('en-US')
+        throw new Refused('unavailable', `This rests on ${most} answers of business systems or more, and nobody can look again at so many before something is changed. Do it for a part of the list at a time.`)
+      }
       const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments, takenBack }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
-      const seen = await this.data(p, tool, input.value, reads) // 9
+      const seen = await this.data(p, tool, input.value, documents) // 9
       p.signal?.throwIfAborted()
 
       const taken = await this.parts.ledger.claim(claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...seen })) // 10
@@ -720,13 +724,13 @@ export class Gateway implements ActionGateway {
   }
 
   /** What the decision rests on is read again. Gives the version that the record must have when it is written. */
-  private async data(p: Passage, tool: PreparedAction, trueInput: JsonObject, reads: readonly DocumentRead[]): Promise<Pick<AttemptNote, 'version' | 'versionOf'>> {
+  private async data(p: Passage, tool: PreparedAction, trueInput: JsonObject, documents: DocumentReads): Promise<Pick<AttemptNote, 'version' | 'versionOf'>> {
     if (p.request.observationIds.length === 0) return { version: null }
     const open = new Set<string>()
-    const result = await this.compared(p, tool, this.asking(p), trueInput, reads, open)
+    const result = await this.compared(p, tool, this.asking(p), trueInput, documents, open)
     if (result.kind === 'same') return { version: result.version, versionOf: result.versionOf }
     const { changes } = result
-    const searches = new Map(reads.flatMap(({ observationId, tool: ref }) => (p.release.tool(ref) ? [[observationId, p.release.tool(ref)!.title] as const] : [])))
+    const searches = new Map(documents.reads.flatMap(({ observationId, tool: ref }) => (p.release.tool(ref) ? [[observationId, p.release.tool(ref)!.title] as const] : [])))
     const [toAsker, toApprovers] = [wordsOf(changes, searches), wordsOf(changes, searches, open)].map((words) => `${words} Read it again and decide again.`)
     const details = { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }
     throw new Refused('data_changed', toAsker, details, [...new Set(changes.map(({ observationId }) => observationId))], toApprovers)
@@ -736,9 +740,9 @@ export class Gateway implements ActionGateway {
    * `trueInput`: what the write goes out with, when there is one. Without it nobody needs a version. `open` gets the receipts of what was read
    * with an account of the application, so that whoever decides about the action may know of it.
    */
-  private async compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null, reads: readonly DocumentRead[], open?: Set<string>): Promise<Comparison> {
+  private async compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null, documents: DocumentReads, open?: Set<string>): Promise<Comparison> {
     const { scope, observationIds, seenBy } = p.request
-    const pages = await this.changedPages(p, asking, reads)
+    const pages = await this.changedPages(p, asking, documents)
     const result = await this.parts.observations.compare({
       scope,
       observationIds,
@@ -776,8 +780,8 @@ export class Gateway implements ActionGateway {
   }
 
   /** The reads of documents on which it rests (KDL-5). */
-  private async documentReads({ request: { scope, observationIds, seenBy } }: Passage): Promise<DocumentRead[]> {
-    return observationIds.length === 0 ? [] : this.parts.facts.documentReadsOf(scope, observationIds, seenBy)
+  private async documentReads({ request: { scope, observationIds, seenBy } }: Passage): Promise<DocumentReads> {
+    return observationIds.length === 0 ? { reads: [], eyes: new Eyes() } : this.parts.facts.documentReadsOf(scope, observationIds, seenBy)
   }
 
   /**
@@ -786,7 +790,7 @@ export class Gateway implements ActionGateway {
    *
    * A page counts as it was read last, for whoever has seen both. So after a refusal it is enough to search again.
    */
-  private async changedPages(p: Passage, asking: Asking, reads: readonly DocumentRead[]): Promise<Change[]> {
+  private async changedPages(p: Passage, asking: Asking, { reads, eyes }: DocumentReads): Promise<Change[]> {
     const { areaId } = p.request.scope
     const looked = new Map<string, string | null>()
     const changes: Change[] = []
@@ -798,6 +802,7 @@ export class Gateway implements ActionGateway {
       const placeOf = (page: string) => JSON.stringify([connection, reader, page])
       return { ...read, by: { tool, connection, reader, placeOf }, places: new Set(read.pages.map(({ page }) => placeOf(page))) }
     })
+    const readAgain = pagesReadAgain(known, eyes)
     for (const read of known) {
       const { observationId, tool: ref, isDecided, by } = read
       if (by === null) {
@@ -807,7 +812,7 @@ export class Gateway implements ActionGateway {
       const { tool, connection, reader, placeOf } = by
       await this.stop({ ...p, request: { ...p.request, tool: ref } }, tool)
       await this.connected(p, tool)
-      const pages = read.pages.filter(({ page }) => !isReadAgain(read, placeOf(page), known))
+      const pages = read.pages.filter(({ page }) => !readAgain.get(observationId)!.has(placeOf(page)))
       const fresh = pages.filter(({ page }) => !looked.has(placeOf(page)))
       for (let from = 0; from < fresh.length; from += PAGES_AT_ONCE) {
         await Promise.all(fresh.slice(from, from + PAGES_AT_ONCE).map(async ({ page }) => looked.set(placeOf(page), await this.versionNow(p, asking, tool, connection, page, reader))))
@@ -1179,12 +1184,23 @@ const countedFor = ({ calledBy }: Pick<ActionRequest, 'calledBy'>, { limits }: P
 const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
 
 /**
- * Whoever acts now has read this page again later, so the later read counts for it. For an answer that was held to its pages, only another
- * one that was held to them says more. Without that, a person decides, and the same question asked again takes the place of the first one as a
- * whole, also for a page that it does not find any more.
+ * The places of each read that whoever acts now has read again later, so that the later read counts for them. For an answer that was held to
+ * its pages, only another one that was held to them says more. Without that, a person decides, and the same question asked again takes the
+ * place of the first one as a whole, also for a page that it does not find any more.
  */
-function isReadAgain(read: DocumentRead, place: string, reads: ReadonlyArray<DocumentRead & { places: ReadonlySet<string> }>): boolean {
-  return reads.some((later) => read.later.includes(later.observationId) && (read.isDecided ? later.isDecided && later.places.has(place) : later.places.has(place) || questionOf(later) === questionOf(read)))
+function pagesReadAgain(reads: ReadonlyArray<DocumentRead & { places: ReadonlySet<string> }>, eyes: Eyes): Map<string, Set<string>> {
+  const later = new Later(eyes)
+  const id = (kind: 'decided' | 'page' | 'question', what: string) => `${kind} ${what}`
+  return new Map(
+    reads.toReversed().map((read) => {
+      const { observationId, isDecided } = read
+      const [places, question] = [[...read.places], id('question', questionOf(read))]
+      const isAskedAgain = !isDecided && later.has(read, question)
+      const again = places.filter((place) => isAskedAgain || later.has(read, id(isDecided ? 'decided' : 'page', place)))
+      later.add(read, [question, ...places.flatMap((place) => [id('page', place), ...(isDecided ? [id('decided', place)] : [])])])
+      return [observationId, new Set(again)] as const
+    }),
+  )
 }
 
 /**

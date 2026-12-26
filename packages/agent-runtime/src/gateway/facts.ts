@@ -1,8 +1,8 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import type { ActionRequest, RunScope } from '../contracts/index.ts'
-import { takesPlaceBy } from '../observations/index.ts'
+import { Eyes } from '../observations/index.ts'
 import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
-import type { Accounts, DocumentRead, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
+import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 /** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
 const MOST_LEVELS = 10
@@ -78,14 +78,14 @@ export class StoredFacts implements GatewayFacts {
   async digestsOf({ areaId, runId }: RunScope, ids: readonly string[]): Promise<Array<string | null>> {
     if (ids.length === 0) return []
     const seen = await this.store.inArea(areaId, (tx) => getObservations(tx, runId, ids), 'gateway.observations')
-    return ids.map((id) => seen.find((one) => one.id === id)?.digest ?? null)
+    const digests = new Map(seen.map(({ id, digest }) => [id, digest]))
+    return ids.map((id) => digests.get(id) ?? null)
   }
 
-  async documentReadsOf({ areaId, runId }: RunScope, ids: readonly string[], seenBy: ActionRequest['seenBy']): Promise<DocumentRead[]> {
+  async documentReadsOf({ areaId, runId }: RunScope, ids: readonly string[], seenBy: ActionRequest['seenBy']): Promise<DocumentReads> {
     const { rows, own } = await this.store.inArea(areaId, async (tx) => ({ rows: await getObservations(tx, runId, ids), own: seenBy ? await ownChanges(tx, runId) : [] }), 'gateway.documents')
-    const takesPlace = takesPlaceBy(seenBy, own)
     const reads = rows.flatMap(({ id, at, tool, input, forPerson, documents, decidedIn }) => (documents ? [{ observationId: id, at: at.toISOString(), tool, input, forPerson, pages: documents, isDecided: decidedIn !== null }] : []))
-    return reads.map(({ at, ...read }, index) => ({ ...read, later: reads.slice(index + 1).filter((later) => takesPlace(later, { ...read, at })).map(({ observationId }) => observationId) }))
+    return { reads, eyes: new Eyes(seenBy, own) }
   }
 }
 

@@ -68,6 +68,8 @@ When the run has changed something itself between the two reads, or a run that b
 
 Each question is asked once more, at most five at the same time, also when several steps have asked the same. An action that rests on one read costs one more read.
 
+A step remembers up to 100,000 reads on which it rests, such as after an `each` over a long list. An action that rests on so many or more is refused with `unavailable`, and nobody is asked for an approval: nobody could look again at all of them before something is changed. Do it for a part of the list at a time.
+
 ## The last moment
 
 Between the second read and the write lie a few milliseconds. Whether somebody can come in there depends on the system:

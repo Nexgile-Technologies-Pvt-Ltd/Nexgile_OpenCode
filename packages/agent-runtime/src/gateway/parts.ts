@@ -6,6 +6,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, Approvals, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
+import type { Eyes } from '../observations/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 
@@ -54,21 +55,26 @@ export interface GatewayFacts {
   notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */
   digestsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<Array<string | null>>
-  /** Those of the observations that are reads of documents, the oldest first. `seenBy` as in `ActionRequest`. */
-  documentReadsOf(scope: ActionRequest['scope'], ids: readonly string[], seenBy: ActionRequest['seenBy']): Promise<DocumentRead[]>
+  /** Those of the observations that are reads of documents. `seenBy` as in `ActionRequest`. */
+  documentReadsOf(scope: ActionRequest['scope'], ids: readonly string[], seenBy: ActionRequest['seenBy']): Promise<DocumentReads>
 }
 
 /** A read of documents on which an action rests (KDL-5). */
 export interface DocumentRead {
   observationId: string
+  at: Time
   tool: ToolRef
   input: JsonObject
   forPerson: string | null
   pages: SeenPage[]
   /** The answer of an agent was held to what these pages say. */
   isDecided: boolean
-  /** The observations of those that came later, and that whoever acts now has seen too. */
-  later: string[]
+}
+
+/** The reads of documents on which an action rests, the oldest first, and who has seen which of them. */
+export interface DocumentReads {
+  reads: readonly DocumentRead[]
+  eyes: Eyes
 }
 
 export interface PackageSource extends ActivePackages {

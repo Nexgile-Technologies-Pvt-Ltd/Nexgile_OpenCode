@@ -72,8 +72,8 @@ export async function getObservations(tx: AreaTx, runId: string, ids: readonly s
   const runs = await runsThatRead(tx, runId, ids)
   const rows = await sqlOf(tx)<RawObservation>`
     select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents::text as documents, decided_in
-    from observations where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb)))
-      and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) order by at, id`
+    from (select distinct named from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb) named) ids
+      cross join lateral (select * from observations where area_id = ${tx.area} and id = named offset 0) one where run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) order by at, id`
   return rows.map(toObservation)
 }
 
@@ -155,9 +155,9 @@ export async function passOn(tx: AreaTx, runId: string, ids: readonly string[], 
   const runs = await runsThatRead(tx, runId, ids)
   const rows = await sqlOf(tx)<{ id: string }>`
     with decided as (
-      select *, id || ${mark}::text as passed_on from observations
-      where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb)))
-        and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and documents is not null and decided_in is not null
+      select one.*, one.id || ${mark}::text as passed_on from (select distinct named from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb) named) ids
+      cross join lateral (select * from observations where area_id = ${tx.area} and id = named offset 0) one
+      where run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and documents is not null and decided_in is not null
     ), added as (
       insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents)
       select area_id, passed_on, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, 0, null, keep_until, at, documents from decided

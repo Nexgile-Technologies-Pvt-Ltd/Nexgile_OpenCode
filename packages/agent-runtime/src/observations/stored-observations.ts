@@ -8,7 +8,8 @@ import type { Clock, Comparison, Json, JsonObject, Observation, Observations, Ru
 import { canonicalJson, inputDigest, largeDigest } from '../ledger/key.ts'
 import { decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys, unwrapCaseKey } from '../record/index.ts'
 import { addObservation, forgetObservation, getArea, getObservations, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
-import { changesIn, questionOf, type Seen, takesPlaceBy, versionFor, whatCounts } from './what-counts.ts'
+import { Eyes } from './later.ts'
+import { changesIn, questionOf, type Seen, versionFor, whatCounts } from './what-counts.ts'
 
 const DAY_MS = 86_400_000
 /** Longer than a case usually waits for people. */
@@ -58,7 +59,8 @@ export class StoredObservations implements Observations {
     const { rows, key, own } = await store.inArea(scope.areaId, async (tx) => ({
       rows: await getObservations(tx, scope.runId, observationIds), key: await readCaseKey(keys, tx, scope), own: seenBy ? await ownChanges(tx, scope.runId) : [],
     }), 'observations.compare')
-    const lost = [...new Set(observationIds)].filter((id) => !rows.some((row) => row.id === id))
+    const there = new Set(rows.map(({ id }) => id))
+    const lost = [...new Set(observationIds)].filter((id) => !there.has(id))
     if (lost.length > 0) return { kind: 'changed', changes: lost.map((observationId) => ({ observationId, record: null, field: null, isGone: true })) }
 
     const counted = rows.map((row) => ({ row, observation: asObservation(scope, row) })).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
@@ -70,7 +72,7 @@ export class StoredObservations implements Observations {
       if (!asked.has(question)) asked.set(question, readAgain(observation))
       return asked.get(question)!
     }
-    const rests = await eachOf(whatCounts(seen, about, takesPlaceBy(seenBy, own)), async (rest) => {
+    const rests = await eachOf(whatCounts(seen, about, new Eyes(seenBy, own)), async (rest) => {
       const { observation } = rest.seen
       const now = await askOnce(observation)
       // the digest first: it still holds when the answer is not kept any more

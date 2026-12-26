@@ -1,7 +1,8 @@
 /** On what of everything that a run has read an action rests, and what of that is different now. */
 import { describe, expect, test } from 'bun:test'
 import type { Counts, Json, JsonObject, Observation } from '../../contracts/index.ts'
-import { changesIn, type Seen, type TakesPlace, versionFor, whatCounts } from '../what-counts.ts'
+import { Eyes } from '../later.ts'
+import { changesIn, type Seen, versionFor, whatCounts } from '../what-counts.ts'
 
 const COUNTS: Counts = { object: 'invoice', key: ['invoiceId'], isKeyPersonal: false, fields: null, missing: [], except: [], isAboutIt: true }
 let count = 0
@@ -12,8 +13,8 @@ function seen(answer: Json | undefined, { read = 'get-invoice', input = {}, forP
   return { observation, counts: counts.map((change) => ({ ...COUNTS, ...change })), answer }
 }
 /** The changes as `<read> <record> <field>`, when each read gives what `now` says; what is not in it is as it was. */
-function compare(all: Seen[], input: JsonObject, now: Record<string, Json | null> = {}, takesPlace?: TakesPlace): { asked: string[]; changed: string[] } {
-  const rests = whatCounts(all, { object: 'invoice', input }, takesPlace)
+function compare(all: Seen[], input: JsonObject, now: Record<string, Json | null> = {}, eyesOf: (all: Seen[]) => Eyes = () => new Eyes()): { asked: string[]; changed: string[] } {
+  const rests = whatCounts(all, { object: 'invoice', input }, eyesOf(all))
   const readOf = ({ seen: { observation } }: (typeof rests)[number]) => observation.tool.id
   const changed = rests.flatMap((rest) => {
     const is = now[readOf(rest)]
@@ -209,7 +210,8 @@ describe('what was read several times', () => {
 
 describe('what was read several times, by some who have not seen what the others have', () => {
   const question = { input: { invoiceId: 'A-1' } }
-  const nobody: TakesPlace = () => false
+  /** Each was read by somebody else. */
+  const nobody = (all: Seen[]) => new Eyes(Object.fromEntries(all.map(({ observation: { observationId } }) => [observationId, `who read ${observationId}`])))
   const [open, paid] = [invoice('A-1'), invoice('A-1', { status: 'paid' })]
 
   test('each of them has to hold: when they differ, no answer of now is right for both', () => {
@@ -222,7 +224,7 @@ describe('what was read several times, by some who have not seen what the others
 
   test('an answer is replaced by any later one that was seen with it, not only by the next one', () => {
     const [first, other, last] = [seen(open, question), seen(open, question), seen(paid, question)]
-    const pairs: TakesPlace = (later, earlier) => later === last.observation && earlier === first.observation
+    const pairs = () => new Eyes(Object.fromEntries([first, other, last].map((one) => [one.observation.observationId, one === other ? 'b' : 'a'])))
     expect(compare([first, other, last], { invoiceId: 'A-1' }, { 'get-invoice': paid }, pairs)).toEqual({ asked: ['get-invoice', 'get-invoice'], changed: ['get-invoice A-1 status'] })
     expect(compare([first, last], { invoiceId: 'A-1' }, { 'get-invoice': paid }, pairs)).toEqual({ asked: ['get-invoice'], changed: [] })
   })

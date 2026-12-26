@@ -3,5 +3,6 @@
  * (docs/agents/observations.md)
  */
 export { readOf } from './passed-on.ts'
-export { questionOf, takesPlaceBy } from './what-counts.ts'
+export { Eyes, Later } from './later.ts'
+export { questionOf } from './what-counts.ts'
 export { DEFAULT_OBSERVATION_DAYS, deleteOldObservations, observationDaysOf, StoredObservations, type StoredObservationsOptions } from './stored-observations.ts'
