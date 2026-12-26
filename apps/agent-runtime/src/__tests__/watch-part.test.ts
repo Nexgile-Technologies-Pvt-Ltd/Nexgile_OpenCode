@@ -10,13 +10,14 @@ import { watchPart } from '../watch-part.ts'
 
 test('tools are looked at once an hour and sources once a minute, a failure is written down, and the end stops a look on its way', async () => {
   const clock = new ManualClock()
-  const seen = { identities: 0, access: 0, tools: [] as boolean[], sources: 0 }
+  const seen = { identities: 0, keys: 0, access: 0, tools: [] as boolean[], sources: 0 }
   const warned: Array<[string, unknown]> = []
   let fails = true
   let isAborted = false
   const part = watchPart({
     settings: { areas: [{ id: 'finance' }] } as unknown as Settings,
     identities: { round: async () => void seen.identities++ } as unknown as Identities,
+    accessKeys: { round: async () => void seen.keys++ },
     personAccess: { round: async () => void seen.access++ } as unknown as PersonAccess,
     tools: { round: async (_: string, { isStart }: { isStart: boolean }) => (seen.tools.push(isStart), { looked: 0, changed: 0, failed: 0 }) } as unknown as ToolWatch,
     sources: {
@@ -32,7 +33,7 @@ test('tools are looked at once an hour and sources once a minute, a failure is w
   })
   await part.start()
   await clock.advance(3 * 3_600_000)
-  expect(seen).toEqual({ identities: 4, access: 4, tools: [true, false, false, false], sources: 181 })
+  expect(seen).toEqual({ identities: 4, keys: 4, access: 4, tools: [true, false, false, false], sources: 181 })
   expect(warned).toHaveLength(181)
   expect(warned[0]).toEqual(['sources_not_looked_at', expect.objectContaining({ area: 'finance' })])
   // the log never gets the text of an error

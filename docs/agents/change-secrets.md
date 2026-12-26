@@ -171,7 +171,7 @@ While the vendor refuses the key, agents [wait](agent-step.md#a-model-that-is-aw
 
 ## Access keys of programs, workers and agents of another kit
 
-An [access key](runtime.md#access-keys) never gets another value, and it ends after a year at the latest. Make a new one with the same role on the page [People and keys](console.md#people-and-keys), give it to the program, and take the old one back there.
+An [access key](runtime.md#access-keys) never gets another value, and it ends after a year at the latest. The operators [read it 14 days before](runtime.md#access-keys). Make a new one with the same role on the page [People and keys](console.md#people-and-keys), give it to the program, and take the old one back there.
 
 - **A program that starts runs or sends events** sends a request again under the same `Idempotency-Key` when it got no answer. With another access key this counts as another request. So let the program hear its answers before its key is changed. A case has one run for each key of the workflow in any case.
 - **An action worker:** start a worker with the new key first, and then end the ones with the old key. They work side by side. When a key is taken back while a function runs, its result is not taken: a read goes to another worker, and an action is looked at by its check or by a person.
@@ -185,7 +185,7 @@ An [access key](runtime.md#access-keys) never gets another value, and it ends af
 | --- | --- | --- |
 | Secret of [signed events](starts.md#with-a-signature) | Write the new one as `secret` and the old one as `oldSecret`, change it at the sender, and take `oldSecret` out. No start is needed when it lies in a file or a key service | Do not write it as `oldSecret`: whoever has it could go on sending. Events of the sender are refused with 401 until it has the new one, and a sender that follows the standard sends them again |
 | The Runtime's key for [Studio](connect-studio.md) | Take it back in Studio, make a new code there, and `studio pair --code …`. Only what goes to Studio waits meanwhile. No run waits | The same, at once. The key lies only in the database, encrypted |
-| [Release keys](releases.md#the-settings) | Put the new public key beside the old one, and sign new releases with the new one. What the old one has signed stays | Write `state: revoked` to it. The open runs of its releases stop. Then [sign the same files again](releases.md#sign-the-same-files-again) with the new key: the stop goes away by itself |
+| [Release keys](releases.md#the-settings), also [when their time ends](releases.md#when-the-time-of-a-key-ends) | Put the new public key beside the old one, and sign new releases with the new one. What the old one has signed stays | Write `state: revoked` to it. The open runs of its releases stop. Then [sign the same files again](releases.md#sign-the-same-files-again) with the new key: the stop goes away by itself |
 | Keys for [your own systems](telemetry.md) (`telemetry`, a proxy) | Change it, and start the programs. What was not taken meanwhile is sent afterwards. Of the lines of the log, the last 5,000 are; the standard output has all of them | Whoever has it can write into your log server, and read nothing here |
 | The test database of Studio's drafts (`studio.testDatabase`) | Change it, and start the programs. A test that runs in this moment has to be started again | It holds only made-up cases. Make it anew |
 

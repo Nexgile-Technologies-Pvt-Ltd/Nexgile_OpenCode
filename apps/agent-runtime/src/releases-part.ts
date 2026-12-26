@@ -7,8 +7,8 @@ import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
-/** An exception ends with a day, and tests get old after some days: an hour later is soon enough. */
-const LOOK_AT_TESTS_MS = 3_600_000
+/** An exception ends with a day, tests get old after some days, and the time of a key is over one day: an hour later is soon enough. */
+const LOOK_MS = 3_600_000
 
 export function createReleases({ settings, store, clock }: { settings: Settings; store: Store; clock: Clock }, closing: AbortSignal): StoredReleases {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
@@ -27,7 +27,7 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
   const over = new AbortController()
   let watching: Promise<unknown> = Promise.resolve()
 
-  const lookAtTests = async (): Promise<void> => {
+  const look = async (): Promise<void> => {
     while (!over.signal.aborted) {
       for (const { id: area } of settings.areas) {
         try {
@@ -35,8 +35,9 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
         } catch (err) {
           log.error('release_tests_failed', { area, ...errorWords(err) })
         }
+        await releases.lookAtKeyEnds(area).catch((err: unknown) => log.warn('release_keys_not_looked_at', { area, ...errorWords(err) }))
       }
-      await pause(clock, LOOK_AT_TESTS_MS, over.signal).catch(() => {})
+      await pause(clock, LOOK_MS, over.signal).catch(() => {})
     }
   }
 
@@ -50,7 +51,7 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
         for (const release of await releases.followStarts(area)) log.warn('release_not_read', { area, release })
       }
       const folders = settings.areas.flatMap(({ id: areaId, releasesFolder: folder }) => (folder === null ? [] : [new ReleaseFolder({ areaId, folder, releases, clock, log })]))
-      watching = Promise.all([lookAtTests(), ...folders.map((folder) => folder.run(over.signal))])
+      watching = Promise.all([look(), ...folders.map((folder) => folder.run(over.signal))])
     },
     async stop() {
       over.abort()

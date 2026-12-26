@@ -177,6 +177,31 @@ test('each hour the program looks at the tools and at who answers', async () => 
   expect((await call(program, admin, 'GET', '/api/v1/areas/finance/stops')).body.stops).toEqual([])
 })
 
+test('each hour the program looks at the access keys: the operators read which one ends soon, and once more when it is over', async () => {
+  const keys = '/api/v1/areas/finance/access-keys'
+  const inDays = (days: number) => new Date(clock.now().getTime() + days * 24 * HOUR)
+  const olga = await addPerson(program, 'Olga', { finance: ['operator'] }, { endsAt: inDays(200) })
+  const made = await call(program, admin, 'POST', keys, { name: 'Build server', role: 'operator', endsAt: inDays(20).toISOString() })
+  expect(made.status).toBe(201)
+  const uses = async () => (await fetch(`${program.url}/api/v1/areas/finance/troubles`, { headers: { authorization: `Bearer ${made.body.key}` } })).status
+  const told = async () => ((await call(program, olga, 'GET', '/api/v1/areas/finance/troubles')).body.troubles as any[]).filter(({ code }) => code === 'key.ends_soon')
+  expect([await uses(), await told()]).toEqual([200, []])
+  await clock.advance(6 * 24 * HOUR)
+  await until('the operators are told', async () => (await told()).length === 1)
+  const [one] = await told()
+  expect(one).toMatchObject({ about: { key: made.body.id, state: 'ends' }, times: 1, message: expect.stringMatching(/^The access key "Build server" \(nxr_.{6}…\) of a program with the role operator, made by Olivia, ends on /) })
+  expect((await call(program, olga, 'POST', `/api/v1/areas/finance/troubles/${one.id}/note`, { times: 1 })).status).toBe(204)
+  await clock.advance(10 * 24 * HOUR)
+  expect([await uses(), await told()]).toEqual([200, []])
+  await clock.advance(4 * 24 * HOUR)
+  await until('the operators are told that it is over', async () => (await told()).length === 1)
+  expect([await uses(), (await told())[0]]).toMatchObject([401, { about: { key: made.body.id, state: 'ended' }, times: 1, message: expect.stringContaining('Since then each call with it is refused.') }])
+  // taken back: the next look finds it repaired
+  expect((await call(program, admin, 'DELETE', `${keys}/${made.body.id}`)).status).toBe(204)
+  await clock.advance(HOUR)
+  await until('the entry is gone', async () => (await told()).length === 0)
+})
+
 test('an administrator says that who answers has left: the page says so at once, and not only in the next hour', async () => {
   const cy = await addPerson(program, 'Cy', { finance: ['operator'] })
   expect((await call(program, admin, 'PUT', READER, body({ sponsor: cy.id }))).status).toBe(200)

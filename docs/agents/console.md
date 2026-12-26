@@ -137,7 +137,7 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago: 20 of them, and the way to all | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
-| What the Runtime has noticed | A connection that fails, a key that is refused, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
+| What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
 | Changed tools, changed sources | How many entries of packages are not as they were approved | [Their pages](#changed-tools) |
 
 A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in each language, else the page shows the code.

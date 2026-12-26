@@ -415,6 +415,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeEveryRole: { call: (tx) => store.takeEveryRole(tx, PERSON), answer: 'last' },
   addAccessKey: { call: (tx) => store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'another hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') }), answer: undefined },
   listAccessKeys: { call: (tx) => store.listAccessKeys(tx), answer: [] },
+  listEndingKeys: { call: (tx) => store.listEndingKeys(tx, { from: new Date(0), until: new Date('2099-01-01'), usedSince: new Date(0) }), answer: [] },
   getAccessKey: { call: (tx) => store.getAccessKey(tx, 'key-of-sales'), answer: null },
   revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // inbox.ts
@@ -546,6 +547,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteRelease: { call: (tx, ids) => store.deleteRelease(tx, ids.otherReleaseId), answer: false },
   getActiveRelease: { call: (tx) => store.getActiveRelease(tx, 'refunds'), answer: null },
   findActiveDigest: { call: (tx) => store.findActiveDigest(tx, 'refunds'), answer: null },
+  lastSigners: { call: (tx) => store.lastSigners(tx), answer: [] },
   listActiveReleases: { call: (tx) => store.listActiveReleases(tx), answer: [] },
   listReleasesBefore: { call: (tx) => store.listReleasesBefore(tx), answer: [] },
   // attempts.ts and limits.ts

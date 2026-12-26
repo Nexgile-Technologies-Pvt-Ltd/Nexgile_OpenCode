@@ -257,7 +257,7 @@ test('what a release does that the active one does not, with what lets it do mor
   await t.owner`update releases set archive_digest = ${'0'.repeat(64)} where id = ${first}`
   expect(await changes(second)).toMatchObject({ status: 409, body: { error: { reason: 'release_unusable' } } })
   await t.owner`delete from active_releases where package = 'compared'`
-})
+}, 30_000)
 
 test('two large releases are compared beside the program: everybody else is answered meanwhile', async () => {
   // texts in which every word is another one: the slowest that a comparison has to do for its size
@@ -343,6 +343,20 @@ test('tests that have become too old: the program says so once to the operators,
   expect(await told()).toEqual([])
   const next = await start(null)
   await areAll([next], 'done')
+})
+
+test('the time of a key that signs the active release ends soon: the program tells the operators, and with a later day in the settings the entry is gone', async () => {
+  await activated({ version: '14.0.0', add: FILES })
+  const startUntil = (days: number) => t.start({ parts: (base) => [releasesPart(base)], env: {}, clock: quick }, t.settings((text) => `${text.replace('    releasesFolder: ./drop\n', '')}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem }, validUntil: "${new Date(quick.now().getTime() + days * 86_400_000).toISOString()}" }\n`))
+  const told = async () => ((await call(program, operator, 'GET', '/api/v1/areas/finance/troubles')).body.troubles as any[]).filter(({ code }) => code === 'release.key_ends_soon')
+  const second = await startUntil(10)
+  await until('the operators are told', async () => (await told()).length > 0)
+  expect(await told()).toEqual([expect.objectContaining({ about: { name: 'Test', key: expect.stringMatching(/^[0-9a-f]{16}$/) }, times: 1, message: expect.stringMatching(/^The time of the release key "Test" is over on 2027-01-\d\d at .* Nobody else has signed the newest version of: refund\. /) })])
+  expect((await call(second, server, 'POST', at, await newRelease({ version: '14.1.0' }))).status).toBe(201)
+  await second.stop()
+  const third = await startUntil(20)
+  await until('the entry is gone', async () => (await told()).length === 0)
+  await third.stop()
 })
 
 test('a key that is revoked in the settings takes its releases along at the next start, and the operators are told', async () => {

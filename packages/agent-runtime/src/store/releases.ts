@@ -149,6 +149,15 @@ export async function holdRelease(tx: AreaTx, releaseId: string): Promise<Releas
   return row && toRelease(row)
 }
 
+/** The keys of the release that was signed last, of each package that has an active one. */
+export async function lastSigners(tx: AreaTx): Promise<Array<{ package: string; keyIds: string[] }>> {
+  const rows = await sqlOf(tx)<{ package: string; keyIds: string }>`
+    select distinct on (r.package) r.package, to_jsonb(r.key_ids)::text as "keyIds"
+    from releases r join active_releases a on a.area_id = r.area_id and a.package = r.package
+    where r.area_id = ${tx.area} and not r.is_draft order by r.package, r.signed_at desc, r.installed_at desc, r.id desc`
+  return all(rows).map((row) => ({ ...row, keyIds: JSON.parse(row.keyIds) as string[] }))
+}
+
 /** How many releases an area keeps, the space of their archives, and the names of their packages. Drafts are none. */
 export async function releaseSpace(tx: AreaTx): Promise<{ releases: number; bytes: number; packages: string[] }> {
   const [row] = await sqlOf(tx)<{ releases: number; bytes: string; packages: string }>`

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { dayAfter, dayOf, endOfDay, isTimeZone, windowOf, type LimitWindow } from '../window.ts'
+import { dayAfter, dayOf, endOfDay, isTimeZone, momentOf, windowOf, type LimitWindow } from '../window.ts'
 
 const at = (iso: string) => new Date(iso)
 const key = (per: LimitWindow, iso: string, zone: string) => windowOf(per, at(iso), zone, null).key
@@ -7,6 +7,12 @@ const span = (per: LimitWindow, iso: string, zone: string) => {
   const w = windowOf(per, at(iso), zone, null)
   return [w.key, w.start!.toISOString(), w.end!.toISOString()]
 }
+
+test('a moment as people of the area read it', () => {
+  expect(momentOf(at('2027-03-28T00:59:59.999Z'), 'Europe/Berlin')).toBe('2027-03-28 at 01:59 (Europe/Berlin)')
+  expect(momentOf(at('2027-03-28T01:00:00Z'), 'Europe/Berlin')).toBe('2027-03-28 at 03:00 (Europe/Berlin)')
+  expect([momentOf(at('2027-12-31T18:15:00Z'), 'Asia/Kathmandu'), momentOf(at('2027-01-01T00:00:00Z'), 'America/New_York')]).toEqual(['2028-01-01 at 00:00 (Asia/Kathmandu)', '2026-12-31 at 19:00 (America/New_York)'])
+})
 
 test('the end of a day of the calendar is the first moment of the next one, however long the day is', () => {
   const end = (day: string, timeZone: string) => endOfDay(day, timeZone).toISOString()

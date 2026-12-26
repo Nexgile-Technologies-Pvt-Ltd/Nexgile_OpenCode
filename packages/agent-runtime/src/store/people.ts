@@ -168,6 +168,15 @@ export async function listAccessKeys(tx: AreaTx, { search, workingAt, before, li
     order by k.created_at desc, k.id desc limit ${pageSize(limit, 1000, 1000)}`).map(toKey)
 }
 
+/** Those that end in this time and that something came with after `usedSince`, the first end first. */
+export async function listEndingKeys(tx: AreaTx, { from, until, usedSince }: { from: Date; until: Date; usedSince: Date }): Promise<AccessKeyRow[]> {
+  return all(await sqlOf(tx)<RawKey>`
+    select ${keyColumns(tx)}
+    from access_keys k left join people p on p.id = k.created_by
+    where k.area_id = ${tx.area} and k.revoked_at is null and k.ends_at > ${from} and k.ends_at <= ${until} and k.last_used_at > ${usedSince}
+    order by k.ends_at, k.id`).map(toKey)
+}
+
 /** One key, also when it has ended. */
 export async function getAccessKey(tx: AreaTx, keyId: string): Promise<AccessKeyRow | null> {
   const row = one(await sqlOf(tx)<RawKey>`select ${keyColumns(tx)} from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} and k.id = ${keyId}`)

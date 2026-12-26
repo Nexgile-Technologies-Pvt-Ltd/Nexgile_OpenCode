@@ -22,6 +22,7 @@ import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
 import { connectionsOf, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
+import { tellReleaseKeyEnds } from './key-ends.ts'
 import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
@@ -397,6 +398,11 @@ export class StoredReleases implements Releases {
       }
     }, 'releases.follow_keys')
     return changed
+  }
+
+  /** Tells the operators 14 days before that the time of a key is over with which the packages in use are signed. Once an hour is enough. */
+  async lookAtKeyEnds(areaId: string): Promise<void> {
+    await tellReleaseKeyEnds(this.options, areaId)
   }
 
   /**

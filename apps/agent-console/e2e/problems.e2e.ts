@@ -117,6 +117,26 @@ test('two operators at the same moment, and a problem that comes again while som
   await Promise.all(contexts.map((context) => context.close()))
 })
 
+test('keys that end soon: who may open the page for it has the way there, and who may not reads whom to ask', async ({ browser, bench }) => {
+  const message = 'The access key "Build server" (nxr_abc123…) of a program with the role operator, made by Olivia, ends on 2027-03-31 at 11:00 (Europe/Berlin). An administrator makes a new one on the page "People and keys".'
+  await bench.tell('trouble', { area: 'quarry', code: 'key.ends_soon', about: { key: 'key-1', state: 'ends' }, message })
+  await bench.tell('trouble', { area: 'quarry', code: 'release.key_ends_soon', about: { name: 'Finance', key: '0123456789abcdef' }, message: 'The time of the release key "Finance" is over on 2027-02-01.' })
+  for (const [role, isOpen] of [['administrator', true], ['operator', false]] as const) {
+    const context = await browser.newContext()
+    const page = await open(bench, context, 'quarry', [role], `Kay ${role}`)
+    const entry = (title: string) => region(page, 'What the Runtime has noticed').getByRole('listitem').filter({ hasText: title })
+    await expect(entry('An access key ends soon, or has ended')).toContainText(message)
+    await expect(entry('An access key ends soon, or has ended').getByRole('link')).toHaveCount(isOpen ? 1 : 0)
+    await expect(entry('The time of a release key ends soon, or is over').getByRole('link', { name: 'To the releases' })).toHaveAttribute('href', /\/areas\/quarry\/releases$/)
+    await expectAccessible(page)
+    if (isOpen) {
+      await entry('An access key').getByRole('link', { name: 'To people and keys' }).click()
+      await expect(h1(page)).toHaveText('People and keys')
+    }
+    await context.close()
+  }
+})
+
 test('a part that the Runtime cannot say never counts as in order', async ({ context, bench }) => {
   await bench.signInAs(context, 'Otto Meyer', { moor: ['operator'] })
   const page = await context.newPage()

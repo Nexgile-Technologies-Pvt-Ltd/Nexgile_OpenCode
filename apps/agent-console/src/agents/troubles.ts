@@ -12,6 +12,7 @@ export const TROUBLES = [
   'identity.ends_soon',
   'identity.shared_account',
   'identity.sponsor_gone',
+  'key.ends_soon',
   'mail.not_sent',
   'map.ends_soon',
   'map.no_look',
@@ -25,6 +26,7 @@ export const TROUBLES = [
   'pages.nobody',
   'record.not_kept',
   'record.wrong',
+  'release.key_ends_soon',
   'release.refused',
   'release.revoked',
   'release.taken_back',
@@ -51,6 +53,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   const [group] = code.split('.')
   if (code === 'record.wrong' && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
+  if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }

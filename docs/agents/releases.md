@@ -35,7 +35,7 @@ areas:
 | --- | --- |
 | `releases.keys` | Whose signature counts. Without a key, nothing can be installed. `publicKey` is the text of a public key or a `file`. It is no secret |
 | `state` | `active` or `revoked` |
-| `validFrom`, `validUntil` | Optional, with a zone: `"2027-01-31T00:00:00Z"`. Outside of this time nothing new is installed with the key. What is installed stays |
+| `validFrom`, `validUntil` | Optional, with a zone: `"2027-01-31T00:00:00Z"`. Outside of this time nothing new is installed with the key. What is installed stays. The operators hear of the end [14 days before](#when-the-time-of-a-key-ends) |
 | `areas.<id>.releasesFolder` | A folder whose releases are installed by themselves |
 | `areas.<id>.forTests` | `true`: the area takes a release without a test report too, and activates one whatever its report says. An agent there needs [no identity](identities.md#where-nothing-is-real) |
 
@@ -126,6 +126,18 @@ Write `state: revoked` to the key, or take it out of the settings, and start the
 - A key whose `validUntil` is over takes nothing back.
 
 Pages and records of old runs stay readable: the names of their steps come from the release that was installed, whose files are held to its digest.
+
+## When the time of a key ends
+
+14 days before the `validUntil` of a key, the operators read it on the page [Problems](console.md#problems) (`release.key_ends_soon`), with the packages that nobody else signs: those with an active release, whose newest version no other trusted key has signed that is valid for longer. When the time is over, the same entry says so and is new again. Until then nobody would notice, because everything that is installed goes on, and the next version is refused with `key_expired` on the day on which somebody needs it.
+
+The entry goes away by itself when one of these is done:
+
+- The next version of each package is signed with another key, or [the same files again](#sign-the-same-files-again). That key has to stand in the settings of the Runtime first.
+- The key has a later `validUntil` in the settings, or none, and the program was started again.
+- The key is revoked, or taken out of the settings. Then [its releases stop](#when-a-key-is-revoked).
+
+A key that signs nothing in use any more ends without a word.
 
 ## Routes
 

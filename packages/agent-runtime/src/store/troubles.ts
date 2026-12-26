@@ -40,8 +40,9 @@ export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id:
 /**
  * Brings the troubles with this code to what holds now, for what is looked at again and again: a new one is written down, one that says
  * something else now is new again, one that says the same stays as it is, and one that is not among them is over and goes away.
+ * `firstWordsStay`: a message has something in it that goes on changing, such as when a key was used, and that alone is no news.
  */
-export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArray<Omit<NewTrouble, 'code' | 'at'>>, at: Date): Promise<void> {
+export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArray<Omit<NewTrouble, 'code' | 'at'>>, at: Date, { firstWordsStay = false }: { firstWordsStay?: boolean } = {}): Promise<void> {
   const rows = now.map(({ about, message }) => ({ id: idOf(code, about), about, message: madeSaveable(message.slice(0, 2000)) }))
   await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and id not in (select jsonb_array_elements_text(${JSON.stringify(rows.map(({ id }) => id))}::text::jsonb))`
   if (rows.length === 0) return
@@ -50,7 +51,7 @@ export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArra
     select ${tx.area}, r.id, ${code}, r.about, r.message, ${at}, ${at} from jsonb_to_recordset(${JSON.stringify(rows satisfies Json)}::text::jsonb) as r (id text, about jsonb, message text)
     on conflict (area_id, id) do update set
       times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
-      where troubles.message <> excluded.message`
+      where troubles.message <> excluded.message and not ${firstWordsStay}::boolean`
 }
 
 /** Whether this trouble is written down, also when somebody took note of it: for what is found again after each start of the program. */
