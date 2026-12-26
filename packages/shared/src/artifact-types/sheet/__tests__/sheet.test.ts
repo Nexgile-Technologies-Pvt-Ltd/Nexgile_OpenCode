@@ -13,6 +13,7 @@ import {
   formatCellValue,
   parseSheetContent,
   parseTsv,
+  describeFormulaResults,
   sheetFormulaErrors,
   pasteTsv,
   rangeToTsv,
@@ -279,6 +280,35 @@ describe('sheetFormulaErrors', () => {
     expect(text).toContain('Budget!B1 =Other!A1/A1 shows #DIV/0! (a division by an empty or zero cell)')
     expect(text).toContain('Budget!B2 =NOPE(1) shows #NAME? (a function the sheet does not know)')
     expect(text).toContain('Budget!B3 =Missing!A1 shows #REF! (a cell or sheet that is not there)')
+  })
+
+  it('names a COUNT over names, which shows 0, and not one over numbers, blanks or both', () => {
+    const cells = { A1: { v: 'Solar Filter' }, A2: { v: 'The Comet Book' }, B1: { v: 69.95 }, B2: { v: 0.99 } }
+    expect(sheetFormulaErrors(sheet({ ...cells, C1: { f: 'COUNT(A1:A2)' } })))
+      .toBe('C1 =COUNT(A1:A2) counts numbers only, and A1:A2 holds text: COUNTA counts every filled cell.')
+    expect(sheetFormulaErrors(sheet({ ...cells, C1: { f: 'COUNT(B1:B2)' }, C2: { f: 'COUNTA(A1:A2)' }, C3: { f: 'COUNT(D1:D9)' }, C4: { f: 'COUNT(A1:B2)' } }))).toBeUndefined()
+    expect(sheetFormulaErrors(sheet({ ...cells, C1: { f: 'A1*2' }, C2: { f: 'SUM(B1:B2)/COUNT(A1:A2)' } })))
+      .toMatch(/^Formula errors: C1 =A1\*2 shows #VALUE!.*C2 =SUM\(B1:B2\)\/COUNT\(A1:A2\) counts numbers only/)
+  })
+})
+
+describe('describeFormulaResults', () => {
+  const read = (sheets: unknown) => {
+    const parsed = parseSheetContent({ sheets })
+    if (!parsed.ok) throw new Error(parsed.error)
+    return parsed.content
+  }
+
+  it('lists what each formula shows, totals first, with the format of its cell', () => {
+    const content = read([{ name: 'Prices', cells: { A1: { v: 'Filter' }, B1: { v: 69.95 }, C1: { f: 'B1*2' }, A2: { v: 'Book' }, B2: { v: 0.99 }, A3: { f: 'COUNT(A1:A2)' }, B3: { f: 'AVERAGE(B1:B2)', fmt: 'currency' } } }])
+    expect(describeFormulaResults(content)).toBe('A3 =COUNT(A1:A2) → 0\nB3 =AVERAGE(B1:B2) → $35.47\nC1 =B1*2 → 139.9')
+  })
+
+  it('is empty without formulas, names the sheet when there are several, and stops at the limit', () => {
+    expect(describeFormulaResults(read([{ name: 'A', cells: { A1: { v: 1 } } }]))).toBe('')
+    const cells = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`A${i + 1}`, { f: `${i}+1` }]))
+    expect(describeFormulaResults(read([{ name: 'A', cells }, { name: 'B', cells: {} }]), 2))
+      .toBe('A!A1 =0+1 → 1\nA!A2 =1+1 → 2\n… 3 more formulas (read_artifact lists every cell)')
   })
 })
 

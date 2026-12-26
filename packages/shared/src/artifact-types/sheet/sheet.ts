@@ -634,6 +634,29 @@ export function describeSheetForAgent(content: SheetContent, maxCells = 2_000): 
   return lines.join('\n')
 }
 
+/**
+ * What the formulas of a sheet show, one line each (`B13 =COUNT(A2:A11) → 0`): the write of a sheet
+ * answers with it, so that the agent reads the numbers off the sheet and does not guess them. Totals
+ * (a formula over a range) come first; at most `max`. Empty for a sheet without formulas.
+ */
+export function describeFormulaResults(content: SheetContent, max = 30): string {
+  const computed = computeSheetContent(content)
+  const totals: string[] = []
+  const others: string[] = []
+  for (const sheet of content.sheets) {
+    const values = computed.get(sheet.name)
+    for (const [key, cell] of Object.entries(sheet.cells)) {
+      if (cell.f === undefined) continue
+      const where = content.sheets.length > 1 ? `${sheet.name}!${key}` : key
+      const line = `${where} =${cell.f} → ${formatCellValue(values?.get(key), cell.fmt, { currency: cell.cur })}`
+      ;(cell.f.includes(':') ? totals : others).push(line)
+    }
+  }
+  const lines = [...totals, ...others]
+  if (lines.length > max) lines.splice(max, lines.length - max, `… ${lines.length - max} more formulas (read_artifact lists every cell)`)
+  return lines.join('\n')
+}
+
 const FORMULA_ERROR_MEANS: Partial<Record<SheetErrorCode, string>> = {
   '#VALUE!': 'text where a number is needed',
   '#REF!': 'a cell or sheet that is not there',
@@ -659,31 +682,49 @@ function formulaCellsOnSheet(formula: string): string[] {
 }
 
 /**
+ * The first `COUNT` of a formula whose cells hold text and no number: it counts 0 of ten names.
+ * Undefined when there is none, or when it names cells of another sheet.
+ */
+function countOfText(formula: string, values: ReadonlyMap<string, unknown> | undefined): string | undefined {
+  for (const m of formula.matchAll(/(?<![A-Za-z0-9_.])COUNT\(([^()!]*)\)/gi)) {
+    const counted = formulaCellsOnSheet(m[1]!).map(key => values?.get(key))
+    if (counted.some(value => typeof value === 'string' && value !== '') && !counted.some(value => typeof value === 'number')) return m[1]!
+  }
+  return undefined
+}
+
+/**
  * The formulas that show an error (`#VALUE!`, `#REF!`, `#DIV/0!`, `#NAME?`, `#CIRC!`; not `#N/A`,
  * which a lookup may mean), as the render check reports them: the cells where an error starts (none
  * of the cells their formula names shows one), else every cell that shows one; at most `max`.
- * Undefined when every formula computes.
+ * After them each `COUNT` over text, which shows a wrong 0. Undefined when every formula computes.
  */
 export function sheetFormulaErrors(content: SheetContent, max = 5): string | undefined {
   const computed = computeSheetContent(content)
   const failing: Array<{ sheet: string; key: string; f: string; code: SheetErrorCode; origin: boolean }> = []
+  const counts: string[] = []
   for (const sheet of content.sheets) {
     const values = computed.get(sheet.name)
     for (const [key, cell] of Object.entries(sheet.cells)) {
       if (cell.f === undefined) continue
       const value = values?.get(key)
+      const text = countOfText(cell.f, values)
+      if (text) counts.push(`${content.sheets.length > 1 ? `${sheet.name}!${key}` : key} =${cell.f} counts numbers only, and ${text} holds text: COUNTA counts every filled cell.`)
       if (!isSheetError(value) || value.code === '#N/A') continue
       const origin = !formulaCellsOnSheet(cell.f).some(ref => isSheetError(values?.get(ref)))
       failing.push({ sheet: sheet.name, key, f: cell.f, code: value.code, origin })
     }
   }
-  if (failing.length === 0) return undefined
+  if (failing.length === 0) return counts.length > 0 ? counts.slice(0, max).join(' ') : undefined
   const origins = failing.filter(each => each.origin)
   const shown = (origins.length > 0 ? origins : failing).slice(0, max)
   const where = (each: (typeof failing)[number]) => (content.sheets.length > 1 ? `${each.sheet}!${each.key}` : each.key)
   const cells = shown.map(each => `${where(each)} =${each.f} shows ${each.code}${FORMULA_ERROR_MEANS[each.code] ? ` (${FORMULA_ERROR_MEANS[each.code]})` : ''}`)
   const more = failing.length > shown.length ? ` ${failing.length} cells show an error in all.` : ''
-  return `Formula errors: ${cells.join('; ')}.${more} Fix the formula or the cells it names, so the sheet shows numbers, not errors.`
+  return [
+    `Formula errors: ${cells.join('; ')}.${more} Fix the formula or the cells it names, so the sheet shows numbers, not errors.`,
+    ...counts.slice(0, max),
+  ].join(' ')
 }
 
 // ── XLSX ─────────────────────────────────────────────────────────────────────

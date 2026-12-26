@@ -438,6 +438,19 @@ describe('sheet artifacts (ART-43)', () => {
     expect(shown.text).toContain('Edit a sheet by cell')
   })
 
+  it('each write says what the formulas show, so that the answer names the numbers of the sheet', async () => {
+    const ctx = ctxFor(chat)
+    const names = JSON.stringify({ sheets: [{ name: 'Products', cells: { A1: { v: 'Solar Filter' }, A2: { v: 'The Comet Book' }, A3: { f: 'COUNT(A1:A2)' } } }] })
+    const made = JSON.parse((await call(ctx, 'create_artifact', { type: 'sheet', name: 'Star products', description: 'Products.', icon: 'table', content: names })).text)
+    expect(made.formulas).toBe('A3 =COUNT(A1:A2) → 0')
+    const byCell = await call(ctx, 'update_artifact', { id: made.id, base: 1, changeNote: 'Counts names', edits: [{ old: 'cells.A3', new: '=COUNTA(A1:A2)' }] })
+    expect(JSON.parse(byCell.text).formulas).toBe('A3 =COUNTA(A1:A2) → 2')
+    const whole = await call(ctx, 'update_artifact', { id: made.id, base: JSON.parse(byCell.text).version, changeNote: 'Again', content: names })
+    expect(JSON.parse(whole.text).formulas).toBe('A3 =COUNT(A1:A2) → 0')
+    const plain = await call(ctx, 'create_artifact', { type: 'sheet', name: 'Star names', description: 'Names.', icon: 'table', content: JSON.stringify({ sheets: [{ name: 'S', cells: { A1: { v: 'x' } } }] }) })
+    expect(JSON.parse(plain.text).formulas).toBeUndefined()
+  })
+
   it('a stale base still comes back as stale_base; mixed and unknown-sheet edits write nothing', async () => {
     const ctx = ctxFor(chat)
     const id = await seedSheet(ctx)

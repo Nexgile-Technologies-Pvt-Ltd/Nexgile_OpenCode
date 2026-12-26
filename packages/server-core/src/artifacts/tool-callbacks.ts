@@ -42,7 +42,7 @@ import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
 import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
 import type { ArtifactRowWrite } from '@nexgile/shared/artifacts/rows'
-import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
+import { applySheetToolEdits, describeFormulaResults, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
 import { applyDesignToolEdits, isDesignFramePath, parseDesignContent } from '@nexgile/shared/artifact-types/design'
 import { checkSelectionGuard, selectionGuardRefusal } from '@nexgile/shared/artifacts/selection'
 import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath, parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
@@ -375,6 +375,14 @@ function boardText(type: string, content: string): { board?: string } {
   return parsed.ok ? { board: describeWhiteboardForAgent(parsed.content) } : {}
 }
 
+/** What the formulas of a sheet just written show: the agent named "10 products" where its sheet showed 0. */
+function formulaResults(type: string, content: string): { formulas?: string } {
+  if (type !== 'sheet') return {}
+  const parsed = parseSheetContent(content)
+  const formulas = parsed.ok ? describeFormulaResults(parsed.content) : ''
+  return formulas ? { formulas } : {}
+}
+
 /** A sheet's cells with their computed values, as the person sees them (read_artifact on a sheet). */
 function sheetCells(type: string, content: string): { cells?: string } {
   if (type !== 'sheet') return {}
@@ -640,6 +648,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         name: written.config.name,
         action: 'created' as const,
         ...(deck.note ? { designSystem: deck.note } : {}),
+        ...formulaResults(written.config.type, content),
       }
       const advice =
         dashboardCheck(written.config.type, written.config.name, written.version.n, content, deps.requestText?.()) ??
@@ -708,6 +717,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             action: 'updated' as const,
             ...(written.folded ? { versionNote: foldedVersionNote(written.version.n) } : {}),
             ...answered,
+            ...formulaResults(written.config.type, applied.content),
             ...(structuredCheck ? { check: structuredCheck } : {}),
             ...structuredSeen,
           }
@@ -769,6 +779,10 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           ...(deckNote ? { designSystem: deckNote } : {}),
         }
         const seen = await look(written.config, written.version.n, undefined, pass)
+        if (written.config.type === 'sheet') {
+          const sheet = await service.getVersion(deps.workspace, written.config.id, written.version.n)
+          return { ...result, ...('content' in sheet ? formulaResults('sheet', sheet.content) : {}), ...seen }
+        }
         // The contract lint's words, for html and app (ART-73) alike (see `lint`)
         if (isPageType(written.config.type)) return { ...result, ...lintText(written.version.n, versionCheck, pass !== 'first'), ...seen }
         if (written.config.type !== 'data' && written.config.type !== 'slides' && written.config.type !== 'design') return { ...result, ...seen }

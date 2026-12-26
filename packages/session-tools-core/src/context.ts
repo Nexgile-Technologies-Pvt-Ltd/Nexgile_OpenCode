@@ -1015,6 +1015,8 @@ export interface ArtifactToolWriteResult {
    * look found and the one fix pass, or why it did not look.
    */
   renderCheck?: string;
+  /** What a sheet's formulas show, one line each, so that the answer names the sheet's own numbers. */
+  formulas?: string;
   /** ART-20: the check's four pictures, for a model that sees images; sent as image blocks, not in the JSON. */
   images?: Array<{ data: string; mimeType: string }>;
   /** ART-40: the person's comments this version resolves, or leaves open. */

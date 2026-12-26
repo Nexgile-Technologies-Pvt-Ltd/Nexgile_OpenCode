@@ -1233,6 +1233,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 276.19 | Accessibility and themes | The grid is an ARIA grid; light and dark screenshots | e2e artifacts-sheet |
 | 276.20 | A comment on a cell | Says "B5", not `<div>`, and the agent is told the cell and its tab | e2e artifacts-sheet › a comment on a cell names the cell and its tab… |
 | 276.21 | Typing `=TODAY()` or `=TODAY()+14` | Shows a date, as in Excel | unit sheet.test.ts |
+| 276.22 | Corner: the agent counts names with `COUNT`, which counts numbers only | The write answers with what each formula shows, and the check names the `COUNT` over text and `COUNTA`; the agent no longer says "10 products" where the sheet shows 0 | unit sheet.test.ts › names a COUNT over names…, › describeFormulaResults; tool-callbacks.test.ts › each write says what the formulas show… |
 
 **Known flake:** the 5,000-row scroll check has been seen to fail in long full runs and pass alone (project notes, 19 Nov). Not filed as an issue.
 
