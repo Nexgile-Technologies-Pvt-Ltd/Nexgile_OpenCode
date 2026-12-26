@@ -202,10 +202,16 @@ export function unstage(dir: string, paths: string[] | 'all'): Promise<void> {
 
 /**
  * Throws away unstaged changes: tracked files go back to their staged (or committed) content,
- * untracked files are deleted. Which is which comes from git, not from the caller.
+ * untracked files are deleted. Which is which comes from git, not from the caller. `merge` gives up
+ * the merge that is open: what was chosen in its files is lost, what was there before it comes back.
  */
-export function discard(dir: string, paths: string[] | 'all'): Promise<void> {
+export function discard(dir: string, paths: string[] | 'all' | 'merge'): Promise<void> {
   return inRepo(dir, async (root) => {
+    if (paths === 'merge') {
+      if (!(await isMerging(root))) throw new Error('No merge is open here any more.')
+      await gitOrThrow(root, ['merge', '--abort'])
+      return
+    }
     const status = await readStatus(root)
     const wanted = paths === 'all' ? null : new Set(checkRepoPaths(paths))
     const selected = status.unstaged.filter(change => !wanted || wanted.has(change.path))

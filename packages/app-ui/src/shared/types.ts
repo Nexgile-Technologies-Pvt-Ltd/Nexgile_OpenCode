@@ -1329,8 +1329,8 @@ export interface ElectronAPI {
   sourceControlInit(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlStatusResult>
   sourceControlStage(dir: string, paths: string[] | 'all'): Promise<void>
   sourceControlUnstage(dir: string, paths: string[] | 'all'): Promise<void>
-  /** Throws away unstaged changes (untracked files are deleted) */
-  sourceControlDiscard(dir: string, paths: string[] | 'all'): Promise<void>
+  /** Throws away unstaged changes (untracked files are deleted); `merge`: gives up the merge that is open */
+  sourceControlDiscard(dir: string, paths: string[] | 'all' | 'merge'): Promise<void>
   sourceControlFileDiff(dir: string, path: string, staged: boolean, origPath?: string): Promise<import('@nexgile/shared/protocol').SourceControlFileDiff>
   sourceControlCommit(dir: string, message: string): Promise<import('@nexgile/shared/protocol').SourceControlCommitResult>
   sourceControlBranches(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlBranch[]>

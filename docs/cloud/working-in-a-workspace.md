@@ -32,7 +32,8 @@ A new chat works in the workspace's own folder, above the repositories, so its a
 it find the repositories by themselves:
 
 - **Source Control** shows the repository at once when the workspace has one, and asks which when it has several. The
-  picker at its top changes to another.
+  picker at its top changes to another. A merge with conflicts is finished there, or left with **Give up the merge**:
+  the files are then as they were before it.
 - **The editor** checks each file with the language server of the repository the file is in. In TypeScript, JavaScript and
   Python, F12 goes to a definition in another file, Shift+F12 lists the uses in the repository, and F2 renames in all
   of its files: open files keep the change unsaved, the others are saved.

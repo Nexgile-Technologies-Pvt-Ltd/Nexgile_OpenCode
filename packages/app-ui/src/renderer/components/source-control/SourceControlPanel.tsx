@@ -138,7 +138,7 @@ function joinRepoPath(root: string, path: string): string {
   return `${root.replace(/[\\/]+$/, '')}/${path}`
 }
 
-type DiscardTarget = { kind: 'file'; change: SourceControlFileChange } | { kind: 'all' }
+type DiscardTarget = { kind: 'file'; change: SourceControlFileChange } | { kind: 'all' } | { kind: 'merge' }
 
 interface OpenDiff {
   change: SourceControlFileChange
@@ -178,7 +178,11 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
     const target = discardTarget
     setDiscardTarget(null)
     if (!dir || !target) return
-    await run('discard', () => window.electronAPI.sourceControlDiscard(dir, target.kind === 'all' ? 'all' : changePaths(target.change)))
+    const done = await run('discard', async () => {
+      await window.electronAPI.sourceControlDiscard(dir, target.kind === 'file' ? changePaths(target.change) : target.kind)
+      return true
+    })
+    if (done && target.kind === 'merge') toast.success(t('sourceControl.mergeGivenUp'))
   }
 
   // A merge brings its own message, and needs its commit also when nothing of it is left to stage
@@ -404,9 +408,14 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
           {/* Changed files */}
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
             {result.status.merging && (
-              <p role="status" className="px-3 py-2 text-label-sm text-secondary">
-                {t(result.status.conflicts.length > 0 ? 'sourceControl.merging' : 'sourceControl.mergeReady')}
-              </p>
+              <div className="flex flex-col items-start gap-1.5 px-3 py-2">
+                <p role="status" className="text-label-sm text-secondary">
+                  {t(result.status.conflicts.length > 0 ? 'sourceControl.merging' : 'sourceControl.mergeReady')}
+                </p>
+                <Button variant="ghost" size="sm" className="-ml-2" disabled={!!busy} onClick={() => setDiscardTarget({ kind: 'merge' })}>
+                  {t('sourceControl.giveUpMerge')}
+                </Button>
+              </div>
             )}
             {changeCount === 0 && !result.status.merging && <p className="pane-empty min-h-full px-3 py-6 text-label text-tertiary">{t('sourceControl.noChanges')}</p>}
             {result.status.conflicts.length > 0 && (
@@ -480,16 +489,16 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
       <Dialog open={!!discardTarget} onOpenChange={(open) => { if (!open) setDiscardTarget(null) }}>
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
-            <DialogTitle>{t('sourceControl.discardTitle')}</DialogTitle>
+            <DialogTitle>{t(discardTarget?.kind === 'merge' ? 'sourceControl.giveUpMergeTitle' : 'sourceControl.discardTitle')}</DialogTitle>
             <DialogDescription>
               {discardTarget?.kind === 'file'
                 ? t('sourceControl.discardFileMessage', { file: discardTarget.change.path })
-                : t('sourceControl.discardAllMessage')}
+                : t(discardTarget?.kind === 'merge' ? 'sourceControl.giveUpMergeMessage' : 'sourceControl.discardAllMessage')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDiscardTarget(null)}>{t('common.cancel')}</Button>
-            <Button variant="danger-solid" onClick={() => { void confirmDiscard() }}>{t('sourceControl.discard')}</Button>
+            <Button variant="danger-solid" onClick={() => { void confirmDiscard() }}>{t(discardTarget?.kind === 'merge' ? 'sourceControl.giveUpMerge' : 'sourceControl.discard')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -60,7 +60,7 @@ export function registerSourceControlHandlers(server: RpcServer, deps: HandlerDe
   server.handle(sc.INIT, async (_ctx, dir: string): Promise<SourceControlStatusResult> => initRepository(dir))
   server.handle(sc.STAGE, async (_ctx, dir: string, paths: Paths): Promise<void> => stage(dir, paths))
   server.handle(sc.UNSTAGE, async (_ctx, dir: string, paths: Paths): Promise<void> => unstage(dir, paths))
-  server.handle(sc.DISCARD, async (_ctx, dir: string, paths: Paths): Promise<void> => discard(dir, paths))
+  server.handle(sc.DISCARD, async (_ctx, dir: string, paths: Paths | 'merge'): Promise<void> => discard(dir, paths))
   server.handle(sc.FILE_DIFF, async (_ctx, dir: string, path: string, staged: boolean, origPath?: string): Promise<SourceControlFileDiff> =>
     fileDiff(dir, path, !!staged, origPath))
   server.handle(sc.COMMIT, async (_ctx, dir: string, message: string): Promise<SourceControlCommitResult> => commit(dir, message))
