@@ -949,6 +949,11 @@
       "outcome": "pass",
       "checked": "provider contract suites on the fake API server and Docker (349 pass), policies, pull policy and in-runner checks pass, runner-hosts of four clouds with tofu; runners behind their egress gateway used daily here. Not checked: gVisor hosts, a cluster and a host that is lost in a real cloud (#1104)",
       "at": "2026-12-26T03:43:56.315Z"
+    },
+    "cloud/local-stack": {
+      "outcome": "pass",
+      "checked": "Every command and address of the page tried on this machine; scripts/cloud-dev 134 tests, infra/dev with its seed 301, gh-cli 24, the fake Git server 33: all pass",
+      "at": "2026-12-26T05:00:34.790Z"
     }
   },
   "unreachable": {

@@ -81,6 +81,8 @@ test.describe('the app\'s headers @security', () => {
   })
 
   test('the fonts are the app\'s own, from its origin', async ({ page }) => {
+    // The browser keeps the first 250 files of a page only; the development server gives more modules than that
+    await page.addInitScript(() => performance.setResourceTimingBufferSize(10_000))
     await page.goto('/sign-in')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     const faces = await page.evaluate(async () => {

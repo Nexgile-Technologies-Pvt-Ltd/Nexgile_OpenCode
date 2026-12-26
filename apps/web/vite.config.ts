@@ -131,6 +131,9 @@ export default defineConfig(({ command }): UserConfig => ({
     // web:serve; browsers reach it at http://localhost:5180 all the same
     host: process.env.NEXGILE_WEB_HOST || undefined,
     strictPort: true,
+    // As in production: no page of another origin may read an answer. Vite's own default lets every page of this machine,
+    // on any port, read what the server gives, `/api` included
+    cors: false,
     // Compiled while the server starts, with everything they import: the Specs area is more than a thousand modules, and
     // the first page of a fresh server otherwise shows only "Loading…" for longer than a test waits
     warmup: { clientFiles: ['./main.tsx', './specs/routes.tsx', './studio/routes.tsx'] },
