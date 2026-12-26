@@ -68,6 +68,25 @@ for (const [name, { at, roles, field, nothing }] of Object.entries(LISTS)) {
   })
 }
 
+test('the list of releases says what the choice of a package has brought, and "back" too', async ({ bench, context }) => {
+  await bench.tell('bookings', { area: 'echo' })
+  await bench.signInAs(context, 'Lea', { echo: ['operator'] })
+  await listen(context)
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/echo/releases?package=xyz`)
+  const all = page.getByRole('main').getByRole('region', { name: 'All that are installed' })
+  await expect(all.getByText('There is none.')).toBeVisible()
+  await all.getByRole('combobox', { name: 'Package' }).selectOption('')
+  await all.getByRole('button', { name: 'Show' }).press('Enter')
+  await expect(all.getByRole('listitem').first()).toBeVisible()
+  const shows = await all.getByRole('listitem').count()
+  const said = async (): Promise<string[]> => (await heardOn(page)).filter(({ by }) => by === 'voice').map(({ text }) => text)
+  const sentence = shows === 1 ? 'The list shows 1 entry.' : expect.stringMatching(new RegExp(`^The list shows ${shows} entries(?:, and there are more)?\\.$`))
+  await expect.poll(said).toEqual([sentence])
+  await page.goBack()
+  await expect.poll(said).toEqual([sentence, 'There is none.'])
+})
+
 test('a list that changes by itself says what is new, and not again what a search has brought', async ({ bench, context }) => {
   const role = `lead-${crypto.randomUUID().slice(0, 8)}`
   await bench.tell('ask', { role, hours: 20 })
