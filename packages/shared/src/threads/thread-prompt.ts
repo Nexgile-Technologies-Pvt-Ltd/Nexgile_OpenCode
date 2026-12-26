@@ -122,6 +122,14 @@ export const THREAD_COMMENTARY_RULES = [
 ].join('\n')
 
 /**
+ * A file that a tool wrote and somebody changed afterwards (client code of a contract, made to fit the code that reads
+ * it): written again from its source alone it loses those changes, and what reads it stops working, although the diff
+ * looks like the tool's own. For a thread that changes files. Model-facing.
+ */
+export const THREAD_GENERATED_FILES_RULE =
+  'When your task needs a file written again that a tool wrote (its first lines often say so: generated client code, a parser, a bundle), first run that tool on the source as it was before your change, outside the repository, and compare the result with the file in the repository. When they differ, somebody changed the file by hand, or used another version or other options of the tool: keep those differences in the new file, check that every name its readers use is still there, and say in your report what they were. When you cannot run the tool, compare your new file with the old one in the same way.'
+
+/**
  * How a thread treats the person's later messages in its chat (and their words the coordinator
  * passes on): what each kind calls for, and the tools for it. Which kind a message is stays the
  * thread's own judgement: nothing here routes by its words. Model-facing.
@@ -224,7 +232,7 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
         ]),
     ...(chat
       ? ['You run in Chat mode: answer or explore, and change no file. Your mode is fixed: do not call switch_mode (it is refused in a thread). When the task needs a change, say so in your report under could_not_reach.']
-      : ['Your mode is fixed for this thread: do not call switch_mode (it is refused in a thread).']),
+      : ['Your mode is fixed for this thread: do not call switch_mode (it is refused in a thread).', ...(input.folder ? [THREAD_GENERATED_FILES_RULE] : [])]),
   )
   // THR-15: a thread with a branch of its own lands its work as the project says.
   const landing = !chat && input.worktree && input.landing
