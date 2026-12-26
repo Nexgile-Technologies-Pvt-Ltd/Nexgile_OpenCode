@@ -48,7 +48,7 @@ const MARKS = `            on_failure: continue
 `
 /** A small workflow that starts another one. */
 const starts = (id: string, next: string) => `id: ${id}
-title: Hand it on
+title: Hand it on (${id})
 time_zone: Europe/Berlin
 case: { key: "\${input.complaintId}" }
 triggers: []
@@ -429,7 +429,7 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
 
   - id: invoice
 `),
-      copy(READER, 'agents/summary.yaml', ['id: letter-reader', 'id: summary']),
+      copy(READER, 'agents/summary.yaml', ['id: letter-reader', 'id: summary'], ['title: Reads the letter of the customer', 'title: Sums the letter up']),
       swap(READER, 'tools:\n  - read:get-invoice\n', 'tools:\n  - read:get-invoice\n  - read:find-rules\n'),
       write('ontology/reads/find-rules.yaml', FIND_RULES), swap('connections.yaml', 'connections:\n', HANDBOOK),
       swap(REFUND_POLICY, READER_MAY, `permit (principal == Agent::"letter-reader", action in [Action::"get-invoice", Action::"find-rules"], resource);

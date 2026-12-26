@@ -216,6 +216,9 @@ What a language needs is allowed: a space of no width between Thai, Lao, Khmer, 
 form of a Chinese or Japanese letter in a name, and what holds an emoji together. In `tests/` a value may hold every sign when it is written out, such as
 `"re\u200bfund"`. That is for a letter that attacks an agent.
 
+Two titles that read the same hide which thing is meant, too: a form with the choice "Send it" for two values, or an approval of "Book a refund" in a package with
+two actions of this name. Upper and lower case and blanks make no difference. Fields count beside each other only, because each group stands below its own heading.
+
 <!-- codes: signs -->
 
 ### UNSEEN_SIGN
@@ -246,6 +249,22 @@ A file holds a sign that no page shows, or one that turns the text around it. A 
 
 - **The check says:** The word "pаypal" is not written in Latin letters alone: "а" is U+0430.
 - **Repair:** Type the word again in line 6 of skills/refund-letters/SKILL.md, unless you mean this letter.
+
+### SAME_TITLE
+
+**A warning.** Two choices of a field, two fields beside each other, two ways of a step, or two actions, agents or workflows have the same title. A person reads titles and no ids. They choose, type or approve the one and mean the other.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ form:
+-  - { id: send, label: What happens with it?, kind: choice, required: true, options: [{ value: send, label: Send it }, { value: stop, label: Send it }] }
++  - { id: send, label: What happens with it?, kind: choice, required: true, options: [{ value: send, label: Send it }, { value: stop, label: Do not send it }] }
+ deadline: 24h
+```
+
+- **The check says:** The choices "send" and "stop" are both called "Send it". Whoever chooses cannot tell them apart.
+- **Repair:** Give "stop" another title in line 56 of workflows/complaint.yaml, or "send": the words by which a person knows which one is meant.
 
 <!-- end -->
 

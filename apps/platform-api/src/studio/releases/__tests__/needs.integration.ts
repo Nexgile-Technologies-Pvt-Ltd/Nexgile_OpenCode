@@ -68,7 +68,7 @@ describe('each condition', () => {
     const { id: release } = await r.ask(id)
     expect((await r.get(id, release, A.admin)).needs[0]).toMatchObject({ code: 'check', ok: true, warnings: 1, warned })
     // more than a page shows
-    const fields = Array.from({ length: L.findings + 3 }, (_, at) => `    f${at}: { type: string, title: "F\u0430" }\n`).join('')
+    const fields = Array.from({ length: L.findings + 3 }, (_, at) => `    f${at}: { type: string, title: "F\u0430 ${at}" }\n`).join('')
     const [many] = (await r.page(await r.ready(withReader(content.replace('    amount:', `${fields}    amount:`))))).needs
     expect(many).toMatchObject({ ok: true, warnings: L.findings + 3 })
     expect(many!.code === 'check' && many!.warned.length).toBe(L.findings)

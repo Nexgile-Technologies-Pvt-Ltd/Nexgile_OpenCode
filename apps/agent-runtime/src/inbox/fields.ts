@@ -4,6 +4,7 @@
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { asRead } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 
 const isObject = (value: Json): value is { [name: string]: Json } => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -47,7 +48,7 @@ export function fieldsOf(schema: DataSchema | undefined): Fields {
     for (const [name, field] of fields) {
       const place = [...names, name]
       // two fields of one name beside each other: the person has to tell them apart
-      const isTwice = fields.some(([other, { title }]) => other !== name && sameTitle(title ?? other, field.title ?? name))
+      const isTwice = fields.some(([other, { title }]) => other !== name && asRead(title ?? other) === asRead(field.title ?? name))
       if (field.title !== undefined) titles.push([place.join('.'), isTwice ? `${field.title} (${name})` : field.title])
       walk(field, place)
     }
@@ -55,6 +56,3 @@ export function fieldsOf(schema: DataSchema | undefined): Fields {
   if (schema) walk(schema, [])
   return { titles: Object.fromEntries(titles), forms: Object.fromEntries(forms) }
 }
-
-const spelled = (title: string): string => title.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
-const sameTitle = (one: string, other: string): boolean => spelled(one) === spelled(other)

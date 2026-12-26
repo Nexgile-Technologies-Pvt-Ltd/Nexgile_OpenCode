@@ -95,6 +95,11 @@ export const CODES = codes({
     says: 'A word holds a letter of another alphabet that looks like a Latin one.',
     why: 'An address or a fixed value reads as the right one and is another. A rule that asks for it never fits.',
   },
+  SAME_TITLE: {
+    group: 'signs', severity: 'warning',
+    says: 'Two choices of a field, two fields beside each other, two ways of a step, or two actions, agents or workflows have the same title.',
+    why: 'A person reads titles and no ids. They choose, type or approve the one and mean the other.',
+  },
 
   STEP_CIRCLE: {
     group: 'order', severity: 'error',

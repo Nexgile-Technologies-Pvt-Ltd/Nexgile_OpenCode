@@ -14,7 +14,7 @@ const BOOK = 'principal, action == Action::"book-refund", resource'
 /** With one condition, and a field that may be missing. */
 const when = (condition: string) => about(`permit (${PAY}) when { ${condition} };`, PAYING)
 const PAY = 'principal, action == Action::"pay-back", resource'
-const PAYING = copy('ontology/actions/book-refund.yaml', 'ontology/actions/pay-back.yaml', ['id: book-refund', 'id: pay-back'], ['  required: [invoiceId, amount]\noutput', `    note: { type: string }
+const PAYING = copy('ontology/actions/book-refund.yaml', 'ontology/actions/pay-back.yaml', ['id: book-refund', 'id: pay-back'], ['title: Book a refund', 'title: Pay the money back'], ['  required: [invoiceId, amount]\noutput', `    note: { type: string }
     day: { type: string, format: date }
     lines: { type: array, items: { type: string } }
     buyer: { type: object, properties: { vip: { type: boolean }, credit: { type: string, format: decimal } }, required: [vip] }

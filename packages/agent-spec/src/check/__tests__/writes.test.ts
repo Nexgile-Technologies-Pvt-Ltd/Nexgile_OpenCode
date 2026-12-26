@@ -126,7 +126,7 @@ describe('TWO_WRITERS and PARALLEL_WRITES', () => {
   })
 
   test('two objects are two things', () => {
-    expect(codes('complaints', both(agent('a'), action('b')), copy('ontology/objects/invoice.yaml', 'ontology/objects/mark.yaml', ['id: invoice', 'id: mark']), swap(UNMARK, 'object: invoice', 'object: mark'), copy(UNMARK, 'ontology/actions/other.yaml', ['id: unmark-invoice', 'id: other']), swap('agents/clerk.yaml', 'action:unmark-invoice]', 'action:other]'), swap(POLICY, 'Action::"get-invoice", Action::"unmark-invoice"]', 'Action::"get-invoice", Action::"other"]'))).toEqual([`PARALLEL_WRITES ${at}`])
+    expect(codes('complaints', both(agent('a'), action('b')), copy('ontology/objects/invoice.yaml', 'ontology/objects/mark.yaml', ['id: invoice', 'id: mark']), swap(UNMARK, 'object: invoice', 'object: mark'), copy(UNMARK, 'ontology/actions/other.yaml', ['id: unmark-invoice', 'id: other'], ['title: Take the mark', 'title: Take the other mark']), swap('agents/clerk.yaml', 'action:unmark-invoice]', 'action:other]'), swap(POLICY, 'Action::"get-invoice", Action::"unmark-invoice"]', 'Action::"get-invoice", Action::"other"]'))).toEqual([`PARALLEL_WRITES ${at}`])
   })
 })
 
@@ -134,7 +134,7 @@ describe('what is not approved', () => {
   const draft = (file: string) => swap(file, 'state: approved', 'state: draft')
 
   test('a draft that nobody uses is no mistake', () => {
-    expect(codes('complaints', copy(MARK, 'ontology/actions/new-one.yaml', ['id: mark-invoice', 'id: new-one'], ['state: approved', 'state: draft']))).toEqual([])
+    expect(codes('complaints', copy(MARK, 'ontology/actions/new-one.yaml', ['id: mark-invoice', 'id: new-one'], ['title: Mark', 'title: Newly mark'], ['state: approved', 'state: draft']))).toEqual([])
     expect(codes('complaints', draft('ontology/links/letter-invoice.yaml'))).toEqual([])
   })
 

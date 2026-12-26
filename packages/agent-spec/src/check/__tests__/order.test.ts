@@ -53,7 +53,7 @@ describe('circles', () => {
 
   test('workflows that start each other: said once, at the first name', () => {
     const start = (id: string, other: string) => `id: ${id}
-title: W
+title: W ${id}
 time_zone: Europe/Berlin
 case: { key: "\${input.a}" }
 triggers: []

@@ -29,7 +29,7 @@ describe('several mistakes', () => {
     // the same line: the wrong key and no approval; the same file: no limit
     expect(codes('refund', swap(BOOK, 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key: [refund]'), swap(BOOK, 'state: approved', 'state: draft'))).toEqual([`KEY_NOT_UNIQUE ${BOOK} key`, `WRITE_NOT_APPROVED ${BOOK} state`])
     // one step: no way out, no policy
-    const step = codes('refund', swap(REFUND, '            action: book-refund\n', '            action: send-back\n'), write('ontology/actions/send-back.yaml', text(good('refund').get(BOOK)).replace('id: book-refund', 'id: send-back').replace('state: approved', 'state: draft')))
+    const step = codes('refund', swap(REFUND, '            action: book-refund\n', '            action: send-back\n'), write('ontology/actions/send-back.yaml', text(good('refund').get(BOOK)).replace('id: book-refund', 'id: send-back').replace('title: Book a refund', 'title: Send the money back').replace('state: approved', 'state: draft')))
     expect(step).toEqual(['WRITE_NOT_APPROVED ontology/actions/send-back.yaml state', `WRITE_WITHOUT_RULE ${REFUND} steps[3].branches[0].steps[0].action`])
     // one expression
     expect(codes('refund', swap(BOOK, 'when: "decimal(${input.amount}) > 500"', 'when: "decimal(${input.sum}) > 500 and ${input.customer} == \'x\'"'))).toEqual([`unknown_field ${BOOK} approval.when`, `unknown_field ${BOOK} approval.when`])

@@ -100,6 +100,9 @@ export const nameWritten = (name: string): string => written(name).replace(/[^\P
  */
 export const asSeen = (text: string): string => withoutStrange(text.replace(/\r\n?|[\u000b\u000c\u0085\u2028\u2029]/g, '\n')).replace(/\p{Zs}/gu, ' ').normalize('NFC')
 
+/** Two titles with the same `asRead` are one for whoever reads them: `Amount` and `amount `. */
+export const asRead = (title: string): string => title.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
+
 /** Letters that have the same picture as a Latin letter, in Cyrillic and in Greek. */
 const LIKE_LATIN = 'аеорсухіјѕԁһԛԝӏАВЕКМНОРСТУХІЈЅԌԚԜӀοАΑΒΕΖΗΙΚΜΝΟΡΤΥΧϲϹϳͿ'
 const WORDS = /[\p{L}\p{M}\p{N}]+/gu

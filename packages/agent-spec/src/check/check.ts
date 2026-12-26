@@ -21,6 +21,7 @@ import { checkSigns } from './signs.ts'
 import { checkTables } from './tables.ts'
 import { checkTeams } from './teams.ts'
 import { checkTimes } from './times.ts'
+import { checkTitles } from './titles.ts'
 import { Unfilled } from './unfilled.ts'
 import { Unsent } from './unsent.ts'
 import { Writes } from './writes.ts'
@@ -107,6 +108,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkRights(known, cedar, add)
   between()
   checkPeople(known, add)
+  checkTitles(known, add)
   checkSecrets(files, known, add, memory)
   checkSigns(files, add, memory)
 

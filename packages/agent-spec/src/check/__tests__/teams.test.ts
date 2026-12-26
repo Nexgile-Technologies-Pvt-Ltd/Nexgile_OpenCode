@@ -64,7 +64,7 @@ describe('rights in a team', () => {
 
 describe('who may change what', () => {
   test('two helpers may have the right to one object, because they work one after the other', () => {
-    const second = [copy(CLERK, 'agents/second.yaml', ['id: clerk', 'id: second']), swap(POLICY, 'permit (principal == Agent::"clerk"', 'permit (principal == Agent::"second", action in [Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"clerk"')] as const
+    const second = [copy(CLERK, 'agents/second.yaml', ['id: clerk', 'id: second'], ['title: Keeps', 'title: Also keeps']), swap(POLICY, 'permit (principal == Agent::"clerk"', 'permit (principal == Agent::"second", action in [Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"clerk"')] as const
     expect(codes('credit', swap(LEAD, HANDED, `${HANDED}\n    - { agent: second, hands_over: [customer] }`), ...second)).toEqual([])
     // each of them needs it
     expect(codes('credit', swap(LEAD, HANDED, `${HANDED}\n    - { agent: second }`), ...second)).toEqual([`WRITE_WITHOUT_HANDOVER ${LEAD} team.helpers[4]`])

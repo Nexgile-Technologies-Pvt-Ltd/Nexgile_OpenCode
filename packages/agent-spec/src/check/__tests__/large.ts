@@ -3,7 +3,7 @@ import { bytes, good, text } from './helpers.ts'
 
 export function largePackage(): Map<string, Uint8Array> {
   const files = new Map(good('complaints'))
-  const like = (path: string, copy: string, from: string, to: string) => files.set(copy, bytes(text(files.get(path)).replaceAll(from, to)))
+  const like = (path: string, copy: string, from: string, to: string) => files.set(copy, bytes(text(files.get(path)).replaceAll(from, to).replace(/^title: .*$/m, `$& (${copy})`)))
   for (let index = 0; index < 20; index++) {
     like('ontology/actions/mark-invoice.yaml', `ontology/actions/mark-${index}.yaml`, 'id: mark-invoice', `id: mark-${index}`)
     like('ontology/reads/get-invoice.yaml', `ontology/reads/get-${index}.yaml`, 'id: get-invoice', `id: get-${index}`)
