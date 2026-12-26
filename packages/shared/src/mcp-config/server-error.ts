@@ -22,6 +22,14 @@ export interface ServerErrorSummary {
 /** Added to the words of a server that answers 401 and publishes no sign-in: Authenticate cannot help there. */
 export const NO_SIGN_IN_FOUND = 'No sign-in was found for this server. If it wants a key, add it under "headers" where the server is declared.'
 
+/**
+ * How the test of a local server (`mcp/validation.ts`) words what went wrong: Settings → Permissions and a source's own
+ * page show these. What the program wrote to stderr follows in the same text, so only the start of it is looked at.
+ */
+const TEST_COMMAND_MISSING = /^(command not found: |permission denied running )/
+const TEST_STOPPED = /^mcp initialize failed: /
+const TEST_TIMED_OUT = /^(mcp initialize (not acknowledged|did not complete) within |mcp server (kept emitting startup output|hit the \d+ms connect ceiling)|tools\/list did not respond within |server did not respond within )/
+
 /** A saved token with a character that no header can hold: entering another is the way out. */
 const BAD_TOKEN = "header 'authorization' has invalid value"
 
@@ -75,12 +83,18 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
   {
     // The sandbox's own words when the server's program is not there (`sandbox/bridge-script.ts`).
     key: 'commandMissing',
-    matches: (text) => /\[nexgile sandbox\] spawn .* enoent/.test(text),
+    matches: (text) => /\[nexgile sandbox\] spawn .* enoent/.test(text) || TEST_COMMAND_MISSING.test(text),
   },
   {
     // A local server that ended before it answered. What it wrote to stderr follows and names codes of its own.
     key: 'stopped',
-    matches: (text) => text.startsWith('mcp error -32000: connection closed') && !/\((executable not found|spawn |enoent)/.test(text),
+    matches: (text) =>
+      TEST_STOPPED.test(text) ||
+      (text.startsWith('mcp error -32000: connection closed') && !/\((executable not found|spawn |enoent)/.test(text)),
+  },
+  {
+    key: 'timedOut',
+    matches: (text) => TEST_TIMED_OUT.test(text),
   },
   {
     key: 'keyNeeded',

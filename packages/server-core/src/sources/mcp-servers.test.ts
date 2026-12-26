@@ -141,6 +141,23 @@ describe('McpServersService', () => {
     expect(summariseServerError(rowOf('remote').error)?.key).toBe('unauthorized')
   })
 
+  it('a server somebody signed out is no longer connected here, and Retry does not say so either', async () => {
+    writeWorkspaceMcp({ docs: docsServer })
+    const signOut = () => saveSourceConfig(workspace, { ...loadSource(workspace, 'docs')!.config, isAuthenticated: false, connectionStatus: 'needs_auth' })
+    const signIn = () => saveSourceConfig(workspace, { ...loadSource(workspace, 'docs')!.config, isAuthenticated: true, connectionStatus: 'connected' })
+    await service.start(workspace, 'docs')
+    signOut()
+    await service.signedOut(workspace, 'docs')
+    expect(rowOf('docs')).toMatchObject({ status: 'disconnected', error: expect.stringContaining('401') })
+
+    // The sign-in went another way (the server refused the token while its connection was open)
+    signIn()
+    expect(await service.start(workspace, 'docs')).toEqual({ ok: true })
+    signOut()
+    expect((await service.start(workspace, 'docs')).ok).toBe(false)
+    expect(rowOf('docs').status).toBe('disconnected')
+  }, 30_000)
+
   it('a remote server of an mcp.json that refuses gets the sign-in it offers, or the hint to give it a key', async () => {
     let offersSignIn = true
     const server = Bun.serve({

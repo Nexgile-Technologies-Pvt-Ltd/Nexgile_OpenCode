@@ -56,6 +56,14 @@ describe('summariseServerError', () => {
     // The cloud's sandbox starts the program, so its own words say that it is not there
     ['MCP error -32000: Connection closed\n[nexgile sandbox] spawn no-such-program ENOENT', 'commandMissing'],
     ['MCP error -32000: Connection closed\nError: spawn git ENOENT', 'stopped'],
+    // The test of a local server: a missing command read as "This server's address could not be found. Check the URL",
+    // and the rest as raw text without any sentence
+    ['Command not found: "no-such-program". Install the required dependency and try again.', 'commandMissing'],
+    ['Permission denied running "/srv/desk". Check file permissions.', 'commandMissing'],
+    ["MCP initialize failed: MCP error -32000: Connection closed. Check that the server speaks newline-delimited JSON-RPC (MCP stdio spec) on stdout, not LSP-style Content-Length framing.\nstderr (tail):\ncode: 'MODULE_NOT_FOUND' 404", 'stopped'],
+    ['MCP initialize not acknowledged within 15000ms of stderr silence. Check that the server speaks newline-delimited JSON-RPC (MCP stdio spec) on stdout, not LSP-style Content-Length framing.', 'timedOut'],
+    ['MCP server hit the 60000ms connect ceiling without completing the `initialize` handshake. Check that the command actually launches an MCP server (not just a package installer or build step).', 'timedOut'],
+    ['tools/list did not respond within 5000ms.\nstderr (tail):\n401', 'timedOut'],
   ])('maps %j to %j', (raw, key) => {
     expect(summariseServerError(raw)?.key).toBe(key as never)
   })

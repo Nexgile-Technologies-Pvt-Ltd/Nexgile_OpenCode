@@ -41,6 +41,7 @@ import {
 } from '@/components/info'
 import type { LoadedSource, McpToolWithPermission } from '../../shared/types'
 import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
+import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 import { projectMcpReviewsAtom, requestProjectMcpReview, reviewForProjectRoot } from '@/atoms/project-mcp'
@@ -469,6 +470,8 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
   const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
   // A cloud workspace reaches only the hosts on its network allow-list (WEB-16): none of this on desktop
+  // The same plain sentence as in Settings → MCP Servers, above the transport's own words
+  const mcpErrorKey = source?.config.type === 'mcp' ? summariseServerError(source.config.connectionError)?.key : undefined
   const refusedHosts = useEgressCheck(source ? sourceHosts(source.config) : [])
   // Approving a variable changes every member's sessions: the workspace's owner only, in the cloud (D11)
   const mayApproveEnvVars = useRoleAllows('settings:setMcpApprovedEnvVars')
@@ -546,6 +549,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
           {source.config.connectionError && (
             <Info_Alert variant="error" icon={<AlertCircle />}>
               <Info_Alert.Title>{t('sourceInfo.connectionErrorTitle', { name: source.config.name })}</Info_Alert.Title>
+              {mcpErrorKey && mcpErrorKey !== 'unknown' && (
+                <Info_Alert.Description>{t(`mcpServers.serverError.${mcpErrorKey}`)}</Info_Alert.Description>
+              )}
               <Info_TechnicalDetails className="mt-1.5">{source.config.connectionError.trim()}</Info_TechnicalDetails>
             </Info_Alert>
           )}

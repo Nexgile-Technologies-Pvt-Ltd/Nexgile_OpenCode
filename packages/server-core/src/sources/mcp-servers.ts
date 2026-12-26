@@ -367,7 +367,11 @@ export class McpServersService {
     this.onChanged(workspaceRootPath)
     const pool = this.ownPool(workspaceRootPath)
     try {
-      if (this.needsSignIn(source!)) throw new Error(MCP_AUTH_REQUIRED_ERROR)
+      if (this.needsSignIn(source!)) {
+        // A connection of before still holds the sign-in that is gone, and would keep the row at Connected
+        await pool.disconnect(slug)
+        throw new Error(MCP_AUTH_REQUIRED_ERROR)
+      }
       const { mcpServers, errors } = await buildServersFromSources([source!], undefined, undefined, undefined, this.log)
       const config = mcpServers[slug]
       if (!config) {
@@ -394,6 +398,12 @@ export class McpServersService {
   async stop(workspaceRootPath: string, slug: string): Promise<void> {
     await this.ownPools.get(workspaceRootPath)?.disconnect(slug)
     this.errors.delete(key(workspaceRootPath, slug))
+  }
+
+  /** Somebody signed the server out (`oauth:revoke`): the page's own connection must not go on with the sign-in it had. */
+  async signedOut(workspaceRootPath: string, slug: string): Promise<void> {
+    await this.stop(workspaceRootPath, slug)
+    this.onChanged(workspaceRootPath)
   }
 
   /** The row switch: the source's `enabled`, and `"disabled"` cleared from an editable file. */

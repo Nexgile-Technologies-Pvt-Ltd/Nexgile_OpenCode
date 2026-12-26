@@ -5,6 +5,7 @@ import { loadSource, loadWorkspaceSources, getSourceCredentialManager, type Load
 import { createPendingFlow, type OAuthFlowWaiter, type PreparedOAuthFlow } from '@nexgile/shared/auth'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { getMcpServersService } from './mcp-servers'
 import type { IOAuthFlowStore } from '../oauth-flow-store-interface'
 import type { ISessionManager } from '../session-manager-interface'
 
@@ -314,6 +315,7 @@ export function registerOAuthHandlers(server: RpcServer, deps: HandlerDeps): voi
     await credManager.delete(source)
     // No error: the person asked for it, so the page shows Sign in, not "Couldn't connect"
     credManager.markSourceNeedsReauth(source)
+    await getMcpServersService()?.signedOut(workspace.rootPath, sourceSlug)
 
     // Push source status update
     const revokeSources = loadWorkspaceSources(workspace.rootPath)
