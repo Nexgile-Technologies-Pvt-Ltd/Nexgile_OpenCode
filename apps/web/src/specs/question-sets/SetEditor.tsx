@@ -42,7 +42,7 @@ export function SetEditor({ set, start, around, at, orgId, projectId, client, on
   const [tried, setTried] = useState(false)
   const [dialog, setDialog] = useState<'send' | 'delete' | null>(null)
   const members = useOrgPeople(client, orgId)
-  const { busy, problem, setProblem, run } = useOneAction(questionSetsProblem)
+  const { busy, problem, setProblem, run } = useOneAction((error) => questionSetsProblem(error, form.people))
   const fields = useRef<HTMLDivElement>(null)
   const stored = set ? formOf(set) : null
   const changed = stored === null ? isChanged(form, start) : isChanged(form, stored)

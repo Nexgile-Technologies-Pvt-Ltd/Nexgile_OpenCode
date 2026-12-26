@@ -3,7 +3,7 @@
  * from, an answer as somebody types it, which question comes next, the answers in words, and what a refusal says.
  */
 import { describe, expect, test } from 'bun:test'
-import { ANSWER_PLACE, ANSWERS_DIFFER, PlatformApiError, QUESTION_SET_LIMITS as L, QuestionSet, QuestionSetBody, AnswerQuestionBody, type MergedQuestion, type PersonsAnswer, type PlatformErrorCode } from '@nexgile/platform-client'
+import { AskedInput, ANSWER_PLACE, ANSWERS_DIFFER, PlatformApiError, QUESTION_SET_LIMITS as L, QuestionSet, QuestionSetBody, AnswerQuestionBody, type MergedQuestion, type PersonsAnswer, type PlatformErrorCode } from '@nexgile/platform-client'
 import { QUESTIONS_FOR_ROLES_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { en } from '../../__tests__/fixtures'
 import {
@@ -149,6 +149,9 @@ describe('the form of a set', () => {
 
   test('an address', () => {
     expect(['a@b.test', ' dana@client.test ', 'a@b', 'a b@c.test', '', 'x', `${'x'.repeat(320)}@b.test`].map(looksLikeEmail)).toEqual([true, true, false, false, false, false, false])
+    // what the platform refuses is refused here, not when the whole set is saved
+    for (const address of ['jörg@client.test', 'dana.@client.test', 'dana@client..test', 'dana@-client.test', 'o\'neil+night@client.test']) expect([address, looksLikeEmail(address)]).toEqual([address, AskedInput.safeParse({ email: address }).success])
+    expect(looksLikeEmail('jörg@client.test')).toBe(false)
   })
 })
 
@@ -331,6 +334,14 @@ test('each refusal has a sentence of its own, and says when the page is older th
   expect(of(422, 'limit_reached', { limit: 'question_sets', max: 500 })).toEqual({ key: 'specs.questionSets.errors.limit', values: { max: 500 } })
   expect(of(400, 'validation_failed', { issues: [] }).stale).toBeUndefined()
   expect(of(404, 'not_found').gone).toBe(true)
+})
+
+test('a person who cannot be asked is named, out of the many a set may have', () => {
+  const refused = (path: string, people: Parameters<typeof questionSetsProblem>[1]) => questionSetsProblem(new PlatformApiError({ status: 400, code: 'validation_failed', message: 'no', details: [{ path, message: 'no' }] }), people)
+  const people = [{ kind: 'member', userId: ID(1), name: 'Walter Expert' }, { kind: 'outside', email: 'lena@supplier.test' }, { kind: 'member', userId: ID(2), name: null }] as const
+  expect(refused('body.people.0', people)).toEqual({ key: 'specs.questionSets.errors.personNamed', values: { name: 'Walter Expert' } })
+  expect(refused('body.people.1.email', people)).toEqual({ key: 'specs.questionSets.errors.personNamed', values: { name: 'lena@supplier.test' } })
+  for (const path of ['body.people.2', 'body.people.9', 'body.people', 'body.userId']) expect(refused(path, people)).toEqual({ key: 'specs.questionSets.errors.person' })
 })
 
 test('the last day as the person who is asked reads it: a set that was closed before it says nothing of it', () => {

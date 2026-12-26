@@ -22493,6 +22493,7 @@
   "specs.questionSets.errors.nothingWaits": "Nothing waits for this person any more.",
   "specs.questionSets.errors.off": "Questions for people are switched off now. Nothing is lost.",
   "specs.questionSets.errors.person": "This person cannot be asked. They may have left. Choose somebody else.",
+  "specs.questionSets.errors.personNamed": "{{name}} cannot be asked. They may have left, or the address is wrong. Take them out and choose somebody else.",
   "specs.questionSets.errors.remindedToday": "This person was reminded today already.",
   "specs.questionSets.form.about": "about",
   "specs.questionSets.form.add": "Add a question",

@@ -4,6 +4,7 @@
  */
 import {
   ANSWER_PLACE,
+  AskedInput,
   QUESTION_KINDS,
   QUESTION_SET_LIMITS,
   openQuestionKey,
@@ -25,7 +26,7 @@ import {
   type QuestionSetState,
   type QuestionSetSummary,
 } from '@nexgile/platform-client'
-import { codeOf, detailsOf, invalidFields, reasonOf } from '../../shell/errors'
+import { codeOf, detailsOf, invalidFields, invalidPaths, reasonOf } from '../../shell/errors'
 import { guestsProblem } from '../guests/model'
 import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -226,7 +227,8 @@ export function bodyOf(form: SetForm): QuestionSetBody {
 /** Whether the form says something else than what is stored. */
 export const isChanged = (form: SetForm, stored: SetForm): boolean => JSON.stringify(bodyOf(form)) !== JSON.stringify(bodyOf(stored))
 
-export const looksLikeEmail = (text: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim()) && text.trim().length <= 320
+/** What the platform takes as an address, so that a form says at once what the whole set would be refused for. */
+export const looksLikeEmail = (text: string): boolean => AskedInput.safeParse({ email: text.trim() }).success
 
 // ---- giving an answer ----
 
@@ -404,7 +406,8 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   not_written: 'specs.questionSets.errors.notWritten',
 }
 
-export function questionSetsProblem(error: unknown): QuestionSetsProblem {
+/** `people`: whom the refused form names, in its order, so that the sentence can say which of them. */
+export function questionSetsProblem(error: unknown, people: readonly FormPerson[] = []): QuestionSetsProblem {
   const code = codeOf(error)
   if (code === 'feature_disabled') {
     const { flag } = detailsOf(error)
@@ -426,6 +429,9 @@ export function questionSetsProblem(error: unknown): QuestionSetsProblem {
   }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
+    const refused = people[Number(invalidPaths(error).find((f) => /^people\.\d+/.test(f))?.split('.')[1])]
+    const name = refused && (refused.kind === 'member' ? refused.name : refused.email)
+    if (name) return { key: 'specs.questionSets.errors.personNamed', values: { name } }
     if (fields.some((f) => f === 'people' || f === 'userId' || f === 'email' || f === 'to')) return { key: 'specs.questionSets.errors.person' }
     if (fields.some((f) => f === 'dueOn')) return { key: 'specs.questionSets.form.dayOver' }
   }
