@@ -1106,8 +1106,9 @@ The answer to a question can be spread over ten chapters of one manual. So agent
 chapters an answer rests on (TRC-8).
 
 - **The outline.** `read_knowledge_outline` gives an agent the headings of a file, each with its level, its page, its length and
-  the id of its section, by which `read_knowledge_file` reads just that section. A file without headings is listed in pieces of
-  about 5,000 characters, each with its first line. An outline holds at most 300 entries: of a file with more headings the
+  the id of its section, by which `read_knowledge_file` reads just that section. A file without headings, such as many
+  a PDF, is listed in pieces of about 5,000 characters, each with its first line and with the numbered headings that stand in
+  it, such as "Section 72: Lockout" or "4.2 Rates" (at most 400 in all). An outline holds at most 300 entries: of a file with more headings the
   deepest levels are left out, and `section` shows what is under an entry.
 - **What the search did not show.** `search_knowledge` shows at most two passages of a file. With the first it says how many more
   match, and names up to 20 of their sections.

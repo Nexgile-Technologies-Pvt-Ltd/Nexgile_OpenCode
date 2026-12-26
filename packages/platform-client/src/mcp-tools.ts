@@ -224,6 +224,8 @@ export const SPECS_MCP_LIMITS = {
   /** `read_knowledge_outline` (TRC-8): the entries of one answer, and the characters of one's title. */
   outlineEntries: 300,
   outlineTitleChars: 300,
+  /** `read_knowledge_outline`: the numbered headings named in the pieces of a text, in one answer. */
+  outlineNumberedHeadings: 400,
   /** `search_knowledge` (TRC-8): the sections named for a file beyond its hits. */
   knowledgeMoreSections: 20,
   /** `list_knowledge_folders` (KB-2): the files listed with their folders. */
@@ -3212,6 +3214,10 @@ const KnowledgeOutlineOutput = z.strictObject({
         /** The page it starts on; null for a file without pages. */
         page: z.number().int().min(1).nullable(),
         chars: z.number().int().min(0),
+        /** Of a piece of a text without headings: the lines further down in it that look like numbered headings. */
+        within: z.array(z.string().max(80)).min(1).max(SPECS_MCP_LIMITS.outlineNumberedHeadings).optional(),
+        /** More such lines of the piece, which are not named. */
+        withinLeftOut: z.number().int().min(1).optional(),
         /** What an agent wrote of the chapter: help to find it, never a source. */
         about: z.string().max(KNOWLEDGE_CHAPTER_ABOUT_CHARS).optional(),
       }),
@@ -5388,7 +5394,7 @@ export const SPECS_MCP_TOOLS = {
   read_knowledge_outline: tool({
     access: 'read',
     title: 'Outline of a knowledge file',
-    description: 'The headings of a knowledge file with level, page and characters, or pieces with their first line; section: what read_knowledge_file reads. For a long file before you read it. about: written by an agent, never a source.',
+    description: 'The headings of a knowledge file with level, page and characters, or pieces with their first line (within: the numbered headings in one); section: what read_knowledge_file reads. For a long file before you read it. about: written by an agent, never a source.',
     input: KnowledgeOutlineInput,
     output: KnowledgeOutlineOutput,
   }),

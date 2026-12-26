@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { chaptersOf, chaptersRead, firstLineOf, mergeRanges, OUTLINE_PIECES_MAX, outlineOf, upperOutline, type OutlinePart } from '../outline.ts';
+import { chaptersOf, chaptersRead, firstLineOf, mergeRanges, numberedHeadingsOf, OUTLINE_PIECES_MAX, outlineOf, upperOutline, type OutlinePart } from '../outline.ts';
 
 const part = (path: string, chars = 1_000, page: number | null = null): OutlinePart => ({ headingPath: path === '' ? [] : path.split('>'), chars, page });
 const short = (e: { from: number; to: number; depth: number; title: string; chars: number }) => [e.depth, e.title, e.from, e.to, e.chars];
@@ -82,6 +82,27 @@ test('the first line with words names a piece', () => {
   expect(firstLineOf('- [ ] a task')).toBe('[ ] a task');
   expect(firstLineOf('返品'.repeat(60))).toHaveLength(80);
   expect(firstLineOf('***\n---')).toBe('');
+});
+
+test('lines that look like numbered headings, each once; no sentence, no row and no line of a table of contents', () => {
+  const headings = ['Section 72: Lockout after failed sign-ins', 'CHAPTER 3 PAYMENTS', 'Annex B – Prices', 'Part IV', 'Clause 14.2(b) Fees', 'Art. 7 Rights', 'Artikel 5 Fristen', 'Capítulo 2. Pagos', '§ 12 Kündigung', '4.2 Rates', '1.2.3. Deep', '3. Rates', '第3章 規則'];
+  expect(numberedHeadingsOf(headings.join('\n'))).toEqual(headings);
+  expect(numberedHeadingsOf('**5.1  Returns**\n> ## 5.2 Fees\n5.1 Returns')).toEqual(['5.1 Returns', '5.2 Fees']);
+  const others = [
+    'Page 5 of 80',
+    'Section 5 applies to all accounts that',
+    'Section 9: what happens when it is late,',
+    'part 3 of the plan',
+    '3. Open the valve.',
+    '4.2 rates are low',
+    '12 Apples 3.50',
+    'Chapter 3 Payments ........ 17',
+    'Chapter 3 Payments      17',
+    '| 4.2 Rates | 17 |',
+    `Section 5: ${'long '.repeat(30)}`,
+    '',
+  ];
+  expect(numberedHeadingsOf(others.join('\n'))).toEqual([]);
 });
 
 test('what was read of each chapter: all, a part, nothing', () => {

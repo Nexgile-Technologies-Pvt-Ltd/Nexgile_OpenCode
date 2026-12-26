@@ -104,7 +104,7 @@ export {
   type QuoteProblem,
 } from './quote-find.ts';
 export { documentPassages, sectionsOf, type MarkdownSection } from './markdown-sections.ts';
-export { chaptersOf, chaptersRead, firstLineOf, mergeRanges, outlineOf, upperOutline, type ChaptersRead, type OutlineEntry, type OutlinePart } from './outline.ts';
+export { chaptersOf, chaptersRead, firstLineOf, mergeRanges, numberedHeadingsOf, outlineOf, upperOutline, type ChaptersRead, type OutlineEntry, type OutlinePart } from './outline.ts';
 export { quotePieces, sentencePieces, textBlocks, wholeSentences, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
 export { samePassages, sentenceKey, sentencesTouched, type Passage } from './open-points.ts';
 export {
