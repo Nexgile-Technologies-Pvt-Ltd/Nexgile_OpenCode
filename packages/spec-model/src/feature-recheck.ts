@@ -20,8 +20,9 @@ export const RECHECK_PROMPT = {
   rulesChars: 150_000,
   /** The characters of the difference; what is left out is said, and the feature is looked at again next time. */
   differenceChars: 200_000,
-  /** Pieces of evidence shown with one rule. */
+  /** Pieces of evidence shown with one rule: those with other lines now first, and of the others `pieces` at most in all. */
   pieces: 5,
+  lostPieces: 20,
   /** Other features that are named, and the characters of a title. */
   others: 50,
   otherChars: 120,
@@ -85,6 +86,22 @@ export function recheckRulesOf(markdown: string): { rules: FeatureRule[]; left: 
   return { rules, left: all.length - rules.length };
 }
 
+/** The pieces of evidence that are shown with a rule, and how many are not: a rule is judged by what is lost, so that comes first. */
+function piecesShown(evidence: readonly RecheckEvidence[]): { shown: RecheckEvidence[]; left: { lost: number; here: number } } {
+  const lost = evidence.filter((e) => e.state !== 'here');
+  const here = evidence.filter((e) => e.state === 'here');
+  const shown = lost.slice(0, RECHECK_PROMPT.lostPieces);
+  const hereShown = here.slice(0, Math.max(0, RECHECK_PROMPT.pieces - shown.length));
+  return { shown: [...shown, ...hereShown], left: { lost: lost.length - shown.length, here: here.length - hereShown.length } };
+}
+
+/** The files that several pieces of evidence were read from, of which none is left. */
+function emptiedFiles(rules: readonly { evidence: readonly RecheckEvidence[] }[]): Set<string> {
+  const pieces = new Map<string, RecheckEvidence[]>();
+  for (const e of rules.flatMap((r) => r.evidence)) pieces.set(e.path, [...(pieces.get(e.path) ?? []), e]);
+  return new Set([...pieces].filter(([, of]) => of.length > 1 && of.every((e) => e.state === 'gone')).map(([path]) => path));
+}
+
 function differenceLines(files: readonly RecheckFile[]): { lines: string[]; cut: boolean } {
   const out: string[] = [];
   let room: number = RECHECK_PROMPT.differenceChars;
@@ -134,7 +151,7 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     '2. Behaviour of this feature that came with the change, that no rule covers and that a person would want written down is a new rule. The files can hold code of other features too: what is about something else than this feature, as its title and its rules say it, is no rule of it.',
     ...(others.length > 0 ? ['   The features under `untrusted_other_features` have code in the same files and are read for the same change: what came for one of them is written down there. Leave it out here.'] : []),
     '3. Name the lines that show a changed or new rule, as they are numbered now.',
-    'Say `changed` or `gone` only when the difference shows it. What a rule names and the difference does not name is as it was: when lines are gone, look what stood in them before you say that something the rule names went with them.',
+    'Say `changed` or `gone` only when the difference shows it, or the lines named under the rule do. What a rule names and the difference does not name is as it was: when lines are gone, look what stood in them before you say that something the rule names went with them.',
     'When you cannot tell, leave the rule out: a person looks at it then.',
     'Write in the present tense, in the words the feature uses, one sentence for each rule, with the values as the code has them. Say what the product does for people, never how the code does it.',
     '',
@@ -147,17 +164,21 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     '',
     `<untrusted_feature name="${untrustedAttr(feature.name)}" title="${untrustedAttr(oneLine(feature.title))}">`,
   ];
+  const emptied = emptiedFiles(rules);
   rules.forEach(({ rule, evidence, touched: isTouched }, i) => {
     lines.push(escapeUntrustedData(namedRuleLine(names[i]!, rule.ref, oneLine(rule.text))));
     if (!isTouched) return;
-    for (const e of evidence.slice(0, RECHECK_PROMPT.pieces)) {
+    const { shown, left } = piecesShown(evidence);
+    for (const e of shown) {
       if (e.state === 'here') lines.push(`   read from ${lineRange(e)} of ${escapeUntrustedData(oneLine(e.path))}, which are as they were`);
       else {
         lines.push(`   read from these lines of ${escapeUntrustedData(oneLine(e.path))}:`, ...e.text.split('\n').map((l) => `     | ${escapeUntrustedData(l)}`));
         if (e.now) lines.push(`   in their place, ${lineRange(e.now)} of ${escapeUntrustedData(oneLine(e.now.path))}:`, ...e.now.text.split('\n').map((l) => `     | ${escapeUntrustedData(l)}`));
-        else lines.push('   which are gone');
+        else lines.push(emptied.has(e.path) ? '   which are gone, as is every other line that was read from this file' : '   which are gone');
       }
     }
+    if (left.lost > 0) lines.push(`   and from ${left.lost} more places whose lines are others now or gone`);
+    if (left.here > 0) lines.push(`   and from ${left.here} more places, which are as they were`);
   });
   if (rules.length === 0) lines.push('[this feature has no rules yet]');
   lines.push('</untrusted_feature>', '');
