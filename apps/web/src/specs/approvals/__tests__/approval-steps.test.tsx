@@ -11,7 +11,7 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
 import { ChangesList } from '../ChangesSinceApproval'
-import { approvalProblem, completesPhase, standingRefusal, stepsOf, stepsToApprove, stepWords, waitingOf, type NameWords } from '../model'
+import { approvalProblem, approverNames, completesPhase, standingRefusal, stepsOf, stepsToApprove, stepWords, textChangeShows, waitingOf, type NameWords } from '../model'
 import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
 import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
 import { WorkflowBar } from '../WorkflowBar'
@@ -433,6 +433,18 @@ describe('the Approvals tab of a project', () => {
     expect(textOf(tab({ templates: [] }))).toContain('No templates yet.')
   })
 
+  test('#1118: with 50 templates New template is off, and the page says why', () => {
+    const fifty = Array.from({ length: 50 }, (_, n) => ({ ...template, id: id(800 + n), name: `Template ${n + 1}` }))
+    const html = tab({ templates: fifty })
+    expect(/<button[^>]*data-approval-template-new[^>]*>/.exec(html)![0]).toContain('disabled=""')
+    expect(textOf(html)).toContain('There are already 50 approval templates. Delete one to make another.')
+    // one fewer: the button works and nothing is said; somebody who may not make templates is told nothing either
+    const fewer = tab({ templates: fifty.slice(1) })
+    expect(/<button[^>]*data-approval-template-new[^>]*>/.exec(fewer)![0]).not.toContain('disabled=""')
+    expect(fewer).not.toContain('data-approval-templates-full')
+    expect(tab({ templates: fifty, canManage: false })).not.toContain('data-approval-templates-full')
+  })
+
   test('someone who may only read sees the choice and the list, and no buttons', () => {
     const html = tab({ canChoose: false, canManage: false })
     expect(/<select[^>]*data-approval-default-choice[^>]*>/.exec(html)![0]).toContain('disabled=""')
@@ -505,6 +517,28 @@ describe('a deputy (SGN-8)', () => {
     const counts = (approvals: SpecPhaseApproval[]) => { const [own] = stepsOf(view({ approvals, steps: undefined, progress: undefined }), WORDS, KIM); return [own!.count, own!.outdatedNames] }
     expect(counts([approval(1, { outdated: true }), approval(2)])).toEqual([1, ['Lena Legal']])
     expect(counts([approval(1), approval(2)])).toEqual([2, []])
+  })
+
+  test('#1118: somebody who approved in two steps is one name on the banner of the approved document, as on the bar', () => {
+    // the policy allowed one person in several steps: Lena approved in the first and in the last
+    const given = [approval(1), approval(2, { userId: SAM, displayName: 'Sam Security' }), approval(3)]
+    expect(approverNames(given, WORDS)).toEqual(['Lena Legal', 'Sam Security'])
+    expect(stepsOf(view({ state: 'approved', approvedAt: AT, approvals: given }), WORDS, SUE)[0]!.names).toEqual(['Lena Legal', 'Sam Security'])
+  })
+
+  test('#1118: a changed text is news for the bar while an approval does not say "an earlier text" yet, with steps and without', () => {
+    const plain = (approvals: SpecPhaseApproval[]) => view({ approvals, steps: undefined, progress: undefined })
+    // without steps and signatures the approval goes on counting, and the bar has to say so: the page reads it again
+    expect(textChangeShows(plain([approval(1)]), id(300))).toBe(true)
+    expect(textChangeShows(plain([approval(1, { earlierText: true }), approval(2)]), id(300))).toBe(true)
+    // every approval says so already: a further change of the text has nothing new for the bar
+    expect(textChangeShows(plain([approval(1, { earlierText: true })]), id(300))).toBe(false)
+    // nobody approved, another document, or a phase that is not the current one
+    expect(textChangeShows(plain([]), id(300))).toBe(false)
+    expect(textChangeShows(plain([approval(1)]), id(301))).toBe(false)
+    expect(textChangeShows({ phases: plain([approval(1)]).phases.map((p) => ({ ...p, state: 'approved' as const })) }, id(300))).toBe(false)
+    // in steps and with a signature an approval is for the exact text, as before
+    expect(textChangeShows(view({ approvals: [approval(1, { earlierText: true })] }), id(300))).toBe(true)
   })
 
   test('the Approve dialog says it for the step that is chosen', () => {

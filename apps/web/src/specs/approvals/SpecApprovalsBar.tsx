@@ -17,7 +17,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget } from './ApproveDialog'
-import { rehearsalOf, stepsOf, type SpecItems, type StepAction, type StepView } from './model'
+import { rehearsalOf, stepsOf, textChangeShows, type SpecItems, type StepAction, type StepView } from './model'
 import { nameWords } from './name-words'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
@@ -84,9 +84,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const { t, i18n } = useTranslation()
   const { state, reload } = useSpecApprovals(client, orgId, specId)
   const [open, setOpen] = useState<Open>(null)
-  /** Whether a document is the one of a phase whose approvals are for the exact text: in steps, or signed. */
-  const holdsText = (documentId: string | undefined) =>
-    state?.status === 'ready' && state.value.phases.some((p) => p.state === 'current' && p.approvals.length > 0 && (p.steps !== undefined || p.approvals.some((a) => a.signature)) && p.documentId === documentId)
+  /** Whether a changed text of this document changes what the bar says about the approvals given so far. */
+  const holdsText = (documentId: string | undefined) => state?.status === 'ready' && textChangeShows(state.value, documentId)
   const latest = useRef({ reload, onChanged, holdsText })
   latest.current = { reload, onChanged, holdsText }
 
@@ -107,7 +106,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     }
     const stream = subscribe(orgId, projectId, (event) => {
       if (WATCHED.has(event.type)) soon(event.type === 'approval.changed')
-      // SGN-1, SGN-11: a changed text makes the approvals given so far ones for an earlier text
+      // SGN-1, SGN-11: a changed text makes the approvals given so far ones for an earlier text, with steps and without
       else if (event.type === 'document.changed' && latest.current.holdsText(event.documentId)) soon(false)
     }, {
       onStatus: (status) => {

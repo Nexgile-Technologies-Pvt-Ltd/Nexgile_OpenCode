@@ -44,7 +44,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { approverName, headerPhaseWords } from '../approvals/model'
+import { approverNames, headerPhaseWords } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { AddContractDialog } from '../contracts/ContractDialogs'
@@ -229,7 +229,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
-  const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => approverName(a, nameWords(t))) : []
+  const approvedBy = phaseStatus?.state === 'approved' ? approverNames(phaseStatus.approvals, nameWords(t)) : []
   /** An API contract cannot be added only because the design, which it belongs to, is approved. */
   const addLocked = contractsOn && !part && projectAllows(project, 'document.edit')
     && contracts.status === 'ready' && !contracts.value.mayEdit
