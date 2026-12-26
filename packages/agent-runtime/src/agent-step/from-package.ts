@@ -23,6 +23,7 @@ import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { whoOf } from '../people/who.ts'
 import type { StepHelper } from './helper-step.ts'
+import { filesOf } from './input-files.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
@@ -94,6 +95,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.seenBy && { seenBy: input.seenBy }),
     hasDecisions: Object.values(pkg.reads).some((read) => useOf(read) === 'decide'),
     documents: [],
+    files: filesOf(agent.input, input.input),
     knowledge,
     withheld,
     time,

@@ -84,6 +84,7 @@ Numbers with decimals are text (`"300.00"`), so that no amount is rounded.
 
 - **Who can open it:** whoever sees the answer (operators, auditors, and those who could have answered), and whoever has to decide or answer something in the same case that names the file. Nobody else hears that it is there. Before the answer, only the person who gave it opens it. One that they replaced before they sent the answer, nobody opens.
 - **A browser saves it and never shows it as a page**, whatever is in it. Its name and its type are what the browser of that person said. Nobody has looked for a virus: that is for the program on your computers that does so for every file from outside.
+- **An agent reads its text** when its input has a field [with the format `file`](agent-step.md#a-file-in-the-input). A business system gets the number alone: no connection sends a file.
 - **When it is lost** in the object store, or other bytes lie there, the page says so. The [check of the backup](restore.md) finds such files too. With the [personal data of the case](record.md#delete-the-personal-data-of-one-case) it is deleted.
 
 ## Emails

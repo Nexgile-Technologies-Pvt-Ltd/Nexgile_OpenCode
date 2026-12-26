@@ -8,6 +8,7 @@ import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
+import { StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
@@ -58,6 +59,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
+    files: new StoredCaseFiles({ store }),
     journal, events, runs: base.around?.runs(runs) ?? runs,
     tries: new StoredTrySupport({ store, releases, content: base.content }),
   }

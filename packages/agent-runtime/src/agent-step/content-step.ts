@@ -20,6 +20,7 @@ import {
   type RunScope,
 } from '../contracts/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
+import type { InputFile } from './input-files.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 
 export interface CheckedRequest {
@@ -110,6 +111,13 @@ export function whyHeld(note: ContentNote): string {
   const failed = note.gaps.find((gap) => gap.kind === 'outside_check_failed')
   if (failed) return `The check "${failed.by}" could not be asked, and the area lets nothing go to a model without it.`
   return 'A value of this step has too many levels to be checked, so it does not go to a model.'
+}
+
+/** Why the text of a file does not get into the step. */
+export function whyFileHeld({ field }: InputFile, note: ContentNote): string {
+  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let the file in "${field}" in: ${note.refusedBy.reason}`
+  const kinds = kindsWith(note, 'refuse')
+  return `The rules of the area do not let the file in "${field}" in${kinds.length > 0 ? `: ${counted(note, kinds)}` : ''}.`
 }
 
 export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentKind[] {

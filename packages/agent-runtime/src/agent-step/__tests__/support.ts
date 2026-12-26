@@ -29,6 +29,7 @@ import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from '../../testing/memory-teams.ts'
 import { mustBeTaken } from '../../testing/vendor-rules.ts'
 import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, asMoney, moneyToBillionths, runAgentStep, type StepTool } from '../index.ts'
+import { MemoryCaseFiles } from '../../testing/memory-files.ts'
 
 /** The process stopped. Nothing in memory is left. */
 export class ProcessStopped extends Error {}
@@ -343,6 +344,7 @@ export function stepRequest(change: Partial<AgentStepRequest['agent']> = {}): Ag
     time: { startedAt: '2027-01-04T09:00:00Z', timeZone: 'Europe/Berlin' },
     input: { invoice: 'R-1' },
     documents: [],
+    files: [],
     observationIds: ['seen-before'],
     hasDecisions: false,
   }
@@ -369,6 +371,7 @@ export function services(
     rights: new MemoryRights(),
     budgets: new MemoryBudgets({ now: () => new Date(0) }),
     sources: new MemorySourceAnswers(),
+    files: new MemoryCaseFiles(),
     ...more,
   } as AgentStepServices & { ctx: TestContext; record: KeptRecord }
 }

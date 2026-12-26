@@ -30,6 +30,17 @@ export interface Block {
 export const UNREADABLE = ['password', 'scan', 'empty', 'damaged', 'old_word', 'other_kind', 'too_much'] as const
 export type Unreadable = (typeof UNREADABLE)[number]
 
+/** For an agent, and for whoever reads what it was told. */
+export const WHY_UNREADABLE: Readonly<Record<Unreadable, string>> = {
+  password: 'It opens only with a password, or with rights that a server of the company gives.',
+  scan: 'It holds pictures of pages, and no text.',
+  empty: 'There is no text in it.',
+  damaged: 'The file is damaged, or it is not what its name says.',
+  old_word: 'It is a Word file of the time before 2007 (".doc"). Somebody has to save it as ".docx" first.',
+  other_kind: 'No text is read from this kind of file. PDF, Word, web pages and plain text are read.',
+  too_much: 'It is too large or too complicated to be read in time.',
+}
+
 export interface FileText {
   kind: 'text'
   blocks: Block[]

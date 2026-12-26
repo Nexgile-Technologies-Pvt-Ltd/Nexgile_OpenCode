@@ -1,5 +1,5 @@
 /** Reads one document that the search has found, as the person who asks: whether they still may, which version holds, and its text. */
-import { formOf, type DocumentReader, type Part, type ReadFile, type Unreadable } from '../../documents/index.ts'
+import { formOf, type DocumentReader, type Part, type ReadFile, WHY_UNREADABLE } from '../../documents/index.ts'
 import { TooLarge, type Graph, type Hit, type Item, type SitePage, type WebPart } from './graph.ts'
 import { siteOfPage, type Sites } from './sites.ts'
 
@@ -38,16 +38,6 @@ export function placeOf(page: string): Place | null {
   return kind === 'file' ? { driveId: where!, id: id!, siteId: null, pageId: null } : { driveId: '', id: '', siteId: where!, pageId: id! }
 }
 
-const UNREAD: Record<Unreadable, string> = {
-  password: 'It opens only with a password, or with rights that a server of the company gives.',
-  scan: 'It holds pictures of pages, and no text.',
-  empty: 'There is no text in it.',
-  damaged: 'The file is damaged, or it is not what its name says.',
-  old_word: 'It is a Word file of the time before 2007 (".doc"). Somebody has to save it as ".docx" first.',
-  other_kind: 'No text is read from this kind of file. PDF, Word, web pages and plain text are read.',
-  too_much: 'It is too large or too complicated to be read in time.',
-}
-
 export interface Reading {
   graph: Graph
   sites: Sites
@@ -82,7 +72,7 @@ async function readFile(hit: Hit, { graph, sites, reader, signal }: Reading, wit
     if (before.malware) return unread('SharePoint has found harmful code in it.')
     if (before.remoteItem) return unread('It is only a link to a file in another place.')
     const form = formOf(before.name)
-    if (before.package || form === null) return unread(UNREAD[/\.(doc|dot)$/i.test(before.name) ? 'old_word' : 'other_kind'])
+    if (before.package || form === null) return unread(WHY_UNREADABLE[/\.(doc|dot)$/i.test(before.name) ? 'old_word' : 'other_kind'])
 
     // what somebody is still writing does not hold yet
     const isDraft = before.publication?.level === 'draft' || /^\d+\.(?!0$)\d+$/.test(before.publication?.versionId ?? '')
@@ -110,7 +100,7 @@ async function readFile(hit: Hit, { graph, sites, reader, signal }: Reading, wit
     const isSame = isSameContent(before, after)
     before = after
     if (!isSame && attempt === 1) continue
-    if (read.kind === 'unreadable') return unread(UNREAD[read.why])
+    if (read.kind === 'unreadable') return unread(WHY_UNREADABLE[read.why])
     const notes = [...read.notes]
     if (!isSame) notes.unshift('It was changed again and again while it was read, so it is not certain to which version this text belongs.')
     if (published) notes.push(`There is a newer draft (${about.version}). This is the last published version.`)
@@ -138,7 +128,7 @@ async function readPage(at: string, { siteId, pageId }: { siteId: string; pageId
   if (isDraft && /^0\./.test(versionId ?? '')) return { ...about, unread: 'It is a draft that was never published.' }
   if (!withText) return { ...about, notes: [], parts: [] }
   const read = await reader.read('html', new TextEncoder().encode(`<!doctype html><meta charset="utf-8"><body>${webPartsOf(page).map(htmlOf).join('')}`), signal)
-  if (read.kind === 'unreadable') return { ...about, unread: UNREAD[read.why] }
+  if (read.kind === 'unreadable') return { ...about, unread: WHY_UNREADABLE[read.why] }
   return { ...about, notes: [...read.notes, ...(isDraft ? ['This is a draft of the page, which only its writers see. What everybody sees can say something else.'] : [])], parts: read.parts }
 }
 

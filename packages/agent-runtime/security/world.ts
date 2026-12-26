@@ -21,7 +21,7 @@ import { cancelRun, PROGRAM, registerInterpreter, type InterpreterServices, type
 import { PostgresLedger } from '../src/ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings, type ModelSettings } from '../src/models/index.ts'
 import { StoredObservations } from '../src/observations/index.ts'
-import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../src/people/index.ts'
+import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../src/people/index.ts'
 import { createPolicyDecider } from '../src/policy/index.ts'
 import { StoredRunRecord, verifyRecord } from '../src/record/index.ts'
 import { StoredReleases } from '../src/releases/index.ts'
@@ -131,7 +131,7 @@ export class World {
     const journal = new StoredJournal({ store, record, clock })
     this.services = {
       releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
-      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }),
+      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store }),
       agents: {
         requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input),
         budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),

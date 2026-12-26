@@ -11,7 +11,7 @@ import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
 import { StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
-import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
+import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
 import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
@@ -122,7 +122,7 @@ export class RunsWorld {
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
     this.services = {
       releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },

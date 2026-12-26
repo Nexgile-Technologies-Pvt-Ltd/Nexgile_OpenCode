@@ -36,16 +36,17 @@ import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
-import { type ContentNote, saysSomething } from '../content-checks/note.ts'
-import { askPerson, checkForModel, kindsWith, whyHeld } from './content-step.ts'
+import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { askPerson, checkForModel, kindsWith, whyFileHeld, whyHeld } from './content-step.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
+import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { callModel } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
-import { buildFirstMessage, buildInstructions } from './prompt.ts'
+import { buildFirstMessage, buildInstructions, type SourceText } from './prompt.ts'
 import { SameQuestions } from './same-questions.ts'
-import { RECORD_OPTIONS } from './steps.ts'
+import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type ToolOutcome } from './tool-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, StepTool } from './types.ts'
 
@@ -97,6 +98,8 @@ class AgentStep {
   /** Not null for an agent that searches for a decision: its answer has to be what the approved sources say. */
   private readonly decision: Decision | null
   private readonly system: string
+  /** The first message, with the text of the files that the input names. */
+  private readonly first: (files: readonly SourceText[]) => string
   /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
   private readonly loop = new AbortController()
 
@@ -155,10 +158,62 @@ class AgentStep {
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
     const parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined }
     this.system = buildInstructions(parts)
-    this.messages.push({ role: 'user', text: buildFirstMessage(parts) })
+    this.first = (files) => buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] })
   }
 
   async run(): Promise<AgentStepResult> {
+    const files = await this.readFiles()
+    if (files !== null) {
+      this.messages.push({ role: 'user', text: this.first(files) })
+      await this.work()
+    }
+    if (this.escaped) throw this.escaped.error
+    if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
+    if (this.ending.kind === 'done') await this.passOn(this.ending.output)
+    return {
+      ...this.ending,
+      use: this.use,
+      costUsd: asMoney(this.use.cost),
+      messages: this.messages,
+      observationIds: [...this.seen],
+      receipts: this.receipts,
+    }
+  }
+
+  /** The text of the files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
+  private async readFiles(): Promise<SourceText[] | null> {
+    const { ctx, files, content, record } = this.services
+    const { key, scope, files: named } = this.request
+    const texts: SourceText[] = []
+    let left = MOST_OF_ALL_FILES
+    for (const [index, file] of named.entries()) {
+      if (index === MOST_FILES || left <= 0) {
+        texts.push({ source: 'the other files', text: `[${named.length - index} more ${named.length - index === 1 ? 'file is' : 'files are'} not here, because there are too many or they are too long together. When you need them, say so.]` })
+        break
+      }
+      const most = Math.min(MOST_OF_A_FILE, left)
+      const read = await ctx.step(
+        `${key}/file-${index + 1}`,
+        async (_attempt, signal): Promise<Json> => {
+          const found = textOfFile(file, await files.read(scope, file.id, signal), most)
+          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text } }, signal)
+          if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(file, note) } : value
+        },
+        TOOL_OPTIONS,
+      )
+      if ('refused' in (read as JsonObject)) {
+        this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
+        return null
+      }
+      const text = read as unknown as SourceText
+      left -= text.text.length
+      texts.push(text)
+    }
+    return texts
+  }
+
+  private async work(): Promise<void> {
     const tools = [...this.tools.values()].map((tool) => this.piTool(tool))
     await runAgentLoop(
       [{ role: 'user', content: '', timestamp: 0 }],
@@ -187,17 +242,6 @@ class AgentStep {
       this.loop.signal,
       this.stream,
     )
-    if (this.escaped) throw this.escaped.error
-    if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
-    if (this.ending.kind === 'done') await this.passOn(this.ending.output)
-    return {
-      ...this.ending,
-      use: this.use,
-      costUsd: asMoney(this.use.cost),
-      messages: this.messages,
-      observationIds: [...this.seen],
-      receipts: this.receipts,
-    }
   }
 
   /**

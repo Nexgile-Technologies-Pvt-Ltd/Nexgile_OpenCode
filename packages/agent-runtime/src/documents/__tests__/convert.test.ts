@@ -4,7 +4,7 @@ import { zipSync } from 'fflate'
 import type { Converted, FileText } from '../blocks.ts'
 import { convert, formOf, type Form } from '../convert.ts'
 import { cut, partsOf } from '../parts.ts'
-import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile, run, table } from './files.ts'
+import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile, run, table } from '../../testing/made-up-documents.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 const read = async (form: Form, file: Uint8Array | string): Promise<Converted> => convert(form, typeof file === 'string' ? bytes(file) : file)

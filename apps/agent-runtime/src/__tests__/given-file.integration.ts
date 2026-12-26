@@ -117,11 +117,16 @@ test('the stand-in opens it when it is their turn, and a role that was taken awa
   expect(await statusesOf(file, ada)).toEqual([NOTHING])
 })
 
-test('a request so large that it lies in the object store names it too', async () => {
+test('a request so large that it lies in the object store opens the file when it names it, and only then', async () => {
   const { run, file } = await given()
-  const role = newRole()
-  await askApproval(program, { run, role, input: { note: 'x'.repeat(300_000), letter: file } })
-  expect(await statusesOf(file, await person('Ada', role))).toEqual([SEES])
+  const [names, neither] = [newRole(), newRole()]
+  const note = 'x'.repeat(300_000)
+  await askApproval(program, { run, role: names, input: { note, letter: file } })
+  await askQuestion(program, { run, role: names, text: `${note.slice(0, 19_000)} ${file}` })
+  await askApproval(program, { run, role: neither, requestKey: 'other', input: { note } })
+  // its title is not what the person has to look at
+  await askApproval(program, { run, role: neither, requestKey: 'title', title: `Book ${file}` })
+  expect(await statusesOf(file, await person('Ada', names), await person('Nia', neither))).toEqual([SEES, NOTHING])
 })
 
 test('a file that is lost, or is another one by now, says so and is never given out', async () => {

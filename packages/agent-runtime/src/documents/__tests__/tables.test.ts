@@ -4,7 +4,7 @@ import { randomFrom } from '../../testing/random.ts'
 import { MOST_CHARACTERS } from '../blocks.ts'
 import { convert, type Form } from '../convert.ts'
 import { partsOf } from '../parts.ts'
-import { docxFile, paragraph, run, table } from './files.ts'
+import { docxFile, paragraph, run, table } from '../../testing/made-up-documents.ts'
 
 async function read(form: Form, content: string | Uint8Array) {
   const done = await convert(form, typeof content === 'string' ? new TextEncoder().encode(content) : content)

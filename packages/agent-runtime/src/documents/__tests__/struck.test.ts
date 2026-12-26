@@ -4,7 +4,7 @@ import { randomFrom } from '../../testing/random.ts'
 import { convert, type Form } from '../convert.ts'
 import { partsOf } from '../parts.ts'
 import { withoutStruck } from '../struck.ts'
-import { docxFile, heading, paragraph, pdfFile, run } from './files.ts'
+import { docxFile, heading, paragraph, pdfFile, run } from '../../testing/made-up-documents.ts'
 
 async function parts(form: Form, content: string | Uint8Array): Promise<string[]> {
   const done = await convert(form, typeof content === 'string' ? new TextEncoder().encode(content) : content)

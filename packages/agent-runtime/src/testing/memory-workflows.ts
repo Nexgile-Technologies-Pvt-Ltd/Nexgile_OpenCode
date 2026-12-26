@@ -12,6 +12,7 @@ import { MemoryJournal } from './memory-journal.ts'
 import { MemoryQuestions } from './memory-people.ts'
 import { MemoryRecord } from './memory-record.ts'
 import { MemoryRules } from './memory-rules.ts'
+import { MemoryCaseFiles } from './memory-files.ts'
 import { MemorySourceAnswers } from './memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from './memory-teams.ts'
 import { ScriptedModel } from './scripted-model.ts'
@@ -24,6 +25,8 @@ export interface MemoryWorkflowsOptions {
   stops?: Stops
   tries?: InterpreterServices['tries']
   agents?: InterpreterServices['agents']
+  /** What people gave with an answer, by the number of the file. */
+  files?: MemoryCaseFiles['all']
   /** Before a release is read, for one that cannot be read at the moment. */
   onOpen?: () => void
 }
@@ -46,6 +49,7 @@ export class MemoryWorkflows {
   readonly rights = new MemoryRights()
   readonly budgets = new MemoryBudgets(this.clock)
   readonly sources = new MemorySourceAnswers()
+  readonly files: MemoryCaseFiles
   readonly questions = new MemoryQuestions(() => this.engine)
   readonly gateway: ActionGateway
   readonly waits: Array<Parameters<EventWaits['expect']>[0]> = []
@@ -56,6 +60,7 @@ export class MemoryWorkflows {
     readonly pkg: AgentPackage,
     options: MemoryWorkflowsOptions = {},
   ) {
+    this.files = new MemoryCaseFiles(options.files)
     this.gateway = options.gateway ?? new MemoryGateway({ clock: this.clock })
     this.engine = new MemoryEngine({ clock: this.clock })
     this.services = {
@@ -79,6 +84,7 @@ export class MemoryWorkflows {
       rights: this.rights,
       budgets: this.budgets,
       sources: this.sources,
+      files: this.files,
       record: this.record,
       journal: this.journal,
       runs: this.innerRuns(),

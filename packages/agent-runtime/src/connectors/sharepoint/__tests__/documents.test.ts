@@ -1,6 +1,6 @@
 /** What an agent gets of a document (KDL-2): its text with title, address, version, time and place, or a clear word why there is none. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile } from '../../../documents/__tests__/files.ts'
+import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile } from '../../../testing/made-up-documents.ts'
 import { callOf, closeDocuments, own, partsOf, settingsFor, titlesOf, World, type Part } from './world.ts'
 
 let w: World

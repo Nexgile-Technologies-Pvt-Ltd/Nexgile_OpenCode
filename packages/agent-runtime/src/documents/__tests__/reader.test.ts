@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDocumentReader } from '../reader.ts'
-import { docxFile, paragraph, pdfFile } from './files.ts'
+import { docxFile, paragraph, pdfFile } from '../../testing/made-up-documents.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'document-reader-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))

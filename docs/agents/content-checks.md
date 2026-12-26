@@ -12,7 +12,7 @@ approvals of the gateway hold also when nothing is found here.
 | Place | What is looked at |
 | --- | --- |
 | `input` | what starts a case, and what a person types into an answer |
-| `from_outside` | documents, and what a business system or a tool gave back |
+| `from_outside` | documents, [a file that an agent reads](agent-step.md#a-file-in-the-input), and what a business system or a tool gave back |
 | `to_model` | everything that is about to go to a model |
 | `to_system` | what leaves the Runtime: the input of an action, an answer, an email |
 

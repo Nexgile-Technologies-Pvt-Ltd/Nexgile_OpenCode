@@ -6,7 +6,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createContentChecks, parseContentPolicy, storedHiddenValues } from '../../content-checks/index.ts'
 import type { ActionResult, ContentChecks, Json, RunScope } from '../../contracts/index.ts'
-import { PostgresQuestions } from '../../people/index.ts'
+import { PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { destroyCaseKey, getArea } from '../../store/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
@@ -69,7 +69,7 @@ function program(scope: RunScope, model: PlayedModel, gateway: PlayedGateway, en
   const questions = new PostgresQuestions({ store, record: w.record, engine, clock: w.clock, content: newChecks(), log })
   engine.register('step', async (ctx) => {
     const request = { ...stepRequest({ tools: [readInvoice, bookRefund] }), scope }
-    const result = await runAgentStep(request, { ctx, models: model, gateway, record: w.record, stops: new PlayedStops(), content: newChecks(), questions, rules: new MemoryRules(w.clock), rights: new StoredRights({ store, clock: w.clock }), budgets: new StoredBudgets({ store, clock: w.clock }), sources: new StoredSourceAnswers({ store, clock: w.clock }) })
+    const result = await runAgentStep(request, { ctx, models: model, gateway, record: w.record, stops: new PlayedStops(), content: newChecks(), questions, rules: new MemoryRules(w.clock), rights: new StoredRights({ store, clock: w.clock }), budgets: new StoredBudgets({ store, clock: w.clock }), sources: new StoredSourceAnswers({ store, clock: w.clock }), files: new StoredCaseFiles({ store }) })
     return JSON.parse(JSON.stringify(result)) as Json
   })
   return questions

@@ -11,8 +11,31 @@ An agent gets a task, some tools and some limits, and works until it has an answ
 | Know-how | The name and the description of each skill in `skills`. The model reads the text with the tool `read-skill` when it needs it |
 | The shape of the answer | `output` |
 | The input | A message of its own, marked as data |
+| [The files that the input names](#a-file-in-the-input) | Their text, below the input and marked as data |
 
 Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
+
+### A file in the input
+
+A person can give a file with an answer: a letter, a contract, a photo. The output of that step holds the number of the file, `file-0193…`. An agent reads the text of the file when its own `input` has a field for it:
+
+```yaml
+# agents/reader.yaml
+input:
+  type: object
+  properties: { letter: { type: string, format: file } }
+  required: [letter]
+
+# the step behind the question
+- { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${steps.ask-letter.output.letter}" } }
+```
+
+- **What is read:** PDF, Word (`.docx`), web pages, Markdown, tables (`.csv`) and plain text. The text has the names of its pages and chapters. A picture of a page, a photo, a file with a password and every other kind have no text here. The model is told why, and that it must not guess.
+- **How much:** 40,000 characters of a file, and 100,000 of all files of one step. What is longer ends with a note that says how much is missing. A list of files works too, with at most 10 of them. The text counts against the [budget](#limits) of the agent as everything else that it reads.
+- **Which files:** only those that a person gave with an answer in the same case. For any other number the model reads that there is no such file. A helper reads a file when the agent hands the number over.
+- **What is in it is checked** as everything from outside ([content checks](content-checks.md)). When it seems to give orders to a model, the next action of the run waits for a person. A value that the area hides has a sign in its place, and what the area refuses ends the step with `content_refused`.
+- **A field without `format: file`** gives the model the number alone, and nobody can do anything with it.
+- The file is read once, in a process of its own that has no secret and ends after 15 seconds. After a stop of the program the model gets the same text again.
 
 ## Tools
 

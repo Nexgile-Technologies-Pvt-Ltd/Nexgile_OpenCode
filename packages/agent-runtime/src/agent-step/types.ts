@@ -20,6 +20,7 @@ import type {
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { StepHelper } from './helper-step.ts'
+import type { CaseFiles, InputFile } from './input-files.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
@@ -80,6 +81,8 @@ export interface AgentStepRequest {
    */
   about?: JsonObject
   documents: readonly SourceText[]
+  /** The files that the input names. Their text stands below it, and is read when the step begins. */
+  files: readonly InputFile[]
   /** What the input and the documents rest on. */
   observationIds: readonly string[]
   /** Who has seen which of them before the agent, as in `ActionRequest`. */
@@ -120,6 +123,8 @@ export interface AgentStepServices {
   budgets: Budgets
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
+  /** The files that people gave with an answer in this case. */
+  files: CaseFiles
 }
 
 export type AgentStepFailure =
