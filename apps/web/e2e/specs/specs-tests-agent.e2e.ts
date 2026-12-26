@@ -493,6 +493,17 @@ test.describe('Run with agent with runner containers', () => {
       await expect(panel(editor)).toHaveAttribute('data-agent-run', 'stopped', { timeout: 15_000 })
       await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.status.stoppedBy', { name: EDITOR_NAME, done: 0, total: 2 }))
       await expect(editor.locator('[data-agent-stop]')).toHaveCount(0)
+      // what the stopped case cost arrives after the run ended: the page reads on for a while, so it shows without a reload
+      const answers = /\/agent-run(\?|$)/
+      await editor.route(answers, async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback()
+        const response = await route.fetch()
+        const answer = (await response.json()) as { agentRun: { costUsd: number } }
+        await route.fulfill({ response, json: { ...answer, agentRun: { ...answer.agentRun, costUsd: 0.02 } } })
+      })
+      await expect(editor.locator('[data-agent-run-cost]')).toHaveAttribute('data-agent-run-cost', '0.02', { timeout: 15_000 })
+      await expect(editor.locator('[data-agent-run-cost]')).toContainText('It cost $0.02 of $')
+      await editor.unroute(answers)
       await expect(agentButton(editor)).toHaveAttribute('data-run-agent', 'on', { timeout: 30_000 })
     } finally {
       release()

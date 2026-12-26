@@ -45,7 +45,7 @@ import { useFlag } from '../../shell/flags'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath, testRunPath, testRunsPath } from '../paths'
-import { AGENT_RUN_POLL_MS, agentButtonState, agentRunLive, agentRunProblem, flashThatStands, type AgentButtonState, type AgentRead, type AgentRunProblem } from './agent-run'
+import { AGENT_RUN_POLL_MS, AGENT_RUN_SETTLE_MS, agentButtonState, agentRunLive, agentRunProblem, flashThatStands, type AgentButtonState, type AgentRead, type AgentRunProblem } from './agent-run'
 import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
 import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -720,10 +720,17 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }, [loadAgent])
 
   const agentLive = typeof agent === 'object' && agentRunLive(agent.agentRun)
+  const agentWasLive = useRef(false)
   useEffect(() => {
-    if (!agentLive) return
+    if (!agentLive && !agentWasLive.current) return
+    agentWasLive.current = agentLive
     const timer = setInterval(() => void loadAgent(), AGENT_RUN_POLL_MS)
-    return () => clearInterval(timer)
+    // what a stopped case cost is known only when the runner has ended it, a while after the agent run
+    const settled = agentLive ? undefined : setTimeout(() => clearInterval(timer), AGENT_RUN_SETTLE_MS)
+    return () => {
+      clearInterval(timer)
+      clearTimeout(settled)
+    }
   }, [agentLive, loadAgent])
 
   // the address follows the filters (no history entry) and the open execution (a history entry, so Back closes it)

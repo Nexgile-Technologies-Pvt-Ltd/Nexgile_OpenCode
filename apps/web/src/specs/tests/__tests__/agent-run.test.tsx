@@ -318,6 +318,9 @@ describe("the agent's progress", () => {
     expect(html).toContain('role="status"')
     expect(panel(answerOf(agentRun(), { mayStop: false }))).not.toContain('data-agent-stop')
     expect(panel(answerOf(agentRun({ status: 'finished', done: 3, currentExecutionId: null })))).not.toContain('data-agent-stop')
+    // what an ended run cost is no longer "so far"
+    expect(html).toContain('Cost so far $0.46 of $20.00.')
+    expect(panel(answerOf(agentRun({ status: 'stopped', errorCode: 'stopped', currentExecutionId: null })))).toContain('It cost $0.46 of $20.00.')
     const stopping = panel(answerOf(agentRun()), { stopping: true })
     expect(textOf(stopping)).toContain(en('specs.tests.agent.stopping'))
     expect(stopping).toMatch(/<button[^>]*disabled=""[^>]*data-agent-stop=""/)

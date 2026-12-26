@@ -26327,6 +26327,7 @@
   "specs.tests.agent.confirm": "This address is a test system. Nobody’s real data or orders are on it.",
   "specs.tests.agent.confirmHint": "The agent fills in and sends forms. An environment your project marks as production is never tested.",
   "specs.tests.agent.cost": "Cost so far ${{cost}} of ${{max}}.",
+  "specs.tests.agent.costEnded": "It cost ${{cost}} of ${{max}}.",
   "specs.tests.agent.dialogDescription": "The agent runs each ticked case in its browser against the test environment, records Pass, Fail or Blocked with a recording, and comments on what went wrong. Each case may take up to {{minutes}} minutes.",
   "specs.tests.agent.dialogTitle": "Run with agent",
   "specs.tests.agent.disabledBusy": "The agent is running the cases of another run of this project. Try again when it has finished.",

@@ -387,7 +387,7 @@ export function AgentRunPanel({ answer, orgSlug, keyOf, stopping, problem, onSto
         )}
       </div>
       <p className="text-label-sm text-foreground/70" data-agent-run-cost={usd(a.costUsd)}>
-        {t('specs.tests.agent.cost', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
+        {t(live ? 'specs.tests.agent.cost' : 'specs.tests.agent.costEnded', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
         {a.startedBy?.name ? ` ${t('specs.tests.agent.startedBy', { name: a.startedBy.name })}` : ''}
       </p>
       <AgentRunProblemNotice problem={problem} orgSlug={orgSlug} />

@@ -21,6 +21,8 @@ import type { TestsRights } from './model'
 
 /** How often the run's agent run is read again while it is queued or running. */
 export const AGENT_RUN_POLL_MS = 3_000
+/** How long it is read on after it ended: a stopped case answers within 15 s (platform-api's `CANCEL_WAIT_MS`), with what it cost. */
+export const AGENT_RUN_SETTLE_MS = 20_000
 
 export interface AgentRunValues {
   /** The ticked executions, in the run's order. */
