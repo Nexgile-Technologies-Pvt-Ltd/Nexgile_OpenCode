@@ -115,6 +115,10 @@ describe('the documents with which a test begins', () => {
     - { after: 1h, seen_by: [mia.member] }
     - { after: 2h, version: "4.0", title: New letters, text: New ones. }`)).toEqual([])
   })
+  test('a document of 100,000 characters, and one more', () => {
+    const long = (length: number) => says(`- title: Letters\n  text: ${'a'.repeat(length)}`)
+    expect([long(100_000), long(100_001)]).toEqual([[], ['0.text wrong_value: This text has at most 100000 characters. It has 100001.']])
+  })
   test('a mistake is named with its line and with what to write', () => {
     expect(findings(`${DOCUMENT}  aproved: { owner: role:finance-lead }`)).toEqual([
       { code: 'unknown_field', severity: 'error', file: TEST, path: ['start', 'handbook', 0, 'aproved'], line: 8, column: 7, message: expect.stringContaining('Did you mean "approved"?'), fix: `Write "approved" in place of "aproved" in "start.handbook[0]" in ${TEST}.` },

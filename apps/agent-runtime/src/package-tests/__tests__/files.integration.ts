@@ -122,6 +122,16 @@ describe('in the input', () => {
     expect(heard.map(letterIn).filter((text) => text.includes('This case has no such file'))).toHaveLength(1)
   }, 60_000)
 
+  test('a text of 100,000 characters: the agent reads its first part and hears that there is more, as in production', async () => {
+    const page = (n: number) => `Page ${n}. ${'words '.repeat(500)}`.padEnd(4_998, '.')
+    const text = ['Within 42 days.'.padEnd(4_998, '.'), ...Array.from({ length: 19 }, (_, n) => page(n + 2))].join('\n\n')
+    expect(text.length).toBeWithin(99_950, 100_001)
+    const long = `agent: reader\ninput: { letter: { name: letter.txt, text: ${JSON.stringify(text)} } }\nexpect: { output: ["\${output.days} == 42"] }`
+    expect([checkPackage(inFiles({ long })).findings, saysOf(await run({ long }))]).toEqual([[], [['long', 'passed']]])
+    expect([...letterIn(heard[0]!).matchAll(/Page (\d+)\./g)].map(([, n]) => n)).toEqual(['2', '3', '4', '5', '6', '7', '8'])
+    expect(letterIn(heard[0]!)).toContain('[The file goes on here. The last 49 of its 80 parts are left out, because it is too long.')
+  }, 60_000)
+
   test('of a workflow, and side by side no test reads the file of another one', async () => {
     const hands: Record<string, string> = Object.fromEntries(Array.from({ length: 12 }, (_, n) => [`letter-${n + 10}`, withLetter(`{ name: letter.pdf, text: Within ${n + 10} days }`, `"\${output.days} == ${n + 10}"`)]))
     expect(saysOf(await run(hands)).filter(([, result]) => result !== 'passed')).toEqual([])

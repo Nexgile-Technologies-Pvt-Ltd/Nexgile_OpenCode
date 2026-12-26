@@ -89,7 +89,7 @@ export const PACKAGE_LIMITS = {
   readRows: 1_000,
   /** Expectations, answers and faults of one test, each. */
   expectations: 100,
-  /** Characters of one document with which a test begins. */
+  /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */
   documentText: 100_000,
   /** The longest duration, in days. */
   days: 3_650,

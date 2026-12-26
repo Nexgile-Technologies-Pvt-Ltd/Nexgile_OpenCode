@@ -181,11 +181,11 @@ export const Sha256Schema = z.string().regex(SHA256_PATTERN, { error: 'Write "sh
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
-/** Puts every problem of a free value into a list: what is not JSON, and numbers that lose digits. */
-export function jsonProblems(value: unknown, path: (string | number)[] = []): { path: (string | number)[]; message: string }[] {
+/** Puts every problem of a free value into a list: what is not JSON, texts that are too long, and numbers that lose digits. */
+export function jsonProblems(value: unknown, path: (string | number)[] = [], longestText: number = PACKAGE_LIMITS.template): { path: (string | number)[]; message: string }[] {
   if (value === null || typeof value === 'boolean') return []
   if (typeof value === 'string') {
-    if (value.length > PACKAGE_LIMITS.template) return [{ path, message: `This text has at most ${PACKAGE_LIMITS.template} characters. It has ${value.length}.` }]
+    if (value.length > longestText) return [{ path, message: `This text has at most ${longestText} characters. It has ${value.length}.` }]
     const problem = textProblem(value, 'many')
     return problem ? [{ path, message: problem }] : []
   }
@@ -194,16 +194,21 @@ export function jsonProblems(value: unknown, path: (string | number)[] = []): { 
     const suggestion = decimalSuggestion(value)
     return [{ path, message: `A number with a point, or with more than 15 digits, is a text in quotes, so that no digit is lost.${suggestion ? ` Write "${suggestion}".` : ''}` }]
   }
-  if (Array.isArray(value)) return value.flatMap((item, index) => jsonProblems(item, [...path, index]))
-  if (typeof value === 'object') return Object.entries(value).flatMap(([key, item]) => jsonProblems(item, [...path, key]))
+  if (Array.isArray(value)) return value.flatMap((item, index) => jsonProblems(item, [...path, index], longestText))
+  if (typeof value === 'object') return Object.entries(value).flatMap(([key, item]) => jsonProblems(item, [...path, key], longestText))
   return [{ path, message: 'This value cannot be written in a file.' }]
 }
 
+const json = (longestText: number) =>
+  z.unknown().superRefine((value, ctx) => {
+    if (value === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'This value is missing.' })
+      return
+    }
+    for (const { path, message } of jsonProblems(value, [], longestText)) ctx.addIssue({ code: 'custom', message, path })
+  }) as unknown as z.ZodType<Json>
+
 /** A free value: texts may hold references, and numbers are whole. */
-export const JsonSchema = z.unknown().superRefine((value, ctx) => {
-  if (value === undefined) {
-    ctx.addIssue({ code: 'custom', message: 'This value is missing.' })
-    return
-  }
-  for (const { path, message } of jsonProblems(value)) ctx.addIssue({ code: 'custom', message, path })
-}) as unknown as z.ZodType<Json>
+export const JsonSchema = json(PACKAGE_LIMITS.template)
+/** A free value that a test brings along: a text in it can be that of a document, of a file or of a letter. */
+export const BroughtJsonSchema = json(PACKAGE_LIMITS.documentText)

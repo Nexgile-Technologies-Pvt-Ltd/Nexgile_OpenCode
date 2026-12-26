@@ -236,7 +236,7 @@ expect:
 - **An agent alone** gets the file in its input: `input: { letter: { name: letter.pdf, text: … } }`. So does a workflow whose input has a field with `format: file`.
 - **The text is what an agent reads.** For Markdown, HTML and tables write the file as it is. For PDF and Word write what stands in it, in a Word file with `#` before a heading: a test does not show whether our reader finds the text of your PDF. [Try that](dev.md) with the file itself.
 - **The number of a file is another one each time.** An action that gets it is compared without this field: leave it out of `with`.
-- **Everybody who may read the package sees the text**, and it goes into the release with the test. It has at most 100,000 characters, and the file of the test 1 MB. Write a made-up letter, and never a real one.
+- **Everybody who may read the package sees the text**, and it goes into the release with the test. It has at most 100,000 characters, and the file of the test 1 MB. An agent reads [the first part of a long one](agent-step.md#a-file-in-the-input), as in production. Write a made-up letter, and never a real one.
 
 All fields are in [the format](package-format.md#a-file-in-a-test).
 

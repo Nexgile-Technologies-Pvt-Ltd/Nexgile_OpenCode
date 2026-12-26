@@ -6,7 +6,7 @@ import { checkPackage } from '../../../check/index.ts'
 import { bytesOf } from '../../../release/bytes.ts'
 import { fixture, fixtureRoot } from '../../../schema/__tests__/fixtures.ts'
 import { filesOfTest } from '../../../places/index.ts'
-import { type AgentPackage, type Json, PACKAGE_LIMITS, type PackageTest, type Rule, TestFileSchema, TestSchema } from '../../../schema/index.ts'
+import { type AgentPackage, type Json, PACKAGE_LIMITS, type PackageTest, readPart, type Rule, TestFileSchema, TestSchema } from '../../../schema/index.ts'
 import { failure } from '../../__tests__/helpers.ts'
 import { checkReading, type PastCases, type PastFile, type PastReading, PastReadingSchema, proposeReading, readPastCases, readPastFile, ruleRunner, testOfPastCase } from '../../index.ts'
 import { find } from './find.ts'
@@ -294,6 +294,8 @@ describe('cases in which somebody gave a file: the table has its text', () => {
   test('a text that is too long for the file of a test is a row that gives none, and says why', async () => {
     const { cases, unusable } = await ofAgent(`letter,other,decided\n${'x'.repeat(PACKAGE_LIMITS.documentText + 1)},,120.00\n${'x'.repeat(PACKAGE_LIMITS.documentText)},,120.00\n`)
     expect([cases.map(({ place }) => place), unusable]).toEqual([[3], [{ place: 2, code: 'does_not_fit', message: expect.stringMatching(/^"letter": .*100,?000/) }]])
+    // the longest one is a test that a package takes
+    expect(readPart(TestSchema, testOfPastCase(withFile, AGENT, cases[0]!, cases[0]!.decision))).toMatchObject({ ok: true })
   })
 
   test('a rule that is tested with a file gets a text, as in a real case', () => {

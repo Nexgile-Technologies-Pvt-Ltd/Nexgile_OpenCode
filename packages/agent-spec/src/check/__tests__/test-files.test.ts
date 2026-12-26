@@ -1,6 +1,6 @@
 /** The files that people give in a test: what may stand there, and that the check knows the places from the form and from the input of what is tested. */
 import { describe, expect, test } from 'bun:test'
-import { mediaTypeOf, readPart, TestFileSchema, withFilesAs, type Json, type ObjectData } from '../../schema/index.ts'
+import { mediaTypeOf, PACKAGE_LIMITS, readPart, TestFileSchema, withFilesAs, type Json, type ObjectData } from '../../schema/index.ts'
 import { swap, write, type Change } from '../examples/index.ts'
 import { found } from './helpers.ts'
 
@@ -47,6 +47,12 @@ describe('in the answer to a question', () => {
     expect(problems(answered('{ letter: { name: letter.pdf, content: Broken } }'))).toMatchObject([{ code: 'unknown_field', at: 'answers.0.value.letter.content' }])
   })
 
+  test('a text of 100,000 characters, and one more', () => {
+    const long = (length: number) => problems(answered(`{ letter: { name: letter.txt, text: ${'a'.repeat(length)} } }`))
+    expect(long(PACKAGE_LIMITS.documentText)).toEqual([])
+    expect(long(PACKAGE_LIMITS.documentText + 1)).toMatchObject([{ code: 'wrong_value', at: 'answers.0.value.letter.text', message: 'This text has at most 100000 characters. It has 100001.' }])
+  })
+
   test('only fields for a file are looked at, and only where a step asks', () => {
     expect(problems(answered('{ letter: { name: letter.pdf }, note: letter.pdf }'))).toEqual([])
     expect(problems(answered('{ letter: { name: letter.pdf }, note: { name: letter.pdf } }'))).toMatchObject([{ code: 'wrong_type', at: 'answers.0.value.note', message: 'Here has to be a text, not a group of fields.' }])
@@ -74,6 +80,12 @@ describe('in the input', () => {
     const alone = (letter: string) => problems(aTest(`agent: letter-reader\ninput: { invoiceId: INV-1, letter: ${letter} }`))
     expect(alone('{ name: letter.docx, text: "# Dear shop" }')).toEqual([])
     expect(alone('file-1')).toMatchObject([{ code: 'wrong_type', at: 'input.letter', message: expect.stringContaining('Write the file itself') }])
+  })
+
+  test('a text of the input may be as long as that of a file, and other texts of a test may not', () => {
+    const [input, long] = [swap(REFUND, 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, maxLength: 100000 }'), 'a'.repeat(PACKAGE_LIMITS.documentText)]
+    const of = (letter: string, more = '') => found('refund', input, aTest(`workflow: refund\ninput: { invoiceId: INV-1, letter: ${letter} }${more}`)).filter(({ file }) => file === TEST).map(({ path }) => path.join('.'))
+    expect([of(long), of(`${long}a`), of('a', `\ndescription: ${long}`)]).toEqual([[], ['input.letter'], ['description']])
   })
 
   test('of a workflow: also a number, which it only hands on', () => {
