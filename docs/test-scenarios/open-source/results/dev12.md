@@ -5,19 +5,19 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-71 pages pass, 45 were repaired, 0 are blocked, 58 are not checked yet.
+85 pages pass, 57 were repaired, 0 are blocked, 32 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 142 of 149 | 9 of 16 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 148 of 149 | 9 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 10 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 37 of 40 | 275 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 133 of 140 | 8 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 117 of 124 | 105 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 24 of 96 | 0 of 0 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 140 | 8 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 118 of 124 | 105 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 26 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 107 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
@@ -128,6 +128,22 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [specs/question-sets](../../../../docs/specs/question-sets.md) | fixed (`bde4f49cc`) | Two sets asked: one by hand (4 questions; choice, number, several, words) to two members, one passed on, and a customer by email on a phone; one written by the agent for two roles in 2:50 min (8 good questions with their open points); answers side by side, open points made by themselves, requirement suggested, nothing more, assumption, change after the answer, close, open again, past day refused, copy, delete, remind; viewer, foreign person and signed out see nothing; numbers with full-width digits were refused, repaired |
 | [specs/expert-interviews](../../../../docs/specs/expert-interviews.md) | fixed (#1363, `f8afc268f`) | 14 questions written by the agent in 4 minutes from 23 gaps, 10 claims compared with the code, all true; questions edited, moved, removed, added, empty refused; expert answered 9 on a phone in Chinese (choice, words, do not know with a name, later); read the sentences: yes, corrected, wrong; owner saw suggestions, a confirmed rule and a contradiction with the code as open point; one question passed on; found that sentences with Chinese numbers were dropped and translations called our words, repaired |
 
+## Approval and rules: signatures, publishing, labels, personal data, controls, audit
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/approvals](../../../../docs/specs/approvals.md) | fixed (`1abb32534`) | Policies with named steps, order, count, signature with password, reopen with reason, send back from a step, approve again after a change, as owner, admin, editor, guest and viewer; Finish approval was offered for a text nobody approved |
+| [specs/signatures](../../../../docs/specs/signatures.md) | pass | Signed approvals of requirements by three people with meaning, time and hash, wrong password refused, export shows the signatures, a changed text asks again |
+| [specs/publishing](../../../../docs/specs/publishing.md) | fixed (`1abb32534`) | Confluence Cloud, Data Center and SharePoint places: publish now, on approval, changed at the host, page gone, stop publishing, place removed, wrong account; a comment on a published page counted as Mine |
+| [specs/change-requests](../../../../docs/specs/change-requests.md) | fixed (`e6318628f`) | Written by hand and by a guest, decided, postponed, sent back, done, deleted, reopening needs an accepted request, CSV; sending outside did not say what was missing |
+| [specs/confidentiality-labels](../../../../docs/specs/confidentiality-labels.md) | pass | Labels of files made, ordered, decided, asked before showing, not for AI, one connection only, deleted when no file has one, viewer refused |
+| [specs/personal-data](../../../../docs/specs/personal-data.md) | pass | Chinese names, mobile numbers and addresses found in a file, masked for the agent, allowed for one file, seen in the log, wrong patterns refused |
+| [specs/restricted-sources](../../../../docs/specs/restricted-sources.md) | pass | A file that only some people may open leaves no text in answers, documents say they rest on it, access asked for and given |
+| [specs/controls](../../../../docs/specs/controls.md) | fixed (`e6318628f`) | Controls of a policy and of the organisation, by hand, in two projects, proofs by link, document and file with their last day, not relevant for all, matrix, leave and delete; a demand in Chinese was not marked |
+| [specs/demands](../../../../docs/specs/demands.md) | fixed (`c59d88917`) | Policy, tender in Excel and contract for named people, new version of a source, many at once, export into the customer's file; Chinese sentences, amounts, days and choices were not understood |
+| [cloud/audit-log](../../../../docs/cloud/audit-log.md) | pass | Filters with wrong and right values, details, load more, CSV and JSON Lines export of 12,320 events, a changed line is found, 283 chains hold, editor, viewer and another organisation refused |
+| [cloud/security](../../../../docs/cloud/security.md) | pass | Headers of the app and the API, the attacker page refused in all five ways, cross-site post refused, HTML in names shown as text |
+
 ## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
 
 | Page | Result | What was checked |
@@ -149,6 +165,26 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [specs/connect-sharepoint](../../../../docs/specs/connect-sharepoint.md) | pass | Manual site connected, sensitivity labels mapped, readers taken over, versions and removed files followed, wrong credential refused with a clear text |
 | [specs/connect-slack](../../../../docs/specs/connect-slack.md) | pass | Group chat connected, a Chinese thread saved as knowledge, its readers are the members of the channel, deleted message followed |
 | [specs/connect-teams](../../../../docs/specs/connect-teams.md) | pass | Team connected, a thread saved into the project, copy withdrawn and deleted when it was gone there, bot answers |
+
+## From spec to merged code: work items, trackers, cloud runs, pull requests, releases
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/work-items](../../../../docs/specs/work-items.md) | fixed (`602a21c90`) | MALL-5 as Zhang Min: every field with empty, too long, Chinese and markup values, dates in the wrong order, a parent that is the item itself, own status names (wrong, used, removed with one item, back to the built-in ones), blocked with and without a reason, dependencies on itself, on a missing item and in a loop, pull requests and web addresses with bad addresses, context of all four kinds and one heading, files of a forbidden kind and an empty one, cancel, restore, the questions before a delete, comment; Zhao Lei only reads. Repaired: tasks that wait for a task forgot it when that task moved under another one |
+| [specs/work-item-views](../../../../docs/specs/work-item-views.md) | pass | MALL: a link with filters that cannot be read names them, table with a range of rows chosen and changed at once (labels, priority, blocked with a reason), views saved, renamed by a second save, changed and deleted, export as CSV with Chinese and markup in the order of the table, board moved by dialog and by dragging, columns by phase with swimlanes by spec, roadmap with dates by dialog (wrong order refused), by dragging from the list of items without dates, My work and a view of its own |
+| [specs/jira](../../../../docs/specs/jira.md) | fixed (`1980de1be`) | Fake Jira Cloud and Data Center connected to MALL with Chinese names, tickets copied by hand, by webhook and with the agent, fields mapped, sent back, planted instruction in a ticket not followed; as admin, editor and viewer. Repaired: the sentence about an assignee who left has no name in it |
+| [specs/azure-boards](../../../../docs/specs/azure-boards.md) | pass | Project Shop of the made-up organisation copied into MALL (11 tickets), ready mapping Agile, kept in step with a service hook: a new ticket with Chinese, tags and a script in its text became MALL-50 within five seconds without the script, title sent back, refused with the words of a rule and sent by Try again, a title changed there put right with a comment, a state changed there taken over, a new ticket made from MALL-6 with the choice between two projects |
+| [specs/connect-jira](../../../../docs/specs/connect-jira.md) | pass | Jira Data Center connected by Olivia with the guide's values: empty fields, http, an address of this machine, the address of a Jira Cloud, a wrong token, a project the account does not see (stored, says why it cannot read), then the right project; the second account that may write: too short, the reading token (names the four rights that are missing), the right one |
+| [specs/connect-azure-boards](../../../../docs/specs/connect-azure-boards.md) | pass | Azure Boards connected by Olivia with an application and a client secret: an organisation that does not exist, a wrong secret, then right; the second application that may write: the reading one is refused with the right that is missing; service hook made by hand with the address and header of the page |
+| [specs/run-in-cloud](../../../../docs/specs/run-in-cloud.md) | fixed (`87907a4c5`) | 19 cloud runs from idea to pull request, budget, stop, take over, read only, corrections, Done item and viewer refused; a base branch with Chinese letters was refused and works now |
+| [specs/pull-requests](../../../../docs/specs/pull-requests.md) | pass | Draft, ready, close and merge move items; keys in code and lowercase not linked; linked and unlinked by hand, wrong addresses refused, scan again, automatic merge after review and check, viewer without settings |
+| [specs/drift-checks](../../../../docs/specs/drift-checks.md) | fixed (`87907a4c5`) | 18 pull requests compared with their items: right except two wrong Matches found by reading; release branches, frozen spec, rerun, retry of an update, comment on and off; branch names in any writing repaired |
+| [specs/releases](../../../../docs/specs/releases.md) | fixed (`1abb32534`) | Frozen with three specs and two repositories, compared, wrong values; a commit that does not exist is named before the freeze |
+| [specs/release-fixes](../../../../docs/specs/release-fixes.md) | fixed (`87907a4c5`) | Fixes on two release branches listed once, not needed with a reason, opened again, work item, deleted branch, adapted cherry-pick, viewer reads only; a fix found on a hotfix branch first now names its releases |
+| [specs/urgent-fixes](../../../../docs/specs/urgent-fixes.md) | pass | Labelled and hand made urgent fix, limit of open ones, the spec owed afterwards with its draft, warning mail, blocked label, other projects of one repository, as admin, editor and viewer |
+| [specs/scope](../../../../docs/specs/scope.md) | fixed (`1980de1be`) | Scope board of the coupon spec: seven requirements sorted, weighed, moved with mouse and keyboard, days and date, cut and taken back, needs between requirements, by role, viewer reads only, planned release. Repaired: an agent made a work item for a requirement that is left out for now |
+| [specs/impact](../../../../docs/specs/impact.md) | pass | Looked again at the coupon feature after 7 merges (31 files, 23 routes, 89 rules; rules without a test fell from 70 to 62), names added, unknown name said, marks of two people, reason with Chinese and markup, group marked and taken back, only open, viewer has no buttons |
+| [specs/overlaps](../../../../docs/specs/overlaps.md) | pass | Two specs on REQ-OLS-003 in MALL: shared area after 5 s, they differ, they contradict when one removes the rule, both wordings side by side, notice and email to the author, agreed with Chinese and markup, back after a changed wording, taken back, named in the Approve dialog, viewer only reads, gone when the spec is deleted; not tried: a spec of a project one may not see |
 
 ## Reading existing code: reverse engineering, features, rules and their evidence
 
