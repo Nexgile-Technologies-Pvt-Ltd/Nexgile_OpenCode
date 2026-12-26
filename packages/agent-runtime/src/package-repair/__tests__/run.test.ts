@@ -11,8 +11,8 @@ beforeAll(async () => {
 })
 afterAll(() => vendors.close())
 
-async function run(args: string[], key: string | undefined = 'made-up') {
-  const child = Bun.spawn([process.execPath, '--no-env-file', join(import.meta.dir, '../run.ts'), ...args], { env: { PATH: process.env.PATH, NO_PROXY: '*', ...(key === undefined ? {} : { ANTHROPIC_API_KEY: key }) }, stdout: 'pipe', stderr: 'pipe' })
+async function run(args: string[], key: string | undefined = 'made-up', variable = 'ANTHROPIC_API_KEY') {
+  const child = Bun.spawn([process.execPath, '--no-env-file', join(import.meta.dir, '../run.ts'), ...args], { env: { PATH: process.env.PATH, NO_PROXY: '*', ...(key === undefined ? {} : { [variable]: key }) }, stdout: 'pipe', stderr: 'pipe' })
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return { out, err, code }
 }
@@ -39,11 +39,22 @@ test('below the target it ends with 1, after three rounds for each package', asy
   expect(code).toBe(1)
 }, 30_000)
 
+test('another kind of vendor, with its key in another variable', async () => {
+  vendors.reset()
+  const [limit] = LIMITS
+  vendors.plan({ kind: 'tool', name: honestRepair(limit!)[0]!.name, input: JSON.stringify(honestRepair(limit!)[0]!.input) })
+  const other = ['--kind', 'openai-compatible', '--address', `${vendors.address}/v1`, '--key', 'OTHER_API_KEY', '--only', 'WRITE_WITHOUT_LIMIT', '--at-once', '1', '--model', 'other-1']
+  const { out, err } = await run(other, 'made-up-key-of-another', 'OTHER_API_KEY')
+  expect([err, out.split('\n').filter((line) => line.startsWith('ok'))]).toEqual(['', ['ok     WRITE_WITHOUT_LIMIT no-limit-for-money: 1 round']])
+  expect(vendors.seen[0]).toMatchObject({ path: '/v1/chat/completions', headers: { authorization: 'Bearer made-up-key-of-another' }, body: { model: 'other-1' } })
+  expect(await run(other)).toMatchObject({ code: 2, err: expect.stringContaining('OTHER_API_KEY is not set') })
+}, 30_000)
+
 test('what it needs is said before a call is made', async () => {
   vendors.reset()
   expect(await run(['--address', vendors.address], '')).toMatchObject({ code: 2, err: expect.stringContaining('ANTHROPIC_API_KEY is not set') })
   expect(await run(['--address', vendors.address, '--only', 'NOPE'])).toMatchObject({ code: 2, err: 'No package has the code NOPE.\n' })
   expect(await run(['--address', vendors.address, '--at-once', '0'])).toMatchObject({ code: 2, err: '--at-once has to be a whole number from 1.\n' })
-  expect(await run(['--address', 'nowhere'])).toMatchObject({ code: 2, err: expect.stringContaining('models.connections.claude.address') })
+  expect(await run(['--address', 'nowhere'])).toMatchObject({ code: 2, err: expect.stringContaining('models.connections.vendor.address') })
   expect(vendors.seen).toEqual([])
 }, 30_000)

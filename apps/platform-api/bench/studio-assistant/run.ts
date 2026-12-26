@@ -14,6 +14,7 @@
  *   --keep <folder>          writes each conversation and each draft into the folder, to look at
  *   --prices 4,20,0.2,5      US dollars for a million tokens: in, out, and in from the cache and into it. For a model that the program does not know
  *   --address https://...    another address with the API of Anthropic
+ *   --kind openai-compatible --key OTHER_API_KEY   another kind of vendor (docs/agents/models.md) and the variable with its key
  *
  * It ends with 1 when a target of the plan is missed or not everything was measured, and with 2 when it could not begin.
  */
@@ -30,12 +31,12 @@ import { DESCRIPTIONS } from './descriptions.ts'
 import { isMet, measureAssistant, sayMeasured, sayMeasurement, type Measured } from './measure.ts'
 
 const text = (value?: string) => ({ type: 'string' as const, ...(value !== undefined && { default: value }) })
-const { values } = parseArgs({ options: { model: text('claude-opus-5-6'), only: text(), 'at-once': text('3'), 'most-usd': text('30'), thinking: text('medium'), keep: text(), prices: text(), address: text() } })
+const { values } = parseArgs({ options: { model: text('claude-opus-5-6'), only: text(), 'at-once': text('3'), 'most-usd': text('30'), thinking: text('medium'), keep: text(), prices: text(), address: text(), kind: text('anthropic'), key: text('ANTHROPIC_API_KEY') } })
 
 const [input, output, cacheRead, cacheWrite] = values.prices?.split(',') ?? []
 const reading = readModelSettings({
-  connections: { claude: { kind: 'anthropic', key: { env: 'ANTHROPIC_API_KEY' }, ...(values.address !== undefined && { address: values.address }) } },
-  areas: { studio: { main: { connection: 'claude', model: values.model, thinking: values.thinking, ...(values.prices !== undefined && { prices: { input, output, ...(cacheRead && { cacheRead }), ...(cacheWrite && { cacheWrite }) } }) } } },
+  connections: { vendor: { kind: values.kind, key: { env: values.key }, ...(values.address !== undefined && { address: values.address }) } },
+  areas: { studio: { main: { connection: 'vendor', model: values.model, thinking: values.thinking, ...(values.prices !== undefined && { prices: { input, output, ...(cacheRead && { cacheRead }), ...(cacheWrite && { cacheWrite }) } }) } } },
 })
 const names = values.only?.split(',') ?? []
 const unknown = names.filter((name) => !DESCRIPTIONS.some(({ id, kind }) => id === name || kind === name))
@@ -51,8 +52,8 @@ const wrong = !reading.ok
       ? '--at-once has to be a whole number from 1.'
       : !(mostUsd > 0)
         ? '--most-usd has to be a number above 0.'
-        : !process.env.ANTHROPIC_API_KEY
-          ? 'ANTHROPIC_API_KEY is not set. Only a key of your own counts, never one of a customer.'
+        : !process.env[values.key]
+          ? `${values.key} is not set. Only a key of your own counts, never one of a customer.`
           : !isOwn
             ? 'TEST_DATABASE_URL has to name a PostgreSQL on this machine (docs/cloud/database.md).'
             : !(await testDatabaseReachable())

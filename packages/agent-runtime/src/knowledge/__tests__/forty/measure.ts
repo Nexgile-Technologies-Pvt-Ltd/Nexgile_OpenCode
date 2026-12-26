@@ -37,12 +37,14 @@ export interface Measuring {
   model(question: Asked): ModelClient
   /** Runs at the same time. */
   atOnce?: number
+  /** How long one question may take. A model of a vendor needs more than a made-up one. */
+  patienceMs?: number
   say?(outcome: Outcome): void
 }
 
 /** `w`: with an open handbook. What owners said in an earlier round is forgotten. */
-export async function measure(w: Company, { model, atOnce = 8, say = () => {} }: Measuring): Promise<Outcome[]> {
-  const decisions = new Decisions(w)
+export async function measure(w: Company, { model, atOnce = 8, patienceMs, say = () => {} }: Measuring): Promise<Outcome[]> {
+  const decisions = new Decisions(w, patienceMs)
   await w.people.sql`delete from source_answers`
   // bookings are counted, so there is one after the other
   let last: Promise<unknown> = Promise.resolve()
@@ -105,10 +107,13 @@ async function answer(decisions: Decisions, id: string, { said, right }: Asked):
   throw new Error(`Nobody may answer the question about ${options.join(' and ')}.`)
 }
 
+/** What one question may take, by the limits of the agent. */
+export const LONGEST_MS = 900_000
+
 const AGENT = {
   role: 'You decide by the rules of a shop for tents, which stand in its handbook.',
   instructions: 'The input has a question about the rules and what is known about the case. Search the handbook, and answer the question for this case. A program books something by your answer.',
-  limits: { costUsd: '2.00', tokens: null, modelCalls: 80, toolCalls: 20, activeMs: 900_000 },
+  limits: { costUsd: '2.00', tokens: null, modelCalls: 80, toolCalls: 20, activeMs: LONGEST_MS },
   maxOutputTokens: 4_000,
 }
 
