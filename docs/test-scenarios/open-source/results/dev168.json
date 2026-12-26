@@ -899,6 +899,13 @@
       "issue": 1780,
       "commit": "b132cb7cf6",
       "at": "2026-12-26T18:30:34.476Z"
+    },
+    "specs/goals": {
+      "outcome": "fixed",
+      "checked": "Alpine Shop: five goals got IDs from the agent, 12 links proposed and all sensible, accepted, declined, by hand in lists and in a document; GOAL-2 reworded and GOAL-5 removed: kept, to be changed, dropped to the Scope board, taken back, open work cancelled and kept, two people at once, reasons, doubled and odd IDs; Viewer and Commenter read only, a part, guest and stranger find nothing; phone, dark, keyboard, switch off. Repaired: the agent could not say what serves a goal (asked again: right in 33 s).",
+      "issue": 1783,
+      "commit": "7836433e3e",
+      "at": "2026-12-26T18:58:39.629Z"
     }
   },
   "unreachable": {
@@ -1512,8 +1519,13 @@
       "specs.forks.start",
       "specs.forks.stop",
       "specs.forks.suggest",
+      "specs.goals.decide",
+      "specs.goals.decideWork",
       "specs.goals.document",
+      "specs.goals.explain",
       "specs.goals.get",
+      "specs.goals.requirements",
+      "specs.goals.work",
       "specs.guests.confirm",
       "specs.guests.endGrant",
       "specs.guests.invite",
