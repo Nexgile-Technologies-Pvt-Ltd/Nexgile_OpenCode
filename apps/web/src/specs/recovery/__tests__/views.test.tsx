@@ -182,7 +182,7 @@ describe('the rest of the page', () => {
   test('what is in no area, with the reason and the folders of each', () => {
     const html = render(createElement(LeftOut, { repositories: [repository({ leftOut: [{ reason: 'tests', files: 15, folders: ['tests', 'src/__tests__'] }, { reason: 'binary', files: 5, folders: [] }, { reason: 'ignored', files: 3, folders: ['/', 'app/csd/'] }], truncated: true }), repository({ ...BANK, files: null, planned: null, error: 'access_refused' })] }))
     const text = textOf(html)
-    for (const words of ['80 of 100 files of code are in an area.', '15 tests and what belongs to them: tests, src/__tests__', '5 binary', 'Files at the root, app/csd/', 'was cut', 'acme/bank', 'does not work any more']) expect(text).toContain(words)
+    for (const words of ['80 of 100 files of code are in an area.', '15 files of tests and what belongs to them: tests, src/__tests__', '5 binary', 'Files at the root, app/csd/', 'was cut', 'acme/bank', 'does not work any more']) expect(text).toContain(words)
     expect(render(createElement(LeftOut, { repositories: [] }))).toBe('')
   })
 
