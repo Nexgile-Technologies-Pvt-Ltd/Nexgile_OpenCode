@@ -210,11 +210,11 @@ export function registerMcpConfigHandlers(server: RpcServer, deps: HandlerDeps):
     return listMcpInstalled({ projectRoot: projectRootFor(deps, workspace.rootPath, options?.sessionId) })
   })
 
-  server.handle(RPC_CHANNELS.mcpConfig.MARKETPLACE_UPDATE, async (_ctx, workspaceId: string, installId: string): Promise<McpInstallOutcome> => {
+  server.handle(RPC_CHANNELS.mcpConfig.MARKETPLACE_UPDATE, async (_ctx, workspaceId: string, installId: string, accepted?: string): Promise<McpInstallOutcome> => {
     const workspace = requireWorkspace(workspaceId)
     if (!text(installId)) return { ok: false, error: 'An install is required' }
-    const outcome = await updateMcpInstall(installId, { store: getCredentialManager() })
-    deps.platform.logger?.info(`MCP_MARKETPLACE_UPDATE: ${installId}: ${outcome.ok ? outcome.install?.version ?? 'updated' : outcome.error}`)
+    const outcome = await updateMcpInstall(installId, { store: getCredentialManager(), scanRoot: workspace.rootPath, accepted: text(accepted) })
+    deps.platform.logger?.info(`MCP_MARKETPLACE_UPDATE: ${installId}: ${outcome.ok ? outcome.install?.version ?? 'updated' : outcome.review ? 'waits for a review of what it becomes' : outcome.error}`)
     syncAfterMarketplaceChange(server, deps, workspace, outcome)
     return outcome
   })

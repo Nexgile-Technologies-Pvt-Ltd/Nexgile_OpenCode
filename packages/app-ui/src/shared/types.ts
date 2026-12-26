@@ -917,7 +917,7 @@ export interface ElectronAPI {
   getMcpMarketplaceInstallInfo(workspaceId: string, request: { registryId: string; entryId: string; sourceName?: string; sessionId?: string }): Promise<McpInstallInfo | null>
   installMcpFromMarketplace(workspaceId: string, request: McpInstallRequest): Promise<McpInstallOutcome>
   listMcpMarketplaceInstalled(workspaceId: string, options?: { sessionId?: string }): Promise<McpInstalledItem[]>
-  updateMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
+  updateMcpMarketplaceInstall(workspaceId: string, installId: string, accepted?: string): Promise<McpInstallOutcome>
   uninstallMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
   /** MCP Servers page (MCP-04): servers with status and counts, Enable MCP Servers, Refresh, Start / Retry, switch, Delete */
   listMcpServers(workspaceId: string, sessionId?: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServersView>

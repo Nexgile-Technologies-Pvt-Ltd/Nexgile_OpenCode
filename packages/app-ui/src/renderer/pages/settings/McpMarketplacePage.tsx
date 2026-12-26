@@ -34,6 +34,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { MarketplaceLoadFailed } from './MarketplaceLoadFailed'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsSegmentedControl } from '@/components/settings'
 import McpMarketplaceInstallDialog from '@/components/mcp/McpMarketplaceInstallDialog'
+import { McpUpdateReviewDialog } from '@/components/mcp/McpUpdateReviewDialog'
 import { activeSessionIdAtom } from '@/atoms/sessions'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { navigate, routes } from '@/lib/navigate'
@@ -45,6 +46,7 @@ import type {
   CatalogListingEntry,
   McpCatalogEntry,
   McpInstallSummary,
+  McpUpdateReview,
   McpInstalledItem,
   McpMarketplaceCategory,
   McpMarketplacePage,
@@ -142,9 +144,22 @@ function useInstallActions(workspaceId: string, onChanged: () => void) {
       onChanged()
     }
   }
+  // An update that makes another server out of this one waits here until the person has seen it
+  const [pendingReview, setPendingReview] = React.useState<{ name: string; review: McpUpdateReview; answer: (go: boolean) => void } | null>(null)
   const update = (installs: McpInstallSummary[]) => run(async () => {
+    // What was seen for the global install holds for the folder's install of the same entry
+    let accepted: string | undefined
     for (const install of installs) {
-      const result = await window.electronAPI.updateMcpMarketplaceInstall(workspaceId, install.id)
+      let result = await window.electronAPI.updateMcpMarketplaceInstall(workspaceId, install.id, accepted)
+      // The registry can change again while the dialog is open: then the new version is shown
+      while (result.review) {
+        const review = result.review
+        const go = await new Promise<boolean>(answer => setPendingReview({ name: install.displayName, review, answer }))
+        setPendingReview(null)
+        if (!go) return
+        accepted = review.after
+        result = await window.electronAPI.updateMcpMarketplaceInstall(workspaceId, install.id, accepted)
+      }
       if (!result.ok) {
         toast.error(t('mcpMarketplace.installed.updateFailed', { name: install.displayName }), { description: result.error })
         return
@@ -163,7 +178,15 @@ function useInstallActions(workspaceId: string, onChanged: () => void) {
     }
     toast.success(t('mcpMarketplace.installed.uninstalled', { name: install.displayName }), { description: install.configPath })
   }
-  return { busy, run, update, uninstall, mayChange }
+  const reviewDialog = pendingReview && (
+    <McpUpdateReviewDialog
+      name={pendingReview.name}
+      review={pendingReview.review}
+      onConfirm={() => pendingReview.answer(true)}
+      onCancel={() => pendingReview.answer(false)}
+    />
+  )
+  return { busy, run, update, uninstall, mayChange, reviewDialog }
 }
 
 function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChanged }: {
@@ -175,7 +198,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
 }) {
   const { t } = useTranslation()
   const entry = item.entry as McpCatalogEntry
-  const { busy, run, update, uninstall, mayChange } = useInstallActions(workspaceId, onChanged)
+  const { busy, run, update, uninstall, mayChange, reviewDialog } = useInstallActions(workspaceId, onChanged)
   const installs = item.mcpInstalls ?? []
   const outdated = installs.filter(i => i.updateAvailable)
   const state = installs.length === 0 && !item.installedAs ? 'available' : outdated.length > 0 ? 'update' : 'installed'
@@ -297,6 +320,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
           </>
         )}
       </div>
+      {reviewDialog}
     </div>
   )
 }
@@ -304,7 +328,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
 function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem; workspaceId: string; onChanged: () => void }) {
   const { t } = useTranslation()
   const { install } = item
-  const { busy, update, uninstall, mayChange } = useInstallActions(workspaceId, onChanged)
+  const { busy, update, uninstall, mayChange, reviewDialog } = useInstallActions(workspaceId, onChanged)
   return (
     <div
       className={cn(settingsUI.cardPadding, 'flex items-start gap-3')}
@@ -354,6 +378,7 @@ function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem
           </Button>
         )}
       </div>
+      {reviewDialog}
     </div>
   )
 }

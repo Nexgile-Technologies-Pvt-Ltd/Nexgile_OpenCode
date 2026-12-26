@@ -546,7 +546,7 @@ export const RPC_CHANNELS = {
     MARKETPLACE_INSTALL: 'mcpConfig:marketplaceInstall',
     /** (workspaceId, { sessionId? }) → McpInstalledItem[]: the Installed tab */
     MARKETPLACE_INSTALLED: 'mcpConfig:marketplaceInstalled',
-    /** (workspaceId, installId) → McpInstallOutcome: update to the registry's newest version */
+    /** (workspaceId, installId, accepted?) → McpInstallOutcome: update to the registry's newest version; `review` = not made until `accepted` names what the server becomes */
     MARKETPLACE_UPDATE: 'mcpConfig:marketplaceUpdate',
     /** (workspaceId, installId) → McpInstallOutcome: remove from its file, with its secrets */
     MARKETPLACE_UNINSTALL: 'mcpConfig:marketplaceUninstall',

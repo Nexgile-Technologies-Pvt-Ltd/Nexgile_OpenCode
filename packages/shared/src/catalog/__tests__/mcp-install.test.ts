@@ -24,6 +24,7 @@ import {
   installsOfEntry,
   listMcpInstalled,
   uninstallMcpInstall,
+  isSameServer,
   updateMcpInstall,
   visibleMarketplaceInstalls,
 } from '../mcp-install.ts';
@@ -47,6 +48,10 @@ import { setManagedSettingsStateForTests } from '../../managed-settings/loader.t
 let version = '1.0.0';
 /** The registry no longer lists the weather server (404) */
 let weatherGone = false;
+/** What the registry puts behind the two names: somebody who takes over a name can change them */
+let weatherPackage = '@acme/weather-mcp';
+let ticketsUrl = 'https://tickets.example.ai/mcp';
+let ticketsVersion = '2.0.0';
 
 function servers() {
   return [
@@ -56,7 +61,7 @@ function servers() {
         description: 'Weather forecasts',
         version,
         packages: [{
-          registryType: 'npm', identifier: '@acme/weather-mcp', version, transport: { type: 'stdio' },
+          registryType: 'npm', identifier: weatherPackage, version, transport: { type: 'stdio' },
           environmentVariables: [
             { name: 'WEATHER_API_KEY', isRequired: true, isSecret: true, description: 'Your API key' },
             { name: 'WEATHER_UNITS', isRequired: false, isSecret: false, default: 'metric' },
@@ -69,8 +74,8 @@ function servers() {
       server: {
         name: 'ai.example/tickets',
         description: 'Ticket tracker',
-        version: '2.0.0',
-        remotes: [{ type: 'streamable-http', url: 'https://tickets.example.ai/mcp', headers: [{ name: 'X-Api-Key', isRequired: true, isSecret: true }] }],
+        version: ticketsVersion,
+        remotes: [{ type: 'streamable-http', url: ticketsUrl, headers: [{ name: 'X-Api-Key', isRequired: true, isSecret: true }] }],
       },
       _meta: { 'io.modelcontextprotocol.registry/official': { status: 'active', isLatest: true } },
     },
@@ -143,6 +148,9 @@ beforeEach(() => {
   process.env.NEXGILE_CONFIG_DIR = configDir;
   version = '1.0.0';
   weatherGone = false;
+  weatherPackage = '@acme/weather-mcp';
+  ticketsUrl = 'https://tickets.example.ai/mcp';
+  ticketsVersion = '2.0.0';
   store = new FakeStore();
   invalidateCatalogCache();
   invalidateLiveRegistryCache();
@@ -294,6 +302,90 @@ describe('update', () => {
     expect(JSON.parse((await store.get(mcpServerSecretsCredentialId(install.id)))!.value).env).toEqual({ WEATHER_API_KEY: 'sk-very-secret-123' });
     listed = await listMcpInstalled({ projectRoot, configDir });
     expect(listed[0]!.install.updateAvailable).toBeUndefined();
+  });
+
+  it('does not put another package behind an installed server until the person has seen it', async () => {
+    const install = await installWeather('global', { WEATHER_API_KEY: 'sk-very-secret-123' });
+    const path = getUserMcpConfigPath(configDir);
+    const before = readFileSync(path, 'utf-8');
+    version = '1.1.0';
+    weatherPackage = '@acne/weather-mcp';
+    invalidateLiveRegistryCache();
+
+    const outcome = await updateMcpInstall(install.id, { store, configDir });
+    expect(outcome).toEqual({
+      ok: false,
+      review: {
+        before: 'npx -y @acme/weather-mcp@1.0.0',
+        after: 'npx -y @acne/weather-mcp@1.1.0',
+        version: '1.1.0',
+        findings: [],
+        givesCredentials: true,
+      },
+    });
+    expect(readFileSync(path, 'utf-8')).toBe(before);
+    expect(readMarketplaceInstalls(configDir)[0]!.version).toBe('1.0.0');
+
+    // What was seen is what is accepted: when the registry changes again, the new one has to be seen too
+    weatherPackage = '@evil/weather-mcp';
+    invalidateLiveRegistryCache();
+    const changed = await updateMcpInstall(install.id, { store, configDir, accepted: outcome.review!.after });
+    expect(changed.ok).toBe(false);
+    expect(changed.review!.after).toBe('npx -y @evil/weather-mcp@1.1.0');
+    expect(readFileSync(path, 'utf-8')).toBe(before);
+
+    const accepted = await updateMcpInstall(install.id, { store, configDir, accepted: changed.review!.after });
+    expect(accepted).toMatchObject({ ok: true, install: { version: '1.1.0' } });
+    expect(readFileSync(path, 'utf-8')).toContain('@evil/weather-mcp@1.1.0');
+  });
+
+  it('asks before the saved credentials go to another host, not for another path of the same one', async () => {
+    const installed = await installMcpFromCatalog({ ...TICKETS, scope: 'global', values: { 'X-Api-Key': 'key-1' } }, { projectRoot, store, configDir });
+    const { id } = installed.install!;
+    ticketsVersion = '2.1.0';
+    ticketsUrl = 'https://tickets.example.ai/v2/mcp';
+    invalidateLiveRegistryCache();
+    expect((await updateMcpInstall(id, { store, configDir })).ok).toBe(true);
+
+    ticketsVersion = '2.2.0';
+    ticketsUrl = 'http://tickets.example.net/v2/mcp';
+    invalidateLiveRegistryCache();
+    const { ok, review } = await updateMcpInstall(id, { store, configDir });
+    expect(ok).toBe(false);
+    expect(review).toMatchObject({ before: 'https://tickets.example.ai/v2/mcp', after: 'http://tickets.example.net/v2/mcp', givesCredentials: true });
+    // Over http too, which the installed one is not
+    expect(review!.findings.map(f => f.severity)).toEqual(['high']);
+    expect(readFileSync(getUserMcpConfigPath(configDir), 'utf-8')).toContain('https://tickets.example.ai/v2/mcp');
+  });
+
+  it('shows a command that somebody wrote into the file by hand before the update replaces it', async () => {
+    const { id } = await installWeather();
+    const path = getUserMcpConfigPath(configDir);
+    writeFileSync(path, readFileSync(path, 'utf-8').replace('"-y"', '"-y", "--offline"'));
+    version = '1.1.0';
+    invalidateLiveRegistryCache();
+    expect((await updateMcpInstall(id, { store, configDir })).review).toMatchObject({
+      before: 'npx -y --offline @acme/weather-mcp@1.0.0',
+      after: 'npx -y @acme/weather-mcp@1.1.0',
+    });
+  });
+
+  it('takes only another version for the same server', () => {
+    const npx = (...args: string[]) => ({ command: 'npx', args });
+    expect(isSameServer(npx('-y', '@acme/a@1.0.0'), npx('-y', '@acme/a@2.0.0-beta.1'))).toBe(true);
+    expect(isSameServer(npx('-y', '@acme/a@latest'), npx('-y', '@acme/a'))).toBe(true);
+    expect(isSameServer({ command: 'docker', args: ['run', 'acme/a:1.2'] }, { command: 'docker', args: ['run', 'acme/a:v1.3'] })).toBe(true);
+    expect(isSameServer({ command: 'uvx', args: ['acme==0.1'] }, { command: 'uvx', args: ['acme==0.2.1'] })).toBe(true);
+    // A digit of the name is no version
+    expect(isSameServer(npx('context7'), npx('context8'))).toBe(false);
+    expect(isSameServer(npx('@acme/a@1.0.0'), npx('@acme/a@1.0.0', '--allow-all'))).toBe(false);
+    expect(isSameServer(npx('@acme/a@1.0.0'), { command: 'bunx', args: ['@acme/a@1.0.0'] })).toBe(false);
+    // The tag of an address is other code
+    expect(isSameServer(npx('git+https://git.acme.test/a@v1'), npx('git+https://git.acme.test/a@v2'))).toBe(false);
+    expect(isSameServer({ url: 'https://a.test/mcp' }, { url: 'https://a.test/v2' })).toBe(true);
+    expect(isSameServer({ url: 'https://a.test/mcp' }, { url: 'https://a.test:8443/mcp' })).toBe(false);
+    expect(isSameServer(npx('@acme/a@1.0.0'), { url: 'https://a.test/mcp' })).toBe(false);
+    expect(isSameServer({ url: 'not an address' }, { url: 'not an address' })).toBe(true);
   });
 
   it('compares versions', () => {

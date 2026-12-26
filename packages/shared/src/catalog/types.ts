@@ -425,6 +425,24 @@ export interface McpInstallOutcome {
   ok: boolean;
   error?: string;
   install?: McpInstallSummary;
+  /** An update that was not made yet: the person has to see first what the server becomes */
+  review?: McpUpdateReview;
+}
+
+/**
+ * An update that makes another server out of an installed one: it starts another program, connects to another address,
+ * or has something that the security scan warns about and the installed one has not.
+ */
+export interface McpUpdateReview {
+  /** The command line or address in the configuration file now */
+  before: string;
+  /** The one of the registry's newest version; an update names it back to say that it was seen */
+  after: string;
+  version?: string;
+  /** What the scan says about the new version and does not say about the installed one */
+  findings: Array<{ severity: string; message: string; excerpt?: string }>;
+  /** Credentials were saved for this server, and the new one gets them */
+  givesCredentials: boolean;
 }
 
 /** One row of the Installed tab */

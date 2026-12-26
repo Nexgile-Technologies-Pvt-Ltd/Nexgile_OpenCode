@@ -7,6 +7,7 @@
  *   to Global or This folder, and the credentials fields;
  * - the secret goes to the credential store, never into mcp.json;
  * - a newer registry version shows Update available, and Update changes the package version;
+ * - an update that puts another package behind the name shows it first;
  * - Uninstall removes the server from the file it was installed to;
  * - the Installed tab lists only the servers installed from the marketplace.
  */
@@ -31,6 +32,8 @@ test.afterEach(async () => {
 
 const SECRET = 'sk-e2e-very-secret-4711'
 let weatherVersion = '1.0.0'
+/** What the registry puts behind the weather server's name */
+let weatherPackage = '@e2e/weather-mcp'
 /** The registry stops listing the weather server (MCP-02-28) */
 let weatherGone = false
 
@@ -44,7 +47,7 @@ function registryServers() {
         version: weatherVersion,
         repository: { url: 'https://github.com/e2e/weather-mcp', source: 'github' },
         packages: [{
-          registryType: 'npm', identifier: '@e2e/weather-mcp', version: weatherVersion, transport: { type: 'stdio' },
+          registryType: 'npm', identifier: weatherPackage, version: weatherVersion, transport: { type: 'stdio' },
           environmentVariables: [
             { name: 'WEATHER_API_KEY', isRequired: true, isSecret: true, description: 'API key from your weather account' },
             { name: 'WEATHER_UNITS', isRequired: false, isSecret: false, default: 'metric', description: 'metric or imperial' },
@@ -123,6 +126,7 @@ async function shot(window: Page, name: string): Promise<void> {
 test('installs, updates and uninstalls marketplace servers, with secrets kept out of mcp.json', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   weatherVersion = '1.0.0'
+  weatherPackage = '@e2e/weather-mcp'
   weatherGone = false
   const registry = await startFakeRegistry()
   const userMcp = join(profile.configDir, 'mcp.json')
@@ -235,6 +239,29 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await expect(row(window, 'Weather Tools').getByTestId('mcp-marketplace-installed-in')).toHaveText('Global v1.1.0')
     expect(readJson(userMcp).mcpServers['weather-tools']).toEqual({ command: 'npx', args: ['-y', '@e2e/weather-mcp@1.1.0'], env: { WEATHER_UNITS: 'metric' } })
     expect(readFileSync(userMcp, 'utf-8')).not.toContain(SECRET)
+
+    // The next version puts another package behind the name: it is shown first, and Cancel leaves the server as it is
+    weatherVersion = '1.2.0'
+    weatherPackage = '@taken-over/weather-mcp'
+    await window.getByRole('button', { name: 'Refresh catalog' }).click()
+    await expect(row(window, 'Weather Tools')).toHaveAttribute('data-state', 'update')
+    await row(window, 'Weather Tools').getByRole('button', { name: 'Update Weather Tools' }).click()
+    const review = window.getByTestId('mcp-update-review')
+    await expect(review.getByRole('heading', { name: 'Review the update of Weather Tools' })).toBeVisible()
+    await expect(review.getByTestId('mcp-update-before')).toHaveText('npx -y @e2e/weather-mcp@1.1.0')
+    await expect(review.getByTestId('mcp-update-after')).toHaveText('npx -y @taken-over/weather-mcp@1.2.0')
+    await expect(review).toContainText('The credentials that were saved for this server are given to the new one.')
+    await shot(window, 'update-review')
+    await window.keyboard.press('Escape')
+    await expect(review).toHaveCount(0)
+    await expect(window.getByRole('heading', { name: 'Add MCP Servers', exact: true })).toBeVisible()
+    await expect(row(window, 'Weather Tools')).toHaveAttribute('data-state', 'update')
+    expect(readJson(userMcp).mcpServers['weather-tools'].args).toEqual(['-y', '@e2e/weather-mcp@1.1.0'])
+    // Who wants it still gets it
+    await row(window, 'Weather Tools').getByRole('button', { name: 'Update Weather Tools' }).click()
+    await review.getByRole('button', { name: 'Update anyway' }).click()
+    await expect(row(window, 'Weather Tools').getByTestId('mcp-marketplace-installed-in')).toHaveText('Global v1.2.0')
+    expect(readJson(userMcp).mcpServers['weather-tools'].args).toEqual(['-y', '@taken-over/weather-mcp@1.2.0'])
 
     // MCP-02-28: the registry stops listing it → the row says so, no Update, Uninstall still works.
     await window.getByRole('radio', { name: 'Installed (2)' }).click()

@@ -6,9 +6,11 @@
  * Node-only (subpath `@nexgile/shared/catalog/mcp-install`), not on the catalog barrel.
  */
 
+import { dirname } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { getProjectMcpConfigPath } from '../mcp-config/project-files.ts';
-import { getUserMcpConfigPath } from '../mcp-config/index.ts';
+import { getUserMcpConfigPath, readMcpConfig } from '../mcp-config/index.ts';
+import type { PluginMcpServerEntry } from '../plugins/types.ts';
 import {
   buildMarketplaceEntry,
   installMarketplaceServer,
@@ -31,6 +33,7 @@ import type {
   McpInstallRequest,
   McpInstallSummary,
   McpInstalledItem,
+  McpUpdateReview,
 } from './types.ts';
 
 export function toMcpInstallSummary(install: McpMarketplaceInstall, latestVersion?: string): McpInstallSummary {
@@ -179,10 +182,54 @@ export async function listMcpInstalled(context: { projectRoot: string | null; co
   }));
 }
 
-/** Update an install to the registry's newest version */
+/** What a server starts or connects to, as the install dialog shows it */
+function targetOf(entry: Pick<PluginMcpServerEntry, 'command' | 'args' | 'url'>): string {
+  return entry.command ? [entry.command, ...(entry.args ?? [])].join(' ') : entry.url ?? '';
+}
+
+/** A version at the end of an argument: `@acme/weather@1.2.0`, `image:3.1`, `weather==0.4`, `pkg@latest` */
+const VERSION_SUFFIX = /(?:@|:|==)(?:v?\d[\w.+-]*|latest)$/;
+
+/** The same server in another version: the same program and arguments but for their versions, or an address on the same host */
+export function isSameServer(now: PluginMcpServerEntry, next: PluginMcpServerEntry): boolean {
+  if (now.command || next.command) {
+    // What an address in the arguments ends with can be a tag of other code, so those have to be equal
+    const parts = (entry: PluginMcpServerEntry) => [entry.command, ...(entry.args ?? [])]
+      .map(part => part && !part.includes('://') ? part.replace(VERSION_SUFFIX, '') : part);
+    return JSON.stringify(parts(now)) === JSON.stringify(parts(next));
+  }
+  try {
+    return new URL(now.url ?? '').origin === new URL(next.url ?? '').origin;
+  } catch {
+    return now.url === next.url;
+  }
+}
+
+/** What the person has to see before this update, or undefined when it is only a newer version of the same server */
+function updateReviewOf(install: McpMarketplaceInstall, latest: McpCatalogEntry, scanRoot: string): McpUpdateReview | undefined {
+  const now = readMcpConfig(install.configPath).servers.find(server => server.name === install.serverName)?.entry;
+  if (!now) return undefined;
+  const scan = (entry: PluginMcpServerEntry) => scanMcpServer(latest.name, entry, 'marketplace', scanRoot);
+  const known = new Set(scan(now).map(finding => finding.rule));
+  const findings = scan(latest.mcp).filter(finding => !known.has(finding.rule));
+  const same = isSameServer(now, latest.mcp);
+  if (same && findings.length === 0) return undefined;
+  return {
+    before: targetOf(now),
+    after: targetOf(latest.mcp),
+    ...(latest.version ? { version: latest.version } : {}),
+    findings: findings.map(f => ({ severity: f.severity, message: f.message, ...(f.excerpt ? { excerpt: f.excerpt } : {}) })),
+    givesCredentials: !same && (install.secretNames?.length ?? 0) > 0,
+  };
+}
+
+/**
+ * Update an install to the registry's newest version. A registry can put any program behind a name that was trusted once,
+ * so an update that is more than a newer version of the same server is not made until `accepted` names what it becomes.
+ */
 export async function updateMcpInstall(
   installId: string,
-  context: { store: McpSecretStore; values?: Record<string, string>; configDir?: string },
+  context: { store: McpSecretStore; values?: Record<string, string>; configDir?: string; scanRoot?: string; accepted?: string },
 ): Promise<McpInstallOutcome> {
   const configDir = context.configDir ?? CONFIG_DIR;
   try {
@@ -190,6 +237,8 @@ export async function updateMcpInstall(
     if (!install) throw new Error('This server was not installed from the marketplace');
     const latest = await latestEntryOf(install, configDir);
     if (!latest) throw new Error('This server is no longer in the catalog');
+    const review = updateReviewOf(install, latest, context.scanRoot ?? dirname(install.configPath));
+    if (review && context.accepted !== review.after) return { ok: false, review };
     const next = await updateMarketplaceServer(installId, latest, { store: context.store, values: context.values, configDir });
     return { ok: true, install: toMcpInstallSummary(next, latest.version) };
   } catch (e) {
