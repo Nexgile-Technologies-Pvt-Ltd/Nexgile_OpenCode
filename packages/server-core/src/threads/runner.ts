@@ -3984,7 +3984,7 @@ export class ThreadRunner {
     if (own) return own
     const ask = this.host.sessions.askSessionModel
     if (!ask) return undefined
-    return ({ systemPrompt, prompt, signal, timeoutMs }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, timeoutMs, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
+    return request => ask.call(this.host.sessions, sessionId, { ...request, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
   }
 
   /**

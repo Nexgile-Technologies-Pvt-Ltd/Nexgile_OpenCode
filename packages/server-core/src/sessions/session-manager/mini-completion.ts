@@ -8,7 +8,7 @@
  */
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
-import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
+import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS, type LLMQueryOptions } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces } from '@nexgile/shared/config'
 import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
@@ -78,9 +78,15 @@ export async function runSessionMiniCompletion(
   }
 }
 
-/** What the caller says of the call itself: how to stop it, and how long it may take. */
-function queryOptions({ signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number }): { signal?: AbortSignal; timeoutMs?: number } | undefined {
-  return signal || timeoutMs ? { ...(signal ? { signal } : {}), ...(timeoutMs ? { timeoutMs } : {}) } : undefined
+/** What the caller says of the call itself: how to stop it, how long it may take, and who reads its answer as it comes in. */
+interface AskOptions {
+  signal?: AbortSignal
+  timeoutMs?: number
+  onText?: (delta: string) => void
+}
+
+function queryOptions({ signal, timeoutMs, onText }: AskOptions): LLMQueryOptions | undefined {
+  return signal || timeoutMs || onText ? { ...(signal ? { signal } : {}), ...(timeoutMs ? { timeoutMs } : {}), ...(onText ? { onTextDelta: onText } : {}) } : undefined
 }
 
 /**
@@ -91,7 +97,7 @@ function queryOptions({ signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?:
 export async function askSessionModel(
   this: SessionManager,
   sessionId: string,
-  request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number },
+  request: { systemPrompt: string; prompt: string; purpose?: string; maxTokens?: number } & AskOptions,
 ): Promise<string> {
   const managed = this.sessions.get(sessionId)
   if (!managed) throw new Error('Session not found')
@@ -107,6 +113,7 @@ export async function askSessionModel(
       workspaceRootPath: managed.workspace.rootPath,
       ...(request.signal ? { signal: request.signal } : {}),
       ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}),
+      ...(request.onText ? { onText: request.onText } : {}),
     })
   }
   const mini = await acquireSessionMiniAgent(managed, request.purpose ?? 'thread-check')

@@ -19,6 +19,8 @@ export interface HookProfileRequest {
   signal?: AbortSignal;
   /** How long the request may take, where a plain request's two minutes are too short. */
   timeoutMs?: number;
+  /** Called with each piece of the answer's text as it comes in. */
+  onText?: (delta: string) => void;
   /** The workspace the asking session belongs to. */
   workspaceRootPath?: string;
 }
