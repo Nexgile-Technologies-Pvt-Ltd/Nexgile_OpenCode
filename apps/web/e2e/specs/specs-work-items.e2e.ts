@@ -252,8 +252,14 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(add).toBeDisabled()
   for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'example.com/ABC-1']) {
     await url.fill(refused)
-    await expect(add, refused).toBeDisabled()
+    await url.press('Enter')
+    await expect(form.getByRole('alert'), refused).toHaveText(en('specs.workItems.page.externalLinkRefused'))
+    await expect(url).toHaveValue(refused)
+    await expect(url).toHaveAttribute('aria-invalid', 'true')
+    await url.fill('')
+    await expect(form.getByRole('alert')).toHaveCount(0)
   }
+  expect((await itemOf(team, made.key)).links).toEqual([])
   // with the keyboard alone: the address, Tab, the title, Enter
   await url.fill('')
   await url.focus()

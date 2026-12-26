@@ -274,7 +274,7 @@ function ExternalRow({ link, canUnlink, busy, onUnlink }: { link: Extract<WorkIt
     <li className="flex flex-wrap items-center gap-2 text-label-sm" data-item-link="external">
       <span>{t('specs.workItems.page.externalLink')}</span>
       {host ? (
-        <a href={link.ref.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 break-all underline underline-offset-2" data-item-link-url="">{name}</a>
+        <a href={link.ref.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 line-clamp-2 break-all underline underline-offset-2" data-item-link-url="">{name}</a>
       ) : (
         <span className="min-w-0 break-all">{name}</span>
       )}
@@ -306,6 +306,8 @@ export function WorkItemView(props: WorkItemViewProps) {
   const [dependency, setDependency] = useState('')
   const [prUrl, setPrUrl] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
+  /** Adding was tried with an address that is refused; the form says why from then on. */
+  const [linkTried, setLinkTried] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
   const [comment, setComment] = useState('')
   const locale = i18n.language || 'en'
@@ -320,6 +322,7 @@ export function WorkItemView(props: WorkItemViewProps) {
   const threads = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'thread' }> => l.kind === 'thread')
   const externals = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'external' }> => l.kind === 'external')
   const linkUrlOk = externalUrlHost(linkUrl.trim()) !== null
+  const linkRefused = linkTried && !linkUrlOk && linkUrl.trim() !== ''
 
   const setStatus = (value: string) => {
     const choice = statusOptions.find(c => c.value === value)
@@ -583,9 +586,11 @@ export function WorkItemView(props: WorkItemViewProps) {
           <form
             className="flex flex-wrap items-end gap-2"
             aria-label={t('specs.workItems.page.addExternalLink')}
+            noValidate
             data-item-external-add=""
             onSubmit={(event) => {
               event.preventDefault()
+              setLinkTried(!linkUrlOk)
               if (!linkUrlOk) return
               props.onAddExternalLink(linkUrl.trim(), linkTitle.trim() || null, () => {
                 setLinkUrl(emptied(linkUrl))
@@ -595,13 +600,14 @@ export function WorkItemView(props: WorkItemViewProps) {
           >
             <div className="flex flex-col gap-1">
               <label htmlFor={id('link-url')} className={label}>{t('specs.workItems.page.addExternalLink')}</label>
-              <input id={id('link-url')} type="url" className={`${field} w-80 max-w-full`} value={linkUrl} onChange={event => setLinkUrl(event.target.value)} placeholder={t('specs.workItems.page.externalLinkPlaceholder')} maxLength={2048} aria-describedby={id('link-hint')} data-item-external-url="" />
+              <input id={id('link-url')} type="url" className={`${field} w-80 max-w-full`} value={linkUrl} onChange={event => setLinkUrl(event.target.value)} placeholder={t('specs.workItems.page.externalLinkPlaceholder')} maxLength={2048} aria-invalid={linkRefused || undefined} aria-describedby={`${linkRefused ? `${id('link-refused')} ` : ''}${id('link-hint')}`} data-item-external-url="" />
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor={id('link-title')} className={label}>{t('specs.workItems.page.externalLinkTitle')}</label>
               <input id={id('link-title')} className={`${field} w-56 max-w-full`} value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={200} data-item-external-title="" />
             </div>
-            <SecondaryButton type="submit" disabled={saving || !linkUrlOk}>{t('specs.workItems.page.add')}</SecondaryButton>
+            <SecondaryButton type="submit" disabled={saving || !linkUrl.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
+            {linkRefused && <p id={id('link-refused')} role="alert" className="basis-full text-label-sm text-destructive">{t('specs.workItems.page.externalLinkRefused')}</p>}
             <p id={id('link-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.workItems.page.externalLinkHint')}</p>
           </form>
         )}

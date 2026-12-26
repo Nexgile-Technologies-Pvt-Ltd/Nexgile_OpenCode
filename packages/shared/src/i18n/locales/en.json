@@ -29335,6 +29335,7 @@
   "specs.workItems.page.externalLink": "Web address",
   "specs.workItems.page.externalLinkHint": "An https address outside Nexgile, such as a ticket, a support case or a design file. Nexgile never opens it.",
   "specs.workItems.page.externalLinkPlaceholder": "https://example.atlassian.net/browse/ABC-1",
+  "specs.workItems.page.externalLinkRefused": "Write an address that starts with https:// and holds no user name or password.",
   "specs.workItems.page.externalLinkTitle": "Title (optional)",
   "specs.workItems.page.fields": "Details",
   "specs.workItems.page.fromTasks": "from tasks.md",
