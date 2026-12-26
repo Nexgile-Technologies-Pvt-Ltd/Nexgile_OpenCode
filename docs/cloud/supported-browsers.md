@@ -50,6 +50,14 @@ as much. That holds for the Specs pages and for the screens of a workspace. The 
 own (Settings > Editor), and the small pictures of a document on a card keep the size of the card.
 `apps/web/src/__tests__/text-size.test.ts` keeps every size in rem.
 
+## Printing
+
+Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Specs or of the settings on paper as a whole:
+the main part at its full length, black on white also from the dark theme, without the header, the menus, the tabs and
+the agent's panel. The steps of the transition and a plan for a switch-over have a sheet of their own
+([transition](../specs/transition.md), [switch-over](../specs/switch-over.md)). For a document of a spec, the Word or PDF
+file is the better copy: it has contents with page numbers and says which version it is ([Word and PDF](../specs/word-and-pdf.md)).
+
 ## Reporting a problem
 
 Send the browser's name and version, the operating system, the page's address, what you did and what happened. On the

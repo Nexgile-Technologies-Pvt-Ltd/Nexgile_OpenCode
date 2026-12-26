@@ -1,0 +1,68 @@
+/*
+ * A page on paper (Ctrl+P, "Save as PDF"). On the screen the shell is as high as the window and its areas scroll by
+ * themselves, so the paper got the first screen of a page, cut off at the right, with the agent's panel over it. On
+ * paper the main area stands alone, at its whole length, black on white: without the bars, the menus and the panels
+ * that only help on a screen. What is not for paper elsewhere has `data-print-hide`. The sheets of
+ * `specs/components/print-sheet.css` are printed instead of their page and have rules of their own.
+ */
+@media print {
+  :root:has(#main):not(:has(.print-sheet)) {
+    /* the browser paints the margin of a sheet, and picks its text colours, in the colour scheme of the page */
+    color-scheme: light !important;
+
+    /* the frames around the main area */
+    &,
+    & :is(#main, :has(#main)) {
+      display: block !important;
+      position: static !important;
+      width: auto !important;
+      max-width: none !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      overflow: visible !important;
+      background: none !important;
+    }
+
+    & :has(#main) > :not(#main, :has(#main)),
+    & #main :is(nav, aside:has(> nav), [role="toolbar"], [data-agent-drawer], [data-editor-sidebar], [data-print-hide]) {
+      display: none !important;
+    }
+
+    /* the areas in it that scroll by themselves, and the frames that are as high as the window for them */
+    & #main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], [class*=":h-full"], [class*="100dvh"]) {
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+
+    /* a bar that stays in the window while one scrolls would stand on every sheet, over the text */
+    & #main :is(.sticky, .fixed, [class*=":sticky"]) {
+      position: static !important;
+    }
+
+    & #main * {
+      box-shadow: none !important;
+      text-shadow: none !important;
+    }
+
+    /* the dark theme's light letters, and its dark areas where the person prints the backgrounds */
+    &.dark #main * {
+      border-color: #999 !important;
+      background: none !important;
+      color: #000 !important;
+    }
+
+    & #main :is(tr, li, h1, h2, h3, h4, img, svg, figure) {
+      break-inside: avoid;
+    }
+
+    & #main :is(h1, h2, h3, h4) {
+      break-after: avoid;
+    }
+
+    & #main thead {
+      display: table-header-group;
+    }
+  }
+}
