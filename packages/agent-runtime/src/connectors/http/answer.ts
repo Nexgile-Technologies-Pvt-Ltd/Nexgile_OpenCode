@@ -1,6 +1,6 @@
 /** From what a system answered over HTTP to what is known about the call. */
 import { Turns } from '../../clock/index.ts'
-import { type Json, TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { type Json, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
@@ -37,6 +37,7 @@ export async function failureIn(response: Response, system: string, now: Date, s
     case 425: return new CallFailure('not_known', 'server_error', `${system} did not wait for the whole call ${http}.`, true)
   }
   if (status < 500) return refused('server_refused', `${system} refused the call ${http}.`)
+  if (status === 502 || status === 503 || status === 504) return new CallFailure('not_known', SYSTEM_AWAY, `${system} is away ${http}.${words}`, true, retryAfterOf(headers, now))
   // the same read ends in the same way when a system cannot do it at all
   const mayPass = status !== 501 && status !== 505
   return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own ${http}.${words}`, mayPass, retryAfterOf(headers, now))

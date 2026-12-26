@@ -39,10 +39,11 @@ steps:
     kind: read
     read: get-invoice
     with: { invoiceId: "${steps.look-into-it.output.invoiceId}" }
-    retry: { attempts: 3, wait: 10s, errors: any_error }
+    # For five minutes. By then, a system that was started again is back.
+    retry: { attempts: 6, wait: 10s, errors: any_error }
     on_failure:
       steps:
-        - { id: not-found, title: There is no such invoice, kind: end, result: to-a-person, message: "Nobody found the invoice ${steps.look-into-it.output.invoiceId}. A person answers." }
+        - { id: no-invoice, title: Nobody could read the invoice, kind: end, result: to-a-person, message: "The invoice ${steps.look-into-it.output.invoiceId} could not be read. A person answers." }
       then: stop
 
   - id: allowed
@@ -78,7 +79,7 @@ steps:
               invoiceId: ${steps.look-into-it.output.invoiceId}
               amount: ${steps.calculate.output.amount}
               reason: goodwill
-            retry: { attempts: 3, wait: 10s, errors: before_effect }
+            retry: { attempts: 6, wait: 10s, errors: before_effect }
             on_failure:
               steps:
                 - { id: not-booked, title: The goodwill was not booked, kind: end, result: not-booked, message: "The goodwill for the invoice ${steps.look-into-it.output.invoiceId} was not booked. A person in finance goes on." }

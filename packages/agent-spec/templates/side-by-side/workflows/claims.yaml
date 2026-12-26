@@ -41,7 +41,8 @@ steps:
         kind: read
         read: get-invoice
         with: { invoiceId: "${steps.read-claim.output.invoiceId}" }
-        retry: { attempts: 3, wait: 10s, errors: any_error }
+        # For five minutes. By then, a system that was started again is back.
+        retry: { attempts: 6, wait: 10s, errors: any_error }
         # Without an invoice there is no decision about this claim, and a person looks at it. The other claims go on.
         on_failure: continue
       # The check in front of the join: no result of an agent goes on without it.
@@ -80,7 +81,7 @@ steps:
         action: book-refund
         when: not is_missing(${item.amount}) and not is_missing(${item.decision}) and ${item.decision} == 'pay'
         with: { invoiceId: "${item.invoiceId}", amount: "${item.amount}", reason: "${item.reason}" }
-        retry: { attempts: 3, wait: 10s, errors: before_effect }
+        retry: { attempts: 6, wait: 10s, errors: before_effect }
         # One refund that nobody approves does not hold up the others.
         on_failure: continue
     output:

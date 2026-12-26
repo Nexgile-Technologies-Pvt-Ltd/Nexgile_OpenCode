@@ -16,6 +16,7 @@ import {
   type DurableContext,
   type Json,
   LONGEST_BUSY_MS,
+  NOBODY_ANSWERED,
   NotNow,
   notNowPauseMs,
   questionSignal,
@@ -30,6 +31,10 @@ import { TOOL_OPTIONS } from './steps.ts'
 
 /** How often one call may go to a person, for example when the data changed after each approval. */
 const MOST_APPROVALS = 5
+/** For so long the model hears nothing of a system that does not answer. No `retry` of the package holds for a call that an agent has thought of. */
+const LONGEST_AWAY_MS = 300_000
+/** How long a call that has failed waits for its system, all its pauses together. Another failure will not pass by itself. */
+const longestWaitMs = (code: string): number => (code === TOO_MANY_CALLS ? LONGEST_BUSY_MS : NOBODY_ANSWERED.has(code) ? LONGEST_AWAY_MS : 0)
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
@@ -44,8 +49,8 @@ type SavedAct =
   | { kind: 'stopped'; stopId: string; ms: number }
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
-  /** The same for a system that takes no more calls for now. */
-  | { kind: 'busy'; ms: number }
+  /** The same for a system that takes no more calls for now, or that does not answer. */
+  | { kind: 'later'; ms: number }
 
 export interface ToolStepInput {
   ctx: DurableContext
@@ -70,17 +75,17 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
     let saved = await act(input, asked, roundKey, false)
     ms += saved.ms
-    for (let wait = 1, away = 0, busy = 0, busyMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'busy'; wait++) {
+    for (let wait = 1, away = 0, later = 0, laterMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'later'; wait++) {
       const isStopped = saved.kind === 'stopped'
       if (saved.kind === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
       else {
-        const pauseMs = saved.kind === 'busy' ? busyPauseMs(++busy, `${request.scope.runId}/${key}`) : notNowPauseMs(++away)
-        if (saved.kind === 'busy') busyMs += pauseMs
+        const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`) : notNowPauseMs(++away)
+        if (saved.kind === 'later') laterMs += pauseMs
         const next = new Date(ctx.now().getTime() + pauseMs)
         await ctx.sleepUntil(until !== null && until < next ? until : next)
       }
-      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'busy' ? 'the system took no more calls' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
-      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, busyMs < LONGEST_BUSY_MS)
+      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'later' ? 'the system could not be asked' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
+      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, laterMs)
       ms += saved.ms
     }
     if (saved.kind === 'needs_worker') {
@@ -104,8 +109,8 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   return { kind: 'told', text, isError: true, receipt: null, ms }
 }
 
-/** `again`: the call was held back here, and the stop may be over. `mayWait`: for a system that takes no more calls. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean, mayWait = true): Promise<SavedAct> {
+/** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -127,7 +132,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: 
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (result.kind === 'failed' && result.code === TOO_MANY_CALLS && mayWait) return { kind: 'busy', ms }
+      if (result.kind === 'failed' && waitedMs < longestWaitMs(result.code)) return { kind: 'later', ms }
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }

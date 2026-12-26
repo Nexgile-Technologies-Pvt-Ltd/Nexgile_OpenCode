@@ -1,5 +1,5 @@
 /** From what a server answered to what is known about the call. */
-import { TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { CallFailure } from '../failure.ts'
 import type { Answer } from './wire.ts'
@@ -23,6 +23,7 @@ export function failureIn({ status, headers, result, error }: Answer, system: st
   if (status === 307 || status === 308) return refused('redirected', `${system} sends the call to another address. Write the right address into the settings of the connection.`)
   // another redirect can come from a page that took the call first
   if (status >= 300 && status < 400) return new CallFailure('unusable', 'redirected', `${system} answers with another address in place of a result. Often this is a page to sign in.`)
+  if (status === 502 || status === 503 || status === 504) return new CallFailure('not_known', SYSTEM_AWAY, `${system} is away (HTTP ${status}).`, true, retryAfterOf(headers, now))
   if (status >= 500 || status === 408) return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own (HTTP ${status}).`, true, retryAfterOf(headers, now))
   if (error) {
     if (error.code === CAPABILITY_MISSING || error.code === PAGE_NEEDED) return asksBack(system)

@@ -70,10 +70,11 @@ steps:
             kind: read
             read: get-invoice
             with: { invoiceId: "${steps.front-desk.output.invoiceId}" }
-            retry: { attempts: 3, wait: 10s, errors: any_error }
+            # For five minutes. By then, a system that was started again is back.
+            retry: { attempts: 6, wait: 10s, errors: any_error }
             on_failure:
               steps:
-                - { id: not-found, title: There is no such invoice, kind: end, result: to-a-person, message: "Nobody found the invoice ${steps.front-desk.output.invoiceId}." }
+                - { id: no-invoice, title: Nobody could read the invoice, kind: end, result: to-a-person, message: "The invoice ${steps.front-desk.output.invoiceId} could not be read." }
               then: stop
           - id: decide
             title: Is the refund allowed?
@@ -100,7 +101,7 @@ steps:
                     kind: action
                     action: book-refund
                     with: { invoiceId: "${steps.front-desk.output.invoiceId}", amount: "${steps.finance.output.amount}", reason: "${steps.front-desk.output.reason}" }
-                    retry: { attempts: 3, wait: 10s, errors: before_effect }
+                    retry: { attempts: 6, wait: 10s, errors: before_effect }
                     on_failure:
                       steps:
                         - { id: not-booked, title: The refund was not booked, kind: end, result: not-booked, message: "The refund for the invoice ${steps.front-desk.output.invoiceId} was not booked. A person in finance goes on." }

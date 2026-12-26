@@ -49,7 +49,7 @@ steps:
     read: get-invoice
     with:
       invoiceId: ${steps.read-letter.output.invoiceId}
-    retry: { attempts: 3, wait: 10s, errors: any_error }
+    retry: { attempts: 6, wait: 10s, errors: any_error }
 
   - id: decide
     title: Is the refund allowed?
@@ -80,7 +80,7 @@ steps:
               invoiceId: ${steps.read-letter.output.invoiceId}
               amount: ${steps.read-letter.output.amount}
               reason: ${steps.read-letter.output.reason}
-            retry: { attempts: 3, wait: 10s, errors: before_effect }
+            retry: { attempts: 6, wait: 10s, errors: before_effect }
             on_failure:
               steps:
                 - id: ask-finance

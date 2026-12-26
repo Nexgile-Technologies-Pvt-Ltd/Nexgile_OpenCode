@@ -879,9 +879,9 @@ describe('the gateway can check nothing', () => {
   })
 })
 
-describe('a system that takes no more calls for now', () => {
-  const full = () => ({ kind: 'failed' as const, code: 'too_many_calls', message: 'Ledgerly takes no more calls for now.' })
-  const heard = async (tool: 'book-refund' | 'get-invoice', times: number, until?: number) => {
+describe('a system that takes no more calls for now, or does not answer', () => {
+  const heard = async (tool: 'book-refund' | 'get-invoice', times: number, until?: number, code = 'too_many_calls') => {
+    const full = () => ({ kind: 'failed' as const, code, message: 'Ledgerly is not there now.' })
     let asked = 0
     const gateway = new PlayedGateway({ [tool]: () => (++asked <= times ? full() : { kind: 'done' as const, output: 'booked', receipt: 'attempt-9' }) })
     const model = new PlayedModel([says('', calls([tool, tool === 'book-refund' ? { number: 'R-1', amount: '90.00' } : { number: 'A' }])), says(GOOD)])
@@ -903,6 +903,17 @@ describe('a system that takes no more calls for now', () => {
     expect(rest).toMatchObject({ result: { kind: 'done' }, told: { isError: true, text: expect.stringMatching(/^Failed \(too_many_calls\)\. Nothing happened\./) } })
     expect(took).toBeWithin(3_600_000, 3_660_000)
     expect(asked).toBeWithin(60, 120)
+  })
+
+  test.each(['system_away', 'not_reachable', 'connection_lost', 'no_answer'])('%s: a system that is started again is back in a few minutes. After five the model hears it', async (code) => {
+    expect(await heard('get-invoice', 5, undefined, code)).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2 } }, asked: 6, told: { isError: false } })
+    const { took, told } = await heard('get-invoice', Infinity, undefined, code)
+    expect(told).toMatchObject({ isError: true, text: expect.stringContaining(`Failed (${code}). Nothing happened.`) })
+    expect(took).toBeWithin(300_000, 360_000)
+  })
+
+  test.each(['server_error', 'timeout', 'no_connection', 'made_up'])('%s says something about this call: the model hears it at once', async (code) => {
+    expect(await heard('get-invoice', Infinity, undefined, code)).toMatchObject({ asked: 1, took: 0, told: { isError: true } })
   })
 
   test('the time of the run is over meanwhile: the step ends then', async () => {

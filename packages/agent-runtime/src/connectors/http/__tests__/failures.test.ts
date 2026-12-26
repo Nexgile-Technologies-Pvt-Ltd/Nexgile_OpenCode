@@ -67,9 +67,9 @@ const ROWS: Record<string, Row> = {
   '429': { reply: () => answer(429), read: 'refused too_many_calls', write: 'refused too_many_calls', reads: 3, keyed: 3 },
   '500': { reply: () => answer(500), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
   '501': { reply: () => answer(501), read: 'not_known server_error', write: 'not_known server_error', reads: 1 },
-  '502': { reply: () => answer(502, page, { 'content-type': 'text/html' }), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
-  '503': { reply: () => answer(503), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
-  '504': { reply: () => answer(504), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
+  '502': { reply: () => answer(502, page, { 'content-type': 'text/html' }), read: 'not_known system_away', write: 'not_known system_away', reads: 3 },
+  '503': { reply: () => answer(503), read: 'not_known system_away', write: 'not_known system_away', reads: 3 },
+  '504': { reply: () => answer(504), read: 'not_known system_away', write: 'not_known system_away', reads: 3 },
   '505': { reply: () => answer(505), read: 'not_known server_error', write: 'not_known server_error', reads: 1 },
   'a code that nobody knows': { reply: () => answer(599), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
 }

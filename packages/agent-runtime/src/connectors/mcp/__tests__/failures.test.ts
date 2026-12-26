@@ -43,7 +43,7 @@ for (const protocol of BOTH) {
       await write(world, {}, 'r-0')
       world.server.asked.length = 0
       at(world, 'tools/list', plain(503))
-      expect(await write(world)).toBe('not_sent server_error')
+      expect(await write(world)).toBe('not_sent system_away')
       expect(world.server.callsOf('tools/list').length).toBe(3)
       expect(world.server.callsOf('tools/call')).toEqual([])
       at(world, 'tools/list', plain(503), 2)
@@ -57,7 +57,7 @@ for (const protocol of BOTH) {
         response.writeHead(method === 'initialize' ? 400 : 503).end()
         return true
       }
-      expect(await read(world)).toBe('not_sent server_error')
+      expect(await read(world)).toBe('not_sent system_away')
     })
 
     test('while the tools are looked at and does not answer: the call was not sent', async () => {
@@ -71,6 +71,9 @@ for (const protocol of BOTH) {
     test('at the call: a read is done up to three times, a write once', async () => {
       const cases: Array<[string, Parameters<typeof at>[2], string, string, number]> = [
         ['500', plain(500), 'not_known server_error', 'not_known server_error', 3],
+        ['502', plain(502), 'not_known system_away', 'not_known system_away', 3],
+        ['503', plain(503), 'not_known system_away', 'not_known system_away', 3],
+        ['504', plain(504), 'not_known system_away', 'not_known system_away', 3],
         ['408', plain(408), 'not_known server_error', 'not_known server_error', 3],
         ['an internal error', (response, id) => at0(response, id, { error: { code: -32603, message: 'Internal error' } }), 'not_known server_error', 'not_known server_error', 3],
         ['an error with a code of its own', (response, id) => at0(response, id, { error: { code: -31999, message: 'No' } }), 'not_known server_error', 'not_known server_error', 3],
@@ -134,7 +137,7 @@ for (const protocol of BOTH) {
         else return false
         return true
       }
-      expect([await add(away), away.server.callsOf('tools/call').length]).toEqual(['not_sent server_error', 1])
+      expect([await add(away), away.server.callsOf('tools/call').length]).toEqual(['not_sent system_away', 1])
     })
 
     test('in the middle of its answer: a write is not known, and is not sent again', async () => {

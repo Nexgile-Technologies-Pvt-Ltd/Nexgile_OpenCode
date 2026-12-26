@@ -178,7 +178,7 @@ describe('what the system says about a no', () => {
     }
     const hint = 'The answer is a page: a proxy or a firewall on the way may have sent it.'
     expect(await said(403, '<!DOCTYPE html><title>Access Denied</title>', 'text/html;charset=utf-8')).toBe(`refused: The account of the connection may not do this in the system "ledger" (HTTP 403). ${hint}`)
-    expect(await said(503, '<html>Try later</html>', 'Text/HTML')).toBe(`not_known: The system "ledger" answered with a failure of its own (HTTP 503). ${hint}`)
+    expect(await said(503, '<html>Try later</html>', 'Text/HTML')).toBe(`not_known: The system "ledger" is away (HTTP 503). ${hint}`)
     expect(await said(403, '{"message":"No right."}', 'text/html')).toBe('refused: The account of the connection may not do this in the system "ledger" (HTTP 403). It says: "No right."')
     expect(await said(403, 'no', 'text/plain')).toBe('refused: The account of the connection may not do this in the system "ledger" (HTTP 403).')
   })
@@ -258,7 +258,7 @@ describe('repeats', () => {
   test('a long pause ends the read at once, and what comes after it does not leave', async () => {
     const server = await wire(() => answer(503, '', { 'retry-after': '3600' }))
     const { connector } = connected({ url: server.url })
-    expect(await connector.read(callOf(GET, { id: 'r-1' }))).toMatchObject({ kind: 'not_known', code: 'server_error' })
+    expect(await connector.read(callOf(GET, { id: 'r-1' }))).toMatchObject({ kind: 'not_known', code: 'system_away' })
     expect(await connector.write(callOf(POST))).toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })
     // another connection of the area is another system
     expect(await connector.read(callOf(GET, { id: 'r-1' }, { connection: 'other' }))).toMatchObject({ kind: 'not_sent', code: 'no_connection' })

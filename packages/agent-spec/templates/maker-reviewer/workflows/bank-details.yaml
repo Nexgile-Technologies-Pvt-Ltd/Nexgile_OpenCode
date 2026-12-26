@@ -20,10 +20,11 @@ steps:
     kind: read
     read: get-supplier
     with: { supplierId: "${input.supplierId}" }
-    retry: { attempts: 3, wait: 10s, errors: any_error }
+    # For five minutes. By then, a system that was started again is back.
+    retry: { attempts: 6, wait: 10s, errors: any_error }
     on_failure:
       steps:
-        - { id: not-found, title: There is no such supplier, kind: end, result: to-a-person, message: "Nobody found the supplier ${input.supplierId}. A person reads the letter." }
+        - { id: no-supplier, title: Nobody could read the supplier, kind: end, result: to-a-person, message: "The supplier ${input.supplierId} could not be read. A person reads the letter." }
       then: stop
 
   # The maker. In the place of an account number, a model sees a sign such as [iban 2 kfzqt], and the Runtime puts the number back when the
@@ -81,7 +82,7 @@ steps:
                     kind: action
                     action: change-iban
                     with: { supplierId: "${input.supplierId}", iban: "${steps.make.output.iban}" }
-                    retry: { attempts: 3, wait: 10s, errors: before_effect }
+                    retry: { attempts: 6, wait: 10s, errors: before_effect }
                     on_failure:
                       steps:
                         - { id: not-changed, title: It was not changed, kind: end, result: not-changed, message: "The bank account of ${input.supplierId} is the old one." }
@@ -122,7 +123,7 @@ steps:
                   kind: action
                   action: change-iban
                   with: { supplierId: "${input.supplierId}", iban: "${steps.make-again.output.iban}" }
-                  retry: { attempts: 3, wait: 10s, errors: before_effect }
+                  retry: { attempts: 6, wait: 10s, errors: before_effect }
                   on_failure:
                     steps:
                       - { id: not-changed-now, title: It was not changed, kind: end, result: not-changed, message: "The bank account of ${input.supplierId} is the old one." }
