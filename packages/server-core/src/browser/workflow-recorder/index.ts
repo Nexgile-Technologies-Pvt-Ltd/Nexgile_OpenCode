@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs'
 import { join, relative, sep } from 'path'
 import type { SaveJourneyTestResult, SaveWorkflowRequest, SaveWorkflowResult, RecordedStep } from '@nexgile/shared/browser-workflow/types'
 import { buildWorkflowSkill, workflowSlug } from '@nexgile/shared/browser-workflow/steps'
-import { buildJourneyTest, normalizeJourneyName, type JourneyAccount } from '@nexgile/shared/browser-workflow/journey-test'
+import { buildJourneyTest, journeyFileName, type JourneyAccount } from '@nexgile/shared/browser-workflow/journey-test'
 import { journeyFolder } from '@nexgile/shared/journeys'
 import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { parseSecretRef } from '@nexgile/shared/config/browser-project-file'
@@ -60,19 +60,21 @@ function journeyAccounts(folder: string): JourneyAccount[] {
  */
 export function saveJourneyTest(folder: string, request: { name: string; steps: RecordedStep[] }, recordedAt: Date = new Date()): SaveJourneyTestResult {
   const name = request.name.replace(/\s+/g, ' ').trim()
-  const stem = normalizeJourneyName(name)
-  if (!stem) throw new Error('Give the test a name')
+  if (!name) throw new Error('Give the test a name')
   if (request.steps.length === 0) throw new Error('The recording has no steps')
   const dir = journeyFolder(folder)
   mkdirSync(dir, { recursive: true })
   const accounts = journeyAccounts(folder)
+  // The number goes behind the file's name, not into the text the name is made of: a name in Chinese leaves nothing of
+  // it there, and a long one is cut
+  const fileName = journeyFileName(name)
   for (let attempt = 1; attempt <= 100; attempt++) {
+    const path = join(dir, attempt === 1 ? fileName : fileName.replace(/\.spec\.ts$/, `-${attempt}$&`))
+    if (existsSync(path)) continue
     const title = attempt === 1 ? name : `${name} ${attempt}`
     const test = buildJourneyTest({ name: title, steps: request.steps, accounts, recordedAt })
-    const path = join(dir, test.fileName)
-    if (existsSync(path)) continue
     writeFileSync(path, test.file, { encoding: 'utf8', flag: 'wx' })
     return { path, relative: relative(folder, path).split(sep).join('/'), variables: test.variables, stepCount: test.stepCount }
   }
-  throw new Error(`There are already 100 tests named ${stem}`)
+  throw new Error(`There are already 100 tests named ${fileName}`)
 }

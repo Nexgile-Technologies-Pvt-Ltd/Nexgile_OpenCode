@@ -6,3 +6,8 @@
 export function discardsWhenLeft(sessionId: string, o: { shared: boolean; createdHere: ReadonlySet<string> }): boolean {
   return !o.shared || o.createdHere.has(sessionId)
 }
+
+/** Whether something waits in a chat's box that was not sent: words, or only files without a word. */
+export function holdsDraft(text: string, files: readonly unknown[]): boolean {
+  return text.trim() !== '' || files.length > 0
+}

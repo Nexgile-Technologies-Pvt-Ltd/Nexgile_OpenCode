@@ -1,3 +1,5 @@
+import { findTaskLabel, getDescendantIds, type LabelConfig } from '@nexgile/shared/labels'
+
 /** Filter mode for tri-state filtering: include shows only matching, exclude hides matching. */
 export type FilterMode = 'include' | 'exclude'
 
@@ -33,4 +35,17 @@ export function resolveInheritedFilterParams<S extends string, L extends string,
   if (labelIncludes.length === 1) return { label: labelIncludes[0] }
   if (projectIncludes.length === 1) return { project: projectIncludes[0] }
   return null
+}
+
+/**
+ * The label filter a new chat starts with. A task opened from the board narrows the list to that task's own chats by its
+ * label; a chat started afterwards is not one of them, so the task's label neither goes onto it nor hides it from the list.
+ * The same map when it names no task.
+ */
+export function withoutTaskLabels(labelFilter: Map<string, FilterMode>, labelConfigs: LabelConfig[]): Map<string, FilterMode> {
+  const root = findTaskLabel(labelConfigs)
+  if (!root) return labelFilter
+  const ofTasks = new Set([root.id, ...getDescendantIds(labelConfigs, root.id)])
+  const kept = [...labelFilter].filter(([id, mode]) => mode !== 'include' || !ofTasks.has(id))
+  return kept.length === labelFilter.size ? labelFilter : new Map(kept)
 }

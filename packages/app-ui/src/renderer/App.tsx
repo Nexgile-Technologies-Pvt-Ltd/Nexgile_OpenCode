@@ -37,7 +37,7 @@ import { navigate, routes } from './lib/navigate'
 // The onboarding wizard is only needed before setup, so it loads on demand.
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
-import { discardsWhenLeft } from './lib/empty-chat'
+import { discardsWhenLeft, holdsDraft } from './lib/empty-chat'
 import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
@@ -1826,6 +1826,11 @@ export default function App() {
     return Array.isArray(attachments) ? attachments : []
   }, [])
 
+  const hasDraft = useCallback(
+    (sessionId: string): boolean => holdsDraft(getDraft(sessionId), getDraftAttachmentRefs(sessionId)),
+    [getDraft, getDraftAttachmentRefs],
+  )
+
   // Hydrate persisted attachment refs into full FileAttachment objects.
   //  - Track C (ref.content set): reconstruct directly from the inlined bytes.
   //  - Track P (path-only): re-read from disk via the readUserAttachment RPC.
@@ -2540,7 +2545,7 @@ export default function App() {
           onSwitchWorkspaceBySlug={handleSwitchWorkspaceBySlug}
           onCreateSession={handleCreateSession}
           onInputChange={handleInputChange}
-          getDraft={getDraft}
+          hasDraft={hasDraft}
           onAutoDeleteEmptySession={handleAutoDeleteEmptySession}
           isReady={appState === 'ready'}
           isSessionsReady={sessionsLoaded}

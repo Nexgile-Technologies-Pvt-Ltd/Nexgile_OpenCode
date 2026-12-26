@@ -156,8 +156,8 @@ interface NavigationProviderProps {
   onCreateSession: (workspaceId: string, options?: import('../../shared/types').CreateSessionOptions) => Promise<Session>
   /** Input change handler for pre-filling chat input */
   onInputChange?: (sessionId: string, value: string) => void
-  /** Get draft input text for a session (reads from ref, no re-render) */
-  getDraft?: (sessionId: string) => string
+  /** Whether words or files wait unsent in a session's box (reads from ref, no re-render) */
+  hasDraft?: (sessionId: string) => boolean
   /** Auto-delete an empty session (no confirmation needed) */
   onAutoDeleteEmptySession?: (sessionId: string) => void
   /** Whether the app is ready to navigate */
@@ -173,7 +173,7 @@ export function NavigationProvider({
   onSwitchWorkspaceBySlug,
   onCreateSession,
   onInputChange,
-  getDraft,
+  hasDraft,
   onAutoDeleteEmptySession,
   isReady = true,
   isSessionsReady = true,
@@ -532,8 +532,7 @@ export function NavigationProvider({
         if (!currentIds.has(prevId)) {
           const meta = store.get(sessionMetaMapAtom).get(prevId)
           const isEmpty = meta && !meta.lastFinalMessageId && !meta.name && !meta.isProcessing
-          const hasDraft = getDraft?.(prevId)?.trim()
-          if (isEmpty && !hasDraft) {
+          if (isEmpty && !hasDraft?.(prevId)) {
             onAutoDeleteEmptySession(prevId)
           }
         }
@@ -541,7 +540,7 @@ export function NavigationProvider({
     }
 
     prevVisibleSessionIdsRef.current = currentIds
-  }, [panelStack, onAutoDeleteEmptySession, store, getDraft])
+  }, [panelStack, onAutoDeleteEmptySession, store, hasDraft])
 
   // =========================================================================
   // SESSION SELECTION SYNC

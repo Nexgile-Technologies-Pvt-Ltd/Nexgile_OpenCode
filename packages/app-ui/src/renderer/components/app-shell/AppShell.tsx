@@ -61,7 +61,7 @@ import { confirmDelete } from "@/lib/confirm-delete"
 import { isMac } from "@/lib/platform"
 import { Button } from "@/components/ui/button"
 import { HeaderIconButton } from "@/components/ui/HeaderIconButton"
-import { resolveInheritedFilterParams, type FilterMode } from "./inherited-filter-params"
+import { resolveInheritedFilterParams, withoutTaskLabels, type FilterMode } from "./inherited-filter-params"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipTrigger, TooltipContent, DocumentFormattedMarkdownOverlay } from "@nexgile/ui"
 import {
@@ -2260,9 +2260,10 @@ function AppShellContent({
    * include-mode filters are candidates — an excluded status/label/project must
    * never be inherited (#970). See resolveInheritedFilterParams.
    */
+  const newChatLabelFilter = useMemo(() => withoutTaskLabels(labelFilter, labelConfigs), [labelFilter, labelConfigs])
   const resolveInheritedNewSessionParams = useCallback(
-    () => resolveInheritedFilterParams(listFilter, labelFilter, projectFilter),
-    [listFilter, labelFilter, projectFilter]
+    () => resolveInheritedFilterParams(listFilter, newChatLabelFilter, projectFilter),
+    [listFilter, newChatLabelFilter, projectFilter]
   )
 
   /**
@@ -2306,13 +2307,14 @@ function AppShellContent({
 
     // Inherit sole-active filter into the new session when unambiguous.
     const inherited = resolveInheritedNewSessionParams()
+    if (newChatLabelFilter !== labelFilter) setLabelFilter(newChatLabelFilter)
 
     // Delegate to NavigationContext which handles session creation, then focus the chat input
     focusNewChat(navigate(
       routes.action.newSession(inherited ?? undefined),
       newPanel ? { newPanel: true, targetLaneId: 'main' } : undefined
     ))
-  }, [activeWorkspace, focusNewChat, navigate, resolveInheritedNewSessionParams])
+  }, [activeWorkspace, focusNewChat, labelFilter, navigate, newChatLabelFilter, resolveInheritedNewSessionParams, setLabelFilter])
 
   // Create a brand new dedicated browser window and focus it.
   // Intentionally unbound: this action should always create a NEW window.

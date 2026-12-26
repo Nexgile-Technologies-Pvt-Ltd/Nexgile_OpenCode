@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { resolveInheritedFilterParams, type FilterMode } from './inherited-filter-params'
+import { resolveInheritedFilterParams, withoutTaskLabels, type FilterMode } from './inherited-filter-params'
 
 const m = (...entries: [string, FilterMode][]) => new Map(entries)
 
@@ -33,5 +33,24 @@ describe('resolveInheritedFilterParams (#970)', () => {
 
   it('returns null for cross-dimension ambiguity (one status + one label include)', () => {
     expect(resolveInheritedFilterParams(m(['todo', 'include']), m(['bug', 'include']), m())).toBeNull()
+  })
+})
+
+describe('withoutTaskLabels', () => {
+  const labels = [
+    { id: 'bug', name: 'Bug' },
+    { id: 'task', name: 'Task', children: [{ id: 'task-count-files-5', name: 'TASK-count-files-5' }] },
+  ]
+
+  it('takes the label of a task opened from the board out, so that a new chat is not filed under that task', () => {
+    const left = withoutTaskLabels(m(['task-count-files-5', 'include'], ['bug', 'include']), labels)
+    expect([...left]).toEqual([['bug', 'include']])
+    expect(resolveInheritedFilterParams(m(), withoutTaskLabels(m(['task-count-files-5', 'include']), labels), m())).toBeNull()
+  })
+
+  it('leaves every other filter as it is', () => {
+    const excluded = m(['bug', 'include'], ['task-count-files-5', 'exclude'])
+    expect(withoutTaskLabels(excluded, labels)).toBe(excluded)
+    expect(withoutTaskLabels(excluded, [])).toBe(excluded)
   })
 })
