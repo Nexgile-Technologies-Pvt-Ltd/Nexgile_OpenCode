@@ -150,7 +150,7 @@ import {
   type ThreadFolderAccess,
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
-import { CHECK_TIMEOUT_MS, countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
+import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadModel, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
 import { finishedWithNothingLeft, idleLongEnough } from '@nexgile/shared/threads/auto-resolve'
@@ -3906,7 +3906,7 @@ export class ThreadRunner {
     if (own) return own
     const ask = this.host.sessions.askSessionModel
     if (!ask) return undefined
-    return ({ systemPrompt, prompt, signal }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, timeoutMs: CHECK_TIMEOUT_MS, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
+    return ({ systemPrompt, prompt, signal, timeoutMs }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, timeoutMs, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
   }
 
   /**
@@ -3999,7 +3999,8 @@ export class ThreadRunner {
       }
     }
 
-    // Second opinion before review: once per round of work; its second finish is not reviewed again.
+    // Second opinion before review: once per round of work; its second finish is not reviewed again, but one whose review
+    // gave no answer is.
     const base = checks.secondOpinion ? this.workBaseOf(thread) : undefined
     const current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id)
     if (base && ask && current) {
@@ -4008,7 +4009,7 @@ export class ThreadRunner {
         record(th => {
           th.secondOpinion = { ...previous, state: 'settled', addressed: countAddressed(base.folder, previous.findings, previous.fileStamps), at: new Date().toISOString() }
         })
-      } else if (!previous) {
+      } else if (!previous || previous.state === 'unreviewed') {
         const changes = await folderChanges(base.folder, base.base)
         if (changes && changes.files.length > 0) {
           const person = thread.fromEntryId ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId) : undefined

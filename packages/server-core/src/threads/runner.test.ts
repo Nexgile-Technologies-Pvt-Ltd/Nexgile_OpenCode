@@ -558,6 +558,32 @@ describe('checks (THR-06)', () => {
     expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'settled', addressed: 1 })
     expect(secondOpinionLine(thread(project.slug, 'Health').secondOpinion)).toEqual({ key: 'threads.secondOpinion.addressed', values: { count: 1, addressed: 1 } })
   })
+
+  checkIt('reviews a thread at its next finish when the first review gave no answer', async () => {
+    execFileSync('git', ['init', '-q'], { cwd: folder })
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base'], { cwd: folder })
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf-8' }).trim()
+    writeFileSync(join(folder, 'health.ts'), 'export const health = () => 200\n')
+    let reviews = 0
+    const ask: ThreadCheckAsk = async ({ systemPrompt }) => {
+      if (!systemPrompt.includes('second opinion')) return '{"tool": "verdict", "ok": true}'
+      if (++reviews === 1) throw new Error('503 busy')
+      return '{"tool": "verdict", "findings": []}'
+    }
+    runner = checkedRunner(ask, { secondOpinion: true, base })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Health'], { doneWhen: ['GET /health returns 200'] })
+    await runner.schedule('ws', project.id)
+    await finishTurn('s1', 'Added it.')
+    await until(() => thread(project.slug, 'Health').secondOpinion !== undefined)
+    expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'unreviewed', note: 'the review could not ask the model: 503 busy.' })
+    await until(() => thread(project.slug, 'Health').lastReport !== undefined)
+
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Health').id, 'Push it.')).not.toBe('added')
+    await finishTurn('s1', 'Pushed it.')
+    await until(() => thread(project.slug, 'Health').secondOpinion?.state === 'none')
+    expect(reviews).toBe(2)
+  })
 })
 
 describe('the thread pane (THR-07)', () => {

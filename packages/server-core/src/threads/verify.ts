@@ -30,12 +30,23 @@ import { PLAIN_NAMES } from '../services/git'
 import type { SecondOpinionFinding } from '@nexgile/shared/threads/types'
 
 /** One plain model request for a check: its answer text. */
-export type ThreadCheckAsk = (request: { systemPrompt: string; prompt: string; signal: AbortSignal }) => Promise<string>
+export type ThreadCheckAsk = (request: { systemPrompt: string; prompt: string; signal: AbortSignal; timeoutMs: number }) => Promise<string>
 
 /** Turns a check may take; on the last it may only answer. */
 export const CHECK_MAX_TURNS = 6
 /** How long one check may take in all. */
 export const CHECK_TIMEOUT_MS = 180_000
+/** The longest a review of a large change may take. */
+export const REVIEW_TIMEOUT_MAX_MS = 600_000
+
+/**
+ * How long the review of a change may take: a second more for every ten changed lines. A model that thinks needs minutes
+ * for the findings on a change of a few thousand lines, which is where a second opinion is worth most.
+ */
+export function reviewTimeoutMs(files: readonly Pick<ChangedFile, 'added' | 'removed'>[]): number {
+  const lines = files.reduce((sum, file) => sum + file.added + file.removed, 0)
+  return Math.min(REVIEW_TIMEOUT_MAX_MS, CHECK_TIMEOUT_MS + Math.floor(lines / 10) * 1000)
+}
 
 type Step =
   | { tool: 'grep'; pattern: string; path?: string }
@@ -102,7 +113,7 @@ export async function lookThenAnswer<T>({
           ? `Turn ${Math.min(turn, CHECK_MAX_TURNS)} of ${CHECK_MAX_TURNS}: this is your last turn. Answer now with {"tool": "verdict", …}.`
           : `Turn ${turn} of ${CHECK_MAX_TURNS}: reply with one JSON object, a tool call or your verdict.`,
       ].join('\n')
-      const reply = await ask({ systemPrompt: system, prompt, signal: controller.signal })
+      const reply = await ask({ systemPrompt: system, prompt, signal: controller.signal, timeoutMs })
       const step = parseCheckReply(reply)
       if (step?.tool === 'verdict') {
         const value = accept(step.value)
@@ -167,7 +178,7 @@ export async function runSecondOpinion(ask: ThreadCheckAsk, input: SecondOpinion
     question: secondOpinionQuestion(input, mainCheckoutFolder(folder) ?? undefined),
     tools: { projectRoot: folder, changed: input.files.map(file => file.path) },
     accept: (value) => parseFindings(value.findings),
-    ...(timeoutMs ? { timeoutMs } : {}),
+    timeoutMs: timeoutMs ?? reviewTimeoutMs(input.files),
   })
   if (!result.ok) return { ok: false, note: `the review ${result.why}.` }
   return { ok: true, findings: result.value }

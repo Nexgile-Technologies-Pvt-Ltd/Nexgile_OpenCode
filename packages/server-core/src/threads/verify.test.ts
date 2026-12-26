@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CHECK_MAX_TURNS, countAddressed, fileStamps, folderChanges, folderGitState, lookThenAnswer, parseCheckReply, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
+import { CHECK_MAX_TURNS, CHECK_TIMEOUT_MS, countAddressed, fileStamps, folderChanges, folderGitState, lookThenAnswer, parseCheckReply, REVIEW_TIMEOUT_MAX_MS, reviewTimeoutMs, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import { threadWorkBase } from './runner'
 
 let folder: string
@@ -92,6 +92,19 @@ describe('lookThenAnswer', () => {
     expect(await runVerifyCheck(slow, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder, 50)).toEqual({ state: 'unchecked', note: 'the check timed out after 0 s.' })
     const broken: ThreadCheckAsk = async () => { throw new Error('401 Unauthorized') }
     expect(await runSecondOpinion(broken, { asked: 'a', doneWhen: [], files: [], diff: '' }, folder)).toEqual({ ok: false, note: 'the review could not ask the model: 401 Unauthorized.' })
+  })
+
+  it('gives the review of a large change more time, and asks the model with it', async () => {
+    const of = (added: number, removed = 0) => reviewTimeoutMs([{ added, removed }])
+    expect([of(0), of(100, 100), of(2_400, 50), of(1_000_000)]).toEqual([CHECK_TIMEOUT_MS, CHECK_TIMEOUT_MS + 20_000, CHECK_TIMEOUT_MS + 245_000, REVIEW_TIMEOUT_MAX_MS])
+    const limits: number[] = []
+    const ask: ThreadCheckAsk = async ({ timeoutMs }) => {
+      limits.push(timeoutMs)
+      return '{"tool": "verdict", "ok": true, "findings": []}'
+    }
+    await runSecondOpinion(ask, { asked: 'a', doneWhen: [], files: [{ path: 'a.ts', added: 2_400, removed: 50 }], diff: '+x' }, folder)
+    await runVerifyCheck(ask, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder)
+    expect(limits).toEqual([CHECK_TIMEOUT_MS + 245_000, CHECK_TIMEOUT_MS])
   })
 
   it('reads a second opinion\'s findings', async () => {
