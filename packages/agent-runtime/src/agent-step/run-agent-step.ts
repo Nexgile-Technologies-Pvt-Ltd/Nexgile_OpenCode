@@ -506,6 +506,7 @@ class AgentStep {
       if (decided) this.decided.push(decided)
       this.use.cost += moneyToBillionths(result.costUsd)
       this.use.tokens += result.use.tokens
+      this.use.unsaid += result.use.unsaid
       for (const id of result.observationIds) this.seen.add(id)
       this.receipts.push(...result.receipts)
       if (result.kind === 'failed' && result.code === 'overdue') this.ending = { kind: 'failed', code: 'overdue', message: result.message, attemptId: null }

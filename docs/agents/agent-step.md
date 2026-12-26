@@ -44,6 +44,8 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 
 **The budget has to hold for one whole answer.** The highest cost of a call counts every byte of the messages as one token, and `max_answer_tokens` as written. An agent with a small budget, an expensive model and long answers ends with `budget_reached` before its first call. The message has both numbers.
 
+**A program that stops in the middle of a call.** This is a crash, or a new version of the Runtime that takes the place of the old one while a model answers. The vendor is paid for the call, and nobody has kept the answer. So the model is asked again, and the lost call counts with the most that it can have cost, against `budget.money` and `budget.tokens`. It does not count for `max_model_calls`. The record holds only what the vendor said, so a step that ends with `budget_reached` can show less than its budget; the message says how many calls were cut off.
+
 **Budgets in another currency.** Models have their prices in US dollars. For a budget in euros, write what one euro is worth into the settings: `exchangeRates: { EUR: "1.08" }` in the [settings of the models](models.md#settings). It is not looked up anywhere, so that a run costs the same tomorrow. Without it the step ends with `price_unknown`, and the message names the field.
 
 ## The answer

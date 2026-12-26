@@ -20,6 +20,7 @@ import {
   services,
   stepRequest,
   TestContext,
+  withLostCalls,
 } from './support.ts'
 
 const invoice = () =>
@@ -172,7 +173,10 @@ describe('a stop of the process', () => {
       else await runAgentStep(stepRequest(), first).catch(() => undefined)
 
       const again = await runAgentStep(stepRequest(), services(model, gateway, { ctx: new TestContext(kept), record }))
-      expect({ ...again, use: { ...again.use, activeMs: 0 } }).toEqual({ ...expected, use: { ...expected.use, activeMs: 0 } })
+      // An answer that was lost is paid, and nobody knows how much it cost: it counts with the most
+      const lost = model.requests.length - 5
+      expect({ ...again, use: { ...again.use, activeMs: 0 } }).toEqual({ ...expected, ...withLostCalls(expected, lost), use: { ...expected.use, ...(lost > 0 && { cost: again.use.cost, tokens: again.use.tokens }), unsaid: lost, activeMs: 0 } })
+      if (lost > 0) expect(again.use.tokens).toBeGreaterThan(expected.use.tokens + 1000)
       expect([...record.events]).toEqual([...whole.record.events])
       // An answer that was kept is never asked for, and paid, again.
       expect(model.requests.length).toBeLessThanOrEqual(result === 'kept' ? 5 : 6)
@@ -911,6 +915,18 @@ describe('a stop and a cancel', () => {
     expect((await runAgentStep(stepRequest(), parts)).kind).toBe('done')
     expect(parts.ctx.waits).toEqual([])
     expect(model.requests[1]!.messages.at(-1)).toMatchObject({ role: 'tool', isError: true, text: expect.stringContaining('A person stopped this.') })
+  })
+
+  test('a person stops the agent while the process is down, in the middle of a call: the lost call still counts when it goes on', async () => {
+    const kept = nothingKept()
+    const model = new PlayedModel([says(GOOD)])
+    await expect(runAgentStep(stepRequest(), services(model, undefined, { ctx: new TestContext(kept, { after: 1, result: 'lost' }) }))).rejects.toBeInstanceOf(ProcessStopped)
+    const next = services(model, undefined, { ctx: new TestContext(kept), stops: new PlayedStops([stop, null]) })
+    const result = await runAgentStep(stepRequest(), next)
+    expect(next.ctx.waits).toEqual(['continue:s-1:check/model-1'])
+    // the answer that was lost with the process, with the most, and the one that came
+    expect(result).toMatchObject({ kind: 'done', costUsd: '0.0011', use: { modelCalls: 1, unsaid: 1 } })
+    expect(model.requests).toHaveLength(2)
   })
 
   test('the process ends while a call is held back: it is not asked for again, and waits at the same place', async () => {

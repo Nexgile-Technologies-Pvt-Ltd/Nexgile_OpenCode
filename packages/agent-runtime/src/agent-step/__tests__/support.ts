@@ -17,6 +17,7 @@ import {
   type RunEvent,
   type RunRecord,
   type StepOptions,
+  type StepWork,
   type Stop,
   type StopPlace,
   type StopQuestion,
@@ -27,7 +28,7 @@ import { MemoryRules } from '../../testing/memory-rules.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from '../../testing/memory-teams.ts'
 import { mustBeTaken } from '../../testing/vendor-rules.ts'
-import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, runAgentStep, type StepTool } from '../index.ts'
+import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, asMoney, moneyToBillionths, runAgentStep, type StepTool } from '../index.ts'
 
 /** The process stopped. Nothing in memory is left. */
 export class ProcessStopped extends Error {}
@@ -35,12 +36,14 @@ export class ProcessStopped extends Error {}
 /** What the engine keeps on disk. */
 export interface Kept {
   steps: Map<string, Json>
+  /** How often a step was begun in lives of the process that did not see its end, and in this one. */
+  begun: Map<string, number>
   signals: Map<string, Json[]>
   taken: Map<string, Json>
 }
 
 export function nothingKept(): Kept {
-  return { steps: new Map(), signals: new Map(), taken: new Map() }
+  return { steps: new Map(), begun: new Map(), signals: new Map(), taken: new Map() }
 }
 
 /** One life of a process: runs the program from the start and gives the kept results back. */
@@ -71,13 +74,13 @@ export class TestContext implements DurableContext {
 
   async step<T extends Json>(
     key: string,
-    work: (attempt: number, signal: AbortSignal) => Promise<T>,
+    work: StepWork<T>,
     options: StepOptions,
   ): Promise<T> {
     this.alive()
     const kept = this.kept.steps.get(key)
     if (kept !== undefined) return structuredClone(kept) as T
-    const result = await this.untilCanceled(this.attempts(work, options))
+    const result = await this.untilCanceled(this.attempts(key, work, options))
     this.alive()
     const last = this.stop !== null && ++this.done === this.stop.after
     if (last && this.stop?.result === 'lost') this.die()
@@ -133,10 +136,12 @@ export class TestContext implements DurableContext {
     this.cancel.abort(new RunCanceled(this.runId, 'a person canceled it'))
   }
 
-  private async attempts<T>(work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> {
+  private async attempts<T extends Json>(key: string, work: StepWork<T>, options: StepOptions): Promise<T> {
+    const interrupted = this.kept.begun.get(key) ?? 0
     for (let attempt = 1; ; attempt++) {
+      this.kept.begun.set(key, interrupted + 1)
       try {
-        return await work(attempt, this.cancel.signal)
+        return await work(attempt, this.cancel.signal, interrupted)
       } catch (error) {
         if (options.retryOn !== 'any_error' || attempt >= options.attempts) throw error
       }
@@ -163,6 +168,11 @@ export class TestContext implements DurableContext {
 }
 
 type Played = ModelAnswer | ((request: ModelRequest, signal: AbortSignal) => ModelAnswer | Promise<ModelAnswer>)
+
+/** What a step costs when so many answers of a `PlayedModel` were lost with the process: each one counts with the most. */
+export function withLostCalls({ costUsd }: { costUsd: string }, lost: number): { costUsd: string } {
+  return { costUsd: asMoney(moneyToBillionths(costUsd) + lost * moneyToBillionths(new PlayedModel([]).highest!)) }
+}
 
 /** Gives the answers of its script, chosen by how many answers the messages hold already: a restart changes nothing. */
 export class PlayedModel implements ModelClient {

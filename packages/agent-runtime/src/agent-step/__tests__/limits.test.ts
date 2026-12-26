@@ -36,6 +36,13 @@ describe('the next model call', () => {
     expect(limitForModelCall({ ...emptyUse(), tokens: 9001 }, { ...limits, tokens: null }, small)).toBeNull()
   })
 
+  test('says how many calls count with the most because nobody knows what they used, since the record shows less', () => {
+    const [money, tokens] = [{ cost: moneyToBillionths('0.095') }, { tokens: 9500 }]
+    expect(limitForModelCall({ ...emptyUse(), ...money }, limits, small)?.message).toEndWith('can cost up to 0.01.')
+    expect(limitForModelCall({ ...emptyUse(), ...money, unsaid: 1 }, limits, small)?.message).toEndWith('can cost up to 0.01. One call was cut off, so nobody knows what it used: it counts with the most.')
+    expect(limitForModelCall({ ...emptyUse(), ...tokens, unsaid: 2 }, limits, small)?.message).toEndWith('can use up to 1000. 2 calls were cut off, so nobody knows what they used: they count with the most.')
+  })
+
   test('stops at the number of calls and at the time', () => {
     expect(limitForModelCall({ ...emptyUse(), modelCalls: 4 }, limits, small)).toBeNull()
     expect(limitForModelCall({ ...emptyUse(), modelCalls: 5 }, limits, small)?.code).toBe('too_many_calls')

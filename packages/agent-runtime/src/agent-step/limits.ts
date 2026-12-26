@@ -27,6 +27,8 @@ export interface StepUse {
   modelCalls: number
   toolCalls: number
   activeMs: number
+  /** Calls of which nobody could say what they used. They are counted with the most. */
+  unsaid: number
 }
 
 /** The most that one model call can use. */
@@ -44,7 +46,7 @@ export interface LimitHit {
 }
 
 export function emptyUse(): StepUse {
-  return { cost: 0, tokens: 0, modelCalls: 0, toolCalls: 0, activeMs: 0 }
+  return { cost: 0, tokens: 0, modelCalls: 0, toolCalls: 0, activeMs: 0, unsaid: 0 }
 }
 
 /** The limit that forbids the next model call, or null when it may start. */
@@ -62,7 +64,7 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
       code: 'too_many_tokens',
       message:
         `The step may use ${limits.tokens} tokens. It has used ${use.tokens}, ` +
-        `and the next model call can use up to ${highest.tokens}.`,
+        `and the next model call can use up to ${highest.tokens}.${unsaid(use)}`,
     }
   }
   if (limits.costUsd !== null) {
@@ -79,7 +81,7 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
         code: 'budget_reached',
         message:
           `The step may cost ${limits.costUsd} US dollars. It has cost ${asMoney(use.cost)}, ` +
-          `and the next model call can cost up to ${asMoney(highest.cost)}.`,
+          `and the next model call can cost up to ${asMoney(highest.cost)}.${unsaid(use)}`,
       }
     }
   }
@@ -128,6 +130,12 @@ export function outOfTime(limits: StepLimits): LimitHit {
     code: 'too_slow',
     message: `The step may work for ${Math.round(limits.activeMs / 1000)} seconds, and this time is over.`,
   }
+}
+
+/** The sum is more than what the record shows: whoever compares the two has to know why. */
+function unsaid({ unsaid: calls }: StepUse): string {
+  if (calls === 0) return ''
+  return calls === 1 ? ' One call was cut off, so nobody knows what it used: it counts with the most.' : ` ${calls} calls were cut off, so nobody knows what they used: they count with the most.`
 }
 
 function times(count: number): string {

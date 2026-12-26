@@ -4,7 +4,7 @@ import type { JsonObject, ModelAnswer, RunEvent } from '../../contracts/index.ts
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { MemoryRules } from '../../testing/memory-rules.ts'
 import { type AgentStepRequest, type AgentStepServices, agentRequests, runAgentStep } from '../index.ts'
-import { calls, KeptRecord, nothingKept, PlayedGateway, PlayedModel, PlayedQuestions, ProcessStopped, says, services, TestContext } from './support.ts'
+import { calls, KeptRecord, nothingKept, PlayedGateway, PlayedModel, PlayedQuestions, ProcessStopped, says, services, TestContext, withLostCalls } from './support.ts'
 
 const ANSWER = '{"amount":"20.00","reason":"late"}'
 
@@ -207,7 +207,7 @@ test('a rule, a person, know-how and a read in one step give the same after a st
         if (!(error instanceof ProcessStopped)) throw error
       })
       const again = await runAgentStep(request(), services(model, bank(), { ctx: new TestContext(kept), record, questions }))
-      expect({ ...again, use: null }).toEqual({ ...expected, use: null })
+      expect({ ...again, use: null }).toEqual({ ...expected, ...withLostCalls(expected, model.requests.length - 3), use: null })
       expect([...record.events]).toEqual([...whole.record.events])
       expect(questions.asked).toHaveLength(1)
     }

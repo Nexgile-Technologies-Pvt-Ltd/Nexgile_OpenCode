@@ -37,8 +37,8 @@ type Failed = Extract<ModelAnswer, { kind: 'failed' }>
 type SavedCall = {
   /** Time at work. */
   ms: number
-  /** Calls whose cost nobody told us, with the most that they can have used. */
-  lost: { calls: number; cost: number; tokens: number }
+  /** Calls whose cost nobody told us, with the most that they can have used. In the middle of each `interrupted` one, the program stopped. */
+  lost: { calls: number; interrupted?: number; cost: number; tokens: number }
   /** What was taken from the shared budgets, and what the call did use. */
   taken: Array<{ id: string; cost: number; tokens: number }>
 } & (
@@ -144,23 +144,32 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
 async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean, awaySince: Date | null): Promise<SavedCall> {
   const { ctx, models, stops, limits, budgets, shared, use, scope, who } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
-  const lost = { calls: 0, cost: 0, tokens: 0 }
+  const lost = { calls: 0, interrupted: 0, cost: 0, tokens: 0 }
   const taken: SavedCall['taken'] = []
   const saved = await ctx.step(
     key,
-    async (_attempt, stepSignal): Promise<Json> => {
+    async (_attempt, stepSignal, interrupted): Promise<Json> => {
+      const mostOf = async (request: ModelRequest) => {
+        const price = await models.highestCost(request)
+        const highest = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens: highestTokens(request, input.counted) }
+        // A program that stopped in the middle of the call has paid for it, and could not write down how much. It is no call of the agent: a
+        // new version of the Runtime must not take one from it
+        if (interrupted > lost.interrupted) {
+          lost.interrupted = interrupted
+          lost.cost += interrupted * (highest.cost ?? 0)
+          lost.tokens += interrupted * highest.tokens
+        }
+        return highest
+      }
+      if (interrupted > 0) await mostOf(input.request)
       for (const agentId of who.agentIds) {
         const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, agentId, workflowId: who.workflowId, ...stopped }, { scope, step: input.key, again })
         if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost, taken }
       }
       const { request, note } = await input.check(input.request, stepSignal)
       if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost, taken }
-      const price = await models.highestCost(request)
-      const highest = {
-        cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null,
-        tokens: highestTokens(request, input.counted),
-      }
-      const hit = limitForModelCall(plus(use, { ...lost, ms: 0 }), limits, highest)
+      const highest = await mostOf(request)
+      const hit = limitForModelCall(withLost(use, lost), limits, highest)
       if (hit) return { kind: 'limit', hit: { ...hit }, ms: 0, lost, taken }
       const most = { cost: highest.cost ?? 0, tokens: highest.tokens }
       if (shared.length > 0) {
@@ -201,7 +210,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
 }
 
 function addUse(use: StepUse, saved: SavedCall, waitsForModel: boolean): void {
-  Object.assign(use, plus(use, { ...saved.lost, ms: 0 }))
+  Object.assign(use, withLost(use, saved.lost))
   const { cost, tokens } = saved.kind === 'called' ? useOf(saved.answer) : { cost: 0, tokens: 0 }
   // A request that the provider turned away used nothing, so it is no call: an outage must not look like a limit. Nor does its time count for a
   // step that waits for its model: a provider that takes a question and says nothing would use it up in a few calls
@@ -226,6 +235,10 @@ async function settle({ ctx, budgets, scope }: ModelStepInput, key: string, take
     },
     RECORD_OPTIONS,
   )
+}
+
+function withLost(use: StepUse, { calls, interrupted = 0, cost, tokens }: SavedCall['lost']): StepUse {
+  return { ...plus(use, { calls, cost, tokens, ms: 0 }), unsaid: use.unsaid + calls + interrupted }
 }
 
 function plus(use: StepUse, more: { calls: number; cost: number; tokens: number; ms: number }): StepUse {
