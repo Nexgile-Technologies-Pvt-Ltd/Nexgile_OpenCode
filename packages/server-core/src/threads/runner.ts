@@ -3726,7 +3726,7 @@ export class ThreadRunner {
       const now = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
       if (!now || now.resolvedAt || !now.running || now.sessionId !== sessionId || !this.bySession.has(sessionId)) return
       this.sentAgain.add(sessionId)
-      void this.sendToThread(root, config.slug, threadId, sessionId, retryMessage(retry), { hidden: true }).catch((error: unknown) => {
+      void this.sendToThread(root, config.slug, threadId, sessionId, retryMessage(retry), { hidden: true, ...FROM_THE_APP }).catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
       })

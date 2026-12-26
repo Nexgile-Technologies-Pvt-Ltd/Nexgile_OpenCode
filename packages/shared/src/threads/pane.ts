@@ -17,6 +17,7 @@
 import { PROJECT_INSTRUCTIONS_MAX } from '../projects/instructions.ts'
 import { cutText } from './wake.ts'
 import { RESUME_TEXT_STARTS } from './lifecycle.ts'
+import { RETRY_TEXT_STARTS } from './limits.ts'
 import { GITHUB_MESSAGE_PREFIX, isOtherHostMessage } from './pr-watch.ts'
 import {
   THREAD_INSIGHTS_MAX_POINTS,
@@ -94,6 +95,8 @@ const APP_MESSAGE_STARTS = [
   'The person removed your "Done when" lines',
   // THR-23: Resume after the app closed, Pause or Archive.
   ...Object.values(RESUME_TEXT_STARTS),
+  // THR-09: a failed request, or one that met the provider's limit, is tried again.
+  ...Object.values(RETRY_TEXT_STARTS),
 ]
 
 /** What a tool was asked to do, in the words it was given: the command, the file, or what was searched for and where. */

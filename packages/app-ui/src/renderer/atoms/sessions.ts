@@ -569,6 +569,44 @@ export const syncSessionsToAtomsAtom = atom(
 
 // loadedSessionsAtom moved up before sessionsAtom (needed for self-syncing)
 
+/** Two records of one message this close in time are the same one (the two clocks may differ a little). */
+const SAME_MESSAGE_MS = 60_000
+
+/** Whether both are the same message: some events do not carry the server's id, so the window gave its own. */
+function isSameMessage(a: Message, b: Message): boolean {
+  if (a.id === b.id || a.serverId === b.id || b.serverId === a.id) return true
+  if (a.toolUseId || b.toolUseId) return a.toolUseId === b.toolUseId
+  return a.role === b.role && a.content === b.content && Math.abs(a.timestamp - b.timestamp) < SAME_MESSAGE_MS
+}
+
+const isToolAtWork = (m: Message) => !!m.toolUseId && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
+
+/**
+ * The transcript of a chat that is working: what the server sent, then what only its events told this
+ * window (a message that came after the server put its answer together, or one it is still writing).
+ * The events of a chat that was never opened here hold only the end of it, so they never stand for the
+ * whole. A tool that ended in the meantime stays ended.
+ */
+export function withMessagesOfEvents(fromServer: readonly Message[], fromEvents: readonly Message[]): Message[] {
+  const merged = [...fromServer]
+  let end = 0
+  const later: Message[] = []
+  for (const message of fromEvents) {
+    const index = fromServer.findIndex(m => isSameMessage(m, message))
+    if (index === -1) {
+      later.push(message)
+      continue
+    }
+    if (isToolAtWork(fromServer[index]!) && !isToolAtWork(message)) merged[index] = message
+    // What stands before a message the server knows is not newer than its answer
+    if (index >= end) {
+      end = index
+      later.length = 0
+    }
+  }
+  return [...merged, ...later]
+}
+
 /**
  * Action atom: Load session messages if not already loaded
  * Returns the loaded session or current session if already loaded.
@@ -632,19 +670,14 @@ async function loadSessionMessages(
     const mergedSession = existingSession
       ? {
           ...existingSession,
-          // CRITICAL: Don't clobber messages if session is actively streaming
-          // AND already has messages in the atom. Streaming events update the atom
-          // directly and may contain messages the IPC response doesn't know about
-          // (race window between IPC request and response).
-          // The `messages.length > 0` guard ensures Cmd+R reload works: after reload,
-          // the atom starts with messages=[] from getSessions(), so IPC response
-          // (which has full history from main process memory) must be used.
-          // Also guard against sleep/wake edge case: the server may return
-          // empty messages if the session subprocess hasn't finished lazy-loading.
+          // A working chat gets messages from its events too, whether or not it was ever opened here:
+          // the payload holds its history, and what the payload does not know yet is kept after it.
+          // The server may return empty messages if the session subprocess hasn't finished
+          // lazy-loading (sleep/wake): then what is here stays.
           messages: preservedStaleMessages
             ? existingSession.messages
-            : existingSession.isProcessing && existingSession.messages.length > 0
-              ? existingSession.messages
+            : existingSession.isProcessing
+              ? withMessagesOfEvents(loadedSession.messages, existingSession.messages)
               : loadedSession.messages,
           tokenUsage: loadedSession.tokenUsage ?? existingSession.tokenUsage,
           sessionFolderPath: loadedSession.sessionFolderPath ?? existingSession.sessionFolderPath,

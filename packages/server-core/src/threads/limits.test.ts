@@ -30,7 +30,7 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
-interface Sent { sessionId: string; text: string; hidden?: boolean }
+interface Sent { sessionId: string; text: string; hidden?: boolean; sender?: string }
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
@@ -49,8 +49,8 @@ class FakeSessions {
       this.created.push({ ...options!, id })
       return { id } as never
     },
-    sendMessage: (sessionId: string, text: string, _a?: unknown, _b?: unknown, options?: { hidden?: boolean }) => {
-      this.sent.push({ sessionId, text, ...(options?.hidden ? { hidden: true } : {}) })
+    sendMessage: (sessionId: string, text: string, _a?: unknown, _b?: unknown, options?: { hidden?: boolean; sender?: string }) => {
+      this.sent.push({ sessionId, text, ...(options?.hidden ? { hidden: true } : {}), ...(options?.sender ? { sender: options.sender } : {}) })
       return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
@@ -210,6 +210,8 @@ describe('Trying again', () => {
       await until(() => sessions.sentTo(sessionId).filter(s => s.hidden).length === attempt)
     }
     expect(sessions.sentTo(sessionId).at(-1)!.text).toContain('tries it again by itself (3/3)')
+    // The app's words, not the person's: its Steps say so
+    expect(sessions.sentTo(sessionId).at(-1)!.sender).toBe('app')
     sessions.end(sessionId, 'error', 'socket hang up')
     const failed = record(project.slug, th.id)
     expect(threadState(failed)).toBe('failed')

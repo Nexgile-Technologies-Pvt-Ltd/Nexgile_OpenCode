@@ -17,6 +17,7 @@ import {
   REPORT_CARD_MAX_CHARS,
   reportCardText,
 } from '../pane.ts'
+import { retryMessage } from '../limits.ts'
 
 const at = '2026-11-10T10:00:00.000Z'
 let n = 0
@@ -50,6 +51,16 @@ describe('steps', () => {
     expect(text({ pattern: 'class Rule', path: 'st2reactor' })).toBe('Tool\nclass Rule · st2reactor\nok')
     expect(text({ url: 'https://docs.example.com/' })).toBe('Tool\nhttps://docs.example.com/\nok')
     expect(text({ edits: [1], limit: 3 })).toBe('Tool\nok')
+  })
+
+  it('labels the app\'s "carry on" after a failed or limited request as the app\'s, not the person\'s', () => {
+    const { steps } = threadSteps([
+      msg('user', 'task'),
+      msg('user', retryMessage({ kind: 'failed', attempt: 2 })),
+      msg('user', retryMessage({ kind: 'provider_limit', attempt: 1 })),
+      msg('user', 'Your last request failed? Try pnpm.'),
+    ])
+    expect(steps.map(s => s.kind)).toEqual(['task', 'project', 'project', 'user'])
   })
 
   it('labels GitHub\'s news as GitHub\'s, by its mark or (kept from before the mark) its first words', () => {

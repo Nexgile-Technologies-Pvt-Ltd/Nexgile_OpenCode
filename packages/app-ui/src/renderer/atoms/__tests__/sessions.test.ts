@@ -11,6 +11,7 @@ import {
   refreshSessionsMetadataAtom,
   initializeSessionsAtom,
   replaceLoadedSessionAtom,
+  withMessagesOfEvents,
 } from '../sessions'
 
 function msg(id: string, role: Message['role'] = 'user'): Message {
@@ -123,6 +124,68 @@ describe('session message loading atoms', () => {
     expect(calls).toEqual([sessionId, sessionId])
     expect(secondResult?.messages.map((message) => message.id)).toEqual(['m1', 'm2'])
     expect(store.get(loadedSessionsAtom).has(sessionId)).toBe(true)
+  })
+})
+
+describe('a chat opened while it works', () => {
+  const originalWindow = globalThis.window
+  afterEach(() => {
+    if (originalWindow) globalThis.window = originalWindow
+    // @ts-expect-error test cleanup for window shim
+    else delete globalThis.window
+  })
+
+  const at = 1_800_000_000_000
+  const said = (id: string, content: string, seconds: number, more: Partial<Message> = {}): Message =>
+    ({ id, role: 'assistant', content, timestamp: at + seconds * 1000, ...more })
+  const tool = (id: string, toolUseId: string, seconds: number, toolStatus: Message['toolStatus'], more: Partial<Message> = {}): Message =>
+    ({ id, role: 'tool', content: '', toolUseId, toolName: 'Bash', toolStatus, timestamp: at + seconds * 1000, ...more })
+  const history = [
+    { ...msg('m1'), content: 'Build the gateway', timestamp: at },
+    said('m2', 'I read the code first.', 5),
+    tool('m3', 'call-1', 10, 'completed'),
+    tool('m4', 'call-2', 90, 'executing'),
+  ]
+
+  it('shows its whole history, not only what came since the window was loaded', async () => {
+    const store = createStore()
+    const sessionId = 'session-1'
+    globalThis.window = {
+      electronAPI: { getSessionMessages: async (id: string) => makeSession({ id, isProcessing: true, messages: history }) },
+    } as unknown as typeof window
+    // Never opened here: its events put the last call into the empty list the window started with
+    store.set(sessionAtomFamily(sessionId), makeSession({
+      id: sessionId,
+      isProcessing: true,
+      messages: [tool('window-1', 'call-2', 90, 'executing')],
+    }))
+
+    await store.set(ensureSessionMessagesLoadedAtom, sessionId)
+
+    expect(store.get(sessionAtomFamily(sessionId))?.messages.map(m => m.id)).toEqual(['m1', 'm2', 'm3', 'm4'])
+    expect(store.get(loadedSessionsAtom).has(sessionId)).toBe(true)
+  })
+
+  it('keeps what the answer of the server does not know yet, after its messages', () => {
+    const writing = said('window-3', 'The build pas', 95, { isStreaming: true, turnId: 'turn-9' })
+    const merged = withMessagesOfEvents(history, [
+      tool('window-1', 'call-2', 90, 'completed', { toolResult: 'ok' }),
+      { ...msg('window-2', 'info'), content: 'Compacted', timestamp: at + 93_000 },
+      writing,
+    ])
+    expect(merged.map(m => m.id)).toEqual(['m1', 'm2', 'm3', 'window-1', 'window-2', 'window-3'])
+    // The call that ended in the meantime stays ended
+    expect(merged[3]).toMatchObject({ toolStatus: 'completed', toolResult: 'ok' })
+  })
+
+  it('shows no message twice that the window knows under an id of its own', () => {
+    const merged = withMessagesOfEvents(history, [
+      { ...msg('window-0'), content: 'Build the gateway', timestamp: at + 300 },
+      said('window-1', 'I read the code first.', 6),
+      { ...msg('window-9'), content: 'And the docs', timestamp: at + 95_000, serverId: 'm9' },
+    ])
+    expect(merged.map(m => m.id)).toEqual(['m1', 'm2', 'm3', 'm4', 'window-9'])
+    expect(withMessagesOfEvents([...history, { ...msg('m9'), content: 'And the docs, please', timestamp: at + 95_000 }], [merged[4]!]).map(m => m.id)).toEqual(['m1', 'm2', 'm3', 'm4', 'm9'])
   })
 })
 

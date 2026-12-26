@@ -100,11 +100,17 @@ export function nextRetry(
   return { kind, attempt, since, until: new Date(now + wait).toISOString(), ...(cut ? { detail: cut } : {}) }
 }
 
+/** How `retryMessage` begins, by why it is sent. */
+export const RETRY_TEXT_STARTS = {
+  provider_limit: 'Your last request stopped because the model provider\'s rate or usage limit was reached.',
+  failed: 'Your last request failed, and the app tries it again by itself',
+} as const satisfies Record<ThreadRetry['kind'], string>
+
 /** What the thread reads when it tries again (sent hidden: the person did not write it). */
 export function retryMessage(retry: Pick<ThreadRetry, 'kind' | 'attempt'>): string {
   return retry.kind === 'provider_limit'
-    ? 'Your last request stopped because the model provider\'s rate or usage limit was reached. The wait is over: carry on where you stopped.'
-    : `Your last request failed, and the app tries it again by itself (${retry.attempt}/${THREAD_RETRY_ATTEMPTS}). Carry on where you stopped.`
+    ? `${RETRY_TEXT_STARTS.provider_limit} The wait is over: carry on where you stopped.`
+    : `${RETRY_TEXT_STARTS.failed} (${retry.attempt}/${THREAD_RETRY_ATTEMPTS}). Carry on where you stopped.`
 }
 
 // ─── A thread idle for a long time ──────────────────────────────────────────
