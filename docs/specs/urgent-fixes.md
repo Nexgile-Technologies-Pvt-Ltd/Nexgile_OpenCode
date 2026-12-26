@@ -55,7 +55,7 @@ code it changed first, and writes:
 
 - what is different for the people who use the product;
 - which rules of the features changed, are gone or are new, with their words before and after;
-- which test files the pull request brought.
+- which test files the pull request brought; a test file that the agent does not name is listed too.
 
 Its edits of the feature documents are [suggestions](suggestions.md). Nothing changes until a person accepts them. A changed
 rule keeps its number, and a new one gets the next number of its feature where the rules have numbers. A

@@ -362,10 +362,10 @@ async function decide(documentId: string, how: 'accept' | 'reject'): Promise<voi
   }
 }
 /** A merged urgent fix whose draft holds `NEW_LIMIT`, as the day after shows it. */
-async function drafted(o: { reply?: Record<string, unknown> } = {}): Promise<{ project: Project; fix: UrgentFix; featureId: string; number: number }> {
+async function drafted(o: { reply?: Record<string, unknown>; files?: Record<string, string | null> } = {}): Promise<{ project: Project; fix: UrgentFix; featureId: string; number: number }> {
   const project = await aLabelledProject()
   const featureId = await aFeature(project.id)
-  const number = await open('Take payments up to 500 euros', { labels: [project.label] })
+  const number = await open('Take payments up to 500 euros', { labels: [project.label], ...(o.files ? { files: o.files } : {}) })
   await settle()
   script = () => answer(o.reply ?? NEW_LIMIT)
   await dev(`/${number}/merge`)
@@ -804,6 +804,17 @@ describe('after the merge the agent writes the draft', () => {
     // the agent reads the prompt only: no checkout, no tools of its own
     expect(requests.find((r) => r.prompt === prompt)!.checkout ?? null).toBeNull()
     expect(promptsOf(number)).toHaveLength(1)
+  })
+
+  test('a test file of the pull request is offered as the proof although the agent named none, and it finishes the fix', async () => {
+    const { fix, featureId } = await drafted({
+      reply: { ...NEW_LIMIT, tests: [] },
+      files: { 'src/pay/limit.ts': 'export const LIMIT_EUR = 500\n', 'tests/Pay.FunctionalTests/LimitTests.cs': 'class LimitTests {}\n', 'src/pay/latest.ts': 'export {}\n' },
+    })
+    expect(fix.report!.tests).toEqual(['tests/Pay.FunctionalTests/LimitTests.cs'])
+    await decide(featureId, 'accept')
+    const done = await post(fix.id, 'close', { as: 'done', version: (await get(fix.id)).version, testPath: 'tests/Pay.FunctionalTests/LimitTests.cs' })
+    expect([done.status, done.body?.test?.path]).toEqual([200, 'tests/Pay.FunctionalTests/LimitTests.cs'])
   })
 
   test('the changed file is read whole: who calls the changed function is in the prompt, and a file that cannot be read keeps no draft away', async () => {

@@ -11,14 +11,16 @@
  * - The agent reads its prompt only (`noFiles`): the merged pull request's title, description and differences, the changed
  *   files whole (at most ten, tests and new files left out), read from the host while the prompt is made and never stored, and the numbered rules of the project's features, those whose
  *   code links name a changed file first. A checkout would let a folder that cannot be fetched keep the draft away.
- * - The answer may name only rules the prompt listed and files the pull request changed (`parseUrgentFixReply`). An
+ * - The answer may name only rules the prompt listed and files the pull request changed (`parseUrgentFixReply`); a test
+ *   file it did not name is added from the pull request itself (`testFilesOf`). An
  *   approved feature takes no suggestion: its changes are named in the report alone. The report is kept with the fix
  *   (`urgent_fixes.draft`), because the job's own is cleared after 90 days and an audit asks later.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { UrgentFixReport } from '@nexgile/platform-client'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { applyUrgentFixChanges, buildUrgentFixPrompt, parseUrgentFixReply, type UrgentFixDraft, type UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
+import { applyUrgentFixChanges, buildUrgentFixPrompt, parseUrgentFixReply, URGENT_FIX_REPLY, type UrgentFixDraft, type UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -199,6 +201,15 @@ const cut = (s: string, max: number): string => {
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('')}…`
 }
 
+/**
+ * The test files a person may name as the proof: those the agent named, then every other one the pull request brought. The
+ * agent's own list is not enough: it may name none although the difference holds one, and then only "no test" was left to say.
+ */
+export function testFilesOf(named: readonly string[], files: readonly UrgentFixFile[]): string[] {
+  const brought = files.filter((f) => !f.removed && isTestPath(f.path) && f.path.length <= URGENT_FIX_REPLY.pathChars).map((f) => f.path)
+  return [...new Set([...named, ...brought])].slice(0, URGENT_FIX_REPLY.tests)
+}
+
 /** The report as it is stored and shown: masked, with the words before and after, small enough for its column. */
 export function reportFor(draft: UrgentFixDraft, features: readonly Pick<Feature, 'documentId' | 'name' | 'title'>[], suggested: ReadonlySet<number>): UrgentFixReport {
   const build = (max: number): UrgentFixReport => ({
@@ -290,7 +301,7 @@ export function urgentFixKind(envOf: () => UrgentFixesEnv | null): AgentJobKind 
         if ('error' in outcome) env.logger.warn('An urgent fix made only some of its suggestions', { event: 'specs.urgent_fix.suggestions_stopped', org_id: job.orgId, urgent_fix_id: c.fixId, error_code: outcome.error })
       }
 
-      const report = reportFor(draft, c.features, suggested)
+      const report = reportFor({ ...draft, tests: testFilesOf(draft.tests, c.files) }, c.features, suggested)
       await saveReport(jobs, job, (r) => ({ ...r, counts: { behaviour: report.behaviour.length, changes: report.changes.length, tests: report.tests.length, suggestions: made } }))
       const at = new Date(env.now())
       await env.db.withOrg(
