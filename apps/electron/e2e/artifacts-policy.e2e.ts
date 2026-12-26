@@ -205,7 +205,7 @@ test('the prompt follows the settings: only on request with auto-create off, non
   await expect.poll(() => turnRequests('AUTO_OFF').length, { timeout: 60_000 }).toBeGreaterThan(0)
   const onRequest = systemPromptText(turnRequests('AUTO_OFF')[0]!.body)
   expect(onRequest).toContain('## Artifacts')
-  expect(onRequest).toContain('Make an artifact only when the person asks for one')
+  expect(onRequest).toContain('turned off making artifacts unasked')
   expect(onRequest).not.toContain(TABLE)
   await running.app.close()
 
@@ -218,7 +218,7 @@ test('the prompt follows the settings: only on request with auto-create off, non
   const off = systemPromptText(turnRequests('ARTIFACTS_OFF')[0]!.body)
   expect(off).toContain('Artifacts are turned off in this app')
   expect(off).not.toContain(TABLE)
-  expect(off).not.toContain('Make an artifact only when')
+  expect(off).not.toContain('turned off making artifacts unasked')
   // ART-37: and no artifact or page tool is offered
   expect(offeredToolName(turnRequests('ARTIFACTS_OFF')[0]!.body, /_artifacts?$|_artifact_data$|_pages?$|_rows$/)).toBeUndefined()
   expect(await listArtifacts(running.window, workspace.id)).toEqual([])

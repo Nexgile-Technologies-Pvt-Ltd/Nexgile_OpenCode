@@ -174,7 +174,7 @@ exports[`the Artifacts section on_request in chat 1`] = `
 
 Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.
 
-Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
+The person, or their organisation, turned off making artifacts unasked. What the person asks you to write (a plan, a report, a comparison, for a team too) is your answer in the chat, however long; at the end offer in one line to keep it as an artifact. Make one only when the message names it: an artifact, a page, an app, a dashboard, a diagram, a deck, a sheet, a document. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
 Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`, \`export_artifact\`.
 
@@ -218,7 +218,7 @@ exports[`the Artifacts section on_request in thread 1`] = `
 
 Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.
 
-Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
+The person, or their organisation, turned off making artifacts unasked. What the person asks you to write (a plan, a report, a comparison, for a team too) is your answer in the chat, however long; at the end offer in one line to keep it as an artifact. Make one only when the message names it: an artifact, a page, an app, a dashboard, a diagram, a deck, a sheet, a document. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
 Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`, \`export_artifact\`.
 
@@ -241,7 +241,7 @@ exports[`the Artifacts section on_request in scheduled 1`] = `
 
 Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.
 
-Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
+The person, or their organisation, turned off making artifacts unasked. What the person asks you to write (a plan, a report, a comparison, for a team too) is your answer in the chat, however long; at the end offer in one line to keep it as an artifact. Make one only when the message names it: an artifact, a page, an app, a dashboard, a diagram, a deck, a sheet, a document. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
 Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`, \`export_artifact\`.
 
@@ -264,7 +264,7 @@ exports[`the Artifacts section on_request in automation 1`] = `
 
 Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.
 
-Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
+The person, or their organisation, turned off making artifacts unasked. What the person asks you to write (a plan, a report, a comparison, for a team too) is your answer in the chat, however long; at the end offer in one line to keep it as an artifact. Make one only when the message names it: an artifact, a page, an app, a dashboard, a diagram, a deck, a sheet, a document. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
 Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`, \`export_artifact\`.
 

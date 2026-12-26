@@ -37,8 +37,15 @@ describe('the Artifacts section', () => {
     expect(auto).toContain('`create_artifact` with only `type`')
 
     const onRequest = getArtifactsPromptSection({ policy: 'on_request', place: 'chat' })
-    expect(onRequest).toContain('Make an artifact only when the person asks for one')
+    expect(onRequest).toContain('turned off making artifacts unasked')
+    // A plan or a report stays in the chat, also one for a team: "a document to keep" was read as each of them
+    expect(onRequest).toContain('What the person asks you to write (a plan, a report, a comparison, for a team too) is your answer in the chat, however long')
+    expect(onRequest).not.toContain('a document to keep')
     expect(onRequest).not.toContain('| Situation |')
+    // The coordinator makes them on request whatever the setting: nothing is turned off for it
+    const coordinator = getArtifactsPromptSection({ policy: 'auto', place: 'project-chat' })
+    expect(coordinator).toContain('Make an artifact only when the person asks for one')
+    expect(coordinator).not.toContain('turned off')
 
     const off = getArtifactsPromptSection({ policy: 'off', place: 'chat' })
     expect(off).toContain('Artifacts are turned off')

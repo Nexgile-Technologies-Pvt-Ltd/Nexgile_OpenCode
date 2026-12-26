@@ -603,7 +603,7 @@ A block that is not valid JSON in its form shows the error over its source. The 
 
 Settings → Creations holds the person's choices. Your prompt and your tools follow them from the next session:
 
-- **Make creations automatically** off: your prompt keeps only "make one when asked". Answer in chat unless the person asks for an artifact, a page or a document to keep.
+- **Make creations automatically** off: your prompt keeps only "make one when asked". A plan or a report they ask you to write is an answer in the chat, however long; make an artifact when the message names one, a page or a document.
 - **Types allowed**: a type the person turned off is refused, naming Settings → Creations → Types allowed, and Make something new leaves its tile out. Your prompt lists the types still on. Pick one of them, or answer in chat.
 - **Look at each creation before replying** off: results say "not checked" and why.
 - **Keep versions** (All, Last 50, Last 20): older versions are pruned on each save. Version 1, the current version, and any version a chat card or thread report shows are always kept.

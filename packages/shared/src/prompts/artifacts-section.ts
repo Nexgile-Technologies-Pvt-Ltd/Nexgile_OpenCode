@@ -60,8 +60,19 @@ ${APP_ROW}
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |`;
 
-/** Only when asked (auto-create off). */
-const ON_REQUEST = `Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.`;
+/** Said with both on-request texts. */
+const FILES_AND_FOLLOW_UPS = 'A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.';
+
+/** The coordinator's: only when asked, whatever the policy. */
+const COORDINATOR_ON_REQUEST = `Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. ${FILES_AND_FOLLOW_UPS}`;
+
+/**
+ * Only when asked (Create artifacts automatically off). "A document to keep" was read as every plan the
+ * person asks for: with a real model, "Write me a launch plan for our team" still made an artifact in 7 of
+ * 14 runs, and in 2 of 40 with these words. Who turned it off stands first because it is what counts: the
+ * same rule without it let 3 of 24 through. What the message names is still made.
+ */
+const ON_REQUEST = `The person, or their organisation, turned off making artifacts unasked. What the person asks you to write (a plan, a report, a comparison, for a team too) is your answer in the chat, however long; at the end offer in one line to keep it as an artifact. Make one only when the message names it: an artifact, a page, an app, a dashboard, a diagram, a deck, a sheet, a document. ${FILES_AND_FOLLOW_UPS}`;
 
 /** Which page type: an app for a page people use, html for one they read (ART-72); html only while app is off. */
 const PAGES_RULE = 'A page people use is an `app` artifact, one they read `html`; the page tools are html aliases kept for one release.';
@@ -128,7 +139,8 @@ ${ARTIFACTS_OFF_TEXT}`;
   const policy = context.place === 'project-chat' ? 'on_request' : context.policy;
   const intro = 'Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.';
   const appAllowed = !context.allowedTypes || context.allowedTypes.includes('app');
-  const when = policy === 'auto' ? `${intro} When to make one:\n\n${whenTable(appAllowed)}` : `${intro}\n\n${ON_REQUEST}`;
+  const onRequest = context.place === 'project-chat' ? COORDINATOR_ON_REQUEST : ON_REQUEST;
+  const when = policy === 'auto' ? `${intro} When to make one:\n\n${whenTable(appAllowed)}` : `${intro}\n\n${onRequest}`;
   const projectNote = context.place === 'project-chat' && context.projectAutoCreate === false && context.policy === 'on_request'
     ? COORDINATOR_PROJECT_ON_REQUEST_NOTE
     : '';

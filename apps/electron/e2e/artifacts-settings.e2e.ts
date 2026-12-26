@@ -36,7 +36,7 @@ import { createProjectViaRpc, createSessionViaRpc, setAppTheme } from './support
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 
 const TABLE = '| Situation | What to do |'
-const ON_REQUEST = 'Make an artifact only when the person asks for one'
+const ON_REQUEST = 'turned off making artifacts unasked'
 const COORDINATOR_NOTE = "This project's settings turn off Create artifacts automatically, for its threads too"
 
 let llm: FakeLlmServer
