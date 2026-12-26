@@ -14,7 +14,7 @@ import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
 import { SpaceWording } from '../../shell/space-wording'
 import { StudioHomeStore } from '../home-store'
-import { matchStudioRoute, studioPath, studioProjectPath } from '../paths'
+import { matchStudioRoute, studioPath, studioProjectPath, studioSearchPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { StudioHomeView, type StudioHomeViewProps } from '../StudioHomePage'
 
@@ -30,7 +30,7 @@ const PROJECT: StudioProject = {
 const ready = (home: StudioHome | null, over: Partial<StudioHomeViewProps['snapshot']> = {}) => ({ home, projects: [], error: null, reading: false, ...over })
 
 function render(props: Partial<StudioHomeViewProps>, personal = false): string {
-  const view = <StudioHomeView snapshot={ready(homeOf('owner'))} orgSlug="acme-dev" mayInvite onRetry={() => {}} onNew={() => {}} {...props} />
+  const view = <StudioHomeView snapshot={ready(homeOf('owner'))} orgSlug="acme-dev" mayInvite onRetry={() => {}} onNew={() => {}} search="" onSearch={() => {}} {...props} />
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}>{personal ? <SpaceWording personal>{view}</SpaceWording> : view}</I18nextProvider>)
 }
 
@@ -84,6 +84,23 @@ describe('the start page', () => {
     expect(html).toContain('data-studio-new')
     expect(render({ snapshot: ready(homeOf('viewer'), { projects }) })).not.toContain('data-studio-new')
     expect([render({}), render({ snapshot: ready(homeOf('viewer')) })].map(empty => empty.includes('data-studio-new'))).toEqual([true, false])
+  })
+  test('a search among the projects, from six on: by the words of the name and the description, in any order, without case and accents (#1663)', () => {
+    const projects = [...Array.from({ length: 299 }, (_, index) => ({ ...PROJECT, id: `${IDS.created.slice(0, -3)}${String(index).padStart(3, '0')}`, title: `Process ${index}` })), { ...PROJECT, title: 'Prüfe die Reklamation', description: 'For the plant in Lyon' }]
+    const found = (search: string, among = projects) => {
+      const html = render({ snapshot: ready(homeOf('editor'), { projects: among }), search })
+      return { rows: html.match(/data-studio-project-row/g)?.length ?? 0, says: /role="status"[^>]*>([^<]*)</.exec(html)?.[1], value: /type="search"[^>]* value="([^"]*)"/.exec(html)?.[1], none: html.includes('data-found-none') }
+    }
+    expect(found('')).toEqual({ rows: 300, says: '300 projects', value: '', none: false })
+    expect(found('   ')).toEqual({ rows: 300, says: '300 projects', value: '   ', none: false })
+    expect(found('lyon PRUFE')).toEqual({ rows: 1, says: '1 of 300 projects has these words', value: 'lyon PRUFE', none: false })
+    expect(found('process 29')).toEqual({ rows: 12, says: '12 of 300 projects have these words', value: 'process 29', none: false })
+    expect(found('lyon process')).toEqual({ rows: 0, says: '0 of 300 projects have these words', value: 'lyon process', none: true })
+    // Few projects have no search, unless a link brings one
+    expect(found('', projects.slice(0, 5))).toEqual({ rows: 5, says: undefined, value: undefined, none: false })
+    expect(found('', projects.slice(0, 6)).value).toBe('')
+    expect(found('lyon', projects.slice(-2))).toEqual({ rows: 1, says: '1 of 2 projects has these words', value: 'lyon', none: false })
+    expect([studioSearchPath('a b', ' rechnung & co '), studioSearchPath('a b', '  ')]).toEqual(['/o/a%20b/studio?search=rechnung+%26+co', '/o/a%20b/studio'])
   })
   test('one owner or admin only: says that nobody could approve, with the way to invite one for who may', () => {
     const one = homeOf('owner', { releaseApproval: 'one_approver' })

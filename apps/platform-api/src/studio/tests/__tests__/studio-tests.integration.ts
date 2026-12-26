@@ -250,6 +250,77 @@ describe('a file of settled cases', () => {
   })
 })
 
+describe('a search among the cases of a set (#1663)', () => {
+  const found = (ready: number, open: number, leftOut: number, locked: number | null) => ({ ready, open, leftOut, locked })
+  const search = (id: string, set: string, words: string, more = '', who = A().admin) => s.cases(id, set, `?search=${encodeURIComponent(words)}${more}`, who)
+
+  test('finds what went in, what was decided, the day and the note, in every list and over more than one page', async () => {
+    const { id, set } = await s.project()
+    // 120 paid ones, each with an amount of its own, three that are not paid, and two of which today's rule says something else
+    await s.keep(id, set.id, lines([...Array.from({ length: 120 }, (_, n) => `${n + 1}0,07;bezahlt;ja;15.02.2027;X\n`), ...[7, 8, 9].map((n) => `${n},50;offen;nein;16.02.2027;X\n`), '6001,00;bezahlt;ja;15.02.2027;X\n', '6002,00;bezahlt;ja;15.02.2027;X\n'].join('')))
+    expect((await s.cases(id, set.id)).found).toBeNull()
+    const paid = await search(id, set.id, 'PAID', '&state=ready')
+    expect([paid.found, paid.cases.length, paid.more]).toEqual([found(120, 2, 0, 0), L.page, true])
+    const seen = [...paid.cases]
+    for (let more = paid.more; more;) {
+      const next = await search(id, set.id, 'PAID', `&state=ready&after=${seen.at(-1)!.id}`)
+      expect(next.found).toEqual(paid.found)
+      seen.push(...next.cases)
+      more = next.more
+    }
+    expect(seen.map(({ id }) => id)).toEqual((await rowsOf(set.id)).filter(({ state, text }) => state === 'ready' && text.includes('paid')).map((row) => row.case_id))
+
+    // An amount as the file has it, as the page shows it, and as a German one writes it; and a part of it
+    for (const words of ['1200.07', '1,200.07', '1.200,07', 'paid 1200.07', '1200.07 2027-02-15', ' 1200.0 ']) expect([words, (await search(id, set.id, words)).cases.map(({ input }) => input.amount)]).toEqual([words, ['1200.07']])
+    expect((await search(id, set.id, '7.50')).cases).toMatchObject([{ input: { amount: '7.50', status: 'open' } }])
+    expect((await search(id, set.id, '2027-02-16')).found).toEqual(found(3, 0, 0, 0))
+    // Every word has to be there, a part of a word is enough, and the name of a field is no word of a case, nor is how often it was decided
+    expect((await search(id, set.id, '2027-02-16 paid')).found).toEqual(found(0, 0, 0, 0))
+    for (const words of ['amount', 'status', 'allowed', 'decision', 'times', '%', '_', '"', '\\', '.*', 'null', '1200x07']) expect([words, (await search(id, set.id, words)).found]).toEqual([words, words === '"' ? expect.anything() : words === 'null' ? expect.anything() : found(0, 0, 0, 0)])
+
+    // What a person wrote and decided
+    const one = (await search(id, set.id, '7.50')).cases[0]!
+    await s.decide(id, set.id, one, { who: 'other', right: { allowed: false, reason: 'Réclamation: “C:\\Übergabe”' }, note: 'Asked Anaïs O’Connor, "by phone".' })
+    for (const words of ['reclamation', 'ANAÏS', "o'connor", 'oconnor phone', '"by', 'c:\\übergabe']) expect([words, (await search(id, set.id, words)).cases.map(({ id }) => id)]).toEqual([words, [one.id]])
+    await s.decide(id, set.id, { ...one, revision: 2 }, { who: 'nobody', note: 'A mistake in the export' })
+    expect((await search(id, set.id, 'mistake')).found).toEqual(found(0, 0, 1, 0))
+    expect((await search(id, set.id, 'mistake', '&state=ready')).cases).toEqual([])
+    for (const nothing of ['', '   ', "'", '%20']) expect([nothing, (await s.cases(id, set.id, `?search=${nothing === '%20' ? nothing : encodeURIComponent(nothing)}`)).found]).toEqual([nothing, null])
+    expect((await s.call(A().admin, 'GET', id, `/sets/${set.id}/cases?search=${'x'.repeat(201)}`)).status).toBe(400)
+  })
+
+  test('tells nobody who may not read the locked cases that one of them has these words', async () => {
+    const { id, set } = await s.project()
+    await s.keep(id, set.id, lines(Array.from({ length: 12 }, (_, n) => `${n + 100}1,07;bezahlt;ja;15.02.2027;X\n`).join('')))
+    await s.call(A().admin, 'POST', id, `/sets/${set.id}/locks`, { share: 50 })
+    const { cases } = await s.cases(id, set.id)
+    for (const who of [A().editor, A().viewer]) {
+      const never = await s.call(who, 'GET', id, `/sets/${set.id}/cases?search=no-such-word`)
+      for (const one of cases) {
+        for (const list of ['', '&locked=true', '&state=ready', '&state=open']) {
+          const answer = await s.call(who, 'GET', id, `/sets/${set.id}/cases?search=${one.input.amount}${list}`)
+          // About a locked one the answer is the same, letter by letter, as about words that are in no case
+          if (one.locked) expect([list, answer.text]).toEqual([list, never.text])
+          else expect([list, answer.body.found]).toEqual([list, found(1, 0, 0, null)])
+        }
+      }
+      expect((await search(id, set.id, 'paid', '', who)).found).toEqual(found(6, 0, 0, null))
+    }
+    expect((await search(id, set.id, 'paid')).found).toEqual(found(6, 0, 0, 6))
+    const locked = cases.find((one) => one.locked)!
+    expect((await search(id, set.id, String(locked.input.amount))).cases.map((one) => one.id)).toEqual([locked.id])
+  })
+
+  test('reads a text that jsonb refuses, and finds the words in it', async () => {
+    const { id, set } = await s.project()
+    await s.keep(id, set.id)
+    const one = await caseOf(id, set.id, '10.00')
+    await sql()`update studio_test_cases set input = ${JSON.stringify({ amount: '10.00', status: 'open', 'a "strange": key': 'before\u0000after \ud83d end' })}::text::json where set_id = ${set.id} and case_id = ${one.id}`
+    expect((await search(id, set.id, 'after end')).cases.map((found) => found.id)).toEqual([one.id])
+    expect((await search(id, set.id, 'strange')).cases).toEqual([])
+  })
+})
+
 describe('who was right', () => {
   const open = async () => {
     const { id, set } = await s.project()

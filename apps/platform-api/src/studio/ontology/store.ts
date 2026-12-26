@@ -324,6 +324,7 @@ export async function wasInPackage(tx: OrgTx, projectId: string, path: string): 
 }
 
 interface DecisionRow {
+  id: string
   decision: StudioMapDecisionKind
   personId: string | null
   personName: string | null
@@ -335,13 +336,20 @@ interface DecisionRow {
 
 const decisionJson = ({ personId, personName, at, ...row }: DecisionRow): StudioMapDecision => ({ ...row, person: person(personId, personName), at: at.toISOString() })
 
-/** What was decided about an entry, the last one first. */
-export async function decisionsOf(tx: OrgTx, projectId: string, { kind, id }: StudioMapKey, limit: number): Promise<StudioMapDecision[]> {
+/**
+ * What was decided about an entry, the last one first. `before`: only what was decided before this one. `approved`: only approvals of this
+ * content.
+ */
+export async function decisionsOf(tx: OrgTx, projectId: string, { kind, id }: StudioMapKey, limit: number, { before, approved }: { before?: string; approved?: string } = {}): Promise<{ decisions: StudioMapDecision[]; more: boolean }> {
+  const ofEntry = tx.fragment`d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = ${kind} and d.entry_id = ${id}`
   const rows = await tx.named('studio.map.decisions')<DecisionRow>`
-    select d.decision, d.person_id as "personId", u.display_name as "personName", d.decided_at as at, d.note, d.digest, d.version
+    select d.id, d.decision, d.person_id as "personId", u.display_name as "personName", d.decided_at as at, d.note, d.digest, d.version
     from studio_map_decisions d left join users u on u.id = d.person_id
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = ${kind} and d.entry_id = ${id} order by d.decided_at desc, d.id desc limit ${limit}`
-  return rows.map(decisionJson)
+    where ${ofEntry}
+      ${before === undefined ? tx.fragment`` : tx.fragment`and (d.decided_at, d.id) < (select d.decided_at, d.id from studio_map_decisions d where ${ofEntry} and d.id = ${before})`}
+      ${approved === undefined ? tx.fragment`` : tx.fragment`and d.decision = 'approve' and d.digest = ${approved}`}
+    order by d.decided_at desc, d.id desc limit ${limit + 1}`
+  return { decisions: rows.slice(0, limit).map(decisionJson), more: rows.length > limit }
 }
 
 export interface GivenApproval {

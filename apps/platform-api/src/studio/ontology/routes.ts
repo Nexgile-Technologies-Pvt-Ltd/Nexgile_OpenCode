@@ -12,7 +12,7 @@ import { actorOf } from '../projects/routes.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { putChecks } from './checks.ts'
 import { putDrafts } from './drafts.ts'
-import { approveTogether, decide, mapEntry, mapList, mapReviewers, setMap } from './service.ts'
+import { approveTogether, decide, mapEntry, mapHistory, mapList, mapReviewers, setMap } from './service.ts'
 import { callerOf } from './view.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
@@ -54,6 +54,12 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       rateLimit: READS,
       audit: null,
       handle: async (ctx, { params }) => mapEntry(env, orgScope(ctx).tx, params.projectId, { kind: params.kind, id: params.entryId }, await caller(ctx)),
+    },
+    'studio.map.history': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params, query }) => mapHistory(orgScope(ctx).tx, params.projectId, { kind: params.kind, id: params.entryId }, query.before),
     },
     'studio.map.decide': {
       authz: DECIDE,

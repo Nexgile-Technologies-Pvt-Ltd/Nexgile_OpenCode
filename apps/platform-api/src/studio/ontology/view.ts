@@ -183,10 +183,12 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
   const { source: _source, ...content } = entry.content
   const needed = neededFor(entry, about.peopleForFinal)
   const inForce = entry.state === 'approved' || entry.state === 'outdated' ? (entry.approved ? { content: entry.content, approved: entry.approved } : undefined) : entry.inUse
-  const history = await decisionsOf(tx, projectId, key, L.history)
-  const approver = inForce ? history.find((one) => one.decision === 'approve' && one.digest === inForce.approved.digest && one.version !== null) : undefined
+  const { decisions: history, more: olderHistory } = await decisionsOf(tx, projectId, key, L.history)
+  // The approval that is in force can be older than all of these: people gave the entry to somebody, or turned down what a machine found
+  const ofContent = !inForce ? [] : olderHistory ? (await decisionsOf(tx, projectId, key, L.history, { approved: inForce.approved.digest })).decisions : history
+  const approver = ofContent.find((one) => one.decision === 'approve' && one.digest === inForce!.approved.digest && one.version !== null)
   const said = inForce?.approved.note ?? ''
-  const { others, note } = approver ? approvedBefore(said, history, approver) : { others: [], note: said }
+  const { others, note } = approver ? approvedBefore(said, ofContent, approver) : { others: [], note: said }
 
   return {
     ...key, title: titleOf(entry), state: stateOf(row), risk: riskOf(entry), alone: aloneBecause(entry), owner: typeof entry.content.owner === 'string' ? entry.content.owner : null, sources: sourceNames(entry),
@@ -209,5 +211,6 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
     blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals, needed }),
     rejectMeans: rejectMeans(row),
     history,
+    olderHistory,
   }
 }

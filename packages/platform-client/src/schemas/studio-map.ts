@@ -14,6 +14,7 @@
  * PATCH  /                              studio.map.settings   studio.entry.approve
  * GET    /reviewers                     studio.map.reviewers  studio.project.view
  * GET    /entries/:kind/:entryId        studio.map.get        studio.project.view
+ * GET    /entries/:kind/:entryId/history studio.map.history   studio.project.view   the decisions before one of them
  * POST   /entries/:kind/:entryId        studio.map.decide     studio.entry.approve
  * POST   /approvals                     studio.map.approve    studio.entry.approve
  * POST   /drafts                        studio.map.drafts     studio.package.edit
@@ -179,6 +180,7 @@ export const STUDIO_MAP_DECISIONS = ['approve', 'reject', 'change', 'give', 'tak
 export type StudioMapDecisionKind = (typeof STUDIO_MAP_DECISIONS)[number]
 
 export const StudioMapDecision = z.strictObject({
+  id: Id,
   decision: z.enum(STUDIO_MAP_DECISIONS),
   /** Null for a person whose account was deleted. */
   person: StudioPerson.nullable(),
@@ -239,9 +241,20 @@ export const StudioMapEntry = StudioMapItem.extend({
   blocks: z.array(z.enum(STUDIO_MAP_BLOCKS)),
   /** What a rejection does: `back` goes back to the approved content, `out` takes the entry out. */
   rejectMeans: z.enum(['back', 'out']),
+  /** What was decided about it, the last decision first. */
   history: z.array(StudioMapDecision).max(L.history),
+  /** There are older decisions: `studio.map.history` has them. */
+  olderHistory: z.boolean(),
 })
 export type StudioMapEntry = z.infer<typeof StudioMapEntry>
+
+export const StudioMapHistory = z.strictObject({
+  /** Decisions before the one that was asked for, the last one first. */
+  decisions: z.array(StudioMapDecision).max(L.history),
+  /** There are older ones. */
+  more: z.boolean(),
+})
+export type StudioMapHistory = z.infer<typeof StudioMapHistory>
 
 const note = z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
 const seen = { seen: Digest, revision: Revision }
@@ -401,6 +414,8 @@ export const STUDIO_MAP_ROUTES = {
   'studio.map.settings': defineRoute({ ...own, id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
   'studio.map.reviewers': defineRoute({ ...own, id: 'studio.map.reviewers', method: 'GET', path: `${MAP}/reviewers`, params: ofProject, response: StudioMapReviewers }),
   'studio.map.get': defineRoute({ ...own, id: 'studio.map.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ENTRY, params: ofEntry, response: StudioMapEntry }),
+  /** `before`: the last decision that the caller has. */
+  'studio.map.history': defineRoute({ ...own, id: 'studio.map.history', method: 'GET', path: `${ENTRY}/history`, params: ofEntry, query: z.strictObject({ before: Id }), response: StudioMapHistory }),
   'studio.map.decide': defineRoute({
     ...own, id: 'studio.map.decide', ...STUDIO_PACKAGE_WORK, method: 'POST', path: ENTRY, params: ofEntry, body: StudioMapDecide, response: StudioMapDecided, idempotency: 'supported', maxBodyBytes: 2 * STUDIO_PROJECT_LIMITS.fileBytes,
   }),

@@ -30,6 +30,9 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 8. **Make a test case of it.** The page writes the input, the answers and what came of it into a [test](test-sets.md), and opens it in the editor.
    Take out what is about a real person: a test stays in the project when the try is deleted.
 
+Under the form stand the tries of the last 30 days, the newest first: 50, and **Show older tries** brings the 50 before (`GET …/tries?before=<id>`).
+Those that were started together stay together, so a part can be a little shorter.
+
 The address of a try can be sent to a colleague. Both see the same steps while they come, and whoever may change the package can answer.
 
 ### What it does not do

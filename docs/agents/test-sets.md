@@ -83,12 +83,18 @@ the package, and what no test touches. The address names what is open:
 | none | all tests of the project |
 | `page=new` | the form for a new set |
 | `set=<id>` | one set, with its results and its cases; `cases=open`, `ready`, `locked` or `left_out` names the list. Without it, the questions come first |
+| `set=<id>&cases=ready&search=<words>` | the cases of the list that have all of the words, and how many each list has |
 | `set=<id>&page=file` | a file for the set: which column holds what, the cases that it gives, and the button that keeps them |
 | `set=<id>&page=edit` | the title and the owner of the set |
 
 The chosen file stays in the browser and is sent again for each look, so a page that is closed leaves nothing behind. The page keeps the
 cases only when they were shown for exactly what the form says: after a change, the button waits until they are shown again. A word of a
 column that is no value of its field (`bezahlt` for `paid`) can be given a meaning, for columns with at most 20 different words.
+
+**Find a case** looks at what went into a case, what people decided, what is right, the day and the note, in all cases of the set and not only in
+those on the page. The names of fields are not looked at. Capital letters and accents make no difference, a day is written as 2027-02-15, and
+an amount as 1200.00, 1,200.00 or 1.200,00. Whoever may not read the locked cases does not search them, and the page says so instead of
+a number: else a search would tell what is in them.
 
 What may still be a name is marked in the sample. The person ticks it, or types other names, and they are replaced everywhere. A program
 cannot find every name, so the page also asks the person to read the texts.

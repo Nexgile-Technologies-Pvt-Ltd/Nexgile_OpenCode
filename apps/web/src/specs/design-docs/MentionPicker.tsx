@@ -31,7 +31,7 @@ import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { folded } from '../org-people'
+import { folded } from '../../shell/find-words'
 import { blockNamesOf } from './DesignBlockView'
 import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, typedAfterAt, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'

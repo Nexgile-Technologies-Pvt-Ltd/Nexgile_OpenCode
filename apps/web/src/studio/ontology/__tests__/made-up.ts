@@ -36,7 +36,7 @@ export function entry(over: Partial<StudioMapEntry> = {}, from = 'refund/refund-
   return {
     ...item(String(content.id)), kind, title: String(content.title), content,
     origins: [], file: `ontology/rules/${String(content.id)}.yaml`, names: [], open: [], problems: [], checks: null, outdated: null, approved: null, approvalNotKnown: false, proposals: [],
-    approvals: { needed: 1, given: [] }, ownerPerson: null, blocks: [], rejectMeans: 'out', history: [], ...over,
+    approvals: { needed: 1, given: [] }, ownerPerson: null, blocks: [], rejectMeans: 'out', history: [], olderHistory: false, ...over,
   }
 }
 

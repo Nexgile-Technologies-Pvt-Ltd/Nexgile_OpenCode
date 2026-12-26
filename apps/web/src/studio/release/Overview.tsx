@@ -1,14 +1,14 @@
 /** The next release of a project (STU-8): what it still needs, the request, the report of the tests, a release for tests only, and all releases so far. */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK } from '../changes/parts'
+import { LINK, MoreButton, Problem } from '../changes/parts'
+import { useOlder } from '../changes/use-pages'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
-import { keptCount, useKeepPlace } from '../kept-place'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { Needs, Warnings } from './Needs'
@@ -110,30 +110,18 @@ function ReleaseRow({ release, hrefOf, onMove }: { release: StudioRelease } & Pi
 /** The newest ones, and older ones after a press. */
 function AllReleases({ client, params, first, next, hrefOf, onMove }: Pick<ReleasesProps, 'client' | 'params' | 'hrefOf' | 'onMove'> & { first: readonly StudioRelease[]; next: string | null }) {
   const { t } = useTranslation()
-  const [older, setOlder] = useState<{ releases: readonly StudioRelease[]; next: string | null } | null>(null)
-  const { busy, error, run } = useStep()
-  const before = older ? older.next : next
-  const more = (count = 1) => run('more', async () => {
-    const releases: StudioRelease[] = []
-    let from = before
-    while (from !== null && releases.length < count) {
-      const page = await client.call('studio.releases.list', { params, query: { before: from } })
-      releases.push(...page.releases)
-      from = page.next
-    }
-    setOlder((last) => ({ releases: [...(last?.releases ?? []), ...releases], next: from }))
-  })
-  // Who comes back finds the older ones that they had asked for
-  const [again] = useState(() => keptCount('releases.older'))
-  useKeepPlace('releases.older', older ? older.releases.length : again)
-  const readAgain = useRef(() => { if (again > 0) void more(again) })
-  useEffect(() => readAgain.current(), [])
-  const shown = [...first, ...(older?.releases ?? []).filter(({ id }) => !first.some((one) => one.id === id))]
+  const newest = useMemo(() => ({ items: first, more: next !== null }), [first, next])
+  const read = useCallback(async (before: string, signal: AbortSignal) => {
+    const page = await client.call('studio.releases.list', { params, query: { before } }, { signal })
+    return { items: page.releases, more: page.next !== null }
+  }, [client, params])
+  const { items, more, reading, readMore, error, again } = useOlder('releases', newest, read)
+  const shown = items ?? first
   return (
     <Part title={t('studio.releases.all.title')} name="all">
       {shown.length === 0 ? <p data-no-releases="">{t('studio.releases.all.none')}</p> : <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">{shown.map((release) => <ReleaseRow key={release.id} release={release} hrefOf={hrefOf} onMove={onMove} />)}</ul>}
-      <Refused error={error} />
-      {before !== null && <SecondaryButton onClick={() => void more()} disabled={busy !== null} className="w-fit" data-more-releases="">{t('studio.releases.all.more')}</SecondaryButton>}
+      {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
+      {more && error === null && <MoreButton onMore={readMore} reading={reading} className="w-fit" data-more-releases="">{t('studio.releases.all.more')}</MoreButton>}
     </Part>
   )
 }

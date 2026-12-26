@@ -15,7 +15,8 @@ import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
-import { addSaid, changeSet, countCases, decideCase, DECIDERS, deleteSet, differentAnswers, findSet, hasRole, holdCases, insertCases, insertSet, listCases, listSets, lockCases, lockShare, peopleWith, readyCases, storedBytes, type CaseCount, type CaseRow, type NewCase, type SetRow } from './store.ts'
+import { wordsOf } from './search.ts'
+import { addSaid, changeSet, countCases, countWithWords, decideCase, DECIDERS, deleteSet, differentAnswers, findSet, hasRole, holdCases, insertCases, insertSet, listCases, listSets, lockCases, lockShare, peopleWith, readyCases, storedBytes, type CaseCount, type CaseRow, type NewCase, type SetRow } from './store.ts'
 import type { KeptCase, Now, Overview, Past, ReadyCase, Texts } from './tasks.ts'
 import { runTests } from './run.ts'
 
@@ -231,13 +232,22 @@ async function askRule(tx: OrgTx, project: ProjectRow, tests: StudioTested, case
   return runTests({ task: 'now', files: await textsOf(tx, project, withoutTests), tests, cases: cases.map(({ id, input, start, day, right }) => ({ id, input, start, day, right })) })
 }
 
-export async function casesOf(tx: OrgTx, projectId: string, setId: string, query: { state?: CaseRow['state']; locked?: 'true' | 'false'; after?: string; limit: number }, withLocked: boolean): Promise<StudioTestCases> {
+export async function casesOf(tx: OrgTx, projectId: string, setId: string, query: { state?: CaseRow['state']; locked?: 'true' | 'false'; after?: string; limit: number; search: string }, withLocked: boolean): Promise<StudioTestCases> {
   const project = await openProject(tx, projectId)
   const set = await knownSet(tx, projectId, setId)
-  const rows = await listCases(tx, setId, { state: query.state ?? null, locked: query.locked === undefined ? null : query.locked === 'true', after: query.after ?? null, withLocked }, query.limit + 1)
+  const words = wordsOf(query.search)
+  const rows = await listCases(tx, setId, { state: query.state ?? null, locked: query.locked === undefined ? null : query.locked === 'true', after: query.after ?? null, withLocked, words }, query.limit + 1)
   const page = rows.slice(0, query.limit)
   const now = await askRule(tx, project, set.tests, page)
-  return { cases: page.map((one, index) => ({ ...one, now: now?.[index] ?? null })), more: rows.length > query.limit }
+  return { cases: page.map((one, index) => ({ ...one, now: now?.[index] ?? null })), more: rows.length > query.limit, found: words.length === 0 ? null : await foundWith(tx, setId, withLocked, words) }
+}
+
+async function foundWith(tx: OrgTx, setId: string, withLocked: boolean, words: string[][]): Promise<StudioTestCases['found']> {
+  const counts = await countWithWords(tx, setId, { withLocked, words })
+  const sum = (is: (one: (typeof counts)[number]) => boolean) => counts.filter(is).reduce((all, { count }) => all + count, 0)
+  return {
+    ready: sum(({ state, locked }) => state === 'ready' && !locked), open: sum(({ state }) => state === 'open'), leftOut: sum(({ state }) => state === 'left_out'), locked: withLocked ? sum(({ locked }) => locked) : null,
+  }
 }
 
 export async function decide(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, setId: string, caseId: string, body: Required<Pick<StudioCaseDecide, 'who' | 'revision' | 'note'>> & Pick<StudioCaseDecide, 'said' | 'right'>): Promise<StudioTestCase> {

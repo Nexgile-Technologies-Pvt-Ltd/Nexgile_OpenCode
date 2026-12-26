@@ -11,6 +11,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
+import { useOlder } from '../changes/use-pages'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
@@ -77,9 +78,15 @@ type StartProps = Pick<ProjectViewProps, 'read' | 'version' | 'mayEdit'> & Pick<
 /** The form, and below it what was tried before. */
 function Start({ client, params, place, read, version, mayEdit, orgSlug, mayManageRuntimes, heading, hrefOf, onMove, onArrived, onStarted }: StartProps) {
   const { t } = useTranslation()
-  const askTries = useCallback((signal: AbortSignal) => client.call('studio.tries.list', { params }, { signal }), [client, params])
+  const askTries = useCallback((signal: AbortSignal) => client.call('studio.tries.list', { params, query: {} }, { signal }), [client, params])
   const askRuntimes = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: params.orgId } }, { signal }), [client, params])
   const tries = useKept(askTries)
+  const newest = useMemo(() => tries.value && { items: tries.value.tries, more: tries.value.more }, [tries.value])
+  const askOlder = useCallback(async (before: string, signal: AbortSignal) => {
+    const { tries: items, more } = await client.call('studio.tries.list', { params, query: { before } }, { signal })
+    return { items, more }
+  }, [client, params])
+  const all = useOlder('tries', newest, askOlder)
   const runtimes = useKept(mayEdit ? askRuntimes : null)
   const again = () => {
     if (!tries.reading) tries.again()
@@ -106,7 +113,7 @@ function Start({ client, params, place, read, version, mayEdit, orgSlug, mayMana
         </>
       )}
       {tries.error !== null && <Problem error={tries.error} onRetry={tries.again} />}
-      {place.again === null && tries.value && <TryList list={tries.value} model={read.package.model} hrefOf={hrefOf} onMove={onMove} />}
+      {place.again === null && tries.value && <TryList tries={all} model={read.package.model} hrefOf={hrefOf} onMove={onMove} />}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 /** One set of settled cases (EVL-4): what the newest version says to them, the questions that somebody has to answer, and the part that is locked. */
-import { useId, useState, type RefObject } from 'react'
+import { useEffect, useId, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
@@ -7,7 +7,8 @@ import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ShellLink } from '../../shell/ShellLink'
-import { Problem } from '../changes/parts'
+import { useTypedSearch } from '../../shell/use-typed-search'
+import { MoreButton, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { useNameInTitle } from '../project/title'
@@ -16,7 +17,7 @@ import { CaseCard } from './CaseCard'
 import { FIELD, LABEL, Refused, resultWords, Section } from './parts'
 import { testsProblem } from './problems'
 import { CASE_LISTS, type CaseList, type TestsPlace } from './place'
-import { useCases } from './use-cases'
+import { useCases, type Cases } from './use-cases'
 import type { Field } from './values'
 
 export interface SetPageProps {
@@ -29,6 +30,9 @@ export interface SetPageProps {
   testedTitle: string
   fields: { input: readonly Field[]; decision: readonly Field[] }
   list: CaseList | null
+  /** The words that are searched among the cases, as they stand in the address. */
+  search: string
+  onSearch(words: string): void
   mayEdit: boolean
   mayDecide: boolean
   version: number
@@ -37,7 +41,7 @@ export interface SetPageProps {
   onDeleted(focus: TakeFocus): void
 }
 
-export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTitle, fields, list, mayEdit, mayDecide, version, onChanged, onSay, onDeleted }: SetPageProps) {
+export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTitle, fields, list, search, onSearch, mayEdit, mayDecide, version, onChanged, onSay, onDeleted }: SetPageProps) {
   const { t } = useTranslation()
   useNameInTitle(set.title)
   const [isDeleting, setDeleting] = useState(false)
@@ -46,6 +50,8 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
   const counts: Record<CaseList, number> = { open: set.cases.open, ready: set.cases.ready, locked: set.locked, left_out: set.cases.leftOut }
   const shown = list && lists.includes(list) ? list : set.cases.open > 0 ? 'open' : 'ready'
   const total = set.cases.open + set.cases.ready + set.cases.leftOut + set.locked
+  /** How many cases of each list the search has found. */
+  const [found, setFound] = useState<Cases['found']>(null)
   return (
     <>
       <header className="flex min-w-0 flex-wrap items-start gap-3">
@@ -70,16 +76,17 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
         </Section>
       )}
       {mayDecide && set.cases.ready + set.locked > 0 && <LockForm client={client} params={params} set={set} onLocked={(words) => { onSay(words); onChanged() }} />}
+      {(total >= FEW || search !== '') && <CaseSearch search={search} onSearch={onSearch} found={search === '' ? null : (found?.[shown] ?? null)} notSearched={mayDecide ? 0 : set.locked} />}
       {total > 0 && (
         <nav aria-label={t('studio.tests.cases.lists')} className="flex min-w-0 flex-wrap gap-1">
           {lists.map((name) => (
-            <ShellLink key={name} href={hrefOf({ set: set.id, list: name })} onClick={() => onSay(null)} aria-current={name === shown ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === shown ? 'bg-fill-selected' : ''}`} data-case-list={name}>
-              {t(`studio.tests.cases.list.${name}`, { number: formatNumber(counts[name]) })}
+            <ShellLink key={name} href={hrefOf({ set: set.id, list: name, search })} onClick={() => onSay(null)} aria-current={name === shown ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === shown ? 'bg-fill-selected' : ''}`} data-case-list={name}>
+              {t(`studio.tests.cases.list.${name}`, { number: formatNumber((search === '' ? null : found?.[name]) ?? counts[name]) })}
             </ShellLink>
           ))}
         </nav>
       )}
-      {total > 0 && <CaseCards key={shown} client={client} params={params} heading={heading} set={set} fields={fields} list={shown} mayDecide={mayDecide} version={version} onChanged={onChanged} onSay={onSay} />}
+      {total > 0 && <CaseCards key={shown} client={client} params={params} heading={heading} set={set} fields={fields} list={shown} search={search} onFound={setFound} mayDecide={mayDecide} version={version} onChanged={onChanged} onSay={onSay} />}
       {isDeleting && (
         <ConfirmDialog
           name="delete-test-set" danger title={t('studio.tests.delete.title', { title: set.title })} description={<p>{t('studio.tests.delete.text', { count: total, number: formatNumber(total) })}</p>}
@@ -92,6 +99,26 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
         />
       )}
     </>
+  )
+}
+
+/** Fewer cases than this are seen at once: they need no search. */
+const FEW = 6
+
+/** Finds cases by what stands in them. `found`: how many the list below has, null before the answer. */
+function CaseSearch({ search, onSearch, found, notSearched }: Pick<SetPageProps, 'search' | 'onSearch'> & { found: number | null; notSearched: number }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [words, setWords] = useTypedSearch(search, onSearch)
+  return (
+    <div role="search" className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className={LABEL}>{t('studio.tests.search.label')}</label>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} aria-describedby={`${id}-hint`} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 sm:max-w-80`} data-find-case="" />
+        <p role="status" className="text-label-sm text-secondary" data-found={found ?? undefined}>{found === null ? '' : t('studio.tests.search.found', { count: found, number: formatNumber(found) })}</p>
+      </div>
+      <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('studio.tests.search.hint')}{notSearched > 0 && ` ${t('studio.tests.search.notLocked', { count: notSearched, number: formatNumber(notSearched) })}`}</p>
+    </div>
   )
 }
 
@@ -137,9 +164,12 @@ function LockForm({ client, params, set, onLocked }: { client: StudioClient; par
   )
 }
 
-function CaseCards({ client, params, heading, set, fields, list, mayDecide, version, onChanged, onSay }: Pick<SetPageProps, 'client' | 'params' | 'heading' | 'set' | 'fields' | 'mayDecide' | 'version' | 'onChanged' | 'onSay'> & { list: CaseList }) {
+function CaseCards({ client, params, heading, set, fields, list, search, onFound, mayDecide, version, onChanged, onSay }: Pick<SetPageProps, 'client' | 'params' | 'heading' | 'set' | 'fields' | 'search' | 'mayDecide' | 'version' | 'onChanged' | 'onSay'> & { list: CaseList; onFound(found: Cases['found']): void }) {
   const { t } = useTranslation()
-  const { cases, more, error, reading, next, again, put } = useCases(client, params, set.id, list, version)
+  const { cases, more, found, error, reading, next, again, put } = useCases(client, params, set.id, list, search, version)
+  useEffect(() => {
+    if (!reading) onFound(found)
+  }, [reading, found, onFound])
   /** The person has done something with it: it stays where it is until the list is opened again, so that nothing jumps under their hands. */
   const changed = (one: StudioTestCase, words: string) => {
     put(one)
@@ -157,13 +187,13 @@ function CaseCards({ client, params, heading, set, fields, list, mayDecide, vers
   }
   if (!cases) return error === null ? <p role="status" className="text-secondary">{t('studio.tests.reading')}</p> : <Problem error={error} onRetry={() => void again()} />
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-cases={list} data-ready={reading ? undefined : ''}>
-      <p className="text-secondary">{cases.length === 0 ? t(`studio.tests.cases.none.${list}`) : t(`studio.tests.cases.about.${list}`)}</p>
+    <div className="flex min-w-0 flex-col gap-3" data-cases={list} data-ready={reading ? undefined : ''} aria-busy={reading}>
+      <p className="text-secondary">{cases.length === 0 ? t(search === '' ? `studio.tests.cases.none.${list}` : 'studio.tests.search.none') : t(`studio.tests.cases.about.${list}`)}</p>
       <ul role="list" className="flex min-w-0 flex-col gap-3">
         {cases.map((one, index) => <CaseCard key={one.id} client={client} params={{ ...params, setId: set.id }} one={one} number={index + 1} fields={fields} kind={set.tests.kind} mayDecide={mayDecide} onChanged={changed} onOutdated={(focus) => void outdated(one, focus)} />)}
       </ul>
       {error !== null && <Problem error={error} onRetry={cases.length > 0 && more ? next : () => void again()} />}
-      {more && <SecondaryButton onClick={next} disabled={reading} className="w-fit" data-more-cases="">{t(reading ? 'studio.tests.reading' : 'studio.tests.cases.more')}</SecondaryButton>}
+      {more && <MoreButton onMore={next} reading={reading} className="w-fit" data-more-cases="">{t(reading ? 'studio.tests.reading' : 'studio.tests.cases.more')}</MoreButton>}
     </div>
   )
 }

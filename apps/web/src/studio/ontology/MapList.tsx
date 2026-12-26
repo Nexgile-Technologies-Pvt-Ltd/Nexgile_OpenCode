@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { MoreButton } from '../changes/parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
@@ -127,7 +128,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
                 )
               })}
             </ul>
-            {next !== null && <SecondaryButton onClick={onMore} className="mt-3 w-full" data-map-more="">{t('studio.map.more', { number: formatNumber(about.total - entries.length) })}</SecondaryButton>}
+            {next !== null && <MoreButton onMore={onMore} reading={reading} className="mt-3 w-full" data-map-more="">{t('studio.map.more', { number: formatNumber(about.total - entries.length) })}</MoreButton>}
           </div>
           {onChoose && (together.length > 1 || chosen.size > 0) && (
             <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border bg-background px-3 py-2 sm:px-4 max-[49.99rem]:sticky max-[49.99rem]:bottom-0" data-map-chosen={chosen.size}>

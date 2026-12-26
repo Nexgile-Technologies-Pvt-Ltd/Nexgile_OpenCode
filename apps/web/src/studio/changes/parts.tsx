@@ -1,9 +1,11 @@
 /** Pieces of the pages about versions (STU-7). */
+import { useRef, type ButtonHTMLAttributes } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { StudioMadeBy, StudioVersion } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { focusLater, useShown, type TakeFocus } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
 
 export const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
@@ -35,3 +37,35 @@ export function Problem({ error, onRetry, reading = false }: { error: unknown; o
 }
 
 export const Reading = ({ text }: { text: string }) => <p role="status" className="text-label text-secondary">{text}</p>
+
+/**
+ * The way to the next part of a list, right after the list. It keeps the focus while the part is read. After the last part there is no button any
+ * more: whoever pressed it with the keyboard goes on at the first new line.
+ */
+export function MoreButton({ reading, onMore, className = '', ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'onClick'> & { reading: boolean; onMore(): void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const pressed = useRef<{ last: Element; focus: TakeFocus } | null>(null)
+  useShown(() => () => {
+    if (!pressed.current) return
+    const { last, focus } = pressed.current
+    // The new lines come with the same change that takes the button away
+    requestAnimationFrame(() => {
+      const line = last.nextElementSibling
+      if (!(line instanceof HTMLElement) || !line.isConnected) return
+      const inside = line.querySelector<HTMLElement>('a, button, input, [tabindex]')
+      if (!inside) line.tabIndex = -1
+      focus(inside ?? line)
+    })
+  }, [])
+  return (
+    <SecondaryButton
+      {...props} ref={button} aria-disabled={reading} className={`aria-disabled:opacity-60 ${className}`}
+      onClick={() => {
+        if (reading) return
+        const last = button.current?.previousElementSibling?.lastElementChild
+        pressed.current = last ? { last, focus: focusLater() } : null
+        onMore()
+      }}
+    />
+  )
+}

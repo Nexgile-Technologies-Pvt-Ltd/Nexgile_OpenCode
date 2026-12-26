@@ -25,7 +25,7 @@ export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
   }
   return {
-    'studio.tries.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => tryList(orgScope(ctx).tx, params.projectId) },
+    'studio.tries.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => tryList(orgScope(ctx).tx, params.projectId, query.before ?? null) },
     'studio.tries.start': {
       authz: EDIT, rateLimit: STARTS, audit: { none: 'writes studio.runtime.ordered for each try, in the transaction of the change' },
       handle: async (ctx, { params, body }) => ({ tries: await startTries(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body) }),

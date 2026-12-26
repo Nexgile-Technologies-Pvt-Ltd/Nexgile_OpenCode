@@ -68,8 +68,9 @@ const triesWith = (tx: OrgTx) => tx.fragment`
   o.state as "order", o.failed, t.ended, trim_scale(t.cost_usd)::text as "costUsd", t.changes, t.is_cut as "isCut"
   from studio_tries t join studio_runtime_orders o on o.org_id = t.org_id and o.id = t.id join studio_runtimes r on r.org_id = o.org_id and r.id = o.runtime_id left join users u on u.id = o.created_by`
 
-export function listTries(tx: OrgTx, projectId: string, limit: number): Promise<TryRow[]> {
-  return tx.named('studio.tries.list')<TryRow>`select ${triesWith(tx)} where t.org_id = ${tx.orgId} and t.project_id = ${projectId} order by t.id desc limit ${limit}`
+/** The newest first, only those before the try `before` when it is given. */
+export function listTries(tx: OrgTx, projectId: string, before: string | null, limit: number): Promise<TryRow[]> {
+  return tx.named('studio.tries.list')<TryRow>`select ${triesWith(tx)} where t.org_id = ${tx.orgId} and t.project_id = ${projectId} ${before === null ? tx.fragment`` : tx.fragment`and t.id < ${before}`} order by t.id desc limit ${limit}`
 }
 
 export async function findTry(tx: OrgTx, projectId: string, id: string): Promise<TryRow | null> {

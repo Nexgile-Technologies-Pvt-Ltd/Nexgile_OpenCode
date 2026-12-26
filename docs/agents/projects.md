@@ -6,6 +6,9 @@ work on it at the same time, on the canvas, in the chat or in code. Every change
 The page of a project shows its workflows [as pictures](canvas.md), its [business map](map-review.md), [its versions with what is different
 between two of them](versions-page.md), and [its folder in Git](git.md#the-page).
 
+The start page of Studio lists the projects, the one that was changed last first. From six projects on there is **Find a project**: it shows those
+with all of the words in the name or the description, and the words stand in the address (`/o/<organisation>/studio?search=refund`).
+
 The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
 the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).
 

@@ -1,13 +1,15 @@
 /** The cases of a set in one of its lists (EVL-4), page by page. After a change the shown pages are read again, and stay until the answer is there. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { STUDIO_TESTS_LIMITS, type StudioTestCase } from '@nexgile/platform-client'
+import { STUDIO_TESTS_LIMITS, type StudioTestCase, type StudioTestCases } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 import { keptCount, useKeepPlace } from '../kept-place'
-import { LIST_QUERY, type CaseList } from './place'
+import { LIST_QUERY, listsOf, type CaseList } from './place'
 
 export interface Cases {
   cases: readonly StudioTestCase[] | null
   more: boolean
+  /** With a search: how many cases of each list have the words. `locked` is null for whoever may not read those. */
+  found: Readonly<Record<CaseList, number | null>> | null
   error: unknown
   reading: boolean
   next(): void
@@ -20,9 +22,10 @@ export interface Cases {
 const PAGE = STUDIO_TESTS_LIMITS.page
 /** So many cases are read again after a change; the others come with a press. */
 const MOST_AGAIN = 200
+const foundIn = (found: StudioTestCases['found']): Cases['found'] => found && { open: found.open, ready: found.ready, locked: found.locked, left_out: found.leftOut }
 
-export function useCases(client: StudioClient, params: { orgId: string; projectId: string }, setId: string, list: CaseList, version: number): Cases {
-  const [shown, setShown] = useState<{ cases: readonly StudioTestCase[] | null; more: boolean; error: unknown; reading: boolean }>({ cases: null, more: false, error: null, reading: true })
+export function useCases(client: StudioClient, params: { orgId: string; projectId: string }, setId: string, list: CaseList, search: string, version: number): Cases {
+  const [shown, setShown] = useState<{ cases: readonly StudioTestCase[] | null; more: boolean; found: Cases['found']; error: unknown; reading: boolean }>({ cases: null, more: false, found: null, error: null, reading: true })
   /** Counts the reads, so that a late answer for another list changes nothing. */
   const turn = useRef(0)
   const name = `cases.${setId}.${list}`
@@ -38,27 +41,27 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
     setShown((now) => ({ ...now, reading: true, error: null }))
     try {
       const cases = [...before]
-      let [after, more] = [from, true]
+      let [after, more, found]: [string | null, boolean, Cases['found']] = [from, true, null]
       while (more && cases.length < before.length + wanted) {
-        const page = await client.call('studio.tests.cases', { params: { ...params, setId }, query: { ...LIST_QUERY[list], limit: PAGE, ...(after && { after }) } })
+        const page = await client.call('studio.tests.cases', { params: { ...params, setId }, query: { ...LIST_QUERY[list], limit: PAGE, ...(after && { after }), ...(search && { search }) } })
         if (mine !== turn.current) return null
         cases.push(...page.cases)
-        ;[after, more] = [page.cases.at(-1)?.id ?? null, page.more]
+        ;[after, more, found] = [page.cases.at(-1)?.id ?? null, page.more, foundIn(page.found)]
       }
       const now = cases.map((one) => {
         const known = decided.current.get(one.id)
         return known && known.revision > one.revision ? known : one
       })
-      setShown({ cases: now, more, error: null, reading: false })
+      setShown({ cases: now, more, found, error: null, reading: false })
       return now
     } catch (error) {
       if (mine === turn.current) setShown((now) => ({ ...now, error, reading: false }))
       return null
     }
-  }, [client, params, setId, list])
+  }, [client, params, setId, list, search])
 
   useEffect(() => {
-    setShown({ cases: null, more: false, error: null, reading: true })
+    setShown({ cases: null, more: false, found: null, error: null, reading: true })
     // Who comes back gets as many as they had
     most.current = Math.max(PAGE, keptCount(name))
   }, [name])
@@ -73,7 +76,13 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
   }, [read, shown])
   const put = useCallback((one: StudioTestCase) => {
     decided.current.set(one.id, one)
-    setShown((now) => ({ ...now, cases: now.cases?.map((other) => (other.id === one.id ? one : other)) ?? null }))
+    setShown((now) => {
+      const was = now.cases?.find(({ id }) => id === one.id)
+      const found = was && now.found && { ...now.found }
+      // It has the words still, in another list
+      if (found) for (const [lists, by] of [[listsOf(was), -1], [listsOf(one), 1]] as const) for (const name of lists) found[name] = found[name] === null ? null : found[name] + by
+      return { ...now, ...(found && { found }), cases: now.cases?.map((other) => (other.id === one.id ? one : other)) ?? null }
+    })
   }, [])
   return { ...shown, next, again, put }
 }

@@ -200,7 +200,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
             )}
             {isShown && (
               <EntryView
-                ref={heading} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
+                ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
                 tableHref={tableHrefOf(shown.entry!)}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
               >

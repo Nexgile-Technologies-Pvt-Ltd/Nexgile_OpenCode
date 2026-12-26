@@ -1,10 +1,11 @@
-/** The tries of a project, the newest first (STU-10). Those that were started together stand in one line. */
+/** The tries of a project of the last 30 days, the newest first (STU-10), older ones after a press. Those that were started together stand in one line. */
 import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import type { StudioTry, StudioTryList } from '@nexgile/platform-client'
+import type { StudioTry } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK } from '../changes/parts'
+import { LINK, MoreButton, Problem } from '../changes/parts'
+import type { Pages } from '../changes/use-pages'
 import { dollars } from '../runtimes/runtime-words'
 import { Section } from './parts'
 import type { TryPlace } from './place'
@@ -18,9 +19,9 @@ export function groupsOf(tries: readonly StudioTry[]): StudioTry[][] {
   return [...groups.values()]
 }
 
-export function TryList({ list, model, hrefOf, onMove }: { list: StudioTryList; model: PackageModel; hrefOf(to: Partial<TryPlace>): string; onMove(): void }) {
+export function TryList({ tries, model, hrefOf, onMove }: { tries: Pick<Pages<StudioTry>, 'items' | 'more' | 'reading' | 'readMore' | 'error' | 'again'>; model: PackageModel; hrefOf(to: Partial<TryPlace>): string; onMove(): void }) {
   const { t } = useTranslation()
-  const groups = groupsOf(list.tries)
+  const groups = groupsOf(tries.items ?? [])
   return (
     <Section title={t('studio.try.list.title')} name="list">
       {groups.length === 0 && <p className="text-secondary" data-no-tries="">{t('studio.try.list.none')}</p>}
@@ -44,7 +45,8 @@ export function TryList({ list, model, hrefOf, onMove }: { list: StudioTryList; 
           })}
         </ul>
       )}
-      {list.more && <p className="text-label-sm text-secondary" data-more-tries="">{t('studio.try.list.more', { count: list.tries.length })}</p>}
+      {tries.more && tries.error === null && <MoreButton onMore={tries.readMore} reading={tries.reading} className="self-start" data-more-tries="">{t('studio.try.list.more')}</MoreButton>}
+      {tries.error !== null && <Problem error={tries.error} onRetry={tries.again} />}
     </Section>
   )
 }

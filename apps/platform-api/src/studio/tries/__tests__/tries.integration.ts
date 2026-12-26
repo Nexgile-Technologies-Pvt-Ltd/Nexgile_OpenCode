@@ -437,7 +437,7 @@ describe('where a draft runs', () => {
     expect(list.more).toBe(false)
   })
 
-  test('the list has the newest 50 and says that there are more, without anything that was typed in', async () => {
+  test('the list has the newest ones and says that there are more, and leads to every older one (#1663), without anything that was typed in', async () => {
     for (let i = 0; i < 13; i++) {
       await start({ models: [null, 'small', 'large', 'other'] })
       if (i % 10 === 9) {
@@ -448,9 +448,51 @@ describe('where a draft runs', () => {
     }
     const res = await w.call(c.members.A.viewer, 'GET', tries())
     const list = StudioTryList.parse(res.body)
-    expect([list.tries.length, list.more, res.text.includes('secret')]).toEqual([L.list, true, false])
-    expect(list.tries.map(({ id }) => id)).toEqual(list.tries.map(({ id }) => id).sort().reverse())
-  })
+    // 13 times four that were started together: the 13th four does not fit into 50, so none of it is there
+    expect([list.tries.length, list.more, res.text.includes('secret')]).toEqual([48, true, false])
+    const all = (await w.t.admin<{ id: string }[]>`select id from studio_tries where org_id = ${A} and project_id = ${projectId} order by id desc`).map(({ id }) => id)
+    expect(all).toHaveLength(52)
+    const older = StudioTryList.parse((await w.call(c.members.A.viewer, 'GET', tries(`?before=${list.tries.at(-1)!.id}`))).body)
+    expect([older.tries.length, older.more]).toEqual([4, false])
+    expect([...list.tries, ...older.tries].map(({ id }) => id)).toEqual(all)
+    expect(new Set(older.tries.map(({ group }) => group)).size).toBe(1)
+    // 51 are older than the newest one: again the last four of them do not fit
+    expect(StudioTryList.parse((await w.call(c.members.A.viewer, 'GET', tries(`?before=${all[0]}`))).body).tries.map(({ id }) => id)).toEqual(all.slice(1, 48))
+    // The last one of the part before was deleted meanwhile; nothing is older than the oldest; no try at all
+    await w.t.admin`delete from studio_runtime_orders where id = ${list.tries.at(-1)!.id}`
+    expect((await w.call(c.members.A.viewer, 'GET', tries(`?before=${list.tries.at(-1)!.id}`))).body.tries).toHaveLength(4)
+    expect((await w.call(c.members.A.viewer, 'GET', tries(`?before=${all.at(-1)}`))).body).toEqual({ tries: [], more: false })
+    expect((await w.call(c.members.A.viewer, 'GET', tries('?before=1'))).status).toBe(400)
+    // An older try of another project is none of this one
+    expect((await w.call(c.members.A.viewer, 'GET', tries(`?before=${all[0]}`, await newProject()))).body).toEqual({ tries: [], more: false })
+  }, 30_000)
+
+  test('two that start four models each at the same moment lose none of them at the edge of a part', async () => {
+    // As if the rows of both had been written in turn: the ids stand in the order in which they were made
+    await start({ models: [null, 'small', 'large', 'other'] })
+    await start({ models: [null, 'small', 'large', 'other'] }, c.members.A.admin)
+    const rows = await w.t.admin`select id, group_id as "group" from studio_tries where org_id = ${A} and project_id = ${projectId} order by id`
+    const [one, other] = [rows[0]!.group, rows[4]!.group]
+    for (const [index, { id }] of rows.entries()) await w.t.admin`update studio_tries set group_id = ${index % 2 === 0 ? one : other} where id = ${id}`
+    // 47 single ones after them, so that the edge of the first part is in the middle of the eight
+    for (let i = 0; i < 47; i++) {
+      await start()
+      if (i % 10 === 9) {
+        await w.t.admin`update studio_runtime_orders set state = 'stopped', ended_at = now()`
+        w.clock.now += 61_000
+        await program.news()
+      }
+    }
+    const all = (await w.t.admin<{ id: string }[]>`select id from studio_tries where org_id = ${A} and project_id = ${projectId} order by id desc`).map(({ id }) => id)
+    const seen: string[] = []
+    for (let more = true; more;) {
+      const part = StudioTryList.parse((await w.call(c.members.A.viewer, 'GET', tries(seen.length === 0 ? '' : `?before=${seen.at(-1)}`))).body)
+      seen.push(...part.tries.map(({ id }) => id))
+      more = part.more
+      expect(part.tries.length).toBeGreaterThan(0)
+    }
+    expect(seen).toEqual(all)
+  }, 30_000)
 })
 
 describe('what a Runtime tells', () => {

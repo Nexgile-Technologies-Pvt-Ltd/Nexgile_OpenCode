@@ -4,7 +4,7 @@
  *
  * Under /api/v1/orgs/:orgId/studio/projects/:projectId/tries:
  *
- * GET    /                    studio.tries.list   studio.project.view   the newest ones, without what is in them
+ * GET    /                    studio.tries.list   studio.project.view   the newest ones, or older ones with `before`, without what is in them
  * POST   /                    studio.tries.start  studio.package.edit   one for each model
  * GET    /:tryId              studio.tries.look   studio.project.view   the steps that are new since the last look
  * GET    /:tryId/input        studio.tries.input  studio.project.view   what the person typed in
@@ -26,7 +26,7 @@ const MiB = 1024 * 1024
 export const STUDIO_TRY_LIMITS = {
   /** Models that work on the same input at the same time. */
   models: 4,
-  /** Tries in the list: the newest ones. */
+  /** Tries in one part of the list. */
   list: 50,
   /** Bytes of a request that starts one. The input can have 8 MiB. */
   requestBytes: 9 * MiB,
@@ -87,11 +87,17 @@ export const StudioTry = z.strictObject({
 export type StudioTry = z.infer<typeof StudioTry>
 
 export const StudioTryList = z.strictObject({
+  /** The newest first. Those that were started together are in the same part of the list. */
   tries: z.array(StudioTry).max(L.list),
   /** There are older ones. */
   more: z.boolean(),
 })
 export type StudioTryList = z.infer<typeof StudioTryList>
+
+export const StudioTryListQuery = z.strictObject({
+  /** Only tries before this one: the last one of the part before. It may be deleted by now. */
+  before: Id.optional(),
+})
 
 export const StudioNewTry = z.strictObject({
   runtimeId: Id,
@@ -136,7 +142,7 @@ const PATH = '/api/v1/orgs/:orgId/studio/projects/:projectId/tries'
 const session = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_TRIES_ROUTES = {
-  'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, response: StudioTryList, ...session }),
+  'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, query: StudioTryListQuery, response: StudioTryList, ...session }),
   'studio.tries.start': defineRoute({ id: 'studio.tries.start', method: 'POST', path: PATH, params: OrgParams, body: StudioNewTry, response: z.strictObject({ tries: z.array(StudioTry).min(1).max(L.models) }), status: 201, maxBodyBytes: L.requestBytes, idempotency: 'supported', ...session }),
   'studio.tries.look': defineRoute({
     id: 'studio.tries.look', method: 'GET', path: `${PATH}/:tryId`, params: TryParams, query: z.strictObject({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) }), response: StudioTryLook, ...session,

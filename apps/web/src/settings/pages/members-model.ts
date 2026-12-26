@@ -11,7 +11,7 @@
 import { MEMBERSHIP_DAYS_MAX, Email, INVITABLE_ROLES, ORG_ROLES, roleAllows, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
-import { folded } from '../../specs/org-people'
+import { folded } from '../../shell/find-words'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 /** How often an open Members page reads its tables again (and on focus), so a new member shows without a reload. */

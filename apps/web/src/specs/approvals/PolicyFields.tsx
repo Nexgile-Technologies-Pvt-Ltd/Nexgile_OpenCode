@@ -16,7 +16,7 @@ import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, 
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { ROLE_KEYS } from '../components/parts'
-import { folded } from '../org-people'
+import { folded } from '../../shell/find-words'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
 import { draftHasSteps, freshStepId, listOfSteps, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'

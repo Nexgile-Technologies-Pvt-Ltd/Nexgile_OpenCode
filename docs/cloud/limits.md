@@ -1377,6 +1377,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.map.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.drafts` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/drafts) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.history` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.reviewers` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/reviewers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.settings` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |

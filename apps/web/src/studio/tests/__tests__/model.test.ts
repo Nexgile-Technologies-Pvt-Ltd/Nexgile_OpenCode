@@ -4,7 +4,7 @@ import { PastReadingSchema } from '@nexgile/agent-spec/make-tests'
 import { PlatformApiError } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { namesIn } from '../FileCases'
-import { CASE_LISTS, placeOf, queryOf } from '../place'
+import { CASE_LISTS, listsOf, placeOf, queryOf } from '../place'
 import { testsProblem } from '../problems'
 import { formOf, readingOf, startPlaces, wordsToExplain, wrongIn, type ReadingForm } from '../reading-form'
 import { asTyped, decisionWords, fieldsOf, fromPlaces, placesIn, typedValue, understood, valueWords, whyNotTyped } from '../values'
@@ -16,14 +16,22 @@ const { t } = i18n
 describe('the address', () => {
   test('names the set, a page of it and a list, and comes back the same', () => {
     const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
-    for (const place of [{ set: null, page: null, list: null }, { set: null, page: 'new' as const, list: null }, { set: SET, page: 'file' as const, list: null }, { set: SET, page: 'edit' as const, list: null }, ...CASE_LISTS.map((list) => ({ set: SET, page: null, list }))]) {
+    for (const place of [
+      { set: null, page: null, list: null, search: '' }, { set: null, page: 'new' as const, list: null, search: '' }, { set: SET, page: 'file' as const, list: null, search: '' }, { set: SET, page: 'edit' as const, list: null, search: '' },
+      ...CASE_LISTS.flatMap((list) => ['', '1,200.00 “paid” & more'].map((search) => ({ set: SET, page: null, list, search }))),
+    ]) {
       expect(placeOf(search(place))).toEqual(place)
     }
   })
   test('what it cannot say is left out', () => {
-    const nothing = { set: null, page: null, list: null }
-    for (const search of ['', '?set=../secret', '?set=', '?page=file', '?page=edit', '?cases=open', '?page=__proto__', '?set=toString&cases=constructor']) expect(placeOf(search), search).toEqual(nothing)
-    expect(placeOf(`?set=${SET.toUpperCase()}&page=new&cases=all`)).toEqual({ set: SET, page: null, list: null })
+    const nothing = { set: null, page: null, list: null, search: '' }
+    for (const search of ['', '?set=../secret', '?set=', '?page=file', '?page=edit', '?cases=open', '?search=paid', '?page=__proto__', '?set=toString&cases=constructor']) expect(placeOf(search), search).toEqual(nothing)
+    expect(placeOf(`?set=${SET.toUpperCase()}&page=new&cases=all`)).toEqual({ set: SET, page: null, list: null, search: '' })
+    expect(placeOf(`?set=${SET}&search=${'x'.repeat(300)}`).search).toHaveLength(200)
+  })
+  test('a case stands in the list of its state, and a locked one among the locked ones', () => {
+    expect((['open', 'ready', 'left_out'] as const).map((state) => listsOf({ state, locked: false }))).toEqual([['open'], ['ready'], ['left_out']])
+    expect((['open', 'ready'] as const).map((state) => listsOf({ state, locked: true }))).toEqual([['open', 'locked'], ['locked']])
   })
 })
 

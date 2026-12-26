@@ -81,6 +81,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The tests of a project: what somebody below admin is told, and a set whose owner has left
   'studio.tests.case.whoDecides': 'team',
   'studio.tests.refused.owner': 'team',
+  'studio.tests.search.notLocked_one': 'team',
+  'studio.tests.search.notLocked_other': 'team',
   'studio.tests.sets.noOwner': 'team',
   'studio.tests.untouched.withoutLocked': 'team',
   'studio.try.where.ask': 'team',

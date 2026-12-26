@@ -37,9 +37,22 @@ const REFUND = (() => {
   }))).package.model
 })()
 
-const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView entry={one} was={null} refused={null} busy={false} mayDecide model={REFUND} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
+const NO_CLIENT = { call: () => new Promise<never>(() => {}) }
+const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView client={NO_CLIENT} params={{ orgId: 'o', projectId: 'p' }} entry={one} was={null} refused={null} busy={false} mayDecide model={REFUND} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
 const decisions = (one: StudioMapEntry) => html(<Decisions entry={one} sending={null} client={platform} orgId={IDS.acme} projectId={IDS.created} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
 const buttonsOf = (markup: string) => [...markup.matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
+
+describe('what was decided about an entry', () => {
+  const decided = (id: string, note = '') => ({ id, decision: 'give' as const, person: OLIVIA, at: AT, note, digest: null, version: 2 })
+  test('the last decision first, and the way to older ones when there are some (#1663)', () => {
+    expect(view(entry())).not.toContain('data-decision')
+    const page = view(entry({ history: [decided(IDS.beta, 'Later <b>'), decided(IDS.acme, 'Before')] }))
+    expect(page.match(/data-decision/g)).toHaveLength(2)
+    expect(textOf(page)).toMatch(/Later &lt;b&gt;.*Before/)
+    expect(page).not.toContain('data-more-history')
+    expect(view(entry({ history: [decided(IDS.beta)], olderHistory: true }))).toMatch(/<button[^>]*data-more-history[^>]*>Show older decisions</)
+  })
+})
 
 describe('an entry', () => {
   test('every example is shown whole, with how a program does it folded in', () => {

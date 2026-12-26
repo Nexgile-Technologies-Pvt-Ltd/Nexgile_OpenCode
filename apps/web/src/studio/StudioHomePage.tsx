@@ -1,5 +1,5 @@
 /**
- * The start page of Studio, `/o/:orgSlug/studio` (STU-1): what Studio is for, its projects (STU-4), or that there is none yet, and what the
+ * The start page of Studio, `/o/:orgSlug/studio` (STU-1): what Studio is for, its projects (STU-4) with a search in them, or that there is none yet, and what the
  * person may do there, as `GET …/studio` says for their role. It also says when no release could be approved: whoever
  * edited a version cannot approve its release, so an organisation with one owner or admin needs another one, and a personal
  * space has nobody else.
@@ -19,11 +19,12 @@ import { flagsStore } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
+import { navigateShell, useShellSearch } from '../shell/router'
 import { ShellLink } from '../shell/ShellLink'
 import { Problem } from './changes/parts'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioRuntimesPath } from './paths'
+import { studioRuntimesPath, studioSearchPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -45,6 +46,9 @@ export interface StudioHomeViewProps {
   mayInvite: boolean
   onRetry(): void
   onNew(): void
+  /** The words that are searched among the projects. */
+  search: string
+  onSearch(words: string): void
 }
 
 function Rights({ home }: { home: StudioHome }) {
@@ -87,7 +91,7 @@ function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug:
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, search, onSearch }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
@@ -109,7 +113,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew }:
                 <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
                 {mayCreate && <PrimaryButton onClick={onNew} data-studio-new="">{t('studio.projects.new')}</PrimaryButton>}
               </div>
-              <ProjectList projects={projects} orgSlug={orgSlug} />
+              <ProjectList projects={projects} orgSlug={orgSlug} search={search} onSearch={onSearch} />
             </section>
           ) : (
             <section aria-labelledby="studio-empty-heading" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10" data-studio-empty="">
@@ -141,10 +145,11 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
     if (switchedOff) void flagsStore.load(org.orgId)
   }, [switchedOff, org.orgId])
   const [isMaking, setIsMaking] = useState(false)
+  const search = new URLSearchParams(useShellSearch()).get('search')?.slice(0, 200) ?? ''
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
   return (
     <>
-      <StudioHomeView snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} />
+      <StudioHomeView snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })} />
       {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}
     </>
   )

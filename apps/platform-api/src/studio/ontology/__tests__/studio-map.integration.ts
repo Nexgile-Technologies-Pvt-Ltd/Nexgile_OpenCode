@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { entryDigest } from '@nexgile/agent-ontology/entry'
-import { ORG_ROLES, STUDIO_MAP_LIMITS as L, STUDIO_MAP_ROUTES, StudioMapReviewers, StudioVersionList, type StudioFileInput } from '@nexgile/platform-client'
+import { ORG_ROLES, STUDIO_MAP_LIMITS as L, STUDIO_MAP_ROUTES, StudioMapHistory, StudioMapReviewers, StudioVersionList, type StudioFileInput } from '@nexgile/platform-client'
 import { parse } from 'yaml'
 import { auditRows, type AuditRow } from '../../../../test/helpers/audit-rows.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
@@ -53,6 +53,7 @@ describe('who may do what', () => {
     'studio.map.settings': { method: 'PATCH', rest: '', body: async () => ({ peopleForFinal: 1 }), decides: true },
     'studio.map.reviewers': { method: 'GET', rest: '/reviewers' },
     'studio.map.get': { method: 'GET', rest: `/entries/${RULE}` },
+    'studio.map.history': { method: 'GET', rest: `/entries/${RULE}/history?before=${Bun.randomUUIDv7()}` },
     'studio.map.decide': { method: 'POST', rest: `/entries/${RULE}`, body: async (id) => { const now = await m.entry(id, RULE); return { decision: 'approve', seen: now.digest, revision: now.revision } }, decides: true },
     'studio.map.approve': { method: 'POST', rest: '/approvals', body: async (id) => { const now = await m.entry(id, OBJECT); return { entries: [{ ...keyOf(OBJECT), seen: now.digest, revision: now.revision }] } }, decides: true },
     'studio.map.drafts': { method: 'POST', rest: '/drafts', body: async () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found', source: { kind: 'database', ref: 'orders', place: 'public.found' } } }] }), writes: true },
@@ -760,6 +761,41 @@ describe('a person and their data', () => {
     expect(parts['studio-decisions.json']).toEqual([{ orgId: m.c.orgA.id, projectId: id, project: 'Refunds', entry: RULE, decision: 'reject', decidedAt: new Date(m.w.clock.now).toISOString(), note: 'Not ours.', version: 2 }])
     expect(counts.studioDecisions).toBe(1)
   })
+
+  test('an entry with many decisions: the last 50, every older one in parts, and who approved it long ago (#1663)', async () => {
+    const id = await m.project()
+    // Two people approve the action, and after that it goes from hand to hand
+    await m.approve(id, ACTION)
+    const approved = (await m.approve(id, ACTION, m.c.members.A.owner)).entry
+    expect(approved.approved).toMatchObject({ by: { id: m.c.members.A.owner.userId }, others: [{ id: m.c.members.A.admin.userId }] })
+    let { revision } = approved
+    for (let i = 0; i < 103; i++) {
+      if (i % 10 === 9) m.w.clock.now += 61_000
+      ;({ revision } = (await m.decide(id, ACTION, { decision: 'give', revision, owner: `role:desk-${i % 2}`, note: `Number ${i}` })).entry)
+    }
+    const all = (await m.w.t.admin<{ id: string }[]>`select id from studio_map_decisions where project_id = ${id} and kind = 'action' order by decided_at desc, id desc`).map((row) => row.id)
+    expect(all).toHaveLength(105)
+
+    const entry = await m.entry(id, ACTION, m.c.members.A.viewer)
+    expect([entry.history.map((one) => one.id), entry.olderHistory]).toEqual([all.slice(0, 50), true])
+    expect(entry.approved).toMatchObject({ by: { id: m.c.members.A.owner.userId }, others: [{ id: m.c.members.A.admin.userId }] })
+    const before = async (one: string, key = ACTION, who = m.c.members.A.viewer) => m.w.call(who, 'GET', m.url(id, `/entries/${key}/history?before=${one}`))
+    const second = StudioMapHistory.parse((await before(all[49]!)).body)
+    expect([second.decisions.map((one) => one.id), second.more]).toEqual([all.slice(50, 100), true])
+    const third = StudioMapHistory.parse((await before(all[99]!)).body)
+    expect([third.decisions.map((one) => one.id), third.more]).toEqual([all.slice(100), false])
+    expect(third.decisions.map(({ decision, note, person }) => [decision, note, person?.id])).toEqual([
+      ...[2, 1, 0].map((number) => ['give', `Number ${number}`, m.c.members.A.admin.userId]), ['approve', '', m.c.members.A.owner.userId], ['approve', '', m.c.members.A.admin.userId],
+    ])
+    // Before the first one, before a decision about another entry, and of an entry that is not there
+    expect((await before(all.at(-1)!)).body).toEqual({ decisions: [], more: false })
+    await m.approve(id, OBJECT)
+    const [other] = (await m.entry(id, OBJECT)).history
+    expect((await m.entry(id, OBJECT)).olderHistory).toBe(false)
+    expect((await before(other!.id)).body).toEqual({ decisions: [], more: false })
+    expect((await before(all[0]!, 'action/nothing')).body).toEqual({ decisions: [], more: false })
+    expect([(await before('x')).status, (await m.w.call(m.c.members.A.viewer, 'GET', m.url(id, `/entries/${ACTION}/history`))).status]).toEqual([400, 400])
+  }, 60_000)
 
   test('the decisions of somebody who deleted their account stay, without a name, and do not count for two people', async () => {
     const id = await m.project()

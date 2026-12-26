@@ -186,7 +186,7 @@ describe('why a decision was refused', () => {
       expect(problem.text, reason).toBeTruthy()
       expect(problem.text, reason).not.toMatch(RAW)
     }
-    const last = { decision: 'approve', person: { id: '00000000-0000-4000-8000-000000000001', name: 'Olivia' }, at: AT, note: '', digest: null, version: 2 }
+    const last = { id: '00000000-0000-4000-8000-000000000002', decision: 'approve', person: { id: '00000000-0000-4000-8000-000000000001', name: 'Olivia' }, at: AT, note: '', digest: null, version: 2 }
     expect((mapProblem(t, conflict({ reason: 'decided', last })) as { text: string }).text).toMatch(/because Olivia was faster \(approved, Dec 20, 2026/)
     expect((mapProblem(t, conflict({ reason: 'decided', last: { ...last, person: null } })) as { text: string }).text).toContain('Somebody who is not here any more')
   })

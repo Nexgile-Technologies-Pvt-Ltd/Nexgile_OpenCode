@@ -41,10 +41,12 @@ async function typedIn(env: TryEnv, tx: OrgTx, tryId: string): Promise<unknown> 
   return order.do === 'try' ? order.input : null
 }
 
-export async function tryList(tx: OrgTx, projectId: string): Promise<StudioTryList> {
+export async function tryList(tx: OrgTx, projectId: string, before: string | null): Promise<StudioTryList> {
   await openProject(tx, projectId)
-  const rows = await listTries(tx, projectId, L.list + 1)
-  return { tries: rows.slice(0, L.list).map(tryJson), more: rows.length > L.list }
+  const rows = await listTries(tx, projectId, before, L.list + 1)
+  // Those that were started together stand in one line of the page, so this part ends before them when one of them did not fit
+  const end = rows.findIndex(({ groupId }) => groupId === rows[L.list]?.groupId)
+  return { tries: rows.slice(0, end > 0 ? end : L.list).map(tryJson), more: rows.length > L.list }
 }
 
 /** One try for each model, all of them or none. */

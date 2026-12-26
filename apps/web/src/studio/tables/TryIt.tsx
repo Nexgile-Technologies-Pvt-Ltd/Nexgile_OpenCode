@@ -8,10 +8,9 @@ import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { sidesOf, type RuleResult, type TableDraft } from '@nexgile/agent-spec/tables'
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
-import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
-import { FOCUS, LINK, Problem } from '../changes/parts'
+import { FOCUS, LINK, MoreButton, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import { FIELD, LABEL, ValueField } from '../tests/parts'
@@ -128,7 +127,7 @@ const atOf = ({ day }: StudioTestCase): string => (day ? `${day}T12:00:00Z` : ne
 function Settled({ client, params, set, rule, draft, fields, onDecided, onShow }: Shared & Pick<TryItProps, 'client' | 'params'> & { set: StudioTestSet }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const { cases, more, error, reading, next, again } = useCases(client, params, set.id, 'ready', 0)
+  const { cases, more, error, reading, next, again } = useCases(client, params, set.id, 'ready', '', 0)
   const [open, setOpen] = useState<string | null>(null)
   const tried = useMemo(() => (cases ?? []).map((one): TriedCase => ({ input: one.input as Json, at: atOf(one) })), [cases])
   const question = useQuestion(rule, draft, tried)
@@ -169,7 +168,7 @@ function Settled({ client, params, set, rule, draft, fields, onDecided, onShow }
           </li>
         ))}
       </ul>
-      {more && <SecondaryButton onClick={next} disabled={reading} className="self-start" data-more-cases="">{t('studio.tables.try.more')}</SecondaryButton>}
+      {more && <MoreButton onMore={next} reading={reading} className="self-start" data-more-cases="">{t('studio.tables.try.more')}</MoreButton>}
     </div>
   )
 }

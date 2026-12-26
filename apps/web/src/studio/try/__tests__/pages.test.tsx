@@ -316,7 +316,7 @@ describe('one try', () => {
 })
 
 describe('the tries so far', () => {
-  const show = (tries: ReturnType<typeof tried>[], more = false) => whole(html(<TryList list={{ tries, more }} model={MODEL} hrefOf={hrefOf} onMove={nothing} />))
+  const show = (items: ReturnType<typeof tried>[], more: Partial<ComponentProps<typeof TryList>['tries']> = {}) => whole(html(<TryList tries={{ items, more: false, reading: false, readMore: nothing, error: null, again: nothing, ...more }} model={MODEL} hrefOf={hrefOf} onMove={nothing} />))
   test('those that were started together are one line, in the order of their models', () => {
     const [first, second] = [tried({ ...DONE, costUsd: '0.01' }), tried({ id: OTHER, model: 'small', state: 'running', costUsd: '0.02' })]
     const alone = tried({ id: IDS.user, group: IDS.user, startedBy: null, start: { kind: 'agent', id: 'gone' }, state: 'not_run', costUsd: null })
@@ -325,9 +325,13 @@ describe('the tries so far', () => {
     expect(page.match(/data-try-line/g)).toHaveLength(2)
     for (const part of ['Refund a customer', 'As the package says: Done, small: Running', '$0.03', 'gone', 'Did not run', 'Started by Olivia Owner on']) expect(words(page), part).toContain(part)
   })
-  test('none, and more than are shown', () => {
+  test('none, and the way to older ones (#1663), which stays while they are read, and why they cannot be read', () => {
     expect(words(show([]))).toContain('Nobody has tried this project in the last 30 days.')
-    expect(show([tried()], true)).toContain('data-more-tries')
+    expect(show([tried()])).not.toContain('data-more-tries')
+    expect(show([tried()], { more: true })).toMatch(/<button[^>]*data-more-tries[^>]*>Show older tries</)
+    expect(show([tried()], { more: true, reading: true })).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Show older tries</)
+    const failed = show([tried()], { more: true, error: new Error('x') })
+    expect([failed.includes('data-more-tries'), failed.includes('data-studio-problem')]).toEqual([false, true])
   })
 })
 

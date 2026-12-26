@@ -84,7 +84,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
         )}
         {tests && set && place.page === null && (
           <SetPage
-            {...shared} key={set.id} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
+            {...shared} key={set.id} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
             onChanged={again} onSay={onSay} onDeleted={(focus) => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), focus) }}
           />
         )}

@@ -77,8 +77,8 @@ describe('all tests of a project', () => {
 })
 
 describe('one set', () => {
-  const show = (more: Partial<StudioTestSet> = {}, may: Partial<Pick<ComponentProps<typeof SetPage>, 'mayEdit' | 'mayDecide' | 'list'>> = {}) =>
-    whole(html(<SetPage {...shared} set={set(more)} testedTitle="When a refund is allowed" fields={fields} list={null} mayEdit mayDecide version={3} onChanged={() => {}} onSay={() => {}} onDeleted={() => {}} {...may} />))
+  const show = (more: Partial<StudioTestSet> = {}, may: Partial<Pick<ComponentProps<typeof SetPage>, 'mayEdit' | 'mayDecide' | 'list' | 'search' | 'hrefOf'>> = {}) =>
+    whole(html(<SetPage {...shared} set={set(more)} testedTitle="When a refund is allowed" fields={fields} list={null} search="" onSearch={() => {}} mayEdit mayDecide version={3} onChanged={() => {}} onSay={() => {}} onDeleted={() => {}} {...may} />))
   const lists = (page: string) => [...page.matchAll(/data-case-list="(\w+)"/g)].map(([, name]) => name)
   const buttons = (page: string) => ['add-file', 'edit-set', 'delete-set', 'lock'].filter((name) => page.includes(`data-${name}=""`))
 
@@ -101,6 +101,18 @@ describe('one set', () => {
     expect(lists(show(locked))).toEqual(['open', 'ready', 'locked', 'left_out'])
     expect(buttons(show(locked))).toEqual(['add-file', 'edit-set', 'delete-set', 'lock'])
     expect(buttons(show(locked, { mayDecide: false, mayEdit: false }))).toEqual([])
+  })
+  test('a search among its cases from six on, or when a link has one, and every list keeps it (#1663)', () => {
+    const few = { ready: 2, open: 3, leftOut: 0 }
+    expect(show({ cases: few })).not.toContain('data-find-case')
+    expect(show({ cases: few, locked: 1 })).toContain('data-find-case')
+    const found = show({ cases: few }, { search: 'paid 1,200.00', hrefOf: ({ list, search }) => `/tests?${new URLSearchParams({ list: list!, search: search! })}` })
+    expect(found).toMatch(/type="search"[^>]* value="paid 1,200.00"/)
+    expect([...found.matchAll(/href="([^"]*)"[^>]*data-case-list/g)].map(([, href]) => new URLSearchParams(href!.replaceAll('&amp;', '&').split('?')[1]).get('search'))).toEqual(['paid 1,200.00', 'paid 1,200.00', 'paid 1,200.00', 'paid 1,200.00'])
+    // Whoever may not read the locked cases hears that they are not searched, and not whether one of them has the words
+    expect(words(show({ locked: 5 }, { search: 'x' }))).not.toContain('not searched')
+    expect(words(show({ locked: 5 }, { search: 'x', mayDecide: false }))).toContain('The 5 locked cases are not searched, because only Owners and Admins can read them.')
+    expect(words(show({ locked: 1 }, { search: 'x', mayDecide: false }))).toContain('The locked case is not searched')
   })
   test('without cases it asks for a file; without its rule it takes none', () => {
     const empty = show({ cases: { ready: 0, open: 0, leftOut: 0 } })

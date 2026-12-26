@@ -307,8 +307,18 @@ export const StudioTestCasesQuery = z.strictObject({
   /** The id of the last case of the page before. */
   after: z.string().regex(/^[0-9a-f]{16}$/).optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
+  /** Words and numbers that all have to stand in a case: in what went in, what was decided, what is right, its day (2027-02-15) or the note. */
+  search: z.string().trim().max(200).default(''),
 })
-export const StudioTestCases = z.strictObject({ cases: z.array(StudioTestCase).max(L.page), more: z.boolean() })
+export const StudioTestCases = z.strictObject({
+  cases: z.array(StudioTestCase).max(L.page),
+  more: z.boolean(),
+  /**
+   * With a search: how many cases of the whole set have these words, by the list in which the page shows them. `locked` is null for whoever
+   * may not read the locked ones, so that a search does not tell what is in them. Null without a search.
+   */
+  found: z.strictObject({ ready: Count, open: Count, leftOut: Count, locked: Count.nullable() }).nullable(),
+})
 export type StudioTestCases = z.infer<typeof StudioTestCases>
 
 /** Who was right, and so what the test expects. `person`: which of the decisions in `said`. `other`: `right` says it. */

@@ -13,7 +13,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { useKeptOpen } from '../kept-place'
 import { comparisonPath, type Pair } from './comparison'
-import { FOCUS, LINK, makerWords, Problem, Reading, SCROLLS } from './parts'
+import { FOCUS, LINK, makerWords, MoreButton, Problem, Reading, SCROLLS } from './parts'
 import { usePages, type Pages } from './use-pages'
 
 const ROW = 'flex min-w-0 flex-col gap-0.5 border-t border-border p-3 text-label first:border-t-0'
@@ -153,7 +153,7 @@ function Paged<T>({ pages, children }: { pages: Pages<T>; children(items: readon
       {items && children(items)}
       {!items && reading && <Reading text={t('studio.changes.versions.reading')} />}
       {error !== null && <Problem error={error} onRetry={again} />}
-      {more && error === null && <SecondaryButton onClick={readMore} disabled={reading} className="self-start" data-more-versions="">{t('studio.changes.versions.more')}</SecondaryButton>}
+      {more && error === null && <MoreButton onMore={readMore} reading={reading} className="self-start" data-more-versions="">{t('studio.changes.versions.more')}</MoreButton>}
     </>
   )
 }

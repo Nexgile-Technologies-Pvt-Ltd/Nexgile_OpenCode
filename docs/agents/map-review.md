@@ -138,6 +138,7 @@ keeps the filters and what is open, so a link leads somebody else to the same en
   button.
 - **A file with drafts**: the page counts how many of them do not say who is responsible and from when they hold, and asks for both once. Whoever
   leaves it empty says it for each entry later.
+- **What was decided** about an entry stands under it, the last decision first: 50 of them, and **Show older decisions** brings the 50 before.
 - **Take in a file** has one place for both files, drafts and results. The page knows which one it is, and says what was taken and what was not.
 - Somebody without the right to approve sees the same entry without a button.
 
@@ -153,7 +154,8 @@ All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Ever
 | `GET /` | the entries, the riskiest first, with filters: `state`, `kind`, `risk`, `owner`, `source`, `search`; up to 100 a page, `after` for the next one |
 | `PATCH /` | how many people approve an action that cannot be taken back |
 | `GET /reviewers` | who approved, rejected and changed how many, and when somebody was very fast |
-| `GET /entries/:kind/:entryId` | one entry with its source, what is open, what changed since the approval, its history, and why the reader cannot approve it |
+| `GET /entries/:kind/:entryId` | one entry with its source, what is open, what changed since the approval, its last 50 decisions (`history`, and `olderHistory` when there are more), and why the reader cannot approve it |
+| `GET /entries/:kind/:entryId/history` | older decisions, 50 at a time: `before` is the id of the last one that is there |
 | `POST /entries/:kind/:entryId` | a decision |
 | `POST /approvals` | up to 50 entries approved together |
 | `POST /drafts` | drafts of a program. Everybody who may edit the project can send them |

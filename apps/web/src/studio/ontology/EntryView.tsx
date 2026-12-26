@@ -11,7 +11,9 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
 import { changeLines, PART, withSide } from './entry-changes'
 import { checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
+import { keyText } from './place'
 
 /** More lines than this in one field are folded in, so that an object with 60 fields does not hide what comes behind them. */
 const MOST_LINES = 15
@@ -134,7 +136,7 @@ function Uses({ model, entry }: { model: PackageModel; entry: StudioMapEntry }) 
   )
 }
 
-export interface EntryViewProps {
+export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'params'> {
   entry: StudioMapEntry
   /** The entry as the person saw it a moment ago, when somebody else changed it since. */
   was: StudioMapEntry | null
@@ -152,7 +154,7 @@ export interface EntryViewProps {
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, onDecide, onSeen, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, onDecide, onSeen, children }, heading) {
   const { t } = useTranslation()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
   const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content) : null), [t, entry])
@@ -265,15 +267,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         )}
         {!hasFailed && checks}
         <Section title={t('studio.map.part.uses')} name="uses"><Uses model={model} entry={entry} /></Section>
-        {entry.history.length > 0 && (
-          <Section title={t('studio.map.part.history')} name="history">
-            <ul role="list" className="flex min-w-0 flex-col gap-1">
-              {entry.history.map(({ decision, person, at, note }, index) => (
-                <li key={index} className="min-w-0 wrap-anywhere">{t(`studio.map.history.${decision}`, { name: person?.name ?? t('studio.map.somebody'), time: formatDateTime(at) })} {note && <span dir="auto">“{note}”</span>}</li>
-              ))}
-            </ul>
-          </Section>
-        )}
+        <EntryHistory key={keyText(entry)} client={client} params={params} entry={entry} />
         <p className="text-label-sm text-secondary wrap-anywhere">{t(entry.inPackage ? 'studio.map.inFile' : 'studio.map.willBeInFile')} <span dir="ltr" className="font-mono">{entry.file}</span></p>
         {!mayDecide && <p className="text-secondary" data-entry-read-only="">{t('studio.map.refused.no_right')}</p>}
       </div>

@@ -5,7 +5,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { Member } from '@nexgile/platform-client'
-import { folded, loadOrgPeople, matchPeople, personLabel } from '../org-people'
+import { folded } from '../../shell/find-words'
+import { loadOrgPeople, matchPeople, personLabel } from '../org-people'
 import { member, ORG_ID } from './fixtures'
 
 function client(total: number, calls: unknown[] = [], repeatCursor = false) {

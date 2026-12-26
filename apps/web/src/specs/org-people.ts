@@ -5,6 +5,7 @@
  * project's members, and lists at most 50: past that it asks for more letters.
  */
 import type { Member, PlatformClient } from '@nexgile/platform-client'
+import { folded } from '../shell/find-words'
 import { peopleOf } from './areas/model'
 
 export const ORG_PEOPLE_MAX_PAGES = 20
@@ -42,14 +43,6 @@ export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, or
     cursor = answer.nextCursor
   }
   return people
-}
-
-/** The marks that people and keyboards write for an apostrophe. */
-const APOSTROPHES = /['’‘ʼʹʻ`´′]/g
-
-/** Lower case without accents and apostrophes, for matching ("Élodie" matches "elo", "O’Connor" matches "oconnor" and "o'connor"). */
-export function folded(text: string): string {
-  return text.replace(APOSTROPHES, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 }
 
 export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnamed: string): string {

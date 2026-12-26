@@ -222,7 +222,9 @@ test('who may only edit sees how many locked cases pass, and nothing of them rea
     const { request } = await signedInRequestContext(email)
     const params = { orgId: org.id, projectId: project.id }
     await expect(platformClient(request).call('studio.tests.files', { params, query: { part: 'locked' } })).rejects.toMatchObject({ status: 403 })
-    await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { locked: 'true' } })).resolves.toEqual({ cases: [], more: false })
+    await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { locked: 'true' } })).resolves.toEqual({ cases: [], more: false, found: null })
+    // A search says the same as for an amount that is nowhere (#1663)
+    for (const search of ['4711.17', '4711.18']) await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { search } })).resolves.toEqual({ cases: [], more: false, found: { ready: 0, open: 0, leftOut: 0, locked: null } })
     await request.dispose()
   }
 })

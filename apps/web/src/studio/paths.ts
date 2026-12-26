@@ -2,7 +2,7 @@
  * The Studio area's addresses (STU-1), without React. The shell hands everything after `/o/:orgSlug/studio` to the area
  * (`params['*']`), which reads it with `matchStudioRoute`:
  *
- *   ''                             the start page with the projects
+ *   ''                             the start page with the projects, of which `?search=` finds some
  *   runtimes                       the connected Runtimes (STU-12)
  *   projects/:projectId            a project, seen as a picture (STU-4)
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
@@ -30,6 +30,8 @@ export function matchStudioRoute(rest: string): StudioRoute {
 }
 
 export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/studio`
+/** The start page with the projects that `search` finds. */
+export const studioSearchPath = (orgSlug: string, search: string): string => `${studioPath(orgSlug)}${search.trim() && `?${new URLSearchParams({ search: search.trim() })}`}`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 
 /** `place` names what is open in the view, such as the workflow and the step, so that a link and the way back open it again. */

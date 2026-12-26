@@ -10,6 +10,7 @@ import type { StudioCaseState, StudioPerson, StudioSaid, StudioTestCase, StudioT
 import { POLICY } from '../../authz/policy.ts'
 import { textList, uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
+import { APOSTROPHES } from './search.ts'
 
 /** The roles that decide about cases, lock them and read the locked ones. Whoever answers for a set has one of them. */
 export const DECIDERS = POLICY['studio.entry.approve'] as readonly string[]
@@ -172,12 +173,36 @@ export interface CaseFilter {
   after: string | null
   /** The person may read locked cases. */
   withLocked: boolean
+  /** What `wordsOf` in search.ts makes of a search. */
+  words: readonly (readonly string[])[]
 }
 
-export async function listCases(tx: OrgTx, setId: string, { state, locked, after, withLocked }: CaseFilter, limit: number): Promise<CaseRow[]> {
+/**
+ * Only cases in which every one of these words stands, in one of its forms. The names of the fields are no words of a case. The cases are read
+ * as text, because `jsonb` refuses some texts that `json` keeps. `offset 0`: the text of a case is made once, and not for each word again.
+ */
+const casesWithWords = (tx: OrgTx, words: CaseFilter['words']) => (words.length === 0 ? tx.fragment`` : tx.fragment`
+  and exists (
+    select 1 from (
+      select lower(regexp_replace(normalize(translate(regexp_replace(
+        concat_ws(chr(10), c.input::text, c.start::text, regexp_replace(c.said::text, '"times":[0-9]+', '', 'g'), c.right_answer::text, to_char(c.day, 'YYYY-MM-DD'), to_json(c.note)::text),
+        '"(?:[^"\\\\]|\\\\.)*":', chr(10), 'g'), ${APOSTROPHES}::text, ''), NFKD), '[\\u0300-\\u036f]', '', 'g')) as text offset 0) as said
+    where not exists (
+      select 1 from jsonb_array_elements((${{ words }}::jsonb)->'words') word
+      where not exists (select 1 from jsonb_array_elements_text(word) form where position(lower(form) in said.text) > 0)))`)
+
+/** How many cases of a set have these words, without the locked ones for whoever may not read them. */
+export function countWithWords(tx: OrgTx, setId: string, { withLocked, words }: Pick<CaseFilter, 'withLocked' | 'words'>): Promise<Array<Omit<CaseCount, 'setId'>>> {
+  return tx.named('studio.tests.count_words')<Omit<CaseCount, 'setId'>>`
+    select c.state, c.locked, count(*)::int as count from studio_test_cases c
+    where c.org_id = ${tx.orgId} and c.set_id = ${setId} and (${withLocked} or not c.locked) ${casesWithWords(tx, words)} group by c.state, c.locked`
+}
+
+export async function listCases(tx: OrgTx, setId: string, { state, locked, after, withLocked, words }: CaseFilter, limit: number): Promise<CaseRow[]> {
   const rows = await tx.named('studio.tests.list')<RawCase>`
     select ${casesWith(tx)} where c.org_id = ${tx.orgId} and c.set_id = ${setId} and (${withLocked} or not c.locked)
       and (${state}::text is null or c.state = ${state}) and (${locked}::boolean is null or c.locked = ${locked}::boolean) and (${after}::text is null or c.case_id > ${after}::text collate "C")
+      ${casesWithWords(tx, words)}
     order by c.case_id limit ${limit}`
   return rows.map(caseOf)
 }

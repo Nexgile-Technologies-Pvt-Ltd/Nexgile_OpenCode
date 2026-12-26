@@ -12,7 +12,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ROLE_KEYS, SpecsProblemNotice } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
-import { folded } from '../org-people'
+import { folded } from '../../shell/find-words'
 import { changeBodyOf, deputyProblem, draftOf, faultsOf, FILTER_FROM, setBodyOf, type DeputyDraft, type DeputyFaults, type DeputyPerson, type DeputyProblem, type DeputyScope } from './model'
 
 const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'

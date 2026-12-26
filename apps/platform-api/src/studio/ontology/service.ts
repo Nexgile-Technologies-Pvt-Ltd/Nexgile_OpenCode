@@ -13,7 +13,7 @@ import { aloneBecause, approve, dropDraft, dropProposal, markOutdated, takePropo
 import { writeFile } from '@nexgile/agent-spec/files'
 import { OwnerSchema } from '@nexgile/agent-spec/schema'
 import {
-  STUDIO_MAP_LIMITS as L, StudioMapDecide, type StudioFileInput, type StudioMadeBy, type StudioMapApprove, type StudioMapApproved, type StudioMapConflict, type StudioMapDecided, type StudioMapEntry, type StudioMapKey, type StudioMapList, type StudioMapQuery,
+  STUDIO_MAP_LIMITS as L, StudioMapDecide, type StudioFileInput, type StudioMadeBy, type StudioMapApprove, type StudioMapApproved, type StudioMapConflict, type StudioMapDecided, type StudioMapEntry, type StudioMapHistory, type StudioMapKey, type StudioMapList, type StudioMapQuery,
   type StudioMapRefusal, type StudioMapReviewers, type StudioMapSettings, type StudioMapState,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
@@ -104,6 +104,12 @@ export async function mapEntry(env: StudioEnv, tx: OrgTx, projectId: string, key
   const head = await currentMap(tx, project)
   const row = known(await readEntry(tx, projectId, key))
   return entryJson(tx, projectId, key, caller, { peopleForFinal: await peopleForFinal(tx, head), now: env.now() }, row)
+}
+
+/** The decisions about an entry before the one that is named, in parts. None about an entry that the map does not have. */
+export async function mapHistory(tx: OrgTx, projectId: string, key: StudioMapKey, before: string): Promise<StudioMapHistory> {
+  await openProject(tx, projectId)
+  return decisionsOf(tx, projectId, key, L.history, { before })
 }
 
 /** Who approved how many entries in which time, those who were very fast marked. */
@@ -290,7 +296,7 @@ async function sameAsSeen(at: Situation, revision: number): Promise<void> {
   refuse({ reason: last !== null && Date.parse(last.at) >= at.row.updatedAt.getTime() ? 'decided' : 'changed', last })
 }
 
-const lastDecision = async ({ tx, project, key }: Pick<Situation, 'tx' | 'project' | 'key'>) => (await decisionsOf(tx, project.id, key, 1))[0] ?? null
+const lastDecision = async ({ tx, project, key }: Pick<Situation, 'tx' | 'project' | 'key'>) => (await decisionsOf(tx, project.id, key, 1)).decisions[0] ?? null
 
 const AUDITED = {
   change: 'studio.entry.changed', give: 'studio.entry.given', take: 'studio.entry.changed', turn_down: 'studio.entry.proposal_turned_down', bring_back: 'studio.entry.brought_back', stop: 'studio.entry.stopped',

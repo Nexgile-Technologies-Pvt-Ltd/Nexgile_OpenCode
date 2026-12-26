@@ -5,7 +5,7 @@
  */
 import type { KnowledgeSource, KnowledgeSourceSharing, KnowledgeSourceSharingBody } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
-import { folded } from '../org-people'
+import { folded } from '../../shell/find-words'
 import type { SpecsProblem } from '../specs-errors'
 import type { CountedWords } from './readers-model'
 import { sourceProblem } from './sources-model'
