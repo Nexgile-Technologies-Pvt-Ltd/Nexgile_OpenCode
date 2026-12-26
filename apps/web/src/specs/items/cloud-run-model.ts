@@ -4,7 +4,7 @@
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
 import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, isActiveCloudRunStatus, type CloudRun, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
-import { codeOf, invalidFields, statusOf } from '../../shell/errors'
+import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/errors'
 import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { workItemPath } from '../paths'
 import { typedNumber } from '../../format'
@@ -123,6 +123,12 @@ function details(error: unknown): Record<string, unknown> {
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
 
+/** A person's runs of the last hour are used up: says after how many minutes the next one may start, when the server did. */
+function tooManyRuns(error: unknown): CreateProblem {
+  const seconds = retryAfterOf(error, 0)
+  return seconds > 0 ? { key: 'specs.cloudRun.errors.rateLimitedFor', values: { minutes: Math.ceil(seconds / 60) } } : { key: 'specs.cloudRun.errors.rateLimited' }
+}
+
 /** The words of a refused Run in cloud, and what the dialog offers next. */
 export function createProblem(error: unknown): CreateProblem {
   const code = codeOf(error)
@@ -147,7 +153,7 @@ export function createProblem(error: unknown): CreateProblem {
       if (d.limitKey === CLOUD_RUN_ACTIVE_LIMIT_KEY) return { key: 'specs.cloudRun.errors.activeRuns', values: { limit: typeof d.limit === 'number' ? d.limit : '' } }
       return { key: 'specs.cloudRun.errors.quotaExceeded' }
     case 'rate_limited':
-      return { key: 'specs.cloudRun.errors.rateLimited' }
+      return tooManyRuns(error)
     case 'forbidden':
       return { key: 'specs.cloudRun.errors.workspaceForbidden', notAllowed: true }
     case 'not_found':
@@ -155,7 +161,7 @@ export function createProblem(error: unknown): CreateProblem {
     case 'validation_failed':
       return { key: invalidFields(error).includes('baseBranch') ? 'specs.cloudRun.errors.branchInvalid' : 'specs.cloudRun.errors.repositoryNotInWorkspace' }
   }
-  if (statusOf(error) === 429) return { key: 'specs.cloudRun.errors.rateLimited' }
+  if (statusOf(error) === 429) return tooManyRuns(error)
   return specsProblem(error)
 }
 

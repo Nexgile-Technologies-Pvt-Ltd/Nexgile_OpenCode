@@ -11091,6 +11091,7 @@
   "specs.cloudRun.errors.quotaExceeded": "The organisation's plan does not allow starting the workspace now.",
   "specs.cloudRun.errors.quotaExceeded_personalSpace": "Your personal space's plan does not allow starting the workspace now.",
   "specs.cloudRun.errors.rateLimited": "You started many cloud runs in the last hour. Try again later.",
+  "specs.cloudRun.errors.rateLimitedFor": "You started as many cloud runs as one person may in an hour. The next one can start in {{minutes}} min.",
   "specs.cloudRun.errors.repositoryGone": "The repository was removed from the workspace or disconnected.",
   "specs.cloudRun.errors.repositoryNotInWorkspace": "The workspace does not hold this repository. Choose another workspace.",
   "specs.cloudRun.errors.requesterGone": "The person who asked for the run was deleted.",

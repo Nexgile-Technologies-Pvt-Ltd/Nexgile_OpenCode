@@ -334,6 +334,8 @@ describe('the dialog', () => {
     expect(createProblem({ status: 402, code: 'quota_exceeded' }).key).toBe('specs.cloudRun.errors.quotaExceeded')
     expect(createProblem({ status: 429, code: 'rate_limited' }).key).toBe('specs.cloudRun.errors.rateLimited')
     expect(createProblem({ status: 429 }).key).toBe('specs.cloudRun.errors.rateLimited')
+    expect(createProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 61 })).toEqual({ key: 'specs.cloudRun.errors.rateLimitedFor', values: { minutes: 2 } })
+    expect(createProblem({ status: 429, retryAfterSeconds: 1 })).toEqual({ key: 'specs.cloudRun.errors.rateLimitedFor', values: { minutes: 1 } })
     expect(createProblem({ status: 403, code: 'forbidden' })).toEqual({ key: 'specs.cloudRun.errors.workspaceForbidden', notAllowed: true })
     expect(createProblem({ status: 404, code: 'not_found' })).toEqual({ key: 'specs.cloudRun.errors.workspaceNotFound', gone: true })
     expect(createProblem({ status: 400, code: 'validation_failed' }).key).toBe('specs.cloudRun.errors.repositoryNotInWorkspace')
