@@ -22,6 +22,12 @@ export const titleOf = (entry: Pick<PastVersion, 'version'>): Words => (entry.ve
 const FROM = { file: 'specs.pastVersions.entry.fromFile', source: 'specs.pastVersions.entry.fromSource', table: 'specs.pastVersions.entry.fromTable' } as const
 
 /** "Taken over from SharePoint on 4 May 2026." `date` writes a moment, as the person's day. */
+/** Where an entry that waits was read: two files can each have a "Version 1". Null where the reader may not know the file. */
+export function waitingWords({ origin, proof, sourceName }: Pick<PastVersion, 'origin' | 'proof' | 'sourceName'>): Words | null {
+  if (origin === 'source') return sourceName === null ? null : { key: 'specs.pastVersions.entry.waitsSource', values: { name: sourceName } }
+  return proof.fileName === null ? null : { key: 'specs.pastVersions.entry.waitsFile', values: { name: proof.fileName, version: proof.fileVersion ?? 1 } }
+}
+
 export function originWords(entry: Pick<PastVersion, 'origin' | 'sourceName' | 'proof' | 'takenOverAt'>, date: (iso: string) => string): Words | null {
   if (!entry.takenOverAt) return null
   const day = date(entry.takenOverAt)

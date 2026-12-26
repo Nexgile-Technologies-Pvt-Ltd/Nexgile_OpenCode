@@ -16,13 +16,14 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
 import { agentProblem, isActive } from '../agent/model'
 import { SpecsProblemNotice } from '../components/parts'
+import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { KNOWLEDGE_POLL_MS } from '../knowledge/model'
 import { projectOfPath } from '../paths'
 import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import { fileChoices, type FileChoice } from '../sources/choices'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { correctedFields, draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, FIELD_KEYS, isProofUrl, pastVersionProblem, problemPlace, readingWords, titleOf, tooNewWords, type Draft, type FactField, type Words } from './model'
+import { correctedFields, draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, FIELD_KEYS, isProofUrl, pastVersionProblem, problemPlace, readingWords, titleOf, tooNewWords, waitingWords, type Draft, type FactField, type Words } from './model'
 import { useDays, type PastVersionsClient } from './PastVersions'
 
 const MOST: Partial<Record<FactField, number>> = { version: 100, author: 200, approvedBy: 200, meaning: 200 }
@@ -77,9 +78,20 @@ export function Proposal({ entry, draft, open, fault, incomplete, busy, madeOn, 
   const facts = factsOf(draft)
   const title = titleOf(facts)
   const name = t(title.key, title.values)
+  const from = waitingWords(entry)
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-past-proposal={entry.id}>
       <h4 className="min-w-0 break-words text-label-sm font-medium" dir="auto">{name}</h4>
+      {(from || entry.proof.url) && (
+        <p className="min-w-0 break-words text-label-sm text-foreground/70" data-past-proposal-from="">
+          {from && t(from.key, from.values)}{' '}
+          {entry.proof.url && (
+            <a href={entry.proof.url} target="_blank" rel="noopener noreferrer nofollow" className={LINK} aria-label={t('specs.pastVersions.entry.proofLinkOf', { entry: name })}>
+              {t('specs.pastVersions.entry.proofLink')}
+            </a>
+          )}
+        </p>
+      )}
       {!open && (
         <p className="min-w-0 break-words text-label-sm" data-past-proposal-words="">
           {factWords({ ...facts, origin: entry.origin, namesLeftOut: false, corrected: correctedFields(entry, facts) }, day)

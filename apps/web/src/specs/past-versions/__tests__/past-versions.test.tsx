@@ -170,6 +170,17 @@ describe('an entry that waits', () => {
     expect(textOf(html)).toContain('K. Weber, 12 March 2023')
     for (const button of ['take', 'correct', 'discard']) expect(html).toContain(`data-past-proposal-${button}`)
   })
+  test('says which file it is from: two files can each have a version 1', () => {
+    expect(textOf(shown({ sourceName: null }))).toContain('From the file Minutes.docx, version 3.')
+    // of a connected source there is the place, and the original to look at
+    const listed = shown({ origin: 'source', sourceName: 'Shop handbook', proof: { ...proof, fileId: null, fileVersion: null, fileName: null, sha256: null, url: 'https://wiki.example.test/pages/7' } })
+    expect(textOf(listed)).toContain('From Shop handbook. Open the original')
+    expect(listed).toContain('href="https://wiki.example.test/pages/7"')
+    // while its fields are open too
+    expect(textOf(shown({ sourceName: null }, true))).toContain('From the file Minutes.docx, version 3.')
+    // who may not read the file is not told its name
+    expect(shown({ proof: { ...proof, fileName: null } })).not.toContain('data-past-proposal-from')
+  })
   test('without a day it says so, and cannot be taken over before somebody opens its fields', () => {
     const html = shown({ approvedOn: null })
     expect(textOf(html)).toContain('Enter the day of the version or of its approval.')
