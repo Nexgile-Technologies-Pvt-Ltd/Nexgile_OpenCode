@@ -10985,7 +10985,7 @@
   "specs.closing.proposal.title_other": "The agent proposes {{formatted}} points",
   "specs.closing.reopen.open": "Open it again",
   "specs.closing.reopen.save": "Open again",
-  "specs.closing.reopen.text": "Its project can be changed again, and so can this list. The later dates that nobody has ticked off yet go away.",
+  "specs.closing.reopen.text": "Its project can be changed again, and so can this list. The later dates that closing planned and that nobody has ticked off yet go away.",
   "specs.closing.reopen.title": "Open the system again?",
   "specs.closing.role.admin": "Owners and admins",
   "specs.closing.role.editor": "Everyone who edits",
