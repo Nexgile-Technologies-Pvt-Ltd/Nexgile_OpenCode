@@ -46,6 +46,9 @@ function keepForm(form: CanvasForm): void {
   }
 }
 
+/** After this pause a search shows the step that it found. */
+const STOPPED_TYPING_MS = 250
+
 const TOOL = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium hover:bg-fill-hover aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 function Tool({ label, onClick, disabled = false, children, ...rest }: { label: string; onClick(): void; disabled?: boolean; children: ReactNode; [data: `data-${string}`]: string }) {
@@ -134,7 +137,10 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     if (step) setActiveName(nameOfStep(picture, step))
   }, [picture])
   const card = useCallback((key: string) => root.current?.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(key)}"]`), [])
+  /** What the search found, until the person stops typing (`onQuery`). */
+  const foundSoon = useRef<string | null>(null)
   const show = useCallback((key: string) => {
+    foundSoon.current = null
     setActive(key)
     card(key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [card, setActive])
@@ -194,13 +200,26 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   const goTo = (by: 1 | -1) => {
     if (found.length === 0) return
     const next = at < 0 ? (by === 1 ? 0 : found.length - 1) : (at + by + found.length) % found.length
-    show(found[next]!)
+    if (foundSoon.current === null) return show(found[next]!)
+    foundSoon.current = found[next]!
+    setActive(found[next]!)
   }
   const onQuery = (value: string) => {
     setQuery(value)
     const first = findSteps(texts, value)[0]
-    if (first) show(first)
+    foundSoon.current = first ?? null
+    if (first) setActive(first)
   }
+  // On a small window the page itself scrolls, and the field with it. Safari brings the field back a moment after each letter, so a step
+  // that is shown at once would be away again
+  useEffect(() => {
+    if (foundSoon.current === null) return
+    const timer = setTimeout(() => {
+      if (foundSoon.current !== null) show(foundSoon.current)
+    }, STOPPED_TYPING_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query])
   const isSearching = query.trim() !== ''
 
   // --- Size --------------------------------------------------------------------------------------------------------------------------
@@ -236,7 +255,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     if (event.key !== 'Escape' || event.defaultPrevented) return
     // Let the open picker handle Escape before dismissing the entire panel.
     if (CSS.supports('selector(select:open)') && event.currentTarget.querySelector('select:open')) return
-    if (event.target instanceof HTMLInputElement && isSearching) return setQuery('')
+    if (event.target instanceof HTMLInputElement && isSearching) return onQuery('')
     close()
   }
   // Where nothing is selected, Firefox sends these two to the page as a whole, and not to the step that has the focus

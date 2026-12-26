@@ -383,7 +383,12 @@ test('a phone and a browser at 200%: the list with the same steps, words and sid
     expect(await steps(page)).toEqual(wide)
     await expectNoSidewaysScroll(page, `the list at ${width} px`)
     await expectAccessible(page)
-    await page.getByRole('searchbox').fill('finance-lead')
+    // The first step that is found comes into view, although Safari goes back to the field after each letter. So does the next one with Enter
+    const search = page.getByRole('searchbox')
+    await search.pressSequentially('finance-lead')
+    await inView(step(page, 'book').locator('span').first())
+    await search.fill('')
+    await search.fill('finance-lead')
     await page.keyboard.press('Enter')
     await inView(step(page, 'ask-finance').locator('span').first())
     await step(page, 'book').click()
