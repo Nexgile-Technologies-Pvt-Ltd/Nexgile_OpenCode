@@ -925,9 +925,41 @@
       "checked": "Unit 220 pass, desktop 16 pass. By hand with a real model: two skills, an own agent, a plugin with two commands and an agent made in Settings and used at once: 23 of 23 modules of a pom right, three planted faults of an expression found. 24 of 26 claims of the agent hold. Repaired: a skill for this project went into the folder of the app. Not checked: a marketplace on the internet",
       "commit": "6a1d18bd7f",
       "at": "2026-12-26T05:25:52.155Z"
+    },
+    "desktop/E10-outputs-browser": {
+      "outcome": "fixed",
+      "checked": "Unit 176 pass, desktop 10 pass. By hand with a real model on Eclipse Ditto: a workbook of its 62 modules, 3,871 files, 518,447 lines and 1,599 tests, all equal to an own count, with SUMIF formulas, a chart and a Chinese sheet name. Repaired: tables in answers held figures that stood in no output (38 of 287 before, 21 of 463 after). Not checked: the add-ins inside Office, computer use on macOS and Windows",
+      "commit": "3d67b8b8ce",
+      "at": "2026-12-26T06:48:06.805Z"
+    },
+    "desktop/E11-background": {
+      "outcome": "fixed",
+      "checked": "Unit 21 pass, desktop 5 pass. By hand with a real model: an automation with Umlaut and Chinese letters asked for in a chat, written after an approval, run on its minute with the right count (0 of 886 Java files), run by Run Test, switched off (no run in 8 minutes), deleted. Repaired: the guides named a folder of older installs, so the agent searched 25 steps for the place of automations.json. Not checked: the tray on macOS and Windows, launch at login there",
+      "commit": "8ec873c6dd",
+      "at": "2026-12-26T06:48:07.462Z"
+    },
+    "desktop/E12-enterprise": {
+      "outcome": "fixed",
+      "checked": "Unit 99 pass, desktop 8 pass. By hand: audit export of 24 chats and 906 records, sha256 and hash chain right; OpenTelemetry to an own collector, without content unless switched on. Repaired: a password inside a text of the content went out in both. Not checked: a real device management system, a real account service",
+      "commit": "49c59fc942",
+      "at": "2026-12-26T06:48:08.116Z"
+    },
+    "desktop/E13-polish": {
+      "outcome": "fixed",
+      "checked": "Unit 171 pass, 4 skipped, desktop 11 pass, 9 need an installed package. By hand: a chat of 269 tool calls exported as Markdown, HTML and PDF; the shortcuts page and its conflict. Repaired: a settings page opened by a link was out of view in the list. Not checked: installers, signed packages, updates, macOS and Windows",
+      "commit": "b4e6214033",
+      "at": "2026-12-26T06:48:08.803Z"
+    },
+    "desktop/E14-quality": {
+      "outcome": "pass",
+      "checked": "Unit 115 pass, desktop 5 pass. Budgets on this machine: cold start 3.1 s, first reply 1.7 s, 984 of 1,400 MB. Not checked: the runners of GitHub",
+      "at": "2026-12-26T06:48:09.434Z"
     }
   },
-  "unreachable": {},
+  "unreachable": {
+    "artifacts:publishClaude": "publishes to a person's Claude account, and this stack has none; without one the call answers that an account is needed",
+    "pages:publishClaudeArtifact": "publishes to a person's Claude account, and this stack has none; without one the call answers that an account is needed"
+  },
   "used": {
     "routes": [
       "activity.list",
