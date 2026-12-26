@@ -263,27 +263,29 @@ Your program stands outside the Runtime, so it sees what a program of the Runtim
 | An HTTP answer from 500 on | The same |
 | The HTTP answer 429 | Wait as `retry-after` says, then send the same call again |
 | `not_known_yet` | Wait a moment, then send the same call again. With `takes_long`, wait some seconds longer each time: the answer can take minutes to be known |
+| `failed` with the code `too_many_calls` or `not_reachable` | The business system is busy or away, and nothing has happened. Wait a minute, then send the same call again |
 | `unknown` | Stop the work on this case and tell a person. The same call later says how it ended |
 
 Never change the input to "get it through": another amount or another text is another request, and the package decides whether that is other work (`key_reused` when it is not).
 
 This is measured. The run with faults of the gateway ([what it does and what its numbers mean](gateway.md#when-things-go-wrong)) can give its orders through the door: `bun run load:faults --through door`. Its agents are programs outside the Runtime that keep to the table above, all with one access key, and give up on a call after 1.5 seconds. Around them, three of ten calls to a business system go wrong, a Runtime loses its power, and the database and the business systems are away for a time. At the end, three lists are compared: what the ledger says, what the business systems did, and what the door told the agents.
 
-The run of 25 December 2026 had 3,000 orders by 20 agents at once, with two programs on one database and a fault in 30 of 100 calls of a system. 18 times a program was killed, 4 times PostgreSQL was restarted without a warning, and twice the business systems were away. It took 3 minutes on 4 processors ([the whole result](../../infra/load/agents/faults/results/2026-12-25-3000-seed-1-through-the-door.json)):
+The run of 26 December 2026 had 3,000 orders by 20 agents at once, with two programs on one database and a fault in 30 of 100 calls of a system. 18 times a program was killed, 4 times PostgreSQL was restarted without a warning, and twice the business systems were away. It took 3 minutes on 4 processors ([the whole result](../../infra/load/agents/faults/results/2026-12-26-3000-seed-1-through-the-door.json)):
 
 | What | Number |
 | --- | --- |
-| Actions that the agents tried and a system was called for | 2,883 |
+| Actions that the agents tried and a system was called for | 2,885 |
 | Duplicates, losses, wrong states, wrong answers to an agent and passed limits that nobody was told of | 0 |
-| Done once, and the ledger, the system and the agent say so | 2,641 |
-| Told loudly: a system without a key did it twice (74), or it happened after a look had found nothing (13) | 87 |
-| Refused rightly, because of the limit | 97 |
-| Not done although it was right | 154 (5.3 of 100): too many calls for the system (112), a fault hid the object (36), it was away (3), an answer was missing and a later look found that nothing had happened (3) |
-| `unknown` at first | 20 (0.7 of 100) |
+| Done once, and the ledger, the system and the agent say so | 2,767 |
+| Told loudly: a system without a key did it twice (83), or it happened after a look had found nothing (14); four of them are both | 93 |
+| Refused rightly, because of the limit | 111 |
+| Not done although it was right | 21 (0.7 of 100): a fault hid the object (16), an answer was missing and a later look found that nothing had happened (5) |
+| `unknown` at first | 10 (0.3 of 100) |
 | `unknown` after the later looks of 24 hours | 0 |
-| Not asked, because the agent had stopped its work at an `unknown` before | 21 |
-| Calls that an agent sent again because no answer came | 939 |
-| Calls that an agent sent again after `not_known_yet` | 4 |
+| Not asked, because the agent had stopped its work at an `unknown` before | 8 |
+| Calls that an agent sent again because no answer came | 978 |
+| Calls that an agent sent again after `not_known_yet` | 2 |
+| Calls that an agent sent again because the system was busy or away | 85 |
 | Requests that were sent back as too many (429) | 0 |
 
 With one protection of the ledger taken away, the run through the door finds the damage, so it would find a mistake (120 orders each): without the key, 17 actions done again; without the check of the result, 1 silent duplicate, 6 wrong states and 1 passed limit; without the reservation of the limit, 3 passed limits.

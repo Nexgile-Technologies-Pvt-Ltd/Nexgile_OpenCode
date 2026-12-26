@@ -1,0 +1,103 @@
+{
+  "at": "2026-12-26T08:40:05.775Z",
+  "commit": "076ead0634430dcf3b611fd5550653da99c69fe3",
+  "changedSinceCommit": false,
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memoryGiB": 16,
+    "os": "linux 6.18.44-fc-v5705",
+    "bun": "1.4.5"
+  },
+  "wrong": [],
+  "options": {
+    "seed": 1,
+    "actions": 3000,
+    "share": 0.3,
+    "stops": 15,
+    "databaseStops": 4,
+    "systemStops": 2,
+    "runtimes": 2,
+    "casesAtOnce": 5,
+    "agentsAtOnce": 4,
+    "speed": 30,
+    "through": "door"
+  },
+  "seconds": 206,
+  "tried": 2885,
+  "calls": {
+    "write": 3387,
+    "look": 6439
+  },
+  "faults": {
+    "write": {
+      "error_500": 150,
+      "wrong_shape": 150,
+      "twice": 145,
+      "late": 137,
+      "limit_429": 137,
+      "lost_answer": 148,
+      "slow": 139
+    },
+    "look": {
+      "limit_429": 396,
+      "error_500": 396,
+      "wrong_shape": 411,
+      "lost_answer": 393,
+      "slow": 378
+    }
+  },
+  "hardStops": 18,
+  "databaseStops": 4,
+  "systemStops": 2,
+  "hoursAfter": 24,
+  "comparison": {
+    "orders": 3000,
+    "right": 2767,
+    "notDone": 132,
+    "unknown": 0,
+    "loud": 93,
+    "notAsked": 8,
+    "silentDuplicates": 0,
+    "silentLosses": 0,
+    "wrongStates": 0,
+    "wrongReports": 0,
+    "doneAgain": 0,
+    "strange": 0,
+    "limitsPassed": 0,
+    "limitsPassedLoudly": 4,
+    "unknownBecause": {},
+    "onceUnknownBecause": {
+      "too_many_calls": 3,
+      "bad_answer": 7
+    },
+    "loudBecause": {
+      "happened_after_all": 14,
+      "more_than_once": 83
+    },
+    "refusedRightly": {
+      "over_limit": 111
+    },
+    "notDoneBecause": {
+      "not_there": 16,
+      "unknown, and a later look showed that it had not happened": 5
+    },
+    "examples": []
+  },
+  "readable": {
+    "places": [],
+    "signs": 2492
+  },
+  "shares": {
+    "onceUnknown": 0.003,
+    "notDoneForNothing": 0.007
+  },
+  "outside": {
+    "answered": 3179,
+    "againAfterNoAnswer": 978,
+    "againAfterNotKnownYet": 2,
+    "againAfterFailed": 85,
+    "sentBack": 0,
+    "stoppedAtUnknown": 5
+  }
+}

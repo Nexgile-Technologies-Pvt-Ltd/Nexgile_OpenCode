@@ -1,0 +1,97 @@
+{
+  "at": "2026-12-26T08:12:08.989Z",
+  "commit": "5f646926c97229a085fdea84f9f5619074b41586",
+  "changedSinceCommit": false,
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memoryGiB": 16,
+    "os": "linux 6.18.44-fc-v5705",
+    "bun": "1.4.5"
+  },
+  "wrong": [],
+  "options": {
+    "seed": 1,
+    "actions": 11600,
+    "share": 0.3,
+    "stops": 50,
+    "databaseStops": 12,
+    "systemStops": 6,
+    "runtimes": 2,
+    "casesAtOnce": 5,
+    "agentsAtOnce": 4,
+    "speed": 30
+  },
+  "seconds": 960,
+  "tried": 11117,
+  "calls": {
+    "write": 12909,
+    "look": 20589
+  },
+  "faults": {
+    "write": {
+      "wrong_shape": 574,
+      "error_500": 556,
+      "limit_429": 523,
+      "twice": 546,
+      "lost_answer": 537,
+      "late": 551,
+      "slow": 536
+    },
+    "look": {
+      "error_500": 1309,
+      "lost_answer": 1214,
+      "limit_429": 1219,
+      "wrong_shape": 1202,
+      "slow": 1170
+    }
+  },
+  "hardStops": 57,
+  "databaseStops": 12,
+  "systemStops": 6,
+  "hoursAfter": 25,
+  "comparison": {
+    "orders": 11600,
+    "right": 10609,
+    "notDone": 599,
+    "unknown": 0,
+    "loud": 319,
+    "notAsked": 73,
+    "silentDuplicates": 0,
+    "silentLosses": 0,
+    "wrongStates": 0,
+    "wrongReports": 0,
+    "doneAgain": 0,
+    "strange": 0,
+    "limitsPassed": 0,
+    "limitsPassedLoudly": 15,
+    "unknownBecause": {},
+    "onceUnknownBecause": {
+      "bad_answer": 28,
+      "timeout": 8,
+      "server_error": 1,
+      "too_many_calls": 6
+    },
+    "loudBecause": {
+      "happened_after_all": 50,
+      "more_than_once": 269
+    },
+    "refusedRightly": {
+      "over_limit": 392
+    },
+    "notDoneBecause": {
+      "not_there": 154,
+      "unknown, and a later look showed that it had not happened": 31,
+      "over_limit, and in the end there was room": 22
+    },
+    "examples": []
+  },
+  "readable": {
+    "places": [],
+    "signs": 9573
+  },
+  "shares": {
+    "onceUnknown": 0.004,
+    "notDoneForNothing": 0.019
+  }
+}
