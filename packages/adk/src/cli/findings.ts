@@ -1,7 +1,7 @@
 /** What is wrong with a package, said as a compiler says it, so that an editor makes a link of each line. */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { checkPackage } from '@nexgile/agent-spec/check'
-import { readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
+import { PackageMemory, readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { pathText, type AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Project } from './project.ts'
 import { compareText } from './text.ts'
@@ -58,10 +58,16 @@ export interface Checked {
 export const findingsOf = (problems: ReadonlyArray<FileProblem & { fix?: string }>, show: (file: string) => string, severity: Finding['severity'] = 'error'): Finding[] =>
   problems.map(({ file, line, column, code, path, message, fix }) => ({ file: show(file), ...(line === undefined ? {} : { line, column: column ?? 1 }), code, severity, place: pathText(path), message, ...(fix === undefined ? {} : { fix }) }))
 
+/**
+ * What this program knows of the files that it has read. "dev" gets all of them anew after each change, "diff" has two packages that are
+ * nearly the same, and "sign" reads what it has checked. Whoever takes files from somewhere asks for `MEMORY.known(files)`.
+ */
+export const MEMORY = new PackageMemory()
+
 /** `lineOf`: the line of the code that wrote a place, when the package is written in code. */
 export function checkFiles(files: PackageFiles, show: (file: string) => string, before: readonly Finding[] = [], lineOf?: Project['lineOf']): Checked {
-  const read = readPackage(files)
-  const check = checkPackage(read, { cedar })
+  const read = readPackage(files, MEMORY)
+  const check = checkPackage(read, { cedar, memory: MEMORY })
   const shown = check.findings.map(({ severity, path, file, line, column, ...finding }): Finding => {
     // nobody sees the YAML that code writes. A line in a policy or a text is one of the code too
     const written = line === undefined || file.endsWith('.yaml') ? file : `${file}:${line}`

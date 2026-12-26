@@ -1,3 +1,4 @@
+import { sameBytes } from '../files/memory.ts'
 import type { OpenPackage } from '../files/read.ts'
 import { PACKAGE_PARTS, PART_NAMES, filePath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
@@ -37,7 +38,7 @@ const COUNTED_BY_ID: ReadonlySet<PartName> = new Set(['actions', 'agents', 'work
 export function describeChanges(before: Version | null, after: Version | null): PackageChanges {
   const [was, is] = [before ?? EMPTY, after ?? EMPTY]
   const unreadable = [...new Set([...was.broken, ...is.broken])]
-    .filter((file) => !sameBytes(was.files.get(file), is.files.get(file)))
+    .filter((file) => !isSame(was.files.get(file), is.files.get(file)))
     .sort()
     .map((file) => ({ file, before: was.broken.has(file), after: is.broken.has(file) }))
   const hidden = new Set(unreadable.map(({ file }) => file))
@@ -62,6 +63,8 @@ export function describeChanges(before: Version | null, after: Version | null): 
       whole(out, 'added', path, file, is)
       continue
     }
+    // read once for both sides (`PackageMemory`), and nothing in it has another name now
+    if (earlier.value === file.value && renamed.size === 0 && stepIds.size === 0) continue
     const { part, id, value } = file
     const at: At = { file: path, part, ...(id !== undefined && { id }), ...titleOf(file), inside: [], before: [], after: [], around: { ...NOTHING, matters: deciding.has(`${part}/${id}`) || deciding.has(`${part}/${earlier.id}`) } }
     if (part === 'policies') {
@@ -85,7 +88,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
     compareFields(out, at, shape, then as JsonObject, value as JsonObject)
   }
 
-  const form = [...now].filter(([path]) => !out.files.has(path) && old.has(path) && !sameBytes(was.files.get(path), is.files.get(path))).map(([path]) => path).sort()
+  const form = [...now].filter(([path]) => !out.files.has(path) && old.has(path) && !isSame(was.files.get(path), is.files.get(path))).map(([path]) => path).sort()
   return { changes: inOrder(out.changes), total: out.total, form, unreadable }
 }
 
@@ -150,7 +153,7 @@ function findRenames(old: Files, now: Files, workflows: Version['model']['workfl
   for (const [path, { part, id, value }] of old) {
     if (part !== 'workflows') continue
     const after = now.get(renamed.get(path) ?? path)
-    if (!after) continue
+    if (!after || after.value === value) continue
     const { steps } = renamedSteps(withNewNames(part, value, newId, after.value) as never, after.value as never)
     if (steps.size > 0) stepIds.set(after.id ?? id!, steps)
   }
@@ -181,7 +184,7 @@ function filesOf({ model }: Version, hidden: ReadonlySet<string>): Files {
   return files
 }
 
-const sameBytes = (a: Uint8Array | undefined, b: Uint8Array | undefined): boolean => a === b || (a !== undefined && b !== undefined && a.length === b.length && a.every((byte, index) => byte === b[index]))
+const isSame = (a: Uint8Array | undefined, b: Uint8Array | undefined): boolean => a === b || (a !== undefined && b !== undefined && sameBytes(a, b))
 
 function titleOf({ value }: { value: Json }): { title?: string } {
   const title = typeof value === 'object' && value !== null ? (value as JsonObject).title : undefined

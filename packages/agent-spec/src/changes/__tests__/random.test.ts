@@ -108,6 +108,9 @@ describe('random changes with a fixed seed', () => {
       let after = before
       for (let count = 1 + random(4); count > 0; count--) after = change(random, after)
       const there = describeChanges(versionOf(before), versionOf(after)).changes
+      // what did not change is the same value in both here, as when one memory has read them. Read apart, it says the same
+      const apart = describeChanges(versionOf(before), versionOf(structuredClone(after))).changes
+      if (JSON.stringify(apart) !== JSON.stringify(there)) expect({ seed, there }).toEqual({ seed, there: apart })
       const back = describeChanges(versionOf(after), versionOf(before)).changes
       const [forth, returned] = [there.map((one) => said(one, false)).sort(), back.map((one) => said(one, true)).sort()]
       if (JSON.stringify(forth) !== JSON.stringify(returned)) expect({ seed, forth }).toEqual({ seed, forth: returned })

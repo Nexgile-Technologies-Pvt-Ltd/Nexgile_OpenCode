@@ -143,6 +143,26 @@ describe('formats', () => {
   })
 })
 
+test('a file that is the same in both versions is read once', () => {
+  // 1 MB, in which nothing but the reading takes long
+  const tests = Object.fromEntries(Array.from({ length: 40 }, (_, one) => {
+    const rows = Array.from({ length: 300 }, (_, row) => `      - { id: inv-${row}, customerId: cus-1, total: "${row}.00", description: Desk with drawers }`).join('\n')
+    return [`tests/large-${one}.yaml`, `id: large-${one}\ntitle: A large test\nworkflow: refund\nstart:\n  ledgerly:\n    invoices:\n${rows}\ninput: { letter: x }\nexpect: { result: booked }\n`]
+  }))
+  const large = { ...refund, ...tests }
+  const cost = (work: () => void) => Math.min(...Array.from({ length: 3 }, () => {
+    const from = process.cpuUsage()
+    work()
+    const { user, system } = process.cpuUsage(from)
+    return user + system
+  }))
+  // read once too, and everything in it is new
+  const first = cost(() => void between([large], null, 1))
+  const next = cost(() => expect(between([large, edit(large, ACTION, 'max: "5000.00"', 'max: "8000.00"')], 1, 2).total.riskier).toBe(1))
+  // it takes 0.45 times as long, and 0.9 times when both are read whole
+  expect(next / first).toBeLessThan(0.65)
+}, 60_000)
+
 describe('short values', () => {
   test('small fields stay and long ones go; a text and a list are cut', () => {
     const value = { id: 'a', text: 'x'.repeat(5_000), effect: 'final', steps: Array.from({ length: 100 }, (_, i) => ({ id: `s${i}`, title: 'y'.repeat(50) })) }

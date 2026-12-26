@@ -69,3 +69,25 @@ test('only a file that changed is read again', () => {
   expect([...now].filter(([name, value]) => old.get(name) !== value).map(([name]) => name)).toEqual(['agents/letter-reader'])
   expect(now.size).toBeGreaterThan(8)
 })
+
+test('files that come anew are known by what they hold', () => {
+  const memory = new PackageMemory()
+  const anew = () => new Map([...example('v1/refund')].map(([path, content]) => [path, content.slice()]))
+  const first = memory.known(anew())
+  const [again, other] = ['agents/letter-reader.yaml', 'connections.yaml']
+  const next = anew()
+  next.set(again, bytes(textOf(next, again).replace(/title: ./, 'title: X')))
+  next.set('agents/second.yaml', next.get(again)!)
+  next.delete(other)
+  const second = memory.known(next)
+  expect([...second.keys()]).toEqual([...next.keys()])
+  expect([...second].filter(([path, content]) => first.get(path) !== content).map(([path]) => path)).toEqual([again, 'agents/second.yaml'])
+  for (const [path, content] of next) expect(second.get(path)).toEqual(content)
+  // nobody has the one that is gone any more; the changed one is known again
+  const third = memory.known(new Map([...next].map(([path, content]) => [path, content.slice()])).set(other, anew().get(other)!))
+  expect([third.get(again) === second.get(again), third.get(other) === first.get(other)]).toEqual([true, false])
+  // a file that is shorter or longer begins the same
+  const cut = memory.known(new Map([[again, third.get(again)!.slice(0, -1)]]))
+  const whole = memory.known(new Map([[again, third.get(again)!.slice()]]))
+  expect([cut, whole].map((files) => files.get(again)!.length - third.get(again)!.length)).toEqual([-1, 0])
+})

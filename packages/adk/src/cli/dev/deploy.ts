@@ -7,7 +7,7 @@ import { digestPackage, keySigner, signRelease } from '@nexgile/agent-spec/relea
 import { bytesOfDraft } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { CommandError } from '../exit.ts'
-import type { Finding, Hidden } from '../findings.ts'
+import { MEMORY, type Finding, type Hidden } from '../findings.ts'
 import { checkFolder, openPackage } from '../folder.ts'
 import type { Surroundings } from '../command.ts'
 import { listed, type Release } from '../releases.ts'
@@ -96,7 +96,7 @@ export class Deployer {
     files.set(MANIFEST, bytesOfDraft(MANIFEST, { ...pkg.manifest, version }, files.get(MANIFEST)))
     const key = await keySigner(this.place.keys.signing.private_key)
     if (!key.ok) throw new NotDeployed([`The key of this folder cannot be used: ${key.message} "nexgile-agents dev --forget" deletes it.`])
-    const signed = await signRelease({ files, released_by: `person:${this.developer.email}`, signers: [key.signer], time: this.now() })
+    const signed = await signRelease({ files, released_by: `person:${this.developer.email}`, signers: [key.signer], time: this.now(), memory: MEMORY })
     // the check above finds everything that this refuses, but for a version that is too long now
     if (!signed.ok) throw new NotDeployed(signed.problems.map(({ file, message }) => `${file}: ${message}`))
 

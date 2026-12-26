@@ -1,5 +1,5 @@
 /** From a package to a release. */
-import { readPackage, type FileProblem, type PackageFiles } from '../files/index.ts'
+import { readPackage, type FileProblem, type PackageFiles, type PackageMemory } from '../files/index.ts'
 import { readPart } from '../schema/index.ts'
 import { packPackage, RELEASE_LIMITS } from './archive.ts'
 import { bytesOf, sha256 } from './bytes.ts'
@@ -16,6 +16,8 @@ export interface ReleaseInput {
   released_by: string
   /** Now, when it is left out. */
   time?: Date
+  /** Of whoever has read the files before: they are not read once more. */
+  memory?: PackageMemory
 }
 
 const problem = (message: string, path: string[] = []): FileProblem => ({ file: '', path, code: 'wrong_value', message })
@@ -28,8 +30,8 @@ export type PrepareResult =
  * Makes the statement of a release and the bytes that have to be signed, for a signature that is made later or somewhere else. The files
  * must have the right form. Whether they fit together, are tested and approved is for the caller to ask first (PKG-4, EVL-3, STU-8).
  */
-export async function prepareRelease({ files, report, released_by, time = new Date() }: ReleaseInput): Promise<PrepareResult> {
-  const read = readPackage(files)
+export async function prepareRelease({ files, report, released_by, time = new Date(), memory }: ReleaseInput): Promise<PrepareResult> {
+  const read = readPackage(files, memory)
   if (!read.ok) return { ok: false, problems: read.problems }
   const digest = await digestPackage(files)
   if (!digest.ok) return digest

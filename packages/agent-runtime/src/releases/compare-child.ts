@@ -4,7 +4,7 @@
  * `compare.ts` starts it and ends it when it takes too long or too much memory.
  */
 import type { Version } from '@nexgile/agent-spec/changes'
-import { readPackage, tidiesUp } from '@nexgile/agent-spec/files'
+import { PackageMemory, readPackage, tidiesUp } from '@nexgile/agent-spec/files'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import { asTried } from '../tries/draft.ts'
 import { changesBetween } from './changes.ts'
@@ -13,9 +13,12 @@ tidiesUp(() => process.memoryUsage.rss(), () => Bun.gc(true))
 const [length, isDraftBefore, isDraftAfter] = process.argv.slice(2)
 const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
 
+/** Most files are the same in both, and those are read once. */
+const memory = new PackageMemory()
+
 function open(archive: Uint8Array, isDraft: boolean): Version | null {
   const unpacked = unpackPackage(archive)
-  const read = unpacked.ok ? readPackage(unpacked.files) : unpacked
+  const read = unpacked.ok ? readPackage(memory.known(unpacked.files), memory) : unpacked
   if (!read.ok) return null
   return isDraft ? { ...read.package, model: asTried(read.package.model) } : read.package
 }

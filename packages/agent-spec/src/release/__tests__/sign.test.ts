@@ -1,11 +1,24 @@
 import { describe, expect, test } from 'bun:test'
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
+import { PackageMemory, readPackage } from '../../files/index.ts'
 import { bytesOf, fromBase64, join, textOf, toBase64 } from '../bytes.ts'
 import { readEnvelope, signedBytes, writeEnvelope } from '../envelope.ts'
 import { bytesToSign, digestPackage, generateKeys, keySigner, prepareRelease, readPublicKey, signRelease, STATEMENT_PATH, STATEMENT_TYPE, unpackPackage, verifyRelease, withSignature, packPackage, type Signer } from '../index.ts'
 import { hex, release, REPORT, signerOf, small, testKey, TIME, trusted } from './helpers.ts'
 
 const input = { files: small(), report: REPORT, released_by: 'person:mia@acme.test', time: TIME }
+
+test('who has read the files gives the memory, and they are not read once more', async () => {
+  const memory = new PackageMemory()
+  const read = readPackage(input.files, memory)
+  if (!read.ok) throw new Error(read.problems[0]!.message)
+  const manifest = read.package.model.manifest
+  const signed = await prepareRelease({ ...input, memory })
+  expect(signed).toEqual(await prepareRelease(input))
+  // it shows in the statement what the memory says
+  memory.right.set(input.files.get('agent-package.yaml')!, { path: 'agent-package.yaml', value: { ...manifest, version: '9.9.9' } })
+  expect(await prepareRelease({ ...input, memory })).toMatchObject({ ok: true, statement: { version: '9.9.9', digest: signed.ok ? signed.statement.digest : '' } })
+})
 
 describe('DSSE', () => {
   test('the test vector of the specification: its bytes, its envelope and its signature', async () => {

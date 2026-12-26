@@ -4,6 +4,7 @@ import { PersonSchema } from '@nexgile/agent-spec/schema'
 import { ExceptionSchema, mainPart, readReport, RULES, type Rule, type TestReportFile, withException, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Command, Surroundings } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
+import { MEMORY } from '../findings.ts'
 import { checkFolder, openPackage, shown } from '../folder.ts'
 import { readNamed } from '../named-file.ts'
 import { writeWhole } from '../whole-file.ts'
@@ -85,7 +86,7 @@ export const sign: Command = {
     const path = options.out === undefined ? join(folder, BUILD_FOLDER, `${name}-${version}.release.tar.gz`) : resolve(around.cwd, options.out)
     if (!project) assertBeside(folder, path, around)
 
-    const signed = await signRelease({ files, released_by: by, signers: [signer], ...(report ? { report } : {}) })
+    const signed = await signRelease({ files, released_by: by, signers: [signer], memory: MEMORY, ...(report ? { report } : {}) })
     // the checks above find everything that this refuses
     if (!signed.ok) throw new Error('A package without findings could not be signed')
     await writeWhole([{ path, bytes: signed.archive }], 'replace', show)

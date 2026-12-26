@@ -3,7 +3,7 @@
  * which tests and agents it touches. Pure: it runs in a process of its own (`../reading`), because a large package takes seconds to read.
  */
 import { RISKS, describeChanges, namedBy, shorten, usesIn, wordsBetween, type Change, type Named } from '@nexgile/agent-spec/changes'
-import { migratePackage, placesOfAll, readPackage, type Migration, type OpenPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import { migratePackage, PackageMemory, placesOfAll, readPackage, type Migration, type OpenPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import type { Json, PartName, ProblemPath } from '@nexgile/agent-spec/schema'
 import { STUDIO_COMPARISON_LIMITS as L, type StudioChange, type StudioComparison, type StudioSideFormat, type StudioTouched } from '@nexgile/platform-client'
 import { oldFiles, whoChanged, type FileHistory } from './who.ts'
@@ -33,7 +33,9 @@ interface Side {
 }
 
 export function compareVersions({ before, after, histories, backwards }: ComparisonTask, migrations?: readonly Migration[]): Compared {
-  const [was, is] = [before && open(before, migrations), open(after, migrations)]
+  // most files are the same in both, and those are read once
+  const memory = new PackageMemory()
+  const [was, is] = [before && open(before, migrations, memory), open(after, migrations, memory)]
   const format = { before: was && was.format, after: is.format }
   if (format.before === 'unknown' || format.after === 'unknown') return { ...nothing(), unreadable: differentFiles(before ?? [], after).map((file) => ({ file, before: format.before === 'unknown', after: format.after === 'unknown' })), format }
   const { changes, total, form, unreadable } = describeChanges(was && was.package, is.package)
@@ -68,10 +70,10 @@ function differentFiles(before: Texts, after: Texts): string[] {
 }
 
 /** The package in the newest format. */
-function open(texts: Texts, migrations: readonly Migration[] | undefined): Side {
-  const files: PackageFiles = new Map(texts.map(([path, content]) => [path, encoder.encode(content)]))
+function open(texts: Texts, migrations: readonly Migration[] | undefined, memory: PackageMemory): Side {
+  const files = memory.known(new Map(texts.map(([path, content]) => [path, encoder.encode(content)])))
   const raised = migratePackage(files, migrations)
-  const read = readPackage(raised.ok ? raised.files : files)
+  const read = readPackage(raised.ok ? raised.files : files, memory)
   // a head that cannot be read is one broken file; a format that nobody knows makes the whole package unreadable
   const unknown = !raised.ok && files.size > 0 && read.package.broken.size === files.size && read.problems.length === 1 && read.problems[0]!.path[0] === 'format'
   return { package: read.package, format: unknown ? 'unknown' : raised.ok && raised.steps.length > 0 ? 'raised' : 'current' }

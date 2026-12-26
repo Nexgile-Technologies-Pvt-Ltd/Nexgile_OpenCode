@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { Surroundings } from './command.ts'
 import { EXIT, CommandError, fileError, wrongUse } from './exit.ts'
-import { checkFiles, type Checked, type Finding } from './findings.ts'
+import { checkFiles, MEMORY, type Checked, type Finding } from './findings.ts'
 import { entryOf, openProject, type Project } from './project.ts'
 import { compareText } from './text.ts'
 
@@ -33,7 +33,7 @@ export async function openPackage(word: string | undefined, around: Surroundings
   if (entry === null) return readFiles(word, around)
   const show = (path: string) => shown(path, around.cwd)
   const { files, findings, lineOf } = await openProject(entry, folder, show, around)
-  return { folder, files: files ?? new Map(), findings, show: () => show(entry), project: { lineOf, isWritten: files !== null } }
+  return { folder, files: files ? MEMORY.known(files) : new Map(), findings, show: () => show(entry), project: { lineOf, isWritten: files !== null } }
 }
 
 /** For a command that writes into the files of a package: a project in code has none. */
@@ -94,5 +94,5 @@ function readFiles(word: string | undefined, { cwd }: Surroundings): PackageFold
   }
   read('')
   if (isTooMuch()) throw new CommandError(EXIT.problem, 'too_large', `${show('')} holds more than ${PACKAGE_LIMITS.files} ${seen.files > PACKAGE_LIMITS.files ? 'files' : 'folders'}, and a package cannot. Is this the folder of the package?`)
-  return { folder, files, findings, show }
+  return { folder, files: MEMORY.known(files), findings, show }
 }

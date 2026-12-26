@@ -95,7 +95,7 @@ Only your own machine reaches this Runtime, and every run is a test. The key in 
 
 ## Save, and run again
 
-- **A saved file** is checked, and in use for the next run in less than a second. Each state of the files is a version of its own, such as `0.1.0-dev.1782375600000`. A run that is open goes on with the version with which it began.
+- **A saved file** is checked, and in use for the next run in less than a second. Only the largest packages take longer: one of 13 MB is in use after 16 seconds. Each state of the files is a version of its own, such as `0.1.0-dev.1782375600000`. A run that is open goes on with the version with which it began.
 - **A mistake** is printed with its file, line and column, as `check` does. New runs stay with the last good state until it is repaired.
 - **The same files as at the last time** are not brought in again. Runs and answers are still there after Ctrl+C and the next start.
 
