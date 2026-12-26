@@ -649,6 +649,23 @@ describe('by day', () => {
     expect(left.decided).toMatchObject([{ field: 'Rebate', runId: null, rows: 0, facts: null }])
     expect(reasonOf(await call(P.editor, 'specs.parityRuns.delete', { ...p, runId: second.run.id }))).toEqual([404, 'not_found'])
   })
+
+  test('a kind that was open again only because of the deleted run is under its rule as before', async () => {
+    const p = await aPlan()
+    const [here, there]: [Line, Line] = [['INV-1', 'Status', 'OPEN', 'open', 'AT'], ['INV-2', 'Status', 'OPEN', 'open', 'DE']]
+    await bring(p, '2026-12-19', [here])
+    const [open] = (await read(p)).open
+    const values = rule({ field: 'Status', when: { kind: 'values', old: ['OPEN'], new: ['open'] }, groups: ['AT'], reason: 'Only the writing' })
+    good(await decide(p, { state: 'expected', groups: at(open!), rule: values }))
+    // the next night has it in a group that the rule does not name
+    const second = await bring(p, '2026-12-20', [here, there])
+    expect((await read(p)).open).toMatchObject([{ id: open!.id, again: 'rule_over', rows: 1 }])
+    const left = good(await call(P.editor, 'specs.parityRuns.delete', { ...p, runId: second.run.id }))
+    expect([left.open, left.openInAll, left.rules.map((r) => r.rows)]).toEqual([[], 0, [1]])
+    expect((await bring(p, '2026-12-21', [here])).run).toMatchObject({ expected: 1, fresh: 0, open: 0 })
+    // and it comes back with the rule, as after any decision
+    expect(kinds(good(await call(P.editor, 'specs.parityRuns.deleteRule', { ...p, ruleId: left.rules[0]!.id })).open)).toEqual(['Status | OPEN>open | open | 1'])
+  })
 })
 
 describe('what is kept', () => {

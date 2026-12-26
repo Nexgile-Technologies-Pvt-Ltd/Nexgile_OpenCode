@@ -159,7 +159,7 @@ export interface GroupRow {
   suggestion: RunSuggestion | null
   firstDay: string
   lastDay: string
-  /** The last run it was in, with its numbers there. */
+  /** The last run it was in, with its numbers there. No facts when all its differences of that run are under a rule. */
   runId: string | null
   rows: number
   cases: number
@@ -173,7 +173,7 @@ const POINT = (tx: OrgTx) => tx.fragment`case when p.id is null then null else j
 const POINT_ROW = (tx: OrgTx) => tx.fragment`left join open_points p on p.org_id = g.org_id and p.id = g.point_id`
 const GROUP = (tx: OrgTx) => tx.fragment`
   g.id, g.version, g.field, g.pattern, g.state, g.again, g.note, g.rule_id as "ruleId", g.decided_by as by, g.decided_at as at, g.suggestion, g.first_day::text as "firstDay", g.last_day::text as "lastDay",
-  s.run_id as "runId", coalesce(s.row_count, 0) as rows, coalesce(s.cases, 0) as cases, s.facts, ${BUG(tx)}, ${POINT(tx)}
+  s.run_id as "runId", coalesce(s.row_count, 0) as rows, coalesce(s.cases, 0) as cases, nullif(s.facts, '{}') as facts, ${BUG(tx)}, ${POINT(tx)}
   from parity_run_groups g
   left join parity_runs r on r.org_id = g.org_id and r.plan_id = g.plan_id and r.day = g.last_day
   left join parity_run_sums s on s.org_id = g.org_id and s.run_id = r.id and s.target_id = g.id
@@ -247,7 +247,10 @@ export async function writeSuggestions(tx: OrgTx, list: ReadonlyArray<{ id: stri
   await tx.named('specs.parity_runs.suggest')`
     update parity_run_groups g set suggestion = x.suggestion, updated_at = ${at} from jsonb_to_recordset((${{ v: list }}::jsonb) -> 'v') as x (id uuid, suggestion jsonb) where g.org_id = ${tx.orgId} and g.id = x.id`
 }
-/** Kinds nobody decided on that no run has any more, and the days of the others, after a run was deleted. */
+/**
+ * After a run was deleted: kinds nobody decided on that no run has any more go, the others get the days of the runs that
+ * are left. One that was open again only because of that run has nothing left to decide: it is under its rule as before.
+ */
 export async function tidyGroups(tx: OrgTx, planId: string, ids: readonly string[], at: Date): Promise<void> {
   if (ids.length === 0) return
   await tx.named('specs.parity_runs.groups_gone')`
@@ -258,6 +261,17 @@ export async function tidyGroups(tx: OrgTx, planId: string, ids: readonly string
     from (select s.target_id as id, min(r.day) as first, max(r.day) as last from parity_run_sums s join parity_runs r on r.org_id = s.org_id and r.id = s.run_id
       where s.org_id = ${tx.orgId} and s.target_id = any(${uuidArray(ids)}::uuid[]) group by s.target_id) x
     where g.org_id = ${tx.orgId} and g.id = x.id`
+  await tx.named('specs.parity_runs.groups_under_again')`
+    with waiting as (
+      select g.id from parity_run_groups g where g.org_id = ${tx.orgId} and g.plan_id = ${planId} and g.id = any(${uuidArray(ids)}::uuid[]) and g.state = 'open' and g.again = 'rule_over'
+        and not exists (select 1 from parity_run_sums s where s.org_id = g.org_id and s.target_id = g.id and s.row_count > 0)),
+    under as (
+      select distinct on (w.group_id) w.group_id as id, w.rule_id as rule from waiting g
+      join parity_run_sums s on s.org_id = ${tx.orgId} and s.target_id = g.id
+      join parity_run_rows w on w.org_id = s.org_id and w.run_id = s.run_id and w.group_id = g.id
+      join parity_run_rules r on r.org_id = w.org_id and r.id = w.rule_id and r.deleted_at is null
+      order by w.group_id, r.created_at desc)
+    update parity_run_groups g set state = 'expected', again = null, rule_id = u.rule, version = g.version + 1, updated_at = ${at} from under u where g.org_id = ${tx.orgId} and g.id = u.id`
 }
 
 export interface SumRow {
