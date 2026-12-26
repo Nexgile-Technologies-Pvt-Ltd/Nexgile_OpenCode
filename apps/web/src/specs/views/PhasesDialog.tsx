@@ -19,7 +19,8 @@ export interface PhasesDialogProps {
   orgId: string
   projectId: string
   phases: readonly WorkItemPhase[]
-  onChanged(): void
+  /** Reads the phases again: the fields stay locked until they show what is stored. */
+  onChanged(): void | Promise<void>
   onClose(): void
 }
 
@@ -40,7 +41,8 @@ export function PhasesDialog(props: PhasesDialogProps) {
     setProblem(null)
     try {
       await call()
-      props.onChanged()
+      // a field that is unlocked with its old text would send the new one a second time when it is left
+      await props.onChanged()
       return true
     } catch (error) {
       setProblem(specsProblem(error))

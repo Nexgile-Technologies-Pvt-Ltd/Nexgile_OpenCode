@@ -100,7 +100,7 @@ export interface ViewsWorkspaceProps {
   exportClient?: ExportClient
   lookups: TableLookups
   /** Phases changed (an event): read them again. */
-  onPhasesChanged?(): void
+  onPhasesChanged?(): void | Promise<void>
   /** WI-4: the project's statuses changed (an event): read them again. */
   onStatusesChanged?(): void
   /** SPC-02's `subscribeProjectEvents` (tests pass a fake). */
