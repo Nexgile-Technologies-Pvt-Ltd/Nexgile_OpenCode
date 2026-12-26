@@ -1,11 +1,24 @@
 /** Reads the body of a request, no more than was allowed. */
+import { AtOnce } from '@nexgile/agent-runtime/clock'
 import { HttpError } from './errors.ts'
 
 export const MAX_BODY = 1024 * 1024
 
-export async function readBody(request: Request, max: number): Promise<Uint8Array> {
+/**
+ * Larger ones are releases, files, and what the functions of action workers give. So many of them come in at the same time, and the others
+ * wait on their connection. As JSON, one takes ten times its size while it is read and worked on, so fewer of those are at work.
+ */
+const [coming, atWork] = [new AtOnce(12), new AtOnce(3)]
+/** The places that a request has taken. Whoever answers it gives them back. */
+export type Places = Array<() => void>
+
+/** Whether it may be larger than nearly all others. The length can be missing. */
+const isLarge = (request: Request, max: number): boolean => max > MAX_BODY && !(Number(request.headers.get('content-length') ?? NaN) <= MAX_BODY)
+
+export async function readBody(request: Request, max: number, places: Places): Promise<Uint8Array> {
   const tooLarge = () => new HttpError('too_large', `The request is larger than ${max} bytes.`)
   if (Number(request.headers.get('content-length') ?? 0) > max) throw tooLarge()
+  if (isLarge(request, max)) places.push(await coming.turn())
   const chunks: Uint8Array[] = []
   let size = 0
   // the length can be missing or wrong, so the bytes are counted too
@@ -18,15 +31,16 @@ export async function readBody(request: Request, max: number): Promise<Uint8Arra
 }
 
 /** The bytes of a file that a route takes as they are. */
-export async function readFile(request: Request, { type, max }: { type: string; max: number }): Promise<Uint8Array> {
+export async function readFile(request: Request, { type, max }: { type: string; max: number }, places: Places): Promise<Uint8Array> {
   if ((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== type) throw new HttpError('wrong_type', `Send the body as ${type}.`)
-  return readBody(request, max)
+  return readBody(request, max, places)
 }
 
-export async function readJson(request: Request, max: number): Promise<unknown> {
+export async function readJson(request: Request, max: number, places: Places): Promise<unknown> {
   // a form of another site cannot send this type, so the check is also a wall against it
   if (!/^application\/json\s*(?:;|$)/i.test(request.headers.get('content-type') ?? '')) throw new HttpError('wrong_type', 'Send the body as application/json.')
-  const bytes = await readBody(request, max)
+  const bytes = await readBody(request, max, places)
+  if (isLarge(request, max)) places.push(await atWork.turn())
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
   } catch {

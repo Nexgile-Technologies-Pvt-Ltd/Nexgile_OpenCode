@@ -1,5 +1,6 @@
 /** The steps of the kind `code` (ADK-4): functions of the customer that read or calculate, each one a call of an action worker. */
 import type { JsonObject, Stops } from '../contracts/index.ts'
+import { onlyReads, roomFor } from '../engine/large.ts'
 import type { FunctionCall, FunctionResult, Functions } from '../interpreter/index.ts'
 import { NO_WORKER } from '../store/index.ts'
 import { type AskedCall, HELD_BACK, WorkerExchange, WorkerRefused } from './exchange.ts'
@@ -46,7 +47,12 @@ export class WorkerFunctions implements Functions {
       const waitHereMs = (await exchange.isThere(asked)) ? this.waitHereMs : 0
       const ended = (await exchange.wait(areaId, id, waitHereMs, { signal, untilStop: true })) ?? ((await exchange.sleep(areaId, id)) ? null : await exchange.wait(areaId, id, 0))
       if (ended === null) return { kind: 'waiting', waitId: id }
-      if (ended.state === 'done') return { kind: 'done', output: ended.output }
+      if (ended.state === 'done') {
+        // whoever comes again for its room gets this answer again
+        onlyReads()
+        roomFor(ended.output)
+        return { kind: 'done', output: ended.output }
+      }
       const { code, message, again } = ended.error
       // the stop came between our question and the begin of the function, or no worker can hear the question any more
       if (code !== HELD_BACK && code !== NO_WORKER) return { kind: 'failed', code, message, again }

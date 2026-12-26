@@ -69,6 +69,8 @@ Measured with the real program in a container with 1 GiB (1,074 MB), all runs of
 | 20, and we ended the program hard twice in the middle | 3 lists of 50,000 rows, 7.8 MB each | 6.7 minutes | 961 MB | 3.0 seconds |
 | 10 | 3 lists of 130,000 short rows, 9 MB each | 4.4 minutes | 955 MB | 3.9 seconds |
 
+What the functions of [action workers](workers.md) give comes in by the same rule. 100 answers of 9 MB at the same moment were all taken after 23 seconds, with up to 891 MB, and others had their answer within 0.6 seconds.
+
 No run failed, and the system never had to end the program. So such runs do not need more memory. They need time: one such list takes five to nine seconds of a processor, and everything else is slower meanwhile. A read that asks the system only for the rows and fields that the case needs helps more than a larger machine.
 
 ## What takes the time

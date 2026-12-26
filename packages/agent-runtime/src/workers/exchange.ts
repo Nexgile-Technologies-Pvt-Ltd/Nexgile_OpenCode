@@ -9,11 +9,12 @@
  * - An action has one call for its attempt in the ledger, for ever: whoever asks again gets what became of the first one.
  */
 import { createHash, randomBytes } from 'node:crypto'
+import { inTurns, Turns } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject, RunScope, StopQuestion } from '../contracts/index.ts'
 import { workerSignal } from '../contracts/index.ts'
 import { keyNotHere } from '../keys/not-here.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { cleanedValue, openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
+import { openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace, valueCleaned } from '../secrets/index.ts'
 import {
   addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
   giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listOpenCalls, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, type OpenCall, putInputOfCall, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
@@ -597,7 +598,7 @@ export class WorkerExchange {
       if (keyNotHere(error)?.isLost !== true) throw error
       return { error: keyLost(error as SecretUnreadable) }
     }
-    if ('output' in said) return sealed ? { output: cleanedValue(said.output, clean) } : said
+    if ('output' in said) return sealed ? { output: await inTurns(valueCleaned(said.output, clean), new Turns()) } : said
     const { code, message, ...more } = said.error
     return { error: { ...more, code: OUR_CODES.has(code) ? 'failed' : code, message: clean(message) } }
   }

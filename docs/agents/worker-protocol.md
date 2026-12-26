@@ -149,7 +149,7 @@ The Runtime answers:
 
 or, with the words of the table above, `{ "taken": false, "why": "too_late" }`. In both cases the call is over for you, and you ask for new work. When no answer comes, send the same result again: the second one changes nothing.
 
-The body has at most 10,000,000 bytes. When the result is larger, send an error with the code `too_large`.
+The body has at most 10,000,000 bytes. When the result is larger, send an error with the code `too_large`. The Runtime works on three results of more than 1 MB at a time, and the others wait on their connection: give this request a minute.
 
 **When your worker has to stop** while a function runs, for example because a new version of it takes its place, wait for the function as long as you can. Then give the call back, and another worker gets it at once:
 

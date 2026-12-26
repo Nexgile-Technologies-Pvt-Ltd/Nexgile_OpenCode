@@ -1,8 +1,9 @@
 /** What a connector does with a large answer when three others are in the memory already (#1650): of each kind the same. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { JsonObject, ToolOutcome } from '../../contracts/index.ts'
-import { NoRoom, onlyReads, roomForLarge } from '../../engine/large.ts'
-import { asStep, Attempt } from '../../engine/step-at-work.ts'
+import { onlyReads } from '../../engine/large.ts'
+import { Attempt } from '../../engine/step-at-work.ts'
+import { endOf, inStep, noRoom } from '../../testing/no-room.ts'
 import { callOf as httpCall, connected } from '../http/__tests__/world.ts'
 import { GET, openWorld, type World } from '../mcp/__tests__/world.ts'
 import { callOf as sqlCall, openShop, type Shop } from '../sql/__tests__/world.ts'
@@ -42,16 +43,13 @@ const reads: Record<string, (isLarge: boolean) => Promise<ToolOutcome>> = {
   mcp: async (isLarge) => mcp.connector.read(await mcp.call(GET, { id: isLarge ? 'many' : 'few' }, { outputSchema: { type: 'object', properties: { items: list } } })),
   sql: (isLarge) => shop.connector.read(sqlCall({ query: `select n::text as id, repeat('x', 1500) as name from generate_series(1, ${isLarge ? 1_000 : 10}) n`, limit: 1_000 }, {}, { outputSchema: list })),
 }
-/** Does it as one attempt of a step. */
-const inStep = <T>(work: () => T, attempt = new Attempt()): T => asStep({ runId: 'r', key: 's' }, work, attempt)
 
 for (const [kind, read] of Object.entries(reads)) {
   describe(kind, () => {
     test('a large answer without room is given up with NoRoom, and comes when there is some', async () => {
-      const others = [new Attempt(), new Attempt(), new Attempt()]
-      for (const other of others) inStep(() => (onlyReads(), roomForLarge()), other)
+      const others = noRoom()
       const mine = () => inStep(() => (onlyReads(), read(true)))
-      expect(await mine().then((outcome) => outcome.kind, (error: unknown) => error)).toBeInstanceOf(NoRoom)
+      expect(await endOf(mine())).toBe('NoRoom')
       // a small one needs none, and whoever may not be asked twice gets its answer
       expect((await inStep(() => (onlyReads(), read(false)))).kind).toBe('done')
       expect((await inStep(() => read(true))).kind).toBe('done')
@@ -63,18 +61,16 @@ for (const [kind, read] of Object.entries(reads)) {
       expect(outcome.kind).toBe('done')
       expect(JSON.stringify(outcome).length).toBeGreaterThan(1_000_000)
       // it keeps its room until its result is kept
-      expect(await mine().then((outcome) => outcome.kind, (error: unknown) => error)).toBeInstanceOf(NoRoom)
+      expect(await endOf(mine())).toBe('NoRoom')
       for (const one of [attempt, ...others]) one.end()
     })
   })
 }
 
 test('the rest of an answer that is given up is not waited for, and the system hears that nobody reads it', async () => {
-  const others = [new Attempt(), new Attempt(), new Attempt()]
-  for (const other of others) inStep(() => (onlyReads(), roomForLarge()), other)
+  const others = noRoom()
   const begun = performance.now()
-  const read = inStep(() => (onlyReads(), http.read(httpCall({ method: 'GET', path: '/endless' }, {}, { outputSchema: list }))))
-  expect(await read.then((outcome) => outcome.kind, (error: unknown) => error)).toBeInstanceOf(NoRoom)
+  expect(await endOf(inStep(() => (onlyReads(), http.read(httpCall({ method: 'GET', path: '/endless' }, {}, { outputSchema: list })))))).toBe('NoRoom')
   await letGo.promise
   expect(performance.now() - begun).toBeLessThan(3_000)
   for (const one of others) one.end()

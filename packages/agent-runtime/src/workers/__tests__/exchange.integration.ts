@@ -4,6 +4,7 @@ import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../../connectors/failure.ts'
 import { workerSignal } from '../../contracts/index.ts'
 import { addAttempt, awaitSignal, getRun, listTroubles, listWaitingFor, listWorkers, NO_WORKER, type OfferedFunction, putConnection } from '../../store/index.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
+import { longestStop } from '../../testing/standstill.ts'
 import { callIdOf, HELD_BACK, withSystem, type WorkerExchange, type WorkerKey } from '../index.ts'
 import { BOOK, done, failure, named, output, shape, TAX, WorkersWorld } from './world.ts'
 
@@ -743,6 +744,27 @@ describe('what a function gives', () => {
       await w.connect('finance', 'prices')
     }
   })
+
+  test('a large answer is looked through in pieces, and everything else goes on meanwhile', async () => {
+    const { x, key } = await fresh()
+    const names = ['a', 'b', 'c', 'd', 'e']
+    for (const name of names) w.secrets.set(`finance/prices-${name}`, `made-up-secret-${name}`)
+    await w.connect('finance', 'prices', { computeTax: { secrets: names } })
+    try {
+      // about 8 MB
+      const lines = Array.from({ length: 60_000 }, (_, i) => ({ id: `inv-${i}`, note: `Paid by card, sent to Main Street ${i}, ada${i}@example.test, +49 30 ${1_000_000 + i}` }))
+      lines[59_999]!.note = 'With made-up-secret-e'
+      const id = await w.ask(x, TAX)
+      const { ticket } = (await w.next(x, key, [TAX]))!
+      await x.alive(key, ticket)
+      const stop = await longestStop(async () => expect(await x.result(key, ticket, output(lines))).toBeNull())
+      // about 40 milliseconds on a quiet machine, and 700 in one piece
+      expect(stop).toBeLessThan(300)
+      expect(await x.wait('finance', id, 0)).toEqual(done([...lines.slice(0, -1), { id: 'inv-59999', note: 'With [secret]' }]))
+    } finally {
+      await w.connect('finance', 'prices')
+    }
+  }, 30_000)
 
   const changes: Array<[string, () => unknown]> = [
     ['has another value', () => w.secrets.set('finance/prices-table', 'made-up-new-secret')],

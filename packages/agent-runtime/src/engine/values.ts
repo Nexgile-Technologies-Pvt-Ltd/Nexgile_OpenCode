@@ -2,9 +2,10 @@
  * Values that are too large for the engine's tables: inputs, results of steps, signals. They lie in the object store of the
  * Runtime, in a folder of the engine, and the engine keeps their digest.
  */
+import { AtOnce } from '../clock/index.ts'
 import type { Json } from '../contracts/index.ts'
 import { sha256, StoreError, type ObjectStore } from '../store/index.ts'
-import { AtOnce, LARGE_BYTES } from './large.ts'
+import { LARGE_BYTES } from './large.ts'
 import type { Patiently } from './outage.ts'
 
 /** A value, or where it lies. */

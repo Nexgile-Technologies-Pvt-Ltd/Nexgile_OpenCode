@@ -8,6 +8,7 @@
 import { type DataSchema, fitData, FunctionCallSchema, KeySentAsSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { FoundWrite, ToolCall, ToolConnector, ToolOutcome, WorkerNeed } from '../contracts/index.ts'
+import { roomFor } from '../engine/large.ts'
 import { type CallError, isAway, NO_WORKER } from '../store/index.ts'
 import type { AskedCall, Ended, WorkerExchange } from './exchange.ts'
 
@@ -43,6 +44,7 @@ export class WorkerConnector implements ToolConnector {
       if (ended === null) await exchange.cancelRead(areaId, id)
       // what no worker took keeps the place of the run in the queue. The answer is worth more than a row that goes by itself after a while
       else if (ended.state === 'done' || ended.error.code !== NO_WORKER) await exchange.forget(areaId, id).catch(unlessAway)
+      if (ended?.state === 'done') roomFor(ended.output)
       return ended === null ? { kind: 'not_known', ...TOO_LATE } : outcomeOf(asked, ended)
     } catch (error) {
       if (!signal?.aborted) throw error

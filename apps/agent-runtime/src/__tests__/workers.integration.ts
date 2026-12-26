@@ -215,6 +215,15 @@ describe('the three requests', () => {
     expect([all.status, all.body.error.code]).toEqual([413, 'too_large'])
   })
 
+  test('large answers wait for each other on their connection, and a wrong one gives its place back', async () => {
+    const send = (ticket: string, body: string) => fetch(`${program.url}/api/v1/worker/calls/${ticket}/result`, { method: 'POST', headers: { ...key.headers, 'content-type': 'application/json' }, body }).then(({ status }) => status)
+    const { ticket: first } = await begun()
+    const long = 'x'.repeat(1_100_000)
+    expect(new Set(await Promise.all(Array.from({ length: 20 }, () => send(first, `{"output":"${long}`))))).toEqual(new Set([400]))
+    const calls = [first, ...(await Promise.all(Array.from({ length: 14 }, () => begun()))).map(({ ticket }) => ticket)]
+    expect(await Promise.all(calls.map((ticket) => send(ticket, JSON.stringify({ output: long }))))).toEqual(calls.map(() => 200))
+  })
+
   test('a key with 200 workers takes no other one, and says so in a way that a worker asks again', async () => {
     const full = await addKey(program, 'finance', 'worker', { worker: { connection: 'probe', functions: [ADD.name] } })
     for (let at = 0; at < 200; at++) expect((await next({ worker: `w-${at}` }, full)).status).toBe(200)

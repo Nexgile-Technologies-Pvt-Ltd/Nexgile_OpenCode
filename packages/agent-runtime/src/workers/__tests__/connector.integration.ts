@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { JsonObject, ToolCall, WorkerNeed } from '../../contracts/index.ts'
 import { listTroubles, StoreError } from '../../store/index.ts'
 import { type ConnectorRig, connectorTests, type SystemFault } from '../../testing/index.ts'
+import { onlyReads } from '../../engine/large.ts'
+import { endOf, inStep, noRoom } from '../../testing/no-room.ts'
 import { type SaidEnd, WorkerConnector, type WorkerExchange, type WorkerKey } from '../index.ts'
 import { BOOK, breaking, failure, output, shape, TAX, WorkersWorld } from './world.ts'
 
@@ -105,6 +107,23 @@ describe('how it ends', () => {
     expect(await connector.write(call(BOOK, { attemptId: 'a', outputSchema: shape({ id: { type: 'string' } }) }))).toMatchObject({ kind: 'done', output: { number: 7 } })
     await working.stop()
   })
+})
+
+test('a read whose answer is large is given up when there is no room, and leaves nothing behind. An action never is', async () => {
+  const { exchange, key, connector, call } = await fresh()
+  const working = w.worker(exchange, key, [TAX, BOOK], () => output('x'.repeat(1_100_000)))
+  const others = noRoom()
+  try {
+    const read = () => endOf(inStep(() => (onlyReads(), connector.read(call(TAX)))))
+    expect(await read()).toBe('NoRoom')
+    expect((await w.sql`select count(*)::int as n from worker_calls`)[0].n).toBe(0)
+    expect(await endOf(inStep(() => connector.write(call(BOOK, { attemptId: crypto.randomUUID() }))))).toBe('done')
+    others[0]!.end()
+    expect(await read()).toBe('done')
+  } finally {
+    for (const other of others) other.end()
+    await working.stop()
+  }
 })
 
 describe('an action', () => {

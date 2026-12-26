@@ -4,6 +4,7 @@ import { workerSignal, type Stop, type StopPlace, type StopQuestion } from '../.
 import type { FunctionCall } from '../../interpreter/index.ts'
 import { STOP } from '../../gateway/__tests__/world.ts'
 import { until } from '../../testing/index.ts'
+import { endOf, inStep, noRoom } from '../../testing/no-room.ts'
 import { WorkerFunctions } from '../index.ts'
 import { failure, output, shape, TAX, WorkersWorld } from './world.ts'
 
@@ -180,4 +181,21 @@ test('a worker that says that it gives something else does not get the call', as
   expect(await t.functions.call(t.call(), never)).toMatchObject({ kind: 'waiting' })
   expect(await t.next([{ ...TAX, output: shape({ rate: { type: 'string' } }) }], 0)).toBeNull()
   expect(await t.next([{ ...TAX, output: shape({ tax: { type: 'string' } }) }], 0)).not.toBeNull()
+})
+
+test('there is no room for a large answer: the step gets the same answer when it comes again, and the function is not done twice', async () => {
+  const t = await fresh()
+  const others = noRoom()
+  try {
+    const mine = () => endOf(inStep(() => t.functions.call(t.call(), never)))
+    const first = mine()
+    await t.work(output({ tax: '1'.repeat(1_100_000) }))
+    expect(await first).toBe('NoRoom')
+    expect(await mine()).toBe('NoRoom')
+    others[0]!.end()
+    expect(await mine()).toBe('done')
+    expect(await t.next([TAX], 0)).toBeNull()
+  } finally {
+    for (const other of others) other.end()
+  }
 })

@@ -1,5 +1,6 @@
 import type { Clock } from '../contracts/index.ts'
 
+export { AtOnce } from './at-once.ts'
 export { pause } from './pause.ts'
 export { SAME_TIME_MS, SharedClock, type SharedClockParts } from './shared.ts'
 export { atOnce, inTurns, Turns } from './turns.ts'

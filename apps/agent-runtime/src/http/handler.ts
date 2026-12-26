@@ -4,7 +4,7 @@ import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
-import { MAX_BODY, readFile, readJson } from './body.ts'
+import { MAX_BODY, type Places, readFile, readJson } from './body.ts'
 import { authorize, type Caller } from './caller.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
@@ -95,22 +95,27 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
   const area = decoded.area ?? ''
   authorize(route, caller, area)
   if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)
-  const ctx = {
-    runtime,
-    request,
-    requestId,
-    caller,
-    area,
-    params: route.params ? check(route.params, decoded, 'path', route.anyText !== undefined) : decoded,
-    query: check(route.query, Object.fromEntries(url.searchParams), 'query'),
-    body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY), 'body', route.anyText !== undefined) : undefined,
-    file: route.file ? await readFile(request, route.file) : new Uint8Array(),
+  const places: Places = []
+  try {
+    const ctx = {
+      runtime,
+      request,
+      requestId,
+      caller,
+      area,
+      params: route.params ? check(route.params, decoded, 'path', route.anyText !== undefined) : decoded,
+      query: check(route.query, Object.fromEntries(url.searchParams), 'query'),
+      body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY, places), 'body', route.anyText !== undefined) : undefined,
+      file: route.file ? await readFile(request, route.file, places) : new Uint8Array(),
+    }
+    const result = await route.handle(ctx as Parameters<Route['handle']>[0])
+    if (route.answer === null) return new Response(null, { status: 204 })
+    if ('own' in route.answer) return result as Response
+    // through the schema: a field that it does not name does not leave
+    return Response.json(route.answer.parse(result), { status: route.status ?? 200 })
+  } finally {
+    for (const end of places) end()
   }
-  const result = await route.handle(ctx as Parameters<Route['handle']>[0])
-  if (route.answer === null) return new Response(null, { status: 204 })
-  if ('own' in route.answer) return result as Response
-  // through the schema: a field that it does not name does not leave
-  return Response.json(route.answer.parse(result), { status: route.status ?? 200 })
 }
 
 export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify, consoleFiles: ConsoleFiles | null = null): (request: Request) => Promise<Response> {
