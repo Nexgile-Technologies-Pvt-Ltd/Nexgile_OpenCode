@@ -17,6 +17,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { SHARED_REQUIREMENT_LIMITS, SPECS_SHARED_REQUIREMENT_ROUTES, SourcesToCheck, type AvailableSharedRequirements, type InsertedSharedRequirement, type RequirementSource, type SharedRequirement, type SharedRequirementDetail, type SharedRequirements } from '@nexgile/platform-client'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -641,8 +642,14 @@ describe('publishing', () => {
     await w.t.admin`insert into requirement_source_shared (source_id, org_id, project_id, shared_id, version, named) select r.id, r.org_id, r.project_id, r.ref_id, 1, '{"key":"X","name":"X","requirementId":"2","title":"x"}'::jsonb from requirement_sources r where r.label = 'filled'`
     const taken = await insert(u.documentId, s, versions)
     expect([taken.status, taken.body.error.details]).toEqual([422, { limit: 'shared_requirement_places', max: places }])
-    const { uses, requirement } = await detail(s)
-    expect([requirement.counts.places, uses.length]).toEqual([places, SHARED_REQUIREMENT_LIMITS.placesListed])
+    for (const known of LATE_STATISTICS) {
+      await lateStatistics(w.t.admin, known, ['requirement_sources', 'requirement_source_shared'])
+      const start = performance.now()
+      const { uses, requirement } = await detail(s)
+      expect([requirement.counts.places, uses.length]).toEqual([places, SHARED_REQUIREMENT_LIMITS.placesListed])
+      // 1 s; through all requirements again for each place it took longer than a statement may, 15 s
+      expect([known, performance.now() - start < 5000]).toEqual([known, true])
+    }
     await w.t.admin`delete from requirement_sources where label = 'filled'`
   })
 })

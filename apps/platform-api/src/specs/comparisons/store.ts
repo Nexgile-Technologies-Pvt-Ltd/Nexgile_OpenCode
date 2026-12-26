@@ -260,18 +260,28 @@ export const cellsOf = (tx: OrgTx, comparisonId: string) => tx.named('specs.comp
   from feature_comparison_cells c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
   where c.org_id = ${tx.orgId} and c.comparison_id = ${comparisonId} order by r.document_id, r.position, r.id`
 
-/** The code that is named for the rules of these documents: up to `COMPARISON_LIMITS.evidence` places for each, and how many there are. */
+/**
+ * The code that is named for the rules of these documents: up to `COMPARISON_LIMITS.evidence` places for each, and how many there are.
+ * The sources and their code are read once, apart: while the statistics do not know rows that were just written, PostgreSQL went
+ * through all of them again for each rule, which took more than 15 seconds for 300 rules.
+ */
 export async function evidenceOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, { places: ComparedEvidence[]; total: number }>> {
   const out = new Map<string, { places: ComparedEvidence[]; total: number }>()
   if (documentIds.length === 0) return out
   const rows = await tx.named('specs.comparisons.evidence')<{ ruleId: string; total: number; repository: string; path: string; lineFrom: number; lineTo: number; commit: string | null; isOld: boolean; provider: string | null; htmlUrl: string | null }>`
+    with sources as materialized (
+      select s.id, s.document_id, s.anchor, s.wording_key, s.activated_at from requirement_sources s
+      where s.org_id = ${tx.orgId} and s.document_id = any(${uuidArray(documentIds)}::uuid[]) and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+    ), code as materialized (
+      select x.* from requirement_source_code x where x.org_id = ${tx.orgId} and x.source_id = any(array(select id from sources))
+    )
     select e.* from (
       select n.id as "ruleId", x.repository, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit, r.provider, ${repositoryUrlSql(tx)} as "htmlUrl",
              (x.state in ('changed', 'gone') or s.wording_key is distinct from coalesce(n.text_key, s.wording_key)) as "isOld", s.activated_at, s.id as source,
              count(*) over (partition by n.id)::int as total, row_number() over (partition by n.id order by s.activated_at desc, s.id) as nth
       from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray(documentIds)}::uuid[])`)}) n
-        join requirement_sources s on s.org_id = ${tx.orgId} and s.document_id = n.document_id and s.anchor = n.anchor and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-        join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
+        join sources s on s.document_id = n.document_id and s.anchor = n.anchor
+        join code x on x.source_id = s.id
         left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
         left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     ) e where e.nth <= ${COMPARISON_LIMITS.evidence} order by e."ruleId", e.nth`

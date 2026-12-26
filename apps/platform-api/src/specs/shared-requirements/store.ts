@@ -225,21 +225,32 @@ export interface UseRow extends Stands {
   suggested: boolean
 }
 
-/** The places of use in projects the person may open: those to decide first, then by project. */
+/**
+ * The places of use in projects the person may open: those to decide first, then by project. The uses and their requirements are
+ * read once each and then put together: while the statistics do not know rows that were just written, PostgreSQL went through all
+ * requirements again for each use, which took more than 15 seconds for 500 uses.
+ */
 export async function usesFor(tx: OrgTx, userId: string, sharedId: string, limit: number): Promise<UseRow[]> {
   const orgRole = await orgRoleOf(tx, userId)
   return tx.named('specs.shared.uses')<UseRow>`
-    select w.source_id as "sourceId", p.id as "projectId", p.key, left(p.name, 200) as name, r.document_id as "documentId", c.slug as "specSlug", left(c.title, 4000) as "specTitle", r.anchor, r.anchor_text as title,
+    with used as materialized (
+      select * from requirement_source_shared where org_id = ${tx.orgId} and shared_id = ${sharedId}
+    ), sources as materialized (
+      select id, document_id, anchor, anchor_text from requirement_sources
+      where org_id = ${tx.orgId} and id = any(array(select source_id from used)) and activated_at is not null and removed_at is null and anchor_gone_at is null
+    ), w as materialized (
+      select used.*, sources.document_id, sources.anchor, sources.anchor_text from used join sources on sources.id = used.source_id
+    )
+    select w.source_id as "sourceId", p.id as "projectId", p.key, left(p.name, 200) as name, w.document_id as "documentId", c.slug as "specSlug", left(c.title, 4000) as "specTitle", w.anchor, w.anchor_text as title,
       w.version, w.different_version as "differentVersion", w.kept_of as "keptOf", w.different_reason as "differentReason", w.different_at as "differentAt", left(u.display_name, 200) as "differentBy",
       exists (select 1 from spec_suggestions g where g.org_id = w.org_id and g.id = w.suggestion_id and g.status = 'pending') as suggested
-    from requirement_source_shared w join shared_requirements q on q.org_id = w.org_id and q.id = w.shared_id
-      join requirement_sources r on r.org_id = w.org_id and r.id = w.source_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
-      join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
+    from w join shared_requirements q on q.org_id = w.org_id and q.id = w.shared_id
+      join spec_documents d on d.org_id = w.org_id and d.id = w.document_id and d.deleted_at is null
       join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
       left join specs c on c.org_id = d.org_id and c.id = d.spec_id left join users u on u.id = w.different_by
-    where w.org_id = ${tx.orgId} and w.shared_id = ${sharedId} and (d.spec_id is null or c.deleted_at is null) and ${viewableProjectCondition(tx, orgRole)}
-    order by ${asksOfShared(tx)} desc, lower(p.name), p.id, c.created_at, r.id limit ${limit}`
+    where (d.spec_id is null or c.deleted_at is null) and ${viewableProjectCondition(tx, orgRole)}
+    order by ${asksOfShared(tx)} desc, lower(p.name), p.id, c.created_at, w.source_id limit ${limit}`
 }
 
 // ── what a source says ──────────────────────────────────────────────────────

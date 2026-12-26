@@ -180,6 +180,23 @@ export async function twoOrgFixture(db: Db): Promise<{ orgA: typeof ORG_A; orgB:
   return { orgA: ORG_A, orgB: ORG_B }
 }
 
+/**
+ * What PostgreSQL can know of a table right after a large write, until autovacuum has looked, up to a minute later: nothing, or
+ * that it was empty. It takes each condition for one that finds a row or two then, and a read that goes through a whole
+ * table again for each row of another shows itself in one of the two.
+ */
+export const LATE_STATISTICS = ['none', 'of an empty table'] as const
+
+/** Keeps what PostgreSQL knows of these tables at one of `LATE_STATISTICS`, whatever is written to them from here on. */
+export async function lateStatistics(admin: SQL, known: (typeof LATE_STATISTICS)[number], tables: readonly string[]): Promise<void> {
+  const [rows, pages] = known === 'none' ? [-1, 0] : [0, 1]
+  for (const table of tables) {
+    await admin`alter table ${admin(table)} set (autovacuum_enabled = false)`
+    await admin`delete from pg_statistic where starelid = ${table}::regclass`
+    await admin`update pg_class set reltuples = ${rows}, relpages = ${pages} where oid = ${table}::regclass`
+  }
+}
+
 /** Drop every nexgile_test_* database (templates included). Returns how many. */
 export async function dropAllTestDatabases(adminUrl: string): Promise<number> {
   const admin = new SQL(withCredentials(adminUrl, { database: 'postgres' }), { max: 1 })

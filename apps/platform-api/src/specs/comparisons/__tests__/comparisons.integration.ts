@@ -15,6 +15,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { ComparisonCandidates, ComparisonList, FeatureComparison, type AnswerPairBody } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -560,6 +561,13 @@ describe('the table', () => {
     expect([many.status, many.body.error.details]).toEqual([422, { limit: 'rules_per_feature_comparison', max: 300 }])
     const page = await get(id)
     expect([page.left.length, page.moreLeft]).toEqual([300, 2])
+    for (const known of LATE_STATISTICS) {
+      await lateStatistics(w.t.admin, known, ['feature_rules', 'requirement_sources', 'requirement_source_code'])
+      const start = performance.now()
+      expect((await get(id)).left).toHaveLength(300)
+      // 0.1 s; through all sources of the organisation again for each rule it was 9 s with 400 sources
+      expect([known, performance.now() - start < 3000]).toEqual([known, true])
+    }
   })
 
   test('while the switch is off nobody is paid for, and an answer that comes then is not used', async () => {
