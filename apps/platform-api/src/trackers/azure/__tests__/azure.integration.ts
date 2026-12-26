@@ -17,7 +17,7 @@ import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { FIELD, type AzureProcess } from '../../../../test/fakes/azure-processes.ts'
 import type { AddWorkItem, AzureMessage } from '../../../../test/fakes/fake-azure-boards.ts'
 import { ensureInternalAgentClient } from '../../../modules/oauth/internal-agent.ts'
-import { A, add, answers, app, azure, azureOrg, azurePerson, azureProject, AZURE_READER, boards, call, capture, choicesOf, clear, closeWorld, connect, drain, get, items, one, openWorld, P, server, textOf, tokens, turnOf, w } from '../../__tests__/trackers-world.ts'
+import { A, add, answers, app, azure, azureOrg, azurePerson, azureProject, AZURE_READER, boards, call, capture, choicesOf, clear, closeWorld, cloud, connect, drain, get, items, one, openWorld, P, refusal, server, textOf, tokens, turnOf, w } from '../../__tests__/trackers-world.ts'
 import { ALL, bring, clearItems, history, item, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
 import { audit, HERE, makeTicket, minutes, NOBODY, sending, settle, start, started, stop, ticketPath, told } from '../../send/__tests__/send-world.ts'
 
@@ -163,6 +163,30 @@ describe('the copy', () => {
     expect(await said({ ticket: `#${invoice}`, tracker: 'Web shop' })).toContain(`has no ticket #${invoice}`)
     expect(await said({ ticket: '#999999' })).toContain('has no ticket #999999')
     expect(await said({ ticket: 'Pay by card' })).toContain('Name the one you mean')
+  })
+
+  test('SHOP of Jira and Shop of Azure DevOps: the name alone is refused with the id of each, so that the wrong one is not imported', async () => {
+    const jira = cloud.project('SHOP', 'Made-up shop')
+    const ticket = jira.addTicket({ title: 'Pay with a voucher', type: 'Story' })
+    const shopId = azureProject('Shop')
+    boards.add('Shop', { title: 'Pay by card' })
+    const ofJira = await add(await connect(), jira.id)
+    const ofAzure = await add(await connect('azure'), shopId)
+    for (const t of [ofJira, ofAzure]) await drain(t.id)
+    const turn = await turnOf(P.editor)
+    const list = async (args: Record<string, unknown> = {}) => turn.call('list_tracker_items', { project: 'SHO', ...args })
+    // both are there, each with its id
+    for (const t of [ofJira, ofAzure]) expect(textOf(await list())).toContain(`tracker ${t.id}`)
+    for (const tracker of ['Shop', 'SHOP', 'shop']) {
+      const no = refusal(await list({ tracker }))!
+      expect(no[0]).toBe('invalid_input')
+      expect(no[1]).toContain(`${ofJira.id} (Jira at https://fabrikam.atlassian.net`)
+      expect(no[1]).toContain(`${ofAzure.id} (Azure DevOps at https://dev.azure.com/fabrikam`)
+    }
+    expect(textOf(await list({ tracker: ofAzure.id }))).toContain('Azure DevOps project Shop')
+    expect(textOf(await list({ tracker: 'Made-up shop' }))).toContain('Jira project SHOP')
+    // the key of a ticket says which of the two it is of
+    expect(textOf(await turn.call('read_tracker_item', { project: 'SHO', tracker: 'Shop', ticket }))).toContain('Pay with a voucher')
   })
 })
 

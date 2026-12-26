@@ -183,7 +183,7 @@ export async function chosenTracker(tx: Parameters<typeof copiedProjects>[0], pr
     could = could.filter((t) => having.includes(t.id))
     if (could.length === 0) throw noTicket('Azure DevOps', input.ticket)
   }
-  const tracker = namedTracker(trackers, input.tracker, project.key) ?? (could.length === 1 ? could[0] : undefined)
+  const tracker = namedTracker(trackers, input.tracker, project.key, could) ?? (could.length === 1 ? could[0] : undefined)
   if (!tracker) throw new McpToolFailure('invalid_input', SEVERAL_TRACKERS)
   return { tracker, row: (await findTracker(tx, tracker.id))! }
 }

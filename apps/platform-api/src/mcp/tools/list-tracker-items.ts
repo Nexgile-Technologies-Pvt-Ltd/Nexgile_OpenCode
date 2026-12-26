@@ -179,7 +179,7 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
   }
   if (!chosen) {
     if (trackers.length === 0) return { result: base, text: `No tickets are copied into ${project.key}. An Owner or Admin of the organisation chooses a project of Jira or Azure DevOps in the project settings under Tickets: ${url}. Until then, import from an attached export (CSV, Excel or JSON).` }
-    const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}) of ${trackerName(t.kind)}, ${t.tickets} tickets`)
+    const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}) of ${trackerName(t.kind)}, ${t.tickets} tickets, tracker ${t.id}`)
     return { result: base, text: ['Several projects with tickets are copied into this project. Name one with tracker:', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
   }
   const { tracker, mapping, ready, by, numbers, titles, view } = chosen
@@ -233,13 +233,26 @@ export const SEVERAL_TRACKERS = 'tracker: several projects with tickets are copi
 /** The key as the copy has it: people say a work item of Azure DevOps with and without its #. */
 export const ticketKeyIn = (kind: string, said: string): string => (kind === 'azure_devops' && /^\d+$/.test(said) ? `#${said}` : said)
 
-/** The one a call means; null: none is copied, or several are and none was named. */
-export function namedTracker<T extends CopiedProject>(trackers: readonly T[], name: string | undefined, projectKey: string): T | null {
-  if (name === undefined) return trackers.length === 1 ? trackers[0]! : null
+/** What a name can mean: the id of one, or all that have it as their key or name in any letter case. */
+function trackersCalled<T extends CopiedProject>(trackers: readonly T[], name: string): readonly T[] {
   const wanted = name.toLowerCase()
-  const tracker = trackers.find((t) => t.id === wanted || t.key.toLowerCase() === wanted) ?? trackers.find((t) => t.name.toLowerCase() === wanted)
-  if (!tracker) throw new McpToolFailure('not_found', `No project ${JSON.stringify(name)} of a tracker is copied into ${projectKey}. Call list_tracker_items without tracker to see them.`)
-  return tracker
+  const one = trackers.find((t) => t.id === wanted)
+  return one ? [one] : trackers.filter((t) => t.key.toLowerCase() === wanted || t.name.toLowerCase() === wanted)
+}
+
+/**
+ * The one a call means; null: none is copied, or several are and none was named. A name that fits several is refused with their
+ * ids: SHOP of Jira and Shop of Azure DevOps are two projects, and nobody would see that the other one was imported. `likely`:
+ * the ones that the call means by what else it says, such as the key of a ticket.
+ */
+export function namedTracker<T extends CopiedProject & { address?: string }>(trackers: readonly T[], name: string | undefined, projectKey: string, likely: readonly T[] = []): T | null {
+  if (name === undefined) return trackers.length === 1 ? trackers[0]! : null
+  const called = trackersCalled(trackers, name)
+  if (called.length === 0) throw new McpToolFailure('not_found', `No project ${JSON.stringify(name)} of a tracker is copied into ${projectKey}. Call list_tracker_items without tracker to see them.`)
+  const meant = called.length > 1 ? called.filter((t) => likely.includes(t)) : called
+  if (meant.length === 1) return meant[0]!
+  const each = called.map((t) => `${t.id} (${trackerName(t.kind)}${t.address ? ` at ${t.address}` : ''}, ${t.tickets} tickets)`)
+  throw new McpToolFailure('invalid_input', `tracker: ${called.length} projects that are copied into ${projectKey} are called ${JSON.stringify(name)}. Give the id of the one that the person means: ${each.join(', ')}.`)
 }
 
 const badCursor = () => new McpToolFailure('invalid_input', 'cursor: this is not a nextCursor of this list. Start again without it.')
