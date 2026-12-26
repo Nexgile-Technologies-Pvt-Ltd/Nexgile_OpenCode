@@ -10,6 +10,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { Said } from '../../ui/Voice.tsx'
 import { actionsText, coveredBy, type OpenStop } from '../words.ts'
 
 const EVERY_MS = 5000
@@ -66,7 +67,7 @@ function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenSt
       {stop.allowsReserve && <p>{t('agents.stop.withReserve')}</p>}
       {stop.waitingRuns !== null && stop.waitingRuns > 0 && <p>{t('agents.stop.waiting', { count: stop.waitingRuns })}</p>}
       {actions && (
-        <div role="status">
+        <Said isAside>
           <p>{actions.summary}</p>
           {actions.ends.length > 0 && (
             <ul className="ms-4 list-disc">
@@ -82,7 +83,7 @@ function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenSt
               </Link>
             </p>
           )}
-        </div>
+        </Said>
       )}
       {stop.covers === 'runtime' ? (
         <p className="mt-2">{t('agents.lift.onServer')}</p>
@@ -99,6 +100,7 @@ function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenSt
               refresh={refresh}
               at={at}
               goesAway
+              said={() => t('agents.lift.done', { what })}
               onDone={refresh}
             >
               <p className="text-label">{t('agents.lift.more')}</p>

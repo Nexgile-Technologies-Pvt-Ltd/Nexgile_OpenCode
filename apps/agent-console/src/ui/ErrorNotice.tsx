@@ -2,6 +2,7 @@ import type { ApiError } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
+import { Said } from './Voice.tsx'
 
 const WORDS: Record<string, TextKey> = {
   not_found: 'shell.error.notFound',

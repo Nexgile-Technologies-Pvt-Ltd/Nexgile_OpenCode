@@ -1,9 +1,11 @@
 /** What the business system says today about the data behind an approval: one sentence about all of it, and at each source what is different. */
+import { useState } from 'react'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import type { Times } from '../../runs/times.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import type { Now, NowChange } from '../words.ts'
 import { insideOf, nameOf, type Fields } from '../rows.ts'
 import type { InboxPlace } from './parts.tsx'
@@ -20,9 +22,15 @@ export function useNowOf(place: InboxPlace, id: string) {
 export function NowOfAll({ now, times }: { now: ReturnType<typeof useNowOf>; times: Times }) {
   const { t } = useTexts()
   const { data, error, refresh } = now
+  /** How often this person has asked. Without that, only a new answer is read out, and not each minute that it is still the same. */
+  const [asked, setAsked] = useState(0)
+  const askNow = async (): Promise<void> => {
+    await refresh()
+    setAsked((before) => before + 1)
+  }
   return (
     <div className="mb-3">
-      <div role="status">
+      <Said when={JSON.stringify([asked, data?.kind, data?.why, data?.changes])}>
         {data === undefined ? (
           <p className="text-label text-secondary">{t(error ? 'inbox.now.cannot_tell.unavailable' : 'inbox.now.asking')}</p>
         ) : data.kind === 'same' ? (
@@ -34,9 +42,9 @@ export function NowOfAll({ now, times }: { now: ReturnType<typeof useNowOf>; tim
             <p className="text-secondary">{t('inbox.now.at', { at: times.moment(data.at) })}</p>
           </Notice>
         )}
-      </div>
+      </Said>
       {(data !== undefined || error) && (
-        <Button className="mt-2" onClick={() => void refresh()}>
+        <Button className="mt-2" onClick={() => void askNow()}>
           {t('inbox.now.again')}
         </Button>
       )}

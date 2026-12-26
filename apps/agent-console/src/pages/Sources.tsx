@@ -5,13 +5,14 @@ import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
-import { ErrorNotice } from '../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { ownerName, visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
+import { Said, useHeard } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 type Entry = Answer<'sources.get_changes'>
@@ -81,6 +82,8 @@ function OneEntry({ area, name, kind, entry }: { area: string; name: string; kin
   const known = useAnswer('sources.get_changes', { params })
   const { data } = known
   const isRight = known.error?.code === 'not_found'
+  // the button and everything else go away with it
+  useHeard(() => (isRight ? t('sources.nothingMore') : data ? '' : null))
   return (
     <Page title={data?.title ?? t(`sources.entry.${kind}`, { id: entry, package: name })} known={isRight ? undefined : known}>
       {isRight && <Notice kind="good">{t('sources.nothingMore')}</Notice>}
@@ -135,7 +138,7 @@ function OneSource({ latest, ...rest }: { latest: Source } & Omit<ConfirmProps, 
       <h2 id={id} className="text-label-lg font-semibold break-words">
         {t(`sources.source.${source.kind}`, { name: visible(source.name) })}
       </h2>
-      <p className="mb-2">{stateText(latest)}</p>
+      <Said className="mb-2">{stateText(latest)}</Said>
       {isNewer && (
         <div role="alert" className="mb-3">
           <Notice kind="bad" title={t('sources.changedAgain')}>
@@ -190,9 +193,9 @@ function Confirm({ source: { source, seen, mayConfirm }, owner, params, at, refr
       <Button look="main" disabled={state === 'sends'} onClick={() => void confirm()}>
         {t('sources.confirm')}
       </Button>
-      <div role="status" className="mt-3">
+      <div role="alert" className="mt-3 empty:hidden">
         {state instanceof Lost && <NoAnswer text="sources.unsure" at={at} lost={state} />}
-        {state instanceof ApiError && <ErrorNotice error={state} />}
+        {state instanceof ApiError && <ErrorWords error={state} />}
       </div>
     </div>
   )

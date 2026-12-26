@@ -9,6 +9,7 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { dayIn, momentIn } from '../../ui/time.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { isNearTheEnd, type Entry } from '../draft.ts'
 import { GiveAccess } from './GiveAccess.tsx'
 
@@ -25,7 +26,7 @@ export interface OneEntryProps {
   at: number | null
   refresh(): Promise<void>
   /** It may use nothing any more. */
-  onTaken(entry: Entry): void
+  onTaken(): void
   /** No answer came: the list says whether it may use something. */
   onLost(): void
 }
@@ -63,9 +64,7 @@ export function OneEntry({ area, entry, now, mayChange, isAsked, me, at, refresh
       ))}
       {title === null && <p className="text-label">{t('identities.notActive')}</p>}
       {identity && <p className="text-label text-secondary">{t('identities.changed', { who: identity.changedBy.name === null ? t('undo.somebody') : visible(identity.changedBy.name), at: momentIn(language, Date.parse(identity.changedAt)) })}</p>}
-      <div role="status" className="mt-2 empty:hidden">
-        {isKept && <Notice kind="good">{t('identities.kept')}</Notice>}
-      </div>
+      <Said className="mt-2 empty:hidden">{isKept && <Notice kind="good">{t('identities.kept')}</Notice>}</Said>
       {mayChange && shows === 'words' && (
         <div className="mt-2 flex flex-wrap gap-3">
           <Button autoFocus={last.current === 'form'} aria-label={t(identity ? 'identities.change.of' : 'identities.give.of', { name: shown })} onClick={() => open('form')}>
@@ -135,7 +134,7 @@ function TakeAway({ area, entry, at, refresh, close, onTaken, onLost }: Pick<One
     // the list knows it first, so that nothing that goes away gets the focus
     await refresh()
     close()
-    onTaken(entry)
+    onTaken()
   }
   return (
     <div role="group" aria-labelledby={`${own}-more`} className="mt-2 space-y-3">

@@ -28,6 +28,13 @@ test('nothing comes from another host, and nothing is written into a document th
   expect(placesOf(/dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|\sstyle=["']/)).toEqual([])
 })
 
+test('one voice reads out what became of something, and a box that is hidden or new with its sentence never has to', () => {
+  // The second one stands in a dialog, which shuts the voice off, and is never empty
+  expect(placesOf(/role="(?:status|log)"|aria-live|<output/, ['ui/Voice.tsx', 'agents/pages/StopButton.tsx'])).toEqual([])
+  const count = (file: string, what: RegExp): number => files.find((one) => one.file === file)!.text.match(what)?.length ?? 0
+  expect([count('ui/Voice.tsx', /<div role="status"/g), count('agents/pages/StopButton.tsx', /aria-live/g), count('agents/pages/StopButton.tsx', /aria-live="polite" className="space-y-1 text-label"/g)]).toEqual([1, 1, 1])
+})
+
 test('the document has the two places that the Runtime writes into', () => {
   const { text } = files.find(({ file }) => file === 'index.html')!
   expect(text).toContain('<base href="/">')

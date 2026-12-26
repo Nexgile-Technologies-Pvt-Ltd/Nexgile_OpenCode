@@ -15,6 +15,7 @@ import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { KnownPart, Page } from '../ui/Page.tsx'
 import { dayIn } from '../ui/time.ts'
+import { useHeard } from '../ui/Voice.tsx'
 import type { AreaOfMe, ConsolePageProps } from './index.ts'
 
 /** To add up three months takes the database a second or two. */
@@ -121,14 +122,12 @@ function OfPeriod({ area, period, today }: { area: AreaOfMe; period: Period; tod
   const { from, to, choice } = period
   const known = useAnswer('costs.list', { params: { area: area.id }, ...(choice !== 1 && { query: { from, to } }) }, { every: EVERY_MS })
   const { data } = known
+  useHeard(() => (data ? t('agents.cost.shown', { from: dayIn(language, from), to: dayIn(language, to), amount: dollarsIn(language, data.total.costUsd) }) : ''), { when: `${from} ${to}` })
   const days = useMemo(() => daysOf({ from, to }), [from, to])
   const byDay = useMemo(() => new Map(data?.days.map((day) => [day.day, day])), [data])
   const dayPath = (day: string): string => `${areaPath(area.id, 'cost')}?${day === today ? 'days=1' : new URLSearchParams({ from: day, to: day }).toString()}`
   return (
     <>
-      <p role="status" className="sr-only">
-        {data && t('agents.cost.shown', { from: dayIn(language, from), to: dayIn(language, to), amount: dollarsIn(language, data.total.costUsd) })}
-      </p>
       <KnownPart known={known}>
         {data && (
           <div className="space-y-8">

@@ -9,6 +9,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 import { expect, REPOSITORY, test, type Company, type Person, type Step } from './support/company.ts'
+import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
 const FINANCE = '/areas/finance'
@@ -127,7 +128,7 @@ models:
   const approve = async ({ page }: Person, version: string): Promise<void> => {
     await settled(page)
     await main(page).getByRole('button', { name: `Approve version ${version}` }).click()
-    await expect(main(page).getByRole('status').filter({ hasText: 'It is approved. Agents may decide with it.' })).toBeVisible()
+    await expect(saidIn(main(page)).filter({ hasText: 'It is approved. Agents may decide with it.' })).toBeVisible()
   }
 
   await step('Eddie, owner of the handbook', 'connects his account, reads the rules and approves them', async () => {

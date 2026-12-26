@@ -9,6 +9,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { roleName, type Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
 import { CaseLine, Section, Until, Ways, type InboxPlace } from './parts.tsx'
@@ -81,14 +82,14 @@ function Standing({ view, times }: { view: Question; times: Times }) {
   const texts = useTexts()
   const { t } = texts
   return (
-    <div role="status">
+    <Said isAside>
       {view.state !== 'open' && (
         <Notice kind={view.state === 'answered' ? 'good' : 'info'} title={t(`inbox.question.${view.state}`, { who: visible(view.answeredBy ?? '') || t('inbox.somebody') })}>
           {view.endedAt && <p className="text-secondary">{times.moment(view.endedAt)}</p>}
         </Notice>
       )}
       {view.values !== 'shown' && <Notice>{t(`inbox.sight.${view.values}`, { at: times.moment(view.until), role: roleName(texts, view.role ?? '') })}</Notice>}
-    </div>
+    </Said>
   )
 }
 

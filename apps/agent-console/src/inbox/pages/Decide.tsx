@@ -12,6 +12,7 @@ import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { decimalIn } from '../money.ts'
 import { meaningOf, nameOf } from '../rows.ts'
 import { isBlocked, useSend } from '../use-send.ts'
@@ -92,9 +93,11 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
   const handOver = (): void => void tell('hand', () => client('approvals.hand_over', { params }), () => place.goOn(handedOver, [view.id]))
 
   const notices = (
-    <div role="alert" className="space-y-2 empty:hidden">
-      {said && <Notice kind="bad">{said}</Notice>}
-      {isAsked && <Notice kind="good">{t('inbox.done.asked')}</Notice>}
+    <>
+      <Said className="empty:hidden">{isAsked && <Notice kind="good">{t('inbox.done.asked')}</Notice>}</Said>
+      <div role="alert" className="empty:hidden">
+        {said && <Notice kind="bad">{said}</Notice>}
+      </div>
       <SendingNotice
         state={state}
         at={at}
@@ -102,7 +105,7 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
         became={isThere ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
         arrived={{ answer: undefined, question: t('inbox.done.asked'), hand: handedOver }[sent.what]}
       />
-    </div>
+    </>
   )
   const opener = (of: Panel): ReactNode => (
     <Button aria-expanded={panel === of} aria-controls={panel === of ? ids.panel : undefined} disabled={isOff} onClick={() => setPanel(panel === of ? null : of)}>

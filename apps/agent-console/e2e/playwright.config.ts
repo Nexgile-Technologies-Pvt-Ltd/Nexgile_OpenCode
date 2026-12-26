@@ -13,6 +13,8 @@ const isCI = !!process.env.CI
 export default defineConfig({
   testDir: import.meta.dirname,
   testMatch: '**/*.e2e.ts',
+  // these have browsers of their own, with a screen reader (scripts/by-ear.ts)
+  testIgnore: 'by-ear/**',
   outputDir: 'test-results',
   timeout: 60_000,
   expect: { timeout: 10_000 },

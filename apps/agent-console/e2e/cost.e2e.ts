@@ -70,7 +70,7 @@ test('the days, the agents, the workflows and the models each add up to the call
   await expect(region(page, 'By day')).toHaveCount(0)
   await expect(region(page, 'By workflow').getByRole('listitem')).toHaveCount(1)
   expect(await recorded(dayAgo(3))).toBe(1.75)
-  await expect(main(page).getByRole('status').filter({ hasText: 'USD' })).toContainText(/USD\s1\.75/)
+  await expect(page.getByRole('status')).toContainText(/USD\s1\.75/)
 
   // the longer choice has the call of 40 days ago; "back" goes to the day, and a link to an agent opens its page
   await main(page).getByRole('link', { name: 'Last 90 days' }).click()

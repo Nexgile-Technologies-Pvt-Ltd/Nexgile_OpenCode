@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 
 const part = (page: Page) => page.getByRole('region', { name: 'Values of the cases in traces' })
 
@@ -83,7 +84,7 @@ test('somebody has left: an administrator takes every role away, after a second 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await page.keyboard.press('Enter')
   await expect(gina).toHaveCount(0)
-  await expect(people(page).getByRole('status')).toContainText('Gina who leaves has no role in this area any more.')
+  await expect(saidIn(people(page))).toContainText('Gina who leaves has no role in this area any more.')
   await expect(people(page).getByRole('heading')).toBeFocused()
   await expectAccessible(page)
   await page.reload()
@@ -112,6 +113,6 @@ test('an auditor has no such button; without an answer the page says that nobody
     await route.continue()
   })
   await hugo.getByRole('button', { name: 'Take every role away' }).click()
-  await expect(people(page).getByRole('status')).toContainText('Hugo who leaves has no role in this area any more.')
+  await expect(saidIn(people(page))).toContainText('Hugo who leaves has no role in this area any more.')
   await expect(hugo).toHaveCount(0)
 })

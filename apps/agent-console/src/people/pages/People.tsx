@@ -15,6 +15,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { EVERYBODY, peopleQuery, type AskedPeople } from '../asked.ts'
 
 type Person = Answer<'people.list'>['people'][number]
@@ -36,23 +37,23 @@ export function People({ area, me, asked, go }: PeopleProps) {
   const isAsked = asked.person + asked.role + asked.after !== ''
   const isLong = useIsLong(isAsked || data?.more === true)
   const heading = useRef<HTMLHeadingElement>(null)
-  const [gone, setGone] = useState<string | null>(null)
+  const [gone, setGone] = useState<{ name: string } | null>(null)
   const roleName = (role: string): string => (ROLE_NAMES[role] ? t(ROLE_NAMES[role]) : role)
   const isAdministrator = area.roles.includes('administrator')
-  const onGone = ({ name }: Person): void => {
-    setGone(name)
+  const isThere = ({ id }: Person): boolean => data?.people.some((one) => one.id === id) !== false
+  const [onGone, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isThere, ({ name }) => {
+    setGone({ name })
     // its button is not there any more
     heading.current?.focus()
-  }
-  const onLost = useLostRemoval<Person>(JSON.stringify(asked), known.at, ({ id }) => data?.people.some((one) => one.id === id) !== false, onGone)
+  })
   return (
     <section aria-labelledby="people" className="mb-8 max-w-3xl">
       <h2 ref={heading} tabIndex={-1} id="people" className="mb-2 text-label-lg font-semibold">
         {t('access.people')}
       </h2>
-      <div role="status" className="mb-3 empty:hidden">
-        {gone !== null && <Notice kind="good">{t('access.hasLeft.done', { name: visible(gone) })}</Notice>}
-      </div>
+      <Said when={gone} className="mb-3 empty:hidden">
+        {gone && <Notice kind="good">{t('access.hasLeft.done', { name: visible(gone.name) })}</Notice>}
+      </Said>
       {isLong && (
         <ListForm values={{ person: asked.person, role: asked.role }} send={t('runs.list.find')} onSend={({ person = '', role = '' }) => go({ ...EVERYBODY, person, role })}>
           <ListField label={t('access.people.search')} className="min-w-0 flex-1 basis-64">

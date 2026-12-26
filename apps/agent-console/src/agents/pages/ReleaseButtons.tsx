@@ -45,6 +45,7 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
       refresh={refresh}
       at={at}
       goesAway
+      said={() => t('agents.release.activate.done', { release: called })}
       onDone={refresh}
     >
       <div role="region" aria-label={t('agents.changes')} tabIndex={0} className="max-h-[45vh] overflow-auto rounded-lg border bg-paper px-4 py-3">
@@ -66,6 +67,7 @@ export function RetireButton({ area, package: name, release, at, refresh, isActi
       confirm={t('agents.release.retire.now')}
       reasonLabel={t('agents.release.reason')}
       goesAway
+      said={() => t('agents.release.retire.done', { release: `${visible(name)} ${release.version}` })}
       send={(reason) => client('releases.retire', { params: { area, release: release.id }, body: { reason } })}
       failed={(failure) => <NotDone failure={failure} />}
       refresh={refresh}
@@ -104,6 +106,7 @@ export function DeleteButton({ area, package: name, release, at, refresh, onLost
       failed={(failure) => <NotDone failure={failure} />}
       refresh={refresh}
       at={at}
+      said={() => t('agents.release.delete.done', { release: `${visible(name)} ${release.version}` })}
       onDone={onDone}
     >
       <p className="text-label">{t('agents.release.delete.more')}</p>

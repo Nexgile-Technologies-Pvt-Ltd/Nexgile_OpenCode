@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { saidByFrame } from './support/said.ts'
 
 /** The person at the page of the development sign-in. */
 const pick = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(name) }).or(page.getByRole('button', { name: new RegExp(name) })).click()
@@ -10,8 +11,7 @@ const pick = (page: Page, name: string) => page.getByRole('link', { name: new Re
 const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { marked: true }))
 const isMarked = (page: Page) => page.evaluate(() => 'marked' in window)
 
-/** What the frame says about the Runtime. A page can have a place for its own words below it. */
-const statusOf = (page: Page) => page.getByRole('status').first()
+const statusOf = (page: Page) => saidByFrame(page).first()
 
 test('sign in at the sign-in service, back to the wanted page, and sign out', async ({ page, bench }) => {
   await page.goto(`${bench.address}/areas/finance/access?from=mail`)
@@ -84,7 +84,7 @@ test('while the Runtime is away, the page says since when, keeps what it shows w
   await expect(page.getByRole('main').getByText('Ada', { exact: true })).toBeVisible()
   await expect(page.getByText(/^This is from \d\d:\d\d \(.+ ago\)\.$/)).toBeVisible()
   await bench.tell('start')
-  await expect(status).toBeEmpty({ timeout: 30_000 })
+  await expect(status).toHaveCount(0, { timeout: 30_000 })
   await expect(page.getByText(/^This is from/)).toHaveCount(0)
   await expect(page.getByRole('main').getByText('Ada', { exact: true })).toBeVisible()
   expect(await isMarked(page)).toBe(true)
@@ -105,7 +105,7 @@ test('a new version while the page is open: a notice, and a page whose code is g
     expect(await isMarked(page)).toBe(true)
     await page.getByRole('alert').getByRole('button', { name: 'Load again' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
-    await expect(statusOf(page)).toBeEmpty()
+    await expect(statusOf(page)).toHaveCount(0)
     expect(await isMarked(page)).toBe(false)
   } finally {
     await bench.tell('stop')

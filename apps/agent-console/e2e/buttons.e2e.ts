@@ -1,13 +1,14 @@
 /**
  * Each button of the Console that changes something, pressed with the keyboard while the answer goes wrong: it gets lost, the request never arrives, it takes
  * long and the person presses again, or the session is over. Whatever happens, the page finds out what holds and says it, nothing is done twice, what
- * was written is there as long as it was not done, and the keyboard stays where the person is (docs/agents/console.md, "A new page").
+ * was written is there as long as it was not done, the keyboard stays where the person is, and whoever does not see the page hears it too (docs/agents/console.md, "A new page").
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { BrowserContext, Locator, Page, Route } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { heardOn, listen } from './support/heard.ts'
 import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
 
 const SOURCES = resolve(import.meta.dirname, '../src')
@@ -21,7 +22,7 @@ const SIGNED_OUT = { status: 401, json: { error: { code: 'not_signed_in', messag
 /** `lost`: it is done, and the answer never comes. `gone`: the request never comes to the Runtime. */
 type Fault = 'lost' | 'gone' | 'slow' | 'signed out'
 
-interface Wrong extends Opened, Pick<PressedButton, 'endsSession'> {
+interface Wrong extends Opened, Pick<PressedButton, 'endsSession' | 'hears'> {
   /** How often the button has sent it. */
   sent(): number
   /** Everything goes well from now on. */
@@ -33,6 +34,7 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession'> {
 
 /** Opens the page and presses the button once, for which everything goes wrong. */
 async function pressed(button: PressedButton, fault: Fault, bench: Bench, context: BrowserContext): Promise<Wrong & { before: number }> {
+  await listen(context)
   const opened = await button.open(bench, context)
   const { page, made, carries } = opened
   let sent = 0
@@ -54,7 +56,7 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   if (opened.file) await opened.button().focus()
   const place = opened.file ? null : await opened.button().boundingBox()
   await press()
-  return { ...opened, endsSession: button.endsSession, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
+  return { ...opened, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
 }
 
 /** One of these sentences of the page, or none. */
@@ -62,13 +64,21 @@ const saysOneOf = (page: Page, keys: readonly string[]): Promise<string[]> => pa
 
 const hasKeyboard = (page: Page): Promise<boolean> => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)
 
+/** A person who does not see the page hears it too: once, and after the place where the keyboard is now, which would cut it off. */
+async function expectHeard(page: Page, hears: RegExp): Promise<void> {
+  await expect.poll(async () => (await heardOn(page)).filter(({ text }) => hears.test(text))).toHaveLength(1)
+  const heard = await heardOn(page)
+  expect(heard.slice(heard.findIndex(({ text }) => hears.test(text)) + 1).filter(({ by }) => by === 'focus')).toEqual([])
+}
+
 /** It was done, once, and the page shows it and nothing that says otherwise. */
-async function expectDone({ page, shows, count, before, endsSession }: Wrong & { before: number }): Promise<void> {
+async function expectDone({ page, shows, count, before, endsSession, hears }: Wrong & { before: number }): Promise<void> {
   await shows()
   expect(await count()).toBe(before + 1)
   await expect.poll(() => saysOneOf(page, [...NOT_KNOWN, ...NOT_DONE, 'shell.error.wasSignedOut'])).toEqual([])
   // whoever has signed out is on another page, which begins from its top
   if (!endsSession) await expect.poll(() => hasKeyboard(page)).toBe(true)
+  if (hears) await expectHeard(page, hears)
 }
 
 /** It was not done: the page says so, everything is there, and one more press does it. */

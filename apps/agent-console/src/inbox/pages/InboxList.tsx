@@ -14,6 +14,7 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { filterOf, queryOf, searchOf, WITHIN, type Filter } from '../filter.ts'
 import { stillList } from '../still-list.ts'
 import { deedOf, roleName, type Entry } from '../words.ts'
@@ -97,13 +98,13 @@ function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>
   const isFiltered = search !== '' || after !== null
   return (
     <KnownPart known={known}>
-      <div role="status">
+      <Said isAside>
         {waiting > 0 && (
           <Button className="mb-3" onClick={() => setShown(latest?.entries ?? [])}>
             {t('inbox.list.new', { count: waiting })}
           </Button>
         )}
-      </div>
+      </Said>
       {entries.length === 0 ? (
         <Notice>{t(filter.search ? 'inbox.list.notFound' : isFiltered ? 'inbox.list.nothing' : 'inbox.list.empty')}</Notice>
       ) : (

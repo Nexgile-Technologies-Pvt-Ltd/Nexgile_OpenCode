@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
-import { useTexts } from '../state/console.tsx'
+import { useConsole } from '../state/console.tsx'
 import { isHeard } from '../state/lost.ts'
 import { Button, type Look } from './Button.tsx'
 import { FIELD } from './field.ts'
@@ -39,6 +39,8 @@ export interface ReasonDialogProps {
   at: number | null
   /** After no answer came: whether what the page knows now says that it was done after all. A button that goes away then needs none. */
   hasArrived?(failure: Failure): boolean
+  /** What a person hears then who does not see the page. Null: the page says something else itself. */
+  said(): string | null
   onDone(): void
   /** The button is not there any more when it is done. Then the heading of the page gets the focus. */
   goesAway?: boolean
@@ -56,8 +58,8 @@ export function ReasonDialog({ label, look, confirmLook = look, ...rest }: Reaso
   )
 }
 
-function Asking({ look, title, confirm, reasonLabel, children, send, failed, refresh, at, hasArrived, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook'> & { close(): void }) {
-  const { t } = useTexts()
+function Asking({ look, title, confirm, reasonLabel, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook'> & { close(): void }) {
+  const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -68,19 +70,31 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
   const failure: Failure | null = last && { ...last, isHeard: isHeard(at, last.since) }
   const isBusy = useRef(false)
   const isClosed = useRef(false)
+  /** For the end of the dialog: what is true then, and not what was when it opened. */
+  const ending = useRef({ said, wasSent: false })
+  ending.current = { said, wasSent: isSending || failure?.error === null }
 
   const toHeading = (): void => document.querySelector<HTMLElement>('main h1')?.focus()
   useEffect(() => {
     dialog.current?.showModal()
     field.current?.focus()
+    const here = address.here()
     return () => {
       // the page took the button away while the dialog was open, because what it does was done already
-      if (goesAway && !isClosed.current) toHeading()
+      if (!goesAway || isClosed.current) return
+      toHeading()
+      const { said, wasSent } = ending.current
+      if (address.here() === here) voice.say(wasSent ? (said() ?? '') : t('reason.gone'))
     }
   }, [])
   const done = (): void => {
-    dialog.current?.close()
-    if (goesAway) toHeading()
+    // Without a dialog, the page was faster than the answer, and has said it
+    if (dialog.current) {
+      isClosed.current = true
+      dialog.current.close()
+      if (goesAway) toHeading()
+      voice.say(said() ?? '')
+    }
     onDone()
   }
   const isThere = failure !== null && failure.error === null && failure.isHeard && (hasArrived?.(failure) ?? false)

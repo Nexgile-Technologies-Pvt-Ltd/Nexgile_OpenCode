@@ -8,12 +8,13 @@ import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
-import { ErrorNotice } from '../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { momentIn } from '../ui/time.ts'
+import { Said } from '../ui/Voice.tsx'
 
 /** `OPEN`: the role that may open the area. The Runtime decides it with the request. */
 const OPEN = 'operator'
@@ -25,10 +26,9 @@ export function AfterRestore({ area }: { area: { id: string; roles: readonly str
   const [isSent, setSent] = useState(false)
   const { recovery, waiting, otherRuns } = data ?? { recovery: null, waiting: null, otherRuns: 'no' }
   const isWaiting = recovery !== null && recovery.openedAt === null
-  // The box is always there, so that a screen reader reads out what comes into it
   return (
     <div className="px-4 not-empty:pt-3 print:hidden">
-      <div role="status">{isSent && recovery !== null && !isWaiting && <Notice kind="good">{t('restore.opened')}</Notice>}</div>
+      <Said>{isSent && recovery !== null && !isWaiting && <Notice kind="good">{t('restore.opened')}</Notice>}</Said>
       {isWaiting && (
         <section aria-labelledby="after-restore">
           <Notice kind="bad">
@@ -124,9 +124,9 @@ function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number 
         </Button>
         <Button onClick={() => setShown(false)}>{t('restore.cancel')}</Button>
       </div>
-      <div role="status" className="mt-2">
+      <div role="alert" className="mt-2 empty:hidden">
         {state instanceof Lost && <NoAnswer text="restore.unsure" at={at} lost={state} />}
-        {state instanceof ApiError && <ErrorNotice error={state} />}
+        {state instanceof ApiError && <ErrorWords error={state} />}
       </div>
     </form>
   )

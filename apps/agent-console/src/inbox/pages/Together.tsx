@@ -123,10 +123,9 @@ export function Together({ place, view, reason, isOpen, times }: { place: InboxP
             {total === null ? t('inbox.together.send', { count: chosen.length }) : t('inbox.together.sendAmount', { count: chosen.length, amount: total })}
           </Button>
         )}
+        {results.length === 0 && <SendingNotice state={state} at={sent === null ? known.at : null} became="nothing" />}
         <div role="alert" className="empty:hidden">
-          {results.length === 0 ? (
-            <SendingNotice state={state} at={sent === null ? known.at : null} became="nothing" />
-          ) : (
+          {results.length > 0 && (
             <Notice title={t('inbox.together.results')}>
               <ul className="list-disc ps-4">
                 {results.map(({ id, deed, outcome, problem }) => (

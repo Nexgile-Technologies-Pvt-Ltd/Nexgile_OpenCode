@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
 const part = (page: Page) => page.getByRole('region', { name: 'Who answers for agents, and what they may use' })
@@ -60,7 +61,7 @@ test('from "Nobody answers for it" to an agent that may use its system: a person
   await expect(row(page, 'Books refunds')).toContainText('Paula Sponsor answers for it until')
   await expect(row(page, 'Books refunds')).toContainText('It may use: ledgerly with the account ledgerly-of-agents.')
   await expect(row(page, 'Books refunds')).toContainText('Set by Dora of access on')
-  await expect(row(page, 'Books refunds').getByRole('status')).toHaveText('This holds from its next call on.')
+  await expect(saidIn(row(page, 'Books refunds'))).toHaveText('This holds from its next call on.')
   await expect(row(page, 'Books refunds').getByRole('button', { name: 'Change who answers for “Books refunds”' })).toBeFocused()
   await expect(form(page)).toHaveCount(0)
 
@@ -100,7 +101,7 @@ test('two with one account are told so; the access is changed, and taken away af
   await expect(row(page, 'Reader number 1').getByRole('button', { name: /^Take away the access of/ })).toBeFocused()
   await page.keyboard.press('Enter')
   await row(page, 'Reader number 1').getByRole('button', { name: 'Take the access away' }).dblclick()
-  await expect(part(page).getByRole('status').first()).toHaveText('“Reader number 1” may use no system any more.')
+  await expect(saidIn(part(page)).first()).toHaveText('“Reader number 1” may use no system any more.')
   await expect(part(page).getByRole('heading', { level: 2 })).toBeFocused()
   await expect(row(page, 'Reader number 1')).toContainText('Nobody answers for it yet')
   await expect(row(page, 'Books refunds')).toContainText('Paul Sponsor answers for it until')

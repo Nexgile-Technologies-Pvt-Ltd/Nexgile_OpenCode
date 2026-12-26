@@ -12,14 +12,19 @@ import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { Link } from './ui/Link.tsx'
 import { Page } from './ui/Page.tsx'
 import { PRODUCT } from './ui/product.ts'
+import { VoiceBox } from './ui/Voice.tsx'
 
 type Me = Answer<'me.get'>
 
 export function ConsoleApp() {
   const place = usePlace()
   // Outside of the first question who somebody is: this tab only says that the other one goes on
-  if (place.kind === 'signed_in') return <SignedInAgain />
-  return <ForWhomever />
+  return (
+    <>
+      <VoiceBox />
+      {place.kind === 'signed_in' ? <SignedInAgain /> : <ForWhomever />}
+    </>
+  )
 }
 
 function ForWhomever() {

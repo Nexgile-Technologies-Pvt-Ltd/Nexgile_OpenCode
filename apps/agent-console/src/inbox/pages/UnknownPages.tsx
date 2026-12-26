@@ -12,6 +12,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import type { Times } from '../../runs/times.ts'
 import { placeOf } from '../../runs/words.ts'
 import { nameIn } from '../../runs/types.ts'
@@ -133,7 +134,7 @@ function Standing({ view, times }: { view: Unknown; times: Times }) {
   const { t } = useTexts()
   const { contradiction, answered, state } = view
   return (
-    <div role="status" className="space-y-2">
+    <Said isAside className="space-y-2">
       {contradiction && (
         <Notice kind="bad" title={t(`inbox.unknown.kind.${contradiction.kind}`)}>
           <p>{t(`inbox.unknown.kind.${contradiction.kind}.more`)}</p>
@@ -154,13 +155,12 @@ function Standing({ view, times }: { view: Unknown; times: Times }) {
           )}
         </Notice>
       )}
-    </div>
+    </Said>
   )
 }
 
 function SayWhat({ place, view, at, refresh }: { place: InboxPlace; view: Unknown; at: number | null; refresh(): Promise<void> }) {
-  const { t } = useTexts()
-  const { client } = useConsole()
+  const { client, voice, texts: { t } } = useConsole()
   const { state, send } = useSend(refresh)
   const [saw, setSaw] = useState<(typeof SAW)[number] | null>(null)
   const [lacks, setLacks] = useState<'saw' | 'where' | null>(null)
@@ -200,16 +200,23 @@ function SayWhat({ place, view, at, refresh }: { place: InboxPlace; view: Unknow
     await send(
       () => client('unknown_results.answer', { params, body: { saw, where, words: text } }),
       async (result) => {
-        setSaid(result.outcome === 'late' ? { kind: 'bad', text: t('inbox.unknown.late') } : { kind: 'good', text: t(saw === 'cannot_tell' ? 'inbox.unknown.thanksLook' : 'inbox.unknown.thanks') })
         if (result.outcome === 'taken') written.reset()
         setSaw(null)
+        // the form goes away with the next answer, and the keyboard goes to the heading: what is read out before that is cut off
         await refresh()
+        setSaid(result.outcome === 'late' ? { kind: 'bad', text: t('inbox.unknown.late') } : { kind: 'good', text: t(saw === 'cannot_tell' ? 'inbox.unknown.thanksLook' : 'inbox.unknown.thanks') })
       },
     )
   }
   const note = (): Promise<void> => {
     setSent({ what: 'note', before: [] })
-    return send(() => client('unknown_results.note', { params }), refresh)
+    return send(
+      () => client('unknown_results.note', { params }),
+      async () => {
+        await refresh()
+        voice.say(t('inbox.unknown.noted.you'))
+      },
+    )
   }
   return (
     <>
@@ -260,16 +267,19 @@ function SayWhat({ place, view, at, refresh }: { place: InboxPlace; view: Unknow
           </Button>
         </div>
       )}
-      <div role="status" className="space-y-2 empty:hidden">
-        {said && <Notice kind={said.kind}>{said.text}</Notice>}
-        <SendingNotice
-          state={state}
-          at={at}
-          sent={sent.what === 'note' ? 'other' : 'answer'}
-          became={isThere ? 'arrived' : sent.what === 'note' || view.state === 'unknown' ? 'nothing' : { late: t('inbox.unknown.late') }}
-          arrived={{ answer: t('inbox.unknown.thanks'), look: t('inbox.unknown.thanksLook'), note: null }[sent.what]}
-        />
+      <Said when={said} className="empty:hidden">
+        {said?.kind === 'good' && <Notice kind="good">{said.text}</Notice>}
+      </Said>
+      <div role="alert" className="empty:hidden">
+        {said?.kind === 'bad' && <Notice kind="bad">{said.text}</Notice>}
       </div>
+      <SendingNotice
+        state={state}
+        at={at}
+        sent={sent.what === 'note' ? 'other' : 'answer'}
+        became={isThere ? 'arrived' : sent.what === 'note' || view.state === 'unknown' ? 'nothing' : { late: t('inbox.unknown.late') }}
+        arrived={{ answer: t('inbox.unknown.thanks'), look: t('inbox.unknown.thanksLook'), note: null }[sent.what]}
+      />
     </>
   )
 }

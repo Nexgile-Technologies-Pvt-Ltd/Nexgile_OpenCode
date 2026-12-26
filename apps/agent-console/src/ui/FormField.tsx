@@ -7,6 +7,7 @@ import { FIELD } from './field.ts'
 import { visible } from './outside.ts'
 import { dayIn } from './time.ts'
 import { useKeptFocus } from './use-kept-focus.ts'
+import { Said } from './Voice.tsx'
 
 interface FieldProps {
   field: FormField
@@ -103,9 +104,9 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
               if (chosen) onFile?.(chosen)
             }}
           />
-          <p role="status" className="mt-1 text-label break-words text-secondary">
+          <Said when={file} className="mt-1 text-label break-words text-secondary">
             {file && t('inbox.field.given', { name: visible(file.name), size: sizeOf(language, file.size) })}
-          </p>
+          </Said>
         </>
       ) : kind === 'choice' ? (
         <select {...shared} value={text} onChange={write}>

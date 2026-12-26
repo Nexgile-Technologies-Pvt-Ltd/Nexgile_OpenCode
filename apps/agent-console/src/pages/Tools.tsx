@@ -6,13 +6,14 @@ import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
-import { ErrorNotice } from '../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { ownerName, visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
+import { useHeard } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 type Change = Answer<'tools.get_change'>
@@ -63,9 +64,12 @@ function OneTool({ area, name, kind, entry }: { area: string; name: string; kind
   useEffect(() => setRead((first) => first ?? latest), [latest])
   const change = latest && (read ?? latest)
   const isNewer = latest !== undefined && change?.digest !== latest.digest
+  const isRight = known.error?.code === 'not_found'
+  // the button and everything else go away with it
+  useHeard(() => (isRight ? t('tools.nothingMore') : latest ? '' : null))
   return (
-    <Page title={t(`tools.entry.${kind}`, { id: entry, package: name })} known={known.error?.code === 'not_found' ? undefined : known}>
-      {known.error?.code === 'not_found' && <Notice kind="good">{t('tools.nothingMore')}</Notice>}
+    <Page title={t(`tools.entry.${kind}`, { id: entry, package: name })} known={isRight ? undefined : known}>
+      {isRight && <Notice kind="good">{t('tools.nothingMore')}</Notice>}
       {change && (
         <>
           {isNewer && (
@@ -161,9 +165,9 @@ function Confirm({ change, digest, params, at, refresh }: { change: Change; dige
       <Button look="main" disabled={state === 'sends'} onClick={() => void confirm()}>
         {t('tools.confirm')}
       </Button>
-      <div role="status" className="mt-3">
+      <div role="alert" className="mt-3 empty:hidden">
         {state instanceof Lost && <NoAnswer text="tools.unsure" at={at} lost={state} />}
-        {state instanceof ApiError && <ErrorNotice error={state} />}
+        {state instanceof ApiError && <ErrorWords error={state} />}
       </div>
     </div>
   )

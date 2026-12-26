@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { saidByFrame } from './support/said.ts'
 
 type Event = { type: string; v: 1; [name: string]: unknown }
 const begin = (step: string, kind: string): Event => ({ type: 'step.started', v: 1, step, kind })
@@ -10,6 +11,7 @@ const end = (step: string, output: unknown = null, problem: unknown = null): Eve
 const started = (person = 'person-1'): Event => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: person }, input: { invoiceId: 'INV-1', customer: 'Ada Example' } })
 const finished: Event = { type: 'run.finished', v: 1, result: 'done', output: { refundId: 'R-1' }, problem: null, costUsd: '0.0123' }
 
+const main = (page: Page) => page.getByRole('main')
 const open = async (page: Page, bench: Bench, run: string, depth = ''): Promise<void> => {
   await page.goto(`${bench.address}/areas/finance/runs/${run}${depth && `/${depth}`}`)
 }
@@ -49,12 +51,12 @@ test('the list: from a search to a run and back, by hand and by keyboard', async
   const rows = page.locator('main ul > li').filter({ has: page.getByRole('link') })
   await expect(rows).toHaveCount(2)
   await expect(rows.filter({ hasText: `${key}-open` }).first()).toContainText('Under way')
-  await expect(page.getByText(/^Waits for an approval by “finance lead” since /)).toBeVisible()
+  await expect(main(page).getByText(/^Waits for an approval by “finance lead” since /)).toBeVisible()
   // what is no person stands there too, with until when
   await bench.tell('waits', { run: waits, event: 'invoice-paid', key: 'INV-1' })
   await page.reload()
-  await expect(page.getByText(/^Waits for the event “invoice-paid” with the key “INV-1” since .+, at the latest until .+$/)).toBeVisible()
-  await expect(page.getByText(/^Goes on by itself on .+$/)).toBeVisible()
+  await expect(main(page).getByText(/^Waits for the event “invoice-paid” with the key “INV-1” since .+, at the latest until .+$/)).toBeVisible()
+  await expect(main(page).getByText(/^Goes on by itself on .+$/)).toBeVisible()
   await expectAccessible(page)
   await page.getByRole('combobox', { name: 'State' }).selectOption('Done')
   await page.getByRole('button', { name: 'Find' }).click()
@@ -71,7 +73,7 @@ test('the list: from a search to a run and back, by hand and by keyboard', async
   await expect(rows).toHaveCount(1)
   await page.getByRole('searchbox').fill('رقم 发票 🧾 "%_\\')
   await page.getByRole('button', { name: 'Find' }).click()
-  await expect(page.getByText('No run fits.')).toBeVisible()
+  await expect(main(page).getByText('No run fits.')).toBeVisible()
   await page.setViewportSize({ width: 320, height: 640 })
   await noSideways(page)
   await expectAccessible(page)
@@ -129,8 +131,8 @@ test('who, what, why, when and with which data: all of it stands in the first de
 
   await page.getByRole('link', { name: 'Everything' }).click()
   await expect(story(page)).toHaveCount(11)
-  await page.getByText('The run is done.').click()
-  await expect(page.getByText('"costUsd": "0.01"')).toBeVisible()
+  await main(page).getByText('The run is done.').click()
+  await expect(main(page).getByText('"costUsd": "0.01"')).toBeVisible()
   await expectAccessible(page)
   // the depth is in the address: it opens again, and "back" leaves it
   await page.reload()
@@ -153,7 +155,7 @@ test('a role without the right to the values reads the same story without them, 
     if (response.url().includes('/runs/')) answers.push(await response.text().catch(() => ''))
   })
   await open(page, bench, id)
-  await expect(page.getByText('Your role reads what happened, but not the values of the case.')).toBeVisible()
+  await expect(main(page).getByText('Your role reads what happened, but not the values of the case.')).toBeVisible()
   await expect(story(page).filter({ hasText: '“book-refund” was done. Receipt: R-1.' })).toContainText('Your role does not see the values.')
   await page.getByRole('link', { name: 'Everything' }).click()
   await expect(story(page)).toHaveCount(11)
@@ -174,13 +176,13 @@ test.describe('the page to print', () => {
     const { id } = await bench.tell('run', { caseKey: 'INV-decided', isOfRefund: true, events })
     await reader(bench, context)
     await open(page, bench, id)
-    await expect(page.getByText('Decision record')).toBeVisible()
+    await expect(main(page).getByText('Decision record')).toBeVisible()
     await expectAccessible(page)
     const pages: string[] = []
     for (const [language, question] of [['English', 'You can ask that a person looks at the decision again.'], ['Deutsch', 'Sie können verlangen, dass ein Mensch']] as const) {
       await page.getByRole('link', { name: language }).click()
-      await expect(page.getByText(message).first()).toBeVisible()
-      await expect(page.getByText(question).first()).toBeVisible()
+      await expect(main(page).getByText(message).first()).toBeVisible()
+      await expect(main(page).getByText(question).first()).toBeVisible()
       await expect(page.locator('html')).toHaveAttribute('lang', language === 'English' ? 'en' : 'de')
       await page.setViewportSize({ width: 320, height: 640 })
       await noSideways(page)
@@ -192,11 +194,11 @@ test.describe('the page to print', () => {
     const { id: other } = await bench.tell('run', { caseKey: 'INV-other' })
     await open(page, bench, other)
     await expect(page.getByRole('heading', { level: 1, name: 'INV-other' })).toBeVisible()
-    await expect(page.getByText('Decision record')).toHaveCount(0)
+    await expect(main(page).getByText('Decision record')).toHaveCount(0)
     await reader(bench, context, 'approver')
     await open(page, bench, id)
     await expect(story(page).last()).toContainText('The run is done.')
-    await expect(page.getByText('Decision record')).toHaveCount(0)
+    await expect(main(page).getByText('Decision record')).toHaveCount(0)
     // nothing runs in the page where it lives, also not what checks it: so its text is checked in an empty one. It is a new one, because
     // WebKit keeps the policy of the page before
     const empty = await context.newPage()
@@ -216,17 +218,17 @@ test('live: a new step shows within two seconds, also after the Runtime was away
   for (const step of ['one', 'two']) {
     await bench.tell('events', { run: id, events: [begin(step, 'agent')] })
     const written = Date.now()
-    await expect(page.getByText(`“${step}” is under way.`)).toBeVisible({ timeout: 2000 })
+    await expect(main(page).getByText(`“${step}” is under way.`)).toBeVisible({ timeout: 2000 })
     expect(Date.now() - written).toBeLessThan(2000)
   }
   await bench.tell('stop')
-  await expect(page.getByText('The Runtime has not answered since')).toBeVisible()
-  await expect(page.getByText('“two” is under way.')).toBeVisible()
+  await expect(saidByFrame(page).getByText('The Runtime has not answered since')).toBeVisible()
+  await expect(main(page).getByText('“two” is under way.')).toBeVisible()
   await bench.tell('start')
   await bench.tell('events', { run: id, events: [end('check'), end('one'), end('two'), finished], to: 'done' })
   await expect(story(page).last()).toContainText('The run is done.', { timeout: 20_000 })
   await expect(page.locator('dl').first()).toContainText('Done')
-  await expect(page.getByText('is under way')).toHaveCount(0)
+  await expect(main(page).getByText('is under way')).toHaveCount(0)
 })
 
 test('a run with 2,000 steps, and 500 items in one line', async ({ page, context, bench }) => {
@@ -239,21 +241,21 @@ test('a run with 2,000 steps, and 500 items in one line', async ({ page, context
   await open(page, bench, long)
   await expect(story(page).last()).toContainText('The run is done.')
   expect(Date.now() - began).toBeLessThan(5000)
-  await expect(page.getByText('“s-1” is done.')).toBeVisible()
-  await expect(page.getByText('“s-2000” is done.')).toBeVisible()
-  await expect(page.getByText('more in between')).toContainText('1,782')
+  await expect(main(page).getByText('“s-1” is done.')).toBeVisible()
+  await expect(main(page).getByText('“s-2000” is done.')).toBeVisible()
+  await expect(main(page).getByText('more in between')).toContainText('1,782')
   await page.getByRole('button', { name: 'Show 200 more' }).click()
-  await expect(page.getByText('“s-399” is done.')).toBeVisible()
+  await expect(main(page).getByText('“s-399” is done.')).toBeVisible()
   await page.getByRole('link', { name: 'Steps' }).click()
   await expect(page.getByRole('row').last()).toContainText('s-2000')
   await expectAccessible(page)
 
   await open(page, bench, each)
-  const line = page.getByText('“orders”: 499 items done, 1 item failed.')
+  const line = main(page).getByText('“orders”: 499 items done, 1 item failed.')
   await expect(line).toBeVisible()
   await expect(story(page).filter({ hasText: 'Item 3' })).toHaveCount(0)
   await line.click()
-  await expect(page.getByText('Item 500', { exact: true })).toBeVisible()
+  await expect(main(page).getByText('Item 500', { exact: true })).toBeVisible()
 })
 
 test('a team of agents is a tree, and what was stopped or hangs says so', async ({ page, context, bench }) => {
@@ -261,26 +263,26 @@ test('a team of agents is a tree, and what was stopped or hangs says so', async 
   const model = (step: string): Event => ({ type: 'model.called', v: 1, step, role: 'main', model: { connection: 'c', model: 'model-a', version: null }, usage: { input: 1200, output: 80, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: '0.0042', failure: null })
   const { id: team } = await bench.tell('run', { caseKey: 'INV-team', events: [started(), begin('assess', 'agent'), model('assess'), begin('assess/credit/1', 'agent'), model('assess/credit/1'), end('assess/credit/1'), begin('assess/law/1', 'agent'), end('assess/law/1'), end('assess'), finished] })
   await open(page, bench, team)
-  await expect(page.getByText('“assess”: helpers of this agent.')).toBeVisible()
-  await expect(page.getByText('The helper “credit”')).toBeVisible()
+  await expect(main(page).getByText('“assess”: helpers of this agent.')).toBeVisible()
+  await expect(main(page).getByText('The helper “credit”')).toBeVisible()
   await open(page, bench, team, 'steps')
   await expect(page.getByRole('row').nth(2)).toContainText('Inside, level 1: credit')
   await expect(page.getByRole('row').nth(2)).toContainText('0.0042')
   await open(page, bench, team, 'events')
-  await page.getByText(/^The model .*model-a.* answered/).first().click()
-  await expect(page.getByText('"input": 1200')).toBeVisible()
+  await main(page).getByText(/^The model .*model-a.* answered/).first().click()
+  await expect(main(page).getByText('"input": 1200')).toBeVisible()
 
   const { id: ended } = await bench.tell('run', { caseKey: 'INV-stopped', isOver: false, events: [started(), begin('check', 'read'), { type: 'run.stopped', v: 1, stopId: 's', form: 'end', person: 'person-2', reason: 'Wrong prices' }] })
   await bench.tell('events', { run: ended, events: [{ ...finished, result: 'canceled', output: null }], to: 'canceled' })
   await open(page, bench, ended)
-  await expect(page.getByText('person-2 ended the run.')).toBeVisible()
-  await expect(page.getByText('Wrong prices')).toBeVisible()
+  await expect(main(page).getByText('person-2 ended the run.')).toBeVisible()
+  await expect(main(page).getByText('Wrong prices')).toBeVisible()
   await expect(page.locator('dl').first()).toContainText('Broken off')
 
   const { id: hangs } = await bench.tell('run', { caseKey: 'INV-hangs', isOver: false, events: [started(), begin('check', 'read')] })
   for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000).toISOString() })
   await open(page, bench, hangs)
-  await expect(page.getByText(/^Nothing has happened since .*\(3 hours ago\)$/)).toBeVisible()
+  await expect(main(page).getByText(/^Nothing has happened since .*\(3 hours ago\)$/)).toBeVisible()
 })
 
 test('who asked whom, with what each agent did cost, also in the runs inside', async ({ page, context, bench }) => {
@@ -307,7 +309,7 @@ test('who asked whom, with what each agent did cost, also in the runs inside', a
     'Asked by refund: | refund · workflow | 1 | 1 done | 0.10',
     'Asked by refund: | writer · in the step “remind” | 1 | 1 done | 1 | 0.10 | 0.10',
   ])
-  await expect(page.getByText('1 call has no price and is in none of the sums.')).toBeVisible()
+  await expect(main(page).getByText('1 call has no price and is in none of the sums.')).toBeVisible()
   await expectAccessible(page)
   // a helper that ends shows by itself, and what was under way when the run ended was broken off
   await bench.tell('events', { run: team, events: [{ ...finished, result: 'canceled', output: null }], to: 'canceled' })
@@ -320,7 +322,7 @@ test('who asked whom, with what each agent did cost, also in the runs inside', a
 
   const { id: none } = await bench.tell('run', { caseKey: 'INV-nobody' })
   await open(page, bench, none, 'agents')
-  await expect(page.getByText('No agent worked in this run.')).toBeVisible()
+  await expect(main(page).getByText('No agent worked in this run.')).toBeVisible()
 })
 
 test('the personal data of the case was deleted: its place says so', async ({ page, context, bench }) => {
@@ -328,7 +330,7 @@ test('the personal data of the case was deleted: its place says so', async ({ pa
   const { id } = await bench.tell('run', { caseKey: 'INV-forgotten' })
   await bench.tell('deletePersonalData', { run: id })
   await open(page, bench, id)
-  await expect(page.getByText('The personal data of this case was deleted.')).toBeVisible()
+  await expect(main(page).getByText('The personal data of this case was deleted.')).toBeVisible()
   await expect(story(page).filter({ hasText: '“book-refund” was done.' })).toContainText('The values were deleted with the personal data of the case.')
   expect(await page.content()).not.toContain('Ada Example')
 })
@@ -339,7 +341,7 @@ test('the record is checked, saved as a file, and printed with everything open',
   const { id } = await bench.tell('run', { caseKey: 'INV-paper', events: [started(), begin('orders', 'each'), ...items, end('orders'), finished] })
   await open(page, bench, id)
   await page.getByRole('button', { name: 'Check the record' }).click()
-  await expect(page.getByText(/^All 64 events are as they were written\./)).toBeVisible()
+  await expect(main(page).getByText(/^All 64 events are as they were written\./)).toBeVisible()
   const download = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Save as a file for programs (JSON)' }).click()
   const file = await download
@@ -348,9 +350,9 @@ test('the record is checked, saved as a file, and printed with everything open',
   expect([saved.format, saved.run.id, saved.check.problem, saved.check.events]).toEqual(['nexgile.run-record/v1', id, null, 64])
 
   await page.getByRole('link', { name: 'For paper or PDF' }).click()
-  await expect(page.getByText('Item 30', { exact: true })).toBeVisible()
-  await expect(page.getByText(/^All 64 events are as they were written\./)).toBeVisible()
-  await expect(page.getByText(/^Written down for Rita auditor on /)).toBeVisible()
+  await expect(main(page).getByText('Item 30', { exact: true })).toBeVisible()
+  await expect(main(page).getByText(/^All 64 events are as they were written\./)).toBeVisible()
+  await expect(main(page).getByText(/^Written down for Rita auditor on /)).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('banner')).toBeHidden()
   await expect(page.getByRole('navigation')).toBeHidden()
@@ -365,15 +367,15 @@ test('the record is checked, saved as a file, and printed with everything open',
   await bench.tell('changeEvent', { run: id, number: 64, at: '2026-12-01T08:00:00.000Z' })
   await open(page, bench, id)
   await page.getByRole('button', { name: 'Check the record' }).click()
-  await expect(page.getByText(/is not as it was written, from event 64 on/)).toBeVisible()
+  await expect(main(page).getByText(/is not as it was written, from event 64 on/)).toBeVisible()
 
   // a signed list is wrong, and not the run: the title says so, and names no event
   const message = 'Area finance, signed list 1: it was signed with 3 runs and has 2 now. Nobody can say whether this run was one of them.'
   await page.route('**/check', (route) => route.fulfill({ json: { events: 64, notListed: 0, isDeleted: false, problem: { code: 'list_changed', number: null, message }, checkedAt: '2026-12-01T08:00:00.000Z' } }))
   await page.getByRole('button', { name: 'Check the record' }).click()
-  await expect(page.getByText(/^A signed list is not as it was, so nobody can say whether the record of this run is\./)).toBeVisible()
-  await expect(page.getByText(message)).toBeVisible()
-  await expect(page.getByText(/from event/)).toBeHidden()
+  await expect(main(page).getByText(/^A signed list is not as it was, so nobody can say whether the record of this run is\./)).toBeVisible()
+  await expect(main(page).getByText(message)).toBeVisible()
+  await expect(main(page).getByText(/from event/)).toBeHidden()
   await page.unroute('**/check')
 
   // a yes that somebody wrote into the database: the record is as it was, and nobody had decided
@@ -381,8 +383,8 @@ test('the record is checked, saved as a file, and printed with everything open',
   const forged = await bench.tell('run', { caseKey: 'INV-forged', events: [started(), begin('pay', 'action'), paid, end('pay'), finished] })
   await open(page, bench, forged.id)
   await page.getByRole('button', { name: 'Check the record' }).click()
-  await expect(page.getByText(/^Event 3: an action was sent without the yes of everybody who had to give it\./)).toBeVisible()
-  await expect(page.getByText(/is not as it was written/)).toBeHidden()
+  await expect(main(page).getByText(/^Event 3: an action was sent without the yes of everybody who had to give it\./)).toBeVisible()
+  await expect(main(page).getByText(/is not as it was written/)).toBeHidden()
 })
 
 test('an answer of 8 MB: the pages open at once and say how large it is, and it is saved as a file', async ({ page, context, bench }) => {
@@ -439,9 +441,9 @@ test('a run in which a newer version of the Runtime wrote: the pages show what i
   await expect(story(page).filter({ hasText: 'A newer version of the Runtime wrote this event (action.done). This version does not know what it says.' })).toBeVisible()
   await expect(story(page).filter({ hasText: '(weather.asked)' })).toBeVisible()
   await page.getByRole('button', { name: 'Check the record' }).click()
-  await expect(page.getByText(/^Only a newer version of the Runtime can check this record, from event 4 on\./)).toBeVisible()
-  await expect(page.getByText('Nothing says that somebody changed the record.')).toBeVisible()
-  await expect(page.getByText(/is not as it was written/)).toBeHidden()
+  await expect(main(page).getByText(/^Only a newer version of the Runtime can check this record, from event 4 on\./)).toBeVisible()
+  await expect(main(page).getByText('Nothing says that somebody changed the record.')).toBeVisible()
+  await expect(main(page).getByText(/is not as it was written/)).toBeHidden()
   await expectAccessible(page)
   await page.setViewportSize({ width: 320, height: 640 })
   await noSideways(page)
@@ -464,7 +466,7 @@ test('each person reads the times of their own zone, also over the change to win
     await reader(bench, context)
     const page = await context.newPage()
     await open(page, bench, id)
-    await expect(page.getByText(`All times in the time zone ${timezoneId}.`)).toBeVisible()
+    await expect(main(page).getByText(`All times in the time zone ${timezoneId}.`)).toBeVisible()
     await expect(page.locator('main ol time')).toHaveText(times)
     await context.close()
   }

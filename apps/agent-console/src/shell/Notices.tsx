@@ -4,26 +4,36 @@ import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { clockIn } from '../ui/time.ts'
+import { Said, useHeard } from '../ui/Voice.tsx'
 
-/** `children`: what the frame itself has to say. */
+/** `children`: what went wrong in the frame itself. */
 export function Notices({ children }: { children?: ReactNode }) {
   const { t, language } = useTexts()
   const { awaySince, isOldPage } = useConnection()
-  // The box for it is always there: a screen reader reads out what comes into a box, and nothing of a box that is new itself
+  /** Whoever sees the page sees that the first sentence is gone. */
+  const wasAway = useRef(false)
+  wasAway.current ||= awaySince !== null
+  useHeard(() => (awaySince === null && wasAway.current ? t('shell.back') : ''), { isAside: true })
   return (
-    <div role="status" className="space-y-2 px-4 not-empty:pt-3">
-      {awaySince !== null && (
-        <Notice kind="bad" title={t('shell.away', { time: clockIn(language, awaySince) })}>
-          <p>{t('shell.away.more')}</p>
-        </Notice>
-      )}
-      {isOldPage && (
-        <Notice title={t('shell.newVersion')}>
-          <p className="mb-2">{t('shell.newVersion.more')}</p>
-          <Button onClick={() => location.reload()}>{t('shell.reload')}</Button>
-        </Notice>
-      )}
-      {children}
+    <div className="flex flex-col gap-2 px-4 has-[>*>*]:pt-3">
+      <Said when="away" isAside className="empty:hidden">
+        {awaySince !== null && (
+          <Notice kind="bad" title={t('shell.away', { time: clockIn(language, awaySince) })}>
+            <p>{t('shell.away.more')}</p>
+          </Notice>
+        )}
+      </Said>
+      <Said isAside className="empty:hidden">
+        {isOldPage && (
+          <Notice title={t('shell.newVersion')}>
+            <p className="mb-2">{t('shell.newVersion.more')}</p>
+            <Button onClick={() => location.reload()}>{t('shell.reload')}</Button>
+          </Notice>
+        )}
+      </Said>
+      <div role="alert" className="empty:hidden">
+        {children}
+      </div>
     </div>
   )
 }

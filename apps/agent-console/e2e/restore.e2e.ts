@@ -1,6 +1,7 @@
 /** After the database came back from a backup: what everybody sees, and the operator who opens the area again (SHP-2, docs/agents/restore.md). */
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { saidByFrame } from './support/said.ts'
 
 const BANNER = 'After a restore, no action leaves this area'
 
@@ -35,7 +36,7 @@ test('an operator reads what waits, says what was compared, and opens the area',
   await expectAccessible(page)
   await field.fill('Compared the list of refunds of 24 December: two are missing.')
   await banner.getByRole('button', { name: 'Open the area now' }).click()
-  await expect(page.getByText('The area is open again.')).toBeVisible()
+  await expect(saidByFrame(page).getByText('The area is open again.')).toBeVisible()
   await expect(banner).toBeHidden()
   // what waited for the area alone goes on, and what nobody can tell still waits. The list itself asks again after half a minute
   await page.reload()
@@ -72,7 +73,7 @@ test('while the other Runtime works nobody can open it, and when somebody was fa
   await itsBanner.getByRole('button', { name: 'Open the area…' }).click()
   await itsBanner.getByRole('textbox').fill('Compared it first.')
   await itsBanner.getByRole('button', { name: 'Open the area now' }).click()
-  await expect(other.getByText('The area is open again.')).toBeVisible()
+  await expect(saidByFrame(other).getByText('The area is open again.')).toBeVisible()
   await banner.getByRole('button', { name: 'Open the area now' }).click()
   await expect(banner).toBeHidden()
 

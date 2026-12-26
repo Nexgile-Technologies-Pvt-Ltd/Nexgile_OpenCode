@@ -11,6 +11,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
 import { moneyIn } from '../money.ts'
 import { askerOf, limitWords, type Now, roleName, toolName, type Approval } from '../words.ts'
@@ -63,7 +64,7 @@ function Standing({ place, view, times }: { place: InboxPlace; view: Approval; t
   // people said yes, and a rule or a limit refused the action all the same: whoever said yes comes here from an email
   const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state
   return (
-    <div role="status">
+    <Said isAside>
       {stand !== 'open' && (
         <Notice kind={stand === 'notDone' ? 'bad' : stand === 'given' || stand === 'used' ? 'good' : 'info'} title={t(`inbox.state.${stand}`, { people: people || t('inbox.somebody') })}>
           <p>{t(stand === 'given' && view.takesBack ? 'inbox.state.given.takesBack' : `inbox.state.${stand}.more`)}</p>
@@ -81,7 +82,7 @@ function Standing({ place, view, times }: { place: InboxPlace; view: Approval; t
       {view.values !== 'shown' && (
         <Notice>{t(`inbox.sight.${view.values}`, { at: times.moment(view.until), role: roleName(texts, view.role) })}</Notice>
       )}
-    </div>
+    </Said>
   )
 }
 

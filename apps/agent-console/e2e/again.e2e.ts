@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -87,7 +88,7 @@ test('two operators at the same moment: the step runs once more, and the second 
   await expect(state(first)).toHaveText('Done', { timeout: 20_000 })
   await dialog(second).getByRole('button', { name: 'Try again now' }).click()
   await expect(dialog(second)).toHaveCount(0)
-  await expect(main(second).getByRole('status').filter({ hasText: 'Somebody else was faster' })).toBeVisible()
+  await expect(saidIn(main(second)).filter({ hasText: 'Somebody else was faster' })).toBeVisible()
   await expect(state(second)).toHaveText('Done')
   await expect(main(second).getByText(/ let “Read it once” try again\.$/)).toHaveText('Otto Meyer let “Read it once” try again.')
   await expectAccessible(second)

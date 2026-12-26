@@ -84,8 +84,10 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
     )
   }
   const notices = (
-    <div role="alert" className="space-y-2 empty:hidden">
-      {said && <Notice kind="bad">{said}</Notice>}
+    <>
+      <div role="alert" className="empty:hidden">
+        {said && <Notice kind="bad">{said}</Notice>}
+      </div>
       <SendingNotice
         state={state}
         at={at}
@@ -93,7 +95,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
         became={(sentFile ? arrivedFile : view.answeredBy === place.me.name) ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
         arrived={sentFile ? t('inbox.file.arrived') : undefined}
       />
-    </div>
+    </>
   )
   if (!view.you.may) return notices
   return (

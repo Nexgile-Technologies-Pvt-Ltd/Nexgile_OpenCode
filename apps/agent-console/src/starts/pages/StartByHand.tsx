@@ -52,7 +52,7 @@ export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
 function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
   const texts = useTexts()
   const { t } = texts
-  const { client, address } = useConsole()
+  const { client, address, voice } = useConsole()
   const { state, send } = useSend(refresh)
   const element = useRef<HTMLFormElement>(null)
   const focusOn = useFocusAfterDrawing()
@@ -97,8 +97,9 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
         }
       },
       ({ runId, isNew }) => {
-        if (isNew) address.go(areaPath(area, 'runs', runId))
-        else setThere(runId)
+        if (!isNew) return setThere(runId)
+        address.go(areaPath(area, 'runs', runId))
+        voice.say(t('starts.form.started'))
       },
     )
   }

@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 
 // a role that no other test has: the documents of one test change what the Inbox of another says
 const OWNER = 'returns-lead'
@@ -11,6 +12,7 @@ const open = async (bench: Bench, context: BrowserContext, path: string, roles =
   await page.goto(`${bench.address}/areas/finance/${path}`)
   return { page, id }
 }
+const main = (page: Page) => page.getByRole('main')
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const pathOf = ({ connection, page }: { connection: string; page: string }): string => `pages/${connection}/${encodeURIComponent(page)}`
 const unique = (title: string): string => `${title} ${crypto.randomUUID().slice(0, 8)}`
@@ -25,7 +27,7 @@ test('the owner finds a document, reads it, approves this version for two countr
   await expect(page.getByLabel('Words in the document')).toBeFocused()
   await page.keyboard.type(title)
   await page.keyboard.press('Enter')
-  await expect(page.getByText('1 document found')).toBeVisible()
+  await expect(main(page).getByText('1 document found')).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('Not approved')
   await expectAccessible(page)
   await page.getByRole('link', { name: title }).click()
@@ -45,7 +47,7 @@ test('the owner finds a document, reads it, approves this version for two countr
   await page.getByLabel('Values, with commas between them').fill('DE, AT')
   await page.getByLabel('Note (optional)').fill('Checked with the legal team.')
   await page.getByRole('button', { name: 'Approve version 1.0' }).dblclick()
-  await expect(page.getByRole('status').filter({ hasText: 'It is approved. Agents may decide with it.' })).toBeVisible()
+  await expect(saidIn(page).filter({ hasText: 'It is approved. Agents may decide with it.' })).toBeVisible()
   const now = page.getByRole('region', { name: 'What holds now' })
   await expect(now).toContainText('Holds only for country: DE, AT')
   await expect(now).toContainText('Checked with the legal team.')
@@ -60,7 +62,7 @@ test('the owner finds a document, reads it, approves this version for two countr
   await now.getByRole('button', { name: 'Withdraw' }).click()
   await expect(now.getByRole('button', { name: 'Withdraw the approval' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('status').filter({ hasText: 'The approval is withdrawn.' })).toBeVisible()
+  await expect(saidIn(page).filter({ hasText: 'The approval is withdrawn.' })).toBeVisible()
   await expect(now).toHaveCount(0)
   await page.getByRole('link', { name: 'All approved documents' }).click()
   await expect(page.getByRole('heading', { name: 'Approved documents' })).toBeVisible()
@@ -76,17 +78,17 @@ test('a new version: the Inbox and the list say so, and the owner approves only 
   const row = page.getByRole('region', { name: 'These need you' }).getByRole('listitem').filter({ hasText: title })
   await expect(row).toContainText('It has a new version. No agent decides with it')
   await row.getByRole('link', { name: title }).click()
-  await expect(page.getByText('Within 14 days.')).toBeVisible()
+  await expect(main(page).getByText('Within 14 days.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'What holds now' })).toContainText('Version 2.0 was seen on')
 
   // while they read, it changes once more
   await bench.tell('documentIs', { page: name.page, version: '3.0', text: 'Within 7 days.' })
   await page.getByRole('button', { name: 'Approve version 2.0' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'The document has changed since you read it. Nothing was approved.' })).toBeVisible()
-  await expect(page.getByText('Within 14 days.')).toBeVisible()
+  await expect(main(page).getByText('Within 14 days.')).toBeVisible()
   await expectAccessible(page)
   await page.getByRole('button', { name: 'Read the new version' }).click()
-  await expect(page.getByText('Within 7 days.')).toBeVisible()
+  await expect(main(page).getByText('Within 7 days.')).toBeVisible()
   await page.getByRole('button', { name: 'Approve version 3.0' }).click()
   await expect(page.getByRole('region', { name: 'What holds now' })).toContainText('Agents decide with it until')
 })
@@ -96,7 +98,7 @@ test('without an account the owner is asked to connect one; a draft, a document 
   const { page, id } = await open(bench, context, 'pages')
   await bench.tell('documentsRefused', { person: id, code: 'no_person_access' })
   await page.goto(`${bench.address}/areas/finance/${pathOf(name)}`)
-  await expect(page.getByText('Connect your own account first.')).toBeVisible()
+  await expect(main(page).getByText('Connect your own account first.')).toBeVisible()
   const link = page.getByRole('link', { name: 'Connect your account' })
   const to = new URL((await link.getAttribute('href'))!, page.url())
   expect(to.pathname).toBe('/agents/connect')
@@ -104,15 +106,15 @@ test('without an account the owner is asked to connect one; a draft, a document 
   await expectAccessible(page)
   await bench.tell('documentsRefused', { person: id, code: 'busy' })
   await page.getByRole('button', { name: 'Read it again' }).click()
-  await expect(page.getByText('The document system does not answer now.')).toBeVisible()
+  await expect(main(page).getByText('The document system does not answer now.')).toBeVisible()
   await bench.tell('documentsRefused', { person: id })
   await bench.tell('documentIs', { page: name.page, why: 'draft' })
   await page.getByRole('button', { name: 'Read it again' }).click()
-  await expect(page.getByText('This version is a draft.')).toBeVisible()
+  await expect(main(page).getByText('This version is a draft.')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Approve version/ })).toHaveCount(0)
   await bench.tell('documentIs', { page: name.page, isGone: true })
   await page.reload()
-  await expect(page.getByText('There is no such document, or you may not read it.')).toBeVisible()
+  await expect(main(page).getByText('There is no such document, or you may not read it.')).toBeVisible()
 })
 
 test('somebody without a role that owns documents sees none; an auditor sees what is approved, and an administrator can withdraw it', async ({ browser, bench }) => {
@@ -120,11 +122,11 @@ test('somebody without a role that owns documents sees none; an auditor sees wha
   const name = await bench.tell('approvedPage', { owner: OWNER, title, text: 'The secret text.' })
   const clerk = await browser.newContext({ locale: 'en-GB' })
   const { page } = await open(bench, clerk, 'pages', ['invoice-clerk'], 'Kim')
-  await expect(page.getByText('There is no document here that you may see or approve.')).toBeVisible()
-  await expect(page.getByText(title)).toHaveCount(0)
+  await expect(main(page).getByText('There is no document here that you may see or approve.')).toBeVisible()
+  await expect(main(page).getByText(title)).toHaveCount(0)
   await page.goto(`${bench.address}/areas/finance/${pathOf(name)}`)
-  await expect(page.getByText('There is no document here that you may see or approve.')).toBeVisible()
-  await expect(page.getByText('The secret text.')).toHaveCount(0)
+  await expect(main(page).getByText('There is no document here that you may see or approve.')).toBeVisible()
+  await expect(main(page).getByText('The secret text.')).toHaveCount(0)
   await clerk.close()
 
   const auditor = await browser.newContext({ locale: 'en-GB' })
@@ -138,11 +140,11 @@ test('somebody without a role that owns documents sees none; an auditor sees wha
   const administrator = await browser.newContext({ locale: 'en-GB' })
   const { page: other } = await open(bench, administrator, pathOf(name), ['administrator'], 'Ada')
   await expect(other.getByRole('heading', { name: title })).toBeVisible()
-  await expect(other.getByText('The secret text.')).toHaveCount(0)
+  await expect(main(other).getByText('The secret text.')).toHaveCount(0)
   await expect(other.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
   await other.getByRole('button', { name: 'Withdraw' }).click()
   await other.getByRole('button', { name: 'Withdraw the approval' }).click()
-  await expect(other.getByRole('status').filter({ hasText: 'The approval is withdrawn.' })).toBeVisible()
+  await expect(saidIn(other).filter({ hasText: 'The approval is withdrawn.' })).toBeVisible()
   await administrator.close()
 })
 
@@ -156,7 +158,7 @@ test('the text of a document is only text, and the longest one fits on a phone, 
   await expectAccessible(page)
   await page.goto(`${bench.address}/areas/finance/${pathOf(name)}`)
   await expect(page.getByRole('heading', { name: 'Was ein Agent liest' })).toBeVisible()
-  await expect(page.getByText(`<script>document.title = 'taken'</script>`)).toBeVisible()
+  await expect(main(page).getByText(`<script>document.title = 'taken'</script>`)).toBeVisible()
   await expect(page.locator('main img')).toHaveCount(0)
   expect(await page.title()).not.toBe('taken')
   await fits(page)

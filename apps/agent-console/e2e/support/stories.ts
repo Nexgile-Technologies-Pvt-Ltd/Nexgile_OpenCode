@@ -1,0 +1,181 @@
+/**
+ * What happens on a page while a person only listens: the page changes by itself, or two things come together. Each is told once and heard twice: in `heard.e2e.ts` as what the page
+ * gives to a screen reader, and in `by-ear/stories.e2e.ts` with a real one.
+ */
+import { expect, type BrowserContext, type Page } from '@playwright/test'
+import type { Bench } from './bench.ts'
+import { settled } from './settled.ts'
+
+export interface Story {
+  /** `act`: what happens. It ends when the page shows all of it. `listened`: the person listens to the end before they go on. */
+  open(bench: Bench, context: BrowserContext): Promise<{ page: Page; act(listened: () => Promise<unknown>): Promise<void> }>
+  /** Each of these is heard once, in this order. */
+  hears: RegExp[]
+  /** And none of these. */
+  not?: RegExp
+}
+
+const unique = (start: string): string => `${start}-${crypto.randomUUID().slice(0, 8)}`
+/** The page asks for it anew, so many times. What is still the same then is not heard again. */
+async function asked(page: Page, path: RegExp, times = 2): Promise<void> {
+  for (let time = 0; time < times; time += 1) await page.waitForResponse((response) => path.test(new URL(response.url()).pathname))
+}
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name })
+
+async function approval(bench: Bench, context: BrowserContext, more: object = {}) {
+  const role = unique('lead')
+  const { id } = await bench.tell('ask', { role, hours: 20, ...more })
+  await bench.signInAs(context, unique('Pia'), { finance: [role, 'approver'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/finance/inbox/${id}`)
+  await settled(page)
+  /** What another person does in another place. */
+  const decide = async (): Promise<void> => {
+    const other = await bench.tell('person', { name: 'Olga Other', roles: { finance: [role, 'approver'] } })
+    await bench.tell('decide', { approval: id, person: other.id, answer: 'yes' })
+  }
+  return { page, id, decide }
+}
+
+const AREA = 'echo'
+async function problems(bench: Bench, context: BrowserContext) {
+  const names = [unique('one'), unique('two')]
+  for (const name of names) await bench.tell('trouble', { area: AREA, code: 'telemetry.away', about: { collector: name }, message: `The collector ${name} does not answer.` })
+  await bench.signInAs(context, unique('Olga'), { [AREA]: ['operator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${AREA}/problems`)
+  return { page, rows: names.map((name) => page.getByRole('listitem').filter({ hasText: name })) }
+}
+
+export const STORIES: Record<string, Story> = {
+  'an approval that somebody else gives': {
+    async open(bench, context) {
+      const { page, id, decide } = await approval(bench, context)
+      const act = async (): Promise<void> => {
+        await decide()
+        await expect(page.getByRole('main').getByText('Approved by Olga Other')).toBeVisible()
+        await asked(page, new RegExp(`/approvals/${id}$`))
+      }
+      return { page, act }
+    },
+    hears: [/^Approved by Olga Other\./],
+  },
+  'a run that waits for somebody, goes on, and ends': {
+    async open(bench, context) {
+      const { id } = await bench.tell('run', { caseKey: unique('INV'), isOver: false })
+      await bench.signInAs(context, unique('Aya'), { finance: ['auditor'] })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/finance/runs/${id}`)
+      await expect(page.getByText('Under way', { exact: true })).toBeVisible()
+      const act = async (): Promise<void> => {
+        await bench.tell('approval', { run: id, role: 'finance-lead' })
+        await expect(page.getByRole('main').getByText(/^Waits for an approval by “finance lead”/)).toBeVisible()
+        await asked(page, new RegExp(`/runs/${id}$`))
+        await bench.tell('events', { run: id, to: 'done' })
+        await expect(page.getByText('Done', { exact: true }).first()).toBeVisible()
+      }
+      return { page, act }
+    },
+    hears: [/^Waits for an approval by “finance lead” since/, /^The run is over: Done\./],
+  },
+  'the Runtime that is away and comes back': {
+    async open(bench, context) {
+      const name = unique('Ada')
+      await bench.signInAs(context, name, { finance: ['administrator'], sales: ['auditor'] })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/finance/access`)
+      await expect(page.getByRole('main').getByText(name, { exact: true })).toBeVisible()
+      const act = async (): Promise<void> => {
+        await bench.tell('stop')
+        await page.getByRole('combobox', { name: 'Area' }).selectOption('Sales')
+        const away = page.getByRole('banner').locator('~ *').getByText('The Runtime has not answered since')
+        await expect(away).toBeVisible()
+        // it asks again and again
+        for (const _ of [1, 2]) await page.waitForEvent('requestfailed')
+        await bench.tell('start')
+        await expect(away).toHaveCount(0, { timeout: 30_000 })
+      }
+      return { page, act }
+    },
+    hears: [/^The Runtime has not answered since \d\d:\d\d\. What you see stays/, /^The Runtime answers again\./],
+  },
+  'the same done twice, one after the other': {
+    async open(bench, context) {
+      const { page, rows } = await problems(bench, context)
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        for (const row of rows) {
+          await row.getByRole('button', { name: 'I have seen it' }).press('Enter')
+          await expect(row).toHaveCount(0)
+          await listened()
+        }
+      }
+      return { page, act }
+    },
+    hears: [/^Noted: you have seen it\./, /^Noted: you have seen it\./],
+  },
+  'a dialog that opens and closes right after a sentence': {
+    async open(bench, context) {
+      const { page, rows } = await problems(bench, context)
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        await rows[0]!.getByRole('button', { name: 'I have seen it' }).press('Enter')
+        await expect(rows[0]!).toHaveCount(0)
+        await expect(page.getByRole('status')).toHaveText('Noted: you have seen it.')
+        await listened()
+        await button(page, 'Stop').press('Enter')
+        await expect(page.getByRole('dialog')).toBeVisible()
+        await listened()
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page.getByRole('status')).toBeEmpty()
+      }
+      return { page, act }
+    },
+    hears: [/^Noted: you have seen it\./],
+  },
+  'a page that is left at once after a yes': {
+    async open(bench, context) {
+      const { page } = await approval(bench, context)
+      const act = async (): Promise<void> => {
+        await button(page, /^Book the refund: EUR/).press('Enter')
+        await expect(page.getByRole('main').getByText(/^You said yes to/)).toBeVisible()
+        await page.getByRole('navigation').getByRole('link', { name: 'Overview' }).press('Enter')
+        await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeFocused()
+      }
+      return { page, act }
+    },
+    hears: [/^You said yes to “Book the refund: EUR 800\.00”\./],
+  },
+  'somebody else does it while the dialog asks for a reason': {
+    async open(bench, context) {
+      await bench.tell('bookings', { area: AREA })
+      const { releaseId } = await bench.tell('bookingRelease', { area: AREA, limit: `{ sum_of: "\${input.amount}", currency: EUR, max: "${Math.floor(Math.random() * 90_000) + 6000}.00", per: day, for: agent }` })
+      await bench.signInAs(context, unique('Pia'), { [AREA]: ['operator'] })
+      const page = await context.newPage()
+      const path = `${bench.address}/api/v1/areas/${AREA}/releases`
+      await page.goto(`${bench.address}/areas/${AREA}/releases/${releaseId}`)
+      await button(page, 'Retire it').click()
+      await page.getByRole('dialog').getByLabel('Why?').fill('It is old.')
+      const act = async (): Promise<void> => {
+        const answer = await page.request.post(`${path}/${releaseId}/retire`, { headers: { origin: new URL(bench.address).origin }, data: { reason: 'In another window' } })
+        expect(answer.ok()).toBe(true)
+        await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 20_000 })
+      }
+      return { page, act }
+    },
+    hears: [/^The question is closed, because the page has changed in the meantime\./],
+  },
+  'another language, and then a yes in it': {
+    async open(bench, context) {
+      const { page } = await approval(bench, context)
+      const act = async (): Promise<void> => {
+        await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+        await expect(button(page, /^Book the refund: 800,00/)).toBeEnabled()
+        await button(page, /^Book the refund: 800,00/).press('Enter')
+        await expect(page.getByRole('main').getByText(/^Sie haben/)).toBeVisible()
+      }
+      return { page, act }
+    },
+    hears: [/^Sie haben .*Book the refund/],
+    not: /^You said yes/,
+  },
+}

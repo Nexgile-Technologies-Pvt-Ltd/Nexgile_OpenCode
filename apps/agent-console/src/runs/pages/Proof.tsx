@@ -9,6 +9,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { Said } from '../../ui/Voice.tsx'
 
 type Check = Answer<'runs.check'>
 type Checked = { kind: 'none' } | { kind: 'asking' } | { kind: 'done'; check: Check } | { kind: 'refused'; error: ApiError } | { kind: 'away' }
@@ -34,12 +35,12 @@ export function Proof({ area, run, isPrint }: { area: string; run: string; isPri
       <h2 id="proof" className="mb-2 text-label-lg font-semibold">
         {t('runs.proof.title')}
       </h2>
-      <div aria-live="polite">
+      <Said when={checked}>
         {checked.kind === 'done' && <Result check={checked.check} at={momentIn(language, Date.parse(checked.check.checkedAt))} />}
         {checked.kind === 'refused' && <ErrorNotice error={checked.error} />}
         {checked.kind === 'away' && <Notice kind="bad">{t('runs.proof.away')}</Notice>}
         {checked.kind === 'asking' && <p className="text-label text-secondary">{t('runs.proof.asking')}</p>}
-      </div>
+      </Said>
       <div className="mt-3 flex flex-wrap gap-3 print:hidden">
         {isPrint ? (
           <Button look="main" onClick={() => window.print()}>

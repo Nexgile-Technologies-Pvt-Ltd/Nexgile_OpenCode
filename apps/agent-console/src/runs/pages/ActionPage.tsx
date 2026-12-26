@@ -19,6 +19,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import type { Times } from '../times.ts'
 import { problemKey } from '../words.ts'
 import { useTimes } from './useTimes.ts'
@@ -102,7 +103,7 @@ function Standing({ area, view, times }: { area: string; view: Action; times: Ti
       )
     return <p className="font-medium">{t('undo.can')}</p>
   }
-  return <div role="status">{stand()}</div>
+  return <Said isAside>{stand()}</Said>
 }
 
 function Done({ view, times }: { view: Action; times: Times }) {

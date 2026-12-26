@@ -10,6 +10,7 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
+import { Said } from '../../ui/Voice.tsx'
 import { mayMakeKeys } from '../draft.ts'
 import { MakeKey } from './MakeKey.tsx'
 import { OneKey, type AccessKey } from './OneKey.tsx'
@@ -22,27 +23,26 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
   const isAsked = asked.key + asked.only + asked.before !== ''
   const isLong = useIsLong(isAsked || data?.more === true)
   const heading = useRef<HTMLHeadingElement>(null)
-  const [taken, setTaken] = useState<string | null>(null)
+  const [taken, setTaken] = useState<{ name: string } | null>(null)
   const isAdministrator = mayMakeKeys(area.roles)
-  const onTaken = ({ name }: AccessKey): void => {
-    setTaken(name)
-    // its button is not there any more
-    heading.current?.focus()
-  }
   const isWorking = ({ id }: AccessKey): boolean => {
     const key = data?.keys.find((one) => one.id === id)
     // a list of all keys has those that were taken back too, and one that is not there stands on another page
     return key ? key.revokedAt === null : asked.only !== 'working'
   }
-  const onLost = useLostRemoval(JSON.stringify(asked), known.at, isWorking, onTaken)
+  const [onTaken, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isWorking, ({ name }) => {
+    setTaken({ name })
+    // its button is not there any more
+    heading.current?.focus()
+  })
   return (
     <section aria-labelledby="keys" className="max-w-3xl">
       <h2 ref={heading} tabIndex={-1} id="keys" className="mb-2 text-label-lg font-semibold">
         {t('access.keys')}
       </h2>
-      <div role="status" className="mb-3 empty:hidden">
-        {taken !== null && <Notice kind="good">{t('keys.takenBack', { name: visible(taken) })}</Notice>}
-      </div>
+      <Said when={taken} className="mb-3 empty:hidden">
+        {taken && <Notice kind="good">{t('keys.takenBack', { name: visible(taken.name) })}</Notice>}
+      </Said>
       {/* a new key is the first of all, and nobody shall look for it among others */}
       {isAdministrator && <MakeKey area={area.id} list={known} onOpen={() => isAsked && go(EVERY_KEY)} />}
       {isLong && (

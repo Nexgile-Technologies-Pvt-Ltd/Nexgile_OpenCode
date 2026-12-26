@@ -17,6 +17,7 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
+import { Said } from '../../ui/Voice.tsx'
 import { ActivateButton, mayChangeReleases, NotDone, type Release } from './ReleaseButtons.tsx'
 import { StopButton } from './StopButton.tsx'
 import { maySetStops, useStops } from './StopsThatHold.tsx'
@@ -206,7 +207,7 @@ function Outcome({ area, outcome: { isBusy, done, failure, isHeard: isKnown } }:
   const { t } = useTexts()
   return (
     <>
-      <div aria-live="polite" className="empty:hidden">
+      <Said when={isBusy ? 'busy' : done?.id} className="empty:hidden">
         {isBusy && <p className="text-label">{t('agents.install.busy')}</p>}
         {done && (
           <Notice kind="good" title={t('agents.install.done', { release: `${visible(done.package)} ${done.version}` })}>
@@ -217,7 +218,7 @@ function Outcome({ area, outcome: { isBusy, done, failure, isHeard: isKnown } }:
             </Link>
           </Notice>
         )}
-      </div>
+      </Said>
       <div role="alert" className="empty:hidden">
         {failure && <NotDone failure={{ error: failure instanceof ApiError ? failure : null, isHeard: isKnown }} />}
       </div>

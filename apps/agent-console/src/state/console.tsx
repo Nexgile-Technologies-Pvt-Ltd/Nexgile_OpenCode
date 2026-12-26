@@ -7,6 +7,7 @@ import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
 import { createMemory, type Memory } from './storage.ts'
+import { Voice } from './voice.ts'
 
 export interface Console {
   client: Client
@@ -14,6 +15,7 @@ export interface Console {
   answers: Answers
   address: Address
   memory: Memory
+  voice: Voice
 }
 
 export interface ConsoleOptions {
@@ -29,7 +31,7 @@ export interface ConsoleOptions {
 export function createConsole({ base, build, memory = createMemory(), ...options }: ConsoleOptions): Console {
   const client = createClient({ base, fetch: options.fetch, onAnswer: (answer) => connection.heard(answer) })
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
-  return { client, connection, answers: new Answers(client, options.connection?.now), address: new Address({ base: new URL(base).pathname, window: options.window }), memory }
+  return { client, connection, answers: new Answers(client, options.connection?.now), address: new Address({ base: new URL(base).pathname, window: options.window }), memory, voice: new Voice() }
 }
 
 interface Shared extends Console {

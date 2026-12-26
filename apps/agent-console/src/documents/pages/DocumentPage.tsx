@@ -16,6 +16,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { dayIn } from '../../ui/time.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { type ApprovedDocument, approvalOf, firstWritten, type Missing, MISSING, type ReadDocument, type Written } from '../form.ts'
 import { SLOW_MS } from './DocumentList.tsx'
 import { About, Refused, StateLine } from './parts.tsx'
@@ -26,7 +27,7 @@ interface Name {
   page: string
 }
 type Reading = { is: 'busy' } | { is: 'read'; document: ReadDocument } | { is: 'refused'; error: ApiError | null }
-type Said = 'approved' | 'withdrawn' | null
+type Deed = 'approved' | 'withdrawn' | null
 
 export function DocumentPage(name: Name) {
   const { area, connection, page } = name
@@ -37,7 +38,7 @@ export function DocumentPage(name: Name) {
   const approved = pages.find((one) => one.connection === connection && one.page === page)
   const [reading, setReading] = useState<Reading>({ is: 'busy' })
   const [round, setRound] = useState(0)
-  const [said, setSaid] = useState<Said>(null)
+  const [last, setLast] = useState<{ deed: 'approved' | 'withdrawn' } | null>(null)
   const mayRead = owners.length > 0
   useEffect(() => {
     if (!mayRead) return
@@ -50,23 +51,25 @@ export function DocumentPage(name: Name) {
     return () => over.abort()
   }, [client, area, connection, page, mayRead, round])
   const readAgain = (): void => {
-    setSaid(null)
+    setLast(null)
     setRound(round + 1)
   }
   const document = reading.is === 'read' ? reading.document : null
-  const done = async (what: Said): Promise<void> => {
-    setSaid(what)
+  const done = async (deed: Deed): Promise<void> => {
+    setLast(null)
     await known.refresh()
+    if (deed === null) return
+    setLast({ deed })
     // the button that was pressed is gone, or it says something else now
-    if (what !== null) window.document.querySelector<HTMLElement>('main h1')?.focus()
+    window.document.querySelector<HTMLElement>('main h1')?.focus()
   }
-  const onLost = useLostRemoval<{ id: string }>(`${area} ${connection} ${page}`, known.at, () => !known.data || approved !== undefined, () => void done('withdrawn'))
+  const [onWithdrawn, onLost] = useLostRemoval<{ id: string }>(`${area} ${connection} ${page}`, known.at, () => !known.data || approved !== undefined, () => void done('withdrawn'))
   return (
     <Page title={visible(document?.title ?? approved?.title ?? t('documents.one'))} known={known}>
-      <div role="status" className="mb-4 max-w-3xl empty:hidden">
-        {said && <Notice kind="good">{t(said === 'approved' ? 'documents.done.approved' : 'documents.done.withdrawn')}</Notice>}
-      </div>
-      {approved && <Approval approved={approved} name={name} at={known.at} done={done} onLost={() => onLost({ id: page })} />}
+      <Said when={last} className="mb-4 max-w-3xl empty:hidden">
+        {last && <Notice kind="good">{t(`documents.done.${last.deed}`)}</Notice>}
+      </Said>
+      {approved && <Approval approved={approved} name={name} at={known.at} onWithdrawn={() => onWithdrawn({ id: page })} onLost={() => onLost({ id: page })} refresh={() => done(null)} />}
       {!mayRead && !approved && <Notice>{t('documents.notForYou')}</Notice>}
       {mayRead && (
         <>
@@ -91,7 +94,7 @@ export function DocumentPage(name: Name) {
 }
 
 /** What holds now, and the way to end it. `at`: when that came. `onLost`: no answer came, so what holds next says whether it was ended. */
-function Approval({ approved, name: { area, connection, page }, at, done, onLost }: { approved: ApprovedDocument; name: Name; at: number | null; done(what: Said): Promise<void>; onLost(): void }) {
+function Approval({ approved, name: { area, connection, page }, at, onWithdrawn, onLost, refresh }: { approved: ApprovedDocument; name: Name; at: number | null; onWithdrawn(): void; onLost(): void; refresh(): Promise<void> }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -100,12 +103,12 @@ function Approval({ approved, name: { area, connection, page }, at, done, onLost
     setState('sends')
     try {
       await client('pages.withdraw', { params: { area }, query: { connection, page } })
-      await done('withdrawn')
+      onWithdrawn()
     } catch (error) {
       const failure = failureOf(error)
       setState(failure)
       if (failure instanceof Lost) onLost()
-      await done(null)
+      await refresh()
     }
   }
   return (
@@ -192,7 +195,7 @@ const today = (): string => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
-function Decide({ name: { area, connection, page }, document, owners, before, at, readAgain, done }: { name: Name; document: ReadDocument; owners: string[]; before: ApprovedDocument | undefined; at: number | null; readAgain(): void; done(what: Said): Promise<void> }) {
+function Decide({ name: { area, connection, page }, document, owners, before, at, readAgain, done }: { name: Name; document: ReadDocument; owners: string[]; before: ApprovedDocument | undefined; at: number | null; readAgain(): void; done(deed: Deed): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()

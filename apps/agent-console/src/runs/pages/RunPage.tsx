@@ -14,6 +14,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
+import { Said, useHeard } from '../../ui/Voice.tsx'
 import { OVER, RunFollower, type Followed } from '../follow.ts'
 import { nameOfRun } from '../name.ts'
 import { indexRun } from '../run-index.ts'
@@ -21,6 +22,7 @@ import { stepLines } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { RunNames } from '../types.ts'
+import { waitSentences } from '../waits.ts'
 import { Words } from '../words.ts'
 import { AgentsView } from './AgentsView.tsx'
 import { EventsView } from './EventsView.tsx'
@@ -71,6 +73,13 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
     void refresh()
   }
   const times = useTimes(run?.createdAt, run?.lastEventAt ?? run?.endedAt ?? run?.createdAt)
+  // it goes on by itself: a person who listens hears when somebody has to do something, and how it ended
+  const forPeople = run?.waitsFor.filter(({ about }) => about === 'approval' || about === 'question') ?? []
+  const heard = (): string => {
+    if (run && OVER.has(run.state)) return t('runs.heard.over', { state: t(`runs.state.${run.state}`) })
+    return waitSentences(texts, forPeople, times.moment).map(({ text }) => text).join(' ')
+  }
+  useHeard(() => (run ? heard() : null), { when: [run?.state, ...forPeople.map(({ id }) => id)].join(' '), isAside: true })
   return (
     <Page
       title={run ? nameOfRun(run) : t('runs.one')}
@@ -99,7 +108,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
               <StopsThatHold area={area} stops={holding} names={names} at={stops.at} refresh={changed} />
             </section>
           )}
-          <div role="status">{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</div>
+          <Said>{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</Said>
           <Head area={area.id} run={run} times={times} />
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
@@ -206,7 +215,9 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}
         {run.values !== 'shown' && !run.recordDeleted && <Notice>{t(`runs.head.${run.values}`)}</Notice>}
-        <WhyNotAgain area={area} run={run} now={now} times={times} />
+        <Said isAside>
+          <WhyNotAgain area={area} run={run} now={now} times={times} />
+        </Said>
         {release.state === 'revoked' && <Notice>{t('runs.head.revoked')}</Notice>}
         {run.recordDeleted && <Notice>{t('runs.head.recordDeleted', { count: run.events })}</Notice>}
         <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>

@@ -2,8 +2,10 @@
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
+const main = (page: Page) => page.getByRole('main')
 const keys = (page: Page) => page.getByRole('region', { name: 'Access keys of programs' })
 const row = (page: Page, name: string) => keys(page).getByRole('listitem').filter({ hasText: name })
 const form = (page: Page) => page.getByRole('form', { name: 'Make an access key' })
@@ -57,7 +59,7 @@ test('the key of a build server: what is missing is said at its field, the key i
   await expectAccessible(page)
   if (browserName === 'chromium') {
     await box.getByRole('button', { name: 'Copy the key' }).click()
-    await expect(box.getByRole('status')).toHaveText('Copied.')
+    await expect(saidIn(box)).toHaveText('Copied.')
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(key)
   }
   // two clicks made one key
@@ -83,7 +85,7 @@ test('the key of a build server: what is missing is said at its field, the key i
   expect((await asked(page, bench, key, 'areas/marketing/releases')).status).toBe(200)
   await back.click()
   await page.getByRole('button', { name: 'Take the key back' }).dblclick()
-  await expect(keys(page).getByRole('status')).toHaveText('The key of “Build server <b>1</b>” does not work any more.')
+  await expect(saidIn(keys(page))).toHaveText('The key of “Build server <b>1</b>” does not work any more.')
   await expect(page.getByRole('heading', { name: 'Access keys of programs' })).toBeFocused()
   await expect(row(page, 'Build server')).toContainText('Revoked on')
   await expect(row(page, 'Build server').getByRole('button')).toHaveCount(0)
@@ -216,7 +218,7 @@ test('without an answer nobody knows whether it was done, and the list says what
   await row(page, 'Lost one').getByRole('button', { name: 'Take the key back' }).click()
   await expect(row(page, 'Lost one').getByRole('alert').filter({ hasText: 'Your role does not allow this.' })).toHaveCount(1)
   await expect(row(page, 'Lost one')).toContainText('Valid until')
-  await expect(page.getByText('The key of “Lost one” does not work any more.')).toHaveCount(0)
+  await expect(main(page).getByText('The key of “Lost one” does not work any more.')).toHaveCount(0)
   await page.unroute('**/access-keys/*')
 
   await page.route('**/access-keys/*', async (route) => {
@@ -253,7 +255,7 @@ test('in German, on a phone, in the dark: nothing is wider than the page, and al
   await expectAccessible(page)
   await settled(page)
   await page.getByRole('button', { name: 'Schlüssel erstellen', exact: true }).click()
-  await expect(page.getByText('Der Schlüssel wird nur dieses eine Mal gezeigt.')).toBeVisible()
+  await expect(main(page).getByText('Der Schlüssel wird nur dieses eine Mal gezeigt.')).toBeVisible()
   await fits(page)
   await expectAccessible(page)
   await context.close()

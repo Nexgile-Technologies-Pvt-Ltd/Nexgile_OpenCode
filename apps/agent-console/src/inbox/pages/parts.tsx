@@ -13,6 +13,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { aheadIn } from '../../ui/time.ts'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import type { Sending } from '../use-send.ts'
 import type { Approval } from '../words.ts'
 
@@ -78,16 +79,27 @@ export interface SendingNoticeProps {
 }
 
 /**
- * What became of something that the person sent, when the Runtime did not say it: an error, or a connection that broke. The place around it reads out
- * what comes into it (`role="alert"` or `role="status"`), because it has other sentences too.
+ * What became of something that the person sent, when the Runtime did not say it: an error, or a connection that broke. It is always there, and reads out what comes into
+ * it: a mistake at once, and that it arrived when the keyboard has come to its place.
  */
 export function SendingNotice({ state, at, sent = 'answer', became, arrived }: SendingNoticeProps) {
   const { t } = useTexts()
-  if (state.kind === 'error') return <ErrorWords error={state.error} />
-  if (state.kind !== 'unsure') return null
-  if (!isHeard(at, state.since)) return <Notice kind="bad">{t(sent === 'answer' ? 'inbox.unsure' : 'inbox.unsure.other')}</Notice>
-  if (became === 'arrived') return arrived === null ? null : <Notice kind="good">{arrived ?? t('inbox.arrived')}</Notice>
-  return <Notice kind="bad">{became === 'nothing' ? t(sent === 'answer' ? 'inbox.notArrived' : 'inbox.notArrived.other') : became.late}</Notice>
+  const isLost = state.kind === 'unsure'
+  const isKnown = isLost && isHeard(at, state.since)
+  return (
+    <>
+      {/* the page is another one when the answer has closed it, and this comes there anew */}
+      <Said isAnswer className="empty:hidden">
+        {isKnown && became === 'arrived' && arrived !== null && <Notice kind="good">{arrived ?? t('inbox.arrived')}</Notice>}
+      </Said>
+      <div role="alert" className="empty:hidden">
+        {state.kind === 'error' && <ErrorWords error={state.error} />}
+        {isLost && !isKnown && <Notice kind="bad">{t(sent === 'answer' ? 'inbox.unsure' : 'inbox.unsure.other')}</Notice>}
+        {isKnown && became === 'nothing' && <Notice kind="bad">{t(sent === 'answer' ? 'inbox.notArrived' : 'inbox.notArrived.other')}</Notice>}
+        {isKnown && typeof became === 'object' && <Notice kind="bad">{became.late}</Notice>}
+      </div>
+    </>
+  )
 }
 
 /** At the end of a page: the next one, and the list. */

@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 
 const region = (page: Page, name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
 const rows = (page: Page, name: string) => region(page, name).getByRole('listitem')
@@ -27,7 +28,7 @@ test('among 700 people, somebody who has left is found by name, by role and page
   await expect(search).toHaveValue('person 0700')
   await people.getByRole('button', { name: 'Person 0700 has left' }).click()
   await people.getByRole('button', { name: 'Take every role away' }).click()
-  await expect(region(page, 'People').getByRole('status')).toContainText('Person 0700 has no role in this area any more.')
+  await expect(saidIn(region(page, 'People'))).toContainText('Person 0700 has no role in this area any more.')
   await expect(region(page, 'People')).toContainText('Nobody fits.')
   await expectAccessible(page)
 
@@ -77,7 +78,7 @@ test('among 120 keys, an old one that still works is found and taken back; a new
   await expect(keys.last()).toContainText('Key 0001')
   await keys.last().getByRole('button', { name: 'Take back “Key 0001”' }).click()
   await keys.last().getByRole('button', { name: 'Take the key back' }).click()
-  await expect(region(page, title).getByRole('status')).toContainText('The key of “Key 0001” does not work any more.')
+  await expect(saidIn(region(page, title))).toContainText('The key of “Key 0001” does not work any more.')
   await expect(keys).toHaveCount(9)
 
   await region(page, title).getByRole('searchbox', { name: 'Name, or the beginning of the key' }).fill('nxo_11')

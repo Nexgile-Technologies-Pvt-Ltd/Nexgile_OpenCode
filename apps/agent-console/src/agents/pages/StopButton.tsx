@@ -52,6 +52,7 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
       refresh={() => void stops.refresh()}
       at={stops.at}
       hasArrived={hasArrived}
+      said={() => `${t(`agents.stop.held.${form}`, { what: target.name })}.`}
       onDone={onStopped}
     >
       {targets.length > 1 && (

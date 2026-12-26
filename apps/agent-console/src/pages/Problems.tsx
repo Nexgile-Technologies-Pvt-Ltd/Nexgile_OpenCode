@@ -16,7 +16,7 @@ import { StateMark } from '../runs/pages/StateMark.tsx'
 import { useTimes } from '../runs/pages/useTimes.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../state/console.tsx'
-import { failureOf, Lost } from '../state/lost.ts'
+import { failureOf, Lost, useLostRemoval } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
@@ -38,7 +38,7 @@ const mayNote = (roles: readonly string[]): boolean => (API_ROUTES['troubles.not
 
 export function Problems({ area, me }: ConsolePageProps) {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const { address, voice } = useConsole()
   usePlace()
   const withNoted = address.query().get('seen') === '1'
   const ofArea = { params: { area: area.id } }
@@ -50,6 +50,12 @@ export function Problems({ area, me }: ConsolePageProps) {
   const tools = useAnswer('tools.list_changes', ofArea, EVERY)
   const sources = useAnswer('sources.list_changes', ofArea, EVERY)
   const stops = useStops(area.id)
+  const isNew = ({ id }: Trouble): boolean => troubles.data?.troubles.some((one) => one.id === id && one.notedAt === null) !== false
+  const [onNoted, onLost] = useLostRemoval(String(withNoted), troubles.at, isNew, () => {
+    // its button is not there any more
+    document.querySelector<HTMLElement>('main h1')?.focus()
+    voice.say(t('problems.noted'))
+  })
 
   const all = [runs, over, inbox, agents, troubles, tools, sources] as const
   const isAllHere = all.every(({ data, error }) => data !== undefined && error === null)
@@ -113,7 +119,7 @@ export function Problems({ area, me }: ConsolePageProps) {
         <Part title={t('problems.noticed')} known={troubles} count={troubles.data?.troubles.length} more={troubles.data?.more}>
           <List>
             {troubles.data?.troubles.map((trouble) => (
-              <OneTrouble key={trouble.id} area={area} trouble={trouble} at={troubles.at} refresh={troubles.refresh} />
+              <OneTrouble key={trouble.id} area={area} trouble={trouble} at={troubles.at} refresh={troubles.refresh} onNoted={onNoted} onLost={onLost} />
             ))}
           </List>
         </Part>
@@ -219,7 +225,7 @@ function OneAgent({ area, agent: { package: name, id, title, packageTitle, probl
 }
 
 /** `at`: when the list came. */
-function OneTrouble({ area, trouble, at, refresh }: { area: ConsolePageProps['area']; trouble: Trouble; at: number | null; refresh(): Promise<void> }) {
+function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: ConsolePageProps['area']; trouble: Trouble; at: number | null; refresh(): Promise<void>; onNoted(trouble: Trouble): void; onLost(trouble: Trouble): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [state, setState] = useState<'idle' | 'sends' | Lost | ApiError>('idle')
@@ -230,11 +236,12 @@ function OneTrouble({ area, trouble, at, refresh }: { area: ConsolePageProps['ar
     setState('sends')
     try {
       await client('troubles.note', { params: { area: area.id, trouble: id }, body: { times: count } })
-      // its button goes away with it
-      document.querySelector<HTMLElement>('main h1')?.focus()
+      onNoted(trouble)
       setState('idle')
     } catch (error) {
-      setState(failureOf(error))
+      const failure = failureOf(error)
+      setState(failure)
+      if (failure instanceof Lost) onLost(trouble)
     }
     await refresh()
   }

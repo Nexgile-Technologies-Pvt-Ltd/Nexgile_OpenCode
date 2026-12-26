@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
 const newRole = () => `lead-${Math.random().toString(36).slice(2, 10)}`
@@ -85,7 +86,7 @@ test('a no with other values: a German writes a comma, and what can be read in t
   await expect(amount).toHaveAttribute('aria-invalid', 'true')
   await amount.fill('800,25')
   await no.click()
-  await expect(main(page).getByRole('status').first()).toBeVisible()
+  await expect(saidIn(main(page)).first()).toBeVisible()
   const said = (await (await page.request.get(`${bench.address}/api/v1/areas/finance/approvals/${id}`)).json()) as { state: string; decisions: Array<{ wanted: unknown }> }
   // what was not touched is as before, although it stands there with a comma
   expect(said).toMatchObject({ state: 'refused', decisions: [{ wanted: { invoiceId: 'INV-1', amount: '800.25', from: 'a', to: 'b', weight: '1.250' } }] })

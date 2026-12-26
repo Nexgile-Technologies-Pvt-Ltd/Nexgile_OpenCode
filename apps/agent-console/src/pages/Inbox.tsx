@@ -13,6 +13,7 @@ import { UnknownList, UnknownPage } from '../inbox/pages/UnknownPages.tsx'
 import { areaPath } from '../state/address.ts'
 import { useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { Said } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 export function Inbox({ area, me, rest }: ConsolePageProps) {
@@ -39,13 +40,13 @@ export function Inbox({ area, me, rest }: ConsolePageProps) {
   }
   return (
     <>
-      <div role="status" className="max-w-3xl">
+      <Said when={said} className="max-w-3xl">
         {said?.at === here && (
           <div className="mb-4">
             <Notice kind="good">{said.text}</Notice>
           </div>
         )}
-      </div>
+      </Said>
       {first === undefined ? (
         <InboxList place={place} />
       ) : first !== 'unknown' ? (

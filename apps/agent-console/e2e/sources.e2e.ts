@@ -9,6 +9,7 @@ const open = async (bench: Bench, context: BrowserContext, path: string, roles =
   await page.goto(`${bench.address}/areas/finance/${path}`)
   return page
 }
+const main = (page: Page) => page.getByRole('main')
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const WORDS = { effect: 'maybe', code: 'words', place: 'public.bills.note', text: 'The description of the column "note" of the table "public.bills" is another one. Now: "Free text".' }
 const LIMIT = { ...WORDS, code: 'around', place: 'page 2', text: 'The text around the sentence is another one.' }
@@ -27,7 +28,7 @@ test('the owner goes from the list to what has changed about two sources of an e
   await rows.first().getByRole('link', { name: 'Bill of a supplier' }).click()
 
   await expect(page.getByRole('heading', { name: 'Bill of a supplier' })).toBeFocused()
-  await expect(page.getByText('Refund a customer')).toBeVisible()
+  await expect(main(page).getByText('Refund a customer')).toBeVisible()
   const [database, document] = [page.getByRole('region', { name: 'The database “erp”' }), page.getByRole('region', { name: 'The document “limits.pdf”' })]
   await expect(database).toContainText('The entry needs this part, so it is not used.')
   await expect(document).toContainText('Only a person can say whether the entry is still right.')
@@ -39,7 +40,7 @@ test('the owner goes from the list to what has changed about two sources of an e
   // with the keyboard alone
   await document.getByRole('button', { name: 'It is still right' }).focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByText(RIGHT)).toBeVisible()
+  await expect(main(page).getByText(RIGHT)).toBeVisible()
   await expectAccessible(page)
   await page.getByRole('link', { name: 'All changed sources' }).click()
   await expect(rows).toHaveCount(0)
@@ -50,8 +51,8 @@ test('somebody else reads it and cannot confirm it; the longest texts fit on a p
   await bench.tell('changedSource', { id: 'bill-2', title: 'T'.repeat(200), changes: [{ ...WORDS, text: long }], usedBy: { workflows: [], agents: [] } })
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
   const page = await open(bench, context, 'sources/refunds/object/bill-2', ['auditor'])
-  await expect(page.getByText('Nur der Eigentümer kann sagen, dass er noch stimmt: finance-lead.')).toBeVisible()
-  await expect(page.getByText('Kein Ablauf und kein Agent verwendet ihn.')).toBeVisible()
+  await expect(main(page).getByText('Nur der Eigentümer kann sagen, dass er noch stimmt: finance-lead.')).toBeVisible()
+  await expect(main(page).getByText('Kein Ablauf und kein Agent verwendet ihn.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Er stimmt noch' })).toHaveCount(0)
   await fits(page)
   await expectAccessible(page)
@@ -65,17 +66,17 @@ test('when the source changes again while the owner reads, the text stays, and n
   await bench.tell('changedSource', { id: 'bill-3', changes: [WORDS], state: 'asked', until: '2027-03-01T10:00:00Z' })
   const page = await open(bench, context, 'sources/refunds/object/bill-3')
   const confirm = page.getByRole('button', { name: 'It is still right' })
-  await expect(page.getByText('Now: "Free text".')).toBeVisible()
+  await expect(main(page).getByText('Now: "Free text".')).toBeVisible()
   await bench.tell('changedSource', { id: 'bill-3', seen: 'another sum' })
   await confirm.click()
   await expect(page.getByRole('alert')).toContainText('The source has changed again.')
-  await expect(page.getByText('Now: "Free text".')).toBeVisible()
+  await expect(main(page).getByText('Now: "Free text".')).toBeVisible()
   await expect(confirm).toHaveCount(0)
   await expectAccessible(page)
   await page.getByRole('button', { name: 'Show what is different now' }).click()
-  await expect(page.getByText('The column "amount" of the table "public.bills" is gone.')).toBeVisible()
+  await expect(main(page).getByText('The column "amount" of the table "public.bills" is gone.')).toBeVisible()
   await confirm.click()
-  await expect(page.getByText(RIGHT)).toBeVisible()
+  await expect(main(page).getByText(RIGHT)).toBeVisible()
 })
 
 test('a last day that is over, a table that is looked at again, and an entry of which nothing is known', async ({ context, bench }) => {
@@ -85,10 +86,10 @@ test('a last day that is over, a table that is looked at again, and an entry of 
   await expect(page.getByRole('region', { name: 'The last day of the entry' })).toContainText('A new version of the package has to name a later day.')
   await expect(page.getByRole('button', { name: 'It is still right' })).toHaveCount(0)
   await page.goto(`${bench.address}/areas/finance/sources/refunds/object/bill-5`)
-  await expect(page.getByText('A second look comes on 1 March 2027')).toBeVisible()
+  await expect(main(page).getByText('A second look comes on 1 March 2027')).toBeVisible()
   await expect(page.getByRole('button', { name: 'It is still right' })).toHaveCount(0)
   await page.goto(`${bench.address}/areas/finance/sources/refunds/rule/nothing`)
-  await expect(page.getByText(RIGHT)).toBeVisible()
+  await expect(main(page).getByText(RIGHT)).toBeVisible()
 })
 
 test('what a source writes is only text, and what it hides is seen; a source that nobody can read is named', async ({ context, bench }) => {
@@ -98,12 +99,12 @@ test('what a source writes is only text, and what it hides is seen; a source tha
   const row = page.getByRole('listitem').filter({ hasText: 'Object bill-6 of refunds' })
   await expect(row).toContainText('<button>It is still right</button><img src=x onerror=alert(1)> [U+202E]drawkcab')
   await expect(row.locator('button, img')).toHaveCount(0)
-  await expect(page.getByText(/The service “ledgerly”: not seen since 20 December 2026.*, 7 tries/)).toBeVisible()
+  await expect(main(page).getByText(/The service “ledgerly”: not seen since 20 December 2026.*, 7 tries/)).toBeVisible()
   await expectAccessible(page)
   await bench.tell('unseenSource', { kind: 'service', name: 'ledgerly', since: '2026-12-20T10:00:00Z', tries: 0 })
   await page.reload()
   await expect(row).toBeVisible()
-  await expect(page.getByText('Some sources could not be read')).toHaveCount(0)
+  await expect(main(page).getByText('Some sources could not be read')).toHaveCount(0)
 })
 
 test('no answer to the click: the page says that nobody knows, and shows what holds when the Runtime is back', async ({ context, bench }) => {
@@ -114,5 +115,5 @@ test('no answer to the click: the page says that nobody knows, and shows what ho
     await route.abort()
   })
   await page.getByRole('button', { name: 'It is still right' }).click()
-  await expect(page.getByText(RIGHT)).toBeVisible()
+  await expect(main(page).getByText(RIGHT)).toBeVisible()
 })

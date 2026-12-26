@@ -12,6 +12,8 @@ bun run test                                     # units
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e --project=chromium   # the built Console on the real Runtime
 ```
 
+`bun run test:by-ear` tests it with a [real screen reader](#listening-to-it).
+
 ## What it does by itself
 
 | When | Then |
@@ -23,6 +25,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
 | No answer comes to a click that changes something | The page says that nobody knows whether it was done, asks the Runtime, and says it as soon as it knows. What was written stays until it was done ([how a new button does it](#a-new-button-that-changes-something)) |
 | **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
+| Something was done, or the page changes by itself, and the person does not see it | The screen reader reads out one sentence about it, once, after the place where the keyboard is then. It is not said again because time goes by or the language changes |
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
 | The database came back from a backup | Over every page of an area whose actions wait: since when, what waits, and for the role `operator` the way to [open the area](restore.md#what-an-operator-does) (`src/shell/AfterRestore.tsx`) |
 | The browser forbids storage | The language and the last area last as long as the tab |
@@ -265,6 +268,7 @@ When two administrators change the same agent, the second is told and sees what 
 | `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
 | `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page. An entry of a list needs a real link (`Link`), so that the keyboard finds it again after "back" |
 | `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page |
+| `<Said>`, `useHeard`, `useConsole().voice.say(text)` | `src/ui/Voice.tsx`, `src/state/voice.ts` | What a person hears who does not see the page ([below](#what-is-read-out)) |
 | `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice`, `NoAnswer` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
 
 ### A new button that changes something
@@ -275,15 +279,45 @@ An answer can get lost, a request may never arrive, and a session can be over at
 | --- | --- |
 | The answer came | Goes on: the next page, or a sentence. When the button is gone, the heading of its part has the keyboard |
 | No answer came | Keeps `new Lost()` in its state (`failureOf(error)` makes it, `src/state/lost.ts`), calls `refresh()`, and shows `<NoAnswer text="….unsure" at={known.at} lost={state} />`: nobody knows it |
-| Then the Runtime answers, and it was done | Sees it in what it has read, and goes on as after an answer. For a row that is gone then, `useLostRemoval` in the list says it |
+| Then the Runtime answers, and it was done | Sees it in what it has read, and goes on as after an answer. For a row that is gone then, `useLostRemoval` in the list says it: the row calls its first function when the answer came, and the second when it got lost |
 | Then the Runtime answers, and it was not done | `NoAnswer` says so. Everything that was written is still there |
 | The session was over | Shows `ErrorNotice`. After the person has signed in again, it says that nothing was done and that it can be sent now |
 
 - `Button` keeps the keyboard at its place: a button that is `disabled` while its request is on its way gets the focus back afterwards. Nobody has to write this again (`src/ui/use-kept-focus.ts`).
-- `ReasonDialog` does all of it for a button with a reason: give it `at`, `refresh` and `hasArrived`, or `goesAway` when the button is not there any more after it was done.
+- `ReasonDialog` does all of it for a button with a reason: give it `at`, `refresh` and `hasArrived`, or `goesAway` when the button is not there any more after it was done, and in `said` the sentence that is read out when it is closed.
 - `useSend` and `SendingNotice` (`src/inbox`) are for what must not be sent before the page knows what holds.
 - When the page cannot find out, a second press has to be harmless, and the page says so. To start a run by hand is the only one of this kind: the same values start no second run.
 - The name of the sentence for "nobody knows" ends in `.unsure`, by which the test finds it.
+- After each button a sentence is read out that says what became of it. The entry of the button in `e2e/support/buttons.ts` has it in `hears`, and the test fails when the page does not say it, says it twice, or moves the keyboard after it.
+
+### What is read out
+
+The Console has one voice: a box with `role="status"` that stands in it from the first moment (`VoiceBox`). A box of a page's own is not enough. Firefox reads nothing out of a box that was hidden while it was empty, or that comes together with its sentence, and in each browser the screen reader breaks off when the keyboard goes to another place in the same moment, as it does after most buttons. So the voice waits until the keyboard has rested for a third of a second, and until no dialog is open.
+
+| What | How |
+| --- | --- |
+| A sentence that stands on the page and comes or changes | `<Said>` around the place where it stands. What stands there when the page opens is not read out, unless it `isAnswer`: the person has just asked for it |
+| A sentence with a time or a number in it that changes | `<Said when={…}>`: it is read out when this value changes, and not each minute |
+| The page has changed by itself, such as an approval that somebody else gave | `isAside`: it is left out when the person hears at that moment what became of their own button |
+| A sentence that nobody needs who sees the page | `useHeard(() => …)`, or `voice.say(…)` in the handler of the button |
+| What went wrong | A box with `role="alert"`, which is read out at once |
+
+`role="status"` and `aria-live` stand nowhere else: `src/__tests__/borders.test.ts` holds this.
+
+### Listening to it
+
+`e2e/buttons.e2e.ts` and `e2e/heard.e2e.ts` test in every browser what a page gives to a screen reader. Whether a person hears it is another question, and this command answers it with [Orca](https://orca.gnome.org), the screen reader of Linux:
+
+```sh
+bun run build
+TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:by-ear --project=firefox      # or chromium
+```
+
+It needs Docker, and nothing else on the machine. It builds an image with the browsers of Playwright, a desktop without a screen and Orca (`e2e/by-ear/Dockerfile`), presses each button of the table with the keyboard, and compares what Orca says with `hears`. Then it does the same with what pages do by themselves (`e2e/support/stories.ts`). `-g "<part of a name>"` runs one of them. Only one page can be heard at a time, so all of them take four to five minutes in one container; `--shard=1/3`, `2/3` and `3/3` in three terminals take less than two. For each test it prints everything that Orca said.
+
+Run it when you change `src/ui/Voice.tsx`, `src/state/voice.ts`, `ReasonDialog` or the way in which a page moves the keyboard, and when Playwright brings other browsers. It does not run in CI. Nobody has listened yet with NVDA, JAWS or VoiceOver.
+
+### Where the routes come from
 
 The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).
 

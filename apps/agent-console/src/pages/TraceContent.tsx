@@ -5,11 +5,12 @@ import type { TextKey } from '../i18n/index.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
-import { ErrorNotice } from '../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { momentIn } from '../ui/time.ts'
+import { Said } from '../ui/Voice.tsx'
 import type { AreaOfMe } from './index.ts'
 
 const HOUR_MS = 3_600_000
@@ -49,7 +50,7 @@ export function TraceContent({ area }: { area: AreaOfMe }) {
       <h2 id="traces" className="mb-2 text-label-lg font-semibold">
         {t('traces.title')}
       </h2>
-      {data.until === null ? <p className="max-w-prose">{t('traces.off')}</p> : <Notice title={t('traces.on', { until: momentIn(language, Date.parse(data.until)) })}>{t('traces.on.more')}</Notice>}
+      <Said>{data.until === null ? <p className="max-w-prose">{t('traces.off')}</p> : <Notice title={t('traces.on', { until: momentIn(language, Date.parse(data.until)) })}>{t('traces.on.more')}</Notice>}</Said>
       {mayChange && data.until !== null && (
         <Button className="mt-3" disabled={state === 'sends'} onClick={() => void change(false, () => client('telemetry.hide_content', { params }))}>
           {t('traces.hide')}
@@ -77,9 +78,9 @@ export function TraceContent({ area }: { area: AreaOfMe }) {
           <p className="basis-full text-label text-secondary">{t('traces.show.more')}</p>
         </form>
       )}
-      <div role="status" className="mt-3">
+      <div role="alert" className="mt-3 empty:hidden">
         {state instanceof Lost && !wasDone && <NoAnswer text="traces.unsure" at={at} lost={state} />}
-        {state instanceof ApiError && <ErrorNotice error={state} />}
+        {state instanceof ApiError && <ErrorWords error={state} />}
       </div>
     </section>
   )

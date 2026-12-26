@@ -43,7 +43,7 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
   const { t } = texts
   const { client } = useConsole()
   const run = known.data
-  const byOthers = useRef(false)
+  const became = useRef<'again' | 'byOthers' | 'other'>('again')
   const lastBefore = useRef<string | null>(null)
   if (!run?.goesOnFrom || run.goesOnFrom.after || !maySee({ needs: 'runs.retry_step' }, area.roles)) return null
   const { step } = run.goesOnFrom
@@ -51,11 +51,11 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
     lastBefore.current = run.lastEventAt
     try {
       await client('runs.retry_step', { params: { area: area.id, run: run.id }, body: { step, reason } })
-      byOthers.current = false
+      became.current = 'again'
     } catch (error) {
       if (!(error instanceof ApiError && error.code === 'conflict')) throw error
       // It goes on already, or something has to be done before: the page says so when the dialog is gone
-      byOthers.current = error.reason === 'not_failed'
+      became.current = error.reason === 'not_failed' ? 'byOthers' : 'other'
     }
   }
   const hasArrived = (): boolean => run.lastEventAt !== lastBefore.current
@@ -73,7 +73,8 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
       at={known.at}
       hasArrived={hasArrived}
       goesAway
-      onDone={() => onDone(byOthers.current)}
+      said={() => (became.current === 'again' ? t('runs.again.done') : null)}
+      onDone={() => onDone(became.current === 'byOthers')}
     >
       <div className="space-y-1 text-label">
         <p>{t('runs.again.effect')}</p>

@@ -23,7 +23,7 @@ const EVERY_MS = 10_000
 export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string }; id: string }) {
   const texts = useTexts()
   const { t } = texts
-  const { address } = useConsole()
+  const { address, voice } = useConsole()
   const known = useAnswer('releases.get', { params: { area: area.id, release: id } }, { every: EVERY_MS })
   const release = known.data
   const called = release ? `${visible(release.package)} ${release.version}` : ''
@@ -39,10 +39,12 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   const mayChange = mayChangeReleases(area.roles)
   const toList = (): void => address.go(areaPath(area.id, 'releases'))
   // this person has deleted it, and only the answer got lost
-  const [isDeleting, setDeleting] = useState(false)
-  const wasDeleted = isDeleting && known.error?.code === 'not_found'
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const wasDeleted = deleting !== null && known.error?.code === 'not_found'
   useEffect(() => {
-    if (wasDeleted) toList()
+    if (!wasDeleted) return
+    voice.say(t('agents.release.delete.done', { release: deleting }))
+    toList()
   }, [wasDeleted])
   return (
     <Page
@@ -67,7 +69,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
                 <ActivateButton area={area.id} package={release.package} release={release} active={active} isBack={active?.before?.id === id} isMain at={known.at} refresh={refresh} />
               )}
               {release.state === 'installed' && <RetireButton area={area.id} package={release.package} release={release} isActive={release.isActive} openRuns={release.openRuns} at={known.at} refresh={refresh} />}
-              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLost={() => setDeleting(true)} onDone={toList} />}
+              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLost={() => setDeleting(called)} onDone={toList} />}
             </div>
           )}
           <Section title={t(release.isActive ? 'agents.changes.ofActive' : 'agents.changes')}>

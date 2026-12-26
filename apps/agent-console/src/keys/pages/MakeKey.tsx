@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSend } from '../../inbox/use-send.ts'
 import type { Answer } from '../../api/client.ts'
+import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -13,6 +14,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { daysFor, emptyDraft, fieldsNamed, KEY_ROLES, nameOfAgent, newKeyOf, type KeyChoices, type KeyDraft, type KeyField } from '../draft.ts'
 
 interface Made {
@@ -212,13 +214,13 @@ function ForAgent({ choices: { agents }, draft, change, errorOf }: PartProps) {
           </select>
         )}
       </Field>
-      <div role="status" className="empty:hidden">
+      <Said className="empty:hidden">
         {left !== '' && (
           <Notice>
             <p className="break-words">{t('keys.agent.forPerson', { titles: left })}</p>
           </Notice>
         )}
-      </div>
+      </Said>
       {workflows.length > 0 && (
         <Field field="workflow" label={t('keys.workflow')} hint={t('keys.workflow.more')} error={errorOf('workflow')}>
           {(shared) => (
@@ -243,16 +245,16 @@ function MadeKey({ made: { key, name, endsAt }, close }: { made: Made; close(): 
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const text = useRef<HTMLElement>(null)
-  const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no')
+  const [copied, setCopied] = useState<{ text: TextKey } | null>(null)
   useEffect(() => heading.current?.focus(), [])
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(key)
-      setCopied('yes')
+      setCopied({ text: 'keys.copied' })
     } catch {
       // the browser does not let the page do it: the key is marked, and the person copies it
       if (text.current) globalThis.getSelection()?.selectAllChildren(text.current)
-      setCopied('failed')
+      setCopied({ text: 'keys.copied.not' })
     }
   }
   return (
@@ -266,9 +268,9 @@ function MadeKey({ made: { key, name, endsAt }, close }: { made: Made; close(): 
       </code>
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => void copy()}>{t('keys.copy')}</Button>
-        <span role="status" className="text-label">
-          {copied !== 'no' && t(copied === 'yes' ? 'keys.copied' : 'keys.copied.not')}
-        </span>
+        <Said when={copied} className="text-label">
+          {copied && t(copied.text)}
+        </Said>
       </div>
       <p className="text-label">{t('access.key.until', { at: momentIn(language, Date.parse(endsAt)) })}</p>
       <Button look="main" onClick={close}>
@@ -280,7 +282,9 @@ function MadeKey({ made: { key, name, endsAt }, close }: { made: Made; close(): 
 
 /** Without something to choose, no key can be made. The text says why, and more loudly after somebody tried. */
 const NothingToChoose = ({ field, text, isWrong }: { field: KeyField; text: string; isWrong: boolean }) => (
-  <div data-field={field} role="status">
-    <Notice kind={isWrong ? 'bad' : 'info'}>{text}</Notice>
+  <div data-field={field}>
+    <Said when={isWrong} isAnswer>
+      <Notice kind={isWrong ? 'bad' : 'info'}>{text}</Notice>
+    </Said>
   </div>
 )

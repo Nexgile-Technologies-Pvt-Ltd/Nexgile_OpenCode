@@ -2,6 +2,7 @@
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
+import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
 /** A role that only one test has: the tests of a worker share a Runtime. */
@@ -47,7 +48,7 @@ test('on a phone, from the link in the mail to the decision: what happens, that 
 
   await settled(page)
   await button.tap()
-  await expect(main(page).getByRole('status').filter({ hasText: 'zugestimmt' })).toHaveText(/Sie haben „Book the refund: 800,00\sEUR“ zugestimmt\. Sonst wartet nichts auf Sie\./)
+  await expect(saidIn(main(page)).filter({ hasText: 'zugestimmt' })).toHaveText(/Sie haben „Book the refund: 800,00\sEUR“ zugestimmt\. Sonst wartet nichts auf Sie\./)
   expect(await stateOf(page, bench, id)).toMatchObject({ state: 'given', decisions: [{ person: 'Mia', answer: 'yes' }] })
   await context.close()
 })
@@ -60,7 +61,7 @@ test('the list: filters in the address, new entries wait behind a button, and on
   const { page } = await open(bench, context, role)
   const entries = main(page).getByRole('listitem').filter({ hasText: 'INV-' })
   await expect(entries).toHaveText([/Book the refund: EUR\s800.00.*This cannot be undone.*INV-1/s, /Which address is right\?.*Question.*INV-2/s, /Send the letter.*INV-3/s])
-  await expect(page.getByText('3 wait for you.')).toBeVisible()
+  await expect(main(page).getByText('3 wait for you.')).toBeVisible()
   await expectAccessible(page)
 
   await page.getByLabel('What').selectOption('approval')
@@ -73,7 +74,7 @@ test('the list: filters in the address, new entries wait behind a button, and on
   await expect(page.getByLabel('What')).toHaveValue('')
   await page.getByLabel('Who is asked').selectOption('me')
   await page.getByRole('button', { name: 'Show', exact: true }).click()
-  await expect(page.getByText('Nothing fits this choice.')).toBeVisible()
+  await expect(main(page).getByText('Nothing fits this choice.')).toBeVisible()
   await page.goBack()
 
   // one comes that would stand first, and somebody else decides another
@@ -101,28 +102,28 @@ test('decided by somebody else, over, or not needed any more: the page says so b
   await expect(yes(page)).toBeVisible()
   // while the page is open
   await bench.tell('decide', { approval: decided.id, person: ben, answer: 'yes' })
-  await expect(main(page).getByRole('status').filter({ hasText: 'Approved by Ben Weber' })).toBeVisible()
+  await expect(saidIn(main(page)).filter({ hasText: 'Approved by Ben Weber' })).toBeVisible()
   await expect(buttons).toHaveCount(0)
   // a rule refused the action all the same
   await bench.tell('notDone', { approval: decided.id, run: decided.run, reason: 'The limit has no room today.' })
-  await expect(page.getByText('Approved by Ben Weber, and nothing was done')).toBeVisible()
-  await expect(page.getByText('Nothing was done. The limit has no room today.')).toBeVisible()
+  await expect(main(page).getByText('Approved by Ben Weber, and nothing was done')).toBeVisible()
+  await expect(main(page).getByText('Nothing was done. The limit has no room today.')).toBeVisible()
   await expect(buttons).toHaveCount(0)
 
   await bench.tell('decide', { approval: refused.id, person: ben, answer: 'no', reason: 'The <b>amount</b> is wrong.' })
   await page.goto(place(bench, refused.id))
-  await expect(page.getByText('Refused by Ben Weber')).toBeVisible()
-  await expect(page.getByText('The <b>amount</b> is wrong.')).toBeVisible()
+  await expect(main(page).getByText('Refused by Ben Weber')).toBeVisible()
+  await expect(main(page).getByText('The <b>amount</b> is wrong.')).toBeVisible()
   await expect(buttons).toHaveCount(0)
 
   await bench.tell('approvalEnds', { id: ended.id })
   await page.goto(place(bench, ended.id))
-  await expect(page.getByText('Nobody answered in time')).toBeVisible()
+  await expect(main(page).getByText('Nobody answered in time')).toBeVisible()
   await expect(buttons).toHaveCount(0)
 
   await bench.tell('withdraw', { run: withdrawn.run })
   await page.goto(place(bench, withdrawn.id))
-  await expect(page.getByText('Not needed any more')).toBeVisible()
+  await expect(main(page).getByText('Not needed any more')).toBeVisible()
   await expect(buttons).toHaveCount(0)
   await expectAccessible(page)
 })
@@ -211,7 +212,7 @@ test('a double click says yes once, and never to the next one; back and forward 
   await page.mouse.move(box.x + 20, box.y + 10)
   await page.mouse.click(box.x + 20, box.y + 10, { clickCount: 4, delay: 5 })
   await expect(page).toHaveURL(place(bench, two.id))
-  await expect(main(page).getByRole('status').filter({ hasText: 'You said yes to' })).toHaveText(/You said yes to “Book the refund: EUR\s800.00”. This is the next one./)
+  await expect(saidIn(main(page)).filter({ hasText: 'You said yes to' })).toHaveText(/You said yes to “Book the refund: EUR\s800.00”. This is the next one./)
   await heard
   await hit
   await page.waitForTimeout(300)
@@ -220,15 +221,15 @@ test('a double click says yes once, and never to the next one; back and forward 
   expect((await stateOf(page, bench, two.id)).state).toBe('open')
 
   await page.goBack()
-  await expect(page.getByText('Approved by Mia')).toBeVisible()
+  await expect(main(page).getByText('Approved by Mia')).toBeVisible()
   await expect(yes(page)).toHaveCount(0)
   // the sentence belonged to the page after it, and is not said again
-  await expect(page.getByText('You said yes to')).toHaveCount(0)
+  await expect(main(page).getByText('You said yes to')).toHaveCount(0)
   await page.goForward()
   await expect(yes(page)).toBeVisible()
   await settled(page)
   await yes(page).click()
-  await expect(page.getByText('Nothing else waits for you.')).toBeVisible()
+  await expect(main(page).getByText('Nothing else waits for you.')).toBeVisible()
   expect((await stateOf(page, bench, two.id)).state).toBe('given')
 })
 
@@ -245,14 +246,14 @@ test('two tabs: the second one learns what the first one said, and a click that 
   isAsleep = true
   await settled(page)
   await yes(page).click()
-  await expect(page.getByText('Nothing else waits for you.')).toBeVisible()
+  await expect(main(page).getByText('Nothing else waits for you.')).toBeVisible()
   await other.bringToFront()
   await other.getByRole('button', { name: 'No, with a reason' }).click()
   await other.getByLabel('Why not?').fill('I changed my mind')
   await other.getByRole('button', { name: 'Say no' }).click()
-  await expect(other.getByText('Somebody was faster, or it is over.')).toBeVisible()
+  await expect(main(other).getByText('Somebody was faster, or it is over.')).toBeVisible()
   isAsleep = false
-  await expect(other.getByText('Approved by Mia')).toBeVisible()
+  await expect(main(other).getByText('Approved by Mia')).toBeVisible()
   expect((await stateOf(page, bench, id)).decisions).toMatchObject([{ answer: 'yes' }])
 })
 
@@ -271,12 +272,12 @@ test('the connection breaks right after the click: the page asks what holds befo
   await expect(yes(page)).toBeVisible()
   await settled(page)
   await yes(page).click()
-  await expect(page.getByText('nobody knows yet whether your answer arrived')).toBeVisible()
+  await expect(main(page).getByText('nobody knows yet whether your answer arrived')).toBeVisible()
   await expect(yes(page)).toBeDisabled()
   await expect(page.getByRole('button', { name: 'No, with a reason' })).toBeDisabled()
   isCut = false
-  await expect(page.getByText('Your answer arrived.')).toBeVisible({ timeout: 40_000 })
-  await expect(page.getByText('Approved by Mia')).toBeVisible()
+  await expect(main(page).getByText('Your answer arrived.')).toBeVisible({ timeout: 40_000 })
+  await expect(main(page).getByText('Approved by Mia')).toBeVisible()
   await expect(yes(page)).toHaveCount(0)
 
   // this one never arrives, and what was written stays
@@ -288,11 +289,11 @@ test('the connection breaks right after the click: the page asks what holds befo
   await page.getByLabel('Why not?').fill('It was paid before.')
   await settled(page)
   await page.getByRole('button', { name: 'Say no' }).click()
-  await expect(page.getByText('Your answer did not arrive.')).toBeVisible()
+  await expect(main(page).getByText('Your answer did not arrive.')).toBeVisible()
   await expect(page.getByLabel('Why not?')).toHaveValue('It was paid before.')
   isLost = false
   await page.getByRole('button', { name: 'Say no' }).click()
-  await expect(page.getByText('You said no to')).toBeVisible()
+  await expect(main(page).getByText('You said no to')).toBeVisible()
   expect((await stateOf(page, bench, lost.id)).decisions).toMatchObject([{ answer: 'no', reason: 'It was paid before.' }])
 })
 
@@ -316,7 +317,7 @@ test('the answer never arrives, and somebody else decides meanwhile: the page sa
     await bench.tell('decide', { approval: id, person: ben, answer: 'yes' })
     await page.unroute('**/api/v1/**')
     await expect(main(page).getByRole('alert')).toHaveText('Somebody was faster, or it is over. Nothing of yours was taken. This is how it stands now.')
-    await expect(main(page).getByRole('status').filter({ hasText: 'Approved by Ben Weber' })).toBeVisible()
+    await expect(saidIn(main(page)).filter({ hasText: 'Approved by Ben Weber' })).toBeVisible()
     await page.close()
   }
 })
@@ -440,15 +441,15 @@ test('what is different now in the system is marked at its source, with what it 
   })
   await page.goto(place(bench, id))
   const behind = main(page).getByRole('region', { name: 'The data behind it' })
-  await expect(behind.getByRole('status')).toContainText('Nobody could look whether this still holds')
-  await expect(behind.getByRole('status')).toContainText('The system could not be asked. Look into it yourself before you say yes.')
+  await expect(saidIn(behind)).toContainText('Nobody could look whether this still holds')
+  await expect(saidIn(behind)).toContainText('The system could not be asked. Look into it yourself before you say yes.')
   await expect(yes(page)).toBeVisible()
   await expectAccessible(page)
 
   const again = behind.getByRole('button', { name: 'Ask the system again' })
   answer = { kind: 'same' }
   await again.click()
-  await expect(behind.getByRole('status')).toHaveText(/^Asked again on .*: nothing that counts for this has changed\.$/)
+  await expect(saidIn(behind)).toHaveText(/^Asked again on .*: nothing that counts for this has changed\.$/)
 
   answer = {
     kind: 'changed', changes: [
@@ -458,7 +459,7 @@ test('what is different now in the system is marked at its source, with what it 
     ],
   }
   await again.click()
-  await expect(behind.getByRole('status')).toContainText('After a yes, nothing is done with the old data: the run reads it again and decides anew.')
+  await expect(saidIn(behind)).toContainText('After a yes, nothing is done with the old data: the run reads it again and decides anew.')
   const box = behind.getByRole('figure', { name: 'get-invoice' })
   await expect(box.getByRole('listitem')).toHaveText([/INV-77: open.*When it was read.*800\.00.*Now.*<b>300\.00<\/b>/s, /INV-78.*It is not there any more, or cannot be read any more\./s])
   // what it rests on stands there as it was
@@ -472,7 +473,7 @@ test('what is different now in the system is marked at its source, with what it 
 
   answer = { kind: 'cannot_tell', why: 'stopped' }
   await again.click()
-  await expect(behind.getByRole('status')).toContainText('A person has stopped the run, the action or the system')
+  await expect(saidIn(behind)).toContainText('A person has stopped the run, the action or the system')
   await expect(box.getByText('Different now')).toHaveCount(0)
 
   const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })
@@ -498,12 +499,12 @@ test('no needs a reason, and can say what the person wants instead', async ({ co
   await expectAccessible(page)
   await page.getByLabel('Why not?').fill('x'.repeat(2_001))
   await page.getByRole('button', { name: 'Say no' }).click()
-  await expect(page.getByText('This text is too long. 2,000 characters fit.')).toBeVisible()
+  await expect(main(page).getByText('This text is too long. 2,000 characters fit.')).toBeVisible()
   await page.getByLabel('Why not?').fill('Half of it was paid.')
-  await page.getByText('Say what you want instead').click()
+  await main(page).getByText('Say what you want instead').click()
   await page.getByLabel(/amount/i).fill('400.00')
   await page.getByRole('button', { name: 'Say no' }).click()
-  await expect(page.getByText('You said no to')).toBeVisible()
+  await expect(main(page).getByText('You said no to')).toBeVisible()
   expect(await stateOf(page, bench, id)).toMatchObject({ state: 'refused', decisions: [{ answer: 'no', reason: 'Half of it was paid.', wanted: { invoice_id: 'INV-1', amount: '400.00', currency: 'EUR' } }] })
   await page.goto(place(bench, id))
   await expect(page.getByRole('figure', { name: 'What Mia wants instead' })).toContainText('400.00')
@@ -535,7 +536,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await page.keyboard.type('Was it paid before?')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
-  await expect(page.getByText('Your question is on its way.')).toBeVisible()
+  await expect(main(page).getByText('Your question is on its way.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'What people said' })).toHaveText(/Mia asked Olga:.*Was it paid before\?.*There is no answer yet\./s)
 
   const asked = await starts.newPage()
@@ -555,17 +556,17 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await expect(asked.getByText('You started this, you made the key that started it, or it happens in your name. Another person has to decide.')).toBeVisible()
   await expect(yes(asked)).toHaveCount(0)
 
-  await expect(page.getByText('No, never.')).toBeVisible()
-  await expect(page.getByText('2 people have to say yes. 0 did so far.')).toBeVisible()
+  await expect(main(page).getByText('No, never.')).toBeVisible()
+  await expect(main(page).getByText('2 people have to say yes. 0 did so far.')).toBeVisible()
   await press(/^Give it to the stand-in$/)
   await press(/^Give it to “lead/)
-  await expect(page.getByText(/can decide “Book the refund: EUR\s800.00” now/)).toBeVisible()
+  await expect(main(page).getByText(/can decide “Book the refund: EUR\s800.00” now/)).toBeVisible()
   await page.goto(place(bench, id))
   await settled(page)
   await press(/^Book the refund: EUR/)
-  await expect(page.getByText('It happens when another person says yes too.')).toBeVisible()
+  await expect(main(page).getByText('It happens when another person says yes too.')).toBeVisible()
   await page.goto(place(bench, id))
-  await expect(page.getByText('You said yes. Another person has to say yes too before it happens.')).toBeVisible()
+  await expect(main(page).getByText('You said yes. Another person has to say yes too before it happens.')).toBeVisible()
   await expect(yes(page)).toHaveCount(0)
   // the run tells it too, and that it is not enough
   await asked.goto(`${bench.address}/areas/finance/runs/${run}`)
@@ -629,7 +630,7 @@ test('equal small ones are ticked one by one, and one that somebody was faster w
   expect(await Promise.all(small.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['given', 'refused', 'given', 'open'])
   await page.unroute('**/alike')
   // the page asks every five seconds, and hears that this one is decided. What became of the others stays until the person goes on
-  await expect(main(page).getByRole('status').filter({ hasText: 'Approved by Mia' })).toBeVisible()
+  await expect(saidIn(main(page)).filter({ hasText: 'Approved by Mia' })).toBeVisible()
   await expect(others.getByRole('alert')).toHaveText(/SMALL-1: approved.*SMALL-2: somebody was faster.*SMALL-3: approved/s)
   await expect(others.getByRole('checkbox')).toHaveCount(0)
   await expect(others.getByRole('button')).toHaveCount(0)
@@ -663,7 +664,7 @@ test('the answer to several gets lost: the page says of each what became of it, 
   await expect(others.getByRole('checkbox', { checked: true })).toHaveCount(1)
   await expect(others.getByRole('checkbox')).toHaveCount(2)
   await others.getByRole('button', { name: 'Say yes to 1' }).click()
-  await expect(page.getByText('You said yes to 1 request.')).toBeVisible()
+  await expect(main(page).getByText('You said yes to 1 request.')).toBeVisible()
   expect(await Promise.all(small.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['given', 'refused', 'given', 'open'])
 })
 
@@ -701,20 +702,20 @@ test('a question: every kind of field, what does not fit beside its field, a fil
   await settled(page)
   const send = page.getByRole('button', { name: 'Send the answer' })
   await send.click()
-  await expect(page.getByText('This needs an answer.')).toHaveCount(3)
+  await expect(main(page).getByText('This needs an answer.')).toHaveCount(3)
   await expect(page.getByRole('radio', { name: 'The address of last year' })).toBeFocused()
 
   await page.getByRole('radio', { name: 'The one in <b>your mail</b>' }).check()
   await page.getByRole('radio', { name: 'no', exact: true }).check()
   await page.getByLabel('How much?').fill('1.250')
   await send.click()
-  await expect(page.getByText('This can be read in two ways.')).toBeVisible()
+  await expect(main(page).getByText('This can be read in two ways.')).toBeVisible()
   await expect(page.getByLabel('How much?')).toBeFocused()
   await page.getByLabel('How much?').fill('3000')
   await page.getByLabel('From when?').fill('2027-02-01')
   await expect(page.getByLabel('From when?')).toHaveAccessibleDescription('Between 31 Dec 2026 and 31 Jan 2027.')
   await send.click()
-  await expect(page.getByText('31 Jan 2027 or earlier.')).toBeVisible()
+  await expect(main(page).getByText('31 Jan 2027 or earlier.')).toBeVisible()
   await expect(page.getByLabel('How much?')).toHaveAccessibleDescription(/The most here is 2000\.00\./)
   await expectAccessible(page)
 
@@ -730,20 +731,20 @@ test('a question: every kind of field, what does not fit beside its field, a fil
   await page.getByLabel('Which web page?').fill('https://example.com/a')
   await page.getByLabel('Anything else?').fill('They called twice, and paid with 4111 1111 1111 1111.')
   await page.getByLabel('The letter').setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) })
-  await expect(page.getByText('This file is empty.')).toBeVisible()
+  await expect(main(page).getByText('This file is empty.')).toBeVisible()
   await expect(page.getByLabel('The letter')).toHaveAccessibleDescription(/Only these kinds of files: text\/plain, image\/\*\. At most 1 kB\./)
   await page.getByLabel('The letter').setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') })
-  await expect(page.getByText('This question does not take such a file.')).toBeVisible()
+  await expect(main(page).getByText('This question does not take such a file.')).toBeVisible()
   await page.getByLabel('The letter').setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1001, 'x') })
-  await expect(page.getByText('This file is too large. At most 1 kB.')).toBeVisible()
+  await expect(main(page).getByText('This file is too large. At most 1 kB.')).toBeVisible()
   await page.getByLabel('The letter').setInputFiles({ name: 'Brief ä.txt', mimeType: 'text/plain', buffer: Buffer.from('Dear all') })
-  await expect(page.getByText('Brief ä.txt (8 B) is here.')).toBeVisible()
+  await expect(main(page).getByText('Brief ä.txt (8 B) is here.')).toBeVisible()
   // what was given stays when the page is loaded again, and nothing else was sent yet
   await send.click()
-  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+  await expect(main(page).getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
 
   await page.goto(place(bench, id))
-  await expect(page.getByText('Mia answered this.')).toBeVisible()
+  await expect(main(page).getByText('Mia answered this.')).toBeVisible()
   const answer = page.getByRole('figure', { name: 'Written by Mia' })
   // with the words of the form, in its order
   await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?EUR\s1,250\.50.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice, and paid with \[card 1 \w{5}\]\./s)
@@ -815,7 +816,7 @@ test('a file that is missing: the keyboard goes to its field, also when the page
     await route.continue()
   })
   await page.getByRole('button', { name: 'Send the answer' }).click()
-  await expect(page.getByText('This needs an answer.')).toBeVisible()
+  await expect(main(page).getByText('This needs an answer.')).toBeVisible()
   await expect(page.getByLabel('The letter')).toBeFocused()
 })
 
@@ -829,14 +830,14 @@ test('a file that is too large for a proxy in front: the page says so, in both l
   await page.getByLabel('The letter').setInputFiles(large)
   await expect(main(page).getByText('Something in front of the Runtime, such as a proxy')).toContainText('takes no request as large as this. Nothing was changed. Ask the people who run it to raise that limit.')
   // nothing asks the person to send it once more, and nothing says that the Runtime is away
-  await expect(page.getByText(/send it again|has not answered since/)).toHaveCount(0)
+  await expect(main(page).getByText(/send it again|has not answered since/)).toHaveCount(0)
   await expectAccessible(page)
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
   await expect(main(page).getByText('Etwas vor der Runtime')).toContainText('Geändert wurde nichts.')
   await page.unroute('**/files?*')
   await page.getByLabel('The letter').setInputFiles({ ...large, name: 'letter.pdf', buffer: Buffer.from('Dear all') })
-  await expect(page.getByText(/letter\.pdf \(8.B\)/)).toBeVisible()
-  await expect(page.getByText('Etwas vor der Runtime')).toHaveCount(0)
+  await expect(main(page).getByText(/letter\.pdf \(8.B\)/)).toBeVisible()
+  await expect(main(page).getByText('Etwas vor der Runtime')).toHaveCount(0)
 })
 
 test('a result that nobody knows: where to look, three answers, and a sentence', async ({ browser, context, bench }) => {
@@ -863,21 +864,21 @@ test('a result that nobody knows: where to look, three answers, and a sentence',
   await expect(answer.getByText('Write what you saw.')).toBeVisible()
   await answer.getByLabel('What did you see there?').fill('The list is not loaded today.')
   await answer.getByRole('button', { name: 'Send: I cannot tell' }).click()
-  await expect(page.getByText('That you looked stands in the record. It stays open.')).toBeVisible()
+  await expect(main(page).getByText('That you looked stands in the record. It stays open.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Who has looked' })).toHaveText(/Otto looked here.*The list of refunds.*The list is not loaded today\./s)
 
   await answer.getByRole('radio', { name: 'It happened' }).check()
   await answer.getByLabel('Where did you look?').fill('The list of refunds')
   await answer.getByLabel('What did you see there?').fill('R-9 is there.')
   await answer.getByRole('button', { name: 'Send: It happened' }).dblclick()
-  await expect(page.getByText('Otto said so on')).toBeVisible()
+  await expect(main(page).getByText('Otto said so on')).toBeVisible()
   await expect(answer).toHaveCount(0)
 
   await page.goto(place(bench, `unknown/${loud.id}`))
-  await expect(page.getByText('It happened after all')).toBeVisible()
+  await expect(main(page).getByText('It happened after all')).toBeVisible()
   await settled(page)
   await page.getByRole('button', { name: 'I have taken note' }).click()
-  await expect(page.getByText('Somebody has taken note of it.')).toBeVisible()
+  await expect(main(page).getByText('Somebody has taken note of it.')).toBeVisible()
   await page.getByRole('link', { name: 'To all results that nobody knows' }).click()
   // others may have a case whose name begins like one of these
   await expect(main(page).getByRole('link', { name: /LOST-2$/ })).toBeVisible()
@@ -901,11 +902,11 @@ test('a result that nobody knows, and the system was asked with the access of a 
   const { page } = await open(bench, context, 'operator', `unknown/${id}`, 'Otto', [])
   const says = page.getByRole('region', { name: 'What the system says now' })
   await expect(says).toContainText('Hidden from you: the system was asked with the access of Ivana, and only Ivana and auditors see what it said. Its code is “server_refused”.')
-  await expect(page.getByText('Ms Rossi')).toHaveCount(0)
+  await expect(main(page).getByText('Ms Rossi')).toHaveCount(0)
   await fits(page)
   await expectAccessible(page)
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
-  await expect(page.getByText('Das System wurde mit dem Zugang von Ivana gefragt.')).toBeVisible()
+  await expect(main(page).getByText('Das System wurde mit dem Zugang von Ivana gefragt.')).toBeVisible()
   // who has looked can say so all the same
   await expect(page.getByRole('radio')).toHaveCount(3)
   await hers.goto(place(bench, `unknown/${id}`))
@@ -925,7 +926,7 @@ test('5,000 open entries: the first page comes quickly, and the later ones page 
   const { page } = await open(bench, context, role)
   const entries = main(page).getByRole('listitem').filter({ hasText: 'Until' })
   await expect(entries).toHaveCount(50)
-  await expect(page.getByText('More than 1,000 wait for you.')).toBeVisible()
+  await expect(main(page).getByText('More than 1,000 wait for you.')).toBeVisible()
   const began = Date.now()
   await page.getByRole('button', { name: 'Later ones' }).click()
   await expect(entries.first()).toContainText('Refund number 50')
@@ -948,7 +949,7 @@ test('who has nothing to do with it is told nothing; a tool and a source that wa
   for (const source of ['orders', 'bills']) await bench.tell('changedSource', { id: `bill-${role}`, owner: role, source })
   const context = await browser.newContext({ locale: 'en-GB', colorScheme: 'dark' })
   const { page } = await open(bench, context, newRole(), id, 'Nora', [])
-  await expect(page.getByText('This does not exist, or you may not see it.')).toBeVisible()
+  await expect(main(page).getByText('This does not exist, or you may not see it.')).toBeVisible()
   await expect(main(page)).not.toContainText('Book the refund')
   const { page: owner } = await open(bench, context, role, '', 'Lena', [])
   await expectAccessible(owner)

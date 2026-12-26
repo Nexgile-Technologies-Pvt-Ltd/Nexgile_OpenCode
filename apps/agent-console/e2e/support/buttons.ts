@@ -33,6 +33,11 @@ export interface PressedButton {
   isToldBySecond?: true
   /** What it does is done already when the session is over. */
   endsSession?: true
+  /**
+   * What a person hears who does not see the page, after it was done and whichever way the page has learned of it. Null: another page of the Runtime
+   * comes, which is read from its top.
+   */
+  hears: RegExp | null
   open(bench: Bench, context: BrowserContext): Promise<Opened>
 }
 
@@ -44,8 +49,8 @@ export function isOf(route: RouteId, method: string, url: string): boolean {
 
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
-/** A text of the page, once or more. */
-const says = (page: Page, text: string | RegExp) => () => expect(page.getByText(text).first()).toBeVisible()
+/** A text that stands on the page, once or more. What the voice reads out nobody sees. */
+const says = (page: Page, text: string | RegExp) => () => expect(page.getByText(text).and(page.locator(':not([role=status] *)')).first()).toBeVisible()
 /** Its button is there no more, and the page goes on without another word. */
 const isGone = (button: () => Locator) => async () => {
   await expect(button()).toHaveCount(0)
@@ -55,13 +60,21 @@ const euro = (value: string) => ({ value, currency: 'EUR' })
 const LIMIT = (max: string) => `{ sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`
 const AREA = 'echo'
 
-async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], name = unique('Pia')): Promise<{ page: Page; id: string; name: string; get(path: string): Promise<any> }> {
+/** Sends a request of the person, as another window of theirs would. */
+type Send = (method: 'POST' | 'PUT' | 'DELETE', of: string, data?: object) => Promise<void>
+/** `first`: what they have done before this page opens. */
+async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), first }: { name?: string; first?: (send: Send) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get(path: string): Promise<any> }> {
   const { id } = await bench.signInAs(context, name, { [area]: roles })
+  await first?.(async (method, of, data) => {
+    const answer = await context.request.fetch(`${bench.address}/api/v1/areas/${area}/${of}`, { method, headers: { origin: new URL(bench.address).origin }, data })
+    if (!answer.ok()) throw new Error(`${of}: ${answer.status()} ${await answer.text()}`)
+  })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${area}/${path}`)
   const get = async (of: string): Promise<any> => {
     const answer = await page.request.get(`${bench.address}/api/v1/areas/${area}/${of}`)
-    return answer.ok() ? answer.json() : null
+    if (!answer.ok()) throw new Error(`${of}: ${answer.status()} ${await answer.text()}`)
+    return answer.json()
   }
   return { page, id, name, get }
 }
@@ -121,6 +134,7 @@ async function release(bench: Bench, context: BrowserContext) {
 export const BUTTONS: Record<string, PressedButton> = {
   'yes to an approval': {
     route: 'approvals.decide',
+    hears: /^You said yes to “Book the refund: EUR 800\.00”\.|^Your answer arrived\./,
     async open(bench, context) {
       const { page, view, button } = await approval(bench, context)
       return { page, button: () => button(/^Book the refund: EUR/), shows: says(page, /^You said yes to “Book the refund|^Your answer arrived\./), count: async () => (await view()).decisions.length }
@@ -128,6 +142,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'no to an approval': {
     route: 'approvals.decide',
+    hears: /^You said no to “Book the refund: EUR 800\.00”\.|^Your answer arrived\./,
     async open(bench, context) {
       const { page, view, button } = await approval(bench, context)
       await button('No, with a reason').click()
@@ -138,6 +153,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a question before the decision': {
     route: 'approvals.ask_back',
+    hears: /^Your question is on its way\./,
     async open(bench, context) {
       const { id: olga } = await bench.tell('person', { name: 'Olga', roles: { finance: ['operator'] } })
       const { page, view, button } = await approval(bench, context, { startedBy: { kind: 'person', id: olga } })
@@ -149,6 +165,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'an approval for the stand-in': {
     route: 'approvals.hand_over',
+    hears: / can decide “Book the refund: EUR 800\.00” now\./,
     async open(bench, context) {
       const { page, view, button } = await approval(bench, context, { standIn: unique('head') })
       await button('Give it to the stand-in').click()
@@ -157,6 +174,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'yes to several at once': {
     route: 'approvals.decide_together',
+    hears: /^You said yes to 2 requests\./,
     async open(bench, context) {
       const role = unique('lead')
       const small: string[] = []
@@ -170,6 +188,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'the answer to a question': {
     route: 'questions.answer',
+    hears: /^Your answer to “.*” is in\.|^Your answer arrived\./,
     async open(bench, context) {
       const { page, view } = await question(bench, context, { type: 'object', properties: { why: { type: 'string', title: 'Why was it late?' } }, required: ['why'] })
       const written = (): Locator => page.getByLabel('Why was it late?')
@@ -179,6 +198,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a file for a question': {
     route: 'questions.add_file',
+    hears: /^letter\.txt \(.*\) is here/,
     async open(bench, context) {
       const { page, view } = await question(bench, context, { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' }, why: { type: 'string', title: 'Why was it late?' } }, required: ['letter'] })
       const written = (): Locator => page.getByLabel(/^Why was it late\?/)
@@ -187,10 +207,11 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, written, words: 'The truck broke down.', button: () => page.getByLabel('The letter'), file: { name: 'letter.txt', mimeType: 'text/plain', buffer: carries }, carries, shows: says(page, /^letter\.txt \(.*\) is here/), count: async () => (await view()).files.length }
     },
   },
-  'what became of a lost result': { route: 'unknown_results.answer', open: saw('It happened') },
-  'that nobody can tell it': { route: 'unknown_results.answer', open: saw('I cannot tell') },
+  'what became of a lost result': { route: 'unknown_results.answer', hears: /^Your answer stands in the record, and the run goes on from it\./, open: saw('It happened') },
+  'that nobody can tell it': { route: 'unknown_results.answer', hears: /^That you looked stands in the record\./, open: saw('I cannot tell') },
   'note of a result that was another one': {
     route: 'unknown_results.note',
+    hears: /You have taken note of it\.|Somebody has taken note of it\./,
     async open(bench, context) {
       const { page, view } = await unknown(bench, context, { loud: true })
       return { page, button: () => page.getByRole('button', { name: 'I have taken note' }), shows: says(page, 'Somebody has taken note of it.'), count: async () => ((await view()).contradiction.isNoted ? 1 : 0) }
@@ -198,6 +219,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'an area after a restore': {
     route: 'recovery.open',
+    hears: /^The area is open again\./,
     async open(bench, context) {
       await bench.tell('restored', { area: 'abbey', notThere: 1 })
       const { page, get } = await at(bench, context, 'abbey', 'overview', ['operator'])
@@ -210,6 +232,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'an action that is taken back': {
     route: 'actions.undo',
+    hears: / took it back on /,
     async open(bench, context) {
       const refund = await bench.tell('refund')
       const { page } = await at(bench, context, 'finance', `runs/${refund.run}/actions/${refund.receipt}`, ['operator'])
@@ -219,6 +242,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a step once more': {
     route: 'runs.retry_step',
+    hears: /^The step is tried once more\./,
     async open(bench, context) {
       await bench.tell('bookings', { area: AREA, sponsor: 'Paula Sponsor' })
       const invoiceId = unique('INV')
@@ -233,6 +257,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a run by hand': {
     route: 'runs.start',
+    hears: /^The run has been started\.|^This case has a run already/,
     isToldBySecond: true,
     async open(bench, context) {
       await bench.tell('starts', { area: AREA, triggers: '- { id: desk, kind: manual, title: Taken back at the desk }' })
@@ -247,6 +272,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a stop': {
     route: 'stops.set',
+    hears: /^Stopped: the agent “Books refunds”\./,
     async open(bench, context) {
       await bench.tell('bookings', { area: AREA, sponsor: 'Paula Sponsor' })
       const { page, id, name, get } = await at(bench, context, AREA, 'agents/bookings/refund-booker', ['operator'])
@@ -256,11 +282,14 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'the end of a stop': {
     route: 'stops.lift',
+    hears: /^The stop is taken away: the agent “Books refunds”\./,
     async open(bench, context) {
       await bench.tell('bookings', { area: AREA, sponsor: 'Paula Sponsor' })
       const { page, name, id, get } = await at(bench, context, AREA, 'agents/bookings/refund-booker', ['operator'])
       const first = await inDialog(page, main(page).getByRole('button', { name: 'Stop', exact: true }), 'Why?', 'Stop now')
       await first.button().click()
+      // the person hears it before they go on. While the next dialog is open, it would wait
+      await expect(page.getByRole('status')).toContainText('Stopped: the agent')
       const mine = main(page).getByRole('listitem').filter({ hasText: /^Stopped/ }).filter({ hasText: name })
       const form = await inDialog(page, mine.getByRole('button', { name: 'Let it go on' }), 'Why may it go on?', 'Take the stop away')
       return { page, ...form, shows: isGone(() => mine), count: async () => ((await get('stops')).stops.some(({ by }: { by: string }) => by === id) ? 0 : 1) }
@@ -268,6 +297,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a release that is activated': {
     route: 'releases.activate',
+    hears: /^bookings \S+ is active now\./,
     async open(bench, context) {
       const { page, one } = await release(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: /^Activate/ }), 'Why?', 'Activate now')
@@ -276,6 +306,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a release that is retired': {
     route: 'releases.retire',
+    hears: /^bookings \S+ is retired\./,
     async open(bench, context) {
       const { page, one } = await release(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Retire it' }), 'Why?', 'Retire now')
@@ -284,6 +315,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a release that is deleted': {
     route: 'releases.delete',
+    hears: /^bookings \S+ is deleted\./,
     async open(bench, context) {
       const { page, one } = await release(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete it' }), 'Why?', 'Delete now')
@@ -292,6 +324,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a release from a file': {
     route: 'releases.install',
+    hears: /^bookings \S+ is installed\./,
     async open(bench, context) {
       const { base64 } = await bench.tell('bookingRelease', { area: AREA, limit: LIMIT('8000.00'), asFile: true })
       const carries = Buffer.from(base64, 'base64')
@@ -305,15 +338,14 @@ export const BUTTONS: Record<string, PressedButton> = {
   // no Studio is here: what it has is made up, and `studio.integration.ts` holds the way of a file from the real one
   'a release of Studio': {
     route: 'studio.install',
+    hears: /^refund 3\.0\.0 is installed\./,
     async open(bench, context) {
-      const { page } = await at(bench, context, AREA, 'releases', ['operator'])
       const of = { id: crypto.randomUUID(), package: 'refund', version: '3.0.0' }
       const digest = 'a'.repeat(64)
       let count = 0
       const releases = () => [{ ...of, digest, bytes: 1, state: 'published', installed: count === 0 ? null : { id: of.id, state: 'installed', isActive: false } }]
-      const list = '**/studio/releases'
-      await page.route(list, (route) => route.fulfill({ json: { connection: { name: 'Hall 3', organization: 'Acme', heardAt: null, refused: null, clockBehindMs: 0 }, releases: releases() } }))
-      await page.reload()
+      await context.route('**/studio/releases', (route) => route.fulfill({ json: { connection: { name: 'Hall 3', organization: 'Acme', heardAt: null, refused: null, clockBehindMs: 0 }, releases: releases() } }))
+      const { page } = await at(bench, context, AREA, 'releases', ['operator'])
       const made = (): object => {
         count += 1
         return { release: of, missingConnections: [], missingModels: [], missingReserves: [] }
@@ -323,6 +355,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'access for an agent': {
     route: 'identities.put',
+    hears: /^This holds from its next call on\./,
     async open(bench, context) {
       const sponsor = unique('Paula')
       await bench.tell('bookings', { area: AREA, sponsor })
@@ -338,6 +371,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'the end of the access of an agent': {
     route: 'identities.remove',
+    hears: /^“Books refunds” may use no system any more\./,
     async open(bench, context) {
       await bench.tell('bookings', { area: AREA, sponsor: unique('Paula') })
       const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
@@ -347,6 +381,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a key': {
     route: 'access_keys.create',
+    hears: /^The key of “|^The key was made, but the answer with it got lost/,
     async open(bench, context) {
       const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
       await page.getByRole('button', { name: 'Make an access key' }).click()
@@ -361,18 +396,17 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a key that is taken back': {
     route: 'access_keys.revoke',
+    hears: /^The key of “.*” does not work any more\./,
     async open(bench, context) {
-      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
       const name = unique('Export')
-      const made = await page.request.post(`${bench.address}/api/v1/areas/${AREA}/access-keys`, { headers: { origin: new URL(bench.address).origin }, data: { name, role: 'auditor', endsAt: new Date(Date.now() + 86_400_000).toISOString() } })
-      if (!made.ok()) throw new Error(await made.text())
-      await page.reload()
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('POST', 'access-keys', { name, role: 'auditor', endsAt: new Date(Date.now() + 86_400_000).toISOString() }) })
       await page.getByRole('button', { name: `Take back “${name}”` }).click()
       return { page, button: () => page.getByRole('button', { name: 'Take the key back' }), shows: says(page, `The key of “${name}” does not work any more.`), count: async () => (await get('access-keys')).keys.filter((key: any) => key.name === name && key.revokedAt !== null).length }
     },
   },
   'somebody has left': {
     route: 'people.has_left',
+    hears: / has no role in this area any more\./,
     async open(bench, context) {
       const leaves = unique('Ludo')
       await bench.tell('person', { name: leaves, roles: { [AREA]: ['approver'] } })
@@ -383,10 +417,9 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'values in the traces': {
     route: 'telemetry.show_content',
+    hears: /^The traces hold the values of the cases until/,
     async open(bench, context) {
-      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
-      await page.request.delete(`${bench.address}/api/v1/areas/${AREA}/telemetry/content`, { headers: { origin: new URL(bench.address).origin } })
-      await page.reload()
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('DELETE', 'telemetry/content') })
       const written = (): Locator => page.getByLabel('Why the values are needed')
       await written().fill('A step is slow.')
       return { page, written, words: 'A step is slow.', button: () => page.getByRole('button', { name: 'Let the traces hold the values' }), shows: says(page, /^The traces hold the values of the cases until/), count: async () => ((await get('telemetry/content')).until === null ? 0 : 1) }
@@ -394,15 +427,15 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'no values in the traces': {
     route: 'telemetry.hide_content',
+    hears: /^The traces that go to your collector hold no values of the cases/,
     async open(bench, context) {
-      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
-      await page.request.put(`${bench.address}/api/v1/areas/${AREA}/telemetry/content`, { headers: { origin: new URL(bench.address).origin }, data: { reason: 'For a test', until: new Date(Date.now() + 3_600_000).toISOString() } })
-      await page.reload()
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('PUT', 'telemetry/content', { reason: 'For a test', until: new Date(Date.now() + 3_600_000).toISOString() }) })
       return { page, button: () => page.getByRole('button', { name: 'Take the values out again now' }), shows: says(page, 'The traces that go to your collector hold no values of the cases'), count: async () => ((await get('telemetry/content')).until === null ? 1 : 0) }
     },
   },
   'a document that is approved': {
     route: 'pages.approve',
+    hears: /^It is approved\. Agents may decide with it\./,
     async open(bench, context) {
       const role = unique('lead')
       const name = await bench.tell('document', { owners: [role], title: unique('Returns'), text: 'Within 14 days.' })
@@ -414,6 +447,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'the approval of a document, withdrawn': {
     route: 'pages.withdraw',
+    hears: /^The approval is withdrawn\./,
     async open(bench, context) {
       const role = unique('lead')
       const name = await bench.tell('approvedPage', { owner: role, title: unique('Returns'), text: 'Within 14 days.' })
@@ -424,6 +458,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a changed source that is still right': {
     route: 'sources.confirm',
+    hears: /^This entry is right again, or its owner has confirmed it\./,
     async open(bench, context) {
       const id = unique('bill')
       await bench.tell('changedSource', { id })
@@ -433,6 +468,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a changed tool': {
     route: 'tools.confirm_change',
+    hears: /^This tool is right again, or its owner has confirmed it\./,
     async open(bench, context) {
       const id = unique('pay')
       await bench.tell('changedTool', { id })
@@ -442,6 +478,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a problem that somebody has seen': {
     route: 'troubles.note',
+    hears: /^Noted: you have seen it\./,
     async open(bench, context) {
       const message = unique('Something')
       await bench.tell('trouble', { area: AREA, code: `moon.${message.toLowerCase()}`, about: {}, message })
@@ -454,6 +491,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   'the way out': {
     route: 'sign_in.end',
     endsSession: true,
+    hears: null,
     async open(bench, context) {
       const { page } = await at(bench, context, AREA, 'overview', ['operator'])
       const isIn = async (): Promise<boolean> => (await page.request.get(`${bench.address}/api/v1/me`)).ok()

@@ -10,6 +10,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { dayIn } from '../../ui/time.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { type ApprovedDocument, needsOwner } from '../form.ts'
 import { About, Refused, StateLine } from './parts.tsx'
 
@@ -117,11 +118,11 @@ function Find({ area, connections, known }: { area: string; connections: string[
         </Button>
       </form>
       <p className="mt-2 text-label text-secondary">{t('documents.find.own')}</p>
-      <div role="status" className="mt-3">
+      <Said when={search} className="mt-3">
         {search.is === 'busy' && <p className="text-secondary">{t('documents.find.busy')}</p>}
         {search.is === 'refused' && <Refused error={search.error} area={area} connection={search.connection} />}
         {search.is === 'found' && <p className="text-label font-medium">{t('documents.find.count', { count: search.documents.length })}</p>}
-      </div>
+      </Said>
       {search.is === 'found' && search.documents.length > 0 && (
         <ul className={`mt-2 ${LIST}`}>
           {search.documents.map(({ page, title, version, changedAt, isDraft, approved }) => (
