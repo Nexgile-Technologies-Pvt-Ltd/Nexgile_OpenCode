@@ -43,6 +43,7 @@ import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../http/errors.ts'
 import { originsOf } from './imports/store.ts'
 import { IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
+import { wordingKey } from '../specs/rule-certainty.ts'
 import { chosenVariant, isFor } from '../specs/variants/store.ts'
 import { likeWords } from '../text-search/like-words.ts'
 
@@ -163,13 +164,21 @@ export async function criteriaTextOf(tx: OrgTx, specIds: readonly string[]): Pro
 
 /** The criteria a case checks, with their text in the spec now. */
 export async function criteriaOf(tx: OrgTx, caseId: string): Promise<TestCaseCriterion[]> {
-  const rows = await tx.named('tests.case_criteria')<{ specId: string; slug: string; criterionId: string }>`
-    select cc.spec_id as "specId", s.slug, cc.criterion_id as "criterionId"
+  const rows = await tx.named('tests.case_criteria')<{ specId: string; slug: string; criterionId: string; key: string | null }>`
+    select cc.spec_id as "specId", s.slug, cc.criterion_id as "criterionId", cc.criterion_key as "key"
     from test_case_criteria cc join specs s on s.org_id = cc.org_id and s.id = cc.spec_id
     where cc.org_id = ${tx.orgId} and cc.case_id = ${caseId} and s.deleted_at is null
     order by s.slug, cc.criterion_id`
   const texts = await criteriaTextOf(tx, [...new Set(rows.map((r) => r.specId))])
-  return rows.map((r) => ({ ref: criterionRef(r.slug, r.criterionId), specId: r.specId, specSlug: r.slug, criterionId: r.criterionId, text: texts.get(r.specId)?.get(r.criterionId) ?? null }))
+  return rows.map((r) => {
+    const text = texts.get(r.specId)?.get(r.criterionId) ?? null
+    return { ref: criterionRef(r.slug, r.criterionId), specId: r.specId, specSlug: r.slug, criterionId: r.criterionId, text, changed: hasOtherWords(r.key, text) }
+  })
+}
+
+/** Whether a criterion says something else than it did when a case was linked to it (`key`); a link from before that was kept, and a criterion that is gone, do not tell. */
+function hasOtherWords(key: string | null, text: string | null): boolean {
+  return key !== null && text !== null && wordingKey(text) !== key
 }
 
 export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | 'title' | 'status' | 'defaultAssigneeId' | 'defaultAssigneeName' | 'variants' | 'version' | 'createdAt' | 'updatedAt'> & { stepCount: number }, labels: WorkItemLabel[], origin: TestCaseOrigin | null): TestCaseSummary {
@@ -472,6 +481,18 @@ export async function criterionCounts(tx: OrgTx, specId: string): Promise<Array<
     where cc.org_id = ${tx.orgId} and cc.spec_id = ${specId} and c.status = 'active' and c.deleted_at is null
     group by cc.criterion_id
     order by cc.criterion_id`
+}
+
+/** How many of the Active, live cases of each criterion of the spec were linked to other words than the criterion has now (`texts`). */
+export async function changedCounts(tx: OrgTx, specId: string, texts: ReadonlyMap<string, string>): Promise<Map<string, number>> {
+  const rows = await tx.named('tests.criterion_changed')<{ criterionId: string; key: string; active: number }>`
+    select cc.criterion_id as "criterionId", cc.criterion_key as "key", count(*)::int as active
+    from test_case_criteria cc join test_cases c on c.org_id = cc.org_id and c.id = cc.case_id
+    where cc.org_id = ${tx.orgId} and cc.spec_id = ${specId} and cc.criterion_key is not null and c.status = 'active' and c.deleted_at is null
+    group by cc.criterion_id, cc.criterion_key`
+  const out = new Map<string, number>()
+  for (const r of rows) if (hasOtherWords(r.key, texts.get(r.criterionId) ?? null)) out.set(r.criterionId, (out.get(r.criterionId) ?? 0) + r.active)
+  return out
 }
 
 // ---- history ----

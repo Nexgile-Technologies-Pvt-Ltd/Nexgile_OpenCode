@@ -207,8 +207,8 @@ function testCase(extra: Partial<TestCase> = {}): TestCase {
     steps: [{ action: 'Add an item', expected: 'It is in the cart' }, { action: 'Pay', expected: 'Paid' }],
     workItems: [{ id: ID(60), key: 'NEX-12', title: 'Cart', status: 'in_progress' }],
     criteria: [
-      { ref: 'cart:2.3', specId: ID(70), specSlug: 'cart', criterionId: '2.3', text: 'WHEN the payment fails THE SYSTEM SHALL keep the cart' },
-      { ref: 'cart:9.9', specId: ID(70), specSlug: 'cart', criterionId: '9.9', text: null },
+      { ref: 'cart:2.3', specId: ID(70), specSlug: 'cart', criterionId: '2.3', text: 'WHEN the payment fails THE SYSTEM SHALL keep the cart', changed: false },
+      { ref: 'cart:9.9', specId: ID(70), specSlug: 'cart', criterionId: '9.9', text: null, changed: false },
     ],
     source: 'person',
     sourceRef: null,
@@ -341,6 +341,19 @@ describe('the case page', () => {
     expect(html).toMatch(/aria-invalid="true"[^>]*data-case-field="title"/)
     expect(textOf(html)).toContain(en('specs.tests.errors.required'))
     expect(html).not.toContain('data-case-retry')
+  })
+
+  test('a criterion that has other words since says so, and who may edit can say that the case still fits', () => {
+    const tc = testCase()
+    const criteria = tc.criteria.map((c) => ({ ...c, changed: c.ref === 'cart:2.3' }))
+    const html = casePage({ testCase: { ...tc, criteria } })
+    expect(html.match(/data-case-criterion-changed="[^"]*"/g)).toEqual(['data-case-criterion-changed="cart:2.3"'])
+    expect(textOf(html)).toContain(en('specs.tests.page.criterionChanged'))
+    expect(html).toContain('aria-label="It still fits: cart:2.3"')
+    expect(casePage()).not.toContain('data-case-criterion-changed')
+    const read = casePage({ testCase: { ...tc, criteria }, allowed: VIEWER })
+    expect(textOf(read)).toContain(en('specs.tests.page.criterionChanged'))
+    expect(read).not.toContain('data-case-criterion-fits')
   })
 
   test('the criterion picker lists the criteria not linked yet, with their text', () => {

@@ -992,6 +992,8 @@
 .spec-editor a.spec-criterion-tests:hover,
 .spec-editor a.spec-criterion-tests:focus-visible { text-decoration: underline; }
 .spec-editor .spec-criterion-tests-none { color: var(--foreground-70, inherit); }
+/* Tests that were linked to other words than the criterion has now: the words say so, the tint only helps to find them. */
+.spec-editor .spec-criterion-tests[data-changed] { background: var(--info-tint); color: var(--info-text); }
 
 /**
  * IMP-3: "Will change with <spec>" after a rule of a feature that an open spec changes: a button that opens the new

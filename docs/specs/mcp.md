@@ -1162,7 +1162,8 @@ turn of Ask the agent the proposals that wait in the chat count as cases.
 Read (TST-1). One test case by `case`: its key (`TC-12`, with `project`) or its id. The answer names the `project` and
 gives the case's `description` and `preconditions` (Markdown), its `steps` (each an `action` and an `expected`
 result), `status`, `defaultAssignee`, `labels`, the `workItems` it checks (key, title, status), the acceptance
-`criteria` it checks (`ref` such as `cart:2.3`, and the criterion's `text` in the spec now, or null), the `bugs` it
+`criteria` it checks (`ref` such as `cart:2.3`, the criterion's `text` in the spec now, or null, and `changed` when it has other
+words than when the case was linked to it), the `bugs` it
 guards against as a regression test (key, title, status; TST-7), the `rules` of feature documents it checks (`ref`, `text`, the
 `document` and `status`: `accepted`, or `proposed` while it waits for a person; RUL-8: `limit` and `side`, and `changed` when the rule has
 other words since; none while `specs.test_case_rules` is off), the
@@ -2494,6 +2495,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1123):** `get_test_case` answers of each criterion `changed`: it has other words than when the case was linked to it.
 - **2026-12 (#1123):** `get_work_item`'s `brief` has a **Comments** section: the newest 20 comments of people and agents on the
   item, as data ([work-items.md](work-items.md#comments)).
 - **2026-12 (STU-3):** `read_package`, `read_package_format`, `read_business_map`, `read_documents` and `propose_package_change`, the

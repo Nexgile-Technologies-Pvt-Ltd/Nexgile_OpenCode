@@ -1386,6 +1386,9 @@ The base tables:
   when the case was linked to it (`rule_key`) and the limit and side of the case. The new table `rule_sightings` is on the tenant
   convention: what a result on the old system showed of a rule, and the open point about it. The cases of a part of a project
   (`area_cases_of`) are now also those of its rules. Expand only.
+- `0380_case_criterion_words.sql` (TST-1, [../specs/tests.md](../specs/tests.md#a-test-case)) adds `criterion_key` to
+  `test_case_criteria`: the key of the words that the criterion had when a person last said that the case checks it. Null in the
+  links that are there, which fit whatever the criterion says. Expand only.
 - `0377_agent_run_limits.sql` (#1120) lets `test_agent_runs.error_code` say which limit of the plan kept the agent's workspace from
   starting (`running_limit`, `runner_time_limit`, `plan_limit`; [../specs/tests.md](../specs/tests.md#running-cases-with-the-agent)).
 - `0327_knowledge_recordings.sql` (DRD-14, [../adr/0029-recorded-meetings.md](../adr/0029-recorded-meetings.md)) adds two tables on the

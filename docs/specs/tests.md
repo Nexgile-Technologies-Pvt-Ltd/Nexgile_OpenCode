@@ -84,7 +84,9 @@ last run of a test set is a completed test run here, with a test case for each t
   Description, preconditions and the steps open an editor with **Save** and **Discard**; the steps editor adds, moves
   and removes steps, each with its own labelled buttons.
 - **Work items** are linked by key and unlinked; **Acceptance criteria** are picked from a spec of the project and its
-  criteria, each shown with its text (a criterion the spec no longer has says so). **Attachments** takes files as on
+  criteria, each shown with its text (a criterion the spec no longer has says so). A criterion that has **other words
+  since** somebody linked the case to it says so too: whoever checked the case, and changed it if it had to be, presses
+  **It still fits**. A case that was linked before 26 December 2026 does not say it for the criteria it had then. **Attachments** takes files as on
   a work item (at most 20).
 - The **discussion** takes comments with mentions of the project's members; **Show logs** unfolds the history.
 - Every save carries the version the page read. If someone changed the case meanwhile, the page says so, keeps your
@@ -150,10 +152,10 @@ Routes under `/api/v1/orgs/:orgId` (schemas in `packages/platform-client/src/sch
 | `GET /spec-projects/:projectId/test-cases` | `tests.read` | The list. Filters: `q` (words of the title, or a key such as `TC-12`), `status`, `assignee` (a person's id, `me` or `none`), `label` (a label's id), `workItem` (key or id), `criterion` (`cart:2.3`); `groupBy` `status`, `assignee`, `label` or `none` (the answer's `groups` counts the whole filtered list); `limit` up to 100, `cursor`. The answer also has `total`, the caller's `allowed` actions and, on the first page, `labels`: every label that a case of the project has |
 | `POST /spec-projects/:projectId/test-cases` | `tests.write` | Create a case (201; `Idempotency-Key` supported) |
 | `POST /spec-projects/:projectId/test-cases/bulk` | `tests.write` (`tests.manage` to delete) | Up to 100 `ids` and one change: `status`, `defaultAssigneeId`, `labelsAdd` and `labelsRemove`, or `delete`. All or nothing: a case that is not a live case of the project answers 404 with `details.missing` and nothing changes |
-| `GET /spec-projects/:projectId/test-criteria?specId=` | `tests.read` | `counts`: each criterion of the spec with how many **Active** cases check it (criteria with none are left out); `criteria`: the spec's criteria now, in the document's order, each with its text cut to 300 characters (at most 2,000; the case page's picker) |
+| `GET /spec-projects/:projectId/test-criteria?specId=` | `tests.read` | `counts`: each criterion of the spec with how many **Active** cases check it (criteria with none are left out), and how many of these were linked to other words (`changed`); `criteria`: the spec's criteria now, in the document's order, each with its text cut to 300 characters (at most 2,000; the case page's picker) |
 | `GET /test-cases/:caseId/attachments` | `tests.read` | The case's ready files, oldest first. Files are added with `POST /spec-projects/:projectId/attachments` (target `test_case`, `tests.write`, 20 per case) and deleted with `DELETE /attachments/:attachmentId` (the uploader within 24 hours, else `tests.write`) |
 | `GET /test-cases/:caseId` | `tests.read` | A case with its steps, labels, work items and criteria (with their text in the spec now) |
-| `PATCH /test-cases/:caseId` | `tests.write` | Change fields; `version` is required (409 `version_conflict`) |
+| `PATCH /test-cases/:caseId` | `tests.write` | Change fields; `version` is required (409 `version_conflict`). `criteriaFit` names criteria of the case that have other words since (`changed` in the case): somebody looked, and the case still fits them. It does not go with `criteria` in one request |
 | `DELETE /test-cases/:caseId` | `tests.manage` | Delete (soft); session only |
 | `GET /test-cases/:caseId/history` | `tests.read` | The history, oldest first |
 | `GET`, `POST /test-cases/:caseId/comments` | `tests.read`, `tests.comment` | The discussion; a new comment (201) |
@@ -183,6 +185,9 @@ reviewer sees the criteria without a test at a glance. Draft and deprecated case
 - They follow the cases without a reload: a case made Active, deprecated, deleted or changed in bulk anywhere in the
   project updates the counts of an open page within a second (the project's event stream), and they are read again
   when the window gets the focus back.
+- **2 tests, 1 to check**: one of the tests was linked when the criterion had other words. Its page says so, and the count
+  goes back to **2 tests** once somebody pressed **It still fits** there, or when the criterion has its old words again.
+  Spaces and capital letters are no difference. The test counts all the same.
 - Everyone with a role on the project sees them (`tests.read`). A document shared with someone outside the project
   shows none, and none shows while the kill switch `specs.tests` is off. A count that cannot be read (offline, the
   server busy) is simply not shown, or keeps the last one read; the document is never held up by it.

@@ -193,6 +193,8 @@ describe('the case page', () => {
     expect(historyLine({ field: 'status', old: 'draft', new: 'active' })).toEqual({ key: 'specs.tests.history.status', values: { from: 'draft', to: 'active' } })
     expect(historyLine({ field: 'steps', old: { count: 2 }, new: { count: 3 } })).toEqual({ key: 'specs.tests.history.steps', values: { from: '2', to: '3' } })
     expect(historyLine({ field: 'description', old: { chars: 0 }, new: { chars: 40 } })).toEqual({ key: 'specs.tests.history.description', values: { field: 'description' } })
+    expect(historyLine({ field: 'criteria', old: ['cart:1.1'], new: ['cart:1.1', 'cart:1.2'] })).toEqual({ key: 'specs.tests.history.criteria', values: { from: 'cart:1.1', to: 'cart:1.1, cart:1.2' } })
+    expect(historyLine({ field: 'criteria', old: ['cart:1.1', 'cart:1.2'], new: ['cart:1.1', 'cart:1.2'] })).toEqual({ key: 'specs.tests.history.criteriaFit', values: { criteria: 'cart:1.1, cart:1.2' } })
     expect(historyLine({ field: 'labels', old: ['a', 'b'], new: ['b'] })).toEqual({ key: 'specs.tests.history.labels', values: { from: 'a, b', to: 'b' } })
     expect(historyLine({ field: 'labels', old: [], new: ['smoke'] })).toEqual({ key: 'specs.tests.history.labels', values: { from: '—', to: 'smoke' } })
     expect(historyLine({ field: 'rules', old: null, new: 'REQ-1' })).toEqual({ key: 'specs.tests.history.ruleLinked', values: { rule: 'REQ-1' } })

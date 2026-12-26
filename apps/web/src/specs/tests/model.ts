@@ -342,6 +342,8 @@ export type CaseChange = Partial<{
   labels: string[]
   workItems: string[]
   criteria: string[]
+  /** Criteria that have other words since: somebody looked, and the case still fits them. */
+  criteriaFit: string[]
   variants: SpecVariantMark | null
 }>
 
@@ -405,6 +407,8 @@ export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, wor
   // RUL-8: another limit of the rule, or a person looked whether the case still fits it
   if (ruleBefore && ruleNow) return ruleBefore === ruleNow ? { key: 'specs.tests.history.ruleFits', values: { rule: ruleNow } } : { key: 'specs.tests.history.ruleChanged', values: { from: ruleBefore, to: ruleNow } }
   if (e.field === 'rules') return text(e.new) ? { key: 'specs.tests.history.ruleLinked', values: { rule: text(e.new) } } : { key: 'specs.tests.history.ruleUnlinked', values: { rule: text(e.old) } }
+  // the same criteria twice: they had other words, and a person looked whether the case still fits
+  if (e.field === 'criteria' && list(e.old) !== '' && list(e.old) === list(e.new)) return { key: 'specs.tests.history.criteriaFit', values: { criteria: list(e.new) } }
   if (e.field === 'labels' || e.field === 'workItems' || e.field === 'criteria') return { key, values: { from: list(e.old) || '—', to: list(e.new) || '—' } }
   // for whom it is, as the history keeps it: `DE, AT` or `not DE`; nothing for everybody
   if (e.field === 'variants') return { key, values: { from: words.variants(text(e.old)), to: words.variants(text(e.new)) } }

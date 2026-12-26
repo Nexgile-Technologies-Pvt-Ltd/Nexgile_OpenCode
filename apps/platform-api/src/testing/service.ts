@@ -34,6 +34,7 @@ import {
   type CreateTestCaseBody,
   type SpecVariantMark,
   type TestActorSource,
+  type TestCaseCriterion,
   type TestCaseField,
   type TestCaseStatus,
   type TestEventSource,
@@ -48,13 +49,14 @@ import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../specs/activity.ts'
 import { partRoleOn } from '../specs/areas/reach.ts'
 import type { SpecsActor } from '../specs/authz.ts'
+import { wordingKey } from '../specs/rule-certainty.ts'
 import { findItem } from '../specs/work-items/records.ts'
 import { COMMENT_RATE, labelIds } from '../specs/work-items/service.ts'
 import { markOf } from '../specs/variants/store.ts'
 import { mayOnTests } from './authz.ts'
 import type { RuleTestsEnv } from './rule-tests.ts'
 import { releaseUntestedExecutions } from './runs.ts'
-import { caseJson, labelsOf, liveCaseCount, readCase, specOfSlug, takeNumber, textArray, uuidArray, type CaseRow, type CommentRow } from './store.ts'
+import { caseJson, criteriaOf, criteriaTextOf, labelsOf, liveCaseCount, readCase, specOfSlug, takeNumber, textArray, uuidArray, type CaseRow, type CommentRow } from './store.ts'
 
 /** Where a test change writes besides its rows: the audit sink, the clock, the notifier, the comment rate limit. */
 export interface TestsEnv extends SpecsEventContext, RuleTestsEnv {
@@ -197,14 +199,24 @@ async function setWorkItems(tx: OrgTx, caseId: string, ids: readonly string[]): 
   }
 }
 
+/** Links the case to `criteria`, each with the key of the words it has now; one that was linked before keeps the words it was linked to. */
 async function setCriteria(tx: OrgTx, caseId: string, criteria: ReadonlyArray<{ specId: string; criterionId: string }>): Promise<void> {
-  await tx.named('tests.criteria_clear')`delete from test_case_criteria where org_id = ${tx.orgId} and case_id = ${caseId}`
-  if (criteria.length > 0) {
-    await tx.named('tests.criteria_set')`
-      insert into test_case_criteria (org_id, case_id, spec_id, criterion_id)
-      select ${tx.orgId}, ${caseId}, s, c from unnest(${uuidArray(criteria.map((x) => x.specId))}::uuid[], ${textArray(criteria.map((x) => x.criterionId))}::text[]) as t(s, c)
-      on conflict do nothing`
-  }
+  const nameOf = (c: { specId: string; criterionId: string }) => `${c.specId}:${c.criterionId}`
+  const before = await tx.named('tests.criteria_clear')<{ specId: string; criterionId: string; key: string | null }>`
+    delete from test_case_criteria where org_id = ${tx.orgId} and case_id = ${caseId} returning spec_id as "specId", criterion_id as "criterionId", criterion_key as "key"`
+  if (criteria.length === 0) return
+  const kept = new Map(before.map((c) => [nameOf(c), c.key]))
+  const texts = await criteriaTextOf(tx, [...new Set(criteria.filter((c) => !kept.has(nameOf(c))).map((c) => c.specId))])
+  const keys = criteria.map((c) => {
+    if (kept.has(nameOf(c))) return kept.get(nameOf(c)) ?? ''
+    const text = texts.get(c.specId)?.get(c.criterionId)
+    return text === undefined ? '' : wordingKey(text)
+  })
+  await tx.named('tests.criteria_set')`
+    insert into test_case_criteria (org_id, case_id, spec_id, criterion_id, criterion_key)
+    select ${tx.orgId}, ${caseId}, s, c, nullif(k, '')
+    from unnest(${uuidArray(criteria.map((x) => x.specId))}::uuid[], ${textArray(criteria.map((x) => x.criterionId))}::text[], ${textArray(keys)}::text[]) as t(s, c, k)
+    on conflict do nothing`
 }
 
 /** The keys of a case's work items and the refs of its criteria now (the history's before). */
@@ -369,6 +381,18 @@ export async function updateTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
       changes.push({ field: 'criteria', old: links.criteria, new: resolved.map((c) => c.ref) })
     }
   }
+  // somebody looked at criteria that have other words since: the case still fits them
+  const fits: TestCaseCriterion[] = []
+  if (body.criteriaFit?.length) {
+    const linked = await criteriaOf(tx, row.id)
+    for (const [i, ref] of body.criteriaFit.entries()) {
+      const found = linked.find((c) => c.ref === ref)
+      if (!found) throw invalid(`body.criteriaFit.${i}`, 'not_a_criterion')
+      if (found.changed) fits.push(found)
+    }
+    const names = fits.map((c) => c.ref)
+    if (names.length > 0) changes.push({ field: 'criteria', old: names, new: names })
+  }
   let variants: SpecVariantMark | null | undefined
   if (body.variants !== undefined) {
     variants = body.variants && (await markOf(tx, row.projectId, body.variants, 'body.variants.codes'))
@@ -398,6 +422,11 @@ export async function updateTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
       items.map((i) => i.id),
     )
   if (criteria) await setCriteria(tx, row.id, criteria)
+  for (const c of fits) {
+    await tx.named('tests.criterion_fits')`
+      update test_case_criteria set criterion_key = ${wordingKey(c.text ?? '')}
+      where org_id = ${tx.orgId} and case_id = ${row.id} and spec_id = ${c.specId} and criterion_id = ${c.criterionId}`
+  }
   const fields = changes.map((c) => c.field as TestCaseField)
   await writeEvents(tx, row, { source: actor.source, userId: actor.userId, sourceRef: clientRefOf(actor) }, changes, at)
   await recordCase(tx, env, 'specs.test_case.updated', row, actor, fields, set('status') ? { from: row.status, to: body.status as TestCaseStatus } : undefined)

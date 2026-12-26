@@ -301,9 +301,12 @@ export const UpdateTestCaseBody = z
     labels: LabelNames.optional(),
     workItems: WorkItemRefs.optional(),
     criteria: CriterionRefs.optional(),
+    /** Criteria of the case that have other words since: somebody looked, and the case still fits them. */
+    criteriaFit: CriterionRefs.optional(),
     variants: SpecVariantMark.nullable().optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'version'), { message: 'must change at least one field' })
+  .refine((b) => b.criteria === undefined || b.criteriaFit === undefined, { message: 'criteriaFit goes without criteria' })
 export type UpdateTestCaseBody = z.infer<typeof UpdateTestCaseBody>
 
 /**
@@ -399,13 +402,17 @@ export const TestCaseWorkItem = z.strictObject({
 })
 export type TestCaseWorkItem = z.infer<typeof TestCaseWorkItem>
 
-/** A criterion a case checks; `text` is the criterion's text in the spec now, null when the spec has no such criterion. */
+/**
+ * A criterion a case checks; `text` is the criterion's text in the spec now, null when the spec has no such criterion.
+ * `changed`: it has other words than when somebody linked the case to it, or last said that the case still fits.
+ */
 export const TestCaseCriterion = z.strictObject({
   ref: z.string().max(100),
   specId: Id,
   specSlug: z.string().max(64),
   criterionId: z.string().max(TEST_LIMITS.criterionIdChars),
   text: z.string().max(4000).nullable(),
+  changed: z.boolean(),
 })
 export type TestCaseCriterion = z.infer<typeof TestCaseCriterion>
 
@@ -538,8 +545,8 @@ export const TestCommentsPage = z.strictObject({ items: z.array(TestComment).max
 export type TestCommentsPage = z.infer<typeof TestCommentsPage>
 export const TestCommentAnswer = z.strictObject({ comment: TestComment })
 
-/** One criterion of a spec and the Active cases that check it (the requirements page's "2 tests"). */
-export const TestCriterionCount = z.strictObject({ criterionId: z.string().max(TEST_LIMITS.criterionIdChars), active: z.number().int().min(0) })
+/** One criterion of a spec and the Active cases that check it (the requirements page's "2 tests"); `changed`: how many of them were linked to other words. */
+export const TestCriterionCount = z.strictObject({ criterionId: z.string().max(TEST_LIMITS.criterionIdChars), active: z.number().int().min(0), changed: z.number().int().min(0) })
 export type TestCriterionCount = z.infer<typeof TestCriterionCount>
 /** A criterion of the spec's requirements (or bugfix) document now, its text cut to `criterionTextChars` (the case page's picker). */
 export const TestSpecCriterion = z.strictObject({ id: z.string().max(128), text: z.string().max(TEST_LIMITS.criterionTextChars) })

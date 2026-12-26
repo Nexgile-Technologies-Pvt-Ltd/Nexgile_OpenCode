@@ -60,7 +60,7 @@ import { runExportFileName, testRunCsv } from './run-csv.ts'
 import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
 import { addTestRunCases, assignTestExecutions, createTestRun, deleteTestRun, endTestRun, mayManageRun, startTestRun, updateTestRun, type RunRights } from './runs.ts'
 import { addTestCaseComment, bulkTestCases, createTestCase, deleteTestCase, updateTestCase, type TestsActor, type TestsEnv } from './service.ts'
-import { caseJson, commentJson, criteriaTextOf, criterionCounts, eventJson, labelsInUse, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
+import { caseJson, changedCounts, commentJson, criteriaTextOf, criterionCounts, eventJson, labelsInUse, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
 
 type R = typeof SPECS_TESTS_ROUTES
 
@@ -277,7 +277,9 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         if (!spec) throw new ApiError('not_found')
         const texts = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
         const criteria = [...texts].slice(0, TEST_LIMITS.criteriaListed).map(([id, text]) => ({ id: [...id].slice(0, 128).join(''), text: [...text].slice(0, TEST_LIMITS.criterionTextChars).join('') }))
-        return { specId: spec.id, specSlug: spec.slug, counts: await criterionCounts(tx, spec.id), criteria }
+        const counts = await criterionCounts(tx, spec.id)
+        const changed = await changedCounts(tx, spec.id, texts)
+        return { specId: spec.id, specSlug: spec.slug, counts: counts.map((c) => ({ ...c, changed: changed.get(c.criterionId) ?? 0 })), criteria }
       },
     },
 

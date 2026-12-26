@@ -54,11 +54,20 @@ export function criterionTestsPath(orgSlug: string, projectKey: string, specSlug
 }
 
 /** What the plugin is given for one answer. */
-export function criterionCountsOf(answer: { specSlug: string; counts: ReadonlyArray<{ criterionId: string; active: number }> }, target: Pick<CriterionTestsTarget, 'orgSlug' | 'projectKey'>, t: Translate): CriterionCounts {
+export function criterionCountsOf(answer: { specSlug: string; counts: ReadonlyArray<{ criterionId: string; active: number; changed: number }> }, target: Pick<CriterionTestsTarget, 'orgSlug' | 'projectKey'>, t: Translate): CriterionCounts {
   return {
     counts: new Map(answer.counts.map((c) => [c.criterionId, c.active] as const)),
-    text: (count) => (count > 0 ? t('specs.tests.criterion.count', { count }) : t('specs.tests.criterion.none')),
-    label: (id, count) => (count > 0 ? t('specs.tests.criterion.countLabel', { count, id }) : t('specs.tests.criterion.noneLabel', { id })),
+    changed: new Map(answer.counts.flatMap((c) => (c.changed > 0 ? [[c.criterionId, c.changed] as const] : []))),
+    text: (count, changed) => {
+      if (count === 0) return t('specs.tests.criterion.none')
+      const tests = t('specs.tests.criterion.count', { count })
+      return changed > 0 ? t('specs.tests.criterion.toCheck', { tests, n: changed }) : tests
+    },
+    label: (id, count, changed) => {
+      if (count === 0) return t('specs.tests.criterion.noneLabel', { id })
+      const tests = t('specs.tests.criterion.countLabel', { count, id })
+      return changed > 0 ? t('specs.tests.criterion.toCheckLabel', { tests, count: changed }) : tests
+    },
     href: (id) => criterionTestsPath(target.orgSlug, target.projectKey, answer.specSlug, id),
   }
 }

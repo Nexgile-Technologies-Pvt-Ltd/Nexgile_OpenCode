@@ -64,7 +64,7 @@ function anchorsOf(state: EditorState): CriterionAnchor[] {
 
 const ORG = 'acme'
 const KEY = 'SHOP'
-const counts = (map: Record<string, number>): CriterionCounts => criterionCountsOf({ specSlug: 'cart', counts: Object.entries(map).map(([criterionId, active]) => ({ criterionId, active })) }, { orgSlug: ORG, projectKey: KEY }, t)
+const counts = (map: Record<string, number>): CriterionCounts => criterionCountsOf({ specSlug: 'cart', counts: Object.entries(map).map(([criterionId, active]) => ({ criterionId, active, changed: 0 })) }, { orgSlug: ORG, projectKey: KEY }, t)
 
 /** Each widget: the criterion it follows, the text of its line before it, and its count (from its key). */
 function shown(state: EditorState): Array<[string, string, number]> {
@@ -317,8 +317,8 @@ describe('the criteria placed by the checks', () => {
 
 describe('reading the counts', () => {
   const TARGET = { orgId: 'o1', projectId: 'p1', specId: 's1', orgSlug: ORG, projectKey: KEY }
-  type Answer = { specId: string; specSlug: string; counts: Array<{ criterionId: string; active: number }> }
-  const answer = (c: Record<string, number>, specSlug = 'cart'): Answer => ({ specId: 's1', specSlug, counts: Object.entries(c).map(([criterionId, active]) => ({ criterionId, active })) })
+  type Answer = { specId: string; specSlug: string; counts: Array<{ criterionId: string; active: number; changed: number }> }
+  const answer = (c: Record<string, number>, specSlug = 'cart'): Answer => ({ specId: 's1', specSlug, counts: Object.entries(c).map(([criterionId, active]) => ({ criterionId, active, changed: 0 })) })
   const refusal = (status: number, code: string) => Object.assign(new Error(code), { status, code })
 
   function setUp(replies: Array<() => Promise<Answer>>) {
@@ -423,7 +423,15 @@ describe('reading the counts', () => {
   test('a renamed spec: the links follow the slug of the answer', () => {
     const c = criterionCountsOf(answer({ '1.1': 1 }, 'basket'), { orgSlug: ORG, projectKey: KEY }, t)
     expect(c.href('1.1')).toBe('/o/acme/specs/SHOP/tests?criterion=basket%3A1.1')
-    expect([c.text(0), c.text(1), c.text(12)]).toEqual(['No test', '1 test', '12 tests'])
+    expect([c.text(0, 0), c.text(1, 0), c.text(12, 0)]).toEqual(['No test', '1 test', '12 tests'])
+  })
+
+  test('tests that were linked to other words than the criterion has now: how many there are to check', () => {
+    const c = criterionCountsOf({ specSlug: 'cart', counts: [{ criterionId: '1.1', active: 2, changed: 1 }, { criterionId: '1.2', active: 3, changed: 0 }] }, { orgSlug: ORG, projectKey: KEY }, t)
+    expect([...c.changed]).toEqual([['1.1', 1]])
+    expect([c.text(2, 1), c.text(3, 0)]).toEqual(['2 tests, 1 to check', '3 tests'])
+    expect(c.label('1.1', 2, 1)).toBe('2 tests check criterion 1.1. The criterion has other words since 1 of them was linked to it.')
+    expect(c.label('1.2', 3, 0)).toBe('3 tests check criterion 1.2')
   })
 })
 

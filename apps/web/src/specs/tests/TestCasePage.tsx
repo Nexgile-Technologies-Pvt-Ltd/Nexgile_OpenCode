@@ -574,6 +574,16 @@ export function TestCaseView(props: TestCaseViewProps) {
                       {t('specs.tests.page.unlink')}
                     </SecondaryButton>
                   )}
+                  {c.changed && (
+                    <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 rounded-md bg-sunken px-3 py-2" data-case-criterion-changed={c.ref}>
+                      <p className="min-w-0 flex-1 basis-48 wrap-anywhere">{t('specs.tests.page.criterionChanged')}</p>
+                      {edit && (
+                        <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.rules.fitsOf', { rule: c.ref })} onClick={() => props.onChange({ criteriaFit: [c.ref] })} data-case-criterion-fits={c.ref}>
+                          {t('specs.tests.rules.fits')}
+                        </SecondaryButton>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

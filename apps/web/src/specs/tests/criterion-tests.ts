@@ -35,10 +35,12 @@ export interface CriterionAnchor {
 /** What the counts read: the Active cases per criterion id, and the words and links for each. */
 export interface CriterionCounts {
   counts: ReadonlyMap<string, number>
-  /** "2 tests", "No test". */
-  text(count: number): string
+  /** How many of them were linked to other words than the criterion has now; a criterion without any is left out. */
+  changed: ReadonlyMap<string, number>
+  /** "2 tests", "2 tests, 1 to check", "No test". */
+  text(count: number, changed: number): string
   /** What a screen reader hears: "2 tests check criterion 2.3". */
-  label(id: string, count: number): string
+  label(id: string, count: number, changed: number): string
   /** Where "2 tests" leads (the filtered list of test cases); null: it is not a link. */
   href(id: string): string | null
 }
@@ -70,13 +72,15 @@ function mappingFrom(state: CriterionTestsState, doc: ProseMirrorNode, current: 
 /** The element after a criterion: a link with the count, or "No test". */
 export function countElement(id: string, count: number, counts: CriterionCounts, navigate: (path: string) => void, doc: Document = document): HTMLElement {
   const href = count > 0 ? counts.href(id) : null
+  const changed = counts.changed.get(id) ?? 0
   const el = doc.createElement(href ? 'a' : 'span')
   el.contentEditable = 'false'
   el.className = `spec-criterion-tests spec-criterion-tests-${count > 0 ? 'some' : 'none'}`
   el.setAttribute('data-criterion-tests', id)
   el.setAttribute('data-count', String(count))
-  el.textContent = counts.text(count)
-  el.setAttribute('aria-label', counts.label(id, count))
+  if (changed > 0) el.setAttribute('data-changed', String(changed))
+  el.textContent = counts.text(count, changed)
+  el.setAttribute('aria-label', counts.label(id, count, changed))
   if (href && el.tagName === 'A') {
     const a = el as HTMLAnchorElement
     a.href = href
@@ -102,7 +106,7 @@ export function criterionDecorations(doc: ProseMirrorNode, anchors: readonly Cri
     if (mapped.deleted || mapped.pos < 0 || mapped.pos > size) continue
     // the same id twice (a copied criterion): each line shows it; the key keeps one element per line and count
     const count = counts.counts.get(anchor.id) ?? 0
-    const key = `criterion-tests:${anchor.id}:${count}:${counts.href(anchor.id) ?? ''}:${counts.text(count)}${seen.has(anchor.id) ? ':again' : ''}`
+    const key = `criterion-tests:${anchor.id}:${count}:${counts.href(anchor.id) ?? ''}:${counts.text(count, counts.changed.get(anchor.id) ?? 0)}${seen.has(anchor.id) ? ':again' : ''}`
     seen.add(anchor.id)
     decos.push(Decoration.widget(mapped.pos, () => countElement(anchor.id, count, counts, navigate), { side: 1, key, ignoreSelection: true, stopEvent: () => true, criterionId: anchor.id }))
   }

@@ -348,8 +348,8 @@ describe('changing a case', () => {
     expect(tc.labels.map((l: { name: string }) => l.name).sort()).toEqual(['Smoke', 'checkout'])
     expect(tc.workItems).toEqual([{ id: items.mine.id, key: mineKey, title: 'Cart page', status: expect.any(String) }])
     expect(tc.criteria).toEqual([
-      { ref: `${p.specSlug}:2.3`, specId: p.specId, specSlug: p.specSlug, criterionId: '2.3', text: 'WHEN the payment fails THE SYSTEM SHALL keep the cart' },
-      { ref: `${p.specSlug}:7.7`, specId: p.specId, specSlug: p.specSlug, criterionId: '7.7', text: null },
+      { ref: `${p.specSlug}:2.3`, specId: p.specId, specSlug: p.specSlug, criterionId: '2.3', text: 'WHEN the payment fails THE SYSTEM SHALL keep the cart', changed: false },
+      { ref: `${p.specSlug}:7.7`, specId: p.specId, specSlug: p.specSlug, criterionId: '7.7', text: null, changed: false },
     ])
     // "smoke" is the project's "Smoke"
     const again = await create(P.editor, p, { title: 'Same label', steps: steps2, labels: ['SMOKE'] })
@@ -627,7 +627,7 @@ describe('criteria counts (the requirements page)', () => {
       const res = await call(P.viewer, 'GET', `${casesPath(p).replace('/test-cases', '/test-criteria')}?specId=${p.specId}`)
       expect(res.status).toBe(200)
       expect([res.body.specId, res.body.specSlug]).toEqual([p.specId, p.specSlug])
-      return res.body.counts as Array<{ criterionId: string; active: number }>
+      return res.body.counts as Array<{ criterionId: string; active: number; changed: number }>
     }
     // TST-1.2: the spec's criteria with their text, in the document's order (the case page's picker)
     const listed = await call(P.viewer, 'GET', `${casesPath(p).replace('/test-cases', '/test-criteria')}?specId=${p.specId}`)
@@ -641,19 +641,71 @@ describe('criteria counts (the requirements page)', () => {
     const tc = await made(p, { criteria: [`${p.specSlug}:2.3`] })
     expect(await counts()).toEqual([])
     await patch(P.editor, tc.id, { version: 1, status: 'active' })
-    expect(await counts()).toEqual([{ criterionId: '2.3', active: 1 }])
+    expect(await counts()).toEqual([{ criterionId: '2.3', active: 1, changed: 0 }])
     const two = await made(p, { status: 'active', criteria: [`${p.specSlug}:2.3`, `${p.specSlug}:1.1`] })
     expect(await counts()).toEqual([
-      { criterionId: '1.1', active: 1 },
-      { criterionId: '2.3', active: 2 },
+      { criterionId: '1.1', active: 1, changed: 0 },
+      { criterionId: '2.3', active: 2, changed: 0 },
     ])
     await patch(P.editor, two.id, { version: 1, status: 'deprecated' })
-    expect(await counts()).toEqual([{ criterionId: '2.3', active: 1 }])
+    expect(await counts()).toEqual([{ criterionId: '2.3', active: 1, changed: 0 }])
     await call(P.admin, 'DELETE', casePath(tc.id))
     expect(await counts()).toEqual([])
     // another project's spec, or one that does not exist: 404
     const other = await project()
     expect(errorOf(await call(P.viewer, 'GET', `${casesPath(p).replace('/test-cases', '/test-criteria')}?specId=${other.specId}`))).toEqual([404, 'not_found'])
+  })
+
+  test('a criterion gets other words: its cases say so, and count as to check, until somebody looks at each', async () => {
+    const p = await project()
+    const say = async (from: string, to: string) => {
+      await w.t.admin`
+        update spec_documents set markdown = replace(markdown, ${from}, ${to}), markdown_sha256 = encode(sha256(convert_to(replace(markdown, ${from}, ${to}), 'UTF8')), 'hex'), revision = revision + 1
+        where spec_id = ${p.specId} and kind = 'requirements'`
+    }
+    const counts = async () => (await call(P.viewer, 'GET', `${casesPath(p).replace('/test-cases', '/test-criteria')}?specId=${p.specId}`)).body.counts
+    const changed = async (id: string) => Object.fromEntries((await call(P.viewer, 'GET', casePath(id))).body.testCase.criteria.map((c: { criterionId: string; changed: boolean }) => [c.criterionId, c.changed]))
+    const [keeps, both] = `${p.specSlug}:1.2 ${p.specSlug}:2.1`.split(' ') as [string, string]
+    const one = await made(p, { status: 'active', criteria: [keeps] })
+    const two = await made(p, { status: 'active', criteria: [keeps, both] })
+    // a link from before this was kept says nothing
+    const old = await made(p, { status: 'active', criteria: [keeps] })
+    await w.t.admin`update test_case_criteria set criterion_key = null where case_id = ${old.id}`
+
+    // other spaces and capital letters are the same words
+    await say('keep the cart for 30 days', 'KEEP the  cart for 30 days')
+    expect([await changed(one.id), await changed(two.id)]).toEqual([{ '1.2': false }, { '1.2': false, '2.1': false }])
+    await say('KEEP the  cart for 30 days', 'keep the cart for 90 days')
+    expect([await changed(one.id), await changed(two.id), await changed(old.id)]).toEqual([{ '1.2': true }, { '1.2': true, '2.1': false }, { '1.2': false }])
+    expect(await counts()).toEqual([
+      { criterionId: '1.2', active: 3, changed: 2 },
+      { criterionId: '2.1', active: 1, changed: 0 },
+    ])
+
+    // the same criteria sent again, or one more, do not say that somebody looked
+    expect((await patch(P.editor, two.id, { version: 1, criteria: [keeps, both, `${p.specSlug}:1.1`] })).body.testCase.criteria.map((c: { criterionId: string; changed: boolean }) => [c.criterionId, c.changed])).toEqual([
+      ['1.1', false],
+      ['1.2', true],
+      ['2.1', false],
+    ])
+    // who may only read may not say it; a criterion that the case does not check is refused; not with the list in one request
+    expect(errorOf(await patch(P.viewer, one.id, { version: 1, criteriaFit: [keeps] }))).toEqual([403, 'forbidden'])
+    expect((await patch(P.editor, one.id, { version: 1, criteriaFit: [both] })).body.error.details).toMatchObject({ field: 'body.criteriaFit.0', rule: 'not_a_criterion' })
+    expect((await patch(P.editor, one.id, { version: 1, criteriaFit: [keeps], criteria: [] })).status).toBe(400)
+
+    const looked = await patch(P.editor, one.id, { version: 1, criteriaFit: [keeps] })
+    expect([looked.status, looked.body.testCase.version, looked.body.testCase.criteria[0].changed]).toEqual([200, 2, false])
+    const again = await patch(P.editor, one.id, { version: 2, criteriaFit: [keeps] })
+    expect([again.status, again.body.testCase.version]).toEqual([200, 2])
+    const history = (await call(P.viewer, 'GET', `${casePath(one.id)}/history`)).body.items
+    expect(history.slice(1).map((e: { field: string; old: unknown; new: unknown }) => [e.field, e.old, e.new])).toEqual([['criteria', [keeps], [keeps]]])
+    expect(await counts()).toContainEqual({ criterionId: '1.2', active: 3, changed: 1 })
+    // the words it was linked to come back: nothing to look at
+    await say('keep the cart for 90 days', 'keep the cart for 30 days')
+    expect([await changed(one.id), (await changed(two.id))['1.2']]).toEqual([{ '1.2': true }, false])
+    // the criterion leaves the document: the case says that it is gone, not that it changed
+    await say('2. THE SYSTEM SHALL keep the cart for 30 days', '')
+    expect((await changed(one.id))['1.2']).toBe(false)
   })
 })
 
