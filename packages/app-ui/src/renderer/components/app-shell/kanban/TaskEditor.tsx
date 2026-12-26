@@ -1054,10 +1054,8 @@ export function TaskEditor({
           />
         </div>
       ) : (
-      /* Body */
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(360px,2fr)_3fr] gap-3 px-3 pb-3">
-        {/* Left — definition */}
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-lg bg-raised p-4 shadow-elev-1">
+      <TaskEditorPanes
+        definition={<>
           <div className="text-label-lg font-semibold">{t('tasks.definition')}</div>
 
           <SegmentedGroup className="w-fit">
@@ -1208,11 +1206,9 @@ export function TaskEditor({
               />
             </FieldRow>
           </div>
-        </div>
-
-        {/* Right — subtasks (Manual) / scaffold (Generate) */}
-        <div className="flex min-h-0 flex-col rounded-lg bg-raised shadow-elev-1">
-          {mode === 'manual' ? (
+        </>}
+        subtasks={
+          mode === 'manual' ? (
             <>
               <div className="flex shrink-0 items-center gap-2 px-4 pt-4">
                 <span className="text-label-lg font-semibold">{t('kanban.subtasks')}</span>
@@ -1287,10 +1283,29 @@ export function TaskEditor({
               </Btn>
               <span className="text-label-sm text-tertiary">{t('tasks.generateHint')}</span>
             </div>
-          )}
+          )
+        }
+      />
+      )}
+    </div>
+  )
+}
+
+/**
+ * What the task is (left) and its subtasks, or the plan to generate (right), side by side. Where there is no room for
+ * both (a phone, or the board beside an open editor) they stand one under the other and scroll together.
+ */
+export function TaskEditorPanes({ definition, subtasks }: { definition: React.ReactNode; subtasks: React.ReactNode }) {
+  return (
+    <div className="@container/task-editor min-h-0 flex-1">
+      <div className="grid h-full grid-cols-[minmax(360px,2fr)_minmax(0,3fr)] gap-3 px-3 pb-3 @max-2xl/task-editor:flex @max-2xl/task-editor:flex-col @max-2xl/task-editor:overflow-y-auto">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-lg bg-raised p-4 shadow-elev-1 @max-2xl/task-editor:shrink-0 @max-2xl/task-editor:overflow-visible">
+          {definition}
+        </div>
+        <div className="flex min-h-0 flex-col rounded-lg bg-raised shadow-elev-1 @max-2xl/task-editor:shrink-0">
+          {subtasks}
         </div>
       </div>
-      )}
     </div>
   )
 }
