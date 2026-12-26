@@ -423,9 +423,9 @@
     },
     "specs/knowledge": {
       "outcome": "fixed",
-      "checked": "40 files of 30 types as five people: folders, versions compared, notes, labels, days, similar files, hidden personal data, scans, passwords, transcripts, search by words and by meaning, injection files not obeyed; several repairs. Again on 26 December: files and folders whose name a Mac wrote with its letters apart",
-      "commit": "60a916ab2c",
-      "at": "2026-12-26T13:17:28.431Z"
+      "checked": "40 files of 30 types as five people: folders, versions compared, notes, labels, days, similar files, hidden personal data, scans, passwords, transcripts, search by words and by meaning, injection files not obeyed; several repairs. Again on 26 December: files and folders whose name a Mac wrote with its letters apart; the outline of an 80-page PDF without marked headings, which hid two of three sections from the agent (14 drafts with the real model)",
+      "commit": "31ee4a56c2",
+      "at": "2026-12-26T14:48:30.885Z"
     },
     "cloud/ai-connections": {
       "outcome": "pass",
