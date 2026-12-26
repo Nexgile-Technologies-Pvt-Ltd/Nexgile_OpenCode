@@ -1,0 +1,282 @@
+From d5618ff1c583a6b0a1839775b637555b81065967 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 23:22:33 +0000
+Subject: [PATCH] CI: the platform's integration tests run in eight jobs, and
+ the runner's unit tests in one of their own (dev39, #846)
+
+One job was stopped at its 60 minutes in the 128th of 788 files, so the other 660 were never run on GitHub. The type checks take about 15 of the 30 minutes that the unit job had, so it gets 45.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GaMeKdNdbUPpsG8QC3isU4
+---
+ .github/workflows/cloud-ci.yml              | 56 +++++++++++++++++----
+ docs/ci.md                                  |  2 +-
+ docs/cloud/deploy.md                        |  5 +-
+ docs/cloud/observability.md                 |  4 +-
+ docs/legal/third-party-terms.md             |  2 +-
+ docs/security/tenant-isolation-tests.md     |  4 +-
+ scripts/__tests__/cloud-ci-workflow.test.ts | 25 ++++++---
+ 7 files changed, 75 insertions(+), 23 deletions(-)
+
+diff --git a/.github/workflows/cloud-ci.yml b/.github/workflows/cloud-ci.yml
+index c0aae04954..9ca67efbc0 100644
+--- a/.github/workflows/cloud-ci.yml
++++ b/.github/workflows/cloud-ci.yml
+@@ -2,8 +2,10 @@
+ # before it can reach staging. Runs on pull requests that touch them and on every push to main (gate G02 of OPS-10
+ # reads the last 10 runs on main, so pushes to main are never cancelled).
+ #
+-# - unit: type checks of the platform packages and their unit tests (no services).
+-# - stack: the local stack of OPS-01 (bun run cloud:dev --detach), then the database integration tests against it.
++# - unit: type checks of the platform packages and their unit tests (no services); unit-runner: those of the runner, whose
++#   tests start real runners and wait for real minutes.
++# - stack: the local stack of OPS-01 (bun run cloud:dev --detach), then an eighth of the database integration
++#   tests against it; the last of the eight jobs runs the isolation suite too.
+ # - web-e2e: WEB-11's suite (.github/workflows/web-e2e.yml) through workflow_call.
+ # - images: build each image of infra/images.json (no push), its release rules, a smoke test of the API image, a
+ #   CycloneDX SBOM (kept 90 days) and the Trivy gate (a CRITICAL finding that has a fix fails; HIGH is reported).
+@@ -82,7 +84,8 @@ env:
+ jobs:
+   unit:
+     runs-on: ubuntu-24.04
+-    timeout-minutes: 30
++    # The type checks alone take about 15 minutes
++    timeout-minutes: 45
+ 
+     steps:
+       - name: Checkout
+@@ -117,16 +120,50 @@ jobs:
+       # PDF_UA_TESTS: made PDFs are checked for PDF/UA-1 by veraPDF, which runs in Docker without a network
+       # (apps/platform-api/src/doc-files/__tests__/pdf.test.ts names its image by digest)
+       - name: Unit tests
+-        run: bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client
++        run: bun test apps/platform-api apps/web packages/db packages/platform-client
+         env:
+           OFFICE_TESTS: required
+           PDF_UA_TESTS: required
+ 
++  unit-runner:
++    runs-on: ubuntu-24.04
++    timeout-minutes: 30
++
++    steps:
++      - name: Checkout
++        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++
++      - name: Setup Bun
++        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
++        with:
++          bun-version: "1.4.4"
++
++      - name: Cache Bun packages
++        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++        with:
++          path: ~/.bun/install/cache
++          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
++          restore-keys: bun-${{ runner.os }}-
++
++      - name: Install dependencies
++        run: bun install --frozen-lockfile
++        env:
++          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++
++      - name: Unit tests
++        run: bun test apps/cloud-runner
++
+   stack:
++    # An eighth of the integration files per job: there are 788, more than three hours in all, and one job was stopped at
++    # its 60 minutes in the 128th (#846). One file at a time, since several measure times. The tenant-isolation suite
++    # takes about 11 minutes more.
++    name: stack (${{ matrix.shard }}/8)
+     runs-on: ubuntu-24.04
+-    # The integration files took about 31 minutes at 22af9eda, and the tenant-isolation suite about 11 more once it
+-    # had room for its 551 routes (#832): 45 minutes left no margin
+     timeout-minutes: 60
++    strategy:
++      fail-fast: false
++      matrix:
++        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+ 
+     steps:
+       - name: Checkout
+@@ -184,15 +221,16 @@ jobs:
+           echo "TEST_AZURITE_CA_FILE=$tls/cert.pem" >> "$GITHUB_ENV"
+ 
+       - name: Platform integration tests
+-        run: bun run test:platform
++        run: bun run test:platform --shard=${{ matrix.shard }}/8
+ 
+       # OPS-12's tenant-isolation suites (infra/tests/isolation/, docs/security/tenant-isolation-tests.md) against the
+       # stack; a case whose feature has not landed is listed as skipped with its issue.
+       - name: Isolation suite
++        if: ${{ matrix.shard == 8 }}
+         run: bun run test:isolation
+ 
+       - name: Upload the isolation results
+-        if: ${{ always() }}
++        if: ${{ always() && matrix.shard == 8 }}
+         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         with:
+           name: isolation-results
+@@ -215,7 +253,7 @@ jobs:
+         if: ${{ always() }}
+         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         with:
+-          name: cloud-stack-logs
++          name: cloud-stack-logs-${{ matrix.shard }}
+           path: infra/.data/logs/
+           retention-days: 14
+           if-no-files-found: warn
+diff --git a/docs/ci.md b/docs/ci.md
+index 4b0f8ea759..afb4742840 100644
+--- a/docs/ci.md
++++ b/docs/ci.md
+@@ -27,7 +27,7 @@ set this up. The accessibility and performance budgets the jobs check are in
+ | Windows signing | `windows-signing.yml` | Tuesdays 04:37 UTC, pushes to `main` that change the signing code, by hand | `sign` on `windows-latest` and `windows-11-arm`: a self-signed code-signing certificate made in the job and trusted on that runner only signs a build through the release's certificate-store method; `verify-signature.ts --require-signed`, `signtool verify /pa` (a copy with one byte changed must fail), a silent per-user install and `installed-package.e2e.ts` (DSK-02); `update` on the same runners: A and B signed with that certificate, published to a local release site (`scripts/release/local-release-site.ts`), the staged rollout test (10%, 50%, 100%, the way back) and a build expecting another publisher refusing B (DSK-05); no environment, no secret; see `docs/release.md` "Windows: Authenticode" and "Update tests on macOS and Windows" |
+ | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build` (A and B, and a throwaway update key that signs B's `SHA256SUMS`, DSK-15), `install` (19 distribution, format and architecture cells; from Release, A must refuse B's foreign signature), `appimage`, `apparmor` (build A's `.deb` on the `ubuntu-24.04` hosts with user namespaces blocked for programs without a profile: the app runs in its profile with Chromium's sandbox, DSK-03), `signatures`, `update-refusals` (an installed `.deb` refuses a B with one byte changed and a list copied from another release, DSK-15; not from Release), `unit-arm64`; see `docs/release.md` "Linux packages" |
+ | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
+-| Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
++| Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `unit-runner`, `stack` (eight jobs: local stack and an eighth of `test:platform` each), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
+ | Cloud deploy | `cloud-deploy.yml` | every push to `main`; by hand for a runner promotion (inputs `runner_promote`, `environment`) | `route` (staging, a promotion when the push only adds `deploy/promotions/production/<sha>.json`, or nothing until the variable `NEXGILE_CLOUD_DEPLOY` is `on`, #580 A), `images` (the newest nxgraph for the runner image, build, Trivy gate, push by digest, cosign keyless signature and SBOM attestation), `web` (the staging and production builds), `staging` (manifest, migrations forward, `deploy.ts apply deploy`, with SPC-18's `@phase4` journey once `NEXGILE_STAGING_PHASE4` is `on`, in the `staging` environment and the `deploy-staging` group), `promote` (`promotion-check.ts`, then `deploy.ts apply promote`, in the `production` environment and the `deploy-production` group), `runner-promote` (OPS-03; see [`docs/cloud/deploy.md`](cloud/deploy.md)) |
+ | Cloud rollback | `cloud-rollback.yml` | by hand only (inputs `environment`, `manifest`) | `rollback`: `deploy.ts apply rollback` to an earlier release, no migrations, in that environment's `deploy-<environment>` group, with its start and end times in the summary (OPS-03; see [`docs/cloud/deploy.md`](cloud/deploy.md#rollback)) |
+ | Cloud drift | `cloud-drift.yml` | nightly 03:11 UTC, by hand (input `environment`: `both`, `staging` or `production`); nothing runs until the repository variable `NEXGILE_CLOUD_DRIFT` is `on` (#580 A) | `drift`, one job per environment in its `<env>-drift` environment, with the read-only drift role and ops' state reader only: `tofu plan -lock=false -detailed-exitcode` of `infra/tofu/envs/<env>`, then `drift.ts` opens, comments on or closes "Infrastructure drift in &lt;env&gt;"; drift or a failed plan fails the job (OPS-03; see [`docs/cloud/deploy.md`](cloud/deploy.md#nightly-drift-cloud-driftyml)) |
+diff --git a/docs/cloud/deploy.md b/docs/cloud/deploy.md
+index 0a81368d69..b777734942 100644
+--- a/docs/cloud/deploy.md
++++ b/docs/cloud/deploy.md
+@@ -19,8 +19,9 @@ OPS-10 reads the last 10 runs there that were not replaced, and Main health open
+ 
+ | Job | What it runs | Fails when |
+ |---|---|---|
+-| `unit` | `bun run typecheck:platform`, then `bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client` | a type error or a unit test fails |
+-| `stack` | `bun run cloud:dev --detach` (OPS-01: PostgreSQL, Mailpit and the S3-compatible server in Compose, the host services and the web dev server), `bun scripts/ci/stack-env.ts` (hands `TEST_DATABASE_URL` and `OBJECT_STORAGE_*` from `infra/.env.local` to the tests, secrets masked), `bun run test:platform`, then OPS-12's `bun run test:isolation` once that script exists; `bun run cloud:down` and the upload of `infra/.data/logs/` (kept 14 days) always run | the stack does not come up, or an integration test fails |
++| `unit` | `bun run typecheck:platform`, then `bun test apps/platform-api apps/web packages/db packages/platform-client` | a type error or a unit test fails |
++| `unit-runner` | `bun test apps/cloud-runner`: a job of its own, because its tests start real runners and wait for real minutes (18 of the 24 minutes that all took) | a unit test of the runner fails |
++| `stack (1/8)` to `stack (8/8)` | each `bun run cloud:dev --detach` (OPS-01: PostgreSQL, Mailpit and the S3-compatible server in Compose, the host services and the web dev server), `bun scripts/ci/stack-env.ts` (hands `TEST_DATABASE_URL` and `OBJECT_STORAGE_*` from `infra/.env.local` to the tests, secrets masked), `bun run test:platform --shard=<n>/8` (an eighth of the integration files: one job no longer finished them in 60 minutes), then in the last OPS-12's `bun run test:isolation`; `bun run cloud:down` and the upload of `infra/.data/logs/` (kept 14 days) always run | the stack does not come up, or an integration test fails |
+ | `web-e2e` | WEB-11's `.github/workflows/web-e2e.yml` through `workflow_call` (`uses:`), so the suite and its bundle budgets are defined once | a test of WEB-11's suite fails |
+ | `images` | per image of `infra/images.json` (linux/amd64, no push, BuildKit cache): the release rules (`NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/`), the API image's smoke test (`infra/api/smoke-test.sh`), the reading of old Office files in the extract service's image (`infra/api/extract-smoke-test.sh`), a CycloneDX SBOM (`sbom-<image>.cdx.json`, kept 90 days), then Trivy | a rule fails, the API does not turn healthy, an old Office file is not read as it should be, or Trivy finds a CRITICAL vulnerability that has a fixed version (HIGH ones with a fix are listed in the job summary, to fix within OPS-05's SLA) |
+ | `migrations` | on a PostgreSQL 16 service with pgvector (`pgvector/pgvector`, by digest): every migration on an empty database; on a second one the base commit's migrations (with the base commit's runner) and then only this change's new files; then `bun run --cwd packages/db migrate:check` with `--base-dir` and `--production-releases` | a migration fails on either database, or the check finds a problem |
+diff --git a/docs/cloud/observability.md b/docs/cloud/observability.md
+index bfc04109f4..12b11c4d41 100644
+--- a/docs/cloud/observability.md
++++ b/docs/cloud/observability.md
+@@ -150,8 +150,8 @@ log text and in log and span attributes (`transform/mask` in the collector confi
+   (`test-platform/platform-api.log` and `platform-api.traces.jsonl`; the test tracer writes each span it ends to
+   `NEXGILE_TRACE_CAPTURE_FILE`). The seeded people's addresses (`…@acme.test`, `…@globex.test`) are allowed there only in
+   the tools' output (the database, the mail server, the fake GitHub, the seeds); in `platform-api.log`, `runner.log`,
+-  `web.log`, `test-platform/` and any Nexgile service's JSON line or span, one is a finding. OPS-03's `stack` job
+-  (`.github/workflows/cloud-ci.yml`) runs it after the platform and isolation suites.
++  `web.log`, `test-platform/` and any Nexgile service's JSON line or span, one is a finding. OPS-03's `stack` jobs
++  (`.github/workflows/cloud-ci.yml`) run it after the platform and isolation suites.
+ - `--source staging --since 24h` reads the backend's log store, which comes with OPS-04 M2; the nightly staging run over
+   the last 24 hours is OPS-04's.
+ 
+diff --git a/docs/legal/third-party-terms.md b/docs/legal/third-party-terms.md
+index 38f57a48d0..55391a9bf1 100644
+--- a/docs/legal/third-party-terms.md
++++ b/docs/legal/third-party-terms.md
+@@ -41,7 +41,7 @@ recorded in `policy.json`'s `approvedBy`:
+ 
+ ## Services in the local development stack only
+ 
+-`infra/compose.yaml` (OPS-01) runs these on a developer's machine and in CI's `stack` job. None of them is part of any
++`infra/compose.yaml` (OPS-01) runs these on a developer's machine and in CI's `stack` jobs. None of them is part of any
+ image, of the web app or of the hosted service, and none is offered to customers; their licences are recorded here
+ once so that they are not reviewed again.
+ 
+diff --git a/docs/security/tenant-isolation-tests.md b/docs/security/tenant-isolation-tests.md
+index 409efa3b80..b0887f2825 100644
+--- a/docs/security/tenant-isolation-tests.md
++++ b/docs/security/tenant-isolation-tests.md
+@@ -27,7 +27,7 @@ with "start the stack: bun run cloud:dev" when `http://localhost:5180` does not
+ | `NEXGILE_ISOLATION_TARGET` | `local` | `local` or `staging` (refused until OPS-12 M3) |
+ | `NEXGILE_ISOLATION_WEB_URL` | `http://localhost:${NEXGILE_DEV_WEB_PORT:-5180}` | the web origin of the local target |
+ 
+-One suite file runs alone with `bun test ./infra/tests/isolation/storage.isolation.ts`. Cloud CI's `stack` job runs
++One suite file runs alone with `bun test ./infra/tests/isolation/storage.isolation.ts`. Cloud CI's `stack (8/8)` job runs
+ `bun run test:isolation` after `test:platform` and uploads the result file as the `isolation-results` artefact. The
+ whole run takes well under its 10-minute budget: about 20 s in host mode, about 3 minutes with runners (the
+ `cross-tenant` suite takes most of it).
+@@ -49,7 +49,7 @@ NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+ runs inside it (the agent's sandbox is `packages/shared`; RUN-16's `c0ecc5cd` is what lets sandboxed commands run in a
+ Docker runner). The suites then start each organisation's isolation workspace and wait for it to run (up to 3 minutes
+ on the first run), which takes one of the three runners the development plan allows each organisation, and the
+-prompt-injection test runs a third workspace for Acme while it lasts. Cloud CI's `stack` job runs in host mode, so
++prompt-injection test runs a third workspace for Acme while it lasts. Cloud CI's `stack (8/8)` job runs in host mode, so
+ these cases skip there with "needs a running runner" until the job starts runners.
+ 
+ The cases that run commands as the agent would (the `cross-tenant` and `prompt-injection` suites, and the store check
+diff --git a/scripts/__tests__/cloud-ci-workflow.test.ts b/scripts/__tests__/cloud-ci-workflow.test.ts
+index 83cac01c3f..a0c579fee8 100644
+--- a/scripts/__tests__/cloud-ci-workflow.test.ts
++++ b/scripts/__tests__/cloud-ci-workflow.test.ts
+@@ -15,6 +15,7 @@ import { workspaceFoldersLoadedBy } from '../../infra/image-rules.ts'
+ import { readImageList } from '../../infra/image-rules.ts'
+ import { WATCHED_WORKFLOWS } from '../ci/main-health.ts'
+ import { checkWorkflow } from '../ci/workflow-rules.ts'
++import { STACK_JOB } from '../launch/gate.ts'
+ import { main as stackEnvMain, secretsOf, testKeys } from '../ci/stack-env.ts'
+ 
+ const ROOT = resolve(import.meta.dir, '../..')
+@@ -30,11 +31,12 @@ interface Step {
+   with?: Record<string, unknown>
+ }
+ interface Job {
++  name?: string
+   'runs-on'?: string
+   'timeout-minutes'?: number
+   permissions?: Record<string, string>
+   services?: Record<string, { image: string; env?: Record<string, string> }>
+-  strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>> } }
++  strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>>; shard?: number[] } }
+   steps?: Step[]
+   uses?: string
+   env?: Record<string, string>
+@@ -73,7 +75,7 @@ describe('cloud-ci.yml', () => {
+     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
+     // One waiting run on main, so that the queue does not grow with every push; a run by hand is never replaced
+     expect(workflow.concurrency.group).toBe("cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}")
+-    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
++    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'unit-runner', 'web', 'web-e2e'])
+   })
+ 
+   test('the pull request filter covers the issue list and every workspace package the API, runner, web app and agent Runtime load', () => {
+@@ -98,7 +100,18 @@ describe('cloud-ci.yml', () => {
+ 
+   test('unit: type checks and the unit tests of the platform packages', () => {
+     expect(step('unit', 'Type check the platform packages').run).toBe('bun run typecheck:platform')
+-    expect(step('unit', 'Unit tests').run).toBe('bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client')
++    expect(step('unit', 'Unit tests').run).toBe('bun test apps/platform-api apps/web packages/db packages/platform-client')
++    expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner')
++  })
++
++  test('stack: a job per eighth of the integration files, named for the launch gate', () => {
++    const { name, strategy } = workflow.jobs.stack!
++    expect(strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] } })
++    const names = [1, 2, 3, 4, 5, 6, 7, 8].map((shard) => name!.replace('${{ matrix.shard }}', String(shard)))
++    expect(names).toEqual(['stack (1/8)', 'stack (2/8)', 'stack (3/8)', 'stack (4/8)', 'stack (5/8)', 'stack (6/8)', 'stack (7/8)', 'stack (8/8)'])
++    expect(names.every((n) => STACK_JOB.test(n))).toBe(true)
++    // The eight upload next to each other
++    expect(step('stack', "Upload the stack's logs").with?.name).toBe('cloud-stack-logs-${{ matrix.shard }}')
+   })
+ 
+   test('stack: cloud:dev --detach, the stack settings, test:platform, the isolation suite and its results, cloud:down and the logs always', () => {
+@@ -107,12 +120,12 @@ describe('cloud-ci.yml', () => {
+     expect(order.map((n) => names.indexOf(n))).not.toContain(-1)
+     expect(order.map((n) => names.indexOf(n))).toEqual([...order.map((n) => names.indexOf(n))].sort((a, b) => a - b))
+     expect(step('stack', 'Start the local stack').run).toBe('bun run cloud:dev --detach')
+-    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform')
+-    expect(step('stack', 'Isolation suite').run).toBe('bun run test:isolation')
++    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/8')
++    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 8 }}', run: 'bun run test:isolation' })
+     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+     expect(pkg.scripts['test:isolation']).toBe('bun scripts/run-isolation-tests.ts')
+     const results = step('stack', 'Upload the isolation results')
+-    expect(results.if).toBe('${{ always() }}')
++    expect(results.if).toBe('${{ always() && matrix.shard == 8 }}')
+     expect(results.with).toMatchObject({ path: 'infra/tests/isolation/results/', 'retention-days': 14 })
+     expect(step('stack', 'Stop the stack').if).toBe('${{ always() }}')
+     const logs = step('stack', "Upload the stack's logs")
+-- 
+2.43.0
+
