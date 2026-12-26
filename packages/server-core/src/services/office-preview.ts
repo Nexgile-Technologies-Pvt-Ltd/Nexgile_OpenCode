@@ -6,8 +6,8 @@
  * The conversion runs here, in-process, from the file's own XML (Office files are zip archives
  * of XML parts), so it needs nothing installed, starts no process and makes no network call.
  * It keeps what a reader needs: a document's headings, paragraphs, lists, emphasis, tables, text
- * boxes, notes and pictures; a workbook's sheets as grids with each formula's last computed value,
- * dates and money as Excel shows them; a deck's slides in order with their titles, text, tables and
+ * boxes, notes and pictures; a workbook's sheets as grids with each formula's result (the last one
+ * Excel computed, or worked out here when the file has none), dates and money as Excel shows them; a deck's slides in order with their titles, text, tables and
  * pictures. What it cannot draw (a chart, a diagram, a picture in Office's own format) it names.
  * Results are cached by the file's sha256.
  */
@@ -15,7 +15,7 @@
 import { createHash } from 'crypto'
 import { readFile, stat } from 'fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
-import { cellFormats, shownNumber, type CellFormat } from '@nexgile/shared/artifact-types/sheet'
+import { cellFormats, computeSheetContent, isSheetError, shownNumber, xlsxToSheetContent, type CellFormat, type CellValue, type ComputedSheet } from '@nexgile/shared/artifact-types/sheet'
 
 export type OfficePreviewFormat = 'docx' | 'xlsx' | 'pptx'
 
@@ -109,7 +109,7 @@ export function convertOfficeBytes(
     if (format === 'docx') return { format, parts: 1, html: page(title, docxBody(part, picturesOf(files))) }
     if (format === 'xlsx') {
       const styles = files['xl/styles.xml']
-      const { body, sheets } = xlsxBody(part, cellFormats(styles ? strFromU8(styles) : ''))
+      const { body, sheets } = xlsxBody(part, cellFormats(styles ? strFromU8(styles) : ''), missingResults(bytes, files))
       return { format, parts: sheets, html: page(title, body) }
     }
     const { body, slides } = pptxBody(part, picturesOf(files))
@@ -233,7 +233,7 @@ th { background: #f6f8fa; font-weight: 600; }
 .sheet { margin-bottom: 32px; overflow-x: auto; }
 .sheet table { font-variant-numeric: tabular-nums; }
 .sheet th.rh, .sheet th.ch { color: #57606a; font-weight: 500; text-align: center; min-width: 36px; }
-.sheet td.n { text-align: right; }
+.sheet td.n { text-align: right; white-space: nowrap; }
 .note { color: #57606a; font-size: 13px; }
 .deck { display: flex; flex-direction: column; gap: 24px; }
 .slide { position: relative; aspect-ratio: 16 / 9; width: 100%; border: 1px solid #d0d7de; border-radius: 8px; padding: 5% 6%; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -580,7 +580,30 @@ export function columnName(index: number): string {
   return name
 }
 
-function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly CellFormat[]): { body: string; sheets: number } {
+/** Above this many cells or formulas a workbook's missing results are not computed: a preview answers at once. */
+const COMPUTED_MAX_CELLS = 50_000
+const COMPUTED_MAX_FORMULAS = 5_000
+
+/**
+ * The results a workbook lacks, by sheet name: a program that writes a workbook without calculating it (openpyxl, the
+ * agent's own tool) leaves them out, and Excel works them out when it opens the file. The preview does the same.
+ * Undefined when every formula has its result, and for a workbook that is too large or cannot be read as cells.
+ */
+function missingResults(bytes: Uint8Array, files: Record<string, Uint8Array>): Map<string, ComputedSheet> | undefined {
+  const lacks = Object.entries(files).some(([name, data]) =>
+    /^xl\/worksheets\/[^/]+\.xml$/.test(name) && /<\/f>\s*(?:<\/c>|<v\s*\/>|<v>\s*<\/v>)/.test(strFromU8(data)))
+  if (!lacks) return undefined
+  try {
+    const { content } = xlsxToSheetContent(bytes)
+    const cells = content.sheets.flatMap(sheet => Object.values(sheet.cells))
+    if (cells.length > COMPUTED_MAX_CELLS || cells.filter(cell => cell.f !== undefined).length > COMPUTED_MAX_FORMULAS) return undefined
+    return computeSheetContent(content)
+  } catch {
+    return undefined
+  }
+}
+
+function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly CellFormat[], results: Map<string, ComputedSheet> | undefined): { body: string; sheets: number } {
   const workbook = part('xl/workbook.xml')
   const sheetNodes = descendants(workbook, 'sheet')
   if (!workbook || sheetNodes.length === 0) throw new OfficePreviewError('unreadable', 'The workbook has no sheets')
@@ -594,6 +617,7 @@ function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly Cell
     const worksheet = child(part(target), 'worksheet')
     const data = child(worksheet, 'sheetData')
     const grid = new Map<number, Map<number, { text: string; numeric: boolean }>>()
+    const computed = results?.get(name)
     let maxRow = -1
     let maxCol = -1
     let truncated = false
@@ -606,7 +630,7 @@ function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly Cell
         const col = c.attrs.r ? columnIndex(c.attrs.r) : nextCol
         nextCol = col + 1
         if (col >= OFFICE_PREVIEW_MAX_COLS) { truncated = true; continue }
-        const cell = xlsxCellText(c, shared, formats, since1904)
+        const cell = xlsxCellText(c, shared, formats, since1904, computed?.get(`${columnName(col)}${r + 1}`))
         if (cell.text === '') continue
         if (!grid.has(r)) grid.set(r, new Map())
         grid.get(r)!.set(col, cell)
@@ -641,7 +665,7 @@ function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly Cell
   return { body: sections.join('\n'), sheets: sheetNodes.length }
 }
 
-function xlsxCellText(c: XmlNode, shared: string[], formats: readonly CellFormat[], since1904: boolean): { text: string; numeric: boolean } {
+function xlsxCellText(c: XmlNode, shared: string[], formats: readonly CellFormat[], since1904: boolean, result: CellValue | undefined): { text: string; numeric: boolean } {
   const type = c.attrs.t ?? 'n'
   const v = child(c, 'v')?.text ?? ''
   switch (type) {
@@ -656,9 +680,13 @@ function xlsxCellText(c: XmlNode, shared: string[], formats: readonly CellFormat
       return { text: v, numeric: false }
     default: {
       if (v === '') {
-        // A formula with no computed value: show the formula itself
         const f = child(c, 'f')?.text
-        return { text: f ? `=${f}` : '', numeric: false }
+        if (!f) return { text: '', numeric: false }
+        // No result, or one of a function that is not known here: the formula itself
+        if (result === undefined || isSheetError(result)) return { text: `=${f}`, numeric: false }
+        if (typeof result === 'string') return { text: result, numeric: false }
+        if (typeof result === 'boolean') return { text: result ? 'TRUE' : 'FALSE', numeric: false }
+        return { text: shownNumber(result ?? 0, formats[Number(c.attrs.s ?? 0)], since1904).text, numeric: true }
       }
       const n = Number(v)
       return { text: Number.isFinite(n) ? shownNumber(n, formats[Number(c.attrs.s ?? 0)], since1904).text : v, numeric: true }

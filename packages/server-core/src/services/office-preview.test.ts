@@ -33,15 +33,32 @@ describe('Office previews (ART-02 #235)', () => {
     expect(html).toMatch(/<table><tr><td>Region<\/td><td>Sales<\/td><\/tr><tr><td>EU<\/td><td>42<\/td><\/tr><\/table>/)
   })
 
-  it('an Excel workbook shows each sheet, with a formula\'s value or the formula', () => {
+  it('an Excel workbook shows each sheet, with a formula\'s value', () => {
     const { html, parts } = convertOfficeBytes(bytes('book.xlsx'), 'xlsx')
     expect(parts).toBe(2)
     expect(html).toContain('<h2>Sales</h2>')
     expect(html).toContain('<h2>Costs</h2>')
     expect(html).toContain('<td>Region</td>')
     expect(html).toContain('<td class="n">42</td>')
-    // openpyxl writes no cached value: the formula shows rather than an empty cell
-    expect(html).toContain('<td>=B2*2</td>')
+    // openpyxl writes no result: it is worked out here
+    expect(html).toContain('<td class="n">20</td>')
+    expect(html).not.toContain('=B2*2')
+  })
+
+  it('an Excel workbook that was never calculated shows the results of its formulas, and only one that it does not know as a formula', () => {
+    const formula = (ref: string, text: string, style = 0) => `<c r="${ref}" s="${style}"><f>${text}</f><v/></c>`
+    const sheet = (rows: string) => strToU8(`<worksheet><sheetData>${rows}</sheetData></worksheet>`)
+    const file = zipSync({
+      'xl/workbook.xml': strToU8('<workbook><sheets><sheet name="Claims" sheetId="1" r:id="r1"/><sheet name="Sum &amp; more" sheetId="2" r:id="r2"/></sheets></workbook>'),
+      'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Target="worksheets/sheet2.xml"/></Relationships>'),
+      'xl/styles.xml': strToU8('<styleSheet><numFmts count="1"><numFmt numFmtId="165" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="165"/></cellXfs></styleSheet>'),
+      'xl/worksheets/sheet1.xml': sheet(
+        `<row r="1"><c r="A1" s="1"><v>7.99</v></c><c r="B1"><v>61</v></c>${formula('C1', 'IF(B1&lt;=60,"none","50%")')}${formula('D1', 'ROUND(A1*50,0)/100', 1)}${formula('E1', 'B1&gt;60')}</row>`
+        + `<row r="2"><c r="A2"><f>B1+1</f></c>${formula('B2', 'XLOOKUP(B1,A1:A9,B1:B9)')}</row>`),
+      'xl/worksheets/sheet2.xml': sheet(`<row r="1">${formula('A1', 'Claims!D1*2', 1)}</row>`),
+    })
+    const { html } = convertOfficeBytes(file, 'xlsx')
+    expect([...html.matchAll(/<td(?: class="n")?>([^<]+)<\/td>/g)].map(m => m[1])).toEqual(['7.99 €', '61', '50%', '4.00 €', 'TRUE', '62', '=XLOOKUP(B1,A1:A9,B1:B9)', '8.00 €'])
   })
 
   it('an Excel workbook shows dates and money as Excel does, and says which sheet is hidden (#1239)', () => {
