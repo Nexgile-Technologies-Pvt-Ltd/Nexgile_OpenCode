@@ -57,9 +57,10 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     // while the last one was still asking, for example right after the `org` fixture's sign-in):
     // WebKit reports the cancelled fetch as an uncaught "access control checks" error, although a
     // same-origin request has none and the app handles the rejection. Only the web app's /api/v1/
-    // (WebKit writes the address as `http: /localhost:5180/…`).
-    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/\S* due to access control checks\.$/,
-    reason: 'WebKit reports a same-origin platform call that a navigation cancelled as an access control error',
+    // (WebKit writes the address as `http: /localhost:5180/…`), and the app's own compiled programs (.wasm), which a
+    // worker fetches: one that is missing is reported as "Failed to load resource" with the status, and stays caught.
+    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/(?:api\/v1\/\S*|\S+\.wasm) due to access control checks\.$/,
+    reason: 'WebKit reports a same-origin platform call, or a compiled program of the app, that a navigation cancelled as an access control error',
   },
   {
     // A lazily loaded module of the app that a navigation cut off (the tab sent to sign in by a 401, a test opening
