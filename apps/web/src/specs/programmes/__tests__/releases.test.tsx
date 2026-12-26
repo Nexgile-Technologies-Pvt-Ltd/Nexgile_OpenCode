@@ -65,6 +65,15 @@ describe('where a project stands', () => {
     expect(row(html, 13)).not.toContain('data-programme-number=')
   })
 
+  test('of a project that keeps its numbers to itself, that a release is named, and not which: never that none is', () => {
+    const cell = (readiness: ProgrammeReleaseProject['readiness']) => textOf(row(table(view([part(13, { readiness })])), 13))
+    for (const readiness of ['named', 'ready', 'frozen'] as const) {
+      expect(cell(readiness)).toContain('Not published')
+      expect(cell(readiness)).not.toContain('None named')
+    }
+    expect(cell('none')).toContain('None named')
+  })
+
   test('the last line adds up those with numbers, says how many they are, and leads nowhere', () => {
     const total = table(view([open, published, part(13)])).split('<tfoot')[1]!
     expect(total).toContain('data-programme-release-total="2"')

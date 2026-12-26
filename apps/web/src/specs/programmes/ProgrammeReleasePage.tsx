@@ -162,7 +162,7 @@ export function ProgrammeReleaseTable({ view, orgSlug, busy, onLeaveOut }: Table
                   <ShellLink href={projectSettingsPath(orgSlug, p.key, 'programmes')} className={`block ${LINK}`} aria-label={t('specs.programmes.release.nameItOf', { name: p.name })} data-programme-name-it="">{t('specs.programmes.release.nameIt')}</ShellLink>
                 )}
               </Cell>
-              <Cell label={t(keys.release)}>{p.release ? <span className="wrap-anywhere" {...nameProps(p.release.name, 100)} /> : <span className="text-foreground/70">{t('specs.programmes.release.none')}</span>}</Cell>
+              <Cell label={t(keys.release)}>{p.release ? <span className="wrap-anywhere" {...nameProps(p.release.name, 100)} /> : <span className="text-foreground/70">{t(p.readiness === 'none' ? 'specs.programmes.release.none' : 'specs.programmes.release.notPublished')}</span>}</Cell>
               {p.numbers ? (
                 <NumberCells
                   numbers={p.numbers}
