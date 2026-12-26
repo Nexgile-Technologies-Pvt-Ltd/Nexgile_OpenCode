@@ -51,10 +51,12 @@ export function triggerTakesMatcher(trigger: HookTrigger): 'file' | 'tool' | 'sp
   return null
 }
 
-/** What a trigger does, for the form's hint (blocking triggers, spec task triggers). */
+/** What a trigger does, for the form's hint (blocking triggers, spec task triggers, whose files count). */
 export function hookTriggerHint(t: TFunction, trigger: HookTrigger, canBlock: boolean): string | undefined {
   if (trigger === 'preTaskExecution') return t('hooks.form.preTaskHint')
   if (trigger === 'postTaskExecution') return t('hooks.form.postTaskHint')
+  // A person who saved a file in the editor waited for a hook that never came: these events are the agent's edits only
+  if (triggerTakesMatcher(trigger) === 'file') return t('hooks.form.fileEventHint')
   return canBlock ? t('hooks.form.blockingHint') : undefined
 }
 

@@ -68,6 +68,25 @@ function config(provider: 'pi' | 'anthropic'): BackendConfig {
 }
 
 describe('a Claude Code PreToolUse hook denying rm', () => {
+  it('blocks the call in either backend once the person picked its folder in an open chat, and no more once they left it', async () => {
+    writeClaudeSettings(denyRmHooks())
+    const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'claude-hooks-elsewhere-')))
+    try {
+      for (const agent of [new PiAgent(config('pi')), new ClaudeAgent(config('anthropic'))]) {
+        const refusal = async () => (await agent.runHooksJsonPreToolUse('Bash', { command: 'rm -rf build' })).blockReason
+        agent.updateWorkingDirectory(elsewhere)
+        expect(await refusal()).toBeNull()
+        agent.updateWorkingDirectory(root)
+        expect(await refusal()).toContain('Use trash instead of rm')
+        agent.updateWorkingDirectory(elsewhere)
+        expect(await refusal()).toBeNull()
+        agent.dispose()
+      }
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
   it('blocks the Bash call in a Pi session', async () => {
     writeClaudeSettings(denyRmHooks())
     const agent = new PiAgent(config('pi'))

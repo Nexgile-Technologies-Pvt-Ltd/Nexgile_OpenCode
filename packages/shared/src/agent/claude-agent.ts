@@ -785,9 +785,11 @@ export class ClaudeAgent extends BaseAgent {
    * Called when user changes the working directory in the UI.
    */
   updateWorkingDirectory(path: string): void {
+    const previous = this.config.session?.workingDirectory;
     if (this.config.session) {
       this.config.session.workingDirectory = path;
     }
+    this.hooksFollowFolder(previous ?? this.workingDirectory, path);
   }
 
   /**

@@ -35,6 +35,13 @@ describe('spec task triggers (E7-4)', () => {
   })
 })
 
+describe('file events (E7-3)', () => {
+  it('say that they run for the files the agent changes, not for the person\'s own edits', () => {
+    const t = ((key: string) => key) as never
+    for (const trigger of ['fileCreate', 'fileSave', 'fileDelete'] as const) expect(hookTriggerHint(t, trigger, false)).toBe('hooks.form.fileEventHint')
+  })
+})
+
 describe('hook vocabulary (NAM-03)', () => {
   it('names each trigger by its hooks.json event', () => {
     expect(hookEventLabel('promptSubmit')).toBe('UserPromptSubmit')

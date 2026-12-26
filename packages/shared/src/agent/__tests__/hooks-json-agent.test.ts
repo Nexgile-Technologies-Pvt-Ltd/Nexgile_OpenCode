@@ -339,6 +339,22 @@ describe('events BaseAgent fires', () => {
     expect(byEvent.SessionEnd.sessionEnd).toEqual({ reason: 'other' });
   });
 
+  it('runs the hooks of a folder the person picks while the chat is open, after CwdChanged of the one it leaves', async () => {
+    const first = project([]);
+    writeHooksJson(first, JSON.stringify({ version: 1, hooks: [recorder(first, 'cwd', 'CwdChanged')] }));
+    const second = project([{ id: 'protect', event: 'PreToolUse', matcher: { tools: ['Write'] }, command: 'sh', args: ['-c', 'echo "read-only here" 1>&2; exit 2'] }]);
+    const agent = agentIn(first);
+    const write = { file_path: join(second, 'a.ts'), content: 'x' };
+    expect((await agent.runHooksJsonPreToolUse('Write', write, 'toolu_1')).blockReason).toBeNull();
+    agent.updateWorkingDirectory(second);
+    expect((await agent.runHooksJsonPreToolUse('Write', write, 'toolu_2')).blockReason).toContain('read-only here');
+    await waitFor(() => logged(first).length > 0);
+    expect(logged(first).map(p => [p.event, p.cwdChange])).toEqual([['CwdChanged', { oldCwd: first, newCwd: second }]]);
+    agent.updateWorkingDirectory(first);
+    expect((await agent.runHooksJsonPreToolUse('Write', write, 'toolu_3')).blockReason).toBeNull();
+    agent.destroy();
+  });
+
   it('runs PreToolUse before the permission pipeline and refuses the call', async () => {
     const root = project([{ id: 'protect-gen', event: 'PreToolUse', matcher: { tools: ['Write'], paths: ['src/gen/**'] }, command: 'sh', args: ['-c', 'echo "generated code is read-only" 1>&2; exit 2'] }]);
     const agent = agentIn(root);

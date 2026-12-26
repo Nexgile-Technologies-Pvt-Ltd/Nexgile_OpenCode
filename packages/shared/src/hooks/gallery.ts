@@ -36,7 +36,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
     category: 'security',
     hook: {
       name: 'Security scan',
-      description: 'Checks saved files for leaked secrets and insecure code before they are committed.',
+      description: 'Checks each file the agent saves for leaked secrets and insecure code before it is committed.',
       trigger: 'fileSave',
       matcher: [SOURCE_FILES, '**/*.{json,yaml,yml,toml,ini,env,properties,tf,conf,cfg,xml,pem,key}', '**/.env*'],
       action: {
@@ -56,7 +56,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
     category: 'docs',
     hook: {
       name: 'Translation sync',
-      description: 'When the primary language strings change, updates every other locale file to match.',
+      description: 'When the agent changes the primary language strings, updates every other locale file to match.',
       trigger: 'fileSave',
       matcher: ['**/locales/en/**', '**/locales/en.json', '**/i18n/en/**', '**/i18n/en.json', '**/lang/en.json', '**/messages/en.json'],
       action: {
@@ -76,7 +76,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
     category: 'quality',
     hook: {
       name: 'Test coverage',
-      description: 'When a source file is saved, adds or updates tests for the code that changed.',
+      description: 'When the agent saves a source file, adds or updates tests for the code that changed.',
       trigger: 'fileSave',
       matcher: [SOURCE_FILES],
       action: {
@@ -97,7 +97,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
     requires: 'A Figma MCP server turned on in the session.',
     hook: {
       name: 'Figma design check',
-      description: 'When a UI file is saved, compares it with the matching Figma design.',
+      description: 'When the agent saves a UI file, compares it with the matching Figma design.',
       trigger: 'fileSave',
       matcher: ['**/*.{css,scss,less,html,tsx,jsx,vue,svelte}'],
       action: {
@@ -116,7 +116,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
     requires: 'ESLint installed in the project.',
     hook: {
       name: 'Lint on save',
-      description: 'Runs ESLint with --fix on each saved JavaScript or TypeScript file.',
+      description: 'Runs ESLint with --fix on each JavaScript or TypeScript file the agent saves.',
       trigger: 'fileSave',
       matcher: ['**/*.{ts,tsx,js,jsx,mjs,cjs}'],
       action: { type: 'shell', command: 'npx --no-install eslint --fix "$NEXGILE_FILE_PATH"' },
@@ -142,7 +142,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
     category: 'docs',
     hook: {
       name: 'Docs update',
-      description: 'When a source file is saved, updates the README and docs if a documented behaviour changed.',
+      description: 'When the agent saves a source file, updates the README and docs if a documented behaviour changed.',
       trigger: 'fileSave',
       matcher: [SOURCE_FILES],
       action: {

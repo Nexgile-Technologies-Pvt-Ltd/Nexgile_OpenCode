@@ -1565,16 +1565,27 @@ export abstract class BaseAgent implements AgentBackend {
    */
   updateWorkingDirectory(path: string): void {
     const previous = this.config.session?.workingDirectory ?? this.workingDirectory;
-    if (previous && previous !== path && this._hooksJson?.hasHooks('CwdChanged')) {
-      void this.emitHookEvent('CwdChanged', { fields: { cwdChange: { oldCwd: previous, newCwd: path } } });
-    }
     this.workingDirectory = path;
     // Persist to session config for storage and consistency with ClaudeAgent
     if (this.config.session) {
       this.config.session.workingDirectory = path;
     }
     this.permissionManager.updateWorkingDirectory(path);
+    this.hooksFollowFolder(previous, path);
     this.debug(`Working directory updated: ${path}`);
+  }
+
+  /**
+   * The hooks of a chat whose folder was changed: CwdChanged for those it had, then the new folder's own from now on.
+   * Seen in the app: a folder picked after the first message had its hooks reviewed and approved, and none ever ran.
+   */
+  protected hooksFollowFolder(previous: string | undefined, path: string): void {
+    // Not used yet: the first use reads the folder of that moment
+    if (!this._hooksJson || !previous || previous === path) return;
+    if (this._hooksJson.hasHooks('CwdChanged')) {
+      void this.emitHookEvent('CwdChanged', { fields: { cwdChange: { oldCwd: previous, newCwd: path } } });
+    }
+    this._hooksJson.followFolder();
   }
 
   /**

@@ -29,7 +29,7 @@
 import { statSync, unwatchFile, watchFile, type Stats } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { isFolderTrusted, isPathInside } from '../config/trusted-folders.ts';
 import { getHookApprovalsPath, getHooksJsonApprovalState } from './trust.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy } from './settings.ts';
 import {
@@ -373,17 +373,48 @@ export class HookSession {
   private readonly watched = new Map<string, (curr: Stats, prev: Stats) => void>();
   private readonly fileQueues = new Map<string, Promise<void>>();
   private disposed = false;
+  /** The chat's folder while it lies inside the project and has no hooks of its own (`changeProject`). */
+  private folderWithoutHooks: string | null = null;
 
-  constructor(private readonly options: HookSessionOptions) {}
+  constructor(private options: HookSessionOptions) {}
 
   get projectRoot(): string {
     return this.options.projectRoot;
   }
 
+  /**
+   * The person picked another folder for the chat: from now on that folder's project hooks run, and those of the
+   * folder it left do not. Global hooks stay as the session read them at its start. The hooks of a run that is under
+   * way finish with the folder they started in. A folder inside the project that has no hooks of its own keeps the
+   * project's (going into `src/` takes no guard away) until it gets some.
+   */
+  changeProject(projectRoot: string): void {
+    this.folderWithoutHooks = null;
+    if (this.disposed || resolve(projectRoot) === resolve(this.options.projectRoot)) return;
+    const before = this.getSnapshot();
+    const fresh = this.readSnapshot(projectRoot);
+    const ofFolder = fresh.hooks.filter(h => h.scope === 'project');
+    if (ofFolder.length === 0 && isPathInside(resolve(this.options.projectRoot), resolve(projectRoot))) {
+      this.folderWithoutHooks = projectRoot;
+      return;
+    }
+    this.options = { ...this.options, projectRoot };
+    this.snapshot = {
+      ...before,
+      hooks: [...before.hooks.filter(h => h.scope !== 'project'), ...ofFolder],
+      issues: [...before.issues.filter(i => i.scope !== 'project'), ...fresh.issues.filter(i => i.scope === 'project')],
+      takenAt: fresh.takenAt,
+    };
+    // A project skill's hooks went with the folder; used again, they register again
+    this.addedSources.clear();
+    this.approvalsStamp = this.readApprovalsStamp();
+    this.syncFileWatches();
+  }
+
   /** The hooks this session runs (read on first use, then kept). */
   getSnapshot(): HooksJsonSnapshot {
     if (!this.snapshot) {
-      this.snapshot = (this.options.loadSnapshot ?? ((root: string) => loadHooksJsonSnapshot(root, { projectTrusted: this.isTrusted(), ...(this.options.workspaceRoot ? { workspaceRoot: this.options.workspaceRoot } : {}) })))(this.options.projectRoot);
+      this.snapshot = this.readSnapshot(this.options.projectRoot);
       this.approvalsStamp = this.readApprovalsStamp();
       this.syncFileWatches();
     } else {
@@ -391,6 +422,12 @@ export class HookSession {
       this.pickUpNewlyApprovedProjectHooks();
     }
     return this.snapshot;
+  }
+
+  private readSnapshot(projectRoot: string): HooksJsonSnapshot {
+    if (this.options.loadSnapshot) return this.options.loadSnapshot(projectRoot);
+    const { workspaceRoot } = this.options;
+    return loadHooksJsonSnapshot(projectRoot, { projectTrusted: this.isTrusted(projectRoot), ...(workspaceRoot ? { workspaceRoot } : {}) });
   }
 
   /** The folder was trusted while the chat is open: its hooks count from now on (each run still asks for the approval). */
@@ -424,6 +461,7 @@ export class HookSession {
     const stamp = this.readApprovalsStamp();
     if (stamp === this.approvalsStamp) return;
     this.approvalsStamp = stamp;
+    if (this.folderWithoutHooks) this.changeProject(this.folderWithoutHooks);
     if (!this.isTrusted()) return;
     try {
       const projectPath = getProjectHooksJsonPath(this.options.projectRoot);
@@ -477,18 +515,18 @@ export class HookSession {
     this.snapshot = { ...this.snapshot, hooks: this.snapshot.hooks.filter(h => h !== loaded) };
   }
 
-  private isApproved(loaded: LoadedHooksJsonHook): boolean {
+  private isApproved(loaded: LoadedHooksJsonHook, projectRoot = this.options.projectRoot): boolean {
     if (this.options.isHookApproved) return this.options.isHookApproved(loaded);
     try {
-      return getHooksJsonApprovalState(this.options.projectRoot, loaded) === 'approved';
+      return getHooksJsonApprovalState(projectRoot, loaded) === 'approved';
     } catch {
       return false;
     }
   }
 
-  private isTrusted(): boolean {
+  private isTrusted(projectRoot = this.options.projectRoot): boolean {
     try {
-      return (this.options.isProjectTrusted ?? isFolderTrusted)(this.options.projectRoot);
+      return (this.options.isProjectTrusted ?? isFolderTrusted)(projectRoot);
     } catch {
       return false;
     }
@@ -587,9 +625,9 @@ export class HookSession {
         // and a plugin's hook only while the plugin is enabled (COW-01)
         // and the machine-wide policy (global hooks.json security.allowProjectHooks, MSH-17) can stop every project hook
         mayRun: loaded => isStillActive(loaded)
-          && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded) && this.projectModelHooksAllowed(loaded) && this.projectHooksAllowed()))
+          && (loaded.scope !== 'project' || (this.isTrusted(projectRoot) && this.isApproved(loaded, projectRoot) && this.projectModelHooksAllowed(loaded) && this.projectHooksAllowed()))
           && takeBudget(loaded),
-        runAction: request => this.runAction(request),
+        runAction: request => this.runAction(request, projectRoot),
         takeAgentInstruction: (loaded, files) => this.agentInstructions.take(loaded, files),
         onRun: (report, loaded) => {
           budget?.addTime(report.durationMs);
@@ -661,7 +699,7 @@ export class HookSession {
   }
 
   /** Run a `prompt`, `verifier`, `http` or `mcp_tool` hook (MSH-13). Never throws. */
-  private async runAction(request: HookActionRequest): Promise<HookCommandResult> {
+  private async runAction(request: HookActionRequest, projectRoot: string): Promise<HookCommandResult> {
     const { loaded, event } = request;
     const { hook } = loaded;
     const signalOpt = request.signal ? { signal: request.signal } : {};
@@ -697,7 +735,7 @@ export class HookSession {
             },
           };
         }
-        const files = request.filePathArg ? [hookRelativePath(request.filePathArg, this.options.projectRoot)] : [];
+        const files = request.filePathArg ? [hookRelativePath(request.filePathArg, projectRoot)] : [];
         const model = hook.model ?? this.options.getHookModel?.();
         const run = {
           loaded,
@@ -712,7 +750,7 @@ export class HookSession {
         };
         return hook.type === 'prompt'
           ? await runPromptHook(run)
-          : await runVerifierHook({ ...run, tools: { projectRoot: this.options.projectRoot } });
+          : await runVerifierHook({ ...run, tools: { projectRoot } });
       }
       return failedHookResult(`${hook.type} hooks cannot run here`, 0);
     } catch (error) {

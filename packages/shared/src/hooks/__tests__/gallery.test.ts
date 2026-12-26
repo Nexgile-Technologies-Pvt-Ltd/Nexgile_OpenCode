@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { STARTER_HOOK_CATEGORIES, STARTER_HOOKS, getStarterHook, starterHookDefinition } from '../gallery.ts';
 import { isValidHookId, parseHookDefinition } from '../schema.ts';
 import { matchesHookMatcher } from '../matcher.ts';
-import { resolveHookConfirm } from '../types.ts';
+import { FILE_HOOK_TRIGGERS, resolveHookConfirm } from '../types.ts';
 
 describe('starter hook gallery (E7-6, KR-93)', () => {
   it('has the Kiro examples: security scan, i18n sync, test coverage and Figma check', () => {
@@ -23,6 +25,15 @@ describe('starter hook gallery (E7-6, KR-93)', () => {
       }
       expect(starter.hook.description?.length).toBeGreaterThan(10);
     }
+  });
+
+  it('says of each file hook that the agent changes the file: PostFile events do not fire for the person\'s own edits', () => {
+    const texts = JSON.parse(readFileSync(join(import.meta.dir, '../../i18n/locales/en.json'), 'utf8')) as Record<string, string>;
+    const files = STARTER_HOOKS.filter(s => FILE_HOOK_TRIGGERS.includes(s.hook.trigger));
+    expect(files.length).toBeGreaterThan(4);
+    for (const { id, hook } of files) expect([id, /the agent (saves|changes)/.test(hook.description ?? '')]).toEqual([id, true]);
+    // What the gallery shows is the text the hook keeps in hooks.json
+    for (const { id, hook } of STARTER_HOOKS) expect(texts[`hooks.gallery.starter.${id}.description`]).toBe(hook.description!);
   });
 
   it('matches the files each starter is meant for', () => {

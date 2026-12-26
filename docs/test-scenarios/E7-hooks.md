@@ -88,6 +88,7 @@ Test scenarios for issues #49 to #54. See [README.md](README.md) for how to run 
 |---|---|---|---|
 | 51.1 | File Create, Save, Delete hooks with globs | Run only for matching files | e2e file-hooks |
 | 51.2 | Corner: burst of saves to one file | Debounced | unit file-hook-dispatcher.test.ts |
+| 51.3 | Corner: the person saves a matching file in the editor | No hook runs: PostFileCreate, PostFileSave and PostFileDelete are the agent's own edits, as the form and the starter hooks say; a FileChanged hook in hooks.json runs on any change | unit hooks/gallery.test.ts and hook-format.test.ts |
 
 **End-to-end tests (real app)**
 

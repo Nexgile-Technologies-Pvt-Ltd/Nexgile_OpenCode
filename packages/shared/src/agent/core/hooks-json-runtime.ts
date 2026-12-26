@@ -148,6 +148,15 @@ export class AgentHooksRuntime {
     return this.session;
   }
 
+  /** The person picked another folder for the chat: its project hooks run from now on (HookSession.changeProject). */
+  followFolder(): void {
+    try {
+      this.session?.changeProject(this.deps.getProjectRoot());
+    } catch (error) {
+      this.deps.debug?.(`[hooks.json] could not read the hooks of the new folder: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   /** The folder of the variables hooks keep for the agent's commands (undefined: none). */
   envFileDir(): string | undefined {
     return this.deps.getEnvFileDir?.();
