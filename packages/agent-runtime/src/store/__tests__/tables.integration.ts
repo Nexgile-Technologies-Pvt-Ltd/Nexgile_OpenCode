@@ -240,6 +240,57 @@ describe('people, roles and keys', () => {
     await asAdmin((tx) => store.deactivatePerson(tx, lou, at(470)))
   })
 
+  test('while somebody writes to the row of a session, the round of a program leaves it, and a request that asks for this one waits and gets it', async () => {
+    const pat = await addPerson('pat')
+    for (const id of ['written', 'taken']) await asAdmin((tx) => store.addSignIn(tx, { id, personId: pat, tokenHash: `hash of ${id}`, groups: [], refreshToken: new Uint8Array([1]), at: at(0), endsAt: at(1000) }))
+    const take = (id?: string) => asAdmin((tx) => store.takeSignInsToCheck(tx, { before: at(100), now: at(400), until: at(460), limit: 7, ...(id ? { id } : {}) }))
+    const owner = new SQL(t.ownerUrl, { max: 1 })
+    const waiting = async (): Promise<number> => (await owner`select count(distinct l.pid)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database()`)[0].n
+    /** Holds the row as long as the test wants, as a request does that notes when the person was last here, or as another program does that takes it. */
+    const hold = async (work: (tx: store.AdminTx) => Promise<unknown>): Promise<() => Promise<void>> => {
+      let has!: () => void
+      let free!: () => void
+      const [had, freed] = [new Promise<void>((resolve) => (has = resolve)), new Promise<void>((resolve) => (free = resolve))]
+      const held = asAdmin(async (tx) => {
+        await work(tx)
+        has()
+        await freed
+      })
+      await had
+      return async () => {
+        free()
+        await held
+      }
+    }
+    let letGo = await hold((tx) => store.touchSignIn(tx, 'written', { at: at(399) }))
+    try {
+      // the round takes what is free and does not wait
+      expect((await take()).map((s) => s.id)).toEqual(['taken'])
+      let back = false
+      const one = take('written').finally(() => (back = true))
+      while (!back && (await waiting()) < 1) await new Promise((resolve) => setTimeout(resolve, 1))
+      expect(back).toBe(false)
+      await letGo()
+      expect((await one).map((s) => s.id)).toEqual(['written'])
+      // when the one who had the row has taken the session, the request waits as long, and gets nothing: it is asked for already
+      await asAdmin((tx) => store.touchSignIn(tx, 'written', { at: at(401), checked: { groups: [], refreshToken: new Uint8Array([1]) } }))
+      const later = (tx: store.AdminTx) => store.takeSignInsToCheck(tx, { id: 'written', before: at(500), now: at(600), until: at(660), limit: 7 })
+      letGo = await hold(async (tx) => expect(await later(tx)).toHaveLength(1))
+      back = false
+      const other = asAdmin(later).finally(() => (back = true))
+      while (!back && (await waiting()) < 1) await new Promise((resolve) => setTimeout(resolve, 1))
+      expect(back).toBe(false)
+      await letGo()
+      expect(await other).toEqual([])
+      // a session that is not there is not waited for
+      expect(await take('no such session')).toEqual([])
+    } finally {
+      await letGo()
+      await owner.close()
+      await asAdmin((tx) => store.deactivatePerson(tx, pat, at(470)))
+    }
+  })
+
   test('roles of the settings end for people who were not here for long, and those by hand stay', async () => {
     const [here, away] = [await addPerson('here'), await addPerson('away')]
     for (const id of [here, away]) {

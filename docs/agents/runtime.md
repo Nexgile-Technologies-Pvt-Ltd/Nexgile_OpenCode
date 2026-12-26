@@ -260,6 +260,8 @@ A person has 15 minutes for their sign-in at the service. The way there is remem
 
 While somebody is signed in, the program asks the sign-in service every ten minutes who they are, with the refresh token of their session. It keeps that token encrypted with the first of the `encryptionKeys`. So a group that somebody lost, or an account that was turned off, ends here within 15 minutes ([what stays](#when-somebody-leaves)). Without a refresh token nobody can be asked for again: a session then ends after 14 minutes, and the log says `"canBeAskedAgain": false` at each sign-in.
 
+After a pause of the program, such as a machine that slept or a database that was away, nobody was asked for in the meantime. A request of a person then waits until the service has answered for them, and so does every other request that the person sends in that moment. A request waits five seconds at most. With several programs on one database there is one exception: while another program asks the service for a person, a request of that person to this program does not wait for the answer. That is the time of one answer of the service, once for each person after a pause of all programs.
+
 When the sign-in service does not answer, whoever is signed in goes on with the roles of before, until their session ends. New people get a page that says so. Access keys do not need the service.
 
 ### Development

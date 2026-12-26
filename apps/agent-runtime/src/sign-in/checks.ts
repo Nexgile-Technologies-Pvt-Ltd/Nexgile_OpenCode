@@ -75,12 +75,19 @@ export class SessionChecks implements Part {
     return due.length
   }
 
-  /** Asks for one session now, unless it was asked for in the last minute, and waits a few seconds for the answer. */
+  /**
+   * Asks for one session now, unless it was asked for in the last minute, and waits a few seconds for the answer. When this program asks
+   * for it already, for its own round or for another request, this waits for that answer.
+   */
   async lookNow(id: string): Promise<void> {
     const looked = (async () => {
       // the program may be about to ask for it already
       await Promise.allSettled(this.taking)
-      await (this.asking.get(id) ?? this.look(id))
+      if (!this.asking.has(id)) await this.look(id)
+      // Two requests of one moment both come to here, and so does one beside the program's own round. One of them has taken the session, and
+      // the other has got nothing: it waits for the answer to the first, and is not answered with the roles from before
+      await Promise.allSettled(this.taking)
+      await this.asking.get(id)
     })()
     looked.catch((err: unknown) => this.base.log.error('sign_in_check_failed', errorWords(err)))
     await Promise.race([looked, new Promise((resolve) => setTimeout(resolve, REQUEST_WAITS_MS))])

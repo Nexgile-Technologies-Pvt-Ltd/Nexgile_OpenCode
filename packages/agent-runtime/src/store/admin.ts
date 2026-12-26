@@ -185,8 +185,13 @@ export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Dat
 /**
  * Takes sessions whose person was last confirmed before `before`, for the caller alone until `until`; two programs never get the same
  * one. With `id` only this session, when it is due. Those without a refresh token cannot be asked for and are left out.
+ *
+ * Without `id`, a session whose row somebody writes at this moment is left for the next time. With `id` a request waits for the answer,
+ * and nothing here would say "not due" from "written at this moment": so this waits until the row is free, and then looks.
  */
 export async function takeSignInsToCheck(tx: AdminTx, due: { id?: string; before: Date; now: Date; until: Date; limit: number }): Promise<Array<{ id: string; personId: string; subject: string; refreshToken: Uint8Array }>> {
+  // what this transaction holds, `skip locked` below does not skip
+  if (due.id) await sqlOf(tx)`select 1 from sign_ins where id = ${due.id} for update`
   const rows = await sqlOf(tx)<{ id: string; personId: string; subject: string; refreshToken: Uint8Array }>`
     update sign_ins s set checking_until = ${due.until} from people p
     where p.id = s.person_id and s.id in (

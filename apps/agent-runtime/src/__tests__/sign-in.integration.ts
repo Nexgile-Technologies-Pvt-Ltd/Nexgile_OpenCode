@@ -550,6 +550,110 @@ describe('while somebody is signed in', () => {
     await woke
   })
 
+  describe('after a pause, when several things happen to a session in one moment', () => {
+    /** As after a pause of eight hours: nobody has asked for the people who are signed in. The clock stands, so that the program's own round does not come in between. Gives the sessions by the address of their person. */
+    const notAskedFor = async (): Promise<Record<string, string>> => {
+      const old = await t.owner`update sign_ins s set checked_at = ${new Date(clock.now().getTime() - 8 * HOUR)} from people p where p.id = s.person_id and s.ended_at is null returning p.email, s.id`
+      return Object.fromEntries(old.map(({ email, id }: { email: string; id: string }) => [email, id]))
+    }
+    /** Writes to the row of a session and does not end, as a request does that notes when the person was last here. Gives what ends it. */
+    const write = async (id: string): Promise<() => Promise<void>> => {
+      const [wrote, ended] = [gate(), gate()]
+      const writing = t.owner.begin(async (tx) => {
+        await tx`update sign_ins set last_seen_at = last_seen_at where id = ${id}`
+        wrote.open()
+        await ended.opened
+      })
+      await wrote.opened
+      return async () => {
+        ended.open()
+        await writing
+      }
+    }
+    /** How many connections wait for a row that another one has. */
+    const waitForRows = async (): Promise<number> => (await t.owner`select count(distinct l.pid)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database()`)[0].n
+    /** The service answers when the test says so. */
+    const slowService = () => {
+      const { open, opened } = gate()
+      const service = { asked: 0, answer: open }
+      broken = (to, init) => (to.endsWith('/token') ? (service.asked++, opened.then(() => fetch(to, init))) : null)
+      return service
+    }
+    /** Somebody who has just signed in: their requests need no answer of the service, and show that there was time to answer. */
+    const passes = async (other: TestBrowser) => {
+      for (let i = 0; i < 5; i++) expect(await role(other)).toEqual({ sales: ['administrator'] })
+    }
+
+    test('a request that comes while something writes to its session waits for the service, and so do the others of that moment', async () => {
+      await t.owner`update sign_ins set ended_at = ${clock.now()} where ended_at is null`
+      const [lea, other] = [newBrowser(), newBrowser()]
+      await signIn(lea, 'lea@acme.test')
+      const sessions = await notAskedFor()
+      await signIn(other, 'max@acme.test')
+      groups['lea@acme.test'] = ['everybody']
+      const service = slowService()
+      const end = await write(sessions['lea@acme.test']!)
+      let answered = 0
+      const answers = [role(lea), role(lea), role(lea)].map((answer) => answer.finally(() => answered++))
+      try {
+        // a row that is written is not a session that is not due: the program waits for the row, and the requests wait for the program
+        await until('the program waits for the row, or a request is answered', async () => answered > 0 || (await waitForRows()) > 0)
+        await passes(other)
+        expect([service.asked, answered]).toEqual([0, 0])
+        await end()
+        await until('the service is asked', () => service.asked > 0)
+        await passes(other)
+        expect(answered).toBe(0)
+        service.answer()
+        expect(await Promise.all(answers)).toEqual([{}, {}, {}])
+        expect(service.asked).toBe(1)
+      } finally {
+        // a failure here does not hold up the tests after it
+        service.answer()
+        await end()
+        await Promise.allSettled(answers)
+      }
+    })
+
+    test('requests of one person that begin to look in the same moment all wait for the one answer of the service', async () => {
+      await t.owner`update sign_ins set ended_at = ${clock.now()} where ended_at is null`
+      const [lea, max, other] = [newBrowser(), newBrowser(), newBrowser()]
+      await signIn(lea, 'lea@acme.test')
+      await signIn(max, 'max@acme.test')
+      const sessions = await notAskedFor()
+      await signIn(other, 'max@acme.test')
+      groups['lea@acme.test'] = ['everybody']
+      const service = slowService()
+      // The program is held while it takes the session of max. The three requests of lea wait until it has taken that, and go on in the same moment
+      const end = await write(sessions['max@acme.test']!)
+      let answered = 0
+      let maxAnswered = false
+      const ofMax = role(max).finally(() => (maxAnswered = true))
+      const answers: Array<Promise<Record<string, string[]>>> = []
+      try {
+        await until('the program waits for the row of max, or max is answered', async () => maxAnswered || (await waitForRows()) > 0)
+        expect(maxAnswered).toBe(false)
+        answers.push(...[role(lea), role(lea), role(lea)].map((answer) => answer.finally(() => answered++)))
+        await passes(other)
+        expect([service.asked, answered]).toEqual([0, 0])
+        await end()
+        // one of the three takes the session of lea and asks. The other two get nothing: they wait for that answer, and are not answered with the roles from before
+        await until('the service is asked for both', () => service.asked >= 2)
+        await until('nobody waits for a row, or a request is answered', async () => answered > 0 || (await waitForRows()) === 0)
+        await passes(other)
+        expect(answered).toBe(0)
+        service.answer()
+        expect(await Promise.all(answers)).toEqual([{}, {}, {}])
+        expect(await ofMax).toEqual({ sales: ['administrator'] })
+        expect(service.asked).toBe(2)
+      } finally {
+        service.answer()
+        await end()
+        await Promise.allSettled([...answers, ofMax])
+      }
+    })
+  })
+
   test('two programs on one database: a session holds in both, and one of them asks for it', async () => {
     const second = await start()
     const lea = newBrowser()
