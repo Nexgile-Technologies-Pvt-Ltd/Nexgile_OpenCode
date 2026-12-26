@@ -128,6 +128,15 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(ids(sections, 'Deploy')[0]).toBe('skill:Deploy')
   })
 
+  it("a plugin's command by its own name comes before one that only holds the letters", () => {
+    const own: SlashInvocation[] = [
+      { kind: 'skill', name: 'import', label: 'import', skillSlug: 'import', path: '/s/a/SKILL.md' },
+      { kind: 'skill', name: 'desk-pack:port', label: 'desk-pack:port', skillSlug: 'port', path: '/s/b/SKILL.md' },
+    ]
+    const sections = buildSlashSections(input({ invocations: own, agents: [], steering: [] }), t)
+    expect(ids(sections, 'port').slice(0, 2)).toEqual(['skill:desk-pack:port', 'skill:import'])
+  })
+
   it('moves the section holding a name typed in full to the top', () => {
     const sections = buildSlashSections(input(), t)
     // `/review` is a prompt command (Commands); the Reviewer agent is matched too, after it

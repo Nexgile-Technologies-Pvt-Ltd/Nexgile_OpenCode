@@ -277,6 +277,11 @@ function itemName(item: SlashCommand): string {
   return name.replace(/^\//, '')
 }
 
+/** The name an item has in its plugin or folder: a folder's skill is `folder:name`, a plugin's command `plugin:name`. */
+function ownName(name: string): string {
+  return name.slice(name.lastIndexOf(':') + 1)
+}
+
 /**
  * What the typed filter is matched against: a command's name (`match`), as the Coding Agent
  * matches on the name only; without one, its label and id.
@@ -288,14 +293,15 @@ function itemTexts(item: SlashCommand): string[] {
 /**
  * A section's items matching `filter` (MSH-18, the Coding Agent's fzf search): characters in order,
  * best fuzzy score first; a name typed in full comes before everything, then one that differs from
- * it only in case (the reference's `exactFirst`); equal ones keep the list order.
+ * it only in case (the reference's `exactFirst`), then a plugin's or folder's item by its own name (`port` for
+ * `desk-pack:port`, before `import`); equal ones keep the list order.
  */
 export function rankSlashItems<T extends SlashCommand>(items: readonly T[], filter: string): T[] {
   const lower = filter.toLowerCase()
   return items
     .map((item, index) => {
       const name = itemName(item)
-      const exact = name === filter ? 0 : name.toLowerCase() === lower ? 1 : 2
+      const exact = name === filter ? 0 : name.toLowerCase() === lower ? 1 : ownName(name).toLowerCase() === lower ? 2 : 3
       let score = -Infinity
       for (const text of itemTexts(item)) {
         const match = fuzzyMatch(filter, text)
@@ -303,7 +309,7 @@ export function rankSlashItems<T extends SlashCommand>(items: readonly T[], filt
       }
       return { item, index, exact, score }
     })
-    .filter(entry => entry.exact < 2 || entry.score > -Infinity)
+    .filter(entry => entry.exact < 3 || entry.score > -Infinity)
     .sort((a, b) => a.exact - b.exact || b.score - a.score || a.index - b.index)
     .map(entry => entry.item)
 }
@@ -312,8 +318,7 @@ export function rankSlashItems<T extends SlashCommand>(items: readonly T[], filt
 function nameFit(item: SlashCommand, lower: string): number {
   const name = itemName(item).toLowerCase()
   if (name === lower) return 0
-  // A folder's skill is `folder:name`: its own name counts too
-  return name.startsWith(lower) || name.slice(name.lastIndexOf(':') + 1).startsWith(lower) ? 1 : 2
+  return name.startsWith(lower) || ownName(name).startsWith(lower) ? 1 : 2
 }
 
 /**
