@@ -128,7 +128,9 @@ test('writes requirements in EARS form from templates and flags criteria that ar
   // The spec page's Requirements tab checks the criteria and offers the templates
   await openSpec(window, 'note-sharing')
   const check = window.getByTestId('ears-check')
-  await expect(check.getByText('3 of 3 acceptance criteria are in EARS form')).toBeVisible()
+  // Criteria that still have the template's blanks do not count as written
+  await expect(check.getByText('0 of 3 acceptance criteria are in EARS form')).toBeVisible()
+  await expect(check.getByText('3 acceptance criteria still have blanks of the template to fill in')).toBeVisible()
   for (const pattern of ['event', 'unwanted', 'state', 'optional', 'ubiquitous', 'complex']) {
     await expect(check.locator(`[data-ears-pattern="${pattern}"]`)).toBeVisible()
   }
