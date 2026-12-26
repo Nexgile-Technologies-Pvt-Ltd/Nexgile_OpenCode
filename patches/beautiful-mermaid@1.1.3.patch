@@ -1,0 +1,24 @@
+diff --git a/dist/index.js b/dist/index.js
+index e7e087b..d816e42 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -6166,6 +6166,7 @@ function mermaidToElk(graph, opts) {
+       "elk.layered.highDegreeNodes.threshold": "8",
+       "elk.layered.compaction.postCompaction.strategy": "LEFT_RIGHT_CONSTRAINT_LOCKING",
+       "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
++      "elk.layered.cycleBreaking.strategy": "DEPTH_FIRST",
+       "elk.layered.wrapping.strategy": "OFF",
+       // Use SEPARATE when subgraphs have direction overrides (enables proper direction handling)
+       // Use INCLUDE_CHILDREN otherwise (simpler cross-hierarchy edge routing)
+diff --git a/src/layout-engine.ts b/src/layout-engine.ts
+index 8557308..5a1510f 100644
+--- a/src/layout-engine.ts
++++ b/src/layout-engine.ts
+@@ -209,6 +209,7 @@ function mermaidToElk(
+       'elk.layered.highDegreeNodes.threshold': '8',
+       'elk.layered.compaction.postCompaction.strategy': 'LEFT_RIGHT_CONSTRAINT_LOCKING',
+       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
++      'elk.layered.cycleBreaking.strategy': 'DEPTH_FIRST',
+       'elk.layered.wrapping.strategy': 'OFF',
+       // Use SEPARATE when subgraphs have direction overrides (enables proper direction handling)
+       // Use INCLUDE_CHILDREN otherwise (simpler cross-hierarchy edge routing)

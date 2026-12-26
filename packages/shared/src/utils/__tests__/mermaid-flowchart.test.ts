@@ -54,6 +54,35 @@ describe('a flowchart written as Mermaid allows it', () => {
   })
 })
 
+/**
+ * An arrow back to the start is a circle, and the layout has to turn one of its arrows round to find an order. It took the
+ * arrow that cost the fewest crossings, so a payment began with its receipt and the citizen who pays stood last. The patch
+ * `patches/beautiful-mermaid@1.1.3.patch` lets it turn the arrow that leads back, as Mermaid itself does.
+ */
+describe('a flowchart with an arrow back to its start', () => {
+  /** The nodes in the order in which they stand: from the left for `LR`, from the top for `TD`. */
+  const order = (code: string) => {
+    const at = (code.includes('LR') ? /\sc?x="([\d.]+)"|points="([\d.]+),/ : /\sc?y="([\d.]+)"|points="[\d.]+,([\d.]+)/)
+    return renderMermaidSVG(normalizeMermaidSource(code)).split('<g class="node" data-id="').slice(1)
+      .map(node => ({ id: node.slice(0, node.indexOf('"')), at: Number(at.exec(node)!.slice(1).find(Boolean)) }))
+      .sort((a, b) => a.at - b.at).map(node => node.id)
+  }
+
+  test('begins with what was written first', () => {
+    expect(order('flowchart LR\nA[Start]-->B[Check]\nB-->C[Repair]\nC-->B\nC-->D[Done]\nD-->A')).toEqual(['A', 'B', 'C', 'D'])
+    expect(order('flowchart LR\ncitizen-->portal\nportal-->gateway\ngateway-->receipts\nreceipts-->portal\nreceipts-->notice\nnotice-->citizen')).toEqual(['citizen', 'portal', 'gateway', 'receipts', 'notice'])
+    expect(order('flowchart TD\nA-->A\nA-->B\nB-->A')).toEqual(['A', 'B'])
+  })
+
+  test('puts the first of two groups first', () => {
+    expect(order('flowchart TD\nsubgraph one [One]\na1-->a2\nend\nsubgraph two [Two]\nb1-->b2\nend\na2-->b1\nb2-->a1')).toEqual(['a1', 'a2', 'b1', 'b2'])
+  })
+
+  test('without a circle the arrows decide, not the order in which the lines are written', () => {
+    expect(order('flowchart LR\nB-->C\nA-->B')).toEqual(['A', 'B', 'C'])
+  })
+})
+
 describe('class and table diagrams without spaces', () => {
   test('both sides of a relation are drawn', () => {
     expect(drawn('classDiagram\nAnimal<|--Duck\nAnimal "1"-->"*" Egg : lays\nAnimal..>Nest')).toEqual(expect.arrayContaining(['Animal', 'Duck', 'Egg', 'Nest', 'lays']))
