@@ -167,7 +167,8 @@ export function WorkingDirectorySelector({
               </div>
             )}
 
-            <CommandPrimitive.List className={MENU_LIST_STYLE}>
+            {/* Without a folder yet there is nothing to list: no empty strip over the actions */}
+            <CommandPrimitive.List className={cn(MENU_LIST_STYLE, !hasFolder && filteredRecent.length === 0 && 'hidden')}>
               {/* Current Folder Display - shown at top with checkmark */}
               {hasFolder && (
                 <CommandPrimitive.Item
@@ -229,7 +230,7 @@ export function WorkingDirectorySelector({
             </CommandPrimitive.List>
 
             {/* Bottom actions - always visible, outside scrollable area */}
-            <div className="border-t border-subtle p-1" onKeyDown={keepEnter}>
+            <div className={cn('p-1', (hasFolder || filteredRecent.length > 0) && 'border-t border-subtle')} onKeyDown={keepEnter}>
               <button
                 type="button"
                 onClick={handleChooseFolder}
