@@ -253,7 +253,7 @@ test('workstream files are uploaded to the workspace and listed; a 20 MB file is
   await library.getByRole('button', { name: /^Add folder/ }).click()
   const folders = page.getByRole('dialog').filter({ hasText: 'Choose a folder of this workspace' })
   await folders.getByPlaceholder('Enter path...').fill(folder)
-  await folders.getByRole('button', { name: 'Go' }).click()
+  await folders.getByRole('button', { name: 'Go', exact: true }).click()
   await folders.getByRole('button', { name: 'Select' }).click()
   await expect(library.getByText(folder.split('/').at(-1)!, { exact: true })).toBeVisible()
 
