@@ -1,5 +1,5 @@
 /** A database or an object store that is away is no failed step: the engine waits until it is back. */
-import { isAway, StoreError } from '../store/index.ts'
+import { isAway, isCertificateCode, StoreError } from '../store/index.ts'
 
 /**
  * SQLSTATE classes and codes that say that the server cannot do it now: connections, no room, shutting down, a login that is being changed, a
@@ -37,7 +37,7 @@ export function awayCode(err: unknown): string | null {
   if (err === null || typeof err !== 'object') return null
   if (err instanceof StoreError) return isAway(err) ? err.code : null
   const { code, message, errors, cause } = err as { code?: unknown; message?: unknown; errors?: unknown; cause?: unknown }
-  if (typeof code === 'string' && (AWAY_STATES.test(code) || AWAY_ERRNOS.has(code))) return code
+  if (typeof code === 'string' && (AWAY_STATES.test(code) || AWAY_ERRNOS.has(code) || isCertificateCode(code))) return code
   if (typeof message === 'string' && AWAY_WORDS.test(message)) return 'connection_lost'
   if (Array.isArray(errors)) for (const one of errors) {
     const found = awayCode(one)

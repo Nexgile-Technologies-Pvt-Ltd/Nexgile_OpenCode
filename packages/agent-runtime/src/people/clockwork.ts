@@ -12,7 +12,7 @@ import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listSig
 import { stepApproval, stepQuestion } from './change.ts'
 import { lookAtRoles, type RolesSeen } from './changed-roles.ts'
 import type { PeopleDeps } from './deps.ts'
-import { sendNext, type OutboxOptions } from './mail/outbox.ts'
+import { sendAgain, sendNext, type OutboxOptions } from './mail/outbox.ts'
 import { tellRun } from './signals.ts'
 
 const DAY = 24 * 3_600_000
@@ -63,6 +63,19 @@ export class InboxClockwork {
       }
     }
     await Promise.all([again(() => this.look(signal)), this.options.mail !== null && again(() => this.send(signal))])
+  }
+
+  /**
+   * Asks the mail server whether it takes emails. Then those go out that it did not take before: a new password would otherwise be of use to them
+   * hours later, and never to those that were given up. Rejects when it takes none.
+   */
+  async hurryMails(signal?: AbortSignal): Promise<void> {
+    if (this.options.mail === null) return
+    await this.options.mail.mailer.check()
+    if (signal?.aborted) return
+    for (const { id } of await this.areas()) {
+      await sendAgain(this.deps, id).catch((error: unknown) => this.failed('people.mails_failed', error, { area: id }))
+    }
   }
 
   /** Does what is due now in every area, and then sends the emails. */

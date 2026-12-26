@@ -29,7 +29,7 @@ import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
-import { NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
+import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
@@ -45,6 +45,7 @@ import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, en
 import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { AccessMissing, Refused, RefusedForNow, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
+import { isSignInRefused } from './sign-ins.ts'
 import { type Asking, errorName, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
 
 export interface GatewayOptions {
@@ -531,7 +532,11 @@ export class Gateway implements ActionGateway {
     const { scope, forPerson } = p.request
     for (const name of connectionsOf(tool, 'person')) {
       const connection = p.accounts.get(name)!
-      const state = await this.parts.personAccess?.look(scope.areaId, connection, forPerson!)
+      const state = await this.parts.personAccess?.look(scope.areaId, connection, forPerson!).catch(async (err: unknown) => {
+        // the service that signs people in is asked here already when an access is near its end
+        if (err instanceof CallFailure && isSignInRefused(err.code) && !p.run.isTry) await this.parts.signIns?.tell(scope.areaId, connection, 'client')
+        throw err
+      })
       if (state === 'missing') throw new AccessMissing(connection, forPerson!)
       if (state === 'taken_back') throw new Refused('no_access', `The person has taken back the access to "${connection}".`, { connection, person: forPerson })
     }

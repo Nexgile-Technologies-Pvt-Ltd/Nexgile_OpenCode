@@ -234,19 +234,21 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   const input = run.input(work, takes)
   const begun = await run.first(work, input, async () => {
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
-    return { retries: ctx.retries }
+    // a step that began before this was there has failed at a refused key, and may have gone on after that
+    return { retries: ctx.retries, waitsForRepair: true }
   })
   if (begun === null) return OVERDUE
   const { value, rests } = input as Extract<typeof input, { value: unknown }>
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
   const waitsForModel = start.waitsForModels === true && !run.checked.answersFailureOf(step)
+  const waitsForRepair = waitsForModel && begun.value.waitsForRepair === true
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
     const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, budgets, until: frame.deadline, waitsForModel, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, budgets, until: frame.deadline, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++

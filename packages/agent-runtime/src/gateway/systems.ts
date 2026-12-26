@@ -15,6 +15,7 @@ import { BY_SYSTEM } from './events.ts'
 import type { Accounts, GatewayParts } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
+import { isSignInRefused } from './sign-ins.ts'
 
 /** How long a read may take, its repeats included. */
 export const READ_WITHIN_MS = 30_000
@@ -44,7 +45,7 @@ export interface Asking {
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'trySystems'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'signIns' | 'trySystems'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -84,6 +85,7 @@ export class Systems {
     }
     const { aroundCalls } = this.parts
     const outcome = asNotSent(await this.inTime(asking, tool, call, () => (aroundCalls ? aroundCalls('read', call, send) : send())))
+    await this.tellIfRefused(asking, call, outcome)
     return outcome.kind === 'done' ? { kind: 'done', document: outcome.documents?.[0] ?? null } : { ...outcome, message: await this.words(asking, outcome.message) }
   }
 
@@ -208,7 +210,19 @@ export class Systems {
     if ('code' in to) return to
     const { aroundCalls } = this.parts
     const send = (): Promise<ToolOutcome> => to.connector[way](to.call, asking.signal)
-    return asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
+    const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
+    await this.tellIfRefused(asking, to.call, outcome)
+    return outcome
+  }
+
+  /**
+   * A key of the installation is not taken any more. A try says it to whoever tries. For a person, only what never reached the system is about
+   * the client of the installation: when the system itself turns them away, it may be about them alone.
+   */
+  private async tellIfRefused({ onlyForTests }: Asking, { areaId, connection, forPerson }: ToolCall, outcome: ToolOutcome): Promise<void> {
+    if (outcome.kind === 'done' || onlyForTests || !isSignInRefused(outcome.code)) return
+    if (forPerson !== null && outcome.kind !== 'not_sent') return
+    await this.parts.signIns?.tell(areaId, connection, forPerson === null ? 'key' : 'client')
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */

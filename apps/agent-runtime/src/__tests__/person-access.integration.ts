@@ -73,6 +73,8 @@ let program: Program
 let address: string
 /** What the token service of the desk answers in place of its own answer. */
 let instead: (() => Response) | null
+/** How many seconds a token of the desk holds, as it says. */
+let seconds: number | null
 
 beforeAll(async () => {
   let behind = ''
@@ -83,7 +85,8 @@ beforeAll(async () => {
       const { pathname, search } = new URL(request.url)
       const isToken = pathname === oauth.tokenPath
       if (isToken && instead) return instead()
-      return fetch(`${isToken ? desk.urls.servicely : behind}${pathname}${search}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer().then((body) => (body.byteLength ? body : undefined)), redirect: 'manual', decompress: false })
+      const answer = await fetch(`${isToken ? desk.urls.servicely : behind}${pathname}${search}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer().then((body) => (body.byteLength ? body : undefined)), redirect: 'manual', decompress: false })
+      return isToken && seconds !== null && answer.ok ? Response.json({ ...((await answer.json()) as object), expires_in: seconds }) : answer
     },
   })
   address = `http://localhost:${proxy.port}/tools/agents`
@@ -122,6 +125,7 @@ afterAll(async () => {
 })
 beforeEach(() => {
   instead = null
+  seconds = null
 })
 
 const connectPage = `/connect?${new URLSearchParams({ area: 'finance', connection: 'desk' })}`
@@ -156,9 +160,9 @@ async function start(browser: TestBrowser, workflow: 'own' | 'itself', text: str
   return body.runId
 }
 const runOf = async (browser: TestBrowser, runId: string) => (await ask(browser, 'GET', `${AREA}/runs/${runId}`)).body
-async function comesTo(browser: TestBrowser, runId: string, state: string): Promise<void> {
+async function comesTo(browser: TestBrowser, runId: string, state: string, withinMs = 10_000): Promise<void> {
   let run: any
-  await until(`the run is ${state}`, async () => (run = await runOf(browser, runId)).state === state, 10_000).catch(async (err: Error) => {
+  await until(`the run is ${state}`, async () => (run = await runOf(browser, runId)).state === state, withinMs).catch(async (err: Error) => {
     const { body } = await ask(browser, 'GET', `${AREA}/runs/${runId}/events`)
     throw new Error(`${err.message}. It is ${run.state}: ${JSON.stringify(body.events.slice(-3))}`)
   })
@@ -323,6 +327,29 @@ test('whoever does not agree, and a service that is down or set up wrongly: each
   }
   expect((await stateOf(browser))[0].state).not.toBe('ready')
 })
+
+test('the desk takes another secret of the client from now on: an operator reads it, and with the new one nobody connects their account again', async () => {
+  const { browser, visit } = await openAs(users['eddie.editor'].email)
+  const { body: me } = await ask(browser, 'GET', '/api/v1/me')
+  seconds = 1
+  expect((await connect(browser, visit, 'eddie.editor')).text).toContain('<h1>Your account is connected</h1>')
+  seconds = null
+  await Bun.sleep(1_100)
+
+  instead = () => Response.json({ error: 'invalid_client' }, { status: 401 })
+  const runId = await start(browser, 'own', 'The key was changed')
+  let told: Array<{ code: string }> = []
+  await until('an operator reads it', async () => (told = (await ask(browser, 'GET', `${AREA}/troubles`)).body.troubles.filter(({ code }: { code: string }) => code === 'connection.refused')).length > 0, 10_000)
+  expect(told).toMatchObject([{ about: { connection: 'desk' }, message: expect.stringMatching(/signs people in to "desk" does not take the client or its secret any more.* Nobody has to connect/) }])
+  expect(JSON.stringify(told)).not.toContain(me.id)
+  expect(await stateOf(browser)).toMatchObject([{ state: 'ready' }])
+
+  // the step is tried again by itself
+  instead = null
+  await comesTo(browser, runId, 'done', 30_000)
+  expect(await openedBy('The key was changed')).toEqual(['Eddie Editor'])
+  await ask(browser, 'DELETE', MINE)
+}, 60_000)
 
 test('a person who says no to the question ends the step, and one who is turned off is waited for no longer', async () => {
   const { browser } = await openAs(users['eddie.editor'].email)

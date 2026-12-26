@@ -246,7 +246,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       await bench.tell('bookings', { area: AREA, sponsor: 'Paula Sponsor' })
       const invoiceId = unique('INV')
-      await bench.tell('refuses', { invoiceId, status: 401, isModel: true })
+      await bench.tell('refuses', { invoiceId, status: 404, isModel: true })
       const { runId } = await bench.tell('book', { area: AREA, invoiceId })
       await bench.tell('refuses', { invoiceId, isModel: true })
       const { page, get } = await at(bench, context, AREA, `runs/${runId}`, ['operator', 'auditor'])

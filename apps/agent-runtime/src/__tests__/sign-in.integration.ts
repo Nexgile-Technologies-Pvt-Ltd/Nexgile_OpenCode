@@ -528,6 +528,45 @@ describe('while somebody is signed in', () => {
     await fresh.stop()
   }, 60_000)
 
+  test('the service takes only a new secret of this Runtime: who is signed in goes on, new people read that it is not set up, and with the new secret all is as before', async () => {
+    await t.owner`update sign_ins set ended_at = ${clock.now()} where ended_at is null`
+    const lea = newBrowser()
+    await signIn(lea, 'lea@acme.test')
+    groups['lea@acme.test'] = ['everybody']
+    const basic = (secret: string) => `Basic ${Buffer.from(`agents:${secret}`).toString('base64')}`
+    broken = (to, init) => {
+      if (!to.endsWith('/token')) return null
+      const headers = new Headers(init?.headers)
+      if (headers.get('authorization') !== basic('newer-word')) return Promise.resolve(Response.json({ error: 'invalid_client' }, { status: 401 }))
+      headers.set('authorization', basic('hidden-word'))
+      return fetch(to, { ...init, headers })
+    }
+    const before = t.lines.length
+    await pass(3 * HOUR)
+    // nobody could be asked who Lea is, and that is not Lea's mistake
+    expect(await role(lea)).toEqual({ finance: ['approver', 'finance-lead'] })
+    const visit = await signIn(newBrowser(), 'max@acme.test')
+    expect(visit).toMatchObject({ status: 502, text: expect.stringContaining('The sign-in is not set up correctly') })
+    const said = t.lines.slice(before)
+    expect(said.filter(({ event }) => event === 'sign_in_service_down')).not.toEqual([])
+    expect(said.filter(({ event, code }) => event === 'sign_in_service_down' && code !== 'wrong_client')).toEqual([])
+    expect(said.filter(({ event }) => event === 'sign_in_failed')).toMatchObject([{ kind: 'wrong', reason: 'The sign-in service does not know this Runtime by its client id and secret.' }])
+
+    await program.stop()
+    t.env.CLIENT_SECRET = 'newer-word'
+    program = await start()
+    behind.url = program.url
+    await pass(3 * MINUTE)
+    expect(await role(lea)).toEqual({})
+    const max = newBrowser()
+    await signIn(max, 'max@acme.test')
+    expect(await role(max)).toEqual({ sales: ['administrator'] })
+    await program.stop()
+    t.env.CLIENT_SECRET = 'hidden-word'
+    program = await start()
+    behind.url = program.url
+  }, 60_000)
+
   test('after a pause of the program each request waits for the service, which is asked once', async () => {
     await t.owner`update sign_ins set ended_at = ${clock.now()} where ended_at is null`
     const lea = newBrowser()

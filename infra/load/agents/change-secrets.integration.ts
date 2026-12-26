@@ -3,7 +3,8 @@
  * A case waits at each place at which one can wait, and people, systems and workers go on with them meanwhile.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OpenCases } from '../../agent-runtime/every-kind/cases.ts'
 import { type Company, openCompany } from '../../agent-runtime/every-kind/company.ts'
@@ -16,15 +17,23 @@ const WORDS = { words: () => 'Ada Example says so' }
 
 let company: Company
 let world: Installation
+/** Where the keys of the finance system and of the model lie. */
+const folder = mkdtempSync(join(tmpdir(), 'change-secrets-'))
+const giveKey = (of: 'ledger' | 'model', key: string) => writeFileSync(join(folder, of), key)
 beforeAll(async () => {
   company = openCompany()
-  const connections = `      ledger: { kind: http, settings: { url: "${company.url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }\n      own: { kind: worker }\n`
+  for (const one of ['ledger', 'model'] as const) {
+    giveKey(one, `first-key-of-${one}`)
+    company.takeKeys(one, `first-key-of-${one}`)
+  }
+  const connections = `      ledger: { kind: http, settings: { url: "${company.url}/ledger", sign_in: bearer }, secret: { file: ${join(folder, 'ledger')} } }\n      own: { kind: worker }\n`
   const key = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64')
-  world = await Installation.open({ programs: 2, files: everyKind(), around: { connections, modelUrl: `${company.url}/model/v1`, env: { SECOND_KEY: key(), THIRD_KEY: key() } } })
+  world = await Installation.open({ programs: 2, files: everyKind(), around: { connections, modelUrl: `${company.url}/model/v1`, modelKey: `{ file: ${join(folder, 'model')} }`, env: { SECOND_KEY: key(), THIRD_KEY: key() } } })
 }, 120_000)
 afterAll(async () => {
   await world?.close()
   await company?.stop()
+  rmSync(folder, { recursive: true, force: true })
 }, 60_000)
 
 const FIRST = '{ id: load, key: { env: LOAD_KEY } }'
@@ -39,7 +48,7 @@ async function giveKeys(at: number, ...keys: string[]): Promise<void> {
   await world.restart(at)
 }
 
-interface Line { level: string; event: string; key?: string }
+interface Line { level: string; event: string; key?: string; code?: string }
 const lines = (): Line[] => world.programs.flatMap(({ logFile }) => readFileSync(logFile, 'utf8').split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line) as Line))
 const errors = () => lines().filter(({ level }) => level === 'error')
 const has = (event: string, key: string) => until(`${event} ${key}`, async () => lines().some((line) => line.event === event && line.key === key))
@@ -92,6 +101,73 @@ test('a new key: one program after the other gets it while people and systems go
   expect(await cases.unreadable('the version that wrote it')).toEqual([])
   expect(world.command(['record', 'check', '--area', AREA])).toMatchObject({ status: 0, said: expect.stringContaining('Nothing was changed, added or taken away.') })
   expect(errors()).toEqual([])
+}, 240_000)
+
+test('the login of the database: programs that are not let in any more wait, and a second login takes over without a pause', async () => {
+  const cases = new OpenCases(world, company, WORDS)
+  await cases.begin('login', PLACES, 4)
+  await cases.settle(['login'])
+  // a connection lives until it was idle for a minute: the engine still has its own, and the steps whose time comes get none, for longer than a step is tried again
+  await world.letIn(false, 'agent-engine')
+  await Bun.sleep(40_000)
+  await world.letIn(false)
+  await until('the programs notice it', async () => (await Promise.all(world.programs.map(({ address }) => fetch(`${address}/health/ready`)))).every(({ status }) => status === 503))
+  for (const _ of world.programs) expect(await world.call('lead', 'GET', '/inbox')).toMatchObject({ status: 503, body: { error: { code: 'unavailable', message: expect.stringContaining('refuses the login of the Runtime, as after its password was changed') } } })
+  await world.letIn(true)
+  await until('both are ready again', async () => (await Promise.all(world.programs.map(({ address }) => fetch(`${address}/health/ready`)))).every(({ ok }) => ok))
+  await cases.move(['login'])
+
+  const takeAway = await world.anotherLogin()
+  await cases.begin('second', PLACES, 2)
+  await world.restart(1)
+  await cases.settle(['second'])
+  await world.restart(0)
+  await takeAway()
+  await cases.finish(['login', 'second'])
+  expect(await cases.mistakes()).toEqual({})
+  // nobody read of an error that is ours
+  expect(errors().filter(({ code }) => code !== 'login_refused' && code !== 'unreachable')).toEqual([])
+}, 240_000)
+
+const troubles = async (): Promise<string[]> => ((await world.call('operator', 'GET', '/troubles')).body as { troubles: Array<{ code: string }> }).troubles.map(({ code }) => code)
+
+test('the keys of a business system, of a model and of an agent of another kit: a stop holds what would fail, and open cases go on with the new ones', async () => {
+  const cases = new OpenCases(world, company, WORDS)
+  await cases.begin('keys', PLACES, 3)
+  await cases.settle(['keys'])
+  // the finance system takes one key at a time, so nothing may ask it between
+  const goOn = await cases.stop()
+  // an agent of another kit reads at once that a person has stopped it
+  await cases.begin('held', PLACES.filter((place) => place !== 'door'), 1)
+  company.takeKeys('ledger', 'second-key-of-ledger')
+  await Bun.sleep(3_000)
+  giveKey('ledger', 'second-key-of-ledger')
+  await goOn()
+  // the one of the model was taken back at once, because it had leaked. Its agents wait
+  company.takeKeys('model', 'second-key-of-model')
+  await cases.begin('model', ['agent'], 1)
+  await until('an operator reads of it', async () => (await troubles()).includes('model.not_allowed'))
+  giveKey('model', 'second-key-of-model')
+  await cases.changeDoorKey()
+  await cases.finish(['keys', 'held', 'model'])
+  expect(await cases.mistakes()).toEqual({})
+  expect(await troubles()).not.toContain('connection.refused')
+}, 240_000)
+
+test('a key that a business system does not take any more: an operator reads which connection it is, and the steps go on with a new one', async () => {
+  const cases = new OpenCases(world, company, { ...WORDS, isBadDay: true })
+  company.takeKeys('ledger', 'third-key-of-ledger')
+  await cases.begin('refused', PLACES.filter((place) => place !== 'door'), 1)
+  await until('an operator reads of it', async () => (await troubles()).includes('connection.refused'))
+  await Bun.sleep(3_000)
+  giveKey('ledger', 'third-key-of-ledger')
+  await cases.finish(['refused'])
+  expect(await cases.mistakes()).toEqual({})
+  expect(cases.failures.filter((failure) => failure.endsWith(': sign_in_needed')).length).toBeGreaterThan(0)
+  // one entry, however many cases met it
+  expect((await world.owner`select about::text as about from troubles where code = 'connection.refused' and times <= 2`) as unknown[]).toEqual([{ about: '{"connection": "ledger"}' }])
+  const said = lines().map((line) => JSON.stringify(line)).join(' ')
+  expect(said).not.toMatch(/-key-of-(ledger|model)/)
 }, 240_000)
 
 test('a key that nobody has any more: its open cases go to their end or say why not, and new ones work as ever', async () => {

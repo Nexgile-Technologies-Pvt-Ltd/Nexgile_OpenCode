@@ -27,6 +27,8 @@ const GRACE_MS = 60_000
 const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broken_answer'])
 /** Those of them in which the vendor did no work, so that asking costs nothing. An answer that breaks off is paid each time. */
 const AWAY = new Set(['no_connection', 'rate_limited', 'server_error'])
+/** The key or the role is not taken any more, or there is none: an operator has to repair that, and is told. It costs nothing to ask until then. */
+const TO_REPAIR = new Set(['not_allowed', 'not_set_up'])
 /** Between two calls of a model that is away for longer: a quarter of the time that it has been away, and not less or more than this. */
 const AWAY_PAUSE_MS = { least: 300_000, most: 1_800_000 }
 
@@ -72,6 +74,8 @@ export interface ModelStepInput {
   until: Date | null
   /** While the model is away, the step waits for it until then, and does not give up after some minutes. Without an end, it never does. */
   waitsForModel: boolean
+  /** It waits in the same way for the operator who gives the connection a key that the vendor takes. */
+  waitsForRepair: boolean
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
@@ -131,8 +135,8 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       stopped = answer.model ? { model: answer.model.model, connection: answer.model.connection } : {}
       continue
     }
-    if (!RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
-    const waits = input.waitsForModel && until !== null && AWAY.has(answer.code)
+    const waits = until !== null && ((input.waitsForModel && AWAY.has(answer.code)) || (input.waitsForRepair && TO_REPAIR.has(answer.code)))
+    if (!waits && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (waits) awaySince ??= ctx.now()
     else [awaySince, triedAway] = [null, 0]
     const wait = RETRY_AFTER_MS[waits ? triedAway++ : retries++] ?? (waits ? awayPauseMs(ctx.now().getTime() - awaySince!.getTime()) : null)

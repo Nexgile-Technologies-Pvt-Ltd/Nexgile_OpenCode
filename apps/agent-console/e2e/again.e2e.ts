@@ -33,8 +33,8 @@ test('a run that failed goes on from its own page: with a reason, as often as it
   const page = await open(bench, operator, 'grove', runId)
   await expect(state(page)).toHaveText('Under way')
   await expect(again(page)).toHaveCount(0)
-  // the refund is booked, and then the model is away
-  await bench.tell('refuses', { invoiceId: 'INV-grove', status: 401, isModel: true })
+  // the refund is booked, and then the vendor has the model no more
+  await bench.tell('refuses', { invoiceId: 'INV-grove', status: 404, isModel: true })
   await bench.tell('letAnswer')
   await expect(state(page)).toHaveText('Failed', { timeout: 20_000 })
   await expect(again(page)).toBeVisible()

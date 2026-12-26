@@ -24,6 +24,7 @@ export type Next =
   | 'books' // and answers
   | 'has_changed' // refuses, because the record has another version
   | 'refuses' // does nothing and says so
+  | 'refuses_key' // does not take the sign-in of the connection
   | 'is_full' // takes no more calls for now, so it does nothing
   | 'not_reached' // the call does not arrive
   | 'loses_answer' // books, and nobody hears it
@@ -82,6 +83,7 @@ export class MadeUpFinance implements ToolConnector {
     await this.onWrite()
     const next = this.next.shift() ?? 'books'
     if (next === 'refuses') return { kind: 'refused', code: 'invoice_closed', message: 'This invoice is closed.' }
+    if (next === 'refuses_key') return { kind: 'refused', code: 'sign_in_needed', message: 'Ledgerly does not accept the sign-in of the connection (HTTP 401).' }
     if (next === 'is_full') return { kind: 'refused', code: 'too_many_calls', message: 'Ledgerly takes no more calls for now (HTTP 429).' }
     if (next === 'has_changed') return { kind: 'refused', code: 'version_changed', message: 'The record in Ledgerly has changed since it was read (HTTP 412).' }
     if (next === 'not_reached') return { kind: 'not_sent', code: 'no_connection', message: 'No connection.' }

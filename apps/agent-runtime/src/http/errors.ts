@@ -35,6 +35,7 @@ export function httpError(err: unknown): HttpError {
   if (err instanceof HttpError) return err
   if (err instanceof StoreError) {
     if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${err.objectStore === undefined ? 'database' : 'object store'} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
+    if (err.code === 'login_refused' || err.code === 'certificate_refused') return new HttpError('unavailable', `The database ${err.code === 'login_refused' ? 'refuses the login of the Runtime, as after its password was changed' : 'shows a certificate that the Runtime does not trust'}. Nothing was done now. Try again when an operator has given it the new one.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'full') return new HttpError('unavailable', 'The disk of the database or of the object store is full. Nothing was changed.')
   }
   const key = keyNotHere(err)

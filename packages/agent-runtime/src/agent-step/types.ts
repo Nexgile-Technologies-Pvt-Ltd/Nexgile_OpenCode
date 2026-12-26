@@ -93,6 +93,8 @@ export interface AgentStepRequest {
    * Without it, the step fails with `model_unavailable` after four tries over about six minutes.
    */
   waitsForModel?: boolean
+  /** So it waits too when the key of its model is refused or missing. Without it, the step fails at once with `not_allowed` or `not_set_up`. */
+  waitsForRepair?: boolean
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */

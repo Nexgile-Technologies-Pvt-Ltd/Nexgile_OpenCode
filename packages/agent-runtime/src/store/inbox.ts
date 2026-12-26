@@ -674,6 +674,17 @@ export async function delayNotices(tx: AreaTx, ids: readonly string[], nextAt: D
   await sqlOf(tx)`update notices set next_at = ${nextAt} where area_id = ${tx.area} and ended_at is null and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
 }
 
+/**
+ * What the mail server did not take is due at once, also what was given up: it takes emails again. A program may be sending what is due before
+ * `later`. Whoever sends it looks whether it is still needed. How many there are.
+ */
+export async function hurryNotices(tx: AreaTx, now: Date, later: Date): Promise<number> {
+  return (await sqlOf(tx)`
+    update notices set next_at = ${now}, ended_at = null, result = null
+    where area_id = ${tx.area} and (result = 'given_up' or (ended_at is null and tries > 0 and next_at > ${later}))
+    returning id`).length
+}
+
 /** Notices that are done go after a while; the record keeps who was asked. Those of what still waits stay, or people would hear it again. */
 export async function deleteOldNotices(tx: AreaTx, before: Date): Promise<number> {
   return (await sqlOf(tx)`

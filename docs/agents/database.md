@@ -173,6 +173,7 @@ Errors of the store have a code. Their text holds no address, no password and no
 | --- | --- | --- |
 | `busy` | No connection was free for 5 seconds, or the server has not enough memory, locks or connections. Nothing was written, and the program tries again by itself | Raise the number of connections, or look for work that holds one too long. The message says which one it is |
 | `unreachable` | The database or the object store does not answer, or the disk under it gives errors | The program goes on by itself when it is back |
+| `login_refused`, `certificate_refused` | The server does not take the password or the certificate of the program any more | Runs wait, and requests get 503. [Give every program the new one](change-secrets.md#the-passwords-of-the-database) and start it |
 | `too_slow` | A statement ran longer than 15 seconds and was canceled | |
 | `full` | A disk is full. The transaction left nothing behind | Make room. The step that could not end is still open, and ends then |
 | `newer_database`, `older_database` | The database and the program do not fit | See "Versions" |

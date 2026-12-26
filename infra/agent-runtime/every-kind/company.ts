@@ -16,6 +16,8 @@ export interface Company {
   setAmount(invoiceId: string, amount: string): void
   /** The register does not answer for this case, until it is called again. */
   setBroken(invoiceId: string, isBroken: boolean): void
+  /** The keys that the finance system or the model takes from now on. Without this, each of them takes everybody. */
+  takeKeys(at: 'ledger' | 'model', ...keys: string[]): void
   stop(): Promise<void>
 }
 
@@ -28,7 +30,8 @@ export type Loss = 'refused' | 'not_told' | 'broken_off' | 'slow'
 export function openCompany({ lossOf = () => null }: { lossOf?: () => Loss | null } = {}): Company {
   const amounts = new Map<string, string>()
   const broken = new Set<string>()
-  /** The keys that it knows, each with its answer. */
+  const taken = new Map<string, string[]>()
+  /** The keys against repeats that it knows, each with its answer. */
   const known = new Map<string, string>()
   const paid = new Map<string, string[]>()
 
@@ -61,6 +64,8 @@ export function openCompany({ lossOf = () => null }: { lossOf?: () => Loss | nul
   async function answerTo(request: Request): Promise<Response> {
     const { pathname, searchParams } = new URL(request.url)
     const id = pathname.split('/').at(-1)!
+    const keys = taken.get(pathname.split('/')[1]!)
+    if (keys && !keys.some((key) => request.headers.get('authorization') === `Bearer ${key}`)) return Response.json({ message: 'This key is not known here.' }, { status: 401 })
     if (pathname === '/ledger/refunds' && request.method === 'POST') return pay(request)
     if (pathname === '/ledger/refunds') return Response.json({ status: paid.has(`${searchParams.get('invoiceId')}/${searchParams.get('part')}`) ? 'booked' : 'none' })
     if (pathname.startsWith('/ledger/invoices/')) return Response.json({ invoiceId: id, amount: amounts.get(id) ?? FIRST_AMOUNT })
@@ -92,6 +97,7 @@ export function openCompany({ lossOf = () => null }: { lossOf?: () => Loss | nul
     paid,
     setAmount: (invoiceId, amount) => void amounts.set(invoiceId, amount),
     setBroken: (invoiceId, isBroken) => void (isBroken ? broken.add(invoiceId) : broken.delete(invoiceId)),
+    takeKeys: (at, ...keys) => void taken.set(at, keys),
     stop: () => server.stop(true),
   }
 }

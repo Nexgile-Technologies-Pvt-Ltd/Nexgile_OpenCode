@@ -2,6 +2,22 @@
 
 How to change the keys and passwords in the [settings](runtime.md) while cases are open, because their time is over or because one has leaked. The commands are those of [the guide for a cluster](install.md); elsewhere, `bun run src/main.ts` in place of `kubectl exec deploy/agents -- /app/nexgile-agent-runtime`.
 
+One order holds for all of them: **make the new one beside the old one, give it to every program, and only then take the old one away.** Then nothing waits and nothing fails. When a system takes only one at a time, or when you have to take a leaked one away at once, this is what the Runtime does until it has the new one:
+
+| What | Works from | While the old one is refused |
+| --- | --- | --- |
+| [Encryption key](#the-encryption-key) | the start of the program | The program does not start without a key that something needs |
+| [Password of the database](#the-passwords-of-the-database) | the start | Runs wait and requests get 503. Everything goes on after the start with the new one |
+| [Key of the object store](#the-key-of-the-object-store) | the start | The same |
+| [Secret of the sign-in service](#the-secret-of-the-sign-in-service) | the start | Nobody can sign in. Whoever is signed in works on, and so do the runs |
+| [Login of the mail server](#the-login-of-the-mail-server) | the start | Emails wait, and go out after the start. The inbox shows everything meanwhile |
+| [Key of a business system](#the-key-of-a-business-system) | the next call | Steps that need it fail, and an agent goes on without what it wanted to read. Operators are told |
+| [Key of a model](#the-key-of-a-model) | the next question | Agents wait and go on where they were. Operators are told |
+| [Access keys](#access-keys-of-programs-workers-and-agents-of-another-kit) of your programs, of action workers and of agents of another kit | the next request | The program with the old key gets 401, and what waits for a worker waits |
+| [Signed events, Studio, release keys, telemetry](#the-others) | see below | See below |
+
+"The start" means: change the Secret, and start the programs one after the other (`kubectl rollout restart deployment/agents`). Open cases go on at the other programs meanwhile. What works from the next call needs no start when it lies in a file, in a key service (after a minute at the latest) or in the database. A variable of the environment always needs one.
+
 ## The encryption key
 
 `encryptionKeys` open what the database keeps encrypted: the keys of the cases, hidden values, stored secrets, the accounts that people have connected, calls of action workers, sessions and the key for Studio. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
@@ -73,3 +89,106 @@ encryptionKeys:
 | Signed lists of the record | Their signatures cannot be checked with the settings any more. Whoever has the [public key](record.md) of that time can still check them |
 
 When somebody finds the key after all, put it back with its value: everything of before can be read again.
+
+## The passwords of the database
+
+There are [two logins](database.md#two-logins): the one of the program, and the owner of the tables. To change them without a pause, make a second login beside the first:
+
+1. As an administrator of the server:
+
+   ```sql
+   create role agents_program_2 login password '…';
+   grant nexgile_agents to agents_program_2;
+   ```
+
+   For the owner, set a new password at the same login instead, because the tables belong to it: `alter role agents_owner password '…'`. Only a start that migrates uses it, so nothing waits. Put the new one into `database.ownerUrl` before the next start.
+2. Write the new login into `database.url`, and start the programs one after the other. The old and the new one work side by side.
+3. Take the old login away, when no program has it any more. The first line shows whether one is left, and the second one ends its connections, because a connection that is open stays open without its password:
+
+   ```sql
+   select count(*) from pg_stat_activity where usename = 'agents_program';
+   alter role agents_program nologin; select pg_terminate_backend(pid) from pg_stat_activity where usename = 'agents_program';
+   drop role agents_program;
+   ```
+
+**With another password at the same login**, the programs work on with the connections that they have, and get no new ones: the log says `login_refused`, `/health/ready` answers 503, and runs wait. The start with the new password ends that, and no case is lost. The same holds for a client certificate of the database (`certificate_refused`).
+
+**When it has leaked:** do step 3 first, also when the runs wait then. Whoever had the password of the program could read what is not encrypted, and write rows. They could not change or delete a row of the record, and could not open what is encrypted. Compare the [signed lists of the record](record.md), and look at the page [People and keys](console.md#people-and-keys) for a role or a key that nobody of you gave.
+
+## The key of the object store
+
+`objects` and `record.copies` can have a key of their own (`accessKeyId` and `secretAccessKey`, or a `secret` of Azure). Both S3 and Azure let two keys work at the same time: make the second one with the same rights, give it to the programs, and then take the first one away. With the identity of the machine or the pod there is no key to change.
+
+While the key is refused, `/health/ready` answers 503 with `"objects": "down"`, the log names it (`InvalidAccessKeyId`), a request that needs the store gets 503, and runs wait. After the start with the right key they go on where they were.
+
+**When it has leaked:** take it away at once. What agents read and the personal data in the record lie there encrypted. The other large values of runs, the files of your packages and the signed lists do not. Each value that is read is held to its digest, so a changed one is refused (`value_lost`), and one that was deleted comes from a copy: turn on the versions of the bucket.
+
+## The secret of the sign-in service
+
+Let the service have two secrets for this client, change `signIn.clientSecret`, start the programs, and then delete the first one at the service. A service that keeps only one: nobody can sign in between the change there and the start here (`sign_in_failed` in the log), and whoever is signed in notices nothing.
+
+**When it has leaked:** the secret alone lets nobody in, because the service sends people back only to the `address` of the Runtime. Change it all the same, in the same way.
+
+## The login of the mail server
+
+It stands in the address `mail.smtp.url`. Change it there and start the programs. Emails that did not go out in between, also those that were given up after 8 tries, go out within a minute after the start, when they are still needed. While the server refuses the login, the operators of each area with an email that waits have the entry `mail.not_sent`, with the code of the server.
+
+**When it has leaked:** somebody can send emails in the name of your sender. Change it at once. The emails of the Runtime hold no data of a case, and no button that decides.
+
+## The key of a business system
+
+It is the `secret` of a [connection](secrets.md#where-a-secret-can-lie), also the secret of a client with which the Runtime signs itself or [people](person-access.md) in.
+
+**A system that takes two keys at a time:** make the second one there. Put it where the first one lies: into the file, the key service or the Console. A key service is asked once a minute, so wait for two minutes before you take the first one away.
+
+**A system that takes one key at a time:** let the runs of the area wait meanwhile.
+
+1. Stop the area, in the Console or with the command. Runs wait at the place where they are, and calls that are out come to their end.
+
+   ```sh
+   kubectl exec deploy/agents -- /app/nexgile-agent-runtime stops set --area finance --form pause --reason "The key of the ledger is changed."
+   ```
+
+   A stop of the connection alone is not the same: an agent reads it as a refusal and goes on without the system.
+2. Change the key at the system and here. With a key service, wait a minute.
+3. Take the stop away. The runs go on by themselves.
+
+**When nobody thought of it in time**, the operators of the area have the entry `connection.refused` with the name of the connection. Steps are tried again as their `retry` says and then fail. Give the connection the right key, and let the failed steps [go on](console.md#trying-a-failed-step-again): what was done is not done a second time. A step tried again by itself needs nothing.
+
+**When it has leaked:** stop the area, take the key away at the system, and go on as above. The Runtime did not write it into a log, an answer or the record, so look for the leak elsewhere. What was done with it stands in the system's own log, and what the Runtime did in the [record](record.md): the difference is what somebody else did.
+
+**Accounts of people.** When the secret of the client is changed, nobody connects their account again. When somebody could read the tokens too, because they had the encryption key and the database, end the accesses at the service that signs people in, for all people of this client. Each person is asked again then, when a run needs them.
+
+**The access to a key service itself** (`secrets.vault`, `secrets.aws`, `secrets.azure`) is read when it is needed, so a new one works without a start. Give the Runtime the new one first: when the service refuses the Runtime, a value that was read before holds no more after a minute. An identity of the pod or the machine leaves nothing to change.
+
+## The key of a model
+
+It is the `key` of a [model connection](models.md#settings). Vendors let several keys work at the same time: make the second one, change the file or the variable, and take the first one away. From a file, the next question goes out with the new key.
+
+While the vendor refuses the key, agents [wait](agent-step.md#a-model-that-is-away): they ask again after 10 seconds, a minute, 5 minutes and then every 5 to 30 minutes, and go on where they were. Nothing of their work is lost, and a refused question costs nothing. Operators have an entry that names the connection. A step for which the package has an answer to a failure (`on_failure`) does not wait and takes that way at once.
+
+**When it has leaked:** take it away at the vendor at once, because it costs your money. The agents wait until the new one is there.
+
+## Access keys of programs, workers and agents of another kit
+
+An [access key](runtime.md#access-keys) never gets another value, and it ends after a year at the latest. Make a new one with the same role on the page [People and keys](console.md#people-and-keys), give it to the program, and take the old one back there.
+
+- **A program that starts runs or sends events** sends a request again under the same `Idempotency-Key` when it got no answer. With another access key this counts as another request. So let the program hear its answers before its key is changed. A case has one run for each key of the workflow in any case.
+- **An action worker:** start a worker with the new key first, and then end the ones with the old key. They work side by side. When a key is taken back while a function runs, its result is not taken: a read goes to another worker, and an action is looked at by its check or by a person.
+- **An agent of another kit** goes on with the same case and the same run after the change, because these belong to the agent and not to its key.
+
+**When it has leaked:** take it back at once. The next request with it gets 401. The page of a [run](console.md#runs) says which key started it: end the runs that nobody of you wanted.
+
+## The others
+
+| What | How to change it | When it has leaked |
+| --- | --- | --- |
+| Secret of [signed events](starts.md#with-a-signature) | Write the new one as `secret` and the old one as `oldSecret`, change it at the sender, and take `oldSecret` out. No start is needed when it lies in a file or a key service | Do not write it as `oldSecret`: whoever has it could go on sending. Events of the sender are refused with 401 until it has the new one, and a sender that follows the standard sends them again |
+| The Runtime's key for [Studio](connect-studio.md) | Take it back in Studio, make a new code there, and `studio pair --code …`. Only what goes to Studio waits meanwhile. No run waits | The same, at once. The key lies only in the database, encrypted |
+| [Release keys](releases.md#the-settings) | Put the new public key beside the old one, and sign new releases with the new one. What the old one has signed stays | Write `state: revoked` to it. The open runs of its releases stop. Then [sign the same files again](releases.md#sign-the-same-files-again) with the new key: the stop goes away by itself |
+| Keys for [your own systems](telemetry.md) (`telemetry`, a proxy) | Change it, and start the programs. What was not taken meanwhile is sent afterwards. Of the lines of the log, the last 5,000 are; the standard output has all of them | Whoever has it can write into your log server, and read nothing here |
+| The test database of Studio's drafts (`studio.testDatabase`) | Change it, and start the programs. A test that runs in this moment has to be started again | It holds only made-up cases. Make it anew |
+
+## How this was tried
+
+`infra/load/agents/change-secrets.integration.ts` starts the real programs with a case at each of 15 places, such as an approval, a question, an agent in the middle of its work or an action whose answer is missing. Then it does what stands here, and looks that each case comes to its right end and nothing was done twice: a new encryption key and one that is lost, another login of the database, another key of a business system, of a model and of an agent of another kit, and a business system that takes its key no more. The sign-in, the mail server, action workers, accounts of people, events, Studio and release keys have tests of their own.

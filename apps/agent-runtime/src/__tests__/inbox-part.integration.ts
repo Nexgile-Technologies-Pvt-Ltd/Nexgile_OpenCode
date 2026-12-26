@@ -150,6 +150,21 @@ test('a mail server that refuses the login: the program is ready, and its log sa
   expect(await running.stop()).toEqual([])
 })
 
+test('the password of the mailbox was changed: with the new one in the settings, the email that waits goes out at the start and not hours later', async () => {
+  server.answers.login = '535 5.7.8 not known here'
+  const before = await t.start({ parts: ({ inbox }) => [inbox] })
+  const { approvals, store } = before.runtime
+  const { approvalId } = await approvals.ask(requestOf(await newRun(store)))
+  const waits = () => t.owner`select 1 from notices where about_id = ${approvalId} and tries = 1 and next_at > now() and result is null`
+  await until('it was refused', async () => (await waits()).length > 0)
+  expect(await before.stop()).toEqual([])
+  // seven tries later
+  await t.owner`update notices set tries = 7, next_at = now() + interval '5 hours' where about_id = ${approvalId}`
+  server.answers.login = '235 come in'
+  running = await t.start({ parts: ({ inbox }) => [inbox] })
+  expect((await mailTo('ada')).replaceAll('=\r\n', '')).toContain(`/inbox/${approvalId}`)
+}, 60_000)
+
 test('without the setting "mail" the inbox works, and the log says that there are no emails', async () => {
   running = await t.start({ parts: ({ inbox }) => [inbox] }, t.settings((text) => text.replace(`mail:\n${SMTP}\n`, '')))
   expect(t.lines.find(({ event }) => event === 'no_emails')).toMatchObject({ level: 'warn' })

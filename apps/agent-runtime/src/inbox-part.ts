@@ -30,9 +30,10 @@ function inboxPart(deps: PeopleDeps & { clock: Clock }, { mail, address }: Setti
       mailer = mail && mailerOf(mail)
       if (mailer === null) log.warn('no_emails', { why: 'the setting "mail" is missing' })
       // Nobody waits for it, and nothing stops because of it: the emails go out when the server is there. But whoever starts the program
-      // hears now that a setting is wrong, and not when the first approval waits.
-      void mailer?.check().catch((err: unknown) => log.warn('mail_server_does_not_take_emails', errorWords(err)))
-      working = new InboxClockwork(deps, { mail: mailer && { mailer, address: `${address.origin}${address.path}` } }).run(over.signal)
+      // hears now that a setting is wrong, and not when the first approval waits. When it is right, what could not go out before goes out now.
+      const clockwork = new InboxClockwork(deps, { mail: mailer && { mailer, address: `${address.origin}${address.path}` } })
+      void clockwork.hurryMails(over.signal).catch((err: unknown) => log.warn('mail_server_does_not_take_emails', errorWords(err)))
+      working = clockwork.run(over.signal)
     },
     // Without `check`: when a mail server is away, the program can do its work all the same
     async stop(deadline) {

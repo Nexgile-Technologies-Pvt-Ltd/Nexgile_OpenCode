@@ -41,11 +41,17 @@ test('a run that hangs, a connection that fails and an agent without a person: e
   await bench.tell('ends', { area: 'quarry', runId })
 
   await bench.tell('refuses', { invoiceId: 'INV-key', status: 401 })
-  await bench.tell('book', { area: 'quarry', invoiceId: 'INV-key', waits: true })
+  const { runId: waiting } = await bench.tell('book', { area: 'quarry', invoiceId: 'INV-key', waits: true })
   const noticed = region(page, 'What the Runtime has noticed')
   await expect(noticed.getByRole('heading', { name: 'The key of a model connection is refused' })).toBeVisible({ timeout: 20_000 })
   await expect(noticed.locator('p[lang=en]').first()).toContainText('own')
-  await expect(region(page, 'Runs that failed in the last 24 hours').getByRole('listitem')).toContainText(/INV-key.*mail of bookings.*Failed/s)
+  // its agent waits for a key that is taken, and goes on with it
+  await bench.tell('refuses', { invoiceId: 'INV-key' })
+  await bench.tell('ends', { area: 'quarry', runId: waiting })
+  await bench.tell('refuses', { invoiceId: 'INV-gone', status: 404 })
+  await bench.tell('book', { area: 'quarry', workflow: 'look', invoiceId: 'INV-gone' })
+  await page.reload()
+  await expect(region(page, 'Runs that failed in the last 24 hours').getByRole('listitem')).toHaveText([/INV-gone.*look of bookings.*Failed/s])
   await expectAccessible(page)
   // the workflow and the agent have the same account, which is one more
   for (const title of ['The key of a model connection is refused', 'Several agents use one account']) {
@@ -58,7 +64,7 @@ test('a run that hangs, a connection that fails and an agent without a person: e
   await main(page).getByRole('link', { name: 'Show also what somebody has seen already' }).click()
   await expect(noticed).toContainText('Somebody has seen it on')
   await expect(noticed.getByRole('button')).toHaveCount(0)
-  await bench.tell('refuses', { invoiceId: 'INV-key' })
+  await bench.tell('refuses', { invoiceId: 'INV-gone' })
 })
 
 test('changed tools, outdated entries and results that nobody knows, each with the way to its own page', async ({ context, bench }) => {

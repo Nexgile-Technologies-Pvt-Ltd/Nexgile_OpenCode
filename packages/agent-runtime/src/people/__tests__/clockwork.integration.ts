@@ -372,6 +372,76 @@ describe('emails', () => {
     expect(w.warnings.at(-1)).toEqual({ event: 'people.mail_failed', details: { person: 'ada', tries: 8, ends: 'given_up', error: '451' } })
   }, 30_000)
 
+  const troubles = async () => [...((await w.sql`select about::text as about, message, times from troubles where code = 'mail.not_sent'`) as Array<{ about: string; message: string; times: number }>)]
+
+  test('emails do not go out, as after the password of the mailbox was changed: an operator reads why after five minutes, and once more when one is given up', async () => {
+    await w.sql`delete from troubles`
+    await asked({ people: { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole: null, end: new Date(w.clock.at + 400 * HOUR).toISOString() } })
+    answers = Array.from({ length: 20 }, () => new MailDelayed('535: agents:made-up is not known', '535_5_7_8'))
+    await newClockwork().round()
+    expect(await troubles()).toEqual([])
+    w.clock.forward(5 * MINUTE)
+    await newClockwork().round()
+    expect(await troubles()).toMatchObject([{ about: '{"code": "535_5_7_8"}', times: 1, message: expect.stringContaining('An email does not go out, and is tried again') }])
+    for (let minute = 0; minute < 24 * 60; minute += 5) {
+      w.clock.forward(5 * MINUTE)
+      await newClockwork().round()
+    }
+    expect(await troubles()).toMatchObject([{ times: 2, message: expect.stringContaining('An email was given up after 8 tries') }])
+    expect(JSON.stringify([await troubles(), w.warnings])).not.toMatch(/made-up|acme\.test/)
+  }, 30_000)
+
+  test('the program starts with a mail server that takes emails: what was given up goes out, and what waits for its next try does not wait', async () => {
+    const later = { end: new Date(w.clock.at + 400 * HOUR).toISOString(), standInRole: null }
+    const old = await asked({ people: { ...refundRequest(w, 'x').people, ...later, role: 'person:ada' } })
+    const decided = await asked({ people: { ...refundRequest(w, 'x').people, ...later, role: 'person:bert' } })
+    answers = Array.from({ length: 100 }, () => new MailDelayed('535: no', '535'))
+    for (let minute = 0; minute < 11 * 60; minute += 5) {
+      await newClockwork().round()
+      w.clock.forward(5 * MINUTE)
+    }
+    expect(((await w.sql`select result from notices`) as Array<{ result: string }>).map(({ result }) => result)).toEqual(['given_up', 'given_up'])
+    const fresh = await asked({ people: { ...refundRequest(w, 'x').people, ...later, role: 'person:cora' } })
+    for (const minutes of [0, 5, 10]) {
+      w.clock.forward(minutes * MINUTE)
+      await newClockwork().round()
+    }
+    await w.approvals.withdraw('finance', decided.runId, 'The run is over.')
+    answers = []
+    await newClockwork().round()
+    expect(mails).toEqual([])
+
+    // a server that still takes none changes nothing
+    const refuses: Mailer = { ...mailer, check: async () => Promise.reject(new MailDelayed('535: no', '535')) }
+    await expect(new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: { mailer: refuses, address: 'https://a.example' } }).hurryMails()).rejects.toThrow('535')
+    await newClockwork().round()
+    expect(mails).toEqual([])
+
+    const clockwork = newClockwork()
+    await clockwork.hurryMails()
+    await clockwork.round()
+    expect(mails.map(({ to }) => to).sort()).toEqual(['ada@acme.test', 'cora@acme.test'])
+    expect(mails.find(({ to }) => to.startsWith('ada'))!.text).toContain(old.id)
+    expect(mails.find(({ to }) => to.startsWith('cora'))!.text).toContain(fresh.id)
+    // what went out does not go out again
+    await clockwork.hurryMails()
+    w.clock.forward(HOUR)
+    await clockwork.round()
+    expect(mails).toHaveLength(2)
+  }, 30_000)
+
+  test('an email that another program sends at this moment is left to it', async () => {
+    await asked({ people: { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole: null } })
+    let sends = 0
+    const stuck: Mailer = { send: () => { sends++; return new Promise(() => {}) }, check: async () => {}, close: async () => {} }
+    void new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: { mailer: stuck, address: 'https://a.example' } }).round()
+    while (sends === 0) await Bun.sleep(5)
+    const clockwork = newClockwork()
+    await clockwork.hurryMails()
+    await clockwork.round()
+    expect(mails).toEqual([])
+  })
+
   test('an address that the server refuses is not tried again, and the others get theirs', async () => {
     await asked()
     answers = [new MailRefused('550: no such mailbox', '550')]

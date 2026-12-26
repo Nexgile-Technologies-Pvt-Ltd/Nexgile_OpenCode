@@ -87,6 +87,8 @@ The call does not leave, and the operators of the area get an entry that says wh
 | The service says that the secret is not there, or not allowed | It holds at the next question, at the latest after a minute. The old value is forgotten |
 | The secret was changed in the service | The new one is used after a minute at the latest |
 
+When the secret can be read and the business system does not take it, the operators get the entry `connection.refused`: [what to do](change-secrets.md#the-key-of-a-business-system).
+
 ## For developers
 
 - `runtime.keptSecrets` takes the values that administrators give, and shows who gave them.

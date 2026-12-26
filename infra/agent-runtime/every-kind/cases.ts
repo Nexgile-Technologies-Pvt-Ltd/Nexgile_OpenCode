@@ -38,12 +38,17 @@ export interface Around {
   words?: (place: Place) => string
 }
 
+interface AccessKey {
+  id: string
+  key: string
+}
+
 export class OpenCases {
   private readonly cases: Case[] = []
   private readonly behind: Case[] = []
   /** What failed on a bad day, until an operator let it go again. */
   readonly failures: string[] = []
-  private doorKey: Promise<string> | null = null
+  private doorKey: Promise<AccessKey> | null = null
   private turn = 0
 
   constructor(
@@ -104,12 +109,13 @@ export class OpenCases {
   /** On a bad day a run fails when what it needs is away for too long. Then an operator lets it go again, and the run inside it too. */
   private async goAgain(one: Case): Promise<void> {
     if (one.place === 'failed' && one.moves.length > 0) return
-    const failed = await this.world.owner<Array<{ id: string; key: string; error: { code: string } | null }>>`
-      select r.id, s.key, s.error from runs r join lateral (select key, error from run_steps where run_id = r.id and state = 'failed' order by ended_at desc limit 1) s on true
-      where r.state = 'failed' and r.case_id = (select case_id from runs where id = ${one.runId})`
-    for (const { id, key, error } of failed) {
-      const { status } = await this.ask('operator', 'POST', `/runs/${id}/retry-step`, { step: key, reason: 'What it needs is there again.' })
-      if (status > 0 && status < 300) this.failures.push(`${one.id} ${key}: ${error?.code}`)
+    const failed = await this.world.owner<Array<{ id: string; error: { code: string } | null }>>`select id, error from runs where state = 'failed' and case_id = (select case_id from runs where id = ${one.runId})`
+    for (const { id, error } of failed) {
+      // the page of a run asks the same, and has a button for it
+      const step = ((await this.ask('operator', 'GET', `/runs/${id}`)).body as { goesOnFrom?: { step: string } | null }).goesOnFrom?.step
+      if (step === undefined) continue
+      const { status } = await this.ask('operator', 'POST', `/runs/${id}/retry-step`, { step, reason: 'What it needs is there again.' })
+      if (status > 0 && status < 300) this.failures.push(`${one.id} ${step}: ${error?.code}`)
     }
   }
 
@@ -158,6 +164,23 @@ export class OpenCases {
       const { status, body } = await this.world.call('operator', 'DELETE', `/stops/${stop.stopId}`, { reason: 'The version has changed.' })
       if (status >= 300) throw new Error(`The stop was not taken away: ${status} ${JSON.stringify(body)}`)
     }
+  }
+
+  /** The agent of the other kit gets another access key, and its old one opens nothing any more. */
+  async changeDoorKey(): Promise<void> {
+    const old = await this.doorKey
+    this.doorKey = this.newDoorKey()
+    await this.doorKey
+    if (old) await this.takeBack(old)
+  }
+
+  private newDoorKey(): Promise<AccessKey> {
+    return this.post('operator', '/access-keys', { name: 'The clerk of another kit', role: 'agent', agent: { package: 'every-kind', agent: 'clerk', workflow: 'door' }, endsAt: new Date(Date.now() + DAY).toISOString() })
+  }
+
+  private async takeBack({ id }: AccessKey): Promise<void> {
+    const { status } = await this.ask('operator', 'DELETE', `/access-keys/${id}`)
+    if (status !== 204) throw new Error(`The access key was not taken back: ${status}`)
   }
 
   private of(groups: readonly string[]): Case[] {
@@ -329,8 +352,8 @@ export class OpenCases {
 
   /** One call of a tool, at one program after the other, as a balancer gives it on. On a bad day, the agent asks until it is as it must be. */
   private async atTheDoor(caseKey: string, tool: string, input: object, must: string): Promise<void> {
-    this.doorKey ??= this.post('operator', '/access-keys', { name: 'The clerk of another kit', role: 'agent', agent: { package: 'every-kind', agent: 'clerk', workflow: 'door' }, endsAt: new Date(Date.now() + DAY).toISOString() }).then(({ key }) => key as string)
-    const headers = { authorization: `Bearer ${await this.doorKey}`, 'nexgile-case': caseKey, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }
+    this.doorKey ??= this.newDoorKey()
+    const headers = { authorization: `Bearer ${(await this.doorKey).key}`, 'nexgile-case': caseKey, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }
     const call = async (): Promise<string> => {
       const { programs } = this.world
       const response = await fetch(`${programs[this.turn++ % programs.length]!.address}/api/v1/door/mcp`, {

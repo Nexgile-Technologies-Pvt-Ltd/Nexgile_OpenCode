@@ -6,7 +6,7 @@
  * more. An email can come twice when the program stops right after the mail server took it. It has the same id then.
  */
 import {
-  delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, hurryNotices, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
@@ -23,6 +23,8 @@ const LEASE_MS = 5 * MINUTE
 /** With the waits between them, about ten hours. */
 export const MOST_TRIES = 8
 const FIRST_WAIT_MS = 5 * MINUTE
+/** Of an email that failed for the first time, nobody hears: a mail server that starts again is there a moment later. */
+const TELL_AT = 2
 
 export interface OutboxOptions {
   mailer: Mailer
@@ -95,6 +97,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
     const at = deps.clock.now()
     await deps.store.inArea(areaId, async tx => {
       if (isRefused) return await endNotices(tx, ids, 'refused', at)
+      if (tries === TELL_AT || tries >= MOST_TRIES) await tellOperators(tx, codeOf(error), tries, at)
       // Each has its own tries: what came just now is not given up with what has waited for hours
       for (const [tried, notices] of Map.groupBy(taken.notices, notice => notice.tries)) {
         const these = notices.map(({ id }) => id)
@@ -106,6 +109,19 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   }
   await deps.store.inArea(areaId, tx => endNotices(tx, ids, 'sent', deps.clock.now()), 'notices.sent')
   return 'sent'
+}
+
+/** Nobody misses an email that they do not know of. So an operator hears that they do not go out, such as after the password of the mailbox was changed. */
+async function tellOperators(tx: AreaTx, code: string, tries: number, at: Date): Promise<void> {
+  const what = tries >= MOST_TRIES ? `An email was given up after ${MOST_TRIES} tries` : 'An email does not go out, and is tried again for about ten hours'
+  const message = `${what}: the mail server says "${code}", or that is why nobody could ask it. Until this is repaired, people find only in the inbox what waits for them. The emails go out when the program starts with a mail server that takes them.`
+  await addTrouble(tx, { code: 'mail.not_sent', about: { code }, message, at })
+}
+
+/** Sends at once what the mail server did not take before: whoever calls this has asked it, and it takes emails. */
+export async function sendAgain(deps: Pick<PeopleDeps, 'store' | 'clock'>, areaId: string): Promise<number> {
+  const now = deps.clock.now()
+  return deps.store.inArea(areaId, tx => hurryNotices(tx, now, new Date(now.getTime() + LEASE_MS)), 'notices.again')
 }
 
 /** Never the text of an error: an answer of a mail server can name a person. */

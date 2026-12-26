@@ -636,7 +636,7 @@ describe('the limits', () => {
 })
 
 /** A step that waits for its model, in a run that ends after so many minutes. */
-const waiting = (minutes = 30 * 24 * 60): AgentStepRequest => ({ ...stepRequest(), waitsForModel: true, until: new Date(new TestContext(nothingKept()).now().getTime() + minutes * 60_000) })
+const waiting = (minutes = 30 * 24 * 60): AgentStepRequest => ({ ...stepRequest(), waitsForModel: true, waitsForRepair: true, until: new Date(new TestContext(nothingKept()).now().getTime() + minutes * 60_000) })
 
 describe('a provider that fails', () => {
   test.each(['rate_limited', 'server_error', 'no_connection', 'broken_answer'] as const)('%s: waits in the engine and tries again', async (code) => {
@@ -679,6 +679,15 @@ describe('a provider that fails', () => {
     expect(parts.ctx.sleeps).toEqual([])
   })
 
+  test.each(['not_allowed', 'not_set_up'] as const)('%s: a step that began before it waited for the operator fails at once, and so does one without an end', async (code) => {
+    for (const request of [{ ...waiting(), waitsForRepair: false }, { ...waiting(), until: null }]) {
+      const model = new PlayedModel([fails(code)])
+      const { result, parts } = await runOnce(model, undefined, request)
+      expect(failure(result)).toBe(code)
+      expect(parts.ctx.sleeps).toEqual([])
+    }
+  })
+
   test('a step that is too long for its model says so in plain words', async () => {
     const { result } = await runOnce(new PlayedModel([fails('too_long')]))
     expect(result).toMatchObject({ code: 'step_too_large', message: expect.stringContaining('Split the step') })
@@ -688,7 +697,7 @@ describe('a provider that fails', () => {
 describe('a step that waits for its model', () => {
   const MINUTE = 60_000
   /** Away from the start until so many minutes later, by the clock of the engine. */
-  const awayFor = (minutes: number, ctx: TestContext, code: 'no_connection' | 'rate_limited' | 'server_error' = 'no_connection') => {
+  const awayFor = (minutes: number, ctx: TestContext, code: 'no_connection' | 'rate_limited' | 'server_error' | 'not_allowed' | 'not_set_up' = 'no_connection') => {
     const back = ctx.now().getTime() + minutes * MINUTE
     return () => (ctx.now().getTime() < back ? fails(code) : says(GOOD))
   }
@@ -701,7 +710,7 @@ describe('a step that waits for its model', () => {
     return { result, parts, model: played, minutes: (ctx.now().getTime() - begun) / MINUTE }
   }
 
-  test.each(['no_connection', 'rate_limited', 'server_error'] as const)('%s for hours: it asks more and more seldom, and goes on when the model is back', async (code) => {
+  test.each(['no_connection', 'rate_limited', 'server_error', 'not_allowed', 'not_set_up'] as const)('%s for hours: it asks more and more seldom, and goes on when the model is back', async (code) => {
     const { result, parts, minutes } = await play((ctx) => new PlayedModel([awayFor(300, ctx, code)]))
     // What failed cost nothing and is no use of a limit
     expect(result).toMatchObject({ kind: 'done', use: { modelCalls: 1 }, costUsd: '0.0001' })
@@ -771,7 +780,7 @@ describe('a step that waits for its model', () => {
     expect(result.kind).toBe('done')
   })
 
-  test.each(['not_allowed', 'model_gone', 'filtered', 'not_set_up', 'bad_request'] as const)('%s fails at once: it is no matter of time', async (code) => {
+  test.each(['model_gone', 'filtered', 'bad_request'] as const)('%s fails at once: it is no matter of time', async (code) => {
     const { result, minutes } = await play(() => new PlayedModel([fails(code)]))
     expect(failure(result)).toBe(code)
     expect(minutes).toBe(0)

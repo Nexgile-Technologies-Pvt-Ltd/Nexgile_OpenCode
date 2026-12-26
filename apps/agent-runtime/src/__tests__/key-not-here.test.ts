@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { KeyNotHere } from '@nexgile/agent-runtime/record'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { StoreError } from '@nexgile/agent-runtime/store'
 import { httpError } from '../http/errors.ts'
 import { errorResponse } from '../http/handler.ts'
 import { errorWords } from '../log.ts'
@@ -29,6 +30,13 @@ describe('the answer names the key and says who can do something', () => {
     expect(answer.status).toBe(409)
     expect(await answer.json()).toMatchObject({ error: { code: 'conflict', reason: 'key_lost', message: 'This is encrypted with the key "old" of the Runtime, and nobody has that any more. It cannot be read again.' } })
     expect(errorWords(err)).toMatchObject({ key: 'old' })
+  })
+
+  test('a database that refuses the login, or shows another certificate, is not there for a while', () => {
+    for (const [code, says] of [['login_refused', 'refuses the login of the Runtime'], ['certificate_refused', 'shows a certificate that the Runtime does not trust']] as const) {
+      const { code: is, message, more } = httpError(new StoreError(code, 'x'))
+      expect([is, message, more.headers]).toEqual(['unavailable', expect.stringContaining(says), { 'retry-after': '5' }])
+    }
   })
 
   test('every other error stays what it is', () => {

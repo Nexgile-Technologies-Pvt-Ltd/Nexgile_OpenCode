@@ -86,7 +86,7 @@ What a person has connected:
 | The person takes it back | What was kept is deleted. The next call for them is refused with `no_access`, and they are not asked again until they connect it themselves |
 | The person [has left](runtime.md#when-somebody-leaves): their account is closed, or they have no role in the area any more | Their access is deleted within an hour. A call for them is refused at once, and what waited for them ends |
 | `url`, `token_url` or `client_id` in the settings is another one | The access holds no more, because the person agreed to something else. They are asked again |
-| The service refuses the client or its secret | The step fails with `unavailable`. Nobody's access ends: repair the settings |
+| The service refuses the client or its secret | The step fails with `unavailable`, and operators get the entry `connection.refused`. Nobody's access ends: [give the connection the right one](change-secrets.md#the-key-of-a-business-system) |
 | The service does not answer, or says that it is busy | The step fails with `unavailable`, and is tried again as its `retry` says |
 
 The access is taken back here, and not in the business system. Its own page usually lists the programs that may work for you, and there you can end it too.

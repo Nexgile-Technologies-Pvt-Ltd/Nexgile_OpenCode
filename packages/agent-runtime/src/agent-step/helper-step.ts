@@ -86,7 +86,7 @@ const keyOf = (event: RunEvent, key: string, retries: number): string => (event.
 export async function askHelper(asking: Asking, { helper, key, input, observationIds }: HelperCall): Promise<HelperAnswer> {
   const { request, services, budgets, sameQuestions, leftMs, run } = asking
   const { ctx, record, rights } = services
-  const { scope, agent, until = null, waitsForModel = false } = request
+  const { scope, agent, until = null, waitsForModel = false, waitsForRepair = false } = request
   const { agentId, handsOver } = helper
   const lead: Actor = { kind: 'agent', id: agent.id }
   const own: Actor = { ...lead, id: agentId, calledBy: agent.id }
@@ -112,7 +112,7 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
   const of = helper.requestFor({ key, input, observationIds })
   const { limits } = of.agent
   const result = await run(
-    { ...of, until, waitsForModel, calledBy: agent.id, budgets, sameQuestions, agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
+    { ...of, until, waitsForModel, waitsForRepair, calledBy: agent.id, budgets, sameQuestions, agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
     services,
   )
   await ctx.step(

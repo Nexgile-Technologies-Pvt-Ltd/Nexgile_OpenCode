@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { awayCode } from '../../engine/outage.ts'
 import { encryptionProblem, isDown, openingError, StoreError, storeError } from '../errors.ts'
 
 describe('a first connection that does not begin', () => {
@@ -49,6 +50,18 @@ describe('what PostgreSQL says about itself and not about the statement', () => 
     const problem = said(state)
     expect([problem.code, isDown(problem), problem.message]).toEqual([code, true, expect.stringContaining(text)])
     expect(problem.message).not.toContain('4111')
+  })
+
+  test.each(['28000', '28P01', '3D000'])('%s, a login that is refused: a program that works waits for the new one, and one that starts has a wrong setting', (state) => {
+    expect([said(state).code, isDown(said(state))]).toEqual(['login_refused', true])
+    const opening = openingError(Object.assign(new Error('of a row with 4111'), { code: state }), 'open') as StoreError
+    expect([opening.code, isDown(opening), opening.message]).toEqual(['wrong_login', false, said(state).message])
+  })
+
+  // as Bun and Node.js name them
+  test.each(['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID'])('%s, a certificate that this program does not trust: the same', (code) => {
+    expect([said(code).code, isDown(said(code))]).toEqual(['certificate_refused', true])
+    expect(awayCode(Object.assign(new Error('x'), { code }))).toBe(code)
   })
 
   test.each(['23505', '42501', '42P01', '22001', '54000', 'XX000', '57014'])('%s does not, or only for a smaller question', (state) => {

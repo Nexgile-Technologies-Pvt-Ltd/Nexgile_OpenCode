@@ -44,19 +44,19 @@ async function begin(workflow: string, input: object): Promise<string> {
   return body.runId
 }
 
-test('an agent whose model was away begins once more, and what it had booked before is not booked a second time', async () => {
+test('an agent whose model was gone begins once more, and what it had booked before is not booked a second time', async () => {
   let letAnswer = () => {}
   outside.holdAnswer = new Promise<void>((resolve) => (letAnswer = resolve))
   const { arrived } = outside
   const runId = await begin('mail', { invoiceId: 'INV-1', amount: '10.00' })
   await until('the refund is at the finance system', () => outside.arrived > arrived)
   expect((await get(runId)).goesOnFrom).toBeNull()
-  outside.modelRefuses.set('INV-1', 401)
+  outside.modelRefuses.set('INV-1', 404)
   letAnswer()
   outside.holdAnswer = null
   expect(await ends(runId)).toMatchObject({ state: 'failed', error: { step: 'book' }, goesOnFrom: { step: 'book', after: null } })
 
-  // the model is still away: it fails once more, and can be tried once more. An agent that begins anew has another name
+  // the vendor still does not have it: it fails once more, and can be tried once more. An agent that begins anew has another name
   expect((await again(runId, 'book')).status).toBe(204)
   await until('it has failed twice', async () => (await call(program, otto, 'GET', at(`runs/${runId}/events`))).body.events.filter(({ event }: { event: { type: string } }) => event.type === 'run.finished').length === 2)
   expect(await ends(runId)).toMatchObject({ state: 'failed', goesOnFrom: { step: 'book/attempt-2', after: null } })

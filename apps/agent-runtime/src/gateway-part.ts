@@ -6,7 +6,7 @@
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { ContentChecks, Observations, Stops } from '@nexgile/agent-runtime/contracts'
-import { attemptEvents, Gateway, StoredFacts, type GatewayParts } from '@nexgile/agent-runtime/gateway'
+import { attemptEvents, Gateway, StoredFacts, StoredSignIns, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
@@ -51,7 +51,7 @@ export async function createGateway({ settings, store, releases, record, approva
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
-  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, trySystems, aroundCalls, personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 

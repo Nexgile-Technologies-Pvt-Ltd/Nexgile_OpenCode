@@ -62,7 +62,7 @@ export interface InstallationOptions {
   processors?: readonly string[]
   log?: (line: string) => void
   /** Another world than the company of the scenarios: these connections, as the settings write them, this model, and what they need in the environment. */
-  around?: { connections: string; modelUrl: string; env: Record<string, string> }
+  around?: { connections: string; modelUrl: string; modelKey?: string; env: Record<string, string> }
   /** The file that runs a program, in place of `main.ts run`. It gets `--settings <file>` too. */
   main?: string
   /** `host:port` at which the programs find the database, when something stands between. */
@@ -144,12 +144,17 @@ interface Place {
 
 /** A database of its own on a server of this machine, with a login of its own. */
 class OwnDatabase {
+  /** Of the programs. */
+  private login: string
+
   private constructor(
     readonly name: string,
     private readonly server: SQL,
     /** For the programs, and for the one who makes the tables. */
     readonly urls: { program: string; owner: string },
-  ) {}
+  ) {
+    this.login = name
+  }
 
   static async make(admin: string, name: string, password: string): Promise<OwnDatabase> {
     const { username, password: adminPassword } = new URL(admin)
@@ -164,9 +169,25 @@ class OwnDatabase {
     }
   }
 
+  /** The server takes the login of the programs no more, or again, and ends their connections: as after its password was changed. `but`: those with this name stay. */
+  async letIn(yes: boolean, but = ''): Promise<void> {
+    await this.server.unsafe(`alter role ${this.login} ${yes ? 'login' : 'nologin'}`)
+    await this.server.unsafe(`select pg_terminate_backend(pid) from pg_stat_activity where usename = '${this.login}' and application_name is distinct from nullif('${but}', '')`)
+  }
+
+  /** A second login beside the first one. Answers how to take the first one away. */
+  async anotherLogin(password: string): Promise<() => Promise<void>> {
+    const before = this.login
+    this.login = `${this.name}_2`
+    await this.server.unsafe(`create role ${this.login} login password '${password}'`)
+    const url = new URL(this.urls.program)
+    this.urls.program = Object.assign(url, { username: this.login, password }).toString()
+    return async () => void (await this.server.unsafe(`drop role ${before}`))
+  }
+
   async remove(): Promise<void> {
     await this.server.unsafe(`drop database if exists ${this.name} with (force)`)
-    await this.server.unsafe(`drop role if exists ${this.name}`)
+    for (const login of [this.name, `${this.name}_2`]) await this.server.unsafe(`drop role if exists ${login}`)
     await this.server.close()
   }
 }
@@ -237,6 +258,12 @@ export class Installation {
     const first = await company.stdout.getReader().read()
     this.companyUrl = (JSON.parse(new TextDecoder().decode(first.value)) as { url: string }).url
   }
+
+  /** What the server of the database says to the login of the programs. */
+  letIn = (yes: boolean, but?: string): Promise<void> => this.database.letIn(yes, but)
+
+  /** The programs get another login at their next start. Answers how to take the one of before away. */
+  anotherLogin = (): Promise<() => Promise<void>> => this.database.anotherLogin(crypto.randomUUID())
 
   private connect(): void {
     this.owner = new SQL(this.database.urls.owner, { max: 3 })
@@ -501,7 +528,7 @@ const companyConnections = (url: string, isInVault: boolean): string => `      l
       archive: { kind: http, settings: { url: "${url}/archive", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
 `
 
-function settingsOf({ address, port, systems, connections, event, vault }: { address: string; port: number; systems: { connections: string; modelUrl: string }; connections: number; event?: string; vault?: string }): string {
+function settingsOf({ address, port, systems, connections, event, vault }: { address: string; port: number; systems: { connections: string; modelUrl: string; modelKey?: string }; connections: number; event?: string; vault?: string }): string {
   return `address: ${address}
 listen: 127.0.0.1:${port}
 database:
@@ -519,7 +546,7 @@ network: { noProxy: [127.0.0.1, localhost] }
 ${vault === undefined ? '' : `secrets: { vault: { address: "${vault}", access: { token: { env: LOAD_VAULT } } } }\n`}models:
   exchangeRates: { EUR: "1.10" }
   connections:
-    fixed: { kind: openai-compatible, address: ${systems.modelUrl}, key: none }
+    fixed: { kind: openai-compatible, address: ${systems.modelUrl}, key: ${systems.modelKey ?? 'none'} }
   areas:
     ${AREA}:
       main: { connection: fixed, model: made-up, prices: { input: "0.10", output: "0.40" } }

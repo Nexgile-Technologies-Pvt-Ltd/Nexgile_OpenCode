@@ -109,6 +109,12 @@ export interface Operators {
   >
 }
 
+/** Whoever hears that a system does not take the sign-in of a connection: `StoredSignIns` of `./sign-ins.ts`. It never rejects. */
+export interface RefusedSignIns {
+  /** `client`: what the Runtime itself shows to the service that signs people in. Otherwise the key of the connection. */
+  tell(areaId: string, connection: string, refused: 'key' | 'client'): Promise<void>
+}
+
 /** For what the answer to the agent does not say. Never holds an input, an answer of a system or a secret. */
 export interface GatewayLog {
   warn(event: string, details: Record<string, string | number | null>): void
@@ -139,6 +145,8 @@ export interface GatewayParts {
   /** Without it, a try reaches only connections that are for tests themselves. */
   trySystems?: TrySystems
   aroundCalls?: AroundCalls
+  /** Without it, only the step that made the call says it. */
+  signIns?: RefusedSignIns
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
   /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */

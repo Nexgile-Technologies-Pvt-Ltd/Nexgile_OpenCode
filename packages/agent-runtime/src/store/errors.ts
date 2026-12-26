@@ -19,7 +19,11 @@ export type StoreProblem =
   | 'newer_database'
   /** This database lacks migrations of this version. */
   | 'older_database'
-  /** The login may do too much or too little. */
+  /** A program that works is not let in any more: the password of its login was changed, or the login is gone. */
+  | 'login_refused'
+  /** A program that works does not trust the certificate that the server shows by now. */
+  | 'certificate_refused'
+  /** The login may do too much or too little, or a program that starts is not let in with it. */
   | 'wrong_login'
   /** The server shows a certificate that this program does not trust, or takes encrypted connections only. */
   | 'wrong_encryption'
@@ -50,8 +54,11 @@ export class StoreError extends Error {
   readonly objectStore: string | undefined
 }
 
-const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full'])
-/** Whether the same question can have an answer in a moment: the database is away, has no room, or changes over to its other machine. */
+const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full', 'login_refused', 'certificate_refused'])
+/**
+ * Whether the same question can have an answer in a moment: the database is away, has no room, or changes over to its other machine. Or an operator
+ * has changed its password or its certificate, and gives this program the new one with the next start: no run may fail because of that.
+ */
 export const isAway = (err: unknown): err is StoreError => err instanceof StoreError && AWAY.has(err.code)
 
 /**
@@ -59,6 +66,10 @@ export const isAway = (err: unknown): err is StoreError => err instanceof StoreE
  * nobody has to change anything in the question.
  */
 export const isDown = (err: unknown): err is StoreError => isAway(err) && err.code !== 'too_slow'
+
+const CERTIFICATE_CODES = /^(?:CERT_[A-Z_]+|ERR_TLS_CERT_ALTNAME_INVALID|(?:DEPTH_ZERO_)?SELF_SIGNED_CERT(?:_IN_CHAIN)?|UNABLE_TO_(?:VERIFY|GET)_[A-Z_]+)$/
+/** Whether this is the code of a certificate that is not trusted, as the clients of the store and of the engine give it. */
+export const isCertificateCode = (code: unknown): boolean => typeof code === 'string' && CERTIFICATE_CODES.test(code)
 
 /** `err` as a StoreError. Errors that are not the database's pass through unchanged. `work` names the transaction. */
 export function storeError(err: unknown, work: string): unknown {
@@ -69,6 +80,7 @@ export function storeError(err: unknown, work: string): unknown {
     return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
   }
   if (isConnectionError(err)) return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
+  if (isCertificateCode((err as { code?: unknown } | null)?.code)) return new StoreError('certificate_refused', `The certificate of the database is not one that this program trusts (${work}).`, { cause: err })
   const state = sqlState(err)
   if (!state) return err
   if (state === '57014') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
@@ -84,8 +96,8 @@ export function storeError(err: unknown, work: string): unknown {
   // 25006 read_only_sql_transaction: another machine has taken its place, and this one takes no changes any more
   if (state === '25006') return new StoreError('unreachable', `The database takes no changes now (${work}).`, { cause: err })
   // 28000, 28P01: no such login or a wrong password; 3D000: no such database
-  if (state.startsWith('28')) return new StoreError('wrong_login', 'The database refuses the login: its name or its password is wrong, or it may not come from here.', { cause: err })
-  if (state === '3D000') return new StoreError('wrong_login', 'The server has no database of this name.', { cause: err })
+  if (state.startsWith('28')) return new StoreError('login_refused', 'The database refuses the login: its name or its password is wrong, or it may not come from here.', { cause: err })
+  if (state === '3D000') return new StoreError('login_refused', 'The server has no database of this name.', { cause: err })
   if (state === '42501') return new StoreError('refused', `The database refused ${work}: the program has no right to it.`, { cause: err })
   const rule = (err as { constraint?: unknown }).constraint
   if (state.startsWith('23')) return new StoreError('refused', `The database refused ${work}${typeof rule === 'string' && rule ? `: rule ${rule}` : ''}.`, { cause: err, rule: typeof rule === 'string' && rule ? rule : undefined })
@@ -109,5 +121,7 @@ export function encryptionProblem(message: string): StoreError | null {
 /** As `storeError`, for the first connection of a program: no row was read yet, so the message is one about the connection. */
 export function openingError(err: unknown, work: string): unknown {
   if (err instanceof StoreError || !(err instanceof Error)) return err
-  return encryptionProblem(err.message) ?? storeError(err, work)
+  const problem = encryptionProblem(err.message) ?? storeError(err, work)
+  // nobody was let in before, so it is the settings that are wrong, and waiting does not help
+  return problem instanceof StoreError && problem.code === 'login_refused' ? new StoreError('wrong_login', problem.message, { cause: err }) : problem
 }
