@@ -1,0 +1,6 @@
+id: an-order
+title: A question about an order is for another team
+workflow: request
+input: { messageId: p-8, from: kim@example.com, known_address: kim@example.com, message: "Where is my parcel? I ordered a lamp two weeks ago." }
+expect:
+  result: other-team

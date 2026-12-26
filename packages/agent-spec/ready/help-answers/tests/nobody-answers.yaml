@@ -1,0 +1,8 @@
+id: nobody-answers
+title: Nobody of the team answers, and the case says so
+workflow: answer
+input: { messageId: m-7, question: "Can I hire a garden table from you for a party?" }
+answers:
+  - { step: ask-service, answer: none }
+expect:
+  result: open

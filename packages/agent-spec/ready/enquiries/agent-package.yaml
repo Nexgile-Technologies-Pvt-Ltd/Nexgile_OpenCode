@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: enquiries
+version: "1.0.0"
+title: Sort new enquiries
+description: Somebody writes to the sales team. An agent reads what they want, a decision table says what happens next and why, and a second agent drafts the answer. What is no enquiry leaves the line, and nobody has to read it first.
+owner: role:sales-lead

@@ -1,0 +1,16 @@
+id: says-nothing
+title: What the contract does not say is not made up
+workflow: contract
+input:
+  contractId: c-says-nothing
+  contract: |
+    Service agreement between Harbour Works (the Customer) and Alder Cloud (the Supplier).
+    
+    2. Term. The agreement begins on 1 March 2027. Either party may end it with a notice of two months to the end of a year.
+    3. Payment. The Customer pays each invoice within 30 days after it has arrived.
+    4. Renewal. After the first year, the agreement goes on by itself for twelve months at a time.
+answers:
+  - { step: ask-lawyer, answer: none }
+expect:
+  result: open
+  output: ["${output.for_lawyer} == 'law, liability'"]

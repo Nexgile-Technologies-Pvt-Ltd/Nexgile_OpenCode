@@ -390,6 +390,19 @@ describe('actions and reads', () => {
     expect(errors(placesOfRead(withRun))).toEqual(['unknown_reference at call.query.run'])
   })
 
+  test('facts are asked for with one thing, and a second one may be missing', () => {
+    const { reads } = fixture('everything')
+    const input = { type: 'object', properties: { thing: { type: 'string' }, other: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }, required: ['thing'] }
+    const looks = (call: object) => placesOfRead(ReadSchema.parse({ ...reads['by-search'], use: undefined, input, call: { facts: '${input.thing}', steps: 4, limit: 50, ...call } })).map(checkPlace)
+    const says = (call: object) => looks(call).flatMap(({ errors, warnings }) => [...errors, ...warnings].map(({ code, path }) => `${code} at ${path.join('.')}`))
+    expect(says({ to: '${input.other}' })).toEqual([])
+    expect(says({})).toEqual([])
+    // without the first thing nothing can be asked
+    expect(says({ facts: '${input.other}' })).toEqual(['may_be_missing at call.facts'])
+    expect(says({ to: '${input.tags}' })).toEqual(['wrong_type at call.to'])
+    expect(says({ to: '${input.nobody}' })).toEqual(['unknown_field at call.to'])
+  })
+
   test('whether a good answer is an error is decided with the answer alone', () => {
     const { reads } = fixture('everything')
     const [field] = Object.keys(reads['one-order']!.output.type === 'object' ? reads['one-order']!.output.properties : {})

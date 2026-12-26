@@ -1,0 +1,10 @@
+id: same-receipt-twice
+title: The same receipt under two names
+workflow: report
+input:
+  reportId: x-5
+  items:
+    - { item: Taxi on Monday, claimed: "18.20", receipt: "Taxi receipt 9913  Station - Hotel  18.20 EUR" }
+    - { item: Taxi on Tuesday, claimed: "18.20", receipt: "TAXI  Receipt: 9913   from Station to Hotel   18.20 EUR" }
+expect:
+  result: same-receipt-twice

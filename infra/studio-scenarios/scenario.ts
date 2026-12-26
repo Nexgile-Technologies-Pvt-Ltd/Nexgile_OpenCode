@@ -23,6 +23,7 @@ export const AREAS = {
   console: 'Console',
   kit: 'Kit and command line',
   pages: 'Pages in the browser',
+  store: 'App store and ready projects',
   journeys: 'Whole journeys',
   operation: 'Speed, load and faults',
 } as const

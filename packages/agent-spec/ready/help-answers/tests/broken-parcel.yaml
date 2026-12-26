@@ -1,0 +1,8 @@
+id: broken-parcel
+title: Who pays for the parcel when the goods arrived broken
+workflow: answer
+input: { messageId: m-4, question: "My cup arrived broken. Do I have to pay for sending it back?" }
+expect:
+  result: answered
+  output: ["${output.source} == 'Returns and refunds'"]
+  judge: ["Does the answer say that the shop pays for the parcel, so that the customer pays nothing for it?"]

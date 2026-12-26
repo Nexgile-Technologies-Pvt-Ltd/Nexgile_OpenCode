@@ -1,0 +1,9 @@
+id: nothing-about-it
+title: A question that no text speaks of goes to a person
+workflow: answer
+input: { messageId: m-6, question: "Do you repair old radios in your shop?" }
+answers:
+  - { step: ask-service, by: role:service-team, value: { answer: "No, we do not repair anything." }, after: 2h }
+expect:
+  result: answered-by-person
+  output: ["${output.known} == 'no'"]

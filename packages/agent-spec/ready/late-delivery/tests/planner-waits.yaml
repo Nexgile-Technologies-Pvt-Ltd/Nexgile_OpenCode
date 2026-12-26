@@ -1,0 +1,9 @@
+id: planner-waits
+title: The planner waits for the motor
+workflow: delay
+input: { messageId: d-3, agreed: 2027-02-01, message: "The motor M-3 is delayed, new date: 15 February 2027. Birch Motors" }
+answers:
+  - { step: ask-planner, by: role:planner, value: { decision: wait }, after: 1h }
+expect:
+  result: wait
+  output: ["not is_missing(${output.orders}) and ${output.orders} == '7001'"]

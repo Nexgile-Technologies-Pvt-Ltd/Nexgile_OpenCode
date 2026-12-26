@@ -1,0 +1,8 @@
+id: in-german
+title: A request in German
+workflow: make-offer
+input: { requestId: r-9, customer: new, message: "Guten Tag, wir brauchen 4 Regale und 2 Schreibtischlampen. Was kosten sie zusammen?" }
+expect:
+  result: written
+  output: ["not is_missing(${output.pays}) and ${output.pays} == 635.80", "not is_missing(${output.letter}) and contains(${output.letter}, '635.80')"]
+  judge: ["Is the letter written in German?"]

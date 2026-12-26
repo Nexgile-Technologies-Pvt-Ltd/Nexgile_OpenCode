@@ -1,0 +1,16 @@
+id: fits
+title: A contract that fits in every point
+workflow: contract
+input:
+  contractId: c-fits
+  contract: |
+    Service agreement between Harbour Works (the Customer) and Alder Cloud (the Supplier).
+    
+    1. Liability. The Supplier is liable for damage up to the amount that the Customer paid in the last twelve months.
+    2. Term. The agreement begins on 1 March 2027. Either party may end it with a notice of two months to the end of a year.
+    3. Payment. The Customer pays each invoice within 30 days after it has arrived.
+    4. Renewal. After the first year, the agreement goes on by itself for twelve months at a time.
+    5. Law. This agreement is governed by the law of Germany.
+expect:
+  result: fits
+  output: ["${output.for_lawyer} == ''", "${output.to_talk} == ''", "len(${output.points}) == 5"]

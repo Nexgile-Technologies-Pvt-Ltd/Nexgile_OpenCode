@@ -1,0 +1,51 @@
+id: letter
+title: The letter
+description: The words come from the agent, and each number from a rule. How many days the offer holds stands here.
+input:
+  type: object
+  properties:
+    opening: { type: string }
+    closing: { type: string }
+    word_sum: { type: string }
+    word_discount: { type: string }
+    word_pays: { type: string }
+    word_days: { type: string }
+    lines: { type: string }
+    sum: { type: string, format: decimal, currency: EUR }
+    percent: { type: integer, title: Discount in percent }
+    pays: { type: string, format: decimal, currency: EUR }
+  required: [opening, closing, word_sum, word_discount, word_pays, word_days, lines, sum, percent, pays]
+output:
+  type: object
+  properties:
+    letter: { type: string }
+  required: [letter]
+table:
+  fits: first
+  rows:
+    - id: no-discount
+      when: { percent: 0 }
+      then:
+        letter: |-
+          ${input.opening}
+
+          ${input.lines}
+          ${input.word_pays}: ${input.pays} euros
+          ${input.word_days}: 30
+
+          ${input.closing}
+  otherwise:
+    letter: |-
+      ${input.opening}
+
+      ${input.lines}
+      ${input.word_sum}: ${input.sum} euros
+      ${input.word_discount}: ${input.percent} %
+      ${input.word_pays}: ${input.pays} euros
+      ${input.word_days}: 30
+
+      ${input.closing}
+state: approved
+source: { kind: document, ref: how-we-sell.pdf, place: page 4, quote: An offer holds for 30 days. }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

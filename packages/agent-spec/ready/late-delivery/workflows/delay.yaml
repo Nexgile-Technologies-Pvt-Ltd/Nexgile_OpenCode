@@ -1,0 +1,107 @@
+id: delay
+title: A supplier is late
+time_zone: Europe/Berlin
+case:
+  key: ${input.messageId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80, title: Number of the message }
+    agreed: { type: string, format: date, title: The day that was agreed }
+    message: { type: string, minLength: 1, maxLength: 20000, title: What the supplier writes }
+  required: [messageId, agreed, message]
+steps:
+  - id: read
+    title: Read the message
+    kind: agent
+    agent: message-reader
+    with: { message: "${input.message}", agreed: "${input.agreed}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: clear
+    title: Do we know the part and the day?
+    kind: choose
+    branches:
+      - id: not-clear
+        title: No delay, no day or no part
+        when: ${steps.read.output.about} != 'delay' or ${steps.read.output.part} == 'none'
+        steps:
+          - { id: for-a-person, title: A person reads the message, kind: end, result: to-a-person, message: "The message ${input.messageId} names no part or no new day. A person of the planning reads it." }
+    otherwise: { steps: [] }
+  - id: touched
+    title: Who is touched?
+    kind: agent
+    agent: who-is-touched
+    with: { part: "${steps.read.output.part}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: orders
+    title: Count the orders
+    kind: rule
+    rule: list-orders
+    with: { orders: "${steps.touched.output.orders}" }
+  - id: days
+    title: How many days later?
+    kind: rule
+    rule: count-days
+    with: { agreed: "${input.agreed}", new_day: "${steps.read.output.new_day}" }
+  - id: bad
+    title: How bad is it?
+    kind: rule
+    rule: how-bad
+    with: { days: "${steps.days.output.days}", orders: "${steps.orders.output.count}" }
+  - id: what-now
+    title: What now?
+    kind: choose
+    branches:
+      - id: fine
+        title: Nobody has to do anything
+        when: ${steps.bad.output.level} == 'none'
+        steps:
+          - { id: no-harm, title: No harm, kind: end, result: no-harm, message: "${steps.bad.output.why}" }
+      - id: note
+        title: A small delay
+        when: ${steps.bad.output.level} == 'small'
+        steps:
+          - { id: noted, title: The planning knows of it, kind: end, result: noted, message: "${steps.read.output.part} comes ${steps.days.output.days} days later. Orders that wait: ${steps.orders.output.numbers}, for ${steps.orders.output.customers}." }
+    otherwise: { steps: [] }
+  - id: ask-planner
+    title: Ask the planner
+    kind: ask
+    to: role:planner
+    question: "${steps.read.output.part} comes ${steps.days.output.days} days later, on ${steps.read.output.new_day}. ${steps.bad.output.why} These orders wait: ${steps.orders.output.numbers}, for ${steps.orders.output.customers}. What do we do?"
+    form:
+      - id: decision
+        label: What do we do?
+        kind: choice
+        required: true
+        options:
+          - { value: wait, label: Wait for it }
+          - { value: elsewhere, label: Buy it elsewhere }
+    deadline: 4h
+    stand_in: role:operations-lead
+    give_up: 2d
+    on_failure:
+      steps:
+        - { id: open, title: Nobody has decided, kind: end, result: open, message: "Nobody has decided about ${steps.read.output.part}." }
+      then: stop
+  - id: said
+    title: What the planner said
+    kind: choose
+    branches:
+      - id: elsewhere
+        title: Buy it elsewhere
+        when: ${steps.ask-planner.output.decision} == 'elsewhere'
+        steps:
+          - { id: buy-elsewhere, title: Buy it elsewhere, kind: end, result: buy-elsewhere, message: "${steps.read.output.part} is bought elsewhere, for the orders ${steps.orders.output.numbers}." }
+    otherwise:
+      steps:
+        - { id: wait, title: Wait for it, kind: end, result: wait, message: "The orders ${steps.orders.output.numbers} wait until ${steps.read.output.new_day}." }
+output:
+  part: ${steps.read.output.part}
+  days: ${steps.days.output.days}
+  orders: ${steps.orders.output.numbers}
+  customers: ${steps.orders.output.customers}
+deadline: 7d
+budget: { money: { amount: "0.15", currency: EUR } }

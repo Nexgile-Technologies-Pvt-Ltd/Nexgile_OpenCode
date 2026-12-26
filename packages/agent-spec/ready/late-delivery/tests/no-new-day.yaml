@@ -1,0 +1,6 @@
+id: no-new-day
+title: It is late, and nobody says until when
+workflow: delay
+input: { messageId: d-6, agreed: 2027-02-01, message: "Unfortunately the valve V-7 is delayed. We cannot say yet when it will arrive." }
+expect:
+  result: to-a-person

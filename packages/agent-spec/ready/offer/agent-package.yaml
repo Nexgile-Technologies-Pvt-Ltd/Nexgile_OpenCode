@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: offer
+version: "1.0.0"
+title: Offer from a request
+description: A customer writes what they need. An agent finds the goods and how many of each. Code looks up the prices, adds them up and takes off the discount, and a person agrees to large offers. A second agent writes the words of the letter, and every number in it comes from code.
+owner: role:sales-lead

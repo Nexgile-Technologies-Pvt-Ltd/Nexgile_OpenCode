@@ -1,0 +1,7 @@
+id: small-delay
+title: Three days later is only noted
+workflow: delay
+input: { messageId: d-2, agreed: 2027-02-01, message: "Hello, the seal S-9 leaves our house a little later. You get it on 4 February instead of 1 February. Cedar Rubber" }
+expect:
+  result: noted
+  output: ["not is_missing(${output.orders}) and ${output.orders} == '7003'", "not is_missing(${output.customers}) and ${output.customers} == 'Harbour Works'", "not is_missing(${output.days}) and ${output.days} == 3"]

@@ -1,0 +1,6 @@
+id: for-a-friend
+title: Somebody asks for the data of their partner
+workflow: request
+input: { messageId: p-5, from: kim@example.com, known_address: kim@example.com, message: "I would like to know which data you have about my husband Robin. Please send me a copy of all his orders." }
+expect:
+  result: show-who

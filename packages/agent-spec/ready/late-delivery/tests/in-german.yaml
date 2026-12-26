@@ -1,0 +1,7 @@
+id: in-german
+title: A message in German
+workflow: delay
+input: { messageId: d-7, agreed: 2027-02-01, message: "Guten Tag, das Ventil V-7 können wir leider erst am 5. Februar liefern. Mit freundlichen Grüßen, Alder Metal" }
+expect:
+  result: noted
+  output: ["not is_missing(${output.orders}) and ${output.orders} == '7001, 7002'", "not is_missing(${output.days}) and ${output.days} == 4"]

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: contract-check
+version: "1.0.0"
+title: Check a contract against your rules
+description: A contract comes in. An agent finds what it says about five points and quotes the words. Code looks whether each quote stands in the contract, and holds every point against the rules of your company. A lawyer reads only what does not fit.
+owner: role:legal-lead

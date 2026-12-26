@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads one message, and drafts a short answer in the language of the person.

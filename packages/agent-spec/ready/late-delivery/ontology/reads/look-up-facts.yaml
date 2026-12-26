@@ -1,0 +1,39 @@
+id: look-up-facts
+title: Look up facts
+description: Says what the documents of the company say about a thing, such as a supplier, a part or an order, and how two things belong together. Each fact comes with its document and its words. Use it when an answer goes over several documents. When facts contradict each other, name both and choose none.
+connection: documents
+call: { facts: "${input.thing}", to: "${input.other}", steps: 4, limit: 50 }
+input:
+  type: object
+  properties:
+    thing: { type: string, description: "The name of the thing, as people write it." }
+    other: { type: string, description: "The name of a second thing, to hear how the two are joined. Leave it out to hear everything about the first one." }
+  required: [thing]
+output:
+  type: array
+  maxItems: 50
+  items:
+    type: object
+    properties:
+      from: { type: string }
+      from_id: { type: string }
+      from_kind: { type: string }
+      relation: { type: string }
+      to: { type: string }
+      to_id: { type: string }
+      to_kind: { type: string }
+      words: { type: string }
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      place: { type: string }
+      from_about: { type: string, nullable: true }
+      to_about: { type: string, nullable: true }
+      changed_at: { type: string, nullable: true }
+      contradicts: { type: boolean }
+      step: { type: integer }
+    required: [from, from_id, relation, to, to_id, words, title, contradicts]
+state: approved
+source: { kind: document, ref: documents/ }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

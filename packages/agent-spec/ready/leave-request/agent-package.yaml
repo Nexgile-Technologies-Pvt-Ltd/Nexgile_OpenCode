@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: leave-request
+version: "1.0.0"
+title: Leave request
+description: Somebody writes in their own words when they want to be away. An agent takes the days out of the text. A decision table says yes at once where the rules are clear, and asks the manager in every other case. It never says no by itself.
+owner: role:people-lead

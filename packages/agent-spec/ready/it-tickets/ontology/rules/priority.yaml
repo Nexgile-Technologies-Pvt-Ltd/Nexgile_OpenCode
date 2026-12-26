@@ -1,0 +1,31 @@
+id: priority
+title: How urgent a ticket is
+description: Who is touched, and whether work stops, decide about it. How loud somebody writes does not.
+input:
+  type: object
+  properties:
+    people: { type: string, enum: [one, several, everybody], title: Who is touched }
+    stops_work: { type: boolean, title: Does work stop? }
+    safety: { type: boolean, title: "Is it about safety, such as a stolen device?" }
+  required: [people, stops_work, safety]
+output:
+  type: object
+  properties:
+    impact: { type: string, enum: ["1", "2", "3"] }
+    urgency: { type: string, enum: ["1", "2", "3"] }
+    call_somebody: { type: boolean }
+    why: { type: string }
+  required: [impact, urgency, call_somebody, why]
+table:
+  fits: first
+  rows:
+    - { id: safety, when: { safety: true }, then: { impact: "1", urgency: "1", call_somebody: true, why: "It is about safety: a stolen device, a wrong login or a message that wants a password." } }
+    - { id: everybody-stops, when: { people: everybody, stops_work: true }, then: { impact: "1", urgency: "1", call_somebody: true, why: Nobody can work. } }
+    - { id: several-stop, when: { people: several, stops_work: true }, then: { impact: "2", urgency: "1", call_somebody: false, why: Several people cannot work. } }
+    - { id: one-stops, when: { people: one, stops_work: true }, then: { impact: "3", urgency: "1", call_somebody: false, why: One person cannot work. } }
+    - { id: many, when: { people: [several, everybody] }, then: { impact: "2", urgency: "2", call_somebody: false, why: "Several people are touched, and they can work." } }
+  otherwise: { impact: "3", urgency: "3", call_somebody: false, why: "One person is touched, and can work." }
+state: approved
+source: { kind: document, ref: how-the-desk-works.pdf, place: page 3 }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

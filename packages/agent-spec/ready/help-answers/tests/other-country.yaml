@@ -1,0 +1,9 @@
+id: other-country
+title: What is close to the question is no answer
+workflow: answer
+input: { messageId: m-5, question: "Until when does a parcel to my sister in Norway arrive if I order today?" }
+answers:
+  - { step: ask-service, by: role:service-team, value: { answer: We do not deliver to Norway yet. }, after: 1h }
+expect:
+  result: answered-by-person
+  output: ["${output.known} == 'no'"]

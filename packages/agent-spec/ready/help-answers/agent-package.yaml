@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: help-answers
+version: "1.0.0"
+title: Answers from your help texts
+description: A customer asks a question. An agent looks for the answer in your own texts, and names the text it comes from. When the texts do not say it, a person of the service team answers.
+owner: role:service-lead

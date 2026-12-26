@@ -1,0 +1,19 @@
+id: count-days
+title: How many days later
+input:
+  type: object
+  properties:
+    agreed: { type: string, format: date }
+    new_day: { type: string, format: date }
+  required: [agreed, new_day]
+output:
+  type: object
+  properties:
+    days: { type: integer }
+  required: [days]
+expressions:
+  days: days_between(${input.agreed}, ${input.new_day})
+state: approved
+source: { kind: document, ref: planning-rules.pdf, place: page 1 }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

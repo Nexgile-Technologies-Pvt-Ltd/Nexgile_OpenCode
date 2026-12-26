@@ -1,0 +1,33 @@
+id: item-fits
+title: Is this receipt paid without a question?
+description: The limits of the company, one row for each. What does not fit is no refusal. A person looks at it.
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [hotel, meal, travel, other], title: What it is }
+    amount: { type: string, format: decimal, currency: EUR, title: What was paid }
+    claimed: { type: string, format: decimal, currency: EUR, title: What the person wants back }
+    euros: { type: boolean, title: In euros }
+    alcohol: { type: boolean, title: With alcohol }
+  required: [kind, amount, claimed, euros, alcohol]
+output:
+  type: object
+  properties:
+    decision: { type: string, enum: [pay, look] }
+    why: { type: string }
+  required: [decision, why]
+table:
+  fits: first
+  rows:
+    - { id: other-currency, when: { euros: false }, then: { decision: look, why: It is not in euros. } }
+    - { id: other-sum, when: { claimed: { expr: "${input.claimed} != ${input.amount}" } }, then: { decision: look, why: The receipt has another sum. } }
+    - { id: alcohol, when: { alcohol: true }, then: { decision: look, why: There is alcohol on it. } }
+    - { id: other-kind, when: { kind: other }, then: { decision: look, why: "It is no hotel, no meal and no travel." } }
+    - { id: hotel, when: { kind: hotel, amount: { more: "180.00" } }, then: { decision: look, why: A night costs more than 180 euros. } }
+    - { id: meal, when: { kind: meal, amount: { more: "45.00" } }, then: { decision: look, why: A meal costs more than 45 euros. } }
+    - { id: travel, when: { kind: travel, amount: { more: "400.00" } }, then: { decision: look, why: The way costs more than 400 euros. } }
+  otherwise: { decision: pay, why: It fits. }
+state: approved
+source: { kind: document, ref: travel-policy.pdf, place: page 2, quote: "A night costs at most 180 euros, a meal at most 45." }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

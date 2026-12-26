@@ -1,0 +1,7 @@
+id: large-budget
+title: A large budget is called today, also when nobody says for how many people
+workflow: enquiry
+input: { enquiryId: e-2, message: "We want to buy new desks for our office next year. We have set aside 35000 euros for it. Please send us an offer." }
+expect:
+  result: sorted
+  output: ["${output.next} == 'call'", "${output.why} == 'They can spend 20000 euros or more.'"]

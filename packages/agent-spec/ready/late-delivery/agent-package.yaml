@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: late-delivery
+version: "1.0.0"
+title: A delivery comes late
+description: A supplier writes that a part comes later. An agent looks up in your own documents which orders need this part and who is waiting for them. A decision table says how bad it is, and the planner decides whether to wait or to buy elsewhere.
+owner: role:operations-lead

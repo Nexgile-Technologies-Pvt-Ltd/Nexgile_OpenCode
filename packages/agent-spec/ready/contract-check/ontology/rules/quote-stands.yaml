@@ -1,0 +1,21 @@
+id: quote-stands
+title: Does the quote stand in the contract?
+description: A model can make up a sentence. Code finds it out.
+input:
+  type: object
+  properties:
+    contract: { type: string }
+    word: { type: string }
+    quote: { type: string }
+  required: [contract, word, quote]
+output:
+  type: object
+  properties:
+    stands: { type: boolean }
+  required: [stands]
+expressions:
+  stands: ${input.word} == 'silent' or (len(trim(${input.quote})) > 5 and contains(${input.contract}, trim(${input.quote})))
+state: approved
+source: { kind: document, ref: contract-rules.pdf, place: page 1 }
+owner: role:legal-lead
+valid: { from: 2026-01-01, until: null }

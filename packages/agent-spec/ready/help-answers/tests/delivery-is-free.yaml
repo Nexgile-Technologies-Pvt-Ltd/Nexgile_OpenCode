@@ -1,0 +1,7 @@
+id: delivery-is-free
+title: A number of the texts stays as it is
+workflow: answer
+input: { messageId: m-2, question: "From which amount on do I not pay for the delivery of a book?" }
+expect:
+  result: answered
+  output: ["contains(${output.answer}, '80')", "${output.source} == 'Delivery'"]

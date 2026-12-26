@@ -1,0 +1,6 @@
+id: no-customer
+title: Nobody of this name is a customer
+workflow: request
+input: { messageId: p-4, from: sam@example.org, known_address: none, message: "Which data do you have about me?" }
+expect:
+  result: show-who

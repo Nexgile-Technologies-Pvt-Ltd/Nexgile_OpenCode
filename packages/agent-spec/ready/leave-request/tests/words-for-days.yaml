@@ -1,0 +1,7 @@
+id: words-for-days
+title: The days are named in words
+workflow: leave
+input: { requestId: l-2, today: 2027-05-03, left: 20, message: "Can I take Friday of next week off? Just the one day." }
+expect:
+  result: agreed
+  output: ["${output.from} == 2027-05-14", "${output.days} == 1"]

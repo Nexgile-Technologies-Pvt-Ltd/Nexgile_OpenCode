@@ -1,0 +1,3 @@
+# The facts about parts and orders come out of the documents of this project.
+connections:
+  documents: { kind: documents, title: Parts and orders, access: itself }

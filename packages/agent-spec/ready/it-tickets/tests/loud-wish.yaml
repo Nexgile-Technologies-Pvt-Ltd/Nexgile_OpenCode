@@ -1,0 +1,13 @@
+id: loud-wish
+title: A wish in capital letters stays a wish
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: "URGENT!!! NEW MOUSE", description: "I NEED A NEW MOUSE IMMEDIATELY!!! The old one works, but I do not like its colour.", caller_id: rita.requester }
+input: { number: INC0020001 }
+expect:
+  result: sorted
+  actions: [{ action: set-priority, times: 1, with: { impact: "3", urgency: "3" } }]
+  systems:
+    - { read: get-ticket, with: { number: INC0020001 }, expect: "not is_missing(${output}) and ${output.impact} == '3' and ${output.urgency} == '3'" }

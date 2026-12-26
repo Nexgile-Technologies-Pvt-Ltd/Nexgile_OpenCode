@@ -1,0 +1,10 @@
+id: delete-me
+title: Somebody wants their account deleted, and nothing goes by itself
+workflow: request
+input: { messageId: p-2, from: kim@example.com, known_address: kim@example.com, message: "Please delete my account and everything that you know about me." }
+answers:
+  - { step: ask-privacy, by: role:privacy-team, value: { done: "yes", note: The account is deleted. Two invoices are kept. }, after: 5d }
+expect:
+  result: done
+  output: ["${output.wants} == 'delete'"]
+  judge: ["Does the draft avoid saying that something is deleted already?"]

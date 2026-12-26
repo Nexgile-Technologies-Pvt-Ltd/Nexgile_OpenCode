@@ -1,0 +1,6 @@
+id: how-many
+title: The customer does not say how many
+workflow: make-offer
+input: { requestId: r-7, customer: new, message: "We need some shelves for our archive. Can you make us an offer?" }
+expect:
+  result: to-a-person

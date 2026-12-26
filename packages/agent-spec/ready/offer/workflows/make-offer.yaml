@@ -1,0 +1,134 @@
+id: make-offer
+title: Make an offer
+time_zone: Europe/Berlin
+case:
+  key: ${input.requestId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    requestId: { type: string, minLength: 1, maxLength: 80, title: Number of the request }
+    customer: { type: string, enum: [new, known], title: New or known customer }
+    message: { type: string, minLength: 1, maxLength: 20000, title: What the customer writes }
+  required: [requestId, customer, message]
+steps:
+  - id: read
+    title: Find the goods
+    kind: agent
+    agent: request-reader
+    with: { message: "${input.message}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: clear
+    title: Is every line clear?
+    kind: choose
+    branches:
+      - id: not-clear
+        title: Something is missing, or not in our list
+        when: len(${steps.read.output.lines}) == 0 or len(where(${steps.read.output.lines}, "count", "==", 0)) > 0 or len(where(${steps.read.output.lines}, "goods", "==", "other")) > 0
+        steps:
+          - { id: for-a-person, title: A person makes this offer, kind: end, result: to-a-person, message: "The request ${input.requestId} leaves out how many, or names goods that are not in our list." }
+    otherwise: { steps: [] }
+  - id: prices
+    title: Look up each price
+    kind: each
+    items: ${steps.read.output.lines}
+    at_once: 10
+    max: 20
+    steps:
+      - { id: price, title: The price, kind: rule, rule: price-of, with: { goods: "${item.goods}" } }
+      - { id: together, title: Times how many, kind: rule, rule: line-sum, with: { price: "${steps.price.output.price}", count: "${item.count}" } }
+    output: { together: "${steps.together.output.together}", words: "${item.count} x ${steps.price.output.title} = ${steps.together.output.together} euros" }
+  - id: sum
+    title: Add them up
+    kind: rule
+    rule: add-up
+    with: { lines: "${steps.prices.output}" }
+  - id: discount
+    title: Which discount?
+    kind: rule
+    rule: discount
+    with: { sum: "${steps.sum.output.sum}", customer: "${input.customer}" }
+  - id: total
+    title: What the customer pays
+    kind: rule
+    rule: to-pay
+    with: { sum: "${steps.sum.output.sum}", percent: "${steps.discount.output.percent}" }
+  - id: large
+    title: Is it a large offer?
+    kind: choose
+    branches:
+      - id: needs-yes
+        title: A person has to agree
+        when: ${steps.discount.output.needs_yes}
+        steps:
+          - id: ask-lead
+            title: Ask the head of sales
+            kind: ask
+            to: role:sales-lead
+            question: "The offer ${input.requestId} comes to ${steps.total.output.pays} euros, with ${steps.discount.output.percent} percent off. May it go out?"
+            form:
+              - id: decision
+                label: May it go out?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: "Yes" }
+                  - { value: "no", label: "No" }
+            deadline: 24h
+            give_up: 5d
+            on_failure:
+              steps:
+                - { id: nobody-said, title: Nobody has decided, kind: end, result: open, message: "Nobody has decided about the offer ${input.requestId}." }
+              then: stop
+          - id: said
+            title: What was said
+            kind: choose
+            branches:
+              - id: said-no
+                title: No
+                when: ${steps.ask-lead.output.decision} == 'no'
+                steps:
+                  - { id: refused, title: The offer does not go out, kind: end, result: refused, message: "The head of sales said no to the offer ${input.requestId}." }
+            otherwise: { steps: [] }
+    otherwise: { steps: [] }
+  - id: write
+    title: Write the words of the letter
+    kind: agent
+    agent: offer-writer
+    with: { message: "${input.message}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  # Every number in the letter comes from code. A model that writes one all the same is found out here.
+  - id: no-numbers
+    title: Did the agent write a number?
+    kind: choose
+    branches:
+      - id: has-number
+        title: There is a number in its words
+        when: matches(${steps.write.output.opening}, "[0-9]") or matches(${steps.write.output.closing}, "[0-9]") or matches(${steps.write.output.word_pays}, "[0-9]") or matches(${steps.write.output.word_discount}, "[0-9]")
+        steps:
+          - { id: person-writes, title: A person writes the letter, kind: end, result: to-a-person, message: "The words for ${input.requestId} have a number in them that nobody has calculated. A person writes the letter." }
+    otherwise: { steps: [] }
+  - id: letter
+    title: Put the letter together
+    kind: rule
+    rule: letter
+    with:
+      opening: ${steps.write.output.opening}
+      closing: ${steps.write.output.closing}
+      word_sum: ${steps.write.output.word_sum}
+      word_discount: ${steps.write.output.word_discount}
+      word_pays: ${steps.write.output.word_pays}
+      word_days: ${steps.write.output.word_days}
+      lines: ${steps.sum.output.words}
+      sum: ${steps.sum.output.sum}
+      percent: ${steps.discount.output.percent}
+      pays: ${steps.total.output.pays}
+  - { id: written, title: The offer is written, kind: end, result: written, message: "The offer ${input.requestId} comes to ${steps.total.output.pays} euros." }
+output:
+  percent: ${steps.discount.output.percent}
+  pays: ${steps.total.output.pays}
+  letter: ${steps.letter.output.letter}
+deadline: 10d
+budget: { money: { amount: "0.15", currency: EUR } }

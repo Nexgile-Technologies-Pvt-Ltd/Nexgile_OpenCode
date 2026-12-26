@@ -1,0 +1,32 @@
+id: sum-up
+title: Put the points together
+input:
+  type: object
+  properties:
+    points:
+      type: array
+      maxItems: 20
+      items:
+        type: object
+        properties:
+          point: { type: string }
+          verdict: { type: string, enum: [fine, talk, lawyer] }
+          why: { type: string }
+          quote: { type: string }
+        required: [point, verdict, why, quote]
+  required: [points]
+output:
+  type: object
+  properties:
+    all_there: { type: boolean }
+    for_lawyer: { type: string }
+    to_talk: { type: string }
+  required: [all_there, for_lawyer, to_talk]
+expressions:
+  all_there: len(${input.points}) == 5 and len(unique(${input.points}, "point")) == 5
+  for_lawyer: join(sort(pick(where(${input.points}, "verdict", "==", "lawyer"), "point")), ", ")
+  to_talk: join(sort(pick(where(${input.points}, "verdict", "==", "talk"), "point")), ", ")
+state: approved
+source: { kind: document, ref: contract-rules.pdf, place: page 1 }
+owner: role:legal-lead
+valid: { from: 2026-01-01, until: null }

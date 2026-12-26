@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: it-tickets
+version: "1.0.0"
+title: Sort the tickets of the IT desk
+description: A new ticket comes in. An agent reads it, a decision table says how urgent it is, and the ticket gets its category, its priority and a note that says why. When something stops everybody from working, the person on call hears of it at once.
+owner: role:it-lead

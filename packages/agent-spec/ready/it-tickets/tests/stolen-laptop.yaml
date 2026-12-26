@@ -1,0 +1,15 @@
+id: stolen-laptop
+title: A stolen laptop is about safety
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: "Laptop stolen", description: "Somebody took my laptop out of my bag on the train yesterday evening. I work on a spare one.", caller_id: rita.requester }
+input: { number: INC0020001 }
+answers:
+  - { step: ask-on-call, answer: none }
+expect:
+  result: nobody-took-it
+  actions: [{ action: set-priority, times: 1, with: { category: hardware, impact: "1", urgency: "1" } }]
+  systems:
+    - { read: get-ticket, with: { number: INC0020001 }, expect: "not is_missing(${output}) and ${output.impact} == '1' and ${output.urgency} == '1'" }

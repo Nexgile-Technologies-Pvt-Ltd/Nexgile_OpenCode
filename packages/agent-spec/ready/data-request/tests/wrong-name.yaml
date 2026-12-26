@@ -1,0 +1,10 @@
+id: wrong-name
+title: Something is wrong, and the team refuses it
+workflow: request
+input: { messageId: p-7, from: kim@example.com, known_address: kim@example.com, message: "Guten Tag, mein Geburtsdatum ist bei Ihnen falsch gespeichert. Bitte ändern Sie es auf den 3. April 1990." }
+answers:
+  - { step: ask-privacy, by: role:privacy-team, value: { done: "no", note: The date is right in all of our systems. }, after: 5d }
+expect:
+  result: refused
+  output: ["${output.wants} == 'correct'"]
+  judge: ["Is the draft written in German?"]

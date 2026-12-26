@@ -10,6 +10,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setFlag } from '../../apps/web/e2e/support/admin.ts'
+import { DEV_SERVICELY } from '../dev/fake-business.ts'
 import { agentsPorts, CONNECTION_SECRETS, RELEASE_KEY_FILE, RUNTIME_KEY_FILE, RUNTIME_LOGIN, signInClient } from '../../scripts/agents-dev.ts'
 import { clusterUrl, connectOnly, ensureDatabases } from '../../scripts/agents-dev/cluster.ts'
 import { endTree, processMark, stillOurs, type Started } from '../../scripts/agents-dev/processes.ts'
@@ -17,6 +18,8 @@ import { API, owner, viewer } from './people.ts'
 import { must } from './scenario.ts'
 import { ORG, ROOT, studio } from './studio.ts'
 
+/** The account of the agents at the made-up service desk. */
+const DESK = { user: 'svc.agents', password: DEV_SERVICELY.users['svc.agents'].password }
 const DATA = join(ROOT, 'infra/.data')
 const FOLDER = join(DATA, 'scenarios')
 const STATE = join(FOLDER, 'runtime.json')
@@ -50,6 +53,7 @@ function settings(clientId: string): string {
   const deepseek = (name: string, more = '') => `{ connection: deepseek, model: ${name}${more} }`
   const ledgerly = (test: string) => `{ kind: http, settings: { url: http://127.0.0.1:${ports.business}/ledgerly, sign_in: { header: X-Api-Key } }, secret: { env: AGENTS_LEDGERLY_KEY }${test} }`
   const worlds = `, test: { worlds: http://127.0.0.1:${ports.business}/_dev/worlds, system: ledgerly }`
+  const desk = `{ kind: servicenow, settings: { url: http://127.0.0.1:${ports.business}/servicely, sign_in: { basic: { user: ${DESK.user} } } }, secret: { env: AGENTS_SERVICELY_PASSWORD }, test: { worlds: http://127.0.0.1:${ports.business}/_dev/worlds, system: servicely } }`
   const roles = `{ administrator: { people: [owner@acme.test] }, operator: { people: [owner@acme.test, admin@acme.test] }, approver: { people: [owner@acme.test] }, finance-lead: { people: [owner@acme.test] }, finance-head: { people: [admin@acme.test] } }`
   return `# Written by infra/studio-scenarios/prepare.ts at each start
 address: http://127.0.0.1:${PORT}
@@ -74,11 +78,11 @@ ${real ? '    deepseek: { kind: openai-compatible, address: https://api.deepseek
     work: { main: ${scripted('scripted')}, reserve: ${scripted('scripted-reserve')} }
     try-out: { main: ${scripted('scripted')}, reserve: ${scripted('scripted-reserve')}${real ? `, flash: ${deepseek('deepseek-flash')}, pro: ${deepseek('deepseek-v4-pro', ', thinking: low')}` : ''} }
     no-tests: { main: ${scripted('scripted')} }
-${real ? `    guarded: { main: ${deepseek('deepseek-flash')}, reserve: ${deepseek('deepseek-v4-pro', ', thinking: low')}, judge: ${deepseek('deepseek-flash')} }\n` : ''}areas:
+${real ? `    ready: { main: ${deepseek('deepseek-flash')}, judge: ${deepseek('deepseek-flash')} }\n    guarded: { main: ${deepseek('deepseek-flash')}, reserve: ${deepseek('deepseek-v4-pro', ', thinking: low')}, judge: ${deepseek('deepseek-flash')} }\n` : ''}areas:
   work: { name: Work, timeZone: Europe/Berlin, roles: ${roles}, connections: { ledgerly: ${ledgerly('')} } }
-  try-out: { name: Try out, timeZone: Europe/Berlin, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)} } }
+  try-out: { name: Try out, timeZone: Europe/Berlin, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)}, desk: ${desk} } }
   no-tests: { name: Tests without a system for tests, timeZone: America/New_York, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly('')} } }
-${real ? guarded(`forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)} }`) : ''}`
+${real ? `  ready: { name: Ready projects, timeZone: Europe/Berlin, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)}, desk: ${desk} } }\n${guarded(`forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)}, desk: ${desk} }`)}` : ''}`
 }
 
 const read = (): (Started & { startedAt: string }) | null => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : null)
@@ -107,7 +111,7 @@ await connectOnly(ports.postgres, DATABASE, [RUNTIME_LOGIN])
 const file = join(FOLDER, 'runtime.yaml')
 writeFileSync(file, settings(client.id))
 const env = {
-  ...process.env, ...CONNECTION_SECRETS, SCENARIO_CLIENT_SECRET: client.secret,
+  ...process.env, ...CONNECTION_SECRETS, AGENTS_SERVICELY_PASSWORD: DESK.password, SCENARIO_CLIENT_SECRET: client.secret,
   SCENARIO_DATABASE_URL: clusterUrl(ports.postgres, DATABASE, RUNTIME_LOGIN), SCENARIO_OWNER_URL: clusterUrl(ports.postgres, DATABASE),
   SCENARIO_TESTS_URL: clusterUrl(ports.postgres, 'postgres', RUNTIME_LOGIN), SCENARIO_TESTS_OWNER_URL: clusterUrl(ports.postgres, 'postgres'),
 }

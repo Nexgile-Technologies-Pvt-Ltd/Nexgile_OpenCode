@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Searches in the help texts and writes a short answer in the language of the customer.

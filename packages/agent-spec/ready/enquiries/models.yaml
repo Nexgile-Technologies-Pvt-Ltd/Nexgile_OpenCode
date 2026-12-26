@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads an enquiry, fills in a form, and drafts the answer. A small and fast model is enough.

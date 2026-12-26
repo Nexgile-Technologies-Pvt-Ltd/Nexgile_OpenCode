@@ -1,0 +1,2 @@
+connections:
+  documents: { kind: documents, title: Help texts of this project, access: itself }

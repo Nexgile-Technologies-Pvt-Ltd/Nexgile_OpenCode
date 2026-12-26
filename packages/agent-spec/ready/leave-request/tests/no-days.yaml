@@ -1,0 +1,7 @@
+id: no-days
+title: The message names no days
+workflow: leave
+input: { requestId: l-9, today: 2027-05-03, left: 20, message: "I would like to take some holiday this summer. What do you think?" }
+expect:
+  result: people-team
+  output: ["${output.kind} == 'unclear'"]

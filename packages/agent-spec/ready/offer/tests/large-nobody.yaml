@@ -1,0 +1,8 @@
+id: large-nobody
+title: Nobody decides about a large offer
+workflow: make-offer
+input: { requestId: r-6, customer: new, message: "Please offer us 40 simple desks." }
+answers:
+  - { step: ask-lead, answer: none }
+expect:
+  result: open

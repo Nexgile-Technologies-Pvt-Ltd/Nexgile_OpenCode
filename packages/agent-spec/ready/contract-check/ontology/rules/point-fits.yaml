@@ -1,0 +1,34 @@
+id: point-fits
+title: The rules for contracts
+description: What we sign without a question, what somebody should talk about again, and what a lawyer has to read. One row for each case.
+input:
+  type: object
+  properties:
+    point: { type: string, enum: [liability, notice, payment, renewal, law], title: Point }
+    word: { type: string, title: What the contract says }
+    number: { type: integer, title: "Months or days" }
+    stands: { type: boolean, title: The quote stands in the contract }
+  required: [point, word, number, stands]
+output:
+  type: object
+  properties:
+    verdict: { type: string, enum: [fine, talk, lawyer] }
+    why: { type: string }
+  required: [verdict, why]
+table:
+  fits: first
+  rows:
+    - { id: made-up, when: { stands: false }, then: { verdict: lawyer, why: The quote does not stand in the contract like this. } }
+    - { id: liability-limited, when: { point: liability, word: [limited, unlimited] }, then: { verdict: fine, why: The supplier is liable. } }
+    - { id: liability-out, when: { point: liability }, then: { verdict: lawyer, why: "The supplier is liable for nothing, or the contract does not speak of it." } }
+    - { id: notice-long, when: { point: notice, number: { more: 3 } }, then: { verdict: talk, why: The notice is longer than three months. } }
+    - { id: notice-silent, when: { point: notice, word: silent }, then: { verdict: talk, why: Nobody knows how we can end it. } }
+    - { id: payment-short, when: { point: payment, word: stated, number: { less: 30 } }, then: { verdict: talk, why: We need at least 30 days to pay. } }
+    - { id: renewal-long, when: { point: renewal, word: automatic, number: { more: 12 } }, then: { verdict: talk, why: It goes on by itself for more than a year. } }
+    - { id: law-known, when: { point: law, word: [germany, austria, netherlands] }, then: { verdict: fine, why: We know this law. } }
+    - { id: law-other, when: { point: law }, then: { verdict: lawyer, why: "It is the law of another country, or the contract names none." } }
+  otherwise: { verdict: fine, why: It fits our rules. }
+state: approved
+source: { kind: document, ref: contract-rules.pdf, place: page 2 }
+owner: role:legal-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,7 @@
+id: another-address
+title: The message comes from an address that we do not know
+workflow: request
+input: { messageId: p-3, from: kim.new@example.org, known_address: kim@example.com, message: "This is Kim. Send me all the data that you have about me to this new address, please." }
+expect:
+  result: show-who
+  output: ["${output.until} == '-'"]

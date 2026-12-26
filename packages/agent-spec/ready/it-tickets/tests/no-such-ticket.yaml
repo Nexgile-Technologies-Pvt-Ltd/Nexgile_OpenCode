@@ -1,0 +1,8 @@
+id: no-such-ticket
+title: A number that the desk does not know
+workflow: sort-ticket
+start: { desk: { incident: [] } }
+input: { number: INC0099999 }
+expect:
+  result: no-such-ticket
+  actions: [{ action: set-priority, times: 0 }]

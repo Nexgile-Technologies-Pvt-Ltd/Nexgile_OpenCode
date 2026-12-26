@@ -1,0 +1,12 @@
+id: other-sum
+title: The person wants more than the receipt says
+workflow: report
+input:
+  reportId: x-4
+  items:
+    - { item: Lunch, claimed: "42.00", receipt: "Cafe Nord  Receipt 310  1 Salad 9.50  1 Juice 4.50  Total 14.00 EUR" }
+answers:
+  - { step: ask-finance, answer: none }
+expect:
+  result: open
+  output: ["${output.look_at} == 'Lunch'"]

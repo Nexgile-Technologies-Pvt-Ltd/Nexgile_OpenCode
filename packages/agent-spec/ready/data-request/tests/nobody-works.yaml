@@ -1,0 +1,8 @@
+id: nobody-works
+title: Nobody works on it for four weeks
+workflow: request
+input: { messageId: p-9, from: kim@example.com, known_address: kim@example.com, message: "Please send me a copy of my data." }
+answers:
+  - { step: ask-privacy, answer: none }
+expect:
+  result: too-late

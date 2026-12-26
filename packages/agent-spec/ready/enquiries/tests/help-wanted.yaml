@@ -1,0 +1,7 @@
+id: help-wanted
+title: Somebody has bought already and needs help
+workflow: enquiry
+input: { enquiryId: e-7, message: "The desk that I bought from you last week has a broken leg. What do I do now?" }
+expect:
+  result: passed-on
+  output: ["${output.next} == 'service'", "is_missing(${output.draft})"]

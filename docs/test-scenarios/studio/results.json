@@ -20,6 +20,7 @@
   "console": "Console",
   "kit": "Kit and command line",
   "pages": "Pages in the browser",
+  "store": "App store and ready projects",
   "journeys": "Whole journeys",
   "operation": "Speed, load and faults"
  },
@@ -2419,6 +2420,132 @@
    "expected": "It is saved as a draft and comes back byte for byte."
   },
   {
+   "id": "STO-101",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for customer service: Answers from your help texts",
+   "steps": "A new project gets the files of \"Answers from your help texts\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-102",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for customer service: Goodwill after a complaint",
+   "steps": "A new project gets the files of \"Goodwill after a complaint\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-103",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for customer service: From the front desk to finance",
+   "steps": "A new project gets the files of \"From the front desk to finance\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-104",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for sales: Sort new enquiries",
+   "steps": "A new project gets the files of \"Sort new enquiries\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-105",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for sales: Offer from a request",
+   "steps": "A new project gets the files of \"Offer from a request\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-106",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for people: Leave request",
+   "steps": "A new project gets the files of \"Leave request\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-107",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for finance: Refund from a letter",
+   "steps": "A new project gets the files of \"Refund from a letter\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-108",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for finance: The claims of a day",
+   "steps": "A new project gets the files of \"The claims of a day\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-109",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for finance: New bank details of a supplier",
+   "steps": "A new project gets the files of \"New bank details of a supplier\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-110",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for finance: Check an expense report",
+   "steps": "A new project gets the files of \"Check an expense report\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-111",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for IT: Sort the tickets of the IT desk",
+   "steps": "A new project gets the files of \"Sort the tickets of the IT desk\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-112",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for operations: A delivery comes late",
+   "steps": "A new project gets the files of \"A delivery comes late\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-113",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for law: Check a contract against your rules",
+   "steps": "A new project gets the files of \"Check a contract against your rules\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
+   "id": "STO-114",
+   "area": "store",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Ready project for law: Somebody asks for their data",
+   "steps": "A new project gets the files of \"Somebody asks for their data\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
+   "expected": "Every run of every test passes."
+  },
+  {
    "id": "TAB-101",
    "area": "tables",
    "kind": "Boundary",
@@ -4415,6 +4542,104 @@
    "actual": "saved, and the same bytes come back",
    "ms": 88,
    "at": "2026-12-26T16:44:47.004Z"
+  },
+  {
+   "id": "STO-101",
+   "status": "pass",
+   "actual": "24 of 24 runs of 8 tests passed",
+   "ms": 13635,
+   "at": "2026-12-26T23:09:17.805Z"
+  },
+  {
+   "id": "STO-102",
+   "status": "pass",
+   "actual": "36 of 36 runs of 12 tests passed",
+   "ms": 88082,
+   "at": "2026-12-26T23:10:32.251Z"
+  },
+  {
+   "id": "STO-103",
+   "status": "pass",
+   "actual": "36 of 36 runs of 12 tests passed",
+   "ms": 51418,
+   "at": "2026-12-26T23:09:55.588Z"
+  },
+  {
+   "id": "STO-104",
+   "status": "pass",
+   "actual": "30 of 30 runs of 10 tests passed",
+   "ms": 65390,
+   "at": "2026-12-26T23:10:09.559Z"
+  },
+  {
+   "id": "STO-105",
+   "status": "pass",
+   "actual": "30 of 30 runs of 10 tests passed",
+   "ms": 116438,
+   "at": "2026-12-26T23:11:14.243Z"
+  },
+  {
+   "id": "STO-106",
+   "status": "pass",
+   "actual": "30 of 30 runs of 10 tests passed",
+   "ms": 85823,
+   "at": "2026-12-26T23:11:21.411Z"
+  },
+  {
+   "id": "STO-107",
+   "status": "pass",
+   "actual": "42 of 42 runs of 14 tests passed",
+   "ms": 82525,
+   "at": "2026-12-26T23:11:32.084Z"
+  },
+  {
+   "id": "STO-108",
+   "status": "pass",
+   "actual": "33 of 33 runs of 11 tests passed",
+   "ms": 85566,
+   "at": "2026-12-26T23:11:57.817Z"
+  },
+  {
+   "id": "STO-109",
+   "status": "pass",
+   "actual": "48 of 48 runs of 16 tests passed",
+   "ms": 76177,
+   "at": "2026-12-26T23:12:30.420Z"
+  },
+  {
+   "id": "STO-110",
+   "status": "pass",
+   "actual": "24 of 24 runs of 8 tests passed",
+   "ms": 102769,
+   "at": "2026-12-26T23:13:04.180Z"
+  },
+  {
+   "id": "STO-111",
+   "status": "pass",
+   "actual": "33 of 33 runs of 11 tests passed",
+   "ms": 101472,
+   "at": "2026-12-26T23:13:13.556Z"
+  },
+  {
+   "id": "STO-112",
+   "status": "pass",
+   "actual": "24 of 24 runs of 8 tests passed",
+   "ms": 106284,
+   "at": "2026-12-26T23:13:44.101Z"
+  },
+  {
+   "id": "STO-113",
+   "status": "pass",
+   "actual": "24 of 24 runs of 8 tests passed",
+   "ms": 82636,
+   "at": "2026-12-26T23:13:53.057Z"
+  },
+  {
+   "id": "STO-114",
+   "status": "pass",
+   "actual": "30 of 30 runs of 10 tests passed",
+   "ms": 78267,
+   "at": "2026-12-26T23:14:22.447Z"
   },
   {
    "id": "TAB-101",

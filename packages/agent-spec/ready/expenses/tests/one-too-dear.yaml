@@ -1,0 +1,13 @@
+id: one-too-dear
+title: A dear hotel is paid after a yes
+workflow: report
+input:
+  reportId: x-2
+  items:
+    - { item: Hotel, claimed: "240.00", receipt: "GRAND HOTEL  Bill 1002  1 night 240.00 EUR incl. tax" }
+    - { item: Bus, claimed: "3.40", receipt: "City bus  Ticket 55120  3.40 EUR" }
+answers:
+  - { step: ask-finance, by: role:finance-lead, value: { decision: "yes" }, after: 4h }
+expect:
+  result: paid
+  output: ["${output.look_at} == 'Hotel'", "${output.pays} == 3.40", "${output.open} == 240.00"]

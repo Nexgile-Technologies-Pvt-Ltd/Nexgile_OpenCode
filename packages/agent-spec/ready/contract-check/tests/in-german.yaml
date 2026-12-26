@@ -1,0 +1,15 @@
+id: in-german
+title: A contract in German
+workflow: contract
+input:
+  contractId: c-in-german
+  contract: |
+    Dienstleistungsvertrag zwischen Harbour Works (Kunde) und Alder Cloud (Anbieter).
+    
+    § 1 Haftung. Der Anbieter haftet für Schäden bis zu einem Betrag von 50.000 Euro.
+    § 2 Kündigung. Der Vertrag kann mit einer Frist von drei Monaten gekündigt werden.
+    § 3 Zahlung. Rechnungen sind innerhalb von 30 Tagen zu bezahlen.
+    § 4 Laufzeit. Der Vertrag endet am 31. Dezember 2027, ohne dass es einer Kündigung bedarf.
+    § 5 Recht. Es gilt deutsches Recht.
+expect:
+  result: fits

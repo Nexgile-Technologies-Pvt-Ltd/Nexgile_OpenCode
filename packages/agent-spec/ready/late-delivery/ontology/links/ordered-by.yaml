@@ -1,0 +1,9 @@
+id: ordered-by
+title: is for
+from: { object: order, fields: [number] }
+to: { object: customer, fields: [number] }
+many: from
+state: approved
+source: { kind: document, ref: documents/, place: order-book }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

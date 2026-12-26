@@ -1,0 +1,31 @@
+id: set-priority
+title: Give a ticket its priority
+description: The service desk works out the priority from the impact and the urgency.
+object: ticket
+connection: desk
+call:
+  table: incident
+  change: update
+  record: ${input.id}
+  values: { category: "${input.category}", impact: "${input.impact}", urgency: "${input.urgency}", work_notes: "${input.why}" }
+input:
+  type: object
+  properties:
+    id: { type: string, minLength: 1, maxLength: 80 }
+    number: { type: string, minLength: 1, maxLength: 40 }
+    category: { type: string, enum: [software, hardware, network, inquiry] }
+    impact: { type: string, enum: ["1", "2", "3"] }
+    urgency: { type: string, enum: ["1", "2", "3"] }
+    why: { type: string, maxLength: 1000 }
+  required: [id, number, category, impact, urgency, why]
+effect: final            # a person can change it again at any time
+undo: null
+key: ["${input.number}"]
+key_sent_as: none
+check: { read: get-ticket, with: { number: "${input.number}" }, expect: "not is_missing(${output}) and ${output.impact} == ${input.impact} and ${output.urgency} == ${input.urgency}" }
+limit: { max: none, reason: It moves no money and tells nobody outside. }
+approval: { when: never, reason: The people of the desk look at each ticket anyway. }
+state: approved
+source: { kind: document, ref: how-the-desk-works.pdf, place: page 2, quote: Every new ticket gets a category and a priority within ten minutes. }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

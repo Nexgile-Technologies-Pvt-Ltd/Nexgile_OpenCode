@@ -1,0 +1,94 @@
+id: sort-ticket
+title: Sort a ticket
+time_zone: Europe/Berlin
+case:
+  key: ${input.number}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-desk, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40, title: Number of the ticket }
+  required: [number]
+steps:
+  - id: ticket
+    title: Read the ticket
+    kind: read
+    read: get-ticket
+    with: { number: "${input.number}" }
+    retry: { attempts: 6, wait: 10s, errors: any_error }
+  - id: there
+    title: Is there something to sort?
+    kind: choose
+    branches:
+      - id: no-ticket
+        title: There is no such ticket
+        when: is_missing(${steps.ticket.output})
+        steps:
+          - { id: unknown, title: There is no such ticket, kind: end, result: no-such-ticket, message: "The desk has no ticket ${input.number}." }
+      - id: over
+        title: It is solved, closed or cancelled
+        when: not is_missing(${steps.ticket.output}) and one_of(${steps.ticket.output.state}, '6', '7', '8')
+        steps:
+          - { id: nothing-to-do, title: Nothing to do, kind: end, result: nothing-to-do, message: "The ticket ${input.number} is solved, closed or cancelled already." }
+    otherwise: { steps: [] }
+  - id: read
+    title: What has happened?
+    kind: agent
+    agent: ticket-reader
+    with: { title: "${steps.ticket.output.title}", text: "${steps.ticket.output.text}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: urgent
+    title: How urgent is it?
+    kind: rule
+    rule: priority
+    with: { people: "${steps.read.output.people}", stops_work: "${steps.read.output.stops_work}", safety: "${steps.read.output.safety}" }
+  - id: change
+    title: Write it into the ticket
+    kind: action
+    action: set-priority
+    with:
+      id: ${steps.ticket.output.id}
+      number: ${input.number}
+      category: ${steps.read.output.category}
+      impact: ${steps.urgent.output.impact}
+      urgency: ${steps.urgent.output.urgency}
+      why: "${steps.urgent.output.why} ${steps.read.output.summary}"
+    on_failure:
+      steps:
+        - { id: not-sorted, title: The ticket was not changed, kind: end, result: not-sorted, message: "The ticket ${input.number} could not be changed. A person of the desk sorts it." }
+      then: stop
+  - id: call
+    title: Does somebody have to hear of it now?
+    kind: choose
+    branches:
+      - id: now
+        title: Yes
+        when: ${steps.urgent.output.call_somebody}
+        steps:
+          - id: ask-on-call
+            title: Tell the person on call
+            kind: ask
+            to: role:it-on-call
+            question: "${input.number}: ${steps.read.output.summary} ${steps.urgent.output.why} Who takes it?"
+            form:
+              - { id: who, label: Who takes it?, kind: text, required: true, max_length: 200 }
+            deadline: 15m
+            stand_in: role:it-lead
+            give_up: 2h
+            on_failure:
+              steps:
+                - { id: nobody, title: Nobody has taken it, kind: end, result: nobody-took-it, message: "Nobody has taken ${input.number} in two hours." }
+              then: stop
+          - { id: taken, title: Somebody has taken it, kind: end, result: taken, message: "${steps.ask-on-call.output.who} takes ${input.number}." }
+    otherwise: { steps: [] }
+  - { id: sorted, title: The ticket is sorted, kind: end, result: sorted, message: "${input.number}: ${steps.urgent.output.why}" }
+output:
+  category: ${steps.read.output.category}
+  impact: ${steps.urgent.output.impact}
+  urgency: ${steps.urgent.output.urgency}
+  why: ${steps.urgent.output.why}
+deadline: 1d
+budget: { money: { amount: "0.06", currency: EUR } }

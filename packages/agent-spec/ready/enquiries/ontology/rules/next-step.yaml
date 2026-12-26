@@ -1,0 +1,47 @@
+id: next-step
+title: What happens with an enquiry
+description: From top to bottom, the first row that fits decides. Change the numbers here, and nothing else has to change.
+input:
+  type: object
+  properties:
+    wants: { type: string, enum: [buy, information, help, job, advertising], title: What they want }
+    people: { type: integer, title: "For how many people, or 0 when nobody knows" }
+    when: { type: string, enum: [now, quarter, later, unknown], title: When they need it }
+    budget: { type: string, format: decimal, currency: EUR, title: "What they can spend, or 0.00" }
+  required: [wants, people, when, budget]
+output:
+  type: object
+  properties:
+    next: { type: string, enum: [call, offer, send-information, service, people-team, nothing] }
+    within: { type: string, title: Until when }
+    why: { type: string }
+  required: [next, within, why]
+table:
+  fits: first
+  rows:
+    - id: advertising
+      when: { wants: advertising }
+      then: { next: nothing, within: "-", why: Somebody wants to sell something to us. }
+    - id: job
+      when: { wants: job }
+      then: { next: people-team, within: 3 days, why: Somebody looks for work. }
+    - id: help
+      when: { wants: help }
+      then: { next: service, within: 1 day, why: It is about something that they have bought. }
+    - id: large
+      when: { wants: buy, people: { at_least: 200 } }
+      then: { next: call, within: today, why: It is for 200 people or more. }
+    - id: large-budget
+      when: { wants: buy, budget: { at_least: "20000.00" } }
+      then: { next: call, within: today, why: They can spend 20000 euros or more. }
+    - id: urgent
+      when: { wants: buy, when: now }
+      then: { next: call, within: today, why: They need it now. }
+    - id: buys
+      when: { wants: buy }
+      then: { next: offer, within: 2 days, why: They want to buy. }
+  otherwise: { next: send-information, within: 2 days, why: They want to know more. }
+state: approved
+source: { kind: document, ref: how-we-sell.pdf, place: page 1, quote: Whoever is large or in a hurry is called on the same day. }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

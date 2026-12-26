@@ -1,0 +1,27 @@
+id: price-of
+title: The price list
+description: One row for each kind of goods. A new price is a new number here.
+input:
+  type: object
+  properties:
+    goods: { type: string, enum: [desk, desk-electric, chair, lamp, shelf, other], title: Goods }
+  required: [goods]
+output:
+  type: object
+  properties:
+    title: { type: string }
+    price: { type: string, format: decimal, currency: EUR }
+  required: [title, price]
+table:
+  fits: one
+  rows:
+    - { id: desk, when: { goods: desk }, then: { title: Desk, price: "289.00" } }
+    - { id: desk-electric, when: { goods: desk-electric }, then: { title: Desk with a motor, price: "649.00" } }
+    - { id: chair, when: { goods: chair }, then: { title: Office chair, price: "219.50" } }
+    - { id: lamp, when: { goods: lamp }, then: { title: Desk lamp, price: "59.90" } }
+    - { id: shelf, when: { goods: shelf }, then: { title: Shelf, price: "129.00" } }
+    - { id: other, when: { goods: other }, then: { title: Not in our list, price: "0.00" } }
+state: approved
+source: { kind: document, ref: price-list.pdf, place: page 1 }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

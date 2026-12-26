@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads a whole contract and quotes from it word for word.

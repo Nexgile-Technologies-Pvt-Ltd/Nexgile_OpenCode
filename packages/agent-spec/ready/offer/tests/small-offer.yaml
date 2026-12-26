@@ -1,0 +1,7 @@
+id: small-offer
+title: A small offer without a discount
+workflow: make-offer
+input: { requestId: r-1, customer: new, message: "Hello, please make us an offer for 3 desks and 3 lamps." }
+expect:
+  result: written
+  output: ["not is_missing(${output.pays}) and ${output.pays} == 1046.70", "not is_missing(${output.percent}) and ${output.percent} == 0", "not is_missing(${output.letter}) and contains(${output.letter}, '1046.70')"]

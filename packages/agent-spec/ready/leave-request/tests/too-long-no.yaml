@@ -1,0 +1,9 @@
+id: too-long-no
+title: Three weeks, and the manager says no
+workflow: leave
+input: { requestId: l-6, today: 2027-05-03, left: 30, message: "I am planning a long journey and would like to be away from 1 July to 21 July." }
+answers:
+  - { step: ask-manager, by: role:manager, value: { decision: "no", reason: Half of the team is away then. }, after: 5h }
+expect:
+  result: refused
+  output: ["${output.days} == 21"]

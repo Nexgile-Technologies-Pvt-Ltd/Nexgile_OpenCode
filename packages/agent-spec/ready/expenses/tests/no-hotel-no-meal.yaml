@@ -1,0 +1,12 @@
+id: no-hotel-no-meal
+title: Something that no limit speaks of
+workflow: report
+input:
+  reportId: x-7
+  items:
+    - { item: Headphones, claimed: "39.99", receipt: "Electronics shop at the airport  Receipt 6620  1 Headphones 39.99 EUR" }
+answers:
+  - { step: ask-finance, by: role:finance-lead, value: { decision: "yes" }, after: 1h }
+expect:
+  result: paid
+  output: ["${output.look_at} == 'Headphones'"]

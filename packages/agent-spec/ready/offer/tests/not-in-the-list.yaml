@@ -1,0 +1,6 @@
+id: not-in-the-list
+title: Goods that are not in the list
+workflow: make-offer
+input: { requestId: r-8, customer: new, message: "Please offer us 4 chairs and 2 coffee machines." }
+expect:
+  result: to-a-person
