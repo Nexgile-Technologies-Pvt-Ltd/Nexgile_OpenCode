@@ -94,6 +94,10 @@ function LaneCell(props: BoardColumnBoxProps & { scroll: boolean; label: string 
       {items.length === 0 && (!section || section.complete) && (
         <p className="px-1 py-2 text-caption text-foreground/65">{t('specs.views.board.emptyColumn')}</p>
       )}
+      {/* In a lane, the column's cards that are not read yet may belong here */}
+      {items.length === 0 && !props.scroll && section && !section.complete && (
+        <p className="px-1 py-2 text-caption text-foreground/65" data-lane-cell-so-far="">{t('specs.views.board.emptySoFar')}</p>
+      )}
     </div>
   )
 }

@@ -90,7 +90,7 @@ describe('the jobs in their order', () => {
 
   test('a chain says how many jobs it has, and one that is not among the first only its number', () => {
     const chains = [jobChain(), jobChain({ number: 2, jobs: 1, first: 'SELF', last: 'SELF' })]
-    expect([1, 2, 51, null].map((n) => say(chainWords(n, chains)))).toEqual(['Chain 1: 25 jobs, from BILLOAD to BILDONE', 'Chain 2: 1 job, SELF', 'Chain 51', 'On their own: they wait for no job, and no job waits for them.'])
+    expect([1, 2, 51, null].map((n) => say(chainWords(n, chains)))).toEqual(['Chain 1: 25 jobs, from BILLOAD to BILDONE', 'Chain 2: 1 job, SELF', 'Chain 51', 'On their own: they wait for no job of this plan, and no job waits for them.'])
     expect(byChain([job('A'), job('B'), job('C', { chain: 2 }), job('D', { chain: null })]).map((g) => [g.chain, g.jobs.map((j) => j.name)])).toEqual([[1, ['A', 'B']], [2, ['C']], [null, ['D']]])
     expect(circleWords(['A', 'B'])).toBe('A → B → A')
     expect(BATCH_JOB_VIEWS.map((view) => en(JOB_VIEW_KEYS[view]))).toEqual(['All', 'To look at'])

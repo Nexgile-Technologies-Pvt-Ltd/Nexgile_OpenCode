@@ -44,6 +44,15 @@ describe("the test environment's address", () => {
     expect(ruleOf(site, undefined)).toBe('port')
   })
 
+  test('an address of a private network is refused for what it is: no list of hosts opens it', () => {
+    for (const env of ['production', 'development'] as const) {
+      for (const inside of ['http://169.254.169.254/latest/', 'https://10.0.0.5/', 'http://192.168.1.20', 'http://127.0.0.1/', 'http://localhost/', 'http://app.localhost/', 'http://[::1]/', 'http://[::ffff:10.0.0.1]/', 'http://2130706433/']) {
+        expect([inside, ruleOf(inside, env)]).toEqual([inside, 'private_address'])
+      }
+      for (const outside of ['https://8.8.8.8/', 'https://localhost.example.com/', 'https://10.0.0.5.example.com/']) expect([outside, ruleOf(outside, env)]).toEqual([outside, null])
+    }
+  })
+
   test('the other rules keep their order: scheme, user name, length', () => {
     expect(ruleOf('ftp://host.docker.internal:4120/', 'development')).toBe('url')
     expect(ruleOf('http://a:b@host.docker.internal:4120/', 'development')).toBe('userinfo')

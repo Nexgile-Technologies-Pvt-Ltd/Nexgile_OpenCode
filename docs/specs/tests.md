@@ -734,7 +734,7 @@ the chat** goes to the chat on the Agent page (a chat is its person's own, so no
 **Run with agent** on a test run that is In progress (TST-4) has the project's agent run its Untested executions, one
 at a time in the order of their case numbers, in the browser of the project's agent workspace, and record each result
 as you, marked **Agent**. You give the test environment's address (http or https on port 80 or 443, without a user
-name or password; on the local stack also the fake model's `host.docker.internal:4120`, which serves a test's fixture
+name or password, and never `localhost` or an address of a private network: the browser runs in the cloud; on the local stack also the fake model's `host.docker.internal:4120`, which serves a test's fixture
 web app, [local-stack.md](../cloud/local-stack.md#a-test-site-the-runners-browser-reaches); its host must be on the
 organisation's [network access list](../cloud/organisations-and-roles.md) (Settings → Network access)), and
 optionally the environment of the project's `.nexgile/browser.json` whose test accounts it may use and setup notes

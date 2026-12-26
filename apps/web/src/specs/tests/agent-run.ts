@@ -96,6 +96,7 @@ const RULE_KEYS: Readonly<Record<string, string>> = {
   'environmentUrl:userinfo': 'specs.tests.agent.errors.userinfo',
   'environmentUrl:max_chars': 'specs.tests.agent.errors.urlTooLong',
   'environmentUrl:port': 'specs.tests.agent.errors.port',
+  'environmentUrl:private_address': 'specs.tests.agent.errors.privateAddress',
   'browserEnvironment:name': 'specs.tests.agent.errors.environmentName',
   'notes:max_chars': 'specs.tests.agent.errors.notesTooLong',
   'notes:control_characters': 'specs.tests.agent.errors.notesControl',

@@ -10,6 +10,7 @@ import { en, ORG_ID, PROJECT_ID, project, render, textOf } from '../../__tests__
 import { matchSpecsRoute, myWorkPath } from '../../paths'
 import { onProjectEvent } from '../../versions/store'
 import { CardFace } from '../BoardCard'
+import { BoardColumnBox } from '../BoardColumn'
 import { bulkSetOf, EMPTY_BULK } from '../BulkBar'
 import { exportProblem } from '../ExportCsv'
 import { SpecsProblemNotice } from '../../components/parts'
@@ -101,6 +102,25 @@ describe('a card of the board', () => {
     expect(card({ assigneeId: OTHER, assigneeName: null, assigneeFormer: true })).not.toContain(en('specs.workItems.unassigned'))
     expect(card({ assigneeId: ME, assigneeName: 'Dana Owner', assigneeFormer: false })).toContain('Dana Owner')
     expect(card({ assigneeId: null, assigneeName: null })).toContain(en('specs.workItems.unassigned'))
+  })
+})
+
+describe('a cell of a lane without cards', () => {
+  const cell = (complete: boolean, laneName: string | null) => {
+    const section = { ...emptySection('ready', 'ready', null, 60), cursor: complete ? null : 'next', complete }
+    const column = { id: 'ready', value: 'ready', name: null, count: 60, section }
+    return textOf(render(
+      <BoardColumnBox column={column} folded={false} name="Ready" head={false} headingId="h" lane={{ id: 'l', value: 'l', name: 'Checkout' }} laneName={laneName} items={[]}
+        orgSlug="acme-dev" movable saving={new Set()} draggingId={null} onToggle={noop} onMoveTo={noop} onLoadMore={noop} />,
+    ))
+  }
+
+  test('says "No items" only when every card of the column was read; before that, none so far', () => {
+    expect(cell(true, 'Checkout')).toContain('No items')
+    expect(cell(false, 'Checkout')).toContain('None among the cards loaded so far')
+    expect(cell(false, 'Checkout')).not.toContain('No items')
+    // without lanes the column has its Load more there
+    expect(cell(false, null)).not.toContain('None among the cards')
   })
 })
 

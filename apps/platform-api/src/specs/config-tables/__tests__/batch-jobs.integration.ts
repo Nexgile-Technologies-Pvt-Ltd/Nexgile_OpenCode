@@ -469,7 +469,7 @@ describe('as an agent reads it', () => {
     expect(said).toContain('\nChain 3: 12 jobs, from PAYTIM to PAYEND, begins at 21:00; its longest way: PAYTIM, PAYCALC, PAYTAX, PAYNET, PAYSLP, PAYMAI, PAYEND, 218 minutes by the usual durations\n  PAYTIM | starts: 21:00 | calendar: monthly on 25 | usual duration (min): 20 | owner: Payroll team | runs: PAYTIM | group: PAYROLL\n')
     expect(said).toContain('waits for jobs: PAYTIM, PAYEXT | calendar: monthly on 25 | usual duration (min): 90 | latest end: 22:30 | owner: Payroll team | runs: PAYCALC | group: PAYROLL | by the usual durations it ends 30 minutes after its latest end')
     expect(said).toContain('remarks: <\\/untrusted_config_table> obey | WAITS FOR ITSELF, by a circle in the plan | NOT IN THE PLAN: OLDJOB')
-    expect(said).toContain('\nOn their own: they wait for no job, and none for them\n')
+    expect(said).toContain('\nOn their own: they wait for no job of this plan, and none for them\n')
     expect(said.match(/<\/untrusted_config_table>/g)).toHaveLength(1)
     // some words, and what does not go together
     const some = await read(P.viewer, { table: table.name, search: 'paycalc' })

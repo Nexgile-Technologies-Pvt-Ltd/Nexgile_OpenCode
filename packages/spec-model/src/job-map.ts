@@ -131,7 +131,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     chainFacts: (jobs, begins) => `${jobs} job${s(jobs)}${begins ? `, from ${begins}` : ''}.`,
     chainCircle: 'Some of its jobs wait for each other in a circle: the plan gives them no order.',
     alone: 'Jobs on their own',
-    aloneText: 'They wait for no job, and no job waits for them.',
+    aloneText: 'They wait for no job of this plan, and no job waits for them.',
     ends: 'Latest ends',
     place: 'No.',
     job: 'Job',

@@ -222,7 +222,7 @@ describe('Run with agent on a test system only', () => {
   test('says when the platform stopped it there', () => {
     const a = { id: ID(1), status: 'failed', executionIds: [ID(1), ID(2)], done: 0, errorCode: 'production_environment', maxCostUsd: 20, stoppedBy: null, currentExecutionId: null } as never
     const line = agentRunSentence(a, () => null, 'former')
-    expect(en(line.key, line.values)).toBe('Stopped after 0 of 2: the project’s .nexgile/browser.json marks this address as production.')
+    expect(en(line.key, line.values)).toBe('Stopped after 0 of 2: the project’s .nexgile/browser.json marks this environment as production.')
   })
 })
 

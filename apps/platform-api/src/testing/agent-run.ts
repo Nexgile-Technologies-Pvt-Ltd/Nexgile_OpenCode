@@ -68,6 +68,7 @@
  * Logs carry ids, codes, counts, durations and cost: never the notes, the environment's address, a prompt, a comment,
  * a token or the agent's text.
  */
+import { isIP } from 'node:net'
 import type { Db, DbUnavailableError, OrgTx } from '@nexgile/db'
 import { createJobQueue, isDbUnavailable, sqlState, throughOutage } from '@nexgile/db'
 import {
@@ -102,6 +103,7 @@ import {
 } from '@nexgile/shared/specs/test-execution-runner'
 import type { NexgileEnv, SpecsTestAgentConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
+import { blockedRange } from '../http/safe-fetch.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { testAgentSourceRef, testTurnStart } from '../mcp/test-turn.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../modules/oauth/internal-agent.ts'
@@ -363,7 +365,16 @@ export function checkEnvironmentUrl(value: string, env: NexgileEnv = 'production
     throw invalidRun('environmentUrl', 'port', 'The agent\'s browser reaches web ports 80 and 443 only.')
   }
   if (!url.hostname) throw invalidRun('environmentUrl', 'url', 'Enter the test environment\'s address, starting with https:// or http://.')
+  // No list of hosts opens these: the gateway of the workspaces refuses them, so nobody is asked to allow one
+  if (onPrivateNetwork(url.hostname)) throw invalidRun('environmentUrl', 'private_address', 'This address is inside a private network. The agent\'s browser runs in the cloud and cannot reach it.')
   return url
+}
+
+/** `localhost`, or an address of a private, link-local or reserved range (a name is not looked up). */
+function onPrivateNetwork(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  return isIP(host) !== 0 && blockedRange(host) !== null
 }
 
 /** The hosts the project's agent workspace's browser may reach (RUN-09's list, the organisation's, the kind's), as patterns. */

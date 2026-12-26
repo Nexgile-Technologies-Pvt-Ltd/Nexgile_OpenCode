@@ -201,6 +201,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const bulkStatuses = useMemo(() => statusChoices(statusList, tr, { canceled: false }), [statusList, tr])
   const [outdatedId, setOutdatedId] = useState<string | null>(null)
   const [selection, setSelection] = useState<Selection>(NO_SELECTION)
+  /** How many items the last bulk edit changed: the bar goes with the selection, so this says that it worked. */
+  const [bulkDone, setBulkDone] = useState<number | null>(null)
   const setState = useCallback((next: ViewState) => {
     setStateRaw(next)
     setRefused([])
@@ -367,7 +369,14 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     } else store.setQuery({ filters: state.filters, sort: state.sort, group, fields: tableFields }, collapsed)
   }, [store, side, kind, state.filters, state.sort, group, tableFields, boardFields, dates, collapsed, pending])
   const queryKey = `${viewSearch({ ...state, view: null })}`
-  useEffect(() => setSelection(NO_SELECTION), [queryKey])
+  useEffect(() => {
+    setSelection(NO_SELECTION)
+    setBulkDone(null)
+  }, [queryKey])
+  // The next selection starts another change
+  useEffect(() => {
+    if (selection !== NO_SELECTION) setBulkDone(null)
+  }, [selection])
 
   const baseRows = useMemo(() => (kind === 'table' ? rowsOf(snap.sections, group !== null) : []), [snap.sections, group, kind])
   const rows: TableRow[] = myWork ? withProjectRows(baseRows, state.sort, lookups.projects) : baseRows
@@ -599,6 +608,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
+      {bulkDone !== null && selectedIds.length === 0 && <div data-bulk-done=""><Notice tone="info">{t('specs.views.bulk.done', { count: bulkDone })}</Notice></div>}
       {selectable && selectedIds.length > 0 && (
         <BulkBar
           count={selectedIds.length}
@@ -608,7 +618,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           statuses={bulkStatuses}
           onApply={async (set) => {
             const ok = await store.bulk(selectedIds, set, undefined, set.status === 'done' || bulkStatuses.some((s) => s.value === set.statusId && s.category === 'done'))
-            if (ok) setSelection(NO_SELECTION)
+            if (ok) {
+              setBulkDone(selectedIds.length)
+              setSelection(NO_SELECTION)
+            }
             return ok
           }}
           onClear={() => setSelection(NO_SELECTION)}
