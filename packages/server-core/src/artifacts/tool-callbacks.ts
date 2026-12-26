@@ -10,6 +10,7 @@
  */
 
 import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
+import { existsSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
@@ -48,7 +49,7 @@ import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath,
 import type { ArtifactSessionFacts } from './provenance'
 import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { commentReference } from '@nexgile/shared/artifacts/comments'
-import { contractCheckText, contractRefusalText, isBlockingFinding, lintAppContract, lintPageContract, templateTextFinding } from './contract-lint'
+import { contractCheckText, contractRefusalText, isBlockingFinding, lintAppContract, lintPageContract, missingScriptsFinding, templateTextFinding } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, sheetFormulaFinding, type ArtifactRenderChecker } from './render-check'
@@ -461,6 +462,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     const findings = type === 'app' ? lintAppContract(content) : lintPageContract(content)
     const left = type === 'html' ? templateTextFinding(leftTemplateText(content, deps.docsDir ? { docsDir: deps.docsDir } : {})) : undefined
     if (left) findings.push(left)
+    const scripts = missingScriptsFinding(content, deps.workspace.rootPath, existsSync)
+    if (scripts) findings.push(scripts)
     const blocking = findings.filter(isBlockingFinding)
     if (blocking.length > 0) throw new Error(contractRefusalText(blocking))
     return { ok: findings.length === 0, checkedAt: new Date().toISOString(), lint: findings }

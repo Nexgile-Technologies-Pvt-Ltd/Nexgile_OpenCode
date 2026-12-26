@@ -55,6 +55,11 @@ const log = createLogger('page-action-broker');
 export const DEFAULT_PAGE_LEASE_TTL_MS = 12 * 60 * 60 * 1000;
 /** Default per-action timeout */
 export const DEFAULT_PAGE_ACTION_TIMEOUT_MS = 30_000;
+/**
+ * The deadline of a script action. The script runner stops a script after 60 seconds itself and returns what it printed;
+ * this one, a little later, only catches a runner that does not answer.
+ */
+export const PAGE_SCRIPT_ACTION_TIMEOUT_MS = 65_000;
 /** Replay-cache cap per lease — beyond this the lease must be re-issued */
 const MAX_SEEN_REQUEST_IDS_PER_LEASE = 5_000;
 /**
@@ -129,8 +134,10 @@ export interface PageActionBrokerOptions {
   auditLogPath?: string;
   /** Render-lease lifetime in ms */
   leaseTtlMs?: number;
-  /** Per-action timeout in ms */
+  /** Per-action timeout in ms, of api and mcp actions */
   actionTimeoutMs?: number;
+  /** Per-action timeout in ms of script actions */
+  scriptTimeoutMs?: number;
   /** Workspace context for policy annotation in the audit trail */
   permissionsContext?: PermissionsContext;
   /** Test hook */
@@ -148,6 +155,7 @@ export class PageActionBroker {
   private readonly auditLogPath: string;
   private readonly leaseTtlMs: number;
   private readonly actionTimeoutMs: number;
+  private readonly scriptTimeoutMs: number;
   private readonly permissionsContext?: PermissionsContext;
   private readonly now: () => number;
 
@@ -164,6 +172,7 @@ export class PageActionBroker {
     this.auditLogPath = options.auditLogPath ?? join(CONFIG_DIR, 'logs', 'page-actions.jsonl');
     this.leaseTtlMs = options.leaseTtlMs ?? DEFAULT_PAGE_LEASE_TTL_MS;
     this.actionTimeoutMs = options.actionTimeoutMs ?? DEFAULT_PAGE_ACTION_TIMEOUT_MS;
+    this.scriptTimeoutMs = options.scriptTimeoutMs ?? PAGE_SCRIPT_ACTION_TIMEOUT_MS;
     this.permissionsContext = options.permissionsContext;
     this.now = options.now ?? Date.now;
   }
@@ -460,7 +469,8 @@ export class PageActionBroker {
 
     const controller = new AbortController();
     this.inFlight.set(request.requestId, controller);
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(this.actionTimeoutMs)]);
+    const deadlineMs = grant.action.kind === 'script' ? this.scriptTimeoutMs : this.actionTimeoutMs;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(deadlineMs)]);
 
     let result: PageActionResult;
     try {
@@ -525,7 +535,7 @@ export class PageActionBroker {
             // The page sees stdout/stderr/exit even on failure — a script that
             // exits non-zero with a useful message should surface that message.
             body: { exitCode: outcome.exitCode, stdout: outcome.stdout, stderr: outcome.stderr },
-            ...(ok ? {} : { error: `Script exited with code ${outcome.exitCode ?? 'null'}` }),
+            ...(ok ? {} : { error: controller.signal.aborted ? 'Cancelled' : outcome.exitCode === null ? 'The script was stopped' : `Script exited with code ${outcome.exitCode}` }),
             durationMs: this.now() - startTime,
           };
         }

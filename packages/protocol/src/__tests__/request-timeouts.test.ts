@@ -22,6 +22,10 @@ describe('requestTimeoutMs', () => {
     ]) expect([channel, limit(channel) > 360_000]).toEqual([channel, true])
   })
 
+  test('a page\'s button that runs a script waits for the minute the script gets', () => {
+    expect(limit(RPC_CHANNELS.pages.EXECUTE_ACTION)).toBeGreaterThan(65_000)
+  })
+
   test('every other request keeps the default', () => {
     expect(limit(RPC_CHANNELS.sessions.COMMAND, 's1', { type: 'rename', name: 'x' })).toBe(REQUEST_TIMEOUT_MS)
     expect(limit(RPC_CHANNELS.sessions.COMMAND)).toBe(REQUEST_TIMEOUT_MS)

@@ -171,7 +171,9 @@ What you must know about grants:
 
 ### Running a host script (script grants)
 
-A `script` grant lets a **local** page run a workspace-relative script on the host machine — the highest-privilege action a page can take. It reuses the same runner as scheduled refreshes: **argv spawn (never a shell)**, path confined to the workspace (symlink-aware), a `NEXGILE_*`-only environment (no `PATH`, no credentials), and a 60s default timeout (15min max).
+A `script` grant lets a **local** page run a workspace-relative script on the host machine — the highest-privilege action a page can take. It reuses the same runner as scheduled refreshes: **argv spawn (never a shell)**, path confined to the workspace (symlink-aware), a `NEXGILE_*`-only environment (no `PATH`, no credentials), and stopped after 60 seconds (an api or mcp action after 30).
+
+**Workspace-relative** means relative to the workspace's own folder, the one that holds `artifacts/` and `sources/`. A chat usually works in another folder (in a cloud workspace always): write the script into the workspace's folder, not beside the code. A script that is not there answers `Script not found` after the person allowed it.
 
 ```js
 // Descriptor requested via grant-request:

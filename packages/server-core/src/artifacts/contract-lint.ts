@@ -43,6 +43,7 @@
  * text, so English.
  */
 
+import { isAbsolute, join } from 'node:path'
 import { parse, type HTMLElement } from 'node-html-parser'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { nameWordsFit } from '@nexgile/shared/artifacts/validation'
@@ -69,6 +70,7 @@ export type ContractFindingKind =
   | 'rows'
   | 'icons'
   | 'templateText'
+  | 'scriptFile'
   | 'kitRoot'
 
 export interface ContractFinding {
@@ -91,6 +93,26 @@ export function templateTextFinding(sentences: readonly string[]): ContractFindi
   return {
     kind: 'templateText',
     text: `Template text: the page still has the template's example content: ${examples(sentences.map((sentence) => `"${sentence}"`))}. Replace it with the request's own words and facts, or remove it.`,
+  }
+}
+
+/** The scripts a page asks the person to allow (`{ kind: 'script', script: 'scripts/x.ts' }`), each once. */
+export function pageActionScripts(html: string): string[] {
+  if (!/\bkind["']?\s*:\s*["'`]script["'`]/.test(html)) return []
+  return [...new Set([...html.matchAll(/\bscript["']?\s*:\s*(["'`])([^"'`\n$]+)\1/g)].map((match) => match[2]!))]
+}
+
+/**
+ * Scripts a page asks for that are not in the workspace's folder: the person allows them, and the button then says
+ * "Script not found". A chat works in a folder of its own, so a script written there is easily taken for one.
+ */
+export function missingScriptsFinding(html: string, workspaceRoot: string, exists: (path: string) => boolean): ContractFinding | undefined {
+  const missing = pageActionScripts(html).filter((script) => !isAbsolute(script) && !exists(join(workspaceRoot, script)))
+  if (missing.length === 0) return undefined
+  const one = missing.length === 1
+  return {
+    kind: 'scriptFile',
+    text: `Script: the page asks to run ${examples(missing.map((script) => `"${script}"`))}, and ${one ? 'there is no such file' : 'these files are not'} in the workspace's folder, ${workspaceRoot}. Script paths start there, not in the folder this chat works in. Put ${one ? 'the script' : 'the scripts'} there; the page needs no change for it.`,
   }
 }
 

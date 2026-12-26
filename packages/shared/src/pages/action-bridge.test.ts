@@ -35,8 +35,9 @@ describe('pages/action-bridge', () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  function makeBroker(executors: PageActionExecutors = {}) {
+  function makeBroker(executors: PageActionExecutors = {}, options: { actionTimeoutMs?: number } = {}) {
     return new PageActionBroker({
+      ...options,
       executors,
       auditLogPath: auditPath,
       now: () => clock.now,
@@ -415,6 +416,32 @@ describe('pages/action-bridge', () => {
       expect(result.ok).toBe(false);
       expect(result.error).toContain('code 2');
       expect(result.body).toEqual({ exitCode: 2, stdout: '', stderr: 'boom' });
+    });
+
+    it('gives a script a deadline of its own, longer than that of an api or mcp action', async () => {
+      const broker = makeBroker(
+        { executeScript: (_invocation, { signal }) => new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve({ exitCode: 0, stdout: 'checked', stderr: '' }), 60);
+          signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('stopped')); });
+        }) },
+        { actionTimeoutMs: 10 },
+      );
+      const lease = broker.createLease({ pageSlug: 'dash', contentDigest: DIGEST_V1 });
+      expect((await broker.executeAction(makePage({ grants: [scriptGrant()] }), scriptRequest(lease))).body).toMatchObject({ stdout: 'checked' });
+    });
+
+    it('says of a script the person cancelled that it was cancelled, not that it "exited with code null"', async () => {
+      const broker = makeBroker({
+        executeScript: (_invocation, { signal }) => new Promise(resolve => {
+          signal.addEventListener('abort', () => resolve({ exitCode: null, stdout: 'so far', stderr: 'Aborted' }));
+        }),
+      });
+      const lease = broker.createLease({ pageSlug: 'dash', contentDigest: DIGEST_V1 });
+      const request = scriptRequest(lease);
+      const running = broker.executeAction(makePage({ grants: [scriptGrant()] }), request);
+      await Promise.resolve();
+      expect(broker.cancelAction(request.requestId)).toBe(true);
+      expect(await running).toMatchObject({ ok: false, error: 'Cancelled', body: { stdout: 'so far' } });
     });
 
     it('returns executor-unavailable when no script executor is wired', async () => {

@@ -982,6 +982,19 @@ describe('the page contract lint of an html artifact (ART-19)', () => {
     expect(own.check).toBe('Page contract check of version 1: no findings.')
   })
 
+  it('a script a page asks to run must be in the workspace\'s folder: one written elsewhere is a finding, with the folder', async () => {
+    const ctx = ctxFor(chat)
+    const actions = `<script>const DESIRED = [{ key: 'slow', action: { kind: 'script', script: 'scripts/slow-check.ts', runtime: 'bun' } }]</script>`
+    const input = { type: 'html', description: 'Runs a check.', icon: 'page', content: page(TOKENS, `<h1>Checks</h1>${actions}`) }
+    const missing = JSON.parse((await call(ctx, 'create_artifact', { ...input, name: 'Slow check page' })).text)
+    expect(missing.check).toContain(`"scripts/slow-check.ts", and there is no such file in the workspace's folder, ${workspace.rootPath}`)
+
+    mkdirSync(join(workspace.rootPath, 'scripts'), { recursive: true })
+    writeFileSync(join(workspace.rootPath, 'scripts', 'slow-check.ts'), 'console.log("checked")')
+    const there = JSON.parse((await call(ctx, 'create_artifact', { ...input, name: 'Slow check again' })).text)
+    expect(there.check).toBe('Page contract check of version 1: no findings.')
+  })
+
   it('a script from the network is refused, and nothing is stored', async () => {
     const result = await call(ctxFor(chat), 'create_artifact', {
       type: 'html', name: 'Service status page', description: 'Status of the services.', icon: 'page',
