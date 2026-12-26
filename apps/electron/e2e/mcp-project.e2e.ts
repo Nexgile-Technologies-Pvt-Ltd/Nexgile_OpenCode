@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { openCustomizeEntry } from './support/setup'
 
@@ -20,7 +20,12 @@ const SCREENSHOTS = process.env.MCP03_SCREENSHOTS
 let llm: FakeLlmServer
 
 test.beforeEach(async () => {
-  llm = await startFakeLlmServer({ reply: 'ok' })
+  llm = await startFakeLlmServer({
+    reply: 'ok',
+    respond: body => lastMessageRole(body) !== 'tool' && lastUserText(body).includes('clean the build output')
+      ? { toolCalls: [{ name: 'bash', arguments: { command: 'rm -rf build-output' } }] }
+      : undefined,
+  })
 })
 
 test.afterEach(async () => {
@@ -124,6 +129,16 @@ test('asks to review a repository\'s MCP servers and starts none before Approve'
   expect(existsSync(marker)).toBe(false)
   // alwaysAllow is inert until approved.
   expect(existsSync(join(root, 'sources', 'team-db', 'permissions.json'))).toBe(false)
+
+  // The notice stays until it is answered: it keeps clear of a question that takes the message box's place.
+  await sendPrompt(window, 'clean the build output')
+  const deny = window.getByTestId('permission-deny').last()
+  await expect(deny).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => {
+    const [notice, question] = [await reviewToast(window).boundingBox(), await window.locator('.input-container [data-decision-tone]').boundingBox()]
+    return notice !== null && question !== null && notice.y + notice.height <= question.y
+  }).toBe(true)
+  await deny.click()
 
   // AC4: Sources lists the Cursor server read-only, both waiting for approval.
   await openCustomizeEntry(window, 'Sources')

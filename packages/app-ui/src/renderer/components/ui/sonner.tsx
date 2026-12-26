@@ -63,27 +63,33 @@ function useToastBottom(): { dialog: number | null; card: number } {
   const [card, setCard] = useState(TOAST_BOTTOM)
   useEffect(() => {
     let frame = 0
-    let watched: Element | null = null
+    let watched: Element[] = []
     const sizes = new ResizeObserver(() => schedule())
+    // The dialog, or the message boxes: a decision that takes the box's place grows into its height
+    const watch = (elements: Element[]) => {
+      if (elements.length === watched.length && elements.every((element, i) => element === watched[i])) return
+      sizes.disconnect()
+      for (const element of elements) sizes.observe(element)
+      watched = elements
+    }
     const measure = () => {
       frame = 0
       const open = document.querySelectorAll('[data-slot="dialog-content"][data-state="open"]')
       const dialog = open[open.length - 1] ?? null
-      if (dialog !== watched) {
-        if (watched) sizes.unobserve(watched)
-        if (dialog) sizes.observe(dialog)
-        watched = dialog
-      }
       if (!dialog) {
         setBottom(null)
         // Measured only while there is a toast to place: an answer that streams in changes the page on every frame
-        if (document.querySelector('[data-sonner-toast]')) setCard(toastBottomOver(
-          Array.from(document.querySelectorAll('[data-message-box]'), box => box.getBoundingClientRect()),
+        const toasts = document.querySelector('[data-sonner-toast]') !== null
+        const boxes = toasts ? Array.from(document.querySelectorAll('[data-message-box]')) : []
+        watch(boxes)
+        if (toasts) setCard(toastBottomOver(
+          boxes.map(box => box.getBoundingClientRect()),
           { left: rootLength(ANCHOR_LEFT_VAR, 0) + TOAST_INSET, width: Math.min(356, rootLength(ANCHOR_WIDTH_VAR, 376) - 20) },
           window.innerHeight,
         ))
         return
       }
+      watch([dialog])
       const below = window.innerHeight - dialog.getBoundingClientRect().bottom
       setBottom(below >= ROOM_UNDER_DIALOG ? 16 : Math.max(16, Math.round(below) + 12))
     }
