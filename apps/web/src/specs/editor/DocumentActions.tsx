@@ -6,7 +6,7 @@
  *
  * The selection menu follows the editor in the page's order, so Tab from the editor reaches it.
  */
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Item } from '@radix-ui/react-dropdown-menu'
 import { ClipboardCheck, Download, Plus, Share2, Sparkles } from 'lucide-react'
@@ -101,17 +101,43 @@ export interface MenuPlace {
   left: number
 }
 
+/** How long a double click can still become a triple one. */
+const THIRD_CLICK_MS = 500
+
+/**
+ * Whether a double click was just made. It selects a word, and the menu comes up below it, which may be where the pointer
+ * is: the third click of a triple click is meant for the paragraph and not for a button of the menu.
+ */
+function useThirdClickDue(): boolean {
+  const [due, setDue] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const pressed = (event: MouseEvent) => {
+      clearTimeout(timer)
+      setDue(event.detail === 2)
+      if (event.detail === 2) timer = setTimeout(() => setDue(false), THIRD_CLICK_MS)
+    }
+    document.addEventListener('mousedown', pressed, true)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('mousedown', pressed, true)
+    }
+  }, [])
+  return due
+}
+
 export function SelectionMenu({ ctx, place }: { ctx: SpecDocumentContext; place: MenuPlace | null }) {
   const { t } = useTranslation()
   useFlagsVersion()
   const actions = shownActions(useSpecDocumentActions(), 'selection', ctx, report)
   const { failure, run } = useRun(ctx)
+  const thirdClickDue = useThirdClickDue()
   if ((actions.length === 0 || !place) && !failure) return null
   return (
     <div
       role="toolbar"
       aria-label={t('specs.editor.selectionMenu.label')}
-      className="absolute z-10 flex max-w-[min(32rem,90%)] flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small"
+      className={`absolute z-10 flex max-w-[min(32rem,90%)] flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small ${thirdClickDue ? 'pointer-events-none' : ''}`}
       style={place ? { top: place.top, left: place.left } : { top: 0, right: 0 }}
       data-selection-menu=""
     >

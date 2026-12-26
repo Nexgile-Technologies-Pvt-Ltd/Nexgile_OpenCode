@@ -84,6 +84,27 @@ function dialogGuard(page: Page): string[] {
   return dialogs
 }
 
+test('a triple click selects the paragraph, also where the menu beside the selected word comes up below the pointer', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target } = await setUp(team, { [EDITOR]: 'editor' })
+  const { page } = team.people[EDITOR]!
+  await openDocument(page, team, target, 'requirements')
+  const menu = page.locator('[data-selection-menu]')
+  // as in a narrow cell of a table, where the menu has no room beside the word and comes up on it
+  await page.addStyleTag({ content: '[data-selection-menu] { margin: -24px 0 0 -100px }' })
+  const text = editorContent(page).locator('p').filter({ hasText: WORDS })
+  await text.click({ clickCount: 2, position: { x: 30, y: 8 } })
+  await expect(menu).toBeVisible()
+  // the pointer stays where it is
+  await page.mouse.down({ clickCount: 3 })
+  await page.mouse.up({ clickCount: 3 })
+  await expect.poll(() => page.evaluate(() => String(getSelection()).trim())).toBe('WHEN five sign-ins fail THEN the system SHALL lock the account for 15 minutes')
+  await expect(page.locator('[data-new-comment]')).toHaveCount(0)
+  // and the menu takes clicks again right after
+  await menu.locator('[data-document-action="comments.new"]').click()
+  await expect(page.locator('[data-new-comment]')).toBeVisible()
+})
+
 test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, opens it from the keyboard and replies mentioning the Owner, who gets one notification and lands on the thread', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }, { email: EDITOR, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter', [EDITOR]: 'editor' })
