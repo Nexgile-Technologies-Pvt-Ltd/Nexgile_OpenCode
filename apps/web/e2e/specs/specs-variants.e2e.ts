@@ -460,6 +460,41 @@ test('a test case for one country, a run for another, and a result for each', as
     await expect(eddie.locator('[data-case-row]')).toContainText('Money back')
   })
 
+  await test.step('another country in the dialog takes back what was ticked for the one before', async () => {
+    await openShown(eddie, team, `${tests}/runs`, eddie.locator('[data-new-run-open]'))
+    await eddie.locator('[data-new-run-open]').click()
+    const form = dialog(eddie, 'new-test-run')
+    const country = form.locator('[data-run-variant-choice] select')
+    await country.selectOption('AT')
+    await expect(form.locator('[data-picker-case]')).toHaveCount(1)
+    await form.locator('[data-picker-select-all]').click()
+    await expect(form.locator('[data-picker-note]')).toBeVisible()
+    await expect(form.locator('[data-picker-selected]')).toHaveAttribute('data-picker-selected', '1')
+    await country.selectOption('DE')
+    await expect(form.locator('[data-picker-case]')).toHaveCount(2)
+    await expect(form.locator('[data-picker-selected]')).toHaveAttribute('data-picker-selected', '0')
+    await expect(form.locator('[data-picker-note]')).toHaveCount(0)
+
+    // while **Select all** still reads the cases of one country, no other can be chosen
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => { answer = resolve })
+    const readsAll = (url: URL) => url.pathname.endsWith('/test-cases') && url.searchParams.get('status') === 'active'
+    await eddie.route(readsAll, async (route) => {
+      await held
+      await route.continue()
+    })
+    await form.locator('[data-picker-select-all]').click()
+    await expect(country).toBeDisabled()
+    answer()
+    await expect(form.locator('[data-picker-selected]')).toHaveAttribute('data-picker-selected', '2')
+    await eddie.unroute(readsAll)
+    await country.selectOption('AT')
+    await expect(form.locator('[data-picker-case]')).toHaveCount(1)
+    await expect(form.locator('[data-picker-selected]')).toHaveAttribute('data-picker-selected', '0')
+    await expect(form.locator('[data-picker-note]')).toHaveCount(0)
+    await eddie.keyboard.press('Escape')
+  })
+
   const run = async (code: string, result: 'pass' | 'fail', count: number) => {
     await openShown(eddie, team, `${tests}/runs`, eddie.locator('[data-new-run-open]'))
     await eddie.locator('[data-new-run-open]').click()
