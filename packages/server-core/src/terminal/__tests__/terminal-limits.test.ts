@@ -156,6 +156,23 @@ describe('16 terminals a runner, one shell a session', () => {
     expect((await manager.open('s17')).running).toBe(true)
   })
 
+  it('an ended task makes room, the oldest first; a running one and an ended shell stay', async () => {
+    const { manager, shellOf } = setup()
+    for (let i = 1; i <= 12; i++) await manager.open(`s${i}`)
+    const tasks = [1, 2, 3, 4].map(i => manager.startTask('chat', `cargo check -p crate${i}`, '/data/workspace', TASK).terminalId)
+    for (const id of [tasks[1]!, tasks[3]!, 's1']) shellOf(id).exit(0)
+    await Bun.sleep(1)
+
+    expect((await manager.open('s13')).running).toBe(true)
+    expect(manager.list('chat').map(t => t.terminalId)).toEqual([tasks[0]!, tasks[2]!, tasks[3]!])
+    const next = manager.startTask('other', 'npm start', '/data/workspace', TASK).terminalId
+    expect(manager.list('chat').map(t => t.terminalId)).toEqual([tasks[0]!, tasks[2]!])
+    expect(manager.list('other').map(t => t.terminalId)).toEqual([next])
+    expect(manager.list('s1')).toHaveLength(1)
+    await expect(manager.open('s14')).rejects.toThrow(TerminalLimitError)
+    expect(manager.stats().terminals).toBe(16)
+  })
+
   it('shells still waiting for their command count, so opens at once cannot pass 16', async () => {
     const { manager } = setup()
     for (let i = 1; i <= 15; i++) await manager.open(`s${i}`)

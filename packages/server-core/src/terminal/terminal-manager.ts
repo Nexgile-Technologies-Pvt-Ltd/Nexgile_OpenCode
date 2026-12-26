@@ -79,7 +79,7 @@ export interface TerminalManagerOptions {
 }
 
 export interface TerminalLimits {
-  /** Terminals at once (shells and tasks, running or not); the next open or start is refused */
+  /** Terminals at once (shells and tasks, running or not); the next one takes the place of the oldest ended task, or is refused */
   maxTerminals?: number
   /** Running tasks (dev servers) in one session; a session has one shell, its id */
   maxTasksPerSession?: number
@@ -437,10 +437,20 @@ export class TerminalManager {
     for (const start of this.starting.values()) if (matches(start)) start.cancelled = true
   }
 
-  /** Refuses a new terminal once the runner has `maxTerminals` (shells waiting for their command count too) */
+  /**
+   * Makes room for one more terminal, or refuses it once the runner has `maxTerminals` (shells waiting
+   * for their command count too). Tasks that have ended go first, the oldest before the others: the
+   * agent's long commands leave one each, spread over its chats, and nobody could open a terminal any
+   * more after sixteen of them. A shell that ended stays, as only a person closes it.
+   */
   private assertRoomForTerminal(): void {
     const max = this.options.limits?.maxTerminals
-    if (max && this.terminals.size + this.starting.size >= max) {
+    if (!max) return
+    for (const terminal of [...this.terminals.values()]) {
+      if (this.terminals.size + this.starting.size < max) return
+      if (terminal.kind === 'task' && !terminal.running) this.dispose(terminal)
+    }
+    if (this.terminals.size + this.starting.size >= max) {
       throw new TerminalLimitError('terminal_limit', terminalLimitMessage(max))
     }
   }
