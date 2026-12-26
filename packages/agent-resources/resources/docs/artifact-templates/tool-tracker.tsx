@@ -25,7 +25,9 @@ const STATUS: Record<Status, { label: string; tone: 'neutral' | 'accent' | 'good
 const STATUS_OPTIONS = (Object.keys(STATUS) as Status[]).map(value => ({ value, label: STATUS[value].label }))
 
 // Example items, shown only while nothing is saved, so the page shows what it holds. They are never
-// written: the person's first item replaces them (real starting items go in with write_rows)
+// written: the person's first item replaces them. Items the person gave you to start with are no examples and
+// no code: add them with `write_rows` once the app is there. Never write a row as the app opens (no "add the
+// first items when the list is empty"): it would ask the person to allow it before they touched anything
 const EXAMPLES: Item[] = [
   { id: 'example-1', title: 'Draft the launch email', owner: 'Ana', status: 'doing', due: '2026-12-02' },
   { id: 'example-2', title: 'Book the venue', owner: 'Kenji', status: 'done', due: '2026-11-28' },

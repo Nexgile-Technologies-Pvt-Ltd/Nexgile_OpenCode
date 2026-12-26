@@ -55,7 +55,7 @@ Anything else, a file path or an address is refused, and nothing loads from the 
 
 ## `@nexgile/ui`
 
-Build the page from these, not from your own CSS: they draw the style's classes, so the style sets every colour, font, radius and shadow. Props, with a line on each, are in `kit:app/nexgile-ui.d.ts`; the starters use most of them.
+Build the page from these, not from your own CSS: they draw the style's classes, so the style sets every colour, font, radius and shadow. The starters use most of them. For the props of each, with a line on every one: `create_artifact { type: "app", template: "kit:app/nexgile-ui.d.ts" }` (nothing is made). The kit is in no folder: never search the disk for it.
 
 | Group | Components and the props that matter |
 | --- | --- |
@@ -91,7 +91,7 @@ Opacity (`bg-primary/10`), states (`hover:`, `focus-visible:`), breakpoints (`sm
 
 ## Data: `@nexgile/artifact`
 
-An app keeps what people enter, offers files, reads the project's files and asks the AI model with hooks, the same capabilities an `html` page reaches through `window.nexgile`, with the same consent and limits. Don't declare anything: the app declares the capabilities of the hooks it imports when it is saved. Their types are in `kit:app/nexgile-artifact.d.ts`.
+An app keeps what people enter, offers files, reads the project's files and asks the AI model with hooks, the same capabilities an `html` page reaches through `window.nexgile`, with the same consent and limits. Don't declare anything: the app declares the capabilities of the hooks it imports when it is saved. Their types: `create_artifact { type: "app", template: "kit:app/nexgile-artifact.d.ts" }`.
 
 | Hook | Gives | Capability |
 | --- | --- | --- |

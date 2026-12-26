@@ -25,7 +25,7 @@ import { join } from 'path';
 import { ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core/types';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { AI_LOOKS_TO_AVOID_TEXT, designGuideMarkdown, lookRulesFor, type LookRulesType } from './design-guide.ts';
-import { ARTIFACT_KIT_GUIDANCE } from './kit-catalog.ts';
+import { ARTIFACT_KIT_GUIDANCE, kitFileOf } from './kit-catalog.ts';
 import { DESIGN_STYLE_IDS, designStylesBriefMarkdown, designStylesCatalogMarkdown, getDesignStyle, type DesignStyle } from './design-styles.ts';
 import { DESIGN_TEMPLATES, designTemplatesBriefMarkdown, designTemplatesCatalogMarkdown, getDesignTemplate } from './design-templates.ts';
 import { APP_STARTERS, appStarterFile, getAppStarter } from './app-starters.ts';
@@ -113,6 +113,22 @@ export function getAppStarterSource(name: string, options: ArtifactGuideOptions 
   const starter = typeof name === 'string' ? getAppStarter(name) : undefined;
   if (!starter) throw new Error(`Unknown starter app "${String(name)}". Starters: ${APP_STARTERS.map(item => item.id).join(', ')}.`);
   return readDoc(appStarterFile(starter.id), options);
+}
+
+/**
+ * The types of what an app imports, as the app guide names them (`kit:app/nexgile-ui.d.ts`): the props of each
+ * component and the hooks. The kit is in no folder the agent knows, so they are read with `create_artifact { type:
+ * "app", template }`, as a starter is; a real model searched the whole disk for them.
+ */
+export const APP_KIT_TYPE_FILES: readonly string[] = ['app/nexgile-ui.d.ts', 'app/nexgile-artifact.d.ts'];
+
+function appKitTypes(file: string, options: ArtifactGuideOptions): string {
+  const known = APP_KIT_TYPE_FILES.find(item => item === file.toLowerCase());
+  if (!known) throw new Error(`"kit:${file}" is served to the page and not read here. The types of what an app imports are: ${APP_KIT_TYPE_FILES.map(item => `kit:${item}`).join(', ')}.`);
+  const kit = options.docsDir ? join(options.docsDir, '..', 'artifact-kit') : getBundledAssetsDir('artifact-kit');
+  const path = kit && join(kit, ...known.split('/'));
+  if (!path || !existsSync(path)) throw new Error(`kit:${known} is missing from the app.`);
+  return [`TYPES kit:${known}. Nothing is made yet.`, '', normalizeGuideText(readFileSync(path, 'utf-8'))].join('\n');
 }
 
 /** One template's HTML, exactly as its file has it. Earlier starter names read the template that replaced them. */
@@ -329,8 +345,10 @@ export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string
   ].join('\n');
 }
 
-/** \`create_artifact { type: "app", template }\`: a starter app's TSX with what to do with it (ART-72). */
+/** \`create_artifact { type: "app", template }\`: a starter app's TSX with what to do with it (ART-72), or the types of what an app imports. */
 export function appStarterQuickstart(name: string, options: ArtifactGuideOptions = {}): string {
+  const kitFile = kitFileOf(name);
+  if (kitFile) return appKitTypes(kitFile, options);
   const starter = getAppStarter(name);
   if (!starter) throw new Error(`Unknown starter app "${name}". Starters: ${APP_STARTERS.map(item => item.id).join(', ')}.`);
   return [

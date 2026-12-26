@@ -15,6 +15,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
+  APP_KIT_TYPE_FILES,
   ARTIFACT_GUIDE_TYPES,
   ARTIFACT_TEMPLATE_NAMES,
   artifactDesignBrief,
@@ -216,6 +217,19 @@ describe('type guides and quickstart', () => {
     expect(artifactQuickstart('html', { ...options, template: 'tool-tracker' })).toContain('TEMPLATE tool-tracker');
     expect(() => artifactQuickstart('html', { ...options, template: 'quiz' })).toThrow('"quiz" is a starter app: call create_artifact with type "app" and template "quiz"');
     expect(() => artifactQuickstart('app', { ...options, template: 'kpi-cards' })).toThrow('Unknown starter app "kpi-cards". Starters: tool-calculator, tool-tracker, dashboard-interactive, quiz, form-wizard.');
+  });
+
+  it('returns the types of what an app imports, by the names the app guide gives them', () => {
+    const guide = read(artifactTypeGuideFile('app'));
+    for (const file of APP_KIT_TYPE_FILES) {
+      expect(guide, file).toContain(`create_artifact { type: "app", template: "kit:${file}" }`);
+      const out = artifactQuickstart('app', { ...options, template: `kit:${file}` });
+      expect(out.startsWith(`TYPES kit:${file}. Nothing is made yet.`), file).toBe(true);
+      expect(out, file).toContain('export declare function ');
+      // Read whole: under the session's large-response limit (12,000 tokens), counted at three characters each
+      expect(out.length / 3, file).toBeLessThan(12_000);
+    }
+    expect(() => artifactQuickstart('app', { ...options, template: 'kit:app/react.mjs' })).toThrow('The types of what an app imports are: kit:app/nexgile-ui.d.ts, kit:app/nexgile-artifact.d.ts.');
   });
 
   it('the app guide says when to choose app, names every starter and the exact versions of what an app imports, under 25 KB (ART-72)', () => {

@@ -62,11 +62,14 @@ export async function handleCreateArtifact(ctx: SessionToolContext, args: Create
     return errorResponse(`type must be one of ${ARTIFACT_TOOL_TYPES.join(', ')}.`);
   }
 
+  // A file of the kit is read as a template is: models give the name the app guide says (`kit:app/nexgile-ui.d.ts`) as src too.
+  const kitFile = args.src !== undefined && /^\s*kit:/i.test(args.src) ? args.src : undefined;
   // With only a type (no content and no src): nothing is made; the type's guide comes back.
-  if (args.content === undefined && args.src === undefined) {
+  if (args.content === undefined && (args.src === undefined || kitFile !== undefined)) {
+    const template = kitFile ?? args.template;
     try {
       const request = {
-        ...(args.template !== undefined ? { template: args.template } : {}),
+        ...(template !== undefined ? { template } : {}),
         ...(args.style !== undefined ? { style: args.style } : {}),
       };
       const guide = await ctx.artifacts.quickstart(args.type, request);
@@ -75,7 +78,7 @@ export async function handleCreateArtifact(ctx: SessionToolContext, args: Create
       const note = given.length > 0 ? `Nothing was made: give content (or src) to make the artifact.\n\n` : '';
       return successResponse(note + guide);
     } catch (error) {
-      if (args.template !== undefined || args.style !== undefined) return errorResponse(toError(error));
+      if (template !== undefined || args.style !== undefined) return errorResponse(toError(error));
       return errorResponse(`Failed to read the ${args.type} guide: ${toError(error)}`);
     }
   }

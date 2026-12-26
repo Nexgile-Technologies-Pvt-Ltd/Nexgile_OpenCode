@@ -182,6 +182,12 @@ describe('create_artifact', () => {
     expect(events).toEqual([])
   })
 
+  it('says where a relative src starts when the file is not there', async () => {
+    const missing = await call(ctxFor(chat), 'create_artifact', { type: 'app', name: 'Habits', description: 'A tracker.', icon: 'check', src: 'habit-tracker.tsx' })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toMatch(/src "habit-tracker\.tsx" is not a file\. A relative src starts in \S+: give the file's whole path/)
+  })
+
   it('with type app returns the app guide, and with a template a starter app\'s TSX, and writes nothing (ART-72)', async () => {
     const guide = await call(ctxFor(chat), 'create_artifact', { type: 'app' })
     expect(guide.isError).toBe(false)
@@ -191,6 +197,15 @@ describe('create_artifact', () => {
     expect(starter.isError).toBe(false)
     expect(starter.text).toContain('STARTER APP quiz')
     expect(starter.text).toContain('export default function App()')
+    // The types of what an app imports, by the name the guide gives them, however the model passes it
+    for (const by of [{ template: 'kit:app/nexgile-ui.d.ts' }, { src: 'kit:app/nexgile-ui.d.ts' }]) {
+      const types = await call(ctxFor(chat), 'create_artifact', { type: 'app', ...by })
+      expect(types.isError).toBe(false)
+      expect(types.text).toContain('export declare function Section(')
+    }
+    const other = await call(ctxFor(chat), 'create_artifact', { type: 'app', src: 'kit:app/react.mjs' })
+    expect(other.isError).toBe(true)
+    expect(other.text).toContain('kit:app/nexgile-ui.d.ts')
     const html = await call(ctxFor(chat), 'create_artifact', { type: 'html', template: 'form-wizard' })
     expect(html.isError).toBe(true)
     expect(html.text).toContain('call create_artifact with type "app" and template "form-wizard"')

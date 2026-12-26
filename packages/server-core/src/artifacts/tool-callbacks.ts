@@ -227,7 +227,8 @@ function isInside(path: string, folder: string): boolean {
  * the computer (~/.ssh, another project) into an artifact that a write tool can then share.
  */
 async function readSource(src: string, workingDirectory: string | undefined, workspaceRoot: string): Promise<string> {
-  const path = isAbsolute(src) ? src : resolve(workingDirectory ?? workspaceRoot, src)
+  const start = workingDirectory ?? workspaceRoot
+  const path = isAbsolute(src) ? src : resolve(start, src)
   const real = await realPathOf(path)
   const roots = [workingDirectory, workspaceRoot].filter((folder): folder is string => !!folder)
   const realRoots = await Promise.all(roots.map(realPathOf))
@@ -235,7 +236,7 @@ async function readSource(src: string, workingDirectory: string | undefined, wor
     throw new Error(`src "${src}" is outside this session's folders (${roots.join(', ')}). Give a file inside them, or the content itself.`)
   }
   const info = await stat(real).catch(() => null)
-  if (!info?.isFile()) throw new Error(`src "${src}" is not a file.`)
+  if (!info?.isFile()) throw new Error(`src "${src}" is not a file.${isAbsolute(src) ? '' : ` A relative src starts in ${start}: give the file's whole path if it is elsewhere.`}`)
   if (info.size > ARTIFACT_LIMITS.maxVersionBytes) {
     throw new Error(`src "${src}" is ${info.size} bytes; the limit is 5 MB (${ARTIFACT_LIMITS.maxVersionBytes} bytes) per version.`)
   }
