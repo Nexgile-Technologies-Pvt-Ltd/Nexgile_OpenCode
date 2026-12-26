@@ -116,6 +116,14 @@ describe('a person without a name', () => {
 })
 
 describe('the table', () => {
+  test('"My work" says the name of a project\'s own status; the other choices are the built-in ones', () => {
+    const section = withPage(emptySection(), [item(1, { status: 'in_review', statusId: OTHER, statusName: 'QA <b>' }), item(2, { status: 'in_review' })], null)
+    const [mine, other] = table(rowsOf([section], false), { actions: actions(new Set(['status'])) }).split('data-work-item-row="NEX-2"').map((html) => html.match(/<select[^>]*data-cell-edit="status"[^>]*>(.*?)<\/select>/s)![1]!)
+    expect(mine).toContain('<option value="in_review" selected="">QA &lt;b&gt;</option>')
+    expect(mine).toContain(`<option value="ready">${en('specs.workItems.status.ready')}</option>`)
+    expect(other).toContain(`<option value="in_review" selected="">${en('specs.workItems.status.inReview')}</option>`)
+  })
+
   test('rows keep SPC-10\'s markers, link to their items, read titles as text, and name a former member', () => {
     const section = withPage(emptySection(), [item(1, { title: '<img src=x onerror=alert(1)>', status: 'in_progress', assigneeId: ME, assigneeName: 'Dana Owner' }), item(2, { status: 'done', assigneeId: OTHER, assigneeFormer: true })], null)
     const html = table(rowsOf([section], false))

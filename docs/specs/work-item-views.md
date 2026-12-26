@@ -248,7 +248,8 @@ the items assigned to you in every project you can see, in the same table. It op
 Canceled); **All my items** shows the finished ones too. In the list's own order the items come project by project,
 each project with a heading; sorted by another column they mix, and the key names each one's project. You can change an
 item's status, priority, type, labels and dates in place (people and phases belong to each project, so assignee and
-phase are changed in the project's table). "My work" reads its items again every minute and when you come back to the
+phase are changed in the project's table). An item of a project with statuses of its own shows its status by name; the
+menu offers the built-in ones, and one you pick is the first status of that category there. "My work" reads its items again every minute and when you come back to the
 tab. Items of a project you were removed from, or of an archived project, are not there.
 
 ## Large test data

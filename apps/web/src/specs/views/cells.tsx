@@ -164,7 +164,8 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
             }
           }}
         >
-          {choices.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          {/* "My work" offers the categories, and says the project's own name for the status the item has */}
+          {choices.map((s) => <option key={s.value} value={s.value}>{s.id === null && s.category === status ? words : s.label}</option>)}
         </select>
       )
     }
