@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { artifactKitProblems, verifyPackagedArtifactKit } from '../build/common'
 import { SOURCE_KIT_DIR, writeAppModules } from '../artifact-kit-app'
 

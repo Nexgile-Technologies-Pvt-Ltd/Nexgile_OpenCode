@@ -5,7 +5,7 @@
  * watched; a forced failure opens the issue and the next run closes it; the quarter's reminder opens once.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'

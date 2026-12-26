@@ -24,7 +24,7 @@
  *   the run that triggered it (it holds a token the triggering run did not have).
  */
 
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join, relative, resolve } from 'path'
 
@@ -62,7 +62,7 @@ function isObject(value: Json | undefined): value is JsonObject {
 
 /** Event names a workflow's `on:` names (string, list or map form). */
 export function triggersOf(workflow: JsonObject): Set<string> {
-  // YAML 1.1 parsers read a bare `on` key as `true`; js-yaml 4 keeps the string.
+  // YAML 1.1 parsers read a bare `on` key as `true`; js-yaml keeps the string.
   const on = workflow.on ?? (workflow as Record<string, Json>)['true']
   if (typeof on === 'string') return new Set([on])
   if (Array.isArray(on)) return new Set(on.filter((e): e is string => typeof e === 'string'))

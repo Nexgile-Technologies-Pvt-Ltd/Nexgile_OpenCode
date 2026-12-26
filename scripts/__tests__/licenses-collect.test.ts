@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import {
   applyPolicy, artifactKitDir, artifactKitEntries, binaryEntries, builderPackageDirs, collectDesktopLicences, counted, dependencyChains, exceptionCovers,
   main, mergeEntries, metafileInputs, packageDirsFromMetafiles, packagePathOf, packagesFromMetafiles, parseCliArgs,

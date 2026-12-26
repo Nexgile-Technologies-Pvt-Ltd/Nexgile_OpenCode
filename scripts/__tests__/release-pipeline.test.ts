@@ -9,7 +9,7 @@ import { createHash } from 'crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, isAbsolute, join } from 'path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import {
   addToVersionsIndex,
   archFromFileName,

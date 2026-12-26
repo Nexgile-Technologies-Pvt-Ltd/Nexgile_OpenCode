@@ -16,7 +16,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { createServer as createNetServer } from 'net'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { collectArtifacts, linuxFeedFileName, prepareRelease, type UpdateFeed } from '../release/feed'
 import {
   elfMachine,

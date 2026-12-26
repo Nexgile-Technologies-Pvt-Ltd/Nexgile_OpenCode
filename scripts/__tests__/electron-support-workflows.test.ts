@@ -2,7 +2,7 @@
  * DSK-17: the two workflows that run scripts/check-electron-support.ts (release.yml `prepare`, electron-support.yml).
  */
 import { describe, expect, it } from 'bun:test'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 

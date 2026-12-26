@@ -19,7 +19,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { CLOUDS, type Deps, type Env, variablesOf } from '../ci/cloud-conformance.ts'
 import { checkWorkflow, loadWorkflows } from '../ci/workflow-rules.ts'
 import {

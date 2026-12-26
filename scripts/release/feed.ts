@@ -28,7 +28,7 @@
 import { createHash } from 'crypto'
 import { createReadStream, readdirSync, readFileSync, statSync } from 'fs'
 import { basename, join } from 'path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { compareVersions, parseVersionsIndex, type PublishedVersion } from '../../packages/shared/src/version/manifest'
 
 export type FeedPlatform = 'darwin' | 'win32' | 'linux'

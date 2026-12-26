@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { checkWorkflow } from '../ci/workflow-rules'
 
 const PATH = join(import.meta.dir, '..', '..', '.github', 'workflows', 'windows-signing.yml')

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { unzipSync } from 'fflate'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import {
   appVersion, findSourceMaps, planSourceMapUpload, removeSourceMaps, SOURCE_MAP_TARGETS, SourceMapUploadError,
   sentryCliCommand, sentryCliPaths, targetsWithoutMaps, uploadSourceMaps, type Env, type RunCommand,

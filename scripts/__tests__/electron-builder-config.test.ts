@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join, resolve } from 'path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 
 const config = yaml.load(readFileSync(resolve(import.meta.dir, '..', '..', 'apps', 'electron', 'electron-builder.yml'), 'utf-8')) as Record<string, any>
 

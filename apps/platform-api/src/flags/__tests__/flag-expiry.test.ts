@@ -3,7 +3,7 @@
  * (scripts/flag-expiry.ts, .github/workflows/flag-expiry.yml).
  */
 import { describe, expect, test } from 'bun:test'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { ISSUE_LABEL, ISSUE_TITLE, issueBody, main, ownersOf, plan, type Api } from '../../../scripts/flag-expiry.ts'

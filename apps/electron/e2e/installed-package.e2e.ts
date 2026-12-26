@@ -76,7 +76,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { expect, test } from './support/fixtures'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'

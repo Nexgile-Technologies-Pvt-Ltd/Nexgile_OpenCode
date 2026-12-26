@@ -3,7 +3,7 @@
  * "main is failing" issue (scripts/ci/main-health.ts, docs/ci.md).
  */
 import { describe, expect, it } from 'bun:test'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { readFileSync } from 'fs'
 import { join, resolve } from 'path'
 import { ISSUE_LABEL, ISSUE_TITLE, WATCHED_WORKFLOWS, decide, main, watchedEvents, type Api, type Environment } from '../ci/main-health'

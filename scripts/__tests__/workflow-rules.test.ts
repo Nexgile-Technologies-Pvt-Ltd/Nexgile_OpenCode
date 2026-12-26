@@ -5,7 +5,7 @@
  * out the triggering run's code (scripts/ci/workflow-rules.ts, docs/ci.md).
  */
 import { describe, expect, it } from 'bun:test'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { readFileSync } from 'fs'
 import { join, resolve } from 'path'
 import { checkWorkflow, checkWorkflows, loadWorkflows, pinProblem, runnerLabelsOf, triggersOf, type WorkflowProblem } from '../ci/workflow-rules'

@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const text = readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf8')

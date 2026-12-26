@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { exceptionProblems } from '../audit-deployables'
@@ -299,9 +299,7 @@ describe('configuration files', () => {
       const paths = entry.paths as string[]
       expect({ at, paths: paths.length > 0 && paths.every(p => /^(?:tofu\/modules|fly)\/[a-z0-9-]+\/[a-z0-9-]+\//.test(p)) }).toEqual({ at, paths: true })
       expect({ at, statement: entry.statement }).toEqual({ at, statement: expect.stringMatching(/^Reason: .+\. Owner: \S+\. Exception row: \d+\.$/) })
-      // js-yaml reads an unquoted date as a Date.
-      const expires = entry.expired_at instanceof Date ? entry.expired_at.toISOString().slice(0, 10) : String(entry.expired_at)
-      expect({ at, expires }).toEqual({ at, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+      expect({ at, expires: entry.expired_at }).toEqual({ at, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     }
   })
 

@@ -9,7 +9,7 @@ import { createPublicKey } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { checkWorkflow, loadWorkflows } from '../ci/workflow-rules.ts'
 import {
   AZURE_AUDIENCE,
