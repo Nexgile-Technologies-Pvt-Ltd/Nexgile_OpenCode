@@ -29,7 +29,8 @@ export interface GitHubLocation {
   ref?: string;
 }
 
-export type GitHubErrorCode = 'network' | 'rate_limited' | 'not_found';
+/** `token_refused`: GitHub answers 401, for a public repository too, when the saved token is wrong or has ended */
+export type GitHubErrorCode = 'network' | 'rate_limited' | 'not_found' | 'token_refused';
 
 export class GitHubError extends Error {
   constructor(
@@ -148,6 +149,7 @@ async function request(url: string, accept: string, opts: GitHubRequestOptions &
   if (reset !== null) {
     throw new GitHubError('rate_limited', "GitHub's API rate limit has been reached. Try again later.", reset ? new Date(reset).toISOString() : undefined);
   }
+  if (response.status === 401 && headers.Authorization) throw new GitHubError('token_refused', 'GitHub does not accept the saved token');
   throw new GitHubError('network', `GitHub returned ${response.status} for ${new URL(url).pathname}`);
 }
 

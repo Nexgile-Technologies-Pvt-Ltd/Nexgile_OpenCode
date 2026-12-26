@@ -63,6 +63,7 @@ afterAll(async () => {
 beforeEach(() => {
   gh.useEnv();
   gh.rateLimited = false;
+  gh.tokenRefused = false;
   gh.requests = [];
   gh.tamper.clear();
   gh.repos = {
@@ -208,6 +209,17 @@ describe('resolveSkillDetail', () => {
     rememberMarketplaceSkills([gone]);
     const missing = await resolveSkillDetail(gone.key, { previewRoot });
     expect(!missing.ok && missing.error.code).toBe('not_found');
+  });
+
+  it('says that GitHub does not accept the saved token, not that GitHub cannot be reached', async () => {
+    rememberMarketplaceSkills([PDF]);
+    gh.tokenRefused = true;
+    const refused = await resolveSkillDetail(PDF.key, { previewRoot, token: 'ghp_wrong' });
+    expect(!refused.ok && refused.error).toEqual({ code: 'token_refused', message: '' });
+    // Without the token the skill is asked for as before
+    gh.requests.length = 0;
+    await resolveSkillDetail(PDF.key, { previewRoot });
+    expect(gh.requests.some(r => r.path.startsWith('/raw/'))).toBe(true);
   });
 
   it('sends the GitHub token to the API only', async () => {

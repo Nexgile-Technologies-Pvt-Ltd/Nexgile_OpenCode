@@ -101,6 +101,8 @@ export function toMarketplaceError(error: unknown, fallback: SkillsMarketplaceEr
           : { code: 'rate_limited', message: "GitHub's limit for anonymous requests has been reached. Try again later." };
       case 'not_found':
         return { code: 'not_found', message: 'The skill could not be found on GitHub. It may have been moved, renamed or deleted.' };
+      case 'token_refused':
+        return { code: 'token_refused', message: '' };
       default:
         return { code: 'network', message: error.message || 'GitHub could not be reached.' };
     }

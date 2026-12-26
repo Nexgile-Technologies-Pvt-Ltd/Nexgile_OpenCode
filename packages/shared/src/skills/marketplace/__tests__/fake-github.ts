@@ -15,6 +15,8 @@ export interface FakeGitHub {
   url: string;
   repos: FakeRepos;
   rateLimited: boolean;
+  /** Answers 401 to a request with a token, as GitHub does for a wrong one */
+  tokenRefused?: boolean;
   requests: Array<{ path: string; authorization?: string }>;
   /** Corrupt the bytes served for this repo path (blob sha check) */
   tamper: Set<string>;
@@ -62,6 +64,9 @@ export async function startFakeGitHub(repos: FakeRepos): Promise<FakeGitHub> {
       res.writeHead(status, { 'Content-Type': 'application/json', Connection: 'close', ...headers });
       res.end(JSON.stringify(body));
     };
+    if (url.pathname.startsWith('/api/') && state.tokenRefused && req.headers.authorization) {
+      return json(401, { message: 'Bad credentials' });
+    }
     if (url.pathname.startsWith('/api/') && state.rateLimited) {
       return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1900000000' });
     }

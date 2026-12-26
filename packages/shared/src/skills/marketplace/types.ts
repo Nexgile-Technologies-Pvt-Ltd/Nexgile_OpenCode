@@ -120,6 +120,7 @@ export interface SkillsMarketplacePage {
  * - `installation`: writing to disk failed;
  * - `network`: GitHub or the registry could not be reached;
  * - `rate_limited`: GitHub's limit is spent (`details.resetAt`, ISO);
+ * - `token_refused`: GitHub does not accept the saved token;
  * - `not_found`: unknown skill, or not installed;
  * - `unsupported`: e.g. a project install without a folder, or a link that is not a GitHub folder;
  *   also what the skills policy refuses (`details.policy`: `turnedOff`, `notAllowed`, `failedClosed`);
@@ -134,6 +135,7 @@ export type SkillsMarketplaceErrorCode =
   | 'installation'
   | 'network'
   | 'rate_limited'
+  | 'token_refused'
   | 'not_found'
   | 'unsupported'
   | 'findings'

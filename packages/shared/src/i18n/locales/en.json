@@ -7488,6 +7488,7 @@
   "skillsMarketplace.errors.scan_blocked_personalSpace": "Blocked by your personal space's skills policy.",
   "skillsMarketplace.errors.scan_cancelled": "The scan was cancelled. Nothing was installed.",
   "skillsMarketplace.errors.showingSaved": "Showing the list saved last time.",
+  "skillsMarketplace.errors.token_refused": "GitHub does not accept the saved GitHub token. Remove it, or save another one, and try again.",
   "skillsMarketplace.errors.unavailable": "The marketplace sources are not answering right now.",
   "skillsMarketplace.errors.unsupported": "This action is not supported here.",
   "skillsMarketplace.errors.validation": "This skill does not follow the skill format or exceeds the size limits.",
