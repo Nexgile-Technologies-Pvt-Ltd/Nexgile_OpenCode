@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-78 pages pass, 59 were repaired, 0 are blocked, 37 are not checked yet.
+88 pages pass, 61 were repaired, 0 are blocked, 25 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,14 +13,14 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 141 | 1 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 140 of 141 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 10 of 10 | 124 of 124 | 134 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 9 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 79 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
@@ -203,6 +203,23 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/measurements](../../../../docs/specs/measurements.md) | fixed (`9c44970cc`) | Files good, bad, big, with other columns and decimal commas; targets, limits, worse values, Still right, a change by the agent, own words, deleted and imported again; as editor and viewer; every number compared with the file |
 | [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | Whole page tested: window with usual values and refusals, own questions of the organisation, Not relevant with a reason, Approve dialog names targets without proof, the agent asked 10 questions, wrote three criteria and one Not relevant as suggestions |
 | [specs/open-points](../../../../docs/specs/open-points.md) | fixed (`25fbe106d`) | Every kind of open point on the real pages as Admin, Editor, Commenter, viewer and guest: contradiction, disagreement, oddity, question to somebody with a date, decision log, two people at once, too long and hostile texts, the assumption that was wrong and what follows from it; whoever changes the same words second is told now |
+
+## Replacing an old system: batch jobs, lost programs, parity, data, switch-over
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/batch-jobs](../../../../docs/specs/batch-jobs.md) | pass | By hand and with specs-batch-jobs: a plan imported again with changed durations, a dropped job, a new one and a broken circle, durations alone from a second file, a row that cannot be read named, a telephone number and a password never stored, the map's eight suggestions held against the new plan and accepted, and the agent's 18 rules of one chain held against its JCL, C source and REXX. |
+| [specs/lost-programs](../../../../docs/specs/lost-programs.md) | pass | By hand and with specs-lost-programs: a made-up program from 1998 without source explored by the agent in a browser, its limits on both sides exact, the rule that severity A waits at most 15 minutes found when asked for it, an instruction hidden in its page not followed, addresses of the real system refused, 22 rules of a second session suggested beside the first, two people at one screen, a value and a screen deleted, the agent stopped. |
+| [specs/parity](../../../../docs/specs/parity.md) | fixed (`50f707331`) | By hand and with specs-parity: the agent paired thirteen old features with new ones and compared their rules, which showed that the end of a range such as 1-to-3 was no number to it; a second person agreed to and refused dropping a feature, two people at one entry, undo after a colleague's change refused, accept and decide, a viewer, the CSV of 352 lines and the proof by a test case. |
+| [specs/parallel-runs](../../../../docs/specs/parallel-runs.md) | fixed (`31ae7d1c5`) | By hand and with specs-parity-runs: thirteen broken files each refused with a clear sentence, 2,486 differences with exact sums, the same file counted once, expected rules, a bug filed, two people at one kind of difference, the next night's run exact, and the reasons proposed by the agent, one of which had read a word of the sentence as part of the value. |
+| [specs/data-migration](../../../../docs/specs/data-migration.md) | pass | By hand and with specs-data-migration: the template, the mapping of 78 old fields made by the skill and held against the old tables, the checks for a target used twice, an undecided field and a shorter type, broken CSV files refused, and two rehearsals with their numbers. |
+| [specs/transition](../../../../docs/specs/transition.md) | pass | By hand and with specs-transition: empty and 400-character names, a date before the step before, no way back, copies both ways with words that are not named as a problem, the spec made from the copy rules, moving the later steps too, two people at one step who both keep their changes, a real day in the future refused, another organisation gets nothing, and the agent's answer about the steps held against the plan. |
+| [specs/switch-over](../../../../docs/specs/switch-over.md) | pass | By hand and with specs-cutover: a window in the night the clocks change, wrong lengths, a circle refused, the longest chain, a rehearsal by five people on five screens and a phone, a second one gone back, the Word file, the agent's four steps of which three were taken and one refused, a step deleted and a proposal refused. |
+| [specs/close-old-system](../../../../docs/specs/close-old-system.md) | pass | By hand and with specs-closing: chains of the batch plan in the list, bad years, proof links with javascript, http and credentials refused, an empty file refused, the second person, work items made from points, later dates, a second person for deleted data, closing refused without a reason and for a future day, the closed project read-only for its owner, opened again by an admin, the agent's 20 points held against the code and one proposal refused. |
+| [specs/compare-systems](../../../../docs/specs/compare-systems.md) | pass | By hand and with specs-compare-systems: the one right pair of features found in two systems, their 25 rules compared with two real differences, the Markdown file, and the notes on lines read against the assembler source. |
+| [specs/platform-upgrades](../../../../docs/specs/platform-upgrades.md) | pass | By hand and with specs-platform-upgrades: a repository with Salesforce and SAP files read, a risk changed with a reason, an upgrade compared with made-up notes, one word of a person that counts over it, the agent that found the workflow rule the notes do not name and did not follow the instruction hidden in them, the test plan, a viewer, and the next upgrade with what is new since. |
+| [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | The product's own script run on a made-up PostgreSQL database of the machine: no row of a table in the file, eleven objects in the import, two secrets hidden with their places, a text file, a cut file and an archive with two files refused, the same export again, a newer one with its changed lines side by side, the comparison with the repositories, a viewer, the seven statements of the agent about the trigger held against its text, and the import deleted. specs-database-import passes. |
+| [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | pass | An update set of ServiceNow, a solution of Power Platform and customizing tables of SAP uploaded as one archive: the agent named each rule with its file and object, all fourteen statements held against the XML, JSON and ABAP, and gave no name of a person although every record of the files has two. |
 
 ## Test cases, test runs and bugs; plans, limits, operation of the cloud
 

@@ -802,6 +802,12 @@
       "checked": "By hand and with specs-parity: the agent paired thirteen old features with new ones and compared their rules, which showed that the end of a range such as 1-to-3 was no number to it; a second person agreed to and refused dropping a feature, two people at one entry, undo after a colleague's change refused, accept and decide, a viewer, the CSV of 352 lines and the proof by a test case.",
       "commit": "50f7073315",
       "at": "2026-12-26T12:16:07.521Z"
+    },
+    "specs/parallel-runs": {
+      "outcome": "fixed",
+      "checked": "By hand and with specs-parity-runs: thirteen broken files each refused with a clear sentence, 2,486 differences with exact sums, the same file counted once, expected rules, a bug filed, two people at one kind of difference, the next night's run exact, and the reasons proposed by the agent, one of which had read a word of the sentence as part of the value.",
+      "commit": "31ae7d1c55",
+      "at": "2026-12-26T12:16:22.105Z"
     }
   },
   "unreachable": {
