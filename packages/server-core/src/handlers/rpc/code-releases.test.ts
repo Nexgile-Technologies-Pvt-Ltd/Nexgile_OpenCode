@@ -64,7 +64,7 @@ describe('codeRelease:*', () => {
       ['open', open],
       ['status', session],
       ['search', { ...open, query: 'limit' }],
-      ['compare', { repositoryId: 'r1', from: V5, to: null, session, area: '', paths: [] }, CONFIG_DIR],
+      ['compare', { repositoryId: 'r1', from: V5, to: null, ofDefault: false, session, area: '', paths: [] }, CONFIG_DIR],
     ])
   })
 
