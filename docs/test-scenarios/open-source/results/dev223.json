@@ -954,6 +954,77 @@
       "outcome": "pass",
       "checked": "Every command and address of the page tried on this machine; scripts/cloud-dev 134 tests, infra/dev with its seed 301, gh-cli 24, the fake Git server 33: all pass",
       "at": "2026-12-26T05:00:34.790Z"
+    },
+    "desktop/E0-independence": {
+      "outcome": "pass",
+      "checked": "every named test passes; the app was started from a clean profile with an endpoint of our own (DeepSeek), no account of ours needed",
+      "at": "2026-12-26T05:34:18.650Z"
+    },
+    "desktop/E1-safety": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand on a clone of DeathStarBench: a trust question for the folder, rm -rf and git reset --hard ask first, a No is respected",
+      "at": "2026-12-26T05:34:19.296Z"
+    },
+    "desktop/E2-ide-shell": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: quick open, search over the clone (160 results in 12 files, the same as rg), files and diff",
+      "at": "2026-12-26T05:34:19.902Z"
+    },
+    "desktop/E3-terminal": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: a terminal in the clone, the output of the agent's background server in its own tab",
+      "at": "2026-12-26T05:34:20.589Z"
+    },
+    "desktop/E4-review": {
+      "outcome": "fixed",
+      "checked": "by hand: diff, stage, generated message, commit, review of the last commit; repaired: a first commit without a Git name showed Git's raw text, a written message was lost when the pane closed",
+      "commit": "adae1bdf87",
+      "at": "2026-12-26T05:34:21.372Z"
+    },
+    "desktop/E5-specs": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand with DeepSeek: a request became requirements in EARS form with the review card, Keep refining went on",
+      "at": "2026-12-26T05:34:22.139Z"
+    },
+    "desktop/E6-steering": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: a steering file that is always included was written by the agent and obeyed and named as the source in a new chat",
+      "at": "2026-12-26T05:34:23.010Z"
+    },
+    "desktop/E7-hooks": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: a hook for .thrift files waits for approval, shows the exact command, runs once after the agent's edit (checksum compared)",
+      "at": "2026-12-26T05:34:23.715Z"
+    },
+    "desktop/E8-context-memory": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: asked to remember outside a workstream the agent says that it cannot and offers what does work",
+      "at": "2026-12-26T05:34:24.540Z"
+    },
+    "desktop/E9-plugins-agents": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: two subagents at the same time counted 98 Lua and 62 Go files (right), a skill written by the agent was used in the next chat",
+      "at": "2026-12-26T05:34:25.199Z"
+    },
+    "desktop/E10-outputs-browser": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: a page with a slider, red above 1,200 with the right difference; the browser pane read a local page right",
+      "at": "2026-12-26T05:34:25.759Z"
+    },
+    "desktop/E11-background": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: a server started in the background, reported when it answered, stopped on request (the port is free)",
+      "at": "2026-12-26T05:34:26.405Z"
+    },
+    "desktop/E12-enterprise": {
+      "outcome": "pass",
+      "checked": "tests of managed settings, telemetry, audit and the rest pass in the real app; a real MDM profile needs a managed machine (manual in the page itself)",
+      "at": "2026-12-26T05:34:27.016Z"
+    },
+    "desktop/E13-polish": {
+      "outcome": "pass",
+      "checked": "tests pass; by hand: light and dark, search over sessions, pages and creations, settings",
+      "at": "2026-12-26T05:34:27.744Z"
     }
   },
   "unreachable": {
