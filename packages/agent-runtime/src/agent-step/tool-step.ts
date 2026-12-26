@@ -35,8 +35,7 @@ const MOST_APPROVALS = 5
 const LONGEST_AWAY_MS = 300_000
 /** How long a call waits for its system, all its pauses together. Another failure, and a no, will not pass by themselves. */
 function longestWaitMs(result: ActionResult): number {
-  // the second look at the data behind an action, or another check of it, gave no answer
-  if (result.kind === 'refused') return result.code === 'unavailable' ? LONGEST_AWAY_MS : 0
+  if (result.kind === 'refused') return result.isSilent ? LONGEST_AWAY_MS : 0
   if (result.kind !== 'failed') return 0
   return result.code === TOO_MANY_CALLS ? LONGEST_BUSY_MS : NOBODY_ANSWERED.has(result.code) ? LONGEST_AWAY_MS : 0
 }

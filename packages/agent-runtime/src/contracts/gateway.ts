@@ -58,9 +58,11 @@ export type ActionResult =
    * The gateway or the business system said no. Nothing happened. `message` helps an agent to go on and does not quote the policy.
    * `changed`: with `data_changed`, the observations that do not hold any more.
    * `isAway`: with `unavailable`, something that the gateway needs for its checks is away, such as the object store or a key service. That
-   * passes by itself: ask again with the same request until then. Without it, nobody knows whether it passes.
+   * passes by itself: ask again with the same request until then.
+   * `isSilent`: with `unavailable`, a check asked the business system, and nobody answered there. The same request can have an answer later,
+   * and whoever asks decides for how long to try. Without the two, a check failed in a way that nobody expects to pass.
    */
-  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true }
+  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**

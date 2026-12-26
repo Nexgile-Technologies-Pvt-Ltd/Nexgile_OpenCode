@@ -44,6 +44,13 @@ export class WorkerMissing extends Error {
   }
 }
 
+/** A check asked the business system, and nobody answered there. That can pass, and nobody knows when. */
+export class SystemSilent extends Refused {
+  constructor(message: string, details?: JsonObject) {
+    super('unavailable', message, details)
+  }
+}
+
 /** Something that a check needs is away: that passes, and the same request can have an answer then. */
 export class RefusedForNow extends Refused {
   constructor(message: string, details?: JsonObject) {

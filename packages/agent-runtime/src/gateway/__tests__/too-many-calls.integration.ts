@@ -68,6 +68,22 @@ test('a second look that the system does not take says nothing about the record:
   expect(await w.gateway.act(request)).toMatchObject({ kind: 'done' })
 })
 
+test('a second look at a system that does not answer is told apart from every other check that fails: only the first can pass by itself', async () => {
+  const CHECK_FAILED = { kind: 'refused', code: 'unavailable', message: 'A check could not be made, so nothing was done now. Try it again later.' } as const
+  const request = await rested()
+  for (const code of ['not_reachable', 'connection_lost', 'no_answer', 'system_away']) {
+    w.finance.readsFail = { kind: 'not_known', code, message: 'Ledgerly is not there.' }
+    expect(await w.gateway.act(request)).toEqual({ ...CHECK_FAILED, isSilent: true })
+    expect(w.people.warnings.at(-1)).toMatchObject({ event: 'gateway_check_failed', details: { tool: 'get-invoice', problem: code } })
+  }
+  // the system has answered with an error, or a bug has thrown one
+  w.finance.readsFail = { kind: 'not_known', code: 'http_500', message: 'Internal error' }
+  expect(await w.gateway.act(request)).toEqual(CHECK_FAILED)
+  w.finance.readsFail = null
+  expect(await w.gateway.act(request)).toMatchObject({ kind: 'done' })
+  expect(w.finance.writes).toHaveLength(1)
+})
+
 test('whoever looks once more before they say yes hears that nobody can look now', async () => {
   const waiting = await w.gateway.act(await rested('600.00'))
   if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))

@@ -26,7 +26,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, NOBODY_ANSWERED, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
@@ -43,7 +43,7 @@ import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
-import { AccessMissing, Refused, RefusedForNow, WorkerMissing } from './refused.ts'
+import { AccessMissing, Refused, RefusedForNow, SystemSilent, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
 import { type Asking, errorName, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
@@ -59,6 +59,7 @@ const LONGEST_REQUEST_KEY = 500
 const NAMED_CHANGES = 20
 /** How many documents are looked at in the same moment, right before an action. */
 const PAGES_AT_ONCE = 5
+const CHECK_FAILED = 'A check could not be made, so nothing was done now. Try it again later.'
 /** While something is stopped or away, the run waits and comes again; and with another input it is not what the people said yes to. */
 const SAYS_NOTHING_ABOUT_A_YES: ReadonlySet<string> = new Set(['stopped', 'unavailable', 'approval_refused'])
 /** An approval that a check of the content asks for, when the package names nobody for the action. */
@@ -752,7 +753,7 @@ export class Gateway implements ActionGateway {
         // the system says no, or the area lets nobody of this package use it any more
         if (seen.kind === 'refused' || seen.code === 'no_access') return null
         if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
-        throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
+        throw this.noAnswer(again.id, seen.code)
       },
     })
     return pages.length === 0 ? result : { kind: 'changed', changes: [...pages, ...(result.kind === 'changed' ? result.changes : [])] }
@@ -815,7 +816,7 @@ export class Gateway implements ActionGateway {
     if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(connection, reader!)
     if (seen.kind === 'refused' || seen.code === 'no_access') return null
     if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
-    throw new Error(`The document was not found out: ${seen.code}`)
+    throw this.noAnswer(tool.id, seen.code)
   }
 
   /**
@@ -1089,10 +1090,17 @@ export class Gateway implements ActionGateway {
     return this.refuse(asked, err instanceof Refused ? err : this.unavailable(asked.request.tool.id, err))
   }
 
+  /** `read`: the one with which a check looked at the data again. */
+  private noAnswer(read: string, code: string): Error {
+    if (!NOBODY_ANSWERED.has(code)) return new Error(`The read "${read}" gave no answer: ${code}`)
+    this.parts.log.warn('gateway_check_failed', { tool: read, problem: code })
+    return new SystemSilent(CHECK_FAILED, { read, problem: code })
+  }
+
   private unavailable(tool: string | null, err: unknown): Refused {
     this.parts.log.warn('gateway_check_failed', { tool, problem: errorName(err) })
     const key = keyNotHere(err)
-    const [message, details] = [key?.isLost ? `Nobody has the key "${key.keyId}" of the Runtime any more that opens the data of this case, so nothing was done.` : 'A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) }]
+    const [message, details] = [key?.isLost ? `Nobody has the key "${key.keyId}" of the Runtime any more that opens the data of this case, so nothing was done.` : CHECK_FAILED, { problem: errorName(err) }]
     return isDown(err) || isKeyAway(err) || (err instanceof SecretUnreadable && err.code === 'away') ? new RefusedForNow(message, details) : new Refused('unavailable', message, details)
   }
 
@@ -1105,7 +1113,7 @@ export class Gateway implements ActionGateway {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
     if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.toApprovers ?? refused.message)
-    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }) }
+    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }) }
   }
 
   private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, reason: string, byAnother = false): Promise<void> {
