@@ -165,15 +165,16 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
           {snapshot.loadingMore ? t('specs.versions.panel.loading') : t('specs.versions.panel.more')}
         </SecondaryButton>
       )}
-      {/* JSY-5: what the document was before Nexgile; a knowledge note is a file of the project, not one of its documents */}
-      {ctx.kind !== 'knowledge' && <PastVersions ctx={ctx} client={deps.client} />}
+      {/* JSY-5: what the document was before Nexgile; a knowledge note is a file of the project, not one of its documents. That,
+          and the history of the project, are not for somebody who has a part of the project only (SGN-7) */}
+      {ctx.kind !== 'knowledge' && !ctx.part && <PastVersions ctx={ctx} client={deps.client} />}
       <div className="flex flex-col gap-1 border-t border-border pt-2 text-label-sm">
         {rights.restore && ctx.specId && (
           <button type="button" className="min-h-6 text-left underline underline-offset-2" onClick={() => setDialog({ kind: 'specRestore' })} data-spec-restore-open="">
             {t('specs.versions.panel.specRestore')}
           </button>
         )}
-        {where && (
+        {where && !ctx.part && (
           <ShellLink href={projectHistoryPath(where.orgSlug, where.key, ctx.documentId)} className="inline-flex min-h-6 items-center underline underline-offset-2" data-project-history-link="">
             {t('specs.project.historyLink')}
           </ShellLink>

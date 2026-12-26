@@ -664,10 +664,12 @@ export function TestCaseView(props: TestCaseViewProps) {
         </section>
       )}
 
-      <div className={pair}>
-        {props.attachments}
-        {props.runs}
-      </div>
+      {props.runs ? (
+        <div className={pair}>
+          {props.attachments}
+          {props.runs}
+        </div>
+      ) : props.attachments}
 
       <section aria-labelledby={id('talk-h')} className={panel} data-case-discussion="">
         <h2 id={id('talk-h')} className={heading}><MessageSquare aria-hidden="true" className={icon} />{t('specs.tests.page.discussion')}</h2>
@@ -935,7 +937,8 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
               <CaseRules orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} canEdit={testsRights(state.allowed).write} client={client} onChanged={() => void eventList.refresh()} />
             ) : null
           }
-          runs={<CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
+          // SGN-7: test runs are of no part of a project, so there is nothing to read for somebody who has only one
+          runs={seesLess(project) ? null : <CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
           variants={variants}
           me={session?.user.id ?? null}
           onChange={(change, version = tc.version) => void send(change, version)}

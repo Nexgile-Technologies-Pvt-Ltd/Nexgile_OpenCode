@@ -120,6 +120,16 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await expect(page.getByText(en('specs.areas.closed.document')).first()).toBeVisible()
   await expect(main).not.toContainText('Raise prices')
   await expect(main).not.toContainText('Secret discount table')
+  // the versions of their document, without what the document was before Nexgile and the way to the project's history
+  await page.locator('[data-side-panel-tab="history"]').click()
+  await expect(page.locator('[data-history-current]')).toBeVisible()
+  await expect(page.locator('[data-past-versions], [data-project-history-link], [data-specs-problem]')).toHaveCount(0)
+  // a test case of their part, without its runs, which are of the whole project
+  const labels = await clientOf(team).call('specs.workItems.list', { params: { orgId: team.orgId, projectId: (await projectOf(team)).id }, query: { q: 'Print the label' } })
+  await clientOf(team).call('specs.testCases.create', { params: { orgId: team.orgId, projectId: (await projectOf(team)).id }, body: { title: 'The label is printed', steps: [{ action: 'Print the label', expected: 'A label with the address' }], workItems: [labels.items[0]!.id] } })
+  await page.goto(`${base}/tests/cases/1`)
+  await expect(page.locator('[data-case-discussion]')).toBeVisible()
+  await expect(page.locator('[data-case-runs], [data-specs-problem], [data-tests-problem]')).toHaveCount(0)
   // the rest is not there
   for (const path of ['features/pricing', 's/raise-prices', 'settings/parts', 'history']) {
     await page.goto(`${base}/${path}`)
@@ -154,6 +164,19 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await dragOnto(row(owner, 'parcels'), row(owner, 'pricing'))
   await move.locator('[data-move-feature-confirm]').click()
   await expect(notFound(page)).toBeVisible(CLOSES)
+
+  // the same of a spec that is open, also when the project's events do not come through at that moment
+  const pallets = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: (await projectOf(team)).id }, body: { kind: 'feature', title: 'Pallets', name: 'pallets' } })
+  await clientOf(team).call('specs.features.move', { params: { orgId: team.orgId, documentId: pallets.id }, body: { parentId: features.shipping } })
+  await clientOf(team).call('specs.specs.create', { params: { orgId: team.orgId, projectId: (await projectOf(team)).id }, body: { name: 'Stack them', type: 'feature', flow: 'requirements-first', features: [pallets.id] } })
+  await page.route(/\/spec-projects\/[^/]+\/events/, (route) => route.abort())
+  supplier.consoleGuard.allow(/net::ERR_FAILED/)
+  await page.goto(`${base}/s/stack-them`)
+  await expect(editorContent(page)).toBeVisible()
+  await expect(page.locator('[data-collab-status="synced"]')).toBeVisible()
+  await clientOf(team).call('specs.features.move', { params: { orgId: team.orgId, documentId: pallets.id }, body: { parentId: features.pricing } })
+  await expect(notFound(page)).toBeVisible(CLOSES)
+  await page.unroute(/\/spec-projects\/[^/]+\/events/)
 
   // New spec says who will see one that changes both features, and they do
   await openShown(owner, team, base, owner.locator('[data-new-spec]').first())

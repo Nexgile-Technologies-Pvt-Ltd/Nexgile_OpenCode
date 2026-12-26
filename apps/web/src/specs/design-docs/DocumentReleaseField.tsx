@@ -4,7 +4,8 @@
  * right after, at the branch, tag or commit the release names (`specs.designDocs.setRelease`).
  *
  * Not shown for a document that can have none (a spec's), while the switch `specs.code_releases` is off for one without,
- * and in a project whose releases name no code.
+ * and in a project whose releases name no code. Somebody with a role on a part of the project (SGN-7) does not choose: the
+ * releases are of no part.
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,12 +18,12 @@ import { useReleasesWithCode } from '../releases/with-code'
 import { specsProblem } from '../specs-errors'
 import { followCheck, loadLinks } from './links-store'
 
-export function DocumentReleaseField({ ctx, list, client }: { ctx: Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId' | 'allowed' | 'shared'>; list: Pick<DocumentLinkList, 'release' | 'check'>; client: Pick<SpecsClient, 'call'> }) {
+export function DocumentReleaseField({ ctx, list, client }: { ctx: Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId' | 'allowed' | 'shared' | 'part'>; list: Pick<DocumentLinkList, 'release' | 'check'>; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const id = useId()
   const on = useFlag('specs.code_releases', ctx.orgId)
   const release = list.release ?? null
-  const mayChoose = on && list.release !== undefined && !ctx.shared && ctx.allowed.includes('document.edit')
+  const mayChoose = on && list.release !== undefined && !ctx.shared && !ctx.part && ctx.allowed.includes('document.edit')
   const releases = useReleasesWithCode(client, ctx.orgId, ctx.projectId, mayChoose)
   const [saving, setSaving] = useState<{ to: string | null } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
