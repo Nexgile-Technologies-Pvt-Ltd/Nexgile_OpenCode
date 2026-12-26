@@ -512,6 +512,20 @@ test('two people at once, on a page that follows the project: a text that was op
   await expect(shown).toHaveAttribute('data-case-version', '7')
   await expect(title).toHaveValue('Sign in with a passkey, as a guest')
 
+  // another field is saved after the refusal: it still says so, until the person decides. Discard shows what is stored
+  await title.fill('Sign in as nobody')
+  await client.call('specs.testCases.update', { params: { orgId: team.orgId, caseId: made.id }, body: { version: 7, title: 'Sign in as an owner' } })
+  await expect(shown).toHaveAttribute('data-case-version', '8')
+  await title.press('Enter')
+  await expect(problem).toBeVisible()
+  await editor.locator('[data-case-field="status"]').selectOption('deprecated')
+  await expect(shown).toHaveAttribute('data-case-version', '9')
+  await expect(problem).toBeVisible()
+  await problem.locator('[data-case-discard]').click()
+  await expect(problem).toHaveCount(0)
+  await expect(title).toHaveValue('Sign in as an owner')
+  await expect(title).toBeFocused()
+
   // the same on a work item
   await editor.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
   const page = editor.locator(`[data-work-item="${item.key}"]`)
@@ -532,9 +546,24 @@ test('two people at once, on a page that follows the project: a text that was op
   await page.locator('[data-item-field="labels"]').press('Tab')
   await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
   expect((await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: item.key } })).labels.map((l) => l.name)).toEqual(['window'])
-  await editor.locator('[data-item-reload-apply]').click()
+  // the day is stored, and that the labels are not still stands there
+  await page.locator('[data-item-field="dueDate"]').fill('2027-03-01')
+  await page.locator('[data-item-field="dueDate"]').press('Enter')
   await expect(page).toHaveAttribute('data-item-version', String(item.version + 4))
+  await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
+  await editor.locator('[data-item-reload-apply]').click()
+  await expect(page).toHaveAttribute('data-item-version', String(item.version + 5))
+  await expect(editor.locator('[data-item-problem]')).toHaveCount(0)
   await expect(page.locator('[data-item-field="labels"]')).toHaveValue('door, key')
+  await page.locator('[data-item-field="labels"]').fill('nobody')
+  await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version + 5, labels: ['roof'] } })
+  await expect(page).toHaveAttribute('data-item-version', String(item.version + 6))
+  await page.locator('[data-item-field="labels"]').press('Enter')
+  await editor.locator('[data-item-problem="conflict"] [data-item-discard]').click()
+  await expect(editor.locator('[data-item-problem]')).toHaveCount(0)
+  await expect(page.locator('[data-item-field="labels"]')).toHaveValue('roof')
+  const kept = await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: item.key } })
+  expect([kept.dueDate, kept.labels.map((l) => l.name)]).toEqual(['2027-03-01', ['roof']])
 })
 
 /** A 1×1 PNG: a screenshot as the evidence check reads it (by its bytes). */

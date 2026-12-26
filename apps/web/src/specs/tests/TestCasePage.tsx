@@ -57,7 +57,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
-import { useSaveTurns } from '../hooks/save-turns'
+import { useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments } from '../items/ItemAttachments'
@@ -122,6 +122,8 @@ export interface TestCaseViewProps {
   onChange(change: CaseChange, version?: number): void
   onRetry(): void
   onReloadAndApply(): void
+  /** Gives up what was not stored; without it there is nothing to give up. */
+  onDiscard?: (() => void) | undefined
   /** The title is what it was again, after one that was refused. */
   onTitleBack(): void
   onPickSpec(specId: string | null): void
@@ -381,6 +383,7 @@ export function TestCaseView(props: TestCaseViewProps) {
               // a refused field is fixed in the field (sending it again would be refused again)
               <SecondaryButton onClick={props.onRetry} data-case-retry="">{t('specs.tests.page.retry')}</SecondaryButton>
             )}
+            {props.onDiscard && <SecondaryButton onClick={props.onDiscard} data-case-discard="">{t('specs.tests.page.discard')}</SecondaryButton>}
           </div>
         </div>
       )}
@@ -781,9 +784,9 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const { session } = useSession()
   const [state, setState] = useState<CaseState>({ status: 'loading', testCase: null, allowed: [], error: null })
   const [saving, setSaving] = useState(false)
-  const turns = useSaveTurns()
+  const turns = useSaveTurns<CaseChange>()
   const [problem, setProblem] = useState<TestsProblem | null>(null)
-  const [pending, setPending] = useState<CaseChange | null>(null)
+  const [drawn, drawAnew] = useDrawnAnew('[data-case-field="title"]')
   const [criteria, setCriteria] = useState<TestCaseViewProps['criteria']>(null)
   const [commentBusy, setCommentBusy] = useState(false)
   const [commentProblem, setCommentProblem] = useState<TestsProblem | null>(null)
@@ -855,7 +858,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
 
   const send = async (change: CaseChange, version: number) => {
     if (!caseId) return
-    if (!turns.busy) setProblem(null)
+    if (!turns.unstored) setProblem(null)
     setSaving(true)
     await turns.take(async () => {
       try {
@@ -864,7 +867,8 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         turns.stored(named, answer.testCase.version)
         if (!alive.current) return true
         setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
-        if (!turns.failed) setPending(null)
+        turns.settled(change)
+        if (!turns.unstored) setProblem(null)
         void eventList.refresh()
         return true
       } catch (error) {
@@ -874,9 +878,10 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           setState((s) => ({ ...s, status: 'notFound' }))
           return false
         }
-        const isSecond = turns.failed
-        setProblem(p)
-        setPending((before) => (isSecond ? { ...before, ...change } : change))
+        // a conflict before it is still to be answered, and its answer sends this one too
+        const isSecond = turns.unstored !== null
+        setProblem((before) => (isSecond && before?.conflict ? before : p))
+        turns.refused(change, version)
         return false
       }
     })
@@ -924,6 +929,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
       )}
       {tc && (
         <TestCaseView
+          key={drawn}
           orgSlug={org.slug}
           projectKey={project.key}
           testCase={tc}
@@ -949,21 +955,30 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           variants={variants}
           me={session?.user.id ?? null}
           onChange={(change, version = tc.version) => void send(change, version)}
-          onRetry={() => pending && void send(pending, tc.version)}
-          onTitleBack={() => {
+          onRetry={() => {
             setProblem(null)
-            setPending(null)
+            if (turns.unstored) void send(turns.unstored.change, turns.unstored.version)
+          }}
+          onTitleBack={() => {
+            turns.settled({ title: tc.title })
+            if (!turns.unstored) setProblem(null)
           }}
           onReloadAndApply={() => {
-            const change = pending
+            const open = turns.unstored
+            setProblem(null)
             void (async () => {
               const fresh = await load()
-              if (fresh && change) {
-                const { version, ...rest } = reapplyCase(change, fresh)
-                await send(rest, version)
-              } else setProblem(null)
+              if (!open) return
+              if (!fresh) return setProblem(problem)
+              const { version, ...rest } = reapplyCase(open.change, fresh)
+              await send(rest, version)
             })()
           }}
+          onDiscard={turns.unstored ? () => {
+            turns.forget()
+            setProblem(null)
+            drawAnew()
+          } : undefined}
           onPickSpec={loadCriteria}
           onComment={async (body) => {
             // one comment for a double press, before the button turns off

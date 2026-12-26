@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemTicket } from '@nexgile/platform-client'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
-import { bothChanges, historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, runWords, sourceWords, taskOwned } from '../model'
+import { historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, runWords, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
 import { ticketMakeProblem, ticketProblemWords } from '../ticket'
 import { event, ME, OTHER, workItem } from './fixtures'
@@ -69,13 +69,6 @@ describe('the item page', () => {
     expect(fields.filter(([tag]) => tag.includes(' disabled=""')).map(([, name]) => name)).toEqual([])
     // one press is one action
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-item-cancel=""/)
-  })
-
-  test('two changes that were both refused are sent again together', () => {
-    expect(bothChanges({ title: 'Mine', description: { purpose: 'Why' } }, { priority: 'high', description: { outOfScope: 'Not this' } })).toEqual({ title: 'Mine', priority: 'high', description: { purpose: 'Why', outOfScope: 'Not this' } })
-    expect(bothChanges({ title: 'Mine' }, { title: 'Mine, later' })).toEqual({ title: 'Mine, later' })
-    expect(bothChanges(null, { title: 'Mine' })).toEqual({ title: 'Mine' })
-    expect(bothChanges({ title: 'Mine' }, null)).toEqual({ title: 'Mine' })
   })
 
   test('a canceled item speaks of tasks.md only when a line there is its own', () => {
@@ -205,6 +198,9 @@ describe('the item page', () => {
     const failed = page({ problem: workItemProblem({ status: 503, code: 'unavailable' }) })
     expect(textOf(failed)).toContain(en('specs.workItems.errors.notSaved'))
     expect(failed).toContain('data-item-retry=""')
+    // there is something to give up only while a field was not stored
+    expect(failed).not.toContain('data-item-discard')
+    expect(page({ problem: { key: 'specs.project.errors.offline' }, onDiscard: noop })).toContain('data-item-discard=""')
     const children = page({ problem: workItemProblem({ status: 409, code: 'conflict', details: { reason: 'has_children', children: ['NEX-3', 'NEX-4'] } }) })
     expect(textOf(children)).toContain('NEX-3, NEX-4')
     expect(children).toContain('data-item-cancel-children=""')

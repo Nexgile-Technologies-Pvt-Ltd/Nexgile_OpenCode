@@ -299,12 +299,6 @@ export function chipParts(item: Pick<WorkItem, 'key' | 'status' | 'statusName' |
 
 export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
 
-/** Two changes that both were not stored, as one to send again: the later one wins in a field that both name. */
-export function bothChanges(first: ItemChange | null, second: ItemChange | null): ItemChange | null {
-  if (!first || !second) return second ?? first
-  return { ...first, ...second, ...(first.description && second.description ? { description: { ...first.description, ...second.description } } : {}) }
-}
-
 /**
  * The change to send again on top of the item as it is now, after a `version_conflict` ("Reload and apply my change
  * again"): the person's fields over the current version. Fields the change does not name stay as the other person left

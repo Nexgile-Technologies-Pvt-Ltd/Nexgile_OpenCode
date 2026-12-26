@@ -50,7 +50,7 @@ import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComm
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
-import { useSaveTurns } from '../hooks/save-turns'
+import { useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
@@ -105,6 +105,8 @@ export interface TestBugViewProps {
   onChange(change: BugChange, version?: number): Promise<boolean>
   onRetry(): void
   onReloadAndApply(): void
+  /** Gives up what was not stored; without it there is nothing to give up. */
+  onDiscard?: (() => void) | undefined
   onLink(workItem: string): Promise<boolean>
   onCreateWorkItem(): void
   onUnlink(workItemId: string, key: string): void
@@ -320,6 +322,7 @@ export function TestBugView(props: TestBugViewProps) {
             ) : (
               !problem.faults && (problem.retryable ?? true) && <SecondaryButton onClick={props.onRetry} data-bug-retry="">{t('specs.tests.page.retry')}</SecondaryButton>
             )}
+            {props.onDiscard && <SecondaryButton onClick={props.onDiscard} data-bug-discard="">{t('specs.tests.page.discard')}</SecondaryButton>}
           </div>
         </div>
       )}
@@ -666,9 +669,9 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const { t } = useTranslation()
   const [state, setState] = useState<BugState>({ status: 'loading', answer: null, error: null })
   const [saving, setSaving] = useState(false)
-  const turns = useSaveTurns()
+  const turns = useSaveTurns<BugChange>([['status', 'declinedReason']])
   const [problem, setProblem] = useState<TestsProblem | null>(null)
-  const [pending, setPending] = useState<BugChange | null>(null)
+  const [drawn, drawAnew] = useDrawnAnew('[data-bug-field="title"]')
   const [linkBusy, setLinkBusy] = useState(false)
   const [linkProblem, setLinkProblem] = useState<TestsProblem | null>(null)
   const [flash, setFlash] = useState<{ key: string } | null>(null)
@@ -766,7 +769,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   /** False when the API does not take the words (422): their form stays open. Any other failure keeps the change for Retry. */
   const send = async (change: BugChange, version: number): Promise<boolean> => {
     if (!bugId) return false
-    if (!turns.busy) setProblem(null)
+    if (!turns.unstored) setProblem(null)
     setSaving(true)
     setFlash(null)
     let isTaken = true
@@ -777,13 +780,15 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
         turns.stored(named, answer.bug.version)
         if (!alive.current) return true
         settled(answer)
-        if (!turns.failed) setPending(null)
+        turns.settled(change)
+        if (!turns.unstored) setProblem(null)
         return true
       } catch (error) {
         if (!alive.current) return false
-        const isSecond = turns.failed
-        failed(error, setProblem)
-        setPending((before) => (isSecond ? { ...before, ...change } : change))
+        // a conflict before it is still to be answered, and its answer sends this one too
+        const isSecond = turns.unstored !== null
+        failed(error, (p) => setProblem((before) => (isSecond && before?.conflict ? before : p)))
+        turns.refused(change, version)
         isTaken = statusOf(error) !== 422
         return false
       }
@@ -883,6 +888,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
       )}
       {answer && bug && (
         <TestBugView
+          key={drawn}
           orgSlug={org.slug}
           projectKey={project.key}
           answer={answer}
@@ -908,15 +914,25 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={bug.id} itemKey={bug.key} canWrite={testsRights(answer.allowed).write} client={client} targetType="test_bug" />}
           onChange={(change, version = bug.version) => send(change, version)}
-          onRetry={() => pending && void send(pending, bug.version)}
+          onRetry={() => {
+            setProblem(null)
+            if (turns.unstored) void send(turns.unstored.change, turns.unstored.version)
+          }}
           onReloadAndApply={() => {
-            const change = pending
+            const open = turns.unstored
+            setProblem(null)
             void (async () => {
               const fresh = await load()
-              if (fresh && change) await send(change, fresh.bug.version)
-              else setProblem(null)
+              if (!open) return
+              if (!fresh) return setProblem(problem)
+              await send(open.change, fresh.bug.version)
             })()
           }}
+          onDiscard={turns.unstored ? () => {
+            turns.forget()
+            setProblem(null)
+            drawAnew()
+          } : undefined}
           onLink={(workItem) => link({ workItem })}
           onCreateWorkItem={() => void link({ create: true })}
           onUnlink={(workItemId) => void unlink(workItemId)}

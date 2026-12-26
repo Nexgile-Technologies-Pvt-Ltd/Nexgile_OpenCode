@@ -29,6 +29,51 @@ function page(it: ReturnType<typeof item>) {
   return { turns, change }
 }
 
+interface Change {
+  title?: string
+  due?: string
+  status?: string
+  statusId?: string
+  reason?: string
+  labels?: string[]
+  description?: { purpose?: string; outOfScope?: string }
+}
+
+describe('what was not stored', () => {
+  test('is kept while other fields are stored, until its own field is stored or it is given up', () => {
+    const turns = new SaveTurns<Change>()
+    turns.refused({ due: '2027-03-16' }, 7)
+    turns.settled({ labels: ['late'] })
+    expect(turns.unstored).toEqual({ change: { due: '2027-03-16' }, version: 7 })
+    turns.settled({ due: '2027-03-20' })
+    expect(turns.unstored).toBeNull()
+    turns.refused({ title: 'Mine' }, 9)
+    turns.forget()
+    expect(turns.unstored).toBeNull()
+  })
+
+  test('is one change to send again: the later one wins in a field that both name, and the version is the first one', () => {
+    const turns = new SaveTurns<Change>()
+    turns.refused({ title: 'Mine', description: { purpose: 'Why' } }, 7)
+    turns.refused({ title: 'Mine, later', labels: ['late'], description: { outOfScope: 'Not this' } }, 9)
+    expect(turns.unstored).toEqual({ change: { title: 'Mine, later', labels: ['late'], description: { purpose: 'Why', outOfScope: 'Not this' } }, version: 7 })
+    turns.settled({ title: 'Theirs', description: { purpose: 'Why' } })
+    expect(turns.unstored?.change).toEqual({ labels: ['late'], description: { outOfScope: 'Not this' } })
+    // sent again and stored
+    turns.settled({ labels: ['late'], description: { outOfScope: 'Not this' } })
+    expect(turns.unstored).toBeNull()
+  })
+
+  test('fields that are one choice are set anew together', () => {
+    const turns = new SaveTurns<Change>([['status', 'statusId', 'reason']])
+    turns.refused({ status: 'blocked', reason: 'Waits for the court', due: '2027-03-16' }, 7)
+    turns.refused({ statusId: 'review' }, 7)
+    expect(turns.unstored?.change).toEqual({ statusId: 'review', due: '2027-03-16' })
+    turns.settled({ status: 'done' })
+    expect(turns.unstored?.change).toEqual({ due: '2027-03-16' })
+  })
+})
+
 describe('SaveTurns', () => {
   test('three fields changed before the first answer are all stored, in order, though each began from the same version', async () => {
     const it = item()

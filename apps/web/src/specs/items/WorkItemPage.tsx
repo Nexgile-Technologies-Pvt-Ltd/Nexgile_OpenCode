@@ -52,7 +52,7 @@ import { useFlag } from '../../shell/flags'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useSaveTurns } from '../hooks/save-turns'
+import { useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -85,7 +85,6 @@ import { useProjectStatuses } from './use-statuses'
 import { usePhases } from '../views/use-phases'
 import {
   assigneeWords,
-  bothChanges,
   historyWords,
   shownEvents,
   ITEM_TYPE_KEYS,
@@ -135,6 +134,8 @@ export interface WorkItemViewProps {
   onChange(change: ItemChange, version?: number, saved?: () => void): void
   onRetry(): void
   onReloadAndApply(): void
+  /** Gives up what was not stored; without it there is nothing to give up. */
+  onDiscard?: (() => void) | undefined
   onCancel(children: boolean): void
   onRestore(): void
   /** Asks before the item is deleted for good; without it nothing offers to. */
@@ -360,6 +361,7 @@ export function WorkItemView(props: WorkItemViewProps) {
               : problem.children && problem.children.length > 0
                 ? <PrimaryButton onClick={() => props.onCancel(true)} data-item-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>
                 : <SecondaryButton onClick={props.onRetry} data-item-retry="">{t('specs.workItems.page.retry')}</SecondaryButton>}
+            {props.onDiscard && <SecondaryButton onClick={props.onDiscard} data-item-discard="">{t('specs.workItems.page.discard')}</SecondaryButton>}
           </div>
         </div>
       )}
@@ -693,12 +695,13 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const { session } = useSession()
   const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
   const [saving, setSaving] = useState(false)
-  const turns = useSaveTurns()
+  const turns = useSaveTurns<ItemChange>([['status', 'statusId', 'blockedReason']])
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
+  /** What failed and sets no field, such as a link: Retry does it again. */
   const [failed, setFailed] = useState<(() => Promise<unknown>) | null>(null)
-  const [pending, setPending] = useState<ItemChange | null>(null)
   /** What the change that failed asked to be told once it is stored. */
   const [told, setTold] = useState<(() => void) | null>(null)
+  const [drawn, drawAnew] = useDrawnAnew('[data-item-field="title"]')
   const params = { orgId: org.orgId, key: itemKey }
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
@@ -767,9 +770,9 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     return () => clearInterval(timer)
   }, [following, load])
 
-  /** Each `op` in its turn. What failed before it, and is not stored yet, is still asked about when it succeeds. */
-  const run = async (op: () => Promise<WorkItemDetail | unknown>, change: ItemChange | null = null, saved: (() => void) | null = null) => {
-    if (!turns.busy) setProblem(null)
+  /** Each `op` in its turn. `change`: the fields that it sets, kept (`turns.unstored`) when they are not stored. */
+  const run = async (op: () => Promise<WorkItemDetail | unknown>, change: { fields: ItemChange; version: number } | null = null, saved: (() => void) | null = null) => {
+    if (!turns.busy && !turns.unstored) setProblem(null)
     setSaving(true)
     await turns.take(async () => {
       try {
@@ -778,28 +781,39 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           // IMP-10: a change's answer does not name the finding; the read did
           setState(s => ({ status: 'ready', item: { ...(s.item?.securityFinding ? { securityFinding: s.item.securityFinding } : {}), ...(out as WorkItemDetail) }, error: null }))
         }
-        if (!turns.failed) {
-          setPending(null)
-          setFailed(null)
-          setTold(null)
-        }
+        if (change) turns.settled(change.fields)
+        if (!turns.failed && !turns.unstored) nothingFailed()
         saved?.()
         void eventList.refresh()
         return true
       } catch (error) {
         const refused = workItemProblem(error)
-        const isSecond = turns.failed
-        setProblem(refused)
+        const isSecond = turns.failed || turns.unstored !== null
+        // a conflict before it is still to be answered, and its answer sends this one too
+        setProblem(before => (change && isSecond && before?.conflict ? before : refused))
         // what somebody else wrote is shown beside the person's own words, before they decide
         if (refused.conflict) void load()
-        setPending(before => (isSecond ? bothChanges(before, change) : change))
-        setTold((before: (() => void) | null) => (isSecond && before ? () => { before(); saved?.() } : saved))
-        setFailed((before: (() => Promise<unknown>) | null) => (isSecond && before ? async () => { await before(); return op() } : op))
+        if (change) {
+          turns.refused(change.fields, change.version)
+          setTold((before: (() => void) | null) => (isSecond && before && before !== saved ? () => { before(); saved?.() } : saved))
+        } else setFailed((before: (() => Promise<unknown>) | null) => (isSecond && before ? async () => { await before(); return op() } : op))
         return false
       }
     })
     if (!turns.busy) setSaving(false)
   }
+  const nothingFailed = () => {
+    setProblem(null)
+    setFailed(null)
+    setTold(null)
+  }
+  const send = (fields: ItemChange, version: number, saved: (() => void) | null = null) =>
+    run(async () => {
+      const named = turns.version(version)
+      const stored = await client.call('specs.workItems.update', { params, body: { ...fields, version: named } })
+      turns.stored(named, stored.version)
+      return stored
+    }, { fields, version }, saved)
 
   const item = state.item
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
@@ -814,12 +828,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
       if (!turns.busy) setSaving(false)
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
-    await run(async () => {
-      const named = turns.version(version)
-      const stored = await client.call('specs.workItems.update', { params, body: { ...fields, version: named } })
-      turns.stored(named, stored.version)
-      return stored
-    }, fields, saved)
+    await send(fields, version, saved)
   }
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)
@@ -953,6 +962,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
       {state.status === 'error' && <SpecsProblemNotice problem={workItemProblem(state.error)} onRetry={() => void load()} />}
       {item && (
         <WorkItemView
+          key={drawn}
           orgSlug={org.slug}
           project={project}
           statuses={statuses}
@@ -991,15 +1001,29 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             />
           }
           onChange={(fields, version, saved) => void change(item, fields, version, saved)}
-          onRetry={() => failed && void run(failed, pending, told)}
+          onRetry={() => {
+            const open = turns.unstored
+            setProblem(null)
+            setFailed(null)
+            if (failed) void run(failed)
+            if (open) void send(open.change, open.version, told)
+          }}
           onReloadAndApply={() => {
-            const [change, saved] = [pending, told]
+            const open = turns.unstored
+            setProblem(null)
             void (async () => {
               const fresh = await load()
-              if (fresh && change) await run(() => client.call('specs.workItems.update', { params, body: reapply(change, fresh) }), change, saved)
-              else setProblem(null)
+              if (!open) return
+              if (!fresh) return setProblem(problem)
+              const { version, ...fields } = reapply(open.change, fresh)
+              await send(fields, version, told)
             })()
           }}
+          onDiscard={turns.unstored ? () => {
+            turns.forget()
+            nothingFailed()
+            drawAnew()
+          } : undefined}
           onCancel={children => void run(() => client.call('specs.workItems.cancel', { params, body: { version: item.version, ...(children ? { children: true } : {}) } }))}
           onRestore={() => void run(() => client.call('specs.workItems.restore', { params, body: { version: item.version } }))}
           onDelete={() => setDeleting(true)}

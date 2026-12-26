@@ -15,7 +15,8 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
   afterAll(fixture.stop, 30_000)
 
   const changes = (page: Page) => page.evaluate(() => (window as unknown as PhasesPage).changes)
-  const isUnlocked = (page: Page) => page.waitForFunction(() => !document.querySelector<HTMLInputElement>('[data-phase-name="two"]')!.disabled)
+  /** The change is stored and read again. The fields stay usable all the while, the buttons that move and delete do not. */
+  const isUnlocked = (page: Page) => page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('[data-phase-delete="two"]')!.disabled)
 
   test('a day is sent once, and the name that is typed right after it is not lost', async () => {
     await fixture.open(async (page) => {
