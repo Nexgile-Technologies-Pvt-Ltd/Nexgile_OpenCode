@@ -521,7 +521,8 @@ describe('coding agent profile', () => {
     // codingMode and worktreePath (upstream v0.16.2, FND-07)
     // ~120 more for the figures of an answer (see the default prompt's budget)
     // ~145 more for the path of a nested setting (same)
-    expect(lengthAsOnLinux(coding())).toBeLessThan(16_165)
+    // ~250 more for a type check that covers the package that was changed (checks-rule.ts)
+    expect(lengthAsOnLinux(coding())).toBeLessThan(16_425)
   })
 
   it('keeps the coding essentials', () => {

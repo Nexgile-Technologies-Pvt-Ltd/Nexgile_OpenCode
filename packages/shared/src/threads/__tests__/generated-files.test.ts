@@ -5,6 +5,7 @@
  * start any more. A thread that changes files is told to compare first.
  */
 import { describe, expect, it } from 'bun:test'
+import { CHECKS_COVER_CHANGE_RULE } from '../../prompts/checks-rule.ts'
 import { buildThreadFirstMessage, THREAD_GENERATED_FILES_RULE } from '../thread-prompt.ts'
 
 const input = { projectName: 'Shop', title: 'Add a field to the contract', task: 'Add the field and generate the clients again' }
@@ -27,5 +28,15 @@ describe('a file that a tool wrote, and that a thread writes again', () => {
     expect(THREAD_GENERATED_FILES_RULE).toContain('keep those differences in the new file')
     expect(THREAD_GENERATED_FILES_RULE).toContain('check that every name its readers use is still there')
     expect(THREAD_GENERATED_FILES_RULE).toContain('say in your report what they were')
+  })
+})
+
+describe('the checks a thread runs', () => {
+  it('cover the package it changed, in every thread that changes files', () => {
+    expect(CHECKS_COVER_CHANGE_RULE).toContain('must cover the package you changed')
+    expect(CHECKS_COVER_CHANGE_RULE).toContain('do not look at types')
+    expect(buildThreadFirstMessage({ ...input, mode: 'code', folder: '/w/shop' })).toContain(CHECKS_COVER_CHANGE_RULE)
+    expect(buildThreadFirstMessage({ ...input, mode: 'chat', folder: '/w/shop' })).not.toContain(CHECKS_COVER_CHANGE_RULE)
+    expect(buildThreadFirstMessage({ ...input, mode: 'code', folder: '' })).not.toContain(CHECKS_COVER_CHANGE_RULE)
   })
 })

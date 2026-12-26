@@ -69,6 +69,13 @@ describe('Done when lines', () => {
     for (const system of [THREAD_VERIFY_SYSTEM, SECOND_OPINION_SYSTEM]) expect(system).toContain('You cannot build or run anything here. Before you say that code does not compile')
   })
 
+  // Two threads met type errors of main that they had not made, and said so in their chat only: main did not build,
+  // and nobody heard of it until somebody built it (#1111)
+  it('tells every thread to report a fault it met and left alone', () => {
+    expect(threadReportRules()).toContain('A fault you met that was there before your change and that you left as it is')
+    expect(threadReportRules()).toContain('belongs in `did`: the file and line, what the command said, and that it is not from your change')
+  })
+
   it('tells every thread its dev servers stop when it reports', () => {
     expect(threadReportRules()).toContain('are stopped when you report')
     expect(threadReportRules()).toContain('never write that one is left running')

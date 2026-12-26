@@ -28,6 +28,7 @@ import type { ProjectPromptContext } from '../projects/types.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { getAgentPromptSection } from '../agents/prompt.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
+import { CHECKS_COVER_CHANGE_RULE } from './checks-rule.ts';
 import { environmentPromptSection } from './environment-section.ts';
 import { isSandboxForced } from '../sandbox/settings.ts';
 import { detectWindowsBash } from '../terminal/windows-bash.ts';
@@ -1461,6 +1462,7 @@ ${APP_NAMES_LINE}
 - Read the relevant \`<project_context_files>\` (root CLAUDE.md/AGENTS.md first, then path-specific ones) before editing, and follow the repo's conventions.
 - Prefer minimal, reviewable diffs that match the surrounding code's style, naming and comment density.
 - Before calling work done, run the project's own checks (typecheck, tests, lint) when they exist. Report failures with their output; never claim a result you did not verify.
+- ${CHECKS_COVER_CHANGE_RULE}
 - Do not commit, push, switch branches or rewrite history unless the user asks; follow the guidance in \`<developer_context>\`.
 - Ask before destructive actions (deleting files, discarding uncommitted changes).
 
