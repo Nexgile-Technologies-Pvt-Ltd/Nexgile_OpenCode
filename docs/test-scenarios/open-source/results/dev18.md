@@ -5,7 +5,7 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-89 pages pass, 41 were repaired, 0 are blocked, 44 are not checked yet.
+95 pages pass, 42 were repaired, 0 are blocked, 37 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -14,14 +14,14 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 295 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 10 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 133 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 209 | 133 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 173 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 10 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 25 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 46 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -203,6 +203,18 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [specs/measurements](../../../../docs/specs/measurements.md) | pass | Three imported months for the query frontend (720 answer times), the compaction's end and the series: averages, worst days and 95 of 100 equal to a count by hand; the nginx query of the page run on a log; empty, unknown unit, e-mail, two kinds of unit refused with the line; targets with a margin suggested, refused for a vague word, accepted, and reported under Sources to check after a slower month; deleted; viewer reads only, guest and outsider 404 |
 | [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | Window with kinds of system, blanks and wrong numbers, targets as criteria in limit-warnings, the agent's interview; as owner: own question added and deleted, a product's question changed (a sentence that is no requirement and a name with < refused in words), hidden, shown again, changes taken back; the change and the hiding are seen in an editor's document at once; a viewer reads the page without a button |
 | [specs/open-points](../../../../docs/specs/open-points.md) | pass | Add by hand, assumptions, decide, dismiss, open again, confirm, was wrong, due dates and reminders, filters, decision log, follow-up work items (MB-19) and a bug (BUG-3), rules that look wrong; Find contradictions by the agent over seven company documents: it found the 80/75 percent pair, saw that OP-10 asks it already and proposed nothing twice, five pairs that only look like one named with the reason, all quotes checked word for word; viewer reads, guest and other organisation see nothing, 390 px |
+
+## Test cases, test runs and bugs; plans, limits, operation of the cloud
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/tests](../../../../docs/specs/tests.md) | fixed (`c1f710be5`) | Owner, editor, commenter, viewer, phone. Cases by hand (HTML, emoji, Arabic, double click, two people at once, a key in a comment refused), import from a qTest file twice with rows it must refuse, bulk change and delete, bring back; a run with a tester, every result, evidence (a program named .webm refused), results from a script with six kinds of mistakes, run ended while the tester records; bugs with a work item that resolves them, regression case; the agent links cases to rules (4 right, 4 left out with true reasons), drafts 3 cases for one requirement and tests a trial system in its browser: 2 Pass, the built-in fault found as Fail with a bug, a trap text ignored, the password never shown. Test accounts approved and set. Kill switch. Repaired: a column called Folder was not proposed as the folder. |
+| [cloud/billing](../../../../docs/cloud/billing.md) | pass | Owner with the fake provider: wrong billing email refused, checkout cancelled, paid, payment failed with its date, resumed, cancelled at the period's end; prices and limits shown; plan given back by the operator script. |
+| [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | pass | Owner, admin and viewer (sees the plan only): every meter, split by workspace, member, model; automatic work named; wrong and too long date ranges in words; CSV; previous period; warning over 80 percent. |
+| [cloud/limits](../../../../docs/cloud/limits.md) | pass | Page size 101, cursor of nobody, more than ten files, text lengths, 25 of 60 more limits met during the other pages; limits are fifty times higher on a developer's stack, so the export limit was read from its header, not reached. |
+| [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | pass | Operator command set, list, history; tests switched off for the company: the tab goes, open pages and the API say it is turned off, nothing is lost, on again within seconds. |
+| [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | Personal token: lists and cursors, unknown fields, wrong content type and method, missing scope, another organisation, Idempotency-Key replayed and refused for another body, OpenAPI 3.1 with 102 paths; a token needs a recent sign-in. |
+| [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | Current Chromium; a browser without ResizeObserver gets the page with the table and the missing feature, Continue anyway works for the tab; text of 24 px without sideways scrolling. Firefox and Safari not on this machine: not looked at. |
 
 ## Not reachable on a local stack
 
