@@ -1,4 +1,4 @@
-From d5618ff1c583a6b0a1839775b637555b81065967 Mon Sep 17 00:00:00 2001
+From 069efbc10a7bbbe95b7ae7d0905d93c3773c5528 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 23:22:33 +0000
 Subject: [PATCH] CI: the platform's integration tests run in eight jobs, and
@@ -6,17 +6,20 @@ Subject: [PATCH] CI: the platform's integration tests run in eight jobs, and
 
 One job was stopped at its 60 minutes in the 128th of 788 files, so the other 660 were never run on GitHub. The type checks take about 15 of the 30 minutes that the unit job had, so it gets 45.
 
+A part of the browser suite gets 80 minutes: the slowest took 56 of its 60.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01GaMeKdNdbUPpsG8QC3isU4
 ---
  .github/workflows/cloud-ci.yml              | 56 +++++++++++++++++----
+ .github/workflows/web-e2e.yml               |  3 +-
  docs/ci.md                                  |  2 +-
  docs/cloud/deploy.md                        |  5 +-
  docs/cloud/observability.md                 |  4 +-
  docs/legal/third-party-terms.md             |  2 +-
  docs/security/tenant-isolation-tests.md     |  4 +-
  scripts/__tests__/cloud-ci-workflow.test.ts | 25 ++++++---
- 7 files changed, 75 insertions(+), 23 deletions(-)
+ 8 files changed, 77 insertions(+), 24 deletions(-)
 
 diff --git a/.github/workflows/cloud-ci.yml b/.github/workflows/cloud-ci.yml
 index c0aae04954..9ca67efbc0 100644
@@ -127,6 +130,23 @@ index c0aae04954..9ca67efbc0 100644
            path: infra/.data/logs/
            retention-days: 14
            if-no-files-found: warn
+diff --git a/.github/workflows/web-e2e.yml b/.github/workflows/web-e2e.yml
+index 4683452166..94f5ef8647 100644
+--- a/.github/workflows/web-e2e.yml
++++ b/.github/workflows/web-e2e.yml
+@@ -141,10 +141,11 @@ jobs:
+     # One browser and a twelfth of its tests per job. The suite has about 1,040 tests in each browser: on 24 December
+     # 2026 nine of the twelve jobs of a quarter reached their 45 minutes, WebKit's second with 71 of 254 tests done
+     # (#1106). A quarter would take 153 minutes there, a twelfth takes about 51; a job's own setup takes under 3
++    # On 26 December the slowest twelfth took 56 minutes, with three tests that ran twice
+     name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/12)
+     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
+     runs-on: ubuntu-latest
+-    timeout-minutes: 60
++    timeout-minutes: 80
+     strategy:
+       fail-fast: false
+       matrix:
 diff --git a/docs/ci.md b/docs/ci.md
 index 4b0f8ea759..afb4742840 100644
 --- a/docs/ci.md
