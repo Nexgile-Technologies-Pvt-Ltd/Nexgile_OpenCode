@@ -75,8 +75,8 @@ export const freePlaces = (places: readonly RulePlace[], values: readonly ValueF
 
 export type RuleAt =
   | { status: 'none' }
-  /** A suggestion for its variants or values waits, or one has its whole list. */
-  | { status: 'waiting'; rule: VariantRule }
+  /** A suggestion for its variants or values waits, or one has its whole list. Null: the rule itself is only suggested, and is none of the text yet. */
+  | { status: 'waiting'; rule: VariantRule | null }
   | { status: 'ready'; rules: VariantRules; rule: VariantRule; form: RuleForm; places: RulePlace[] }
 
 const isMark = (text: string) => readVariantMark(`_${text}_`) !== undefined || readVariantValue(`_${text}_`) !== undefined
@@ -159,6 +159,8 @@ export function withTypedPlaces(form: RuleForm, rule: VariantRule): RuleForm {
 
 /** The rule at the caret, as a form. */
 export function ruleAt(state: EditorState, kind: SpecDocumentKind, variants: ProjectVariants): RuleAt {
+  const { $from } = state.selection
+  if ($from.depth > 0 && blockSuggestionOf($from.node(1))?.kind === 'insert') return { status: 'waiting', rule: null }
   const found = variantRuleAt(state.doc, kind, state.selection.from)
   if (!found) return { status: 'none' }
   const { rules, rule } = found

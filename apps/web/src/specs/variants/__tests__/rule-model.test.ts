@@ -118,6 +118,13 @@ describe('the document that a form makes', () => {
     expect(markdownOf(state)).toContain('2. THE shop SHALL answer within 24 hours\n3.')
     expect(hasVariantMarks(markdownOf(state))).toBe(false)
   })
+  test('a rule that is only suggested waits, and no rule above it is taken in its place', () => {
+    const state = stateAt(RETURNS, 'answer')
+    const { $from } = state.selection
+    const block = $from.node(1)
+    const suggested = state.apply(state.tr.setNodeMarkup($from.before(1), undefined, { ...block.attrs, suggestion: 'insert:01a2273d-97a2-7000-9e62-918f72541c91' }))
+    expect(ruleAt(suggested, 'requirements', COUNTRIES)).toEqual({ status: 'waiting', rule: null })
+  })
   test('in Suggesting it is one suggestion: rejected, the document is as before; accepted, as if it was written', () => {
     const id = '01a2273d-97a2-7000-9e62-918f72541c90'
     const before = stateAt(RETURNS, 'customer asks')

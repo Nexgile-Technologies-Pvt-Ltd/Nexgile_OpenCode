@@ -189,7 +189,7 @@ export default function RuleVariantsDialog({ ctx, variants, onClose, onDone, cli
       description={
         at.status === 'none' ? (
           <p>{t('specs.variants.rule.none')}</p>
-        ) : (
+        ) : at.rule === null ? null : (
           <p className="wrap-anywhere" data-variant-rule={at.rule.unit.id ?? ''}>
             {at.rule.unit.id && <span className="font-mono">{at.rule.unit.id} </span>}
             <span dir="auto">{at.rule.unit.id ? at.rule.unit.text : unitName(at.rule.unit)}</span>

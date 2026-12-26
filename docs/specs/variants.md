@@ -46,7 +46,7 @@ has the name in place of the number, and the values are listed under it. Change 
 rule says the same number more than once, such as a limit and the message that names it, the value takes all these places:
 untick **Also here** at one that means something else.
 
-In Suggesting, the same dialog makes a suggestion. A Commenter does not have it: they can suggest other words in a line, but
+A rule that is itself only a suggestion says so: accept it first. In Suggesting, the same dialog makes a suggestion. A Commenter does not have it: they can suggest other words in a line, but
 not a line of its own, so they say in a comment for whom a rule should be.
 
 ### How it is written
