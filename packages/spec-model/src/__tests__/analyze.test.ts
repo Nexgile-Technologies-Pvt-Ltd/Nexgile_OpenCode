@@ -156,6 +156,18 @@ describe('analyzeRequirements', () => {
     expect(edgeCases('WHEN a person opens the page, THE watch SHALL answer within the maximum time')).toEqual([expect.stringContaining('names a limit')]);
   });
 
+  it('#1112: the words of an address are not the words of a criterion', () => {
+    const found = (words: string) => analyzeRequirements(`# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. WHEN a cashier presses Total THEN THE till SHALL show the sum ${words}\n2. IF a price is missing THEN THE till SHALL say so\n`).findings.filter((f) => f.criterionId === '1.1' || f.category === 'missing-edge-case').map((f) => f.message);
+    for (const words of [
+      'as in [ALP-3](https://app.example.test/o/shop/specs/ALP/items/ALP-3)',
+      'as in [the sketch](../quick-login/list.md#fast-search "Two of them")',
+      'as in [the sketch](<../quick login/list.md>), see https://example.test/records/quickly and www.example.test/search',
+    ]) expect(found(words)).toEqual([]);
+    // the words of the link itself are
+    expect(found('of the [items](https://example.test/a)')).toEqual([expect.stringContaining('empty state')]);
+    expect(found('[quickly](https://example.test/a)')).toEqual([expect.stringContaining('vague term "quickly"')]);
+  });
+
   it('#1111: a field left out and an end before its start are invalid input, and what a thing names is none', () => {
     const input = (...criteria: string[]) => analyzeRequirements(`# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`).findings.filter((f) => f.message.includes('invalid, empty')).length;
     const enters = 'WHEN a person enters a freeze THEN THE calendar SHALL record it';

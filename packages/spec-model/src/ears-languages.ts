@@ -93,6 +93,12 @@ export const withoutCitations = (text: string): string => (/\b(?:source|knowledg
 /** What `withoutCitations` leaves out, as it was written: `(Source: Fees.pdf, Limits)` or `Source: Fees.pdf`. */
 export const citationsIn = (text: string): string[] => (text.match(CITED) ?? []).map((cited) => cited.trim());
 
+/** Where a link leads: `…/items/ALP-3` in a mention of a work item, or an address as it stands. */
+const ADDRESSES = /(?<=\])\(\s*(?:<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)[^\s<>()]+/giu;
+const MAY_HOLD_ADDRESS = /\]\(|:\/\/|www\./i;
+/** The text without the addresses of its links: the words of an address are not the criterion's own. */
+export const withoutAddresses = (text: string): string => (MAY_HOLD_ADDRESS.test(text) ? text.replace(ADDRESSES, '') : text);
+
 /** "how many" asks for a number and "that many" repeats one: neither leaves it open. */
 const ASKED = /(?<![\p{L}\p{N}])(?:how|wie)\s+$/iu;
 const REPEATED = /(?<![\p{L}\p{N}])(?:that|as|so)\s+$/iu;
@@ -111,7 +117,7 @@ function anyVague(language: SpecLanguage): RegExp {
 
 /** The words of a criterion that no test can check, the first of each kind; a word of two kinds ("schneller") once. */
 export function vagueWords(text: string, language: SpecLanguage): Array<{ kind: VagueKind; word: string }> {
-  const plain = withoutNames(withoutCitations(text));
+  const plain = withoutAddresses(withoutNames(withoutCitations(text)));
   const found: Array<{ kind: VagueKind; word: string }> = [];
   const places = new Set<number>();
   if (!anyVague(language).test(plain)) return found;

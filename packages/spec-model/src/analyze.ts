@@ -13,7 +13,7 @@
  *     edit the file until the user agrees.
  * Pure: no filesystem access.
  */
-import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, vagueWords, withoutCitations, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage } from './ears-languages.ts';
+import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, vagueWords, withoutAddresses, withoutCitations, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage } from './ears-languages.ts';
 import { lintEarsRequirements, parseEarsStatement, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
 import type { QualityTopic } from './quality-catalogue.ts';
 import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
@@ -619,7 +619,7 @@ export function analyzeRequirements(
     // SCP-5: a list of quality targets describes no feature whose errors and empty lists could be missing
     if (req.criteria.length === 0 || req.criteria.every((c) => c.quality)) continue;
     // a template's "<role>" says nothing of the requirement yet; that it is still there is a finding of its own
-    const written = (text: string) => text.replace(/<[^<>]+>/g, ' ');
+    const written = (text: string) => withoutAddresses(text).replace(/<[^<>]+>/g, ' ');
     const subject = written([req.title, req.userStory ?? '', ...req.notes, ...req.criteria.map((c) => c.text)].join(' '));
     const criteriaText = written(req.criteria.map((c) => c.text).join(' '));
     for (const [id, ec] of Object.entries(vocabulary.checks.edgeCases ?? {}) as Array<[EdgeCaseId, EdgeCaseWords]>) {
