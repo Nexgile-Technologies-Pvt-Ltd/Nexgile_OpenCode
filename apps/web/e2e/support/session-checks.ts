@@ -6,16 +6,21 @@
 import { expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { QUANTITY_NAMES, writeQuantity } from '../../../../packages/shared/src/i18n/quantities.ts'
 import { REPO_ROOT } from './people.ts'
 import { stack } from './stack.ts'
 
 const EN = JSON.parse(readFileSync(join(REPO_ROOT, 'packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 
-/** The English text of `key`, with `{{name}}` values filled in. */
+/** The English text of `key`, with `{{name}}` values filled in; how many there are of something is written as the app writes it ("1,000"). */
 export function en(key: string, values: Record<string, string | number> = {}): string {
   const text = EN[key]
   if (text === undefined) throw new Error(`en.json has no ${key}`)
-  return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => (name in values ? String(values[name]) : `{{${name}}}`))
+  return text.replace(/\{\{(\w+)(, number)?\}\}/g, (as, name: string, isNumber?: string) => {
+    const value = values[name]
+    if (value === undefined) return as
+    return typeof value === 'number' && (isNumber !== undefined || QUANTITY_NAMES.has(name)) ? writeQuantity(value) : String(value)
+  })
 }
 
 export interface UnsafeApiCall {
