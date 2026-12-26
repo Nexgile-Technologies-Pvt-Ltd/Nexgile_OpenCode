@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isSaveable, unsaveableIn } from '../saveable.ts'
+import { isSaveable, madeSaveable, unsaveableIn } from '../saveable.ts'
 
 describe('text that the database does not take', () => {
   test('has the sign 0 or half of a character in it, and nothing else is refused', () => {
@@ -14,6 +14,11 @@ describe('text that the database does not take', () => {
     expect(unsaveableIn({ '\0': 1 })).toEqual(['\ufffd'])
     expect(unsaveableIn({ a: { 'x\ud800': {} } })).toEqual(['a', 'x\ufffd'])
     for (const nothing of [null, undefined, 0, true, {}, []]) expect(unsaveableIn(nothing)).toBeNull()
+  })
+
+  test('gets another sign in words about a value, and other words stay as they are', () => {
+    expect(['\0', 'a\0b\0', '\ud800', 'a\udc00b', '\udc00\ud800', 'The end 😀'.slice(0, -1)].map(madeSaveable)).toEqual(['\ufffd', 'a\ufffdb\ufffd', '\ufffd', 'a\ufffdb', '\ufffd\ufffd', 'The end \ufffd'])
+    for (const text of ['', ' \n', '😀', '\\u0000', 'It is not valid.']) expect(madeSaveable(text)).toBe(text)
   })
 
   test('is found in a value that is deeper than a function can call itself', () => {

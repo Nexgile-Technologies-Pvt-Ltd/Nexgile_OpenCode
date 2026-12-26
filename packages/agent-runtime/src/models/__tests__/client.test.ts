@@ -3,8 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from '
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withUniqueCallIds } from '../../agent-step/pi-messages.ts'
 import type { ModelAnswer, ModelMessage, Stop } from '../../contracts/index.ts'
-import { startVendors, type MadeUpVendors, type VendorPlan } from '../../testing/vendors.ts'
+import { startVendors, type MadeUpUsage, type MadeUpVendors, type VendorPlan } from '../../testing/vendors.ts'
+import { isSaveable } from '../../store/saveable.ts'
 import { compare } from '../decimal.ts'
 import { localSecrets, readModelSettings } from '../index.ts'
 import { connections, KEY_LINE, KINDS, madeUpEnv, makeClient, MARKER, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
@@ -409,6 +411,97 @@ describe('odd answers', () => {
     const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'chat' } })).client.call(request({ tools: [REFUND_TOOL] }))) as Answered
     expect(answer.message.toolCalls[0]!.input).toEqual({})
     expect(answer.message.toolCalls[0]!.inputProblem).toBeString()
+  })
+
+  test('a call whose input is a list, nothing, or deeper than anything looks, is one that is no JSON', async () => {
+    const nested = (levels: number): string => `{"invoiceId":${'['.repeat(levels - 1)}"WILD"${']'.repeat(levels - 1)}}`
+    for (const kind of KINDS) {
+      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+      for (const [input, isRight] of [['[1]', false], ['null', false], ['"R-7"', false], ['7', false], [nested(20_000), false], [nested(201), false], [nested(200), true], ['{"invoiceId":"R-7"}', true]] as const) {
+        vendors.plan({ kind: 'said', text: [], calls: [{ name: 'get-invoice', input }], ended: 'tools' })
+        const answer = (await client.call(request({ tools: [REFUND_TOOL] }))) as Answered
+        const [call] = answer.message.toolCalls
+        // Google writes no input for a tool that needs none
+        if (kind === 'vertex' && input === 'null') expect(call!.input).toEqual({})
+        else if (isRight) expect([kind, call!.inputProblem, JSON.stringify(call!.input)]).toEqual([kind, undefined, input])
+        else expect([kind, input.slice(0, 20), call!.input, typeof call!.inputProblem]).toEqual([kind, input.slice(0, 20), {}, 'string'])
+        // what goes back to the vendor with the next request, and stands in a saved step, is as harmless
+        expect(JSON.stringify(answer.message.vendor).includes('WILD')).toBe(isRight && input.includes('WILD'))
+      }
+    }
+  })
+
+  test('a server that leaves out the id or the name of a call, or writes something else there', async () => {
+    for (const kind of KINDS) {
+      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+      for (const odd of [undefined, null, 7, true, {}, []]) {
+        vendors.plan({ kind: 'said', text: ['I look.'], calls: [{ id: odd as never, name: odd as never, input: '{"invoiceId":"R-7"}' }], ended: 'tools' })
+        const { message } = (await client.call(request({ tools: [REFUND_TOOL] }))) as Answered
+        expect([kind, odd, typeof message.text, message.toolCalls.map(({ callId, name }) => [typeof callId, typeof name])]).toEqual([kind, odd, 'string', message.toolCalls.map(() => ['string', 'string'])])
+        // the agent step gives it an id and says that there is no such tool, and the vendor takes both
+        const toolCalls = withUniqueCallIds(message.toolCalls, new Set())
+        const results = toolCalls.map(({ callId, name }): ModelMessage => ({ role: 'tool', callId, name, text: 'There is no such tool.', isError: true }))
+        expect([kind, odd, ((await client.call(request({ tools: [REFUND_TOOL], messages: [...request().messages, { ...message, toolCalls }, ...results] }))) as Answered).kind]).toEqual([kind, odd, 'answer'])
+      }
+    }
+    expect(vendors.refused).toEqual([])
+  })
+
+  test('counts that no vendor can have counted are none: the most that is possible is booked, and never more', async () => {
+    for (const kind of KINDS) {
+      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+      const most = await client.highestCost(request())
+      if (most.kind !== 'cost') throw new Error('there is a price')
+      // less than nothing and a number in a text can come through as a count that is possible, from what the vendor says beside it
+      const odd: Array<Partial<MadeUpUsage>> = [{ input: -5 }, { input: -5_000 }, { input: '600' as never }, { output: '25' as never }]
+      for (const usage of [...odd, { input: 1e15 }, { output: 1e15 }, { output: -5 }, { input: 0.5 }, { output: 12.25 }, { cacheRead: 1e12 }, { input: Number.NaN, output: Number.NaN }]) {
+        vendors.plan({ kind: 'said', text: ['Hello.'], calls: [], ended: 'stop', usage })
+        const answer = (await client.call(request())) as Answered
+        expect([kind, usage, answer.kind, answer.usage.estimated || odd.includes(usage)]).toEqual([kind, usage, 'answer', true])
+        expect([kind, usage, compare(answer.costUsd!, most.usd) <= 0, compare(answer.costUsd!, '0') > 0]).toEqual([kind, usage, true, true])
+        for (const count of [answer.usage.input, answer.usage.output, answer.usage.cacheRead, answer.usage.cacheWrite]) expect(Number.isSafeInteger(count) && count >= 0).toBe(true)
+      }
+      vendors.plan({ kind: 'said', text: ['Hello.'], calls: [], ended: 'stop', usage: { input: 90_000_000, output: 7 } })
+      expect(((await client.call(request())) as Answered).usage).toMatchObject({ input: 90_000_000, output: 7, estimated: false })
+    }
+  })
+
+  test('an answer that breaks off in a piece that is no JSON: its words stand in no message, and nothing is printed', async () => {
+    const program = `
+      const { startVendors } = await import(${JSON.stringify(join(import.meta.dir, '../../testing/vendors.ts'))})
+      const { KINDS, makeClient, PRICES, request, settingsOf } = await import(${JSON.stringify(join(import.meta.dir, 'setup.ts'))})
+      const vendors = await startVendors()
+      const answers = []
+      for (const kind of KINDS) {
+        const { client, notices } = makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES } }))
+        for (const spoil of [(piece) => piece.replace('"Ada ', '"Ada \\n'), (piece) => piece.replace('Lovelace"', 'Lovelace" x')]) {
+          vendors.plan({ kind: 'said', text: ['Ada Lovelace'], calls: [], ended: 'stop', spoil: (pieces) => pieces.map((piece) => (typeof piece === 'string' ? spoil(piece) : piece)) })
+          answers.push({ kind, answer: await client.call(request()), notices })
+        }
+      }
+      await vendors.close()
+      await Bun.write(process.argv.at(-1), JSON.stringify(answers))`
+    const out = join(folder, 'answers.json')
+    // the debugging of the libraries does not come on by a variable either: it would print each request
+    const run = Bun.spawn([process.execPath, '-e', program, out], { env: { ...process.env, OPENAI_LOG: 'debug', ANTHROPIC_LOG: 'debug' }, stdout: 'pipe', stderr: 'pipe' })
+    expect([await new Response(run.stdout).text(), await new Response(run.stderr).text(), await run.exited]).toEqual(['', '', 0])
+    const answers = (await Bun.file(out).json()) as Array<{ kind: string; answer: ModelAnswer }>
+    expect(answers).toHaveLength(KINDS.length * 2)
+    for (const { kind, answer } of answers) {
+      // the pieces of Bedrock are bytes and not text, so nothing is spoiled there
+      if (kind.startsWith('bedrock')) expect(answer.kind).toBe('answer')
+      else expect([kind, answer]).toEqual([kind, expect.objectContaining({ kind: 'failed', code: 'broken_answer', message: expect.not.stringMatching(/Ada|Lovelace/) })])
+    }
+  }, 30_000)
+
+  test('words of a vendor that the database does not take, or that are cut in the middle of a character', async () => {
+    const { client } = makeClient(vendors, settingsOf(vendors, { main }))
+    for (const words of ['a\0b', '\u0001\u0002', '😀'.repeat(400), `x${'😀'.repeat(400)}`]) {
+      vendors.plan({ kind: 'error', status: 400, body: words })
+      const answer = (await client.call(request())) as Failed
+      expect([words, answer.code, isSaveable(answer.message), /[\u0000-\u001f]/.test(answer.message)]).toEqual([words, 'bad_request', true, false])
+      expect(answer.message.length).toBeLessThan(700)
+    }
   })
 
   test('a text that is too long', async () => {

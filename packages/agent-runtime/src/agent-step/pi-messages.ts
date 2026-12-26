@@ -44,14 +44,16 @@ export function endedStream(): AssistantMessageEventStream {
 
 /**
  * Gives every tool call an id of its own in the whole step, and adds it to `used`. Some models repeat an id or leave
- * it out; two results with one id would be mixed up, and a provider refuses the next request.
+ * it out; two results with one id would be mixed up, and a provider refuses the next request. OpenAI's newer API has two
+ * ids, which come as `call_1|fc_1`: a result names only the first one.
  */
 export function withUniqueCallIds(calls: readonly ModelToolCall[], used: ReadonlySet<string>): ModelToolCall[] {
-  const seen = new Set(used)
+  const named = (callId: string): string => callId.split('|')[0]!
+  const seen = new Set([...used].map(named))
   return calls.map((call) => {
     let { callId } = call
-    for (let next = seen.size + 1; callId === '' || seen.has(callId); next++) callId = `call_${next}`
-    seen.add(callId)
+    for (let next = seen.size + 1; named(callId) === '' || seen.has(named(callId)); next++) callId = `call_${next}`
+    seen.add(named(callId))
     return callId === call.callId ? call : { ...call, callId }
   })
 }

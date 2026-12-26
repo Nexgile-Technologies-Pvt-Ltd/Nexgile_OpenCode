@@ -81,7 +81,7 @@ key_sent_as: { header: Idempotency-Key }
 | 200 to 299 with an answer that fits | done | done |
 | 200 to 299 without any answer | refused, unless nothing was needed | done |
 | 202: the system does it later | done | done, and the check of the action finds out more |
-| A good status whose answer is no JSON or does not fit | refused | not known |
+| A good status whose answer is no JSON, has more than 200 lists and objects in each other, or does not fit | refused | not known |
 | `is_error` is true | refused | refused |
 | 400 to 499, but 407, 408 and 425 | refused | refused |
 | No address for the name, nobody listens, a certificate that is not trusted, a proxy that lets nothing through | not sent | not sent |

@@ -87,6 +87,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 - **Budgets in another currency.** A package may write a budget in euros. `exchangeRates` says what one euro is worth in US dollars. It is only used for limits, it is not looked up anywhere, and without it an agent with such a budget does not start.
 - **No price is known:** the step of the agent fails with `price_unknown` before the first call, because each agent has a limit for its money. A model that costs nothing, such as one on your own machines, has the price `"0"` in the settings.
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
+- **The numbers cannot be true,** such as less than nothing, a part of a token or more than 100 million in one call: they count as no numbers. Some programs in front of a model send such numbers.
 
 ## When a model does not answer
 
@@ -116,10 +117,23 @@ A vendor refuses a request for good when a part of it breaks its rules, and what
 | A name of a tool that is none, such as `multi_tool_use.parallel` | The same name with `_` for each sign that is not allowed, at most 64 characters |
 | A call of a tool by the model of an agent that has none | No call, and our answer to it as a message |
 | An empty answer | Nothing. The two messages around it become one |
-| The same id for two calls | An id of its own for the second one, in the call and in its result |
+| The same id for two calls, or none | An id of its own, in the call and in its result |
 | An id from the model of another vendor that is longer than 40 characters | A short one |
 | A description of a tool with more than 1,024 characters, for Azure and OpenAI's API for chats | The first part, and the rest in the instructions |
 | Results of tools and a message after them, for Bedrock | One message |
+
+## A model that writes anything
+
+Servers for open models do not hold to every rule of the vendors whose API they speak. What a model or its server wrote is put into a known form before anything else reads it:
+
+| What comes | What the Runtime makes of it |
+| --- | --- |
+| The input of a call that is no JSON object, or has more than 200 lists and objects in each other | An input that is none. The model hears why and may write it again |
+| A call without an id or a name | An id of its own, and the answer that there is no such tool |
+| A piece that is no JSON | An answer that broke off. Its words stand in no message and in no log: the output of the vendors' libraries is always off, whatever `OPENAI_LOG` or `ANTHROPIC_LOG` say |
+| A message of an error with a zero byte, or half a character | The same message with a sign in its place. PostgreSQL takes neither |
+
+A test plays thousands of runs with a model that answers at random, once with each kind of vendor. Each run has to end with a result or with a code from [the guide of the step](agent-step.md#limits), inside its budget, with a whole record and without a request that the vendor would refuse.
 
 ## Keys stay inside
 

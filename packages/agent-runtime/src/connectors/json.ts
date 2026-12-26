@@ -1,16 +1,18 @@
 /** What came over the network: read with a limit, and without losing a digit. */
+import { isTooDeep } from '../content-checks/depth.ts'
 import type { Json } from '../contracts/index.ts'
 import { CallFailure } from './failure.ts'
 
 /**
  * The value of a JSON text, or undefined. A number with more digits than JavaScript can hold becomes its text: `1234567890123456.78` would
- * silently be another amount.
+ * silently be another amount. A value that goes too deep is none: nothing here could look into it.
  */
 export function readJson(text: string): Json | undefined {
   try {
-    return JSON.parse(text, function (_name, value: Json, context?: { source?: string }) {
+    const read = JSON.parse(text, function (_name, value: Json, context?: { source?: string }) {
       return typeof value === 'number' && context?.source !== undefined && losesDigits(context.source, value) ? context.source : value
     } as (name: string, value: Json) => Json) as Json
+    return isTooDeep(read) ? undefined : read
   } catch {
     return undefined
   }

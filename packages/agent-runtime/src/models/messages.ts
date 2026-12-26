@@ -6,6 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Api, AssistantMessage, Context, Message, Tool } from '@earendil-works/pi-ai'
+import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
 import type { Json, JsonObject, ModelMessage, ModelRequest, ModelToolCall } from '../contracts/index.ts'
 
 export interface VendorNote {
@@ -125,7 +126,8 @@ const takenId = (id: string): string => (/^[a-zA-Z0-9_-]{1,40}$/.test(id) ? id :
 export function fromPi(answer: AssistantMessage, note: Omit<VendorNote, 'parts'>): Extract<ModelMessage, { role: 'assistant' }> {
   const toolCalls: ModelToolCall[] = []
   let text = ''
-  for (const part of answer.content) {
+  const parts = answer.content.map(readable)
+  for (const part of parts) {
     if (part.type === 'text') text += part.text
     if (part.type === 'toolCall') {
       toolCalls.push({
@@ -136,8 +138,22 @@ export function fromPi(answer: AssistantMessage, note: Omit<VendorNote, 'parts'>
       })
     }
   }
-  return { role: 'assistant', text, toolCalls, vendor: asJson({ ...note, parts: answer.content }) }
+  return { role: 'assistant', text, toolCalls, vendor: asJson({ ...note, parts }) }
 }
+
+/**
+ * A part in the form that the library promises. It hands on what a server wrote, and a server for open models can leave out an id, or write a
+ * number for it. Google gives an input as a value, so it can be a list. And one that no other part of the Runtime could look into is no input.
+ */
+function readable(part: AssistantMessage['content'][number]): AssistantMessage['content'][number] {
+  if (part.type === 'text') return { ...part, text: words(part.text) }
+  if (part.type !== 'toolCall') return { ...part, thinking: words(part.thinking) }
+  const call = { ...part, id: words(part.id), name: words(part.name) }
+  const input: unknown = part.arguments
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return { ...call, arguments: {}, argumentsError: 'It is no JSON object.' }
+  return isTooDeep(input) ? { ...call, arguments: {}, argumentsError: `It has more than ${DEPTH_MAX} lists and objects in each other.` } : call
+}
+const words = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 
 export function noteOf(vendor: Json): VendorNote | null {
   if (typeof vendor !== 'object' || vendor === null || Array.isArray(vendor)) return null

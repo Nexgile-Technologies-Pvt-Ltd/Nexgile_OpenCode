@@ -62,6 +62,18 @@ test('each call twice writes once, and the first end of a step counts', async ()
   expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'done', output: { it: 'is done' }, problem: null, observationIds: ['o-1', 'of-another-run'] })
 })
 
+test('a failure whose words the database does not take is written all the same, and the run is over', async () => {
+  await begin()
+  await stepBegins('look')
+  const problem = { code: 'bad_request', message: 'The vendor said: "a\0b" and half of \ud83d' }
+  await w.journal.stepEnds(scope, ending('look', { result: 'failed', problem }))
+  expect(await w.journal.runEnds(scope, runEnding({ result: 'failed', problem }))).toMatchObject({ result: 'failed' })
+  const kept = { code: 'bad_request', message: 'The vendor said: "a\ufffdb" and half of \ufffd' }
+  expect((await w.steps(scope.runId)).map(({ state, error }) => ({ state, error }))).toEqual([{ state: 'failed', error: kept }])
+  expect(await w.row(scope.runId)).toMatchObject({ state: 'failed', error: kept })
+  expect(await types()).toEqual(['run.started', 'step.started look', 'step.finished look', 'run.finished'])
+})
+
 test('a large result that was written before a stop comes back whole from the second end', async () => {
   await begin()
   await stepBegins('look')

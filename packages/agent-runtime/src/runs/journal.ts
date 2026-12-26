@@ -9,7 +9,7 @@ import { type Actor, type Clock, type Json, type JsonObject, type Problem, recor
 import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, type HeldRun, holdRun, type Kept, listOpenSteps, listSteps, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
+  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, type HeldRun, holdRun, type Kept, listOpenSteps, listSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
   type Store,
 } from '../store/index.ts'
 
@@ -183,5 +183,6 @@ const workflowOf = ({ workflow }: HeldRun): Actor => ({ kind: 'workflow', id: wo
 
 function errorOf({ code, message, details }: Problem): RunError {
   const step = (details as JsonObject | undefined)?.step
-  return { code, message, ...(typeof step === 'string' && { step }) }
+  // It can have words of a vendor or of a business system in it
+  return { code, message: madeSaveable(message), ...(typeof step === 'string' && { step }) }
 }

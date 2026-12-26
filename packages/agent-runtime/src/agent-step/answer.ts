@@ -7,6 +7,7 @@
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
 import { checkData, type DataSchema } from '@nexgile/agent-spec/schema'
+import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
 
@@ -66,7 +67,8 @@ export function readAnswer(text: string, validator: Validator, shape?: DataSchem
         'Answer with the JSON value alone, without any text before or after it.',
     }
   }
-  const errors = schemaErrors(validator, value)
+  // a schema that lets everything through says nothing about it
+  const errors = isTooDeep(value) ? [`the answer: has more than ${DEPTH_MAX} lists and objects in each other`] : schemaErrors(validator, value)
   if (errors.length === 0 && shape) errors.push(...shapeErrors(shape, value))
   if (errors.length > 0) {
     return {

@@ -70,7 +70,7 @@ export function retryAfterOf(headers: Headers, now: Date): number | null {
 /** One sentence for a person, and what the vendor said, cut. It holds no secret (`withoutSecrets` comes before). */
 export function sentenceFor(code: ModelFailure, place: { connection: string; model: string }, vendor: string): string {
   const where = `the model "${place.model}" of the connection "${place.connection}"`
-  const said = vendor.replaceAll(/\s+/g, ' ').trim().slice(0, 500)
+  const said = vendor.replaceAll(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, 500).toWellFormed()
   const more = said === '' ? '' : ` The answer was: ${said}`
   switch (code) {
     case 'no_connection':

@@ -22,6 +22,7 @@ import {
   type RevealedValue,
 } from '../contracts/index.ts'
 import { cardInNumber, findInReading, sameValueKey } from './find.ts'
+import { DEPTH_MAX } from './depth.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { orderSigns } from './orders.ts'
@@ -36,8 +37,6 @@ export interface ContentChecksOptions {
   outside?: readonly OutsideCheck[]
 }
 
-/** Deeper than any form or answer of a system; a value that goes deeper is refused, not passed over. */
-const DEPTH_MAX = 200
 const REVEALED_KINDS: readonly ContentKind[] = CONTENT_KINDS.filter((kind) => kind !== 'secret')
 
 /** One text of a value, with what was found in it. */

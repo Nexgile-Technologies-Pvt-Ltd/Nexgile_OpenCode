@@ -23,7 +23,7 @@ const TEXTS = [
   '', ' ', '\n', '2026-02-30', '9999-12-31T23:59:59.999Z~x', '-1', '1e999', '9223372036854775808', '👩‍👩‍👧', '\u202eabc', "'; drop table runs; --", '%', '../../etc/passwd', '__proto__', 'constructor', 'x'.repeat(5_000),
 ]
 const VALUES: readonly unknown[] = [
-  ...TEXTS, 'y'.repeat(200_000), null, true, 0, -1, 1.5, 2 ** 53, 1e308, [], {}, [null], ['\0'], { '\0': 1 }, { 'a\ud800': 'b' }, JSON.parse('{"__proto__":{"a":1}}'), { constructor: 1 }, Array(5_000).fill('a'), nested(1_500),
+  ...TEXTS, 'y'.repeat(200_000), null, true, 0, -1, 1.5, 2 ** 53, 1e308, [], {}, [null], ['\0'], { '\0': 1 }, { 'a\ud800': 'b' }, JSON.parse('{"__proto__":{"a":1}}'), { constructor: 1 }, Array(5_000).fill('a'), nested(10_000),
 ]
 const SEGMENTS = ['%00', 'a%00b', '%', '%ff', '%ED%A0%80', '%2E%2E', '..%2F..%2Fetc', "'", '%0a', '%F0%9F%91%A9', '__proto__', 'x'.repeat(5_000)]
 const BODIES = ['', '{', '\0', '{}{}', 'NaN', '"\\ud800"', '['.repeat(100_000), `${'['.repeat(20_000)}${']'.repeat(20_000)}`, new Uint8Array([0xff, 0xfe, 0x7b]), new Uint8Array([0x1f, 0x8b, 0, 0])]

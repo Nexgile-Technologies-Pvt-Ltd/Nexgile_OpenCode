@@ -14,6 +14,11 @@ export type VendorShape = 'chat' | 'responses' | 'anthropic' | 'bedrock' | 'vert
 export type VendorPlan =
   | { kind: 'text'; text?: string[]; usage?: MadeUpUsage | null; ended?: 'stop' | 'length'; pauseMs?: number }
   | { kind: 'tool'; name: string; input: string; id?: string; usage?: MadeUpUsage }
+  /**
+   * Anything that a model can write: a text, calls of tools, or both, with an end that need not fit. `change` gets each value before it is
+   * written, with its place, and `spoil` the pieces before they leave.
+   */
+  | { kind: 'said'; text: string[]; calls: SaidCall[]; ended: 'stop' | 'length' | 'tools'; usage?: Partial<MadeUpUsage> | null; version?: string; change?: (value: object, at: number) => object; spoil?: (pieces: Array<string | Uint8Array>) => Array<string | Uint8Array> }
   /** An error with a status, in the shape of the vendor, or with the text as it is. */
   | { kind: 'error'; status: number; code?: string; message?: string; headers?: Record<string, string>; body?: string }
   /** Writes half an answer and closes the connection. */
@@ -29,6 +34,13 @@ export type VendorPlan =
   | { kind: 'endless' }
   /** One piece that is no JSON, and then a proper end. Not for Bedrock. */
   | { kind: 'no_json'; text: string }
+
+export interface SaidCall {
+  id?: string
+  name?: string
+  /** As the model wrote it, which need not be JSON. Google sends a value and no text: there it is one of the text then. */
+  input: string
+}
 
 export interface MadeUpUsage {
   /** Without the cached ones. */
@@ -199,6 +211,7 @@ function errorBody(shape: VendorShape, plan: { status: number; code?: string; me
 type Streamed = Exclude<VendorPlan, { kind: 'error' | 'hang_up' | 'silent' | 'endless' | 'no_json' }>
 
 function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array> {
+  if (plan.kind === 'said') return (plan.spoil ?? (pieces => pieces))(saidBy(shape, plan))
   const usage = (plan.kind === 'text' || plan.kind === 'tool' ? plan.usage : undefined) === null ? null : ({ ...(plan.kind === 'text' || plan.kind === 'tool' ? plan.usage : undefined) } as Partial<MadeUpUsage>)
   const count = usage === null ? null : { ...MADE_UP_USAGE, ...usage }
   const texts = plan.kind === 'text' ? (plan.text ?? ['Hello ', 'from the vendor.']) : plan.kind === 'tool' ? [] : ['Half an ans']
@@ -312,6 +325,105 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
       if (plan.kind === 'filtered') frames.push(chunk([], 'SAFETY'))
       if (complete) frames.push(tool ? chunk([{ functionCall: { id: tool.id, name: tool.name, args: JSON.parse(tool.input) as object } }], 'STOP') : chunk([{ text: '' }], ended === 'length' ? 'MAX_TOKENS' : 'STOP'))
       return frames
+    }
+  }
+}
+
+const jsonOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+/** An answer of any kind in the pieces of each vendor. */
+function saidBy(shape: VendorShape, { text, calls, ended, usage, version = MADE_UP_VERSION, change = (value) => value }: Extract<VendorPlan, { kind: 'said' }>): Array<string | Uint8Array> {
+  const count = usage === null ? null : { ...MADE_UP_USAGE, ...usage }
+  let made = 0
+  const data = (value: object, event?: string): string => `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(change(value, made++))}\n\n`
+  const aws = (type: string, value: object): Uint8Array => awsFrame(type, change(value, made++))
+  const halves = (input: string): string[] => [input.slice(0, Math.ceil(input.length / 2)), input.slice(Math.ceil(input.length / 2))]
+  const all = count ? Number(count.input) + (count.cacheRead ?? 0) : 0
+  // a vendor that counts in texts does so here as well
+  const read = typeof count?.input === 'string' ? (String(all) as unknown as number) : all
+
+  switch (shape) {
+    case 'chat': {
+      const chunk = (delta: object, finish: string | null) => data({ id: 'c1', object: 'chat.completion.chunk', model: version, choices: [{ index: 0, delta, finish_reason: finish }] })
+      return [
+        ...text.map(content => chunk({ role: 'assistant', content }, null)),
+        ...calls.flatMap(({ id, name, input }, index) => {
+          const [first, second] = halves(input)
+          return [chunk({ role: 'assistant', tool_calls: [{ index, id, type: 'function', function: { name, arguments: first } }] }, null), chunk({ tool_calls: [{ index, function: { arguments: second } }] }, null)]
+        }),
+        chunk({}, { stop: 'stop', length: 'length', tools: 'tool_calls' }[ended]),
+        ...(count ? [data({ id: 'c1', model: version, choices: [], usage: { prompt_tokens: read, completion_tokens: count.output, total_tokens: read + count.output, prompt_tokens_details: { cached_tokens: count.cacheRead ?? 0 } } })] : []),
+        'data: [DONE]\n\n',
+      ]
+    }
+    case 'responses': {
+      const event = (type: string, rest: object) => data({ type, ...rest }, type)
+      const items: object[] = []
+      const frames = [event('response.created', { response: { id: 'r1', model: version, status: 'in_progress' } })]
+      if (text.length > 0) {
+        const item = { type: 'message', id: 'm1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: text.join(''), annotations: [] }] }
+        frames.push(event('response.output_item.added', { output_index: 0, item: { ...item, content: [], status: 'in_progress' } }))
+        frames.push(event('response.content_part.added', { output_index: 0, content_index: 0, item_id: 'm1', part: { type: 'output_text', text: '', annotations: [] } }))
+        for (const delta of text) frames.push(event('response.output_text.delta', { output_index: 0, content_index: 0, item_id: 'm1', delta }))
+        frames.push(event('response.output_item.done', { output_index: 0, item }))
+        items.push(item)
+      }
+      for (const { id, name, input } of calls) {
+        const at = { output_index: items.length }
+        const item = { type: 'function_call', id: `fc_${items.length}`, call_id: id, name, arguments: input, status: 'completed' }
+        frames.push(event('response.output_item.added', { ...at, item: { ...item, arguments: '', status: 'in_progress' } }))
+        for (const delta of halves(input)) frames.push(event('response.function_call_arguments.delta', { ...at, item_id: item.id, delta }))
+        frames.push(event('response.function_call_arguments.done', { ...at, item_id: item.id, arguments: input }), event('response.output_item.done', { ...at, item }))
+        items.push(item)
+      }
+      const isCut = ended === 'length'
+      frames.push(
+        event(isCut ? 'response.incomplete' : 'response.completed', {
+          response: {
+            id: 'r1', model: version, status: isCut ? 'incomplete' : 'completed', ...(isCut && { incomplete_details: { reason: 'max_output_tokens' } }), output: items,
+            ...(count && { usage: { input_tokens: read, output_tokens: count.output, total_tokens: read + count.output, input_tokens_details: { cached_tokens: count.cacheRead ?? 0 }, output_tokens_details: { reasoning_tokens: 0 } } }),
+          },
+        }),
+      )
+      return frames
+    }
+    case 'anthropic': {
+      const event = (type: string, rest: object) => data({ type, ...rest }, type)
+      const before = { input_tokens: count?.input ?? 0, output_tokens: 1, cache_read_input_tokens: count?.cacheRead ?? 0, cache_creation_input_tokens: count?.cacheWrite ?? 0 }
+      const blocks = [
+        ...(text.length > 0 ? [{ start: { type: 'text', text: '' } as object, deltas: text.map((one): object => ({ type: 'text_delta', text: one })) }] : []),
+        ...calls.map(({ id, name, input }) => ({ start: { type: 'tool_use', id, name, input: {} } as object, deltas: halves(input).map((one): object => ({ type: 'input_json_delta', partial_json: one })) })),
+      ]
+      return [
+        event('message_start', { message: { id: 'm1', type: 'message', role: 'assistant', model: version, content: [], stop_reason: null, stop_sequence: null, usage: count ? before : { input_tokens: 0, output_tokens: 0 } } }),
+        ...blocks.flatMap(({ start, deltas }, index) => [event('content_block_start', { index, content_block: start }), ...deltas.map(delta => event('content_block_delta', { index, delta })), event('content_block_stop', { index })]),
+        event('message_delta', { delta: { stop_reason: { stop: 'end_turn', length: 'max_tokens', tools: 'tool_use' }[ended], stop_sequence: null }, ...(count && { usage: { output_tokens: count.output } }) }),
+        event('message_stop', {}),
+      ]
+    }
+    case 'bedrock': {
+      const blocks = [
+        ...(text.length > 0 ? [{ start: null, deltas: text.map((one): object => ({ text: one })) }] : []),
+        ...calls.map(({ id, name, input }) => ({ start: { toolUse: { toolUseId: id, name } }, deltas: halves(input).map((one): object => ({ toolUse: { input: one } })) })),
+      ]
+      const total = count ? read + count.output + (count.cacheWrite ?? 0) : 0
+      return [
+        aws('messageStart', { role: 'assistant' }),
+        ...blocks.flatMap(({ start, deltas }, contentBlockIndex) => [...(start ? [aws('contentBlockStart', { contentBlockIndex, start })] : []), ...deltas.map(delta => aws('contentBlockDelta', { contentBlockIndex, delta })), aws('contentBlockStop', { contentBlockIndex })]),
+        aws('messageStop', { stopReason: { stop: 'end_turn', length: 'max_tokens', tools: 'tool_use' }[ended] }),
+        ...(count ? [aws('metadata', { usage: { inputTokens: count.input, outputTokens: count.output, totalTokens: total, cacheReadInputTokens: count.cacheRead ?? 0, cacheWriteInputTokens: count.cacheWrite ?? 0 }, metrics: { latencyMs: 5 } })] : []),
+      ]
+    }
+    case 'vertex': {
+      const numbers = count && { promptTokenCount: read, cachedContentTokenCount: count.cacheRead ?? 0, candidatesTokenCount: count.output, totalTokenCount: read + count.output }
+      const chunk = (parts: object[], finish?: string) => data({ responseId: 'g1', modelVersion: version, candidates: [{ index: 0, content: { role: 'model', parts }, ...(finish && { finishReason: finish }) }], ...(finish && numbers && { usageMetadata: numbers }) })
+      return [...text.map(one => chunk([{ text: one }])), ...calls.map(({ id, name, input }) => chunk([{ functionCall: { id, name, args: jsonOf(input) } }])), chunk([{ text: '' }], ended === 'length' ? 'MAX_TOKENS' : 'STOP')]
     }
   }
 }

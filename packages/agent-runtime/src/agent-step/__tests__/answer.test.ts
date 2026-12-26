@@ -14,6 +14,14 @@ const refund = compileSchema({
 
 const good = { decision: 'refund', amount: '12.50' }
 
+test('an answer that goes deeper than anything looks does not fit, also where the schema takes everything', () => {
+  const nested = (levels: number): string => `{"a":${'['.repeat(levels - 1)}${']'.repeat(levels - 1)}}`
+  expect(readAnswer(nested(200), compileSchema({})).ok).toBe(true)
+  for (const levels of [201, 20_000]) {
+    expect(readAnswer(nested(levels), compileSchema({}))).toEqual({ ok: false, problem: 'wrong_shape', message: 'The answer does not fit the output schema:\n- the answer: has more than 200 lists and objects in each other' })
+  }
+})
+
 function problemOf(text: string) {
   const reading = readAnswer(text, refund)
   return reading.ok ? 'none' : reading.problem

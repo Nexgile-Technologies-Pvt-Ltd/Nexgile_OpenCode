@@ -72,6 +72,9 @@ export async function vendorCall(
   listed: ListedModel | null,
   tools: CallTools,
 ): Promise<VendorCall> {
+  // These libraries print a piece of an answer that is no JSON, and at other levels each request: the words of a case would stand in a log
+  process.env.OPENAI_LOG = 'off'
+  process.env.ANTHROPIC_LOG = 'off'
   const model: Model<Api> = {
     id: chosen.model,
     // Some adapters look at the name when the id is an ARN or a name of the customer's own

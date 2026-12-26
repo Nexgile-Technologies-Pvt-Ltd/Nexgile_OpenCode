@@ -58,6 +58,7 @@ export class RunsWorld {
   readonly record: StoredRunRecord
   readonly journal: StoredJournal
   readonly packages = new Map<string, { pkg: AgentPackage; releaseId: string }>()
+  private readonly added = new Map<AgentPackage, Promise<string>>()
   outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound, reveal: nothingHidden }
   engine!: PostgresEngine
   services!: InterpreterServices
@@ -138,6 +139,12 @@ export class RunsWorld {
     await this.startProgram()
   }
 
+  private async add(pkg: AgentPackage, version: string): Promise<string> {
+    const digest = sha256(`refunds ${version}`)
+    this.packages.set(digest, { pkg, releaseId: await addTestRelease(this.t.store, 'finance', version) })
+    return digest
+  }
+
   /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `program`: another one than new runs get. */
   async start(
     pkg: AgentPackage,
@@ -145,12 +152,9 @@ export class RunsWorld {
     { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, program = PROGRAM }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; program?: string } = {},
   ): Promise<string> {
     const { store } = this.t
-    let digest = [...this.packages].find(([, known]) => known.pkg === pkg)?.[0]
-    if (!digest) {
-      const version = `1.0.${this.packages.size}`
-      digest = sha256(`refunds ${version}`)
-      this.packages.set(digest, { pkg, releaseId: await addTestRelease(store, 'finance', version) })
-    }
+    // two runs may begin with a new package at the same moment
+    if (!this.added.has(pkg)) this.added.set(pkg, this.add(pkg, `1.0.${this.added.size}`))
+    const digest = await this.added.get(pkg)!
     const { releaseId } = this.packages.get(digest)!
     const { caseId } = await store.inArea('finance', tx => takeCase(tx, { package: 'refunds', workflow, key: `case of ${runId}`, caseId: Bun.randomUUIDv7(), runId, until: new Date(startedAt.getTime() + 86_400_000), at: startedAt }))
     if (isLookedAt) input = (await this.outside.content({ areaId: 'finance', caseId, place: 'input', value: input })).value as JsonObject

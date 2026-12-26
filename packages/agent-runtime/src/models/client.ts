@@ -60,6 +60,13 @@ const AWAY_MS = 5 * 60_000
 const LEAST_ANSWER_BYTES = 10_000_000
 const BYTES_FOR_A_TOKEN = 1_000
 
+/** No model reads or writes so many tokens in one call. A vendor, or a program in front of it, that says so has not counted. */
+const MOST_COUNTED = 100_000_000
+const isCount = (tokens: unknown): boolean => Number.isInteger(tokens) && (tokens as number) >= 0 && (tokens as number) <= MOST_COUNTED
+
+/** Pi writes the piece of an answer that it could not read behind its sentence. Those are words of the model, and so of the case. */
+const withoutPiece = (message: string): string => message.replace(/^(Could not parse Anthropic SSE event .*?); data=.*$/s, '$1')
+
 const NOTHING_USED: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, estimated: false }
 
 /** A model that a role of an area means. */
@@ -239,7 +246,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
     }
 
-    const text = withoutSecrets(seen.tooLarge ?? [answer.errorMessage ?? '', seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets)
+    const text = withoutSecrets(seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets)
     // A word of a customer, such as "expired", does not say why the vendor said no
     const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
@@ -275,8 +282,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   function usageOf(answer: AssistantMessage, counted: 'none' | 'input' | 'all', request: ModelRequest, chosen: Chosen): ModelUsage {
     const { input, output, cacheRead, cacheWrite } = answer.usage
     const wrote = answer.content.length > 0
-    const inputKnown = counted !== 'none' && input + cacheRead + cacheWrite > 0
-    const outputKnown = counted === 'all' && (output > 0 || !wrote)
+    const inputKnown = counted !== 'none' && [input, cacheRead, cacheWrite].every(isCount) && input + cacheRead + cacheWrite > 0
+    const outputKnown = counted === 'all' && isCount(output) && (output > 0 || !wrote)
     if (inputKnown && outputKnown) return { input, output, cacheRead, cacheWrite, estimated: false }
     const most = mostOf(request, chosen)
     return {

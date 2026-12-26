@@ -2,6 +2,7 @@
 import type { Json } from '../contracts/json.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { sha256 } from './objects.ts'
+import { madeSaveable } from './saveable.ts'
 
 export interface NewTrouble {
   /** Such as `model.gone`. */
@@ -28,7 +29,7 @@ export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id:
   const row = one(
     await sqlOf(tx)<{ id: string; times: number }>`
       insert into troubles (area_id, id, code, about, message, first_at, last_at)
-      values (${tx.area}, ${idOf(trouble.code, trouble.about)}, ${trouble.code}, ${JSON.stringify(trouble.about satisfies Json)}::text::jsonb, ${trouble.message.slice(0, 2000)}, ${trouble.at}, ${trouble.at})
+      values (${tx.area}, ${idOf(trouble.code, trouble.about)}, ${trouble.code}, ${JSON.stringify(trouble.about satisfies Json)}::text::jsonb, ${madeSaveable(trouble.message.slice(0, 2000))}, ${trouble.at}, ${trouble.at})
       on conflict (area_id, id) do update set
         times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
       returning id, times`,

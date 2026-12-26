@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ModelAnswer, ModelMessage, ModelRequest } from '../../contracts/index.ts'
+import { withUniqueCallIds } from '../../agent-step/pi-messages.ts'
 import { startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
 import { toPi } from '../messages.ts'
 import { KINDS, makeClient, PRICES, REFUND_TOOL, request, settingsOf, type Kind } from './setup.ts'
@@ -80,6 +81,24 @@ describe.each([...KINDS])('%s takes', (kind: Kind) => {
     expect(lastBody()).toContain('20.00')
     expect(vendors.refused).toEqual([])
     // the library writes this itself for a call whose result it does not find
+    expect(lastBody()).not.toContain('No result provided')
+  })
+
+  test('calls that the model gave the same id, or none, in one answer and in the next, as the agent step sends them back', async () => {
+    const used = new Set<string>()
+    const messages: ModelMessage[] = [ASK]
+    for (const ids of [['call_1', 'call_1', '', undefined], ['', 'call_1', 'constructor', undefined], ['call_2', 'call_3', 'call_4', 'call_4']]) {
+      vendors.plan({ kind: 'said', text: [], calls: ids.map((id) => ({ id, name: 'get-invoice', input: '{"invoiceId":"R-7"}' })), ended: 'tools' })
+      const answer = said(await client.call({ messages }))
+      const toolCalls = withUniqueCallIds(answer.toolCalls, used)
+      expect(toolCalls).toHaveLength(4)
+      for (const { callId } of toolCalls) used.add(callId)
+      const own: Said = { ...answer, toolCalls }
+      messages.push(own, ...toolCalls.flatMap((call, at) => resultOf({ ...own, toolCalls: [call] }, `result ${ids.join()} ${at}`)))
+    }
+    said(await client.call({ messages }))
+    expect(vendors.refused).toEqual([])
+    expect(lastBody().match(/result [^"]*? \d/g)).toHaveLength(12)
     expect(lastBody()).not.toContain('No result provided')
   })
 

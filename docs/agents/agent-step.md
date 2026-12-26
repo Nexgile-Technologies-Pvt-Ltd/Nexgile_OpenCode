@@ -50,7 +50,7 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 
 ## The answer
 
-The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit.
+The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
 
 ## When something goes wrong
 
@@ -58,6 +58,7 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 | --- | --- | --- |
 | `model_unavailable` | The provider did not answer in four tries over about six minutes, and the step [does not wait longer](#a-model-that-is-away). Or its answer broke off four times | The `on_failure` of the step, or an operator who lets it go again |
 | `step_too_large` | The messages are longer than the model can read | Give the step less input, or split it. Nothing is left out of the conversation without a word |
+| `bad_request`, `filtered`, `not_allowed`, `model_gone`, `not_set_up` | The provider refused the question for good. The message says what it wrote, and [models.md](models.md#when-a-model-does-not-answer) what each of them means | Depends on the words: another key, another model, less in the question |
 | `content_refused` | The area does not let a value go to a model, or a person said no | [Content checks](content-checks.md) |
 | `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
 | `overdue` | The time of the run is over | A longer `deadline` of the workflow |

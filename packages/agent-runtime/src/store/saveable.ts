@@ -2,6 +2,9 @@
 
 export const isSaveable = (text: string): boolean => !text.includes('\0') && text.isWellFormed()
 
+/** The same text with a sign for each that PostgreSQL does not take. For words about a value, such as an error; never for the value itself. */
+export const madeSaveable = (text: string): string => text.replaceAll('\0', '\uFFFD').toWellFormed()
+
 interface Place {
   value: unknown
   name: string
@@ -24,6 +27,6 @@ export function unsaveableIn(value: unknown): string[] | null {
 
 function namesOf(place: Place): string[] {
   const names: string[] = []
-  for (let at = place; at.within; at = at.within) names.push(at.name.replaceAll('\0', '\uFFFD').toWellFormed())
+  for (let at = place; at.within; at = at.within) names.push(madeSaveable(at.name))
   return names.reverse()
 }

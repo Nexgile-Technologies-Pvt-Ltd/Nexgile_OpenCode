@@ -25,6 +25,12 @@ describe('a number in an answer', () => {
   })
 })
 
+test('a value that goes deeper than anything here looks is none, and one that does not is read', () => {
+  const nested = (levels: number) => `${'[{"a":'.repeat(levels / 2)}1.0${'}]'.repeat(levels / 2)}`
+  expect(JSON.stringify(readJson(nested(200)))).toBe(nested(200).replace('1.0', '1'))
+  for (const levels of [202, 20_000, 1_000_000]) expect([levels, readJson(nested(levels))]).toEqual([levels, undefined])
+})
+
 describe('an answer that does not fit', () => {
   const problem = (schema: Parameters<typeof outputSchemaOf>[0], value: Parameters<typeof fitted>[1]) => {
     try {
