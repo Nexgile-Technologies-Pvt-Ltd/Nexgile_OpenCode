@@ -26,6 +26,12 @@ Propose a NEW skill only when all three hold:
 
 Propose an UPDATE instead when a skill in "loaded_skills" was followed and turned out wrong or missing a step: the user corrected it, added a rule it lacked, or a step failed and the session found the fix. Update only a skill listed in "loaded_skills", by its exact name. A skill that was loaded and followed fully needs nothing.
 
+Never propose a skill for something the app already does with a button or a command of its own:
+- writing or refreshing the steering documents (".nexgile/steering/product.md", "tech.md", "structure.md"), or /init;
+- working through a spec: its requirements.md, bugfix.md, design.md or tasks.md under ".nexgile/specs/", and running its tasks;
+- making a hook, a skill, an agent or a plugin.
+The app sends the instructions for these itself, so a long and careful request for one is the app speaking, not a procedure of this project. Work that such a flow led to in the project's own code is judged by the three rules above.
+
 Otherwise answer none. None is the correct and common answer: most tasks are not worth a skill.
 
 ## Output, exactly one of

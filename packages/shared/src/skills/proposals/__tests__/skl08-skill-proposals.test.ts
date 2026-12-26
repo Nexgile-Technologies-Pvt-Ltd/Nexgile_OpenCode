@@ -192,6 +192,12 @@ describe('the judgement', () => {
     expect(await ledger.shownInLastDay(folder)).toBe(1)
   })
 
+  it('says that what the app does with a flow of its own is not a skill', () => {
+    // Without it the card after "Generate steering docs" and after a spec's documents offered a skill that writes them
+    const rules = SKILL_PROPOSAL_PROMPT.slice(0, SKILL_PROPOSAL_PROMPT.indexOf('## Output'))
+    for (const own of ['.nexgile/steering/product.md', '/init', 'requirements.md, bugfix.md, design.md or tasks.md']) expect(rules).toContain(own)
+  })
+
   it('asks once more for an answer without its body', async () => {
     const run = input(['{"proposal":"new","name":"add-node-test"}', NEW_ANSWER.replace('FOLDER', '.')])
     const outcome = await judgeSkillProposal(run)
