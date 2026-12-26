@@ -53,7 +53,9 @@ A document can show an interactive HTML prototype or a video in place, as a bloc
   outside it or Escape on its buttons gives them back. **Full screen** shows it on the whole screen, ready to use.
 - Drag the handle under a prototype or a video (or focus it and use the arrow keys, Home and End) to change its height,
   from 160 to 2,000 pixels. The height is yours, for this page: it is not written into the document.
-- A **video** plays in the browser's own player, with its controls and full screen.
+- A **video** plays in the browser's own player, with its controls and full screen. A video that the browser cannot
+  play (a format it does not know, though the file is an MP4 or WebM) says "This video could not be played. The browser
+  may not be able to play its format." with **Retry**.
 - **Replace** (Editing mode only) uploads another prototype or video and points the block at it; its label follows the
   new file's name unless you changed it. Viewers, Commenters and people in Suggesting mode see and use embeds
   (Interact, Full screen, play) but cannot replace them. Suggesting cannot add one: an Editor in Suggesting is told

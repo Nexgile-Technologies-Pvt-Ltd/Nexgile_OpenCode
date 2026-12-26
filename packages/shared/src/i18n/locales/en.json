@@ -14502,6 +14502,7 @@
   "specs.editor.embeds.versionSuggested": "Version {{version}} (suggested)",
   "specs.editor.embeds.versions": "Versions of this wireframe",
   "specs.editor.embeds.video": "Video",
+  "specs.editor.embeds.videoFailed": "This video could not be played. The browser may not be able to play its format.",
   "specs.editor.embeds.wireframe": "Wireframe",
   "specs.editor.frontMatter.label": "Front matter (change it in the Front matter tab)",
   "specs.editor.meta.chipLabel": "{{key}}: {{value}}",

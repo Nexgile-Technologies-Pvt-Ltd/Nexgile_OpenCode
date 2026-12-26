@@ -19,7 +19,7 @@ import { fakeEditor } from '../../../suggestions/__tests__/fake-editor'
 import { canEditEmbeds } from '../../extensions'
 import { documentFilesOf, EMBED_ACCEPT, embedLabelOf, insertEmbedAt, isEmbedFile } from '../embed-files'
 import { setIsolatedFrameHost } from '@nexgile/ui/frames'
-import { checkEmbed, clampEmbedHeight, EMBED_HEIGHT, embedPlan, forgetEmbedChecks, PROTOTYPE_SANDBOX, prototypeFramed, prototypeHtml, versionWords, wireframeVersions, type EmbedViewSetup } from '../embed-view'
+import { checkEmbed, clampEmbedHeight, EMBED_HEIGHT, embedFailureKey, embedKindKey, embedPlan, forgetEmbedChecks, PROTOTYPE_SANDBOX, prototypeFramed, prototypeHtml, versionWords, wireframeVersions, type EmbedViewSetup } from '../embed-view'
 import { smartPasteSlice } from '../../smart-paste'
 import { imageUploadsKey, imageUploadsOf, imageUploadsPlugin, placeholderPositions } from '../image-uploads'
 import { AttachmentUploadError, uploadAttachment, uploadFailureKey, type AttachmentUploadDeps, type UploadTarget } from '../upload'
@@ -641,6 +641,32 @@ describe('what an embed asks before it shows anything', () => {
     expect(clampEmbedHeight(480.4)).toBe(480)
     expect(clampEmbedHeight(2000.4)).toBe(2000)
     expect(clampEmbedHeight(1e9)).toBe(2000)
+  })
+})
+
+describe('a block whose file is not shown: what it is called, and why', () => {
+  test('a video that the browser cannot play is still called a Video, and a prototype a Prototype', () => {
+    expect(t(embedKindKey('video', null))).toBe('Video')
+    expect(t(embedKindKey('prototype', null))).toBe('Prototype')
+    // the player gave up, or the file went: the bar keeps what the file is known to be
+    for (const shown of ['failed', 'loading', 'gone', 'blocked'] as const) {
+      expect(t(embedKindKey(shown, 'video'))).toBe('Video')
+      expect(t(embedKindKey(shown, 'prototype'))).toBe('Prototype')
+    }
+    // nothing is known yet (the first answer is on its way, or never came): as before
+    expect(t(embedKindKey('loading', null))).toBe('Prototype')
+    expect(t(embedKindKey('failed', null))).toBe('Prototype')
+    // what is shown counts, whatever was known of an address the block had before
+    expect(t(embedKindKey('prototype', 'video'))).toBe('Prototype')
+    expect(t(embedKindKey('video', 'prototype'))).toBe('Video')
+  })
+
+  test('the file of a video is there and ready, so the sentence is about playing it; any other failure is about loading', () => {
+    expect(t(embedFailureKey('video'))).toBe('This video could not be played. The browser may not be able to play its format.')
+    expect(t(embedFailureKey('prototype'))).toBe('This embed could not be loaded')
+    expect(t(embedFailureKey('unsupported'))).toBe('This embed could not be loaded')
+    expect(t(embedFailureKey('gone'))).toBe('This file is no longer available')
+    expect(t(embedFailureKey('blocked'))).toBe("This embed comes from elsewhere and isn't shown here")
   })
 })
 

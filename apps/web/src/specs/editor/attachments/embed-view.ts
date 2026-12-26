@@ -172,12 +172,35 @@ export function clampEmbedHeight(height: number): number {
 
 type Shown = 'loading' | 'prototype' | 'video' | 'blocked' | 'gone' | 'unsupported' | 'failed'
 
+/**
+ * What the bar of a block calls it. A block that shows no file (it loads, or its file failed) is called what its file
+ * is known to be: a video that the browser cannot play is still a video, not a prototype.
+ */
+export function embedKindKey(shown: Shown, known: 'prototype' | 'video' | null): string {
+  if (shown === 'video') return 'specs.editor.embeds.video'
+  if (shown === 'prototype') return 'specs.editor.embeds.prototype'
+  return known === 'video' ? 'specs.editor.embeds.video' : 'specs.editor.embeds.prototype'
+}
+
+/**
+ * The sentence of a block whose file failed, after `…/info` was asked again. The file of a video is there and ready
+ * when the player gave up: it is one the browser cannot play, and the sentence says so.
+ */
+export function embedFailureKey(again: EmbedCheck['kind']): string {
+  if (again === 'gone') return 'specs.editor.embeds.gone'
+  if (again === 'blocked') return 'specs.editor.embeds.blocked'
+  return again === 'video' ? 'specs.editor.embeds.videoFailed' : 'specs.editor.embeds.loadFailed'
+}
+
 /** The node view of SPC-15's `specEmbed` on the spec page. */
 export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos: () => number | undefined, setup: EmbedViewSetup): NodeView {
   const doc = view.dom.ownerDocument
   const { t } = setup
   let current = node
   let generation = 0
+  /** What the file of this block's address is, once `…/info` said so (`embedKindKey`). */
+  let known: 'prototype' | 'video' | null = null
+  let knownOf = String(node.attrs.href ?? '')
   let root: Root | null = null
   let interacting = false
   let replacing: AbortController | null = null
@@ -364,7 +387,12 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     dom.setAttribute('data-spec-embed', shown)
     const label = String(current.attrs.label ?? '')
     const href = String(current.attrs.href ?? '')
-    kindText.textContent = shown === 'video' ? t('specs.editor.embeds.video') : t('specs.editor.embeds.prototype')
+    if (href !== knownOf) {
+      known = null
+      knownOf = href
+    }
+    if (shown === 'video' || shown === 'prototype') known = shown
+    kindText.textContent = t(embedKindKey(shown, known))
     labelText.textContent = label || href
     const ready = shown === 'prototype' || shown === 'video'
     actions.replaceChildren(...(shown === 'prototype' ? [interact] : []), ...(ready ? [fullScreen] : []), replace)
@@ -473,9 +501,9 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     checkEmbed(setup, attachmentId).then(
       (again) => {
         if (mine !== generation) return
-        if (again.kind === 'gone') placeholder('gone', 'specs.editor.embeds.gone')
-        else if (again.kind === 'blocked') placeholder('blocked', 'specs.editor.embeds.blocked')
-        else placeholder('failed', 'specs.editor.embeds.loadFailed', render)
+        if (again.kind === 'gone') placeholder('gone', embedFailureKey(again.kind))
+        else if (again.kind === 'blocked') placeholder('blocked', embedFailureKey(again.kind))
+        else placeholder('failed', embedFailureKey(again.kind), render)
       },
       () => mine === generation && placeholder('failed', 'specs.editor.embeds.loadFailed', render),
     )
