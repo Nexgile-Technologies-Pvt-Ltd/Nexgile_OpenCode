@@ -268,7 +268,7 @@ test('Billing as the owner: plans, plan_not_purchasable, checkout cancelled and 
   // A page that still shows no subscription (it was paid in another tab): already_subscribed, and the focus on Manage billing
   await page.route(billingRoute, async r => {
     const answer = await r.fetch()
-    await r.fulfill({ response: answer, json: { ...((await answer.json()) as object), status: 'none' } })
+    await r.fulfill({ response: answer, json: { ...((await answer.json()) as object), status: null } })
   })
   await page.goto(billingPage(org))
   await page.locator('[data-billing-choose="team-test"]').click()
