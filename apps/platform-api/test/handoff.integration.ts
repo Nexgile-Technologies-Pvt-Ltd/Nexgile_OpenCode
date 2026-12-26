@@ -613,6 +613,13 @@ describe('options', () => {
     // the first item of a spec: where the project's last pull request is
     await ran(other, repoId, 80, 'https://github.com/acme/api/pull/9')
     expect(await usual(items[1]!.key)).toBe(repoId)
+    // but a spec that was written for a repository starts there
+    await w.t.admin`update specs set repository_id = (select id from spec_project_repositories where project_id = ${projectId} and git_repository_id = ${otherRepoId}) where id = ${spec!.id}`
+    expect(await usual(items[1]!.key)).toBe(otherRepoId)
+    // and goes on where its runs are
+    await ran(items[0]!, repoId, 70, null)
+    expect(await usual(items[1]!.key)).toBe(repoId)
+    await w.t.admin`update specs set repository_id = null where id = ${spec!.id}`
     await ran(items[0]!, otherRepoId, 60, 'https://github.com/acme/other/pull/1')
     expect(await usual(items[1]!.key)).toBe(otherRepoId)
     expect(await usual((await newItem()).key)).toBe(otherRepoId)
