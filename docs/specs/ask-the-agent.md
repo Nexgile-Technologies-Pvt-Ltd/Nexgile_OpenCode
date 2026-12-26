@@ -26,7 +26,8 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   answer: the agent keeps writing, and the drawer shows the answer, finished or still being written, when it opens again.
   The drawer stays open as you move between the project's pages, and the chat with it.
 - **Where it sits:** on screens 1280 px and wider it stands beside the page, which narrows; from 768 px it lies over the
-  page's right side; below 768 px it fills the screen. Drag its left edge, or use the arrow keys on it (Home for the
+  page's right side; below 768 px it fills the screen, and closes when you follow a
+  link in it, so that you see where the link leads. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
   browser.
 - It is not on the project's **Agent** page, which shows the same chats in full. The page and the drawer share them: a

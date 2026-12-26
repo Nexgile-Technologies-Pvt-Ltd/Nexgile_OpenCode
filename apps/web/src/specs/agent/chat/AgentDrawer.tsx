@@ -35,6 +35,7 @@ import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
   agentDrawerSnapshot,
+  agentLinkFollowed,
   agentShortcutLabel,
   chipOf,
   closeAgentDrawer,
@@ -333,6 +334,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       id={AGENT_DRAWER_ID}
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
+      // a link that the app followed itself has its default prevented; one in a new tab or a download does not
+      onClick={e => {
+        if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentLinkFollowed()
+      }}
       style={{ '--agent-drawer-w': `${s.width}px` } as CSSProperties}
       className="fixed inset-0 z-panel flex min-w-0 flex-col bg-background text-foreground md:inset-auto md:bottom-0 md:right-0 md:top-12 md:w-[var(--agent-drawer-w)] md:max-w-[calc(100vw-2rem)] md:border-l md:border-border md:shadow-elev-2 xl:sticky xl:top-0 xl:h-[calc(100dvh-3rem)] xl:max-w-none xl:shrink-0 xl:self-start xl:shadow-none"
       data-agent-drawer=""

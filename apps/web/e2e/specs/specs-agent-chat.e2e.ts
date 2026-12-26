@@ -1606,6 +1606,16 @@ test.describe("AGT-1: the drawer's context reaches the model, with runner contai
     await docChip.click()
     await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
     await expectNoSeriousViolations(ana)
+
+    // on a phone the drawer fills the screen: it makes way for what the chip leads to, and keeps the chat
+    const wide = ana.viewportSize()!
+    await ana.setViewportSize({ width: 390, height: 780 })
+    await docChip.click()
+    await expect(drawer).toHaveCount(0)
+    await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
+    await ana.setViewportSize(wide)
+    await ana.locator('[data-agent-drawer-toggle]').click()
+    await expect(docChip).toBeVisible()
   })
 })
 

@@ -218,6 +218,14 @@ export function closeAgentDrawer(opts: { restoreFocus?: boolean } = {}): void {
 }
 
 /**
+ * A link in the drawer was followed. On a phone the drawer fills the screen and would hide where the link leads, so it
+ * closes there; the focus belongs to the page then. The chat stays as it is for the next time it opens.
+ */
+export function agentLinkFollowed(): void {
+  if (state.open && window.innerWidth < DRAWER_SHEET_MAX_PX) closeAgentDrawer({ restoreFocus: false })
+}
+
+/**
  * AGT-6: **Start agent chat** (a work item's page): the drawer opens on a new chat whose first question carries what
  * the page shows (its chip comes back if it was removed), with the focus in the question box.
  */

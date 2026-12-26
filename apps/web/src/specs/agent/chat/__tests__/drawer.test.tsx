@@ -15,6 +15,7 @@ import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AgentDrawerHost, AgentDrawerTab, AGENT_DRAWER_ID } from '../AgentDrawer'
 import {
   agentDrawerSnapshot,
+  agentLinkFollowed,
   agentShortcutLabel,
   chipOf,
   clampWidth,
@@ -168,6 +169,32 @@ describe('open, close and the focus', () => {
       },
     }
     openAgentDrawer()
+    expect(agentDrawerSnapshot().open).toBe(true)
+  })
+})
+
+describe('a link in the drawer', () => {
+  const follow = (innerWidth: number) => {
+    g.window = { innerWidth }
+    try {
+      agentLinkFollowed()
+    } finally {
+      delete g.window
+    }
+  }
+
+  test('on a phone the drawer makes way for what the link leads to, and leaves the focus to the page', () => {
+    toggle!.focus()
+    openAgentDrawer()
+    active = null
+    follow(767)
+    expect(agentDrawerSnapshot().open).toBe(false)
+    expect(active).toBeNull()
+  })
+
+  test('beside or over a part of the page it stays open', () => {
+    openAgentDrawer()
+    follow(768)
     expect(agentDrawerSnapshot().open).toBe(true)
   })
 })
