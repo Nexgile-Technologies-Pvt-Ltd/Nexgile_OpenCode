@@ -19,7 +19,7 @@ test('an operator sees every start, the address of its events, its next time and
   await page.getByRole('link', { name: 'Starts' }).click()
   await expect(page.getByRole('heading', { name: 'Starts' })).toBeFocused()
 
-  const starts = page.getByRole('region', { name: 'Take back an order of orders' }).getByRole('listitem')
+  const starts = page.getByRole('region', { name: 'Take back an order · orders' }).getByRole('listitem')
   await expect(starts).toHaveCount(5)
   const [desk, fromApp, fromShop, nightly, programs] = [starts.nth(0), starts.nth(1), starts.nth(2), starts.nth(3), starts.nth(4)]
   await expect(desk).toContainText('A person starts it.')

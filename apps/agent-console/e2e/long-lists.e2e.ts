@@ -114,7 +114,7 @@ test('a run that began before 250 others that failed days ago, and is overdue no
   await bench.signInAs(context, 'Otto of the runs', { museum: ['operator'] })
   await page.goto(`${bench.address}/areas/museum/problems`)
   const failed = region(page, 'Runs that failed in the last 24 hours')
-  await expect(failed.getByRole('listitem')).toHaveText([/^ORDER-1refund of refunds.*Overdue$/s])
+  await expect(failed.getByRole('listitem')).toHaveText([/^ORDER-1refund · refunds.*Overdue$/s])
   await failed.getByRole('link', { name: 'To all runs that failed in this time' }).click()
   await expect(h1(page)).toHaveText('Runs')
   const runs = page.getByRole('main').getByRole('listitem')
