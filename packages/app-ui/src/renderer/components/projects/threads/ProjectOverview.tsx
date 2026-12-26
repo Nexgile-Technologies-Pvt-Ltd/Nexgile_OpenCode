@@ -648,7 +648,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
               <ThreadPrBadgeView pr={thread.pr} />
             </div>
           )}
-          {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason">{reason}</div>}
+          {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason"><TextWithCode text={reason} /></div>}
           {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary"><TextWithCode text={summary} /></div>}
           {/* THR-05: its branch, or why its worktree was kept or that it was removed */}
           <ThreadWorktreeLine thread={thread} />

@@ -558,6 +558,7 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
     }
     setShown(true)
   }
+  const words = shown && full !== null ? full : step.text
   const tone = step.kind === 'error' ? 'text-destructive' : step.kind === 'tool' || step.kind === 'notice' ? 'text-secondary' : ''
   const ToggleIcon = shown ? ChevronUp : ChevronDown
   return (
@@ -567,7 +568,7 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
         <time dateTime={new Date(step.at).toISOString()}>{formatMessageTime(step.at)}</time>
       </div>
       <div className={`whitespace-pre-wrap break-words ${tone} ${step.kind === 'tool' ? 'font-mono text-label-sm' : ''}`} data-testid="thread-step-text">
-        {shown && full !== null ? full : step.text}{cut && !shown ? '…' : ''}
+        {step.kind === 'tool' ? words : <TextWithCode text={words} />}{cut && !shown ? '…' : ''}
       </div>
       {cut && (
         <Button

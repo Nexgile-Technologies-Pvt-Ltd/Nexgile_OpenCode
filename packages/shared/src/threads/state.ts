@@ -6,7 +6,7 @@
  * Browser-safe.
  */
 
-import type { ProjectChatEntry, ThreadRecord } from './types.ts'
+import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 
 export const THREAD_STATES = [
   'working',
@@ -33,6 +33,17 @@ export const THREAD_STATE_LABEL_KEYS: Record<ThreadState, string> = {
 }
 
 /**
+ * THR-22: the question its latest report is blocked on, until it was told something or ran again: an answered question
+ * does not come back when that turn ends without a report of its own (it asked for a folder, say).
+ */
+export function openThreadQuestion(thread: Pick<ThreadRecord, 'lastReport'> & Partial<Pick<ThreadRecord, 'personSaid' | 'turnStart'>>): NonNullable<ThreadReport['question']> | undefined {
+  const last = thread.lastReport
+  if (last?.report.outcome !== 'blocked') return undefined
+  const since = [thread.personSaid?.at(-1)?.at, thread.turnStart?.at]
+  return since.some(at => !!at && at > last.at) ? undefined : last.report.question
+}
+
+/**
  * The state of a thread:
  * - Resolved once resolved, whatever came before;
  * - Needs you while it waits on the person (it does not take a place among Threads at once), or
@@ -44,7 +55,7 @@ export const THREAD_STATE_LABEL_KEYS: Record<ThreadState, string> = {
  * - Queued while it waits for a place (no session yet);
  * - else Working (started, its first turn about to run).
  */
-export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId' | 'setup'> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed' | 'folderRequest'>>): ThreadState {
+export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId' | 'setup'> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed' | 'folderRequest' | 'personSaid' | 'turnStart'>>): ThreadState {
   if (thread.resolvedAt) return 'resolved'
   if (thread.needsYou) return 'needs_you'
   // THR-13: it asked for another folder and waits on the person's answer (once its turn ended).
@@ -57,7 +68,7 @@ export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou'
   if (thread.running) return 'working'
   if (thread.stopped) return 'stopped'
   // THR-22: it put a question to the person and waits on their answer.
-  if (thread.lastReport?.report.outcome === 'blocked' && thread.lastReport.report.question) return 'needs_you'
+  if (openThreadQuestion(thread)) return 'needs_you'
   if (thread.lastReport) return thread.lastReport.report.outcome
   if (!thread.sessionId) return 'queued'
   return 'working'

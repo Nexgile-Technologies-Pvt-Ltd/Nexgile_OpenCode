@@ -170,6 +170,14 @@ describe('questions from threads (G3)', () => {
     expect(threadQuestionNow(asking({ running: true }))).toBeUndefined()
     expect(threadQuestionNow(asking({ stopped: { at: '2026-11-10T10:01:00.000Z', reason: 'person' } }))).toBeUndefined()
     expect(threadQuestionNow(asking({ resolvedAt: '2026-11-10T10:01:00.000Z' }))).toBeUndefined()
+    // Answered: it does not come back when the turn after it ends without a report (it asked for a folder, say)
+    const later = '2026-11-10T10:05:00.000Z'
+    for (const answered of [asking({ personSaid: [{ text: 'Stripe', at: later }] }), asking({ turnStart: { at: later } })]) {
+      expect(threadQuestionNow(answered)).toBeUndefined()
+      expect(threadState(answered)).toBe('blocked')
+    }
+    // What was said before the report did not answer it
+    expect(threadQuestionNow(asking({ personSaid: [{ text: 'Go on', at: '2026-11-10T09:59:00.000Z' }], turnStart: { at: '2026-11-10T09:59:00.000Z' } }))).toEqual(question)
     // A blocked report without a question stays Blocked.
     const plain = asking()
     delete plain.lastReport!.report.question

@@ -21,6 +21,7 @@
  * thread's folder are never covered (`threadCommandNeverCovered`).
  */
 
+import { openThreadQuestion } from './state.ts'
 import type { ThreadAsk, ThreadRecord, ThreadReport } from './types.ts'
 
 /** THR-22: the most answers a thread suggests on its question card. */
@@ -31,10 +32,9 @@ export const THREAD_QUESTION_SUGGESTIONS_MAX = 4
  * and it has not run, stopped or been resolved since. The card shows it with **Suggested answers**,
  * **Your answer** and **Send**; the answer reaches the thread as the person's next message.
  */
-export function threadQuestionNow(thread: Pick<ThreadRecord, 'resolvedAt' | 'running' | 'stopped' | 'lastReport'>): NonNullable<ThreadReport['question']> | undefined {
+export function threadQuestionNow(thread: Pick<ThreadRecord, 'resolvedAt' | 'running' | 'stopped' | 'lastReport' | 'personSaid' | 'turnStart'>): NonNullable<ThreadReport['question']> | undefined {
   if (thread.resolvedAt || thread.running || thread.stopped) return undefined
-  const report = thread.lastReport?.report
-  return report?.outcome === 'blocked' ? report.question : undefined
+  return openThreadQuestion(thread)
 }
 
 /** The answers a thread's ask takes. */
