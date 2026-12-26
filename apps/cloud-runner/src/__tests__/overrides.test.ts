@@ -173,7 +173,7 @@ describe.skipIf(!posix)('confined path channels', () => {
     const at = (channel: string, args: unknown[]) => CONFINED_PATH_CHANNELS[channel]!(args, { sessionFolders: () => [] })
     expect(at(RPC_CHANNELS.file.READ, ['/a'])).toEqual(['/a'])
     expect(at(RPC_CHANNELS.fs.SEARCH, ['/base', 'query'])).toEqual(['/base'])
-    expect(at(RPC_CHANNELS.workbench.SEARCH_TEXT, [{ root: '/r', roots: ['/s'], paths: ['/p'], query: 'x' }])).toEqual(['/r', '/s', '/p'])
+    expect(at(RPC_CHANNELS.workbench.SEARCH_TEXT, [{ root: '/r', roots: ['/s'], paths: ['/p'], query: 'x' }])).toEqual(['/r', '/s', '/p', undefined])
     expect(at(RPC_CHANNELS.workbench.REPLACE_TEXT, [undefined])).toEqual([undefined, undefined, undefined, undefined])
     expect(at(RPC_CHANNELS.workbench.REPLACE_TEXT, [{ root: '/r', skipPaths: ['/k'] }])).toEqual(['/r', undefined, undefined, '/k'])
     expect(at(RPC_CHANNELS.sourceControl.FILE_DIFF, ['/repo', 'a.txt', false])).toEqual(['/repo'])

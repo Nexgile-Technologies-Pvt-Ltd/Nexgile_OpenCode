@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { keepBunChildPipes } from '../packages/browser-host/src/bun-child-pipes.ts'
 import { keepAppBuildWorkers } from '../packages/server-core/src/artifacts/app-build-keep.ts'
-import { compareTimesInToMatchObject } from './test-matchers.ts'
+import { compareLengthsInToEqual, compareTimesInToMatchObject } from './test-matchers.ts'
 
 // Bun 1.3.10 closes an ended child's extra pipe numbers (fd 3 and up, as Playwright's Chromium has) a second time
 // when it collects the child, and by then a number may belong to a pipe or socket of a later test file. The
@@ -30,6 +30,8 @@ keepAppBuildWorkers()
 
 // Bun 1.4.5 passes over times in `toMatchObject`, so a test that looks at one in this way would prove nothing.
 compareTimesInToMatchObject()
+// Nor does it see that a list has more entries than expected in `toEqual`, when these are `undefined`.
+compareLengthsInToEqual()
 
 const testConfigDir = mkdtempSync(join(tmpdir(), 'nexgile-test-config-'))
 process.env.NEXGILE_CONFIG_DIR = testConfigDir
