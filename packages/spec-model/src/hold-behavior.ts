@@ -26,10 +26,10 @@ const MAX_DIGITS = 18;
 /** `1,000.50`, `1.000,50`, `1 000`, `99.90`, `10`. */
 const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:[\u00a0\u202f ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`;
 /** Not a part of an id, a date, a time, a version or a word (`REQ-SHOP-003`, `2026-12-31`, `10:30`, `1.2.3`, `H2O`). */
-const NUMBERS = new RegExp(String.raw`(?<![\p{L}\p{N}_#]|[\p{L}\p{N}][-./:,])[-−]?${NUMBER}(?![\p{N}_]|[-/:]\d|[.,]\d|st\b|nd\b|rd\b|th\b)`, 'gu');
+const NUMBERS = new RegExp(String.raw`(?<![\p{L}\p{N}_#]|[\p{L}\p{N}][-./:,])[-−]?${NUMBER}(?![\p{N}_]|[-/:]\d|[.,]\d|\.[x*](?![\p{L}\p{N}])|st\b|nd\b|rd\b|th\b)`, 'gu');
 
-/** Words before a number that is a name and no amount: `exits with code 1`, `answers HTTP 404`, `port 5432`. */
-const NAMED = /\b(?:codes?|exit|status(?:es)?|HTTP|error|ports?|signal|SQLSTATE|versions?|TLS|SSL)\s*$/iu;
+/** Words before a number that is a name and no amount: `exits with code 1`, `answers HTTP 404`, `port 5432`, `section 3.2`. */
+const NAMED = /(?:\b(?:codes?|exit|status(?:es)?|HTTP|error|ports?|signal|SQLSTATE|versions?|TLS|SSL|sections?|chapters?|clauses?|annex|appendix|Abschnitt|Kapitel|Ziffer|Anhang)|§)\s*$/iu;
 /** The message of an answer behind its code: `400 "Please specify a hotel"`. */
 const MESSAGE_AFTER = /^\s?["“„«]/u;
 /** The name HTTP gives a code: `201 Created`, `404 (Not Found)`. In capital letters, as it is written: `200 created accounts` is an amount. */

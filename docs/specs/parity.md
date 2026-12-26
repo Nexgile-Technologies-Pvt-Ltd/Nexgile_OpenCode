@@ -55,7 +55,7 @@ rules it compared and a sentence why, or says that it found none. Stop it whenev
   decided with them when none of its rules stays open: kept, or changed when one of its rules is. When you decide on the
   last open rule later, by itself, the feature waits for a decision of its own, and says so.
 - **A rule with another number is never the same.** Nexgile compares the numbers of both wordings itself, so a limit of 5 and
-  one of 7 are shown as different even if the agent calls them the same.
+  one of 7, or one of -40 and one of 40, are shown as different even if the agent calls them the same.
 - Rules only on the old side stay open: pair, change or drop them. Rules only on the new side are listed with the feature.
 - When a rule changes after the agent compared it, the proposal says that the words changed since.
 

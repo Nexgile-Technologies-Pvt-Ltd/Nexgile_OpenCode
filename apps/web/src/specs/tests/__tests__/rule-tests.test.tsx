@@ -145,6 +145,8 @@ describe('the rules of a case', () => {
     // no case is below or above the code of an answer
     expect(numbersOf('It requires inDate (HTTP 400 "Please specify inDate" when missing) and hotelId (400 "Please specify hotelId").')).toEqual([])
     expect(numbersOf('More than 10 rooms are refused with HTTP 422; a price of 1,000.50 EUR is not.')).toEqual(['10', '1,000.50 EUR'])
+    // the section of a contract and the family of a version are names
+    expect(numbersOf('Firmware 4.x, section 3.2 (Abschnitt 7): an answer within 5 seconds and a temperature from -40 to 85 °C.')).toEqual(['5 seconds', '-40', '85'])
     expect(numbersOf('At most 400 rooms; an answer with status 400 says so.')).toEqual(['400'])
   })
 

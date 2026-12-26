@@ -8,6 +8,7 @@
  *   other side; they only stand for a 1 there. Ordinals from second to tenth are numbers too.
  * - Times, sizes, percentages and amounts of money are compared with their unit: 30 minutes is 1,800 seconds and is not
  *   30 days. A number with any other word after it is compared alone. A date is one number, however it is written.
+ * - Below zero is another number: "from -40 to 85" and "from 40 to 85" are not alike. A dash between two numbers is a range.
  * - A rule's own id ("REQ-CART-003") and the number of a standard ("ISO 8601") are no numbers of the rule.
  *
  * Pure and browser-safe.
@@ -48,6 +49,8 @@ const WORD = Object.keys(WORDS).join('|');
 /** A number, a currency before it or a unit right after it. A letter or an id before or after it makes it part of a name. */
 const UNIT = [...UNITS.keys()].sort((a, b) => b.length - a.length).map((u) => (u === '$' ? '\\$' : u)).join('|');
 const FOUND = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{L}_]-)([€$£]|(?:EUR|USD|GBP|CHF)\s)?\s?(?:(${NUMBER})|(${WORD}|${ONE})(?![\p{L}\p{N}]))(?:[\s\u00a0\u202f-]?(${UNIT})(?![\p{L}\p{N}]))?`, 'giu');
+/** A minus sign or the word right before a number: not the dash of a range ("5-10", "5 -10") or of a name. */
+const MINUS = /(?:^|(?<!\p{N})\s|[^\p{L}\p{N}\s_)\]%€$£°-])([-−–]|minus\s)$/iu;
 const RULE_ID = /\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*\b|\b(?:ISO|IEC|DIN|EN|RFC)[ -]\d+(?:[-:]\d+)*\b/g;
 const MONTH = MONTHS.map((m) => `(?:${m})`).join('|');
 const DATES = new RegExp(String.raw`(?<!\d)(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})|(\d{1,2})\.?\s(${MONTH})\.?\s(\d{4})|(${MONTH})\s(\d{1,2}),?\s(\d{4}))(?!\d)`, 'giu');
@@ -93,12 +96,14 @@ export function ruleNumbers(text: string): RuleNumber[] {
   for (const m of plain.matchAll(FOUND)) {
     const [whole, before, digits, word, after] = m;
     const spelled = word ? WORDS[word.toLowerCase()] : undefined;
-    const value = digits ? valueOf(digits) : (spelled ?? 1);
+    const start = m.index + whole.length - whole.trimStart().length;
+    const minus = word && spelled === undefined ? '' : (MINUS.exec(plain.slice(Math.max(0, start - 8), start))?.[1] ?? '');
+    const value = (digits ? valueOf(digits) : (spelled ?? 1)) * (minus ? -1 : 1);
     if (!Number.isFinite(value)) continue;
     const unit = (before && UNITS.get(before.trim().toLowerCase())) || (after && UNITS.get(after.toLowerCase())) || null;
     // a letter stuck to the digits that is no unit ("3D", "2nd") makes it a name, not an amount
     if (!unit && digits && /^\p{L}/u.test(plain.slice(m.index + whole.length))) continue;
-    add({ written: (unit ? whole : (digits ?? word!)).trim(), key: unit ? `${Number((value * unit.times).toPrecision(12))} ${unit.kind}` : String(value), ...(word ? (spelled === undefined ? { article: true as const } : { word: true as const }) : {}) });
+    add({ written: minus + (unit ? whole : (digits ?? word!)).trim(), key: unit ? `${Number((value * unit.times).toPrecision(12))} ${unit.kind}` : String(value), ...(word ? (spelled === undefined ? { article: true as const } : { word: true as const }) : {}) });
   }
   return [...out.values()];
 }

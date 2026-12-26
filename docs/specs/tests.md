@@ -246,7 +246,7 @@ these. So a case can be linked to a **rule** of a feature document as well (DBR-
 - **On the case's page**, **Rules of features it checks** has the accepted ones and the proposals. Editors find a rule by its words, its ID or
   the feature's name and link it at once, or unlink one.
 - **The side of a limit** (RUL-8). For a rule with a number ("free from 50 EUR", "at most 5 pieces") **This case tests** says whether the
-  case is below, at or above it, or tests the rule as a whole.
+  case is below, at or above it, or tests the rule as a whole. The number of a section ("section 3.2") is not offered.
 - **Other words since** (RUL-8). A rule may say something else after a case was linked to it. The case then says so. Whoever checked it presses
   **It still fits**, or changes the case and chooses what it tests now. Until then, what the case found on
   [the system that runs today](#test-the-system-that-runs-today) does not count for the rule.

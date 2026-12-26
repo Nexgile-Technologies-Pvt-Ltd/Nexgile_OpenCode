@@ -50,7 +50,7 @@ export const limitKey = (written: string): string | null => ruleNumbers(written)
 export function rulesNumber(text: string, written: string): boolean {
   const key = limitKey(written);
   // "50" for a rule's "50 EUR": the amount without its unit, as people write it
-  return key !== null && ruleNumbers(text).some((n) => !n.article && (n.key === key || limitKey(n.written.replace(/[^\d.,\s\u00a0\u202f]/gu, '')) === key));
+  return key !== null && ruleNumbers(text).some((n) => !n.article && (n.key === key || bare(n.written) === key));
 }
 
 export interface RuleToTest {
@@ -89,7 +89,8 @@ export function casesMissing(rules: readonly RuleToTest[], links: readonly CaseO
   return out;
 }
 
-const bare = (written: string) => limitKey(written.replace(/[^\d.,\s\u00a0\u202f]/gu, ''));
+/** A limit by its number alone, without its unit. */
+const bare = (written: string) => limitKey(written.replace(/^minus\s/iu, '-').replace(/[^\d.,\s\u00a0\u202f−–-]/gu, ''));
 /** The same number with the same unit, or one of them without any. */
 function sameLimit(a: string, b: string): boolean {
   const [x, y] = [limitKey(a), limitKey(b)];

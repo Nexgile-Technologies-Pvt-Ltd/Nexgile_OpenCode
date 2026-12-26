@@ -17,6 +17,16 @@ describe('ruleNumbers', () => {
     expect(keys('$50 and 50 € and 50 CHF')).toEqual(['50 USD', '50 EUR', '50 CHF']);
   });
 
+  test('below zero is another number; the dash of a range, of a name or of a list is no minus', () => {
+    expect(ruleNumbers('a temperature from -40 to 85 °C').filter((n) => !n.article)).toEqual([{ written: '-40', key: '-40' }, { written: '85', key: '85' }]);
+    expect(['von −40 °C', 'below –40', 'minus 40 degrees', '(-40)', '>-40', '-40'].map(keys)).toEqual(Array(6).fill(['-40']));
+    expect([keys('-5 €'), keys('-1.5 %'), keys('minus five')]).toEqual([['-5 EUR'], ['-1.5 %'], ['-5']]);
+    expect(['5-10 pieces', '5 - 10 pieces', '5 -10 pieces', '5–10 pieces'].map(keys)).toEqual(Array(4).fill(['5', '10']));
+    expect(keys('- 40 items, TC-9001')).toEqual(['40']);
+    expect(numbersThatDiffer('from -40 to 85 °C', ['from 40 to 85 °C'])).toEqual({ old: ['-40'], new: ['40'] });
+    expect(numbersThatDiffer('from −40 to 85 °C', ['between minus 40 and 85 degrees'])).toBeNull();
+  });
+
   test('dates are one number; ids, standards, and names with a digit are none', () => {
     expect(['2026-01-31', '31.01.2026', '31. Januar 2026', 'January 31, 2026', '31 January 2026'].map(keys)).toEqual(Array(5).fill(['2026-1-31 date']));
     expect(keys('REQ-CART-003 follows ISO 8601 and RFC 9110 in the 3D view of COVID-19')).toEqual([]);

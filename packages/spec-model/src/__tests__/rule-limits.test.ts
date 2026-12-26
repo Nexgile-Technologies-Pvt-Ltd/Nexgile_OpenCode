@@ -43,6 +43,13 @@ describe('a limit as a case names it', () => {
     for (const written of ['50 EUR', 'EUR 50', '50.00 €', '50']) expect([written, rulesNumber(rule, written)]).toEqual([written, true]);
     expect(limitKey('50.00 €')).toBe(limitKey('50 EUR'));
   });
+  test('a limit below zero keeps its sign', () => {
+    const rule = 'A temperature from -40 to 85 °C, at least -5 EUR.';
+    expect(limits(rule)).toEqual(['-40', '85', '-5 EUR']);
+    expect(['-40', '−40', 'minus 40', '-5'].map((w) => rulesNumber(rule, w))).toEqual([true, true, true, true]);
+    expect(['40', '5'].map((w) => rulesNumber(rule, w))).toEqual([false, false]);
+  });
+
   test('another number, another unit or no number is none of the rule', () => {
     for (const written of ['5', '51 EUR', '50 days', 'fifty-ish', '']) expect([written, rulesNumber(rule, written)]).toEqual([written, false]);
     expect(limitKey('no number')).toBeNull();
