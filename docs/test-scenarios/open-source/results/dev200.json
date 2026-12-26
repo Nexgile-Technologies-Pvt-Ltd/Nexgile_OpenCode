@@ -549,8 +549,8 @@
     },
     "specs/suggestions": {
       "outcome": "pass",
-      "checked": "Suggesting by Ctrl+Alt+S: typed, deleted and replaced words, a line break, words in a table cell; bold refused in words. A commenter's draft goes in by itself, one written without network stays with Retry and Discard and went in after Retry; Take back. Review bar with Alt+], Alt+Enter, Alt+Backspace, filters, on a phone; two people deciding the same suggestion at once: one counts, the other is told; Accept all; viewer steps through only. Agent suggestions of the spec about the AI chat: 13 accepted from the chat, their text is in the document as proposed. Three people in one paragraph and one offline: no word lost.",
-      "at": "2026-12-24T23:24:06.729Z"
+      "checked": "Suggesting by Ctrl+Alt+S: typed, deleted and replaced words, a line break, words in a table cell; bold refused in words. A commenter's draft goes in by itself, one written without network stays with Retry and Discard and went in after Retry; Take back. Review bar with Alt+], Alt+Enter, Alt+Backspace, filters, on a phone; two people deciding the same suggestion at once: one counts, the other is told; Accept all; viewer steps through only. Agent suggestions of the spec about the AI chat: 13 accepted from the chat, their text is in the document as proposed. Three people in one paragraph and one offline: no word lost. Tried again on 26 December with what a dialog writes: the section AI behaviour suggested in an approved document, stored as one suggestion, rejected, the document as before; a viewer, another organisation, an unknown step and too many steps are refused.",
+      "at": "2026-12-26T09:47:41.462Z"
     },
     "specs/comments": {
       "outcome": "fixed",
@@ -2053,6 +2053,7 @@
       "specs.suggestions.register",
       "specs.suggestions.reject",
       "specs.suggestions.withdraw",
+      "specs.suggestions.write",
       "specs.templates.get",
       "specs.templates.list",
       "specs.templates.put",
