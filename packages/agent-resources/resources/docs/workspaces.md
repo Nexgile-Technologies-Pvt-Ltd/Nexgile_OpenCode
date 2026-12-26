@@ -10,7 +10,7 @@ A workspace is a separate setup for one context, such as personal projects or a 
 
 ## Folder layout
 
-Each workspace is a folder, by default under `~/.nexgile-opencode/workspaces/<slug>/`:
+Each workspace keeps its data in one folder, by default `~/.nexgile-opencode/workspaces/<name>/.nexgile/`. A workspace made in a folder of the person's own has it in that folder (`<folder>/.nexgile/`), and one from an older version has the files directly in its folder, without `.nexgile`. In a chat, the workspace folder is the part of `plansFolderPath` in `<session_state>` before `/sessions/`.
 
 | Path | Contents |
 |---|---|

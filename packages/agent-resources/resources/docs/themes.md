@@ -27,8 +27,10 @@ Each workspace can have its own color theme that overrides the app default. Conf
 Workspace theme preferences are stored in the workspace config:
 
 ```
-~/.nexgile-opencode/workspaces/{id}/config.json
+{workspace folder}/config.json
 ```
+
+`{workspace folder}` is the part of `plansFolderPath` in `<session_state>` before `/sessions/`: `~/.nexgile-opencode/workspaces/<name>/.nexgile` for a workspace the app made (see [Workspaces](./workspaces.md#folder-layout)).
 
 ```json
 {

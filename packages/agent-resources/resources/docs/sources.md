@@ -241,7 +241,9 @@ Would you like me to show you what issues are currently open?
 ## Overview
 
 Sources are stored as folders under:
-- `~/.nexgile-opencode/workspaces/{workspaceId}/sources/{sourceSlug}/`
+- `{workspace folder}/sources/{sourceSlug}/`
+
+`{workspace folder}` is the part of `plansFolderPath` in `<session_state>` before `/sessions/`: `~/.nexgile-opencode/workspaces/<name>/.nexgile` for a workspace the app made (see [Workspaces](./workspaces.md#folder-layout)).
 
 Each source folder contains:
 - `config.json` - Source configuration (required)
@@ -930,7 +932,7 @@ Technical steps:
 
 1. Create the source folder:
    ```bash
-   mkdir -p ~/.nexgile-opencode/workspaces/{ws}/sources/my-source
+   mkdir -p "{workspace folder}/sources/my-source"
    ```
 
 2. Write `config.json` with appropriate settings (see schemas above)

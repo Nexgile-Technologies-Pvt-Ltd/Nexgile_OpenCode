@@ -4,8 +4,10 @@ Session statuses represent workflow states. Each workspace has its own status co
 
 ## Storage Locations
 
-- Config: `~/.nexgile-opencode/workspaces/{id}/statuses/config.json`
-- Icons: `~/.nexgile-opencode/workspaces/{id}/statuses/icons/`
+- Config: `{workspace folder}/statuses/config.json`
+- Icons: `{workspace folder}/statuses/icons/`
+
+`{workspace folder}` is the part of `plansFolderPath` in `<session_state>` before `/sessions/`: `~/.nexgile-opencode/workspaces/<name>/.nexgile` for a workspace the app made (see [Workspaces](./workspaces.md#folder-layout)).
 
 ## Default Statuses
 

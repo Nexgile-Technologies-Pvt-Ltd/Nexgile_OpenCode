@@ -122,8 +122,10 @@ Explore is a read-only permission level that blocks potentially destructive oper
 Custom permission rules let you allow specific operations that would otherwise be blocked.
 
 Permission files are located at:
-- Workspace: `~/.nexgile-opencode/workspaces/{slug}/permissions.json`
-- Source: `~/.nexgile-opencode/workspaces/{slug}/sources/{source}/permissions.json`
+- Workspace: `{workspace folder}/permissions.json`
+- Source: `{workspace folder}/sources/{source}/permissions.json`
+
+`{workspace folder}` is the part of `plansFolderPath` in `<session_state>` before `/sessions/`: `~/.nexgile-opencode/workspaces/<name>/.nexgile` for a workspace the app made (see [Workspaces](./workspaces.md#folder-layout)).
 
 ## Auto-Scoping for Source Permissions
 

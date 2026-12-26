@@ -53,6 +53,7 @@ A skill is a folder in one of three places. Choose by what the user asked for:
 | "for this workspace", or the chat has no folder | Workspace | `{workspace folder}/skills/{slug}/` |
 | "for me", "in every project" | Global | `~/.nexgile-opencode/skills/{slug}/` |
 
+`{workspace folder}` is the part of `plansFolderPath` in `<session_state>` before `/sessions/`.
 `{project folder}/.agents/skills/` and `~/.agents/skills/` are read too. A project's skills load only when its folder is
 trusted.
 

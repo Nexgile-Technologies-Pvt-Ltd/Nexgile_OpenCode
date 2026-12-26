@@ -4,7 +4,9 @@ Labels are additive tags that can be applied to sessions. Unlike statuses (which
 
 ## Storage Locations
 
-- Config: `~/.nexgile-opencode/workspaces/{id}/labels/config.json`
+- Config: `{workspace folder}/labels/config.json`
+
+`{workspace folder}` is the part of `plansFolderPath` in `<session_state>` before `/sessions/`: `~/.nexgile-opencode/workspaces/<name>/.nexgile` for a workspace the app made (see [Workspaces](./workspaces.md#folder-layout)).
 
 ## No Defaults (Regular Labels)
 

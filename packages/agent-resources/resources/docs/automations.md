@@ -16,8 +16,10 @@ Automations allow you to trigger actions automatically when specific events occu
 Automations are configured in `automations.json` at the root of your workspace:
 
 ```
-~/.nexgile-opencode/workspaces/{workspaceId}/automations.json
+{workspace folder}/automations.json
 ```
+
+`{workspace folder}` is the part of `plansFolderPath` in `<session_state>` before `/sessions/`: `~/.nexgile-opencode/workspaces/<name>/.nexgile` for a workspace the app made (see [Workspaces](./workspaces.md#folder-layout)). The file is not there before the first automation: write it.
 
 ## Basic Structure
 

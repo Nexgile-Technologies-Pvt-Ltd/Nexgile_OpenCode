@@ -78,6 +78,6 @@ their work items. These pages are for Cloud and Specs, not for the desktop app.
 |---|---|
 | `~/.nexgile-opencode/config.json` | App settings, LLM connections, workspace list |
 | `~/.nexgile-opencode/preferences.json` | Your name, timezone, language and other personal preferences |
-| `~/.nexgile-opencode/workspaces/<workspace>/` | A workspace: sources, skills, sessions, statuses, labels, automations |
+| `~/.nexgile-opencode/workspaces/<workspace>/.nexgile/` | A workspace: sources, skills, sessions, statuses, labels, automations |
 | `~/.nexgile-opencode/docs/` | These docs (rewritten from the app bundle on every launch) |
 | `~/.nexgile-opencode/themes/` | Preset themes |
