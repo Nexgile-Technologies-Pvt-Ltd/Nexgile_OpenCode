@@ -20,7 +20,7 @@ function assertScope(scope: unknown): asserts scope is SteeringScope {
 /** Team steering (managed settings, issue #79) can be read but never written from the app. */
 function assertWritableScope(scope: unknown): asserts scope is SteeringScope {
   assertScope(scope)
-  if (scope === 'team') throw new Error('Team steering is managed by your organization and cannot be changed in the app.')
+  if (scope === 'team') throw new Error('Team steering is managed by your organisation and cannot be changed in the app.')
 }
 
 /**

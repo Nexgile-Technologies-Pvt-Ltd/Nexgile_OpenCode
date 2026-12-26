@@ -386,7 +386,7 @@ describe('phase4 backend abstraction APIs', () => {
       });
       expect(result).toEqual({
         success: false,
-        error: 'Your organization does not allow the model "verdant-small" (managed settings). Allowed models: company-*.',
+        error: 'Your organisation does not allow the model "verdant-small" (managed settings). Allowed models: company-*.',
       });
     } finally {
       setManagedSettingsProvider(() => ({}));

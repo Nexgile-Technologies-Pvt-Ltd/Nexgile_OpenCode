@@ -477,8 +477,8 @@ export function listMarketplaces(configDir: string = CONFIG_DIR): MarketplacesVi
 
 function policyError(m: ResolvedMarketplace): Error {
   return new Error(m.blocked === 'custom'
-    ? 'Your organization does not allow adding marketplaces'
-    : `Your organization does not allow the marketplace ${describeMarketplaceSource(m.source)}`);
+    ? 'Your organisation does not allow adding marketplaces'
+    : `Your organisation does not allow the marketplace ${describeMarketplaceSource(m.source)}`);
 }
 
 /**
@@ -497,7 +497,7 @@ export async function addMarketplace(input: string, options: { ref?: string; con
     return setMarketplaceEnabled(existing.id, true, configDir);
   }
   if (existing && !existing.blocked) throw new Error(`This marketplace is already added as "${marketplaceStatus(existing, configDir).name}"`);
-  if (!resolved.allowCustom) throw new Error('Your organization does not allow adding marketplaces');
+  if (!resolved.allowCustom) throw new Error('Your organisation does not allow adding marketplaces');
   const blockedRules = readManagedCatalogSettings(configDir)?.blockedMarketplaces ?? [];
   if (matchesBlocked({ id: '', source }, blockedRules)) throw policyError({ id: '', source, origin: 'user', enabled: true, locked: false, blocked: 'policy' });
 
@@ -550,7 +550,7 @@ export async function addMarketplace(input: string, options: { ref?: string; con
 export function removeMarketplace(id: string, configDir: string = CONFIG_DIR): MarketplacesView {
   const m = findMarketplace(id, configDir);
   if (!m) throw new Error(`Marketplace "${id}" not found`);
-  if (m.locked) throw new Error('This marketplace is managed by your organization and cannot be removed');
+  if (m.locked) throw new Error('This marketplace is managed by your organisation and cannot be removed');
   if (m.origin === 'curated') {
     // Curated marketplaces cannot be removed, only turned off
     updateState(configDir, state => {
@@ -571,7 +571,7 @@ export function removeMarketplace(id: string, configDir: string = CONFIG_DIR): M
 export async function setMarketplaceEnabled(id: string, enabled: boolean, configDir: string = CONFIG_DIR): Promise<MarketplacesView> {
   const m = findMarketplace(id, configDir);
   if (!m) throw new Error(`Marketplace "${id}" not found`);
-  if (m.locked) throw new Error('This marketplace is managed by your organization and cannot be turned off');
+  if (m.locked) throw new Error('This marketplace is managed by your organisation and cannot be turned off');
   if (enabled && m.blocked) throw policyError(m);
   updateState(configDir, state => {
     if (m.origin === 'curated') state.curated[id] = enabled;

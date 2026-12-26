@@ -32,7 +32,7 @@ import { PassOnDialog } from '../handover/PassOnDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { orgMembersInvitePath } from '../paths'
-import { addableRoles, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
+import { addableRoles, canInviteToOrg, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -192,7 +192,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
 
   return (
     <div className="flex min-w-0 flex-col gap-5" data-members-settings="">
-      <ProjectSettingsHeading title={t('specs.members.title')} description={t(manage ? 'specs.members.description' : 'specs.members.descriptionReadOnly')} />
+      <ProjectSettingsHeading title={t('specs.members.title')} description={t(membersDescription(project.kind, manage))} />
       <RoleHelp />
       {notice && <Notice tone="info">{notice}</Notice>}
       <SpecsProblemNotice problem={problem} />

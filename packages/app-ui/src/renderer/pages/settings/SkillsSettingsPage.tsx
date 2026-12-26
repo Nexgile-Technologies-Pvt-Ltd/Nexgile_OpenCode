@@ -392,10 +392,10 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
           {row.unused && (
             <span
               className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-tertiary"
-              title={t('settings.skills.usage.unusedBadgeTooltip', { count: windowDays })}
+              title={t(row.addedLately ? 'settings.skills.usage.unusedYetBadgeTooltip' : 'settings.skills.usage.unusedBadgeTooltip', { count: windowDays })}
               data-skill-badge="unused"
             >
-              {t('settings.skills.usage.unusedBadge', { count: windowDays })}
+              {row.addedLately ? t('settings.skills.usage.unusedYetBadge') : t('settings.skills.usage.unusedBadge', { count: windowDays })}
             </span>
           )}
           {/* A skill for some modes only (SKL-09) says which */}

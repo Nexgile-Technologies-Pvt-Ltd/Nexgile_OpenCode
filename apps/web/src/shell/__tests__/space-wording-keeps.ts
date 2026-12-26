@@ -131,6 +131,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.codeAreas.whoCan': 'team',
   'specs.codeOwners.whoCan': 'team',
   'specs.members.addTitle': 'team',
+  'specs.members.descriptionProgrammeReadOnly': 'team',
   'specs.members.invite': 'team',
   'specs.members.noMatch': 'team',
   'specs.members.onlyViews': 'team',

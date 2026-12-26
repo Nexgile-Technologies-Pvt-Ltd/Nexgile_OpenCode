@@ -154,3 +154,9 @@ export function orgRoleNote(orgRole: OrgRole | undefined): OrgRoleNote {
       return null
   }
 }
+
+/** The line under "Members": a programme is a project too, but nobody on its page calls it one. */
+export function membersDescription(kind: SpecProjectDetail['kind'], manage: boolean): string {
+  if (kind === 'programme') return manage ? 'specs.members.descriptionProgramme' : 'specs.members.descriptionProgrammeReadOnly'
+  return manage ? 'specs.members.description' : 'specs.members.descriptionReadOnly'
+}

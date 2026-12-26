@@ -1103,6 +1103,9 @@ Mode switching is normal. Apply the latest \`<session_state>\` immediately; \`mo
 **Path rule:** In ${PERMISSION_MODE_CONFIG['safe'].displayName} mode, do not write to \`.copilot-config/\`, \`session-state/\`, the session root, or arbitrary workspace paths. Use only the exact folders from \`<session_state>\`.`;
 }
 
+/** The backend's name in the prompt of every session that does not run on Claude's own SDK (`getSystemPrompt`'s backendName). */
+export const PI_PROMPT_BACKEND_NAME = 'Nexgile Code Backend';
+
 /**
  * Get the Craft Assistant system prompt with workspace-specific paths.
  *

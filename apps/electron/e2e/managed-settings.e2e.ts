@@ -118,7 +118,7 @@ test.describe('models, permission mode, team steering and update channel', () =>
         return error instanceof Error ? error.message : String(error)
       }
     }, BLOCKED)
-    expect(refusal).toContain(`Your organization does not allow the model "${BLOCKED}"`)
+    expect(refusal).toContain(`Your organisation does not allow the model "${BLOCKED}"`)
 
     // Settings > Enterprise lists each managed setting and where it comes from
     await openSettingsPage(window, 'Enterprise')
@@ -135,9 +135,9 @@ test.describe('models, permission mode, team steering and update channel', () =>
     const channel = window.getByTestId('update-channel')
     await expect(channel).toHaveAttribute('data-channel', 'beta')
     await expect(channel).toHaveAttribute('data-managed', 'true')
-    await expect(window.getByText('Set by your organization (managed settings).', { exact: true })).toBeVisible()
+    await expect(window.getByText('Set by your organisation (managed settings).', { exact: true })).toBeVisible()
     await switchSettingsPage(window, 'Permissions')
-    await expect(window.getByText('Set by your organization (managed settings). New chats start with these permissions.')).toBeVisible()
+    await expect(window.getByText('Set by your organisation (managed settings). New chats start with these permissions.')).toBeVisible()
     await closeSettings(window)
 
     // Steering panel: the team file is listed first and is read-only
@@ -228,7 +228,7 @@ test.describe('MCP server allow-list', () => {
     await expect(window.getByTestId('source-blocked-by-organization')).toHaveCount(1)
     await window.getByText('Blocked tools', { exact: true }).first().click()
     await expect(window.getByRole('heading', { name: 'Blocked tools', level: 2 })).toBeVisible()
-    await expect(window.getByTestId('source-blocked-alert')).toContainText('not on your organization\'s allow-list')
+    await expect(window.getByTestId('source-blocked-alert')).toContainText('not on your organisation\'s allow-list')
     await window.getByText('Allowed tools', { exact: true }).first().click()
     await expect(window.getByRole('heading', { name: 'Allowed tools', level: 2 })).toBeVisible()
     await expect(window.getByTestId('source-blocked-alert')).toHaveCount(0)
@@ -238,7 +238,7 @@ test.describe('MCP server allow-list', () => {
     await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
     await sendMessage(window, 'please test the blocked source')
     await expect(visible(window.getByText(/TOOL RESULT: /))).toBeVisible({ timeout: 90_000 })
-    expect(llm.toolResults.join('\n')).toContain('Your organization does not allow the MCP server')
+    expect(llm.toolResults.join('\n')).toContain('Your organisation does not allow the MCP server')
 
     await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 30_000 })
     await sendMessage(window, 'please test the allowed source')

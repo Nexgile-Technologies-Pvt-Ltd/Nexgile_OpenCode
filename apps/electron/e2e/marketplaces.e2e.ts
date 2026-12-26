@@ -280,17 +280,17 @@ test('the organization adds a locked marketplace, forbids others and stops custo
   const company = window.getByRole('switch', { name: 'Company plugins' })
   await expect(company).toBeChecked()
   await expect(company).toBeDisabled()
-  await expect(marketplaceRow(window, 'Company plugins')).toContainText('Managed by your organization')
+  await expect(marketplaceRow(window, 'Company plugins')).toContainText('Managed by your organisation')
   await expect(marketplaceRow(window, 'Company plugins')).toContainText('Plugins: 3')
   await expect(marketplaceRow(window, 'Company plugins').getByRole('button', { name: /^Remove/ })).toHaveCount(0)
-  await expect(window.getByText(`Your organization manages marketplaces (${managedPath}).`)).toBeVisible()
+  await expect(window.getByText(`Your organisation manages marketplaces (${managedPath}).`)).toBeVisible()
 
   // The forbidden curated marketplace cannot be turned on; users cannot add their own
   const curated = window.getByRole('switch', { name: 'Claude Code plugins (Anthropic)' })
   await expect(curated).toBeDisabled()
-  await expect(marketplaceRow(window, 'Claude Code plugins (Anthropic)')).toContainText('Blocked by your organization')
+  await expect(marketplaceRow(window, 'Claude Code plugins (Anthropic)')).toContainText('Blocked by your organisation')
   await expect(window.getByLabel('Marketplace repository')).toBeHidden()
-  await expect(window.getByText('Your organization does not allow adding marketplaces.')).toBeVisible()
+  await expect(window.getByText('Your organisation does not allow adding marketplaces.')).toBeVisible()
 
   // Its plugins are in the catalog and install
   await window.getByRole('radio', { name: 'Plugins' }).click()

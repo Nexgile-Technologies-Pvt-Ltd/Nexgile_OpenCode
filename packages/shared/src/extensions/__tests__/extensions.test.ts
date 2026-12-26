@@ -200,7 +200,7 @@ describe('installing', () => {
     // Installed before the policy: listed with the problem, and doesn't contribute
     installVsix(vsix(extensionFiles()), { source: 'vsix', dir })
     const listed = listInstalled(dir, { allowed: ['other'] })
-    expect(listed[0]!.problem).toBe('Your organization does not allow this extension')
+    expect(listed[0]!.problem).toBe('Your organisation does not allow this extension')
     expect(collectContributions(listed).languages).toEqual([])
   })
 

@@ -361,8 +361,8 @@ describe('managed marketplaces', () => {
     const registries = await loadCatalogRegistries({ configDir });
     expect(registries.find(r => r.status.id === 'marketplace:company')!.status).toMatchObject({ name: 'Company plugins', managed: true, entryCount: 3 });
     expect(registries.some(r => r.status.id === 'marketplace:mine')).toBe(false);
-    expect(() => removeMarketplace('company', configDir)).toThrow('managed by your organization');
-    await expect(setMarketplaceEnabled('company', false, configDir)).rejects.toThrow('managed by your organization');
+    expect(() => removeMarketplace('company', configDir)).toThrow('managed by your organisation');
+    await expect(setMarketplaceEnabled('company', false, configDir)).rejects.toThrow('managed by your organisation');
     await expect(addMarketplace(join(tempDir, 'beta.git'), { configDir })).rejects.toThrow('does not allow adding marketplaces');
     await expect(setMarketplaceEnabled('mine', true, configDir)).rejects.toThrow('does not allow adding marketplaces');
   });

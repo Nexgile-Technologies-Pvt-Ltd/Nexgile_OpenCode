@@ -251,6 +251,6 @@ describe('update channel feed', () => {
   it('locks the channel to the managed value', () => {
     managed = { updateChannel: 'beta' };
     expect(getUpdateChannelState()).toEqual({ channel: 'beta', managed: true });
-    expect(() => setUpdateChannel('stable')).toThrow('managed by your organization');
+    expect(() => setUpdateChannel('stable')).toThrow('managed by your organisation');
   });
 });

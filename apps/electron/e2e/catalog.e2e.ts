@@ -304,7 +304,7 @@ test('uses an enterprise registry managed by the organization', async ({ launch,
   await openSettingsPage(window, 'Directory')
   await expect(window.getByRole('switch', { name: 'Corp Registry' })).toBeChecked()
   await expect(window.getByRole('switch', { name: 'Corp Registry' })).toBeDisabled()
-  await expect(window.getByText(/Managed by your organization/).first()).toBeVisible()
+  await expect(window.getByText(/Managed by your organisation/).first()).toBeVisible()
   await expect(window.getByRole('group', { name: 'Acme Status' })).toBeVisible()
   await expect(window.getByRole('group', { name: 'Commit Commands' })).toBeHidden()
   await expect(window.getByLabel('Registry URL')).toBeHidden()

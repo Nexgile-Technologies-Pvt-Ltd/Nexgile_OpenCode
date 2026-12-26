@@ -139,7 +139,7 @@ export function getUpdateChannel(): UpdateChannel {
 export function setUpdateChannel(channel: UpdateChannel): void {
   if (channel !== 'stable' && channel !== 'beta') throw new Error(`Unknown update channel: ${String(channel)}`);
   if (getRuntimeManagedSettings().updateChannel) {
-    throw new Error('The update channel is managed by your organization.');
+    throw new Error('The update channel is managed by your organisation.');
   }
   const config = loadStoredConfig();
   if (!config) return;

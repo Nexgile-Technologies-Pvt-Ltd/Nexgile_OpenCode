@@ -56,7 +56,7 @@ export function getSteeringDir(scope: SteeringScope, projectRoot: string): strin
 }
 
 /** Team steering (managed settings) is read-only in the app. */
-export const TEAM_STEERING_READ_ONLY_MESSAGE = 'Team steering is managed by your organization and cannot be changed in the app.';
+export const TEAM_STEERING_READ_ONLY_MESSAGE = 'Team steering is managed by your organisation and cannot be changed in the app.';
 
 function assertWritableScope(scope: SteeringScope): void {
   if (scope === 'team') throw new Error(TEAM_STEERING_READ_ONLY_MESSAGE);

@@ -123,16 +123,16 @@ test('installs an extension from the policy registry and runs it in the code edi
   await openSettingsPage(window, 'Extensions')
   const dialog = window.getByRole('dialog')
   await expect(dialog.getByTestId('extensions-registry-url')).toHaveText(registry.url)
-  await expect(dialog.getByText(`Set by your organization (${policyFile})`)).toBeVisible()
+  await expect(dialog.getByText(`Set by your organisation (${policyFile})`)).toBeVisible()
   await expect(dialog.getByRole('textbox', { name: 'Your registry' })).toHaveCount(0)
-  await expect(dialog.getByTestId('extensions-policy')).toContainText('Your organization allows only: nexgile-test')
+  await expect(dialog.getByTestId('extensions-policy')).toContainText('Your organisation allows only: nexgile-test')
 
   // Search the registry: the extension the policy doesn't allow can't be installed
   await dialog.getByTestId('extensions-search').fill('demo')
   await dialog.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(dialog.getByText('Demo Language for tests')).toBeVisible()
   await expect(dialog.getByTestId('extension-install-blocked-pub.other')).toBeDisabled()
-  await expect(dialog.getByText('Your organization doesn’t allow this extension.')).toBeVisible()
+  await expect(dialog.getByText('Your organisation doesn’t allow this extension.')).toBeVisible()
 
   // Install the demo from the registry
   await dialog.getByTestId(`extension-install-${DEMO_ID}`).click()

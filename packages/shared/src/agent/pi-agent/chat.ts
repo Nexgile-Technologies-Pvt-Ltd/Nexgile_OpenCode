@@ -12,7 +12,7 @@ import { AbortReason } from '../backend/types.ts'
 import { AgentEndedAtStart } from '../errors.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import type { ThinkingLevel } from '../thinking-levels.ts'
-import { getSystemPrompt } from '../../prompts/system.ts'
+import { getSystemPrompt, PI_PROMPT_BACKEND_NAME } from '../../prompts/system.ts'
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
@@ -167,7 +167,7 @@ export async function* chatImpl(
       this.config.workspace.rootPath,
       this.config.session?.workingDirectory,
       this.config.systemPromptPreset,
-      'Nexgile Code Backend', // backendName
+      PI_PROMPT_BACKEND_NAME, // backendName
       this.pinnedIncludeCoAuthoredBy ?? undefined,
       this.pinnedProjectContext ?? undefined,
       this._agentProfile,

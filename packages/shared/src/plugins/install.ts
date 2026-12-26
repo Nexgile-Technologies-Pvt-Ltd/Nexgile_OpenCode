@@ -67,7 +67,7 @@ export function gateOnScan(
   if (decision.blocked && !decision.overrideAllowed) {
     return {
       success: false,
-      error: 'Blocked by your organization\'s security policy: the security scan found critical issues',
+      error: 'Blocked by your organisation\'s security policy: the security scan found critical issues',
       issues,
       scan,
       // The review still shows the findings, without "Install anyway"
@@ -302,7 +302,7 @@ export function approvePluginReview(
   }
   const decision = decideScan(securityScan, options.policy ?? readScanPolicy());
   if (decision.blocked && !decision.overrideAllowed) {
-    throw new Error("Your organization's security policy does not allow plugins with critical findings");
+    throw new Error("Your organisation's security policy does not allow plugins with critical findings");
   }
   updatePluginRecord(workspaceRoot, name, r => r ? { ...r, scan: securityScan, scanAccepted: true, review: undefined } : r);
   const plugin = setPluginEnabled(workspaceRoot, name, true);

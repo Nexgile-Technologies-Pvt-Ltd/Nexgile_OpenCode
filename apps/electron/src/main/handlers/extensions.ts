@@ -178,7 +178,7 @@ export function registerExtensionsHandlers(server: RpcServer, deps: HandlerDeps)
   server.handle(E.SET_REGISTRY, async (_ctx, url: unknown) => {
     const { setUserRegistryUrl } = await import('@nexgile/shared/extensions/storage')
     const { normalizeRegistryUrl } = await import('@nexgile/shared/extensions/policy')
-    if (service.getPolicy().registryUrl) throw new Error('Your organization sets the extension registry')
+    if (service.getPolicy().registryUrl) throw new Error('Your organisation sets the extension registry')
     if (url === null || url === undefined || url === '') {
       setUserRegistryUrl(undefined, service.extensionsDir)
     } else {

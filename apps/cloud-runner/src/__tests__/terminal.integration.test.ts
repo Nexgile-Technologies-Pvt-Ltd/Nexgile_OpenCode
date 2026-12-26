@@ -171,9 +171,9 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(opened).toMatchObject({ terminalId: sessionId, kind: 'shell', running: true, cwd: repo })
     expect(screenLines(await run(a, sessionId, 'pwd'))).toContain(repo)
     expect(await run(a, sessionId, 'echo "sandbox=[$NEXGILE_SANDBOX]"')).toContain('sandbox=[bwrap]')
-    // The config folder is an empty tmpfs inside
-    const config = await run(a, sessionId, `ls -A ${join(dirs.root, 'config')} | wc -l | sed 's/^/config-entries=/'`)
-    expect(config).toContain('config-entries=0')
+    // The config folder is a tmpfs inside: nothing but the agent's guides and the organisation's skills, read-only
+    const config = await run(a, sessionId, `echo "config-entries=[$(ls -A ${join(dirs.root, 'config')} | tr '\\n' ' ')]"`)
+    expect(config).toContain('config-entries=[docs org-skills ]')
     // Check 26: no runner process in /proc, and process 1's variables hold no runner variable or GitHub token
     const runnerPid = runner.proc.pid
     const proc = await run(a, sessionId, `test -e /proc/${runnerPid} && echo runner-visible || echo runner-hidden; ls /proc | grep -c '^[0-9]' | sed 's/^/pids=/'; tr '\\0' '\\n' < /proc/1/environ | grep -c -E '^NEXGILE_RUNNER_|ghs_' | sed 's/^/pid1-matches=/'; env | grep -c -E '^NEXGILE_RUNNER_|ghs_|GITHUB_TOKEN' | sed 's/^/env-matches=/'`)

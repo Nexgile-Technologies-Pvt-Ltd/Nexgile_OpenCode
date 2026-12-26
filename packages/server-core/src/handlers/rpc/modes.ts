@@ -121,12 +121,15 @@ export function registerModesHandlers(server: RpcServer, deps: HandlerDeps): voi
     return result
   })
 
-  // Preview System Prompt: what a session in this folder gets in the mode
+  // Preview System Prompt: what a session in this folder gets in the mode, with the workspace's default AI connection
   server.handle(RPC_CHANNELS.modes.SYSTEM_PROMPT, async (_ctx, workspaceId: string, workingDirectory: string | undefined, slug: string) => {
     const { workspace, workingDirectory: folder } = await locate(workspaceId, workingDirectory)
-    const { getSystemPrompt } = await import('@nexgile/shared/prompts/system')
+    const { getSystemPrompt, PI_PROMPT_BACKEND_NAME } = await import('@nexgile/shared/prompts/system')
+    const { resolveBackendContext } = await import('@nexgile/shared/agent/backend')
+    const { loadWorkspaceConfig } = await import('@nexgile/shared/workspaces')
     const { currentSessionBrowserContext } = await import('@nexgile/shared/modes/session-prompt')
-    return getSystemPrompt(undefined, undefined, workspace.rootPath, folder, undefined, undefined, undefined, undefined, 'coding', undefined, undefined, undefined, slug, currentSessionBrowserContext('coding', true))
+    const { provider } = resolveBackendContext({ workspaceDefaultConnectionSlug: loadWorkspaceConfig(workspace.rootPath)?.defaults?.defaultLlmConnection })
+    return getSystemPrompt(undefined, undefined, workspace.rootPath, folder, undefined, provider === 'anthropic' ? undefined : PI_PROMPT_BACKEND_NAME, undefined, undefined, 'coding', undefined, undefined, undefined, slug, currentSessionBrowserContext('coding', true))
   })
 
   server.handle(RPC_CHANNELS.modes.RULES_HAS_CONTENT, async (_ctx, workspaceId: string, workingDirectory: string | undefined, slug: string) => {

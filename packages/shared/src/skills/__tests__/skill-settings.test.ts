@@ -307,6 +307,11 @@ describe('Settings → Skills data', () => {
     const beta = view.skills.find(s => s.slug === 'beta')!;
     expect(alpha).toMatchObject({ state: 'on', scope: 'machine', placement: 'full', usesInWindow: 1, unused: false, source: 'workspace' });
     expect(beta).toMatchObject({ state: 'slash-only', scope: 'workspace', placement: 'not-in-list', usesInWindow: 0, unused: true });
+    // Made a moment ago: "not used in 30 days" is true of it only 30 days from now
+    expect(beta.addedLately).toBe(true);
+    expect(alpha.addedLately).toBeUndefined();
+    const later = buildSkillsSettingsView({ workspaceRoot, contextWindow: 200_000, now: new Date(Date.now() + 31 * 86_400_000) });
+    expect(later.skills.map(s => [s.slug, s.unused, s.addedLately ?? false])).toEqual([['alpha', true, false], ['beta', true, false]]);
     expect(view.listSize).toEqual({ setting: null, summary: { total: 1, full: 1, nameOnly: 0, notListed: 0, budget: 8_000 } });
     expect(unusedSkillsToNameOnly(view.skills)).toEqual([]);
     expect(sortSkillRows(view.skills, 'least-used').map(s => s.slug)).toEqual(['beta', 'alpha']);

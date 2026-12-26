@@ -306,7 +306,7 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
     writeFileSync(sourceFile, JSON.stringify({ ...JSON.parse(readFileSync(sourceFile, 'utf8')), connectionStatus: 'connected' }))
     const tools = await owner.invoke<{ success: boolean; error?: string }>('sources:getMcpTools', wsId, other.slug)
     expect(tools.success).toBe(false)
-    expect(tools.error).toMatch(/^Your organization does not allow the MCP server ".+" \(managed settings: allowedMcpServers\)\.$/)
+    expect(tools.error).toMatch(/^Your organisation does not allow the MCP server ".+" \(managed settings: allowedMcpServers\)\.$/)
     expect(await owner.invoke<string | null>('LLM_Connection:getApiKey', SLUG)).toEndWith(KEY_2.slice(-4))
     const store = decryptedStore(dirs, platform)
     expect([store.includes(KEY_2), store.includes(KEY_1)]).toEqual([true, false])

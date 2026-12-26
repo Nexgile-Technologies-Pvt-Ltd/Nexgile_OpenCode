@@ -10,7 +10,7 @@ Organizations can set some Nexgile Code settings centrally, with an MDM configur
 |---|---|---|
 | `defaultPermissionMode` | `explore`, `ask` or `execute` (also `safe`, `allow-all`, `guarded`) | The mode new chats start in. The workspace default mode is locked to it. Users can still change the mode inside a chat. |
 | `allowedModels` | List of model IDs or patterns | Only these models can be used. Others are hidden from the model pickers and refused for chats, titles, summaries, subagents, the LLM tool and Auto routing. An empty list allows no model. |
-| `allowedMcpServers` | List of entries | Only these MCP servers are started or connected. Others show **Blocked by your organization** and never run. An empty list allows no MCP server. |
+| `allowedMcpServers` | List of entries | Only these MCP servers are started or connected. Others show **Blocked by your organisation** and never run. An empty list allows no MCP server. |
 | `teamSteering` | Markdown text, a list of texts, or a list of `{ "name", "content" }` | Team steering files the agent follows in every workspace. |
 | `teamSteeringPaths` | List of folders or `.md` files | More team steering, read from disk (a network share works). Every `.md` file in a folder is used. `~`, `%VAR%` and `$VAR` are expanded. |
 | `updateChannel` | `stable` or `beta` | Which releases the app updates to. The update channel setting is locked to it. |

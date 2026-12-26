@@ -288,7 +288,7 @@ function sameLocation(a: string, b: string): boolean {
 /** Add a user registry; fails when an admin turned custom registries off */
 export function addCatalogRegistry(name: string, url: string, configDir: string = CONFIG_DIR): CatalogRegistryConfig {
   const view = getCatalogSettingsView(configDir);
-  if (!view.allowCustomRegistries) throw new Error('Your organization manages the catalog registries');
+  if (!view.allowCustomRegistries) throw new Error('Your organisation manages the catalog registries');
   const location = normalizeRegistryUrl(url);
   const known = [...view.settings.registries, ...(view.managed?.registries ?? [])].find(r => sameLocation(r.url, location));
   if (known) throw new Error(`This registry is in the list already, as "${known.name}"`);

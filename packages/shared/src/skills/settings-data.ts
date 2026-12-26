@@ -4,7 +4,7 @@
  */
 
 import { currentSkillsPolicy } from './policy-state.ts';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { getSkillListBudget, getSkillShellEnabled, getSkillSuggestionsEnabled } from '../config/storage/preferences.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
@@ -27,7 +27,7 @@ import { getOrgSkillsState } from './org-skills.ts';
 import { NESTED_SCOPE_MAX_LENGTH, NESTED_SKILLS_MAX_DEPTH, type NestedSearchProblem } from './nested-skills.ts';
 import type { ReplacedBuiltinSkill, SkillProblem } from './settings-view.ts';
 import { recordSkillScan } from './scans.ts';
-import { SKILL_UNUSED_DAYS, localDay, readSkillUsage, skillUsesInWindow } from './usage.ts';
+import { SKILL_UNUSED_DAYS, dayBefore, localDay, readSkillUsage, skillUsesInWindow } from './usage.ts';
 import type { SkillSource } from './types.ts';
 import { setSkillModesInFrontMatter } from './mode-availability.ts';
 
@@ -38,6 +38,16 @@ export interface SkillsSettingsInput {
   /** The context window of the model the counts line assumes, for the automatic size. */
   contextWindow?: number;
   now?: Date;
+}
+
+/** Whether a skill's SKILL.md came to this machine less than the window of the "not used" badge ago. */
+function addedLately(folder: string, today: string): boolean {
+  try {
+    const { birthtimeMs, mtimeMs } = statSync(join(folder, 'SKILL.md'));
+    return localDay(new Date(birthtimeMs || mtimeMs)) > dayBefore(today, SKILL_UNUSED_DAYS);
+  } catch {
+    return false;
+  }
 }
 
 export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSettingsView {
@@ -97,6 +107,7 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
         count: use?.count ?? 0,
         ...(use?.lastUsed ? { lastUsed: use.lastUsed } : {}),
         unused: isSkillRunnable(state) && usesInWindow === 0,
+        ...(!use && addedLately(skill.path, today) ? { addedLately: true } : {}),
       };
     })
     .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));

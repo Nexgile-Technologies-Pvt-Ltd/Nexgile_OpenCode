@@ -22,7 +22,7 @@ export interface RegistryInstallOptions {
 export async function installFromRegistry(id: string, options: RegistryInstallOptions): Promise<InstalledExtension> {
   const { policy } = options
   const dir = options.dir ?? getExtensionsDir()
-  if (policy.installDisabled) throw new Error('Your organization has turned off installing extensions')
+  if (policy.installDisabled) throw new Error('Your organisation has turned off installing extensions')
   const registryUrl = effectiveRegistryUrl(policy, dir)
   const found = await getRegistryExtension(registryUrl, id, { ...(options.version ? { version: options.version } : {}), ...(options.fetch ? { fetch: options.fetch } : {}) })
   if (!found) throw new Error(`${id} was not found in ${registryUrl}`)

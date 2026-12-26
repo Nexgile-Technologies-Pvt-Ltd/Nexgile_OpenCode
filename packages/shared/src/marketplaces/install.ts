@@ -54,7 +54,7 @@ export function locateMarketplacePlugin(
     return { error: `The marketplace "${knownName ?? marketplaceId}" was removed. The plugin stays installed; add the marketplace again to update it.` };
   }
   const status = marketplaceStatus(marketplace, configDir);
-  if (marketplace.blocked) return { error: `Your organization does not allow the marketplace "${status.name}"` };
+  if (marketplace.blocked) return { error: `Your organisation does not allow the marketplace "${status.name}"` };
   if (!marketplace.enabled) return { error: `The marketplace "${status.name}" is turned off. Turn it on to install or update its plugins.` };
   const { manifest, root, error } = readMarketplace(marketplace, configDir);
   if (!manifest) return { error: error ?? status.error ?? `The marketplace "${status.name}" has not been downloaded yet. Refresh it.` };

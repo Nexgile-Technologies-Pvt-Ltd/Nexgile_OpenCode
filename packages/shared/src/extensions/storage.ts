@@ -107,7 +107,7 @@ export function listInstalled(dir: string = getExtensionsDir(), policy: Pick<Ext
     const read = readManifestFromFolder(path)
     const extension: InstalledExtension = { ...record, path, manifest: read.ok ? read.manifest : null }
     if (!read.ok) extension.problem = read.error
-    else if (!isExtensionAllowed(policy, record.id)) extension.problem = 'Your organization does not allow this extension'
+    else if (!isExtensionAllowed(policy, record.id)) extension.problem = 'Your organisation does not allow this extension'
     return extension
   })
 }
@@ -149,8 +149,8 @@ export interface InstallOptions {
 }
 
 function checkPolicy(id: string, policy: InstallOptions['policy']): void {
-  if (policy?.installDisabled) throw new Error('Your organization has turned off installing extensions')
-  if (policy && !isExtensionAllowed(policy, id)) throw new Error(`Your organization does not allow the extension ${id}`)
+  if (policy?.installDisabled) throw new Error('Your organisation has turned off installing extensions')
+  if (policy && !isExtensionAllowed(policy, id)) throw new Error(`Your organisation does not allow the extension ${id}`)
 }
 
 /** Records an extension whose files are in `folder`, replacing other versions of it. */

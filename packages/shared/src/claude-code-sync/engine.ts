@@ -733,7 +733,7 @@ export async function reviewClaudeCodeSyncItem(
   if (decision === 'accept') {
     const verdict = decideScan(pending.scan, ctx.policy ?? readScanPolicy());
     if (verdict.blocked && !verdict.overrideAllowed) {
-      throw new Error('Blocked by your organization\'s security policy: the security scan found critical issues');
+      throw new Error('Blocked by your organisation\'s security policy: the security scan found critical issues');
     }
   }
   state.scanDecisions[key] = { contentHash, decision: decision === 'accept' ? 'accepted' : 'declined', decidedAt: Date.now() };

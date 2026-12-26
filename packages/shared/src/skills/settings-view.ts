@@ -86,6 +86,8 @@ export interface SkillSettingsRow {
   lastUsed?: string;
   /** Runnable and not used in `usageWindowDays` days. */
   unused: boolean;
+  /** Its folder is not here for `usageWindowDays` days yet, so "not used in 30 days" would say too much. */
+  addedLately?: boolean;
 }
 
 /** A built-in skill another skill of its name replaces (SKL-06): shown as Replaced. */
