@@ -8,7 +8,9 @@ import { known } from '../../testing/index.ts'
 import { CannotDecrypt, decrypt, encrypt, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest, type RunEventFacts } from '../digest.ts'
 import { BadEvent, checkEvent, EVENT_FORMS, joinPersonal, personalFieldsOf, splitPersonal, withoutPersonal } from '../event-schemas.ts'
-import { hideSecrets } from '../hide-secrets.ts'
+import { inTurns, Turns } from '../../clock/index.ts'
+import { longestStop } from '../../testing/standstill.ts'
+import { hideSecrets, secretsHidden } from '../hide-secrets.ts'
 import { openRow } from '../run-record.ts'
 import { EXAMPLES } from './examples.ts'
 import { readStored, STORED_CASE_KEY, STORED_SCOPE, storedKeys, type StoredEvent } from './stored.ts'
@@ -264,6 +266,18 @@ describe('secrets', () => {
     const from = performance.now()
     expect(hideSecrets(text).length).toBeGreaterThan(900_000)
     expect(performance.now() - from).toBeLessThan(1000)
+  })
+
+  test('a large event is looked at in pieces of time, and nothing in it is missed', async () => {
+    const value = Array.from({ length: 40_000 }, (_, i) => ({ id: `inv-${i}`, note: i % 1_000 === 0 ? 'password=Qx7ppK' : `Main Street ${i}`, ...(i % 1_000 === 1 && { apiKey: 'Qx7ppK' }) }))
+    let hidden: Json = null
+    const stopped = await longestStop(async () => {
+      hidden = await inTurns(secretsHidden(value), new Turns())
+    })
+    expect(Bun.deepEquals(hidden, hideSecrets(value))).toBe(true)
+    expect([JSON.stringify(hidden).includes('Qx7ppK'), JSON.stringify(hidden).split('[REDACTED]').length - 1]).toEqual([false, 80])
+    // 11 ms on a quiet machine, and about 100 in one piece
+    expect(stopped).toBeLessThan(250)
   })
 })
 

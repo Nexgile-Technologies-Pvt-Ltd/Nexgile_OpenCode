@@ -11,11 +11,12 @@
  * proportion to its length (`__tests__/speed.test.ts`).
  */
 
-import { secretPlaces } from '@nexgile/agent-spec/secrets'
+import { findSecrets } from '@nexgile/agent-spec/secrets'
 import type { ContentKind } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import type { ContentHit } from './kinds.ts'
-import { readingOf, type Reading } from './reading.ts'
+import { atOnce } from '../clock/index.ts'
+import { eachMatch, isLong, readingOf, type Reading, type Rest } from './reading.ts'
 
 /** Characters before a value in which a word may say what it is. */
 const CONTEXT_CHARS = 60
@@ -47,7 +48,7 @@ interface Group {
   joined: 'no' | 'same' | 'line' | 'cell'
 }
 
-function findCards(text: string, out: Found): void {
+function findCards(text: string, out: Found): Rest {
   let chain: Group[] = []
   let digits = 0
   const flush = () => {
@@ -55,7 +56,7 @@ function findCards(text: string, out: Found): void {
     chain = []
     digits = 0
   }
-  for (const match of text.matchAll(GROUP)) {
+  const rest = eachMatch(text, GROUP, (match) => {
     const start = match.index
     const end = start + match[0].length
     const last = chain.at(-1)
@@ -67,8 +68,15 @@ function findCards(text: string, out: Found): void {
     if (joined === 'no') flush()
     chain.push({ start, end, joined })
     digits += end - start
-  }
+  })
+  if (rest) return withEnd(rest, flush)
   flush()
+  return null
+}
+
+function* withEnd(rest: NonNullable<Rest>, end: () => void): Generator<void, void> {
+  yield* rest
+  end()
 }
 
 /** Whether a number may begin or end here: not inside a word, a decimal number, a version or a longer code. */
@@ -134,12 +142,12 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu
 const inUuid = (text: string, start: number) => UUID_PARTS.some((at) => start >= at && UUID.test(text.slice(start - at, start - at + 37)))
 const LINE_BREAK = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}/
 
-function findIbans(text: string, out: Found): void {
-  for (const match of text.matchAll(IBAN_START)) {
+function findIbans(text: string, out: Found): Rest {
+  return eachMatch(text, IBAN_START, (match) => {
     const start = match.index + match[0].length
     const head = match[1]!
     const length = IBAN_LENGTHS[head.slice(0, 2).toUpperCase()]
-    if (!length) continue
+    if (!length) return
     // exactly the country's length, with single spaces or dashes and at most one line break between
     let value = head.replace(' ', '').toUpperCase()
     let end = start + head.length
@@ -158,7 +166,7 @@ function findIbans(text: string, out: Found): void {
       end++
     }
     if (value.length === length && !/[\p{LC}\p{N}]/u.test(text[end] ?? '') && ibanValid(value) && !inUuid(text, start)) out('iban', start, end, value)
-  }
+  })
 }
 
 // ── US social security numbers ──────────────────────────────────────────────
@@ -166,14 +174,14 @@ function findIbans(text: string, out: Found): void {
 const SSN = /(?<![\p{LC}\p{N}_.+/-])\d{3}(?:-\d{2}-|( ?)\d{2}\1)\d{4}(?![\p{LC}\p{N}_]|[./-]\p{N})/gu
 const SSN_WORDS = /\bssn\b|social\s?security|seguro\s?social|sozialversicherungsnummer/i
 
-function findSocialSecurityNumbers(text: string, out: Found): void {
-  for (const match of text.matchAll(SSN)) {
+function findSocialSecurityNumbers(text: string, out: Found): Rest {
+  return eachMatch(text, SSN, (match) => {
     const digits = digitsOf(match[0])
-    if (!socialSecurityNumberValid(digits)) continue
+    if (!socialSecurityNumberValid(digits)) return
     // without its dashes nine digits are anything
-    if (match[1] !== undefined && !SSN_WORDS.test(before(text, match.index))) continue
+    if (match[1] !== undefined && !SSN_WORDS.test(before(text, match.index))) return
     out('us_ssn', match.index, match.index + match[0].length, `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`)
-  }
+  })
 }
 
 // ── email addresses ─────────────────────────────────────────────────────────
@@ -205,14 +213,13 @@ function emailAround(text: string, at: number): { start: number; end: number } |
   return { start, end }
 }
 
-function findEmails(text: string, out: Found): void {
-  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
-    const found = emailAround(text, at)
-    if (!found) continue
+function findEmails(text: string, out: Found): Rest {
+  return eachMatch(text, /@/g, ({ index }) => {
+    const found = emailAround(text, index)
     // `ssh://deploy@host.name`, `https://user:word@host.name`: a login of a machine, not a mailbox
-    if (/:\/\/(?:[^\s/@]{0,40}:)?$/.test(before(text, found.start))) continue
+    if (!found || /:\/\/(?:[^\s/@]{0,40}:)?$/.test(before(text, found.start))) return
     out('email', found.start, found.end, text.slice(found.start, found.end))
-  }
+  })
 }
 
 // ── phone numbers ───────────────────────────────────────────────────────────
@@ -234,23 +241,33 @@ function phoneWordBefore(text: string, start: number): boolean {
   return PHONE_WORDS.test(line) || PHONE_WORDS_CHINESE.test(line)
 }
 
-function findPhones(text: string, out: Found): void {
-  const add = (match: RegExpExecArray) => out('phone', match.index, match.index + match[0].length, match[0].replace(/\s+/g, ' '))
-  for (const m of text.matchAll(PHONE_WITH_COUNTRY)) {
+const add = (out: Found, match: RegExpExecArray) => out('phone', match.index, match.index + match[0].length, match[0].replace(/\s+/g, ' '))
+
+function findPhonesWithCountry(text: string, out: Found): Rest {
+  return eachMatch(text, PHONE_WITH_COUNTRY, (m) => {
     const digits = digitsOf(m[0])
     // `+2026-11-01` is a date, `+132/-16760` a change
-    if (DATE.test(m[0].slice(1)) || m[0].includes('/-')) continue
+    if (DATE.test(m[0].slice(1)) || m[0].includes('/-')) return
     // `00 63 72 65 61` is a list of bytes
-    if (m[0].startsWith('00') && (/^00(?: \d{2})+$/.test(m[0]) || /(?:^|\s)[0-9a-f]{2} $/i.test(before(text, m.index, 5))) && !phoneWordBefore(text, m.index)) continue
-    if (digits.length < 8 || digits.length > 17 || (AMOUNT.test(m[0]) && digits.endsWith('000'))) continue
+    if (m[0].startsWith('00') && (/^00(?: \d{2})+$/.test(m[0]) || /(?:^|\s)[0-9a-f]{2} $/i.test(before(text, m.index, 5))) && !phoneWordBefore(text, m.index)) return
+    if (digits.length < 8 || digits.length > 17 || (AMOUNT.test(m[0]) && digits.endsWith('000'))) return
     // `0049 30 …` is a number with its country, `0012345678` a serial number
-    if (!m[0].startsWith('+') && !/^00 ?[1-9]\d{0,2}[ ().\/-]/.test(m[0]) && !phoneWordBefore(text, m.index)) continue
-    add(m)
-  }
-  for (const m of text.matchAll(PHONE_AMERICAN)) add(m)
-  for (const m of text.matchAll(PHONE_CHINESE)) if (phoneWordBefore(text, m.index)) add(m)
-  for (const m of text.matchAll(PHONE_NATIONAL)) if (!DATE.test(m[0]) && phoneWordBefore(text, m.index)) add(m)
+    if (!m[0].startsWith('+') && !/^00 ?[1-9]\d{0,2}[ ().\/-]/.test(m[0]) && !phoneWordBefore(text, m.index)) return
+    add(out, m)
+  })
 }
+
+const findAmericanPhones = (text: string, out: Found): Rest => eachMatch(text, PHONE_AMERICAN, (m) => add(out, m))
+
+const findChinesePhones = (text: string, out: Found): Rest =>
+  eachMatch(text, PHONE_CHINESE, (m) => {
+    if (phoneWordBefore(text, m.index)) add(out, m)
+  })
+
+const findNationalPhones = (text: string, out: Found): Rest =>
+  eachMatch(text, PHONE_NATIONAL, (m) => {
+    if (!DATE.test(m[0]) && phoneWordBefore(text, m.index)) add(out, m)
+  })
 
 // ── all kinds ───────────────────────────────────────────────────────────────
 
@@ -259,18 +276,28 @@ const digitsOf = (value: string) => value.replace(/\D/g, '')
 /** The surer kind wins where two overlap: a key that holds the digits of a card, a card that also looks like a phone number. */
 const RANK: Readonly<Record<ContentKind, number>> = { secret: 0, iban: 1, card: 2, us_ssn: 3, email: 4, phone: 5 }
 
+const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones]
+
 /** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
-export function findInReading(text: string, { read, startOf, endOf }: Reading): ContentHit[] {
+export const findInReading = (text: string, reading: Reading): ContentHit[] => atOnce(findAll(text, reading))
+
+/** In a long text it rests between two kinds, and after many places of one. */
+export function* findAll(text: string, { read, startOf, endOf }: Reading): Generator<void, ContentHit[]> {
+  const rests = isLong(read)
   const found: ContentHit[] = []
   const add: Found = (kind, start, end, value) => found.push({ kind, start, end, value })
-  for (const [start, end] of secretPlaces(read)) add('secret', start, end, read.slice(start, end))
-  findEmails(read, add)
+  for (const [start, end] of yield* findSecrets(read)) add('secret', start, end, read.slice(start, end))
+  if (rests) yield
+  const emails = findEmails(read, add)
+  if (emails) yield* emails
   if (/\d/.test(read)) {
-    findCards(read, add)
-    findIbans(read, add)
-    findSocialSecurityNumbers(read, add)
-    findPhones(read, add)
+    for (const find of WITH_DIGITS) {
+      if (rests) yield
+      const rest = find(read, add)
+      if (rest) yield* rest
+    }
   }
+  if (rests) yield
   found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind] || b.end - a.end)
   const out: ContentHit[] = []
   for (const hit of found) {

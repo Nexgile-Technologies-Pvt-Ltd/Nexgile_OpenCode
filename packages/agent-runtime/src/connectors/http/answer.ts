@@ -1,9 +1,10 @@
 /** From what a system answered over HTTP to what is known about the call. */
+import { Turns } from '../../clock/index.ts'
 import { type Json, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
-import { readJson, textOf } from '../json.ts'
+import { readJson, readLargeJson, textOf } from '../json.ts'
 
 const MOST_BYTES = 10_000_000
 /** Of a failure, only its first words are for a person. */
@@ -55,7 +56,7 @@ export async function valueIn(response: Response, system: string): Promise<Answe
   let text = ''
   for await (const part of textOf(body, { maxBytes: MOST_BYTES, system, charset })) text += part
   if (text.trim() === '') return { value: undefined, notes: [] }
-  const value = readJson(text)
+  const value = await readLargeJson(text, new Turns())
   if (value === undefined) throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no JSON${/html/i.test(type) ? ', but a page. Often this is a page to sign in' : ''}.`)
   return { value, notes: text.includes('\uFFFD') ? ['Some signs in the answer could not be read and stand as "\uFFFD".'] : [] }
 }

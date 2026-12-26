@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import { inTurns, Turns } from '../../clock/index.ts'
+import { longestStop } from '../../testing/standstill.ts'
 import { cleanedValue, secretCleaner, withoutSecrets } from '../index.ts'
+import { valueCleaned } from '../without.ts'
 
 /** Signs that each way of writing changes, around a piece that no way does. */
 const SECRET = `p/+"Kq7Marker"%&='<\\é 💶x`
@@ -108,6 +111,18 @@ describe('a secret in the text of somebody else', () => {
     const clean = secretCleaner(['4711081512345', '98765432109876543210', '0081547'])
     const value = { key: 4711081512345, more: [98765432109876543210, 81547, 47110815, 1, 0.5, -3, 1e21, true, null], '4711081512345': 'a', text: 'key 4711081512345' }
     expect(cleanedValue(value, clean)).toEqual({ key: '[secret]', more: ['[secret]', '[secret]', 47110815, 1, 0.5, -3, 1e21, true, null], '[secret]': 'a', text: 'key [secret]' })
+  })
+
+  test('in a large value is looked for in pieces of time', async () => {
+    const value = Array.from({ length: 20_000 }, (_, i) => ({ id: `inv-${i}`, note: i % 100 === 0 ? `key ${SECRET}` : `Main Street ${i}` }))
+    const clean = secretCleaner([SECRET])
+    let cleaned: unknown
+    const stopped = await longestStop(async () => {
+      cleaned = await inTurns(valueCleaned(value, clean), new Turns())
+    })
+    expect(Bun.deepEquals(cleaned, cleanedValue(value, clean))).toBe(true)
+    expect(JSON.stringify(cleaned).split('key [secret]').length - 1).toBe(200)
+    expect(stopped).toBeLessThan(250)
   })
 
   test('with many backslashes is found in each way of writing, and a text of backslashes does not make the search long', () => {

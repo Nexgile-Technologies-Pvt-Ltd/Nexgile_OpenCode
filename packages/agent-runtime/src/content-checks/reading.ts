@@ -6,6 +6,8 @@
  * `startOf` and `endOf` say where a finding stands in the text itself.
  */
 
+import { atOnce } from '../clock/index.ts'
+
 export interface Reading {
   read: string
   /** Where the character at `index` of `read` begins in the text. */
@@ -50,12 +52,14 @@ function digitOf(code: number): string {
 
 function readCharacter(char: string): string {
   const code = char.codePointAt(0)!
+  // Japanese and Chinese texts are full of them: ？ and ！
+  if (code >= 0xff01 && code <= 0xff5e) return String.fromCharCode(code - 0xfee0)
   if (code >= 0xe0000 && code <= 0xe007f) return code >= 0xe0020 && code < 0xe007f ? String.fromCharCode(code - 0xe0000) : ''
   if (ONLY_INVISIBLE.test(char)) return ''
   if (ONLY_SPACE.test(char)) return ' '
   if (ONLY_DASH.test(char)) return '-'
   if (code === 0x85 || code === 0x2028 || code === 0x2029) return '\n'
-  if ((code >= 0xff01 && code <= 0xff5e) || (code >= 0x1d400 && code <= 0x1d7ff)) return char.normalize('NFKC')
+  if (code >= 0x1d400 && code <= 0x1d7ff) return char.normalize('NFKC')
   return /\p{Nd}/u.test(char) && code > 0x7f ? digitOf(code) : char
 }
 
@@ -79,9 +83,41 @@ function readSpecial(written: string): string {
   return readCharacter(String.fromCodePoint(code))
 }
 
+/** Such a text is looked at in several pieces of time, so that the program can do something else between them. */
+const LONG = 20_000
+export const isLong = (text: string): boolean => text.length > LONG
+
+/** After so many matches of one pattern it can rest. */
+const MANY = 500
+
+/** What is left to do in a long text, with places to rest. Null: it is done. */
+export type Rest = Generator<void, void> | null
+
+/**
+ * `matchAll`. A short text is done at once, since an answer can have a hundred thousand of them. Most texts hold nothing, and to go through no
+ * match takes twice as long as the look before it.
+ */
+export function eachMatch(text: string, pattern: RegExp, take: (match: RegExpExecArray) => void): Rest {
+  if (text.search(pattern) === -1) return null
+  if (isLong(text)) return manyMatches(text, pattern, take)
+  for (const match of text.matchAll(pattern)) take(match)
+  return null
+}
+
+function* manyMatches(text: string, pattern: RegExp, take: (match: RegExpExecArray) => void): Generator<void, void> {
+  let many = 0
+  for (const match of text.matchAll(pattern)) {
+    take(match)
+    if (++many % MANY === 0) yield
+  }
+}
+
 const same = (index: number) => index
 
-export function readingOf(text: string): Reading {
+export const readingOf = (text: string): Reading => atOnce(read(text))
+
+/** The same for a text that can be long. */
+export function* read(text: string): Generator<void, Reading> {
   if (!MAYBE_SPECIAL.test(text)) return { read: text, startOf: same, endOf: same }
   const parts: string[] = []
   // for each special place: where it begins and ends in the text, and where it ends in `read`
@@ -91,9 +127,9 @@ export function readingOf(text: string): Reading {
   const gone: boolean[] = []
   let at = 0
   let length = 0
-  for (const match of text.matchAll(SPECIAL)) {
+  const rest = eachMatch(text, SPECIAL, (match) => {
     const as = readSpecial(match[0])
-    if (as === match[0]) continue
+    if (as === match[0]) return
     parts.push(text.slice(at, match.index), as)
     length += match.index - at + as.length
     at = match.index + match[0].length
@@ -101,7 +137,8 @@ export function readingOf(text: string): Reading {
     to.push(at)
     readTo.push(length)
     gone.push(as === '')
-  }
+  })
+  if (rest) yield* rest
   if (from.length === 0) return { read: text, startOf: same, endOf: same }
   parts.push(text.slice(at))
   /** How many special places end in `read` before `index`, or at it too. */
@@ -132,20 +169,26 @@ const LOOKALIKES: Readonly<Record<string, string>> = {
   ο: 'o', α: 'a', ε: 'e', ι: 'i', υ: 'u', ν: 'v', Α: 'A', Β: 'B', Ε: 'E', Ι: 'I', Ο: 'O', Ρ: 'P', Τ: 'T',
 }
 const SET = Object.keys(LOOKALIKES).join('')
-const BESIDE_LATIN = new RegExp(`(?<=[A-Za-z])[${SET}]|[${SET}](?=[A-Za-z])`, 'g')
+const RUN = new RegExp(`[${SET}]+`, 'g')
+const LATIN = /[A-Za-z]/
 
 /**
  * Letters of another script that look like Latin ones and stand in a word with Latin ones: `ignоre` with a Cyrillic `о`.
  * As long as before. Only for reading what a text says: in an address the letter makes another address.
  */
-export function withoutLookalikes(read: string): string {
-  if (!/[\u0370-\u058F]/.test(read)) return read
-  let last: string
-  let out = read
-  // two of them beside each other: the second is beside a Latin letter only when the first was read
-  do {
-    last = out
-    out = last.replace(BESIDE_LATIN, (letter) => LOOKALIKES[letter]!)
-  } while (out !== last)
-  return out
+export const withoutLookalikes = (text: string): string => atOnce(withLatinLetters(text))
+
+/** The same for a text that can be long. */
+export function* withLatinLetters(text: string): Generator<void, string> {
+  if (!/[\u0370-\u058F]/.test(text)) return text
+  const parts: string[] = []
+  let at = 0
+  const rest = eachMatch(text, RUN, ({ 0: run, index }) => {
+    // of several beside each other, the first reads as Latin, and so the next one stands beside a Latin letter, too
+    if (!LATIN.test(text[index - 1] ?? '') && !LATIN.test(text[index + run.length] ?? '')) return
+    parts.push(text.slice(at, index), run.replace(/./g, (letter) => LOOKALIKES[letter]!))
+    at = index + run.length
+  })
+  if (rest) yield* rest
+  return parts.join('') + text.slice(at)
 }

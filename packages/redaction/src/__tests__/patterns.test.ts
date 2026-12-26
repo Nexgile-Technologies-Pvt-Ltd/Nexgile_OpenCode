@@ -28,6 +28,37 @@ describe('utils/redaction', () => {
     for (const kept of ['task_live_updates_of_the_whole_team', 'sk_live_…', 'the prefix whsec_ stands before it', 'glpat-<your token>', 'eyJhbGciOiJIUzI1NiJ9', 'pk_live_ keys are public']) expect(redactSecretsInText(kept)).toBe(kept);
   });
 
+  it('takes time with the length of a text only: what somebody sends must not hold up a server (#1619)', () => {
+    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
+    for (const piece of pieces) {
+      const text = piece.repeat(200_000 / piece.length);
+      const begun = performance.now();
+      redactSecretsInText(text);
+      // some milliseconds each. Before, one word of 200,000 letters and dashes took ten seconds
+      expect({ piece, isFast: performance.now() - begun < 1_000 }).toEqual({ piece, isFast: true });
+    }
+  });
+
+  it('hides a value of a hundred thousand letters as fast as a short one, and nothing behind it', () => {
+    for (const [before, after, kept] of [[';password=', ';Server=db', ';password=*;Server=db'], ['&quot;x&quot;;pwd=&quot;', '&quot;>', '&quot;x&quot;;pwd=*>'], ['password="', '" x', 'password="*" x'], ['token=', ' x', 'token=* x']] as const) {
+      const begun = performance.now();
+      const redacted = redactSecretsInText(before + 'x'.repeat(100_000) + after);
+      // one millisecond. Letter by letter it took a hundred
+      expect({ before, isFast: performance.now() - begun < 40 }).toEqual({ before, isFast: true });
+      expect(redacted).toBe(kept.replace('*', REDACTED_VALUE));
+    }
+  });
+
+  it('finds the token and the password of an address behind anything that only begins like one', () => {
+    const jwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0In0', 'a1B2c3D4e5F6g7H8i9J0'].join('.');
+    for (const before of ['', 'eyJ-', 'eyJabcdefgh.', 'eyJabcdefgh.eyJ.', 'eyJabcdefgh.eyJabcdefgh.', 'x-', 'a.b.']) {
+      expect(redactSecretsInText(`${before} ${jwt}`)).toBe(`${before} eyJ${REDACTED_VALUE}`);
+    }
+    for (const before of ['eyJ-', 'eyJabcdefgh.eyJ.', 'x-', 'a.b.']) expect(redactSecretsInText(`${before}${jwt}`)).not.toContain('a1B2c3D4e5F6g7H8i9J0');
+    for (const scheme of ['postgres', 'mongodb+srv', 'https', 'a.b-c', '1', 'jdbc:postgresql', '-ssh']) expect(redactSecretsInText(`open ${scheme}://ada:Qx7pp@db.acme.test/x`)).toBe(`open ${scheme}://ada:${REDACTED_VALUE}@db.acme.test/x`);
+    expect(redactSecretsInText('see ://ada:Qx7pp@db')).toBe('see ://ada:Qx7pp@db');
+  });
+
   it('matches key names broadly (historical beforeSend semantics)', () => {
     expect(isSensitiveKeyName('apiToken')).toBe(true);
     expect(isSensitiveKeyName('SECRET_VALUE')).toBe(true);

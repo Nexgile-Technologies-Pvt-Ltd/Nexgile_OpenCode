@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { ReadTool } from '@nexgile/agent-spec/mcp'
 import { KeySentAsSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
+import { Turns } from '../../clock/index.ts'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleanedValue, secretCleaner, withoutSecrets } from '../../secrets/without.ts'
@@ -160,7 +161,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
       return found
     }
     let isRenewed = false
-    const clean = (outcome: ToolOutcome): ToolOutcome => cleaned(outcome, secrets)
+    const clean = (outcome: ToolOutcome): Promise<ToolOutcome> => cleaned(outcome, secrets)
     try {
       signal.throwIfAborted()
       server = await signedIn()
@@ -172,8 +173,10 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
           const result = await server.client.call(tool, input, { signal, extra: headers, hasLeft: () => { hasLeft = true } })
           if (result.isError === true) throw new CallFailure('unusable', 'tool_error', `The tool "${operation.tool}" answered that it could not do this.`)
           const given = valueOf(result)
+          const turns = new Turns()
           const { value, notes } = numbersFor(schema, given.value)
-          return clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes] })
+          await turns.rest()
+          return await clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes] })
         } catch (error) {
           // what goes wrong before the tool is called says only that it was not called
           const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error
@@ -196,7 +199,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
         }
       }
     } catch (error) {
-      if (error instanceof CallFailure) return clean(outcomeOf(error, way))
+      if (error instanceof CallFailure) return await clean(outcomeOf(error, way))
       const over = deadline.outcomeOf(error, system, { hasLeft, call: way })
       if (over) return over
       throw error

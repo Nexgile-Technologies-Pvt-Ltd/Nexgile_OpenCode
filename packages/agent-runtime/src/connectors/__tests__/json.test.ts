@@ -1,5 +1,7 @@
 /** Answers of systems: every digit of a number, and a stream in pieces. */
 import { describe, expect, test } from 'bun:test'
+import type { Json } from '../../contracts/index.ts'
+import { randomFrom } from '../../testing/random.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { CallFailure, networkFailure, outcomeOf } from '../failure.ts'
 import { readJson, textOf } from '../json.ts'
@@ -12,6 +14,32 @@ describe('a number in an answer', () => {
   test('becomes its text when a digit would be lost, so that no amount changes silently', () => {
     for (const text of ['1234567890123456.78', '9007199254740993', '0.12345678901234567890', '1e400', '1e-400', '-99999999999999999.99', '123456789012345678901e-3']) expect({ text, value: readJson(text) }).toEqual({ text, value: text })
     expect(readJson('{"rows":[{"amount":1234567890123456.78,"count":2}]}')).toEqual({ rows: [{ amount: '1234567890123456.78', count: 2 }] })
+  })
+
+  test('is the same whether or not another one in the answer has too many digits, since only then each value is looked at', () => {
+    const wrong: string[] = []
+    for (let story = 1; story <= 5_000; story++) {
+      const random = randomFrom(story * 7_919)
+      const digits = (most: number) => Array.from({ length: random.below(most) }, () => random.pick(['0', '1', '9', '5'])).join('')
+      const text = `${random.pick(['', '-'])}${random.pick(['0', `7${digits(20)}`, `7${digits(4)}`])}${random.pick(['', `.${digits(20)}3`, `.${digits(3)}0`])}${random.pick(['', '', `e${random.below(30)}`, `E-${random.below(400)}`, `e+${random.below(400)}`])}`
+      const [before, after] = [random.pick(['', ' ', '\n']), random.pick(['', ' '])]
+      const [, looked] = readJson(`[12345678901234567890.5,${before}${text}${after}]`) as Json[]
+      const alone = [readJson(`${before}${text}${after}`), (readJson(`[${before}${text}${after}]`) as Json[])[0], (readJson(`{"a":${before}${text}${after},"b":0}`) as { a: Json }).a]
+      if (!alone.every((one) => Object.is(one, looked))) wrong.push(`${text}: ${JSON.stringify(alone)} and ${JSON.stringify(looked)}`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  test('that only stands in a text costs nothing more, and no text makes the look at it slow', () => {
+    // as text, a card number is looked at by nobody here
+    for (const text of ['Card 4006734692523202', 'to 4006734692523202, and 4006734692523202']) expect(readJson(JSON.stringify([text, 1.5]))).toEqual([text, 1.5])
+    for (const piece of ['1', ',1', ' ', ', ', '1e', '1e5', ',-', ',1111111111111111', '.', ',1.1e5 ']) {
+      const text = JSON.stringify(piece.repeat(2_000_000 / piece.length))
+      const begun = performance.now()
+      expect((readJson(text) as string).length).toBe(text.length - 2)
+      // 10 milliseconds each
+      expect({ piece, isFast: performance.now() - begun < 1_000 }).toEqual({ piece, isFast: true })
+    }
   })
 
   test('is the exact amount that the package names', () => {

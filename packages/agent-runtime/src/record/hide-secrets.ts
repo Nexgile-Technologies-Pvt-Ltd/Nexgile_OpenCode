@@ -7,6 +7,7 @@
  */
 
 import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/redaction'
+import { atOnce } from '../clock/index.ts'
 import type { Json } from '../contracts/index.ts'
 
 const SECRET_NAMES = /(?:password|passwd|passphrase|pwd|secret|apikey|accesskey|secretkey|privatekey|signingkey|encryptionkey|(?:access|refresh|session|auth|bearer|id|csrf|api)token|connectionstring|setcookie)$/
@@ -37,16 +38,25 @@ function hideAll(value: Json, secret: Secret): Json {
   return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, hideAll(inner, secret)]))
 }
 
-export function hideSecrets<T extends Json>(value: T): T {
-  if (typeof value === 'string') return redactSecretsInText(value).replace(COOKIE_LINE, `$1${REDACTED_VALUE}`) as T
-  if (Array.isArray(value)) return value.map((item) => hideSecrets(item)) as T
+/** The answer of a business system stands in an event and can be long, so this rests between two texts (`inTurns`). */
+export function* secretsHidden(value: Json): Generator<void, Json> {
+  yield
+  if (typeof value === 'string') return redactSecretsInText(value).replace(COOKIE_LINE, `$1${REDACTED_VALUE}`)
   if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) {
+    const items: Json[] = []
+    for (const item of value) items.push(yield* secretsHidden(item))
+    return items
+  }
   const fields = Object.entries(value)
   const named = fields.flatMap(([name, inner]) => (NAMES_OF_FIELDS.has(name.toLowerCase()) && typeof inner === 'string' && inner.length <= 100 ? [secretOf(inner)] : [])).find((secret) => secret !== null)
-  const entries = fields.map(([name, inner]): [string, Json] => {
+  const entries: Array<[string, Json]> = []
+  for (const [name, inner] of fields) {
     const secret = secretOf(name) ?? (named && VALUES_OF_FIELDS.has(name.toLowerCase()) ? named : null)
-    return [name, secret ? hideAll(inner, secret) : hideSecrets(inner)]
-  })
+    entries.push([name, secret ? hideAll(inner, secret) : yield* secretsHidden(inner)])
+  }
   // `fromEntries` keeps a field called `__proto__` as a field.
-  return Object.fromEntries(entries) as T
+  return Object.fromEntries(entries)
 }
+
+export const hideSecrets = <T extends Json>(value: T): T => atOnce(secretsHidden(value)) as T

@@ -3,6 +3,7 @@
  * work, so it is done once. The input is not part of it: the same key with another input is a mistake that is refused.
  */
 import { createHash } from 'node:crypto'
+import { inTurns, type Turns } from '../clock/index.ts'
 import { notJson, type Json } from '../contracts/index.ts'
 
 const written = (value: Json): string => {
@@ -12,6 +13,19 @@ const written = (value: Json): string => {
     .sort()
     .map((name) => `${JSON.stringify(name)}:${written(value[name]!)}`)
     .join(',')}}`
+}
+
+/** The same text, with a place to rest before each list and each object. */
+function* writing(value: Json): Generator<void, string> {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  yield
+  const parts: string[] = []
+  if (Array.isArray(value)) {
+    for (const item of value) parts.push(yield* writing(item))
+    return `[${parts.join(',')}]`
+  }
+  for (const name of Object.keys(value).sort()) parts.push(`${JSON.stringify(name)}:${yield* writing(value[name]!)}`)
+  return `{${parts.join(',')}}`
 }
 
 /**
@@ -24,9 +38,21 @@ export function canonicalJson(value: Json): string {
   return written(value)
 }
 
+/** The same for a value that can be a large answer of a business system. */
+export async function canonicalInTurns(value: Json, turns: Turns): Promise<string> {
+  const problem = notJson(value)
+  if (problem) throw new TypeError(`this is not JSON: ${problem}`)
+  await turns.rest()
+  const text = await inTurns(writing(value), turns)
+  await turns.rest()
+  return text
+}
+
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
 export const inputDigest = (input: Json): string => sha256(canonicalJson(input))
+/** `inputDigest` of a value that can be large. */
+export const largeDigest = async (value: Json, turns: Turns): Promise<string> => sha256(await canonicalInTurns(value, turns))
 
 /**
  * One spelling of a key field. A model, a scan or a letter writes the same number with a space more, a sign that nobody sees or letters of

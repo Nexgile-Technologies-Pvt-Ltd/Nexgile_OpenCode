@@ -4,6 +4,7 @@
  * A system writes down what it got in its own way: in an address, in JSON, in JSON that lies in JSON, in a page, or the whole header in
  * base64. So a secret is found by its signs, each in any of these ways, and inside of a longer text that was encoded as a whole.
  */
+import { atOnce } from '../clock/index.ts'
 import type { Json } from '../contracts/index.ts'
 
 const INSTEAD = '[secret]'
@@ -141,12 +142,22 @@ export function secretCleaner(secrets: readonly string[]): (text: string) => str
   }
 }
 
-/** The same for all of a value. A name can hold a secret as well as a text, and a number can be one. */
-export function cleanedValue(value: Json, clean: (text: string) => string): Json {
+/** The same for all of a value. A name can hold a secret as well as a text, and a number can be one. It can rest between two texts (`inTurns`). */
+export function* valueCleaned(value: Json, clean: (text: string) => string): Generator<void, Json> {
+  yield
   if (typeof value === 'string') return clean(value)
   if (typeof value === 'number') return clean(String(value)) === INSTEAD ? INSTEAD : value
   if (typeof value !== 'object' || value === null) return value
-  return Array.isArray(value) ? value.map((item) => cleanedValue(item, clean)) : Object.fromEntries(Object.entries(value).map(([name, item]) => [clean(name), cleanedValue(item, clean)]))
+  if (Array.isArray(value)) {
+    const items: Json[] = []
+    for (const item of value) items.push(yield* valueCleaned(item, clean))
+    return items
+  }
+  const fields: Array<[string, Json]> = []
+  for (const [name, item] of Object.entries(value)) fields.push([clean(name), yield* valueCleaned(item, clean)])
+  return Object.fromEntries(fields)
 }
+
+export const cleanedValue = (value: Json, clean: (text: string) => string): Json => atOnce(valueCleaned(value, clean))
 
 export const withoutSecrets = (text: string, secrets: readonly string[]): string => secretCleaner(secrets)(text)

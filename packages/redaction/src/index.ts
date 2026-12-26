@@ -222,7 +222,8 @@ const CONNECTION_ATTRIBUTE_RE = /(connectionstring\s{0,20}=\s{0,20})("[^"]{1,400
 /** A credential of a connection string wherever it stands: after a `;` or as the first thing between quotes or tags. */
 const LOOSE_CREDENTIAL_RE = new RegExp(
   String.raw`((?:[;"'>]|${QUOTE_ENTITY})\s{0,20}(?:password|pwd|passwd|accountkey|sharedaccesskey|sharedaccesssignature)\s{0,20}=\s{0,20}'?)`
-  + String.raw`(?:${QUOTE_ENTITY}(?:(?!${QUOTE_ENTITY})[^<\r\n])+(?:${QUOTE_ENTITY})?|(?<=')[^'\r\n]+(?=')|(?:(?!${QUOTE_ENTITY})&#?\w{1,8};|[^\s;"'<>&]|[^\S\r\n]+(?=[^\s;"'<>&=]+\s{0,20}[;"'<]))+)`,
+  // nothing comes behind the repeated parts that could fail, so a part can take many letters at once: one by one, a long value took a hundred times as long
+  + String.raw`(?:${QUOTE_ENTITY}(?:[^<\r\n&]+|(?!${QUOTE_ENTITY})&)+(?:${QUOTE_ENTITY})?|(?<=')[^'\r\n]+(?=')|(?:(?!${QUOTE_ENTITY})&#?\w{1,8};|[^\s;"'<>&]+|[^\S\r\n]+(?=[^\s;"'<>&=]+\s{0,20}[;"'<]))+)`,
   'gi',
 );
 /** The signature of a link to a file in cloud storage. */
@@ -263,7 +264,7 @@ export function redactSecretsInMarkup(text: string): string {
  * stderr of MCP servers). Each match keeps its prefix (the key name or
  * scheme) so the line stays readable.
  */
-const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
+const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: string, rest?: string) => string)]> = [
   // Authorization: Bearer abc / Basic abc
   [/\b(authorization\s*[:=]\s*)(?:bearer|basic|token)?\s*[^\s,;"']+/gi, `$1${REDACTED_VALUE}`],
   [/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_VALUE}`],
@@ -292,10 +293,10 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(glpat-)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
   [/\b(AIza)[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g, `$1${REDACTED_VALUE}`],
   [/(\bhooks\.slack\.com\/services\/)T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{16,}/g, `$1${REDACTED_VALUE}`],
-  // A JSON Web Token
-  [/\b(eyJ)[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/g, `$1${REDACTED_VALUE}`],
-  // user:password@host in URLs
-  [/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+@/gi, `$1${REDACTED_VALUE}@`],
+  // A JSON Web Token. What only begins like one is passed as a whole: "-eyJ1-eyJ1-…" would be read again from each of them
+  [/\b(eyJ)[A-Za-z0-9_-]{8,}(\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,})?/g, (all, prefix, rest) => (rest ? prefix + REDACTED_VALUE : all)],
+  // user:password@host in URLs. Only the last letter of `postgres` is looked at: a text of "a-a-a-…" would be read again from each of them
+  [/([a-z0-9+.-]:\/\/[^\s:/@]+:)[^\s@/]+@/gi, `$1${REDACTED_VALUE}@`],
 ];
 
 /**
@@ -305,7 +306,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
 export function redactSecretsInText(text: string): string {
   let out = redactSecretsInMarkup(text);
   for (const [pattern, replacement] of TEXT_SECRET_PATTERNS) {
-    out = out.replace(pattern, replacement);
+    out = typeof replacement === 'string' ? out.replace(pattern, replacement) : out.replace(pattern, replacement);
   }
   return out;
 }

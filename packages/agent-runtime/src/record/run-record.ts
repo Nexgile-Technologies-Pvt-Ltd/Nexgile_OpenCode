@@ -7,12 +7,13 @@
  * write an action and its event together or not at all. `append` does both for everybody else.
  */
 
+import { inTurns, Turns } from '../clock/index.ts'
 import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
 import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
-import { hideSecrets } from './hide-secrets.ts'
+import { secretsHidden } from './hide-secrets.ts'
 import { closePrivate, openPrivate } from './private-part.ts'
 
 const MAX_KEY_BYTES = 1000
@@ -126,7 +127,9 @@ export class StoredRunRecord implements RunRecord {
     if (eventKey === '' || Buffer.byteLength(eventKey) > MAX_KEY_BYTES || eventKey.includes('\0') || !eventKey.isWellFormed()) {
       throw new NotRecorded(`The name of an event is a text of 1 to ${MAX_KEY_BYTES} bytes`)
     }
-    const event = checkEvent(hideSecrets(input.event as unknown as JsonObject) as unknown as RunEvent)
+    const turns = new Turns()
+    const event = checkEvent((await inTurns(secretsHidden(input.event as unknown as JsonObject), turns)) as unknown as RunEvent)
+    await turns.rest()
     const { clear: details, personal: hidden } = splitPersonal(event)
     // Without a key the personal data of the case was deleted. Nothing new is kept then.
     const key = personalFieldsOf(event.type, event.v).length > 0 ? await caseKey() : null
@@ -134,7 +137,7 @@ export class StoredRunRecord implements RunRecord {
       input: { ...input, event },
       details: await store.keep(scope.areaId, `records/${scope.runId}`, details),
       detailsDigest: jsonDigest(details),
-      private: key && (await closePrivate(store.objects, scope, eventKey, key, hidden)),
+      private: key && (await closePrivate(store.objects, scope, eventKey, key, hidden, turns)),
     }
   }
 }

@@ -75,10 +75,19 @@ const PIECES: Readonly<Record<string, string>> = {
   'pictures': 'data:image/png;base64,',
 }
 
+/** What is worse behind something else than behind itself. */
+const BEHIND: Readonly<Record<string, readonly [first: string, piece: string]>> = {
+  // each of them is one only because a Latin letter stands before the first
+  'letters that look alike behind a Latin one': ['a', '\u043E'],
+  'letters that look alike in a word': ['ignore', '\u0430\u0435'],
+  'digits behind a key': ['sk-', 'a1'],
+  'letters behind a mailbox': ['a@', 'b'],
+}
+
 describe('time grows with the length only', () => {
-  for (const [name, piece] of Object.entries(PIECES)) {
+  for (const [name, [first, piece]] of [...Object.entries(PIECES).map(([name, piece]) => [name, ['', piece]] as const), ...Object.entries(BEHIND)]) {
     test(name, async () => {
-      const [short, long] = [await best(piece.repeat(Math.ceil(25_000 / piece.length))), await best(piece.repeat(Math.ceil(100_000 / piece.length)))]
+      const [short, long] = [await best(first + piece.repeat(Math.ceil(25_000 / piece.length))), await best(first + piece.repeat(Math.ceil(100_000 / piece.length)))]
       expect({ long: Math.round(long), linear: long < Math.max(60, short * 10) }).toEqual({ long: Math.round(long), linear: true })
       expect(long).toBeLessThan(1_000)
     })

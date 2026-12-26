@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { Turns } from '../../clock/index.ts'
 import type { Json } from '../../contracts/index.ts'
-import { canonicalJson, inputDigest, isUsableKey, keyDigest, sentKey } from '../key.ts'
+import { randomFrom } from '../../testing/random.ts'
+import { longestStop } from '../../testing/standstill.ts'
+import { canonicalInTurns, canonicalJson, inputDigest, isUsableKey, keyDigest, largeDigest, sentKey } from '../key.ts'
 
 describe('the key of an attempt', () => {
   test('area, action and each field count, and where one ends', () => {
@@ -42,6 +45,29 @@ describe('the key of an attempt', () => {
 })
 
 describe('the digest of an input', () => {
+  test('is the same when a large value is written in pieces of time', async () => {
+    const names = ['b', 'a', '10', '9', 'é', '__proto__', '"', '']
+    for (let story = 1; story <= 2_000; story++) {
+      const random = randomFrom(story * 7_919)
+      const valueOf = (depth: number): Json => {
+        const kind = random.below(depth > 4 ? 5 : 10)
+        if (kind < 5) return random.pick<Json>([null, true, 0, 1e21, 0.1, '', 'a"b', '\u2028', 'é', '\\'])
+        const items = Array.from({ length: random.below(4) }, () => valueOf(depth + 1))
+        return kind < 7 ? items : Object.fromEntries(items.map((item) => [random.pick(names), item]))
+      }
+      const value = valueOf(0)
+      expect({ story, text: await canonicalInTurns(value, new Turns()) }).toEqual({ story, text: canonicalJson(value) })
+    }
+    const lines = Array.from({ length: 60_000 }, (_, i) => ({ note: `Main Street ${i}`, id: `inv-${i}`, amount: `${i}.50` }))
+    let digest = ''
+    const stopped = await longestStop(async () => {
+      digest = await largeDigest(lines, new Turns())
+    })
+    expect(digest).toBe(inputDigest(lines))
+    // 30 ms on a quiet machine, and 100 in one piece
+    expect(stopped).toBeLessThan(250)
+  })
+
   test('the order of names does not count, everything else does', () => {
     expect(inputDigest({ a: 1, b: { d: [1, 2], c: null } })).toBe(inputDigest({ b: { c: null, d: [1, 2] }, a: 1 }))
     const different: Json[] = [{ a: 1 }, { a: '1' }, { a: 1, b: null }, { a: [1] }, { A: 1 }, {}, [], null, '', 0, false, { a: '1.0' }, { a: '1 ' }]

@@ -3,8 +3,9 @@
  * store, encrypted with the key of its case: when the personal data of the case is deleted, nobody can open it any more, and it goes with the
  * values of its run. Before that it goes after the days that the area sets.
  */
+import { Turns } from '../clock/index.ts'
 import type { Clock, Comparison, Json, JsonObject, Observation, Observations, RunScope } from '../contracts/index.ts'
-import { canonicalJson, inputDigest } from '../ledger/key.ts'
+import { canonicalJson, inputDigest, largeDigest } from '../ledger/key.ts'
 import { decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { addObservation, forgetObservation, getArea, getObservations, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
 import { changesIn, questionOf, type Seen, takesPlaceBy, versionFor, whatCounts } from './what-counts.ts'
@@ -40,8 +41,11 @@ export class StoredObservations implements Observations {
     const place = { areaId, runId, id: `obs-${Bun.randomUUIDv7()}` }
     const { key, days } = await store.inArea(areaId, async (tx) => ({ key: await openCaseKey(keys, tx, seen.scope), days: observationDaysOf((await getArea(tx))?.settings ?? null) }), 'observations.key')
     if (key === null) throw new Error('The personal data of this case was deleted, so nothing new is kept for it.')
+    const turns = new Turns()
+    const observation: Observation = { ...seen, observationId: place.id, digest: await largeDigest(output, turns) }
+    await turns.rest()
     const bytes = encrypt(key, sealOf(place), new TextEncoder().encode(JSON.stringify(output)))
-    const observation: Observation = { ...seen, observationId: place.id, digest: inputDigest(output) }
+    await turns.rest()
     const kept = { digest: sha256(bytes), size: bytes.length, keyId: null, until: new Date(Date.parse(at) + days * DAY_MS) }
     // the bytes come first: a row never names bytes that are not there
     await store.objects.put(`${folderOf(place)}${kept.digest}`, bytes)

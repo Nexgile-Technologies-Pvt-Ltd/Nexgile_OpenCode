@@ -1,6 +1,7 @@
 /** What a connector needs to sign in, and how it keeps that to itself. */
+import { inTurns, Turns } from '../clock/index.ts'
 import type { FoundDocument, Json, ToolOutcome } from '../contracts/index.ts'
-import { cleanedValue, secretCleaner } from '../secrets/without.ts'
+import { secretCleaner, valueCleaned } from '../secrets/without.ts'
 import { CallFailure, whyNoSettings } from './failure.ts'
 
 /** What the Runtime knows about a connection. Why it cannot be read stays out of the message: that can name where a secret is. */
@@ -25,11 +26,13 @@ export function usableSecret(secret: string | null, system: string): string {
 }
 
 /** A system that repeats a secret in its answer gives it to nobody. */
-export function cleaned(outcome: ToolOutcome, secrets: readonly string[]): ToolOutcome {
+export async function cleaned(outcome: ToolOutcome, secrets: readonly string[]): Promise<ToolOutcome> {
   if (secrets.length === 0) return outcome
   const words = secretCleaner(secrets)
   if (outcome.kind !== 'done') return { ...outcome, message: words(outcome.message) }
-  return { ...outcome, output: cleanedValue(outcome.output, words), ...(outcome.documents && { documents: cleanedValue(outcome.documents as unknown as Json, words) as unknown as FoundDocument[] }) }
+  const turns = new Turns()
+  const output = await inTurns(valueCleaned(outcome.output, words), turns)
+  return { ...outcome, output, ...(outcome.documents && { documents: (await inTurns(valueCleaned(outcome.documents as unknown as Json, words), turns)) as unknown as FoundDocument[] }) }
 }
 
 /** The two ways to sign in never mix: a person's own account, or one that belongs to the connection. */

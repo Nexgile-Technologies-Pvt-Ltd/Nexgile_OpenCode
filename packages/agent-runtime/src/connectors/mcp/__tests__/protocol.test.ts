@@ -369,4 +369,15 @@ describe('a stream of events', () => {
       expect(await eventsIn(...text)).toEqual(whole)
     }
   })
+
+  test('takes time with its length only, also when one line of it comes in very many parts', async () => {
+    const took = async (parts: number) => {
+      const begun = performance.now()
+      expect((await eventsIn('data: ', ...Array.from({ length: parts }, () => 'x'.repeat(100)), '\n\n'))[0]).toHaveLength(parts * 100)
+      return performance.now() - begun
+    }
+    await took(1_000)
+    // before, each part was a look at all that was there: 160 times as long
+    expect(await took(40_000)).toBeLessThan(Math.max(250, 40 * (await took(4_000))))
+  })
 })

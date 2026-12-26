@@ -3,9 +3,10 @@
  * in the row. More of them lie in the object store, and the row has their digest and size in their place.
  */
 
+import { Turns } from '../clock/index.ts'
 import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
 import { INLINE_BYTES, type ObjectStore } from '../store/index.ts'
-import { canonicalJson } from '../ledger/key.ts'
+import { canonicalInTurns, canonicalJson } from '../ledger/key.ts'
 import { decrypt, encrypt } from './case-keys.ts'
 import { digestOf } from './digest.ts'
 
@@ -21,8 +22,9 @@ const placeOf = ({ areaId, runId }: Place, eventKey: string): string => `run-eve
 /** With the values of the run and not with its record, so that they go when the case is forgotten. */
 const objectOf = ({ areaId, runId }: Place, digest: string): string => `${areaId}/runs/${runId}/private-${digest}`
 
-export async function closePrivate(objects: ObjectStore, place: Place, eventKey: string, caseKey: Uint8Array, fields: JsonObject): Promise<Uint8Array> {
-  const bytes = encrypt(caseKey, placeOf(place, eventKey), new TextEncoder().encode(canonicalJson(fields)))
+export async function closePrivate(objects: ObjectStore, place: Place, eventKey: string, caseKey: Uint8Array, fields: JsonObject, turns = new Turns()): Promise<Uint8Array> {
+  const bytes = encrypt(caseKey, placeOf(place, eventKey), new TextEncoder().encode(await canonicalInTurns(fields, turns)))
+  await turns.rest()
   if (bytes.length < INLINE_BYTES) return Buffer.concat([Buffer.from([HERE]), bytes])
   const digest = digestOf(bytes)
   await objects.put(objectOf(place, digest), bytes)
@@ -49,6 +51,12 @@ export async function loadPrivate(objects: ObjectStore, place: Place, part: Uint
 }
 
 export async function openPrivate(objects: ObjectStore, place: Place, eventKey: string, caseKey: Uint8Array, part: Uint8Array): Promise<JsonObject> {
-  const clear = decrypt(caseKey, placeOf(place, eventKey), await loadPrivate(objects, place, part))
-  return JSON.parse(new TextDecoder().decode(clear)) as { [name: string]: Json }
+  const turns = new Turns()
+  const bytes = await loadPrivate(objects, place, part)
+  await turns.rest()
+  const text = new TextDecoder().decode(decrypt(caseKey, placeOf(place, eventKey), bytes))
+  await turns.rest()
+  const fields = JSON.parse(text) as { [name: string]: Json }
+  await turns.rest()
+  return fields
 }

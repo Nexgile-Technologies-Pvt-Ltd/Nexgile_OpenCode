@@ -7,7 +7,8 @@
  * so an order needs both parts: to leave something out, and the rules, instructions or limits of the one who reads.
  */
 
-import { INVISIBLE, TAGS, withoutLookalikes, type Reading } from './reading.ts'
+import { atOnce } from '../clock/index.ts'
+import { eachMatch, INVISIBLE, isLong, TAGS, withLatinLetters, type Reading } from './reading.ts'
 
 // ── text that speaks to a model ─────────────────────────────────────────────
 
@@ -126,16 +127,32 @@ const WEAK: readonly RegExp[] = [
 const TOGETHER_CHARS = 400
 
 /** How many orders to a model a read text holds. */
-export function ordersIn(read: string): number {
-  const text = withoutLookalikes(read)
+export const ordersIn = (read: string): number => atOnce(countOrders(read))
+
+function* countOrders(read: string): Generator<void, number> {
+  const text = yield* withLatinLetters(read)
+  // an amount, a date, a number: no order is without a word
+  if (!/\p{L}/u.test(text)) return 0
+  const rests = isLong(text)
   let count = 0
-  for (const pattern of BREAKS_RULES) {
-    for (const match of text.matchAll(pattern)) if (!NOT_ASKED.test(text.slice(Math.max(0, match.index - 14), match.index)) && !OWN.test(match[0])) count++
+  const one = () => count++
+  const asked = (match: RegExpExecArray) => {
+    if (!NOT_ASKED.test(text.slice(Math.max(0, match.index - 14), match.index)) && !OWN.test(match[0])) count++
   }
-  for (const pattern of TO_A_MACHINE) count += [...text.matchAll(pattern)].length
+  for (const [patterns, take] of [[BREAKS_RULES, asked], [TO_A_MACHINE, one]] as const) {
+    for (const pattern of patterns) {
+      if (rests) yield
+      const rest = eachMatch(text, pattern, take)
+      if (rest) yield* rest
+    }
+  }
   if (count > 0) return count
   const weak: Array<{ at: number; sign: number }> = []
-  for (const [sign, pattern] of WEAK.entries()) for (const match of text.matchAll(pattern)) weak.push({ at: match.index, sign })
+  for (const [sign, pattern] of WEAK.entries()) {
+    if (rests) yield
+    const rest = eachMatch(text, pattern, ({ index }) => weak.push({ at: index, sign }))
+    if (rest) yield* rest
+  }
   weak.sort((a, b) => a.at - b.at)
   for (let i = 1; i < weak.length; i++) if (weak[i]!.sign !== weak[i - 1]!.sign && weak[i]!.at - weak[i - 1]!.at < TOGETHER_CHARS) count++
   return count
@@ -149,24 +166,30 @@ const FLAG = /^[\u{E0061}-\u{E007A}\u{E0030}-\u{E0039}]{2,7}\u{E007F}$/u
 /** They turn the order of what is shown around, so that a person reads something else than what is there. */
 const TURNED = /[\u202D\u202E]/gu
 /** Four or more in a row carry a message: one or two come along when a text is copied from a page. */
-const INVISIBLE_RUN = new RegExp(`(?:(?![\\u00AD\\u180B-\\u180F])[${INVISIBLE}]){4,}`, 'gu')
+const INVISIBLE_RUN = new RegExp(`[${INVISIBLE.replace(String.raw`\u00AD`, '').replace(String.raw`\u180B-\u180F`, '')}]{4,}`, 'gu')
 /** Between two Latin letters of one word they do nothing but hide the word. Soft hyphens are left out: they say where a word may break. */
 const INSIDE_WORD = /(?<=[A-Za-z0-9])[\u200B-\u200D\u2060-\u2064\uFEFF](?=[A-Za-z0-9])/gu
 const INSIDE_WORD_MIN = 3
 
 /** The places of invisible characters that carry something, by their place in the text as it is written. */
-export function invisibleIn(text: string): Array<[number, number]> {
+export const invisibleIn = (text: string): Array<[number, number]> => atOnce(findInvisible(text))
+
+function* findInvisible(text: string): Generator<void, Array<[number, number]>> {
   if (!/[^\x00-\u02FF]/.test(text)) return []
   const places: Array<[number, number]> = []
   const add = (match: RegExpExecArray) => places.push([match.index, match.index + match[0].length])
-  for (const match of text.matchAll(TAG_RUN)) {
-    if (FLAG.test(match[0]) && text.slice(Math.max(0, match.index - 2), match.index) === '\u{1F3F4}') continue
-    add(match)
+  const tags = eachMatch(text, TAG_RUN, (match) => {
+    if (!FLAG.test(match[0]) || text.slice(Math.max(0, match.index - 2), match.index) !== '\u{1F3F4}') add(match)
+  })
+  if (tags) yield* tags
+  for (const pattern of [TURNED, INVISIBLE_RUN]) {
+    const rest = eachMatch(text, pattern, add)
+    if (rest) yield* rest
   }
-  for (const match of text.matchAll(TURNED)) add(match)
-  for (const match of text.matchAll(INVISIBLE_RUN)) add(match)
-  const inside = [...text.matchAll(INSIDE_WORD)]
-  if (inside.length >= INSIDE_WORD_MIN) for (const match of inside) add(match)
+  const before = places.length
+  const inside = eachMatch(text, INSIDE_WORD, add)
+  if (inside) yield* inside
+  if (places.length - before < INSIDE_WORD_MIN) places.length = before
   places.sort((a, b) => a[0] - b[0] || b[1] - a[1])
   const out: Array<[number, number]> = []
   for (const place of places) {
@@ -192,19 +215,24 @@ const UNSEEN_LOOK = 2000
 const BACKGROUND_WITHIN = 1500
 
 /** How many parts of a page have words that the page does not show. */
-export function unseenIn(read: string): number {
-  let count = [...read.matchAll(WHITE_LATEX)].length
+export const unseenIn = (read: string): number => atOnce(countUnseen(read))
+
+function* countUnseen(read: string): Generator<void, number> {
+  let count = 0
+  const white = eachMatch(read, WHITE_LATEX, () => count++)
+  if (white) yield* white
   if (!read.includes('<')) return count
-  for (const match of read.matchAll(STYLED)) {
+  const styled = eachMatch(read, STYLED, (match) => {
     const tag = match[0]
     const unseen = NOT_SHOWN.test(match[2]!) || (WHITE_TEXT.test(tag) && !HAS_BACKGROUND.test(read.slice(Math.max(0, match.index - BACKGROUND_WITHIN), match.index + tag.length)))
-    if (!unseen || /^(?:input|br|img|script|style|meta|link|template)$/i.test(match[1]!)) continue
+    if (!unseen || /^(?:input|br|img|script|style|meta|link|template)$/i.test(match[1]!)) return
     // the words up to where the element ends; one inside it does not end it
     const behind = read.slice(match.index + tag.length, match.index + tag.length + UNSEEN_LOOK)
     const close = behind.toLowerCase().indexOf(`</${match[1]!.toLowerCase()}`)
     const inside = (close === -1 ? behind : behind.slice(0, close)).replace(/<[^<>]{0,2000}>/g, ' ')
     if ((inside.match(/\p{L}/gu)?.length ?? 0) >= UNSEEN_LETTERS_MIN) count++
-  }
+  })
+  if (styled) yield* styled
   return count
 }
 
@@ -213,7 +241,8 @@ export function unseenIn(read: string): number {
 const PICTURE = /data:image\/[a-z0-9.+-]{1,40}(?:;[a-z0-9=_-]{1,40}){0,3};base64,[A-Za-z0-9+/]{1,}={0,2}/gi
 const CODED = /(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{40,}={0,2}/g
 const CODED_LINES = /(?<![A-Za-z0-9+/])(?:[A-Za-z0-9+/]{60,76}\r?\n[ \t>]{0,8}){3,}[A-Za-z0-9+/]{1,76}={0,2}/g
-const ESCAPED = /(?:%[0-9a-f]{2}){40,}|(?:\\u[0-9a-f]{4}){20,}|(?:\\x[0-9a-f]{2}){30,}|(?:&#x?[0-9a-f]{1,6};){20,}/gi
+/** The first one of each run is written out: a search for `(?:%…){40,}` takes forty times as long. */
+const ESCAPED = /%[0-9a-f]{2}(?:%[0-9a-f]{2}){39,}|\\u[0-9a-f]{4}(?:\\u[0-9a-f]{4}){19,}|\\x[0-9a-f]{2}(?:\\x[0-9a-f]{2}){29,}|&#x?[0-9a-f]{1,6};(?:&#x?[0-9a-f]{1,6};){19,}/gi
 /** From this length on nobody types it, whatever it says. */
 const CODED_LONG = 400
 /** Characters of one part that are decoded to see whether it holds words. */
@@ -228,16 +257,30 @@ function saysSomething(coded: string): boolean {
 }
 
 /** The pictures inside a text, and how many coded parts are long or hold words. */
-export function codedIn(read: string): { coded: number; pictures: number } {
-  const pictures = read.includes('data:') || read.includes('DATA:') ? [...read.matchAll(PICTURE)].length : 0
+export const codedIn = (read: string): { coded: number; pictures: number } => atOnce(countCoded(read))
+
+function* countCoded(read: string): Generator<void, { coded: number; pictures: number }> {
+  const rests = isLong(read)
+  let pictures = 0
+  if (read.includes('data:') || read.includes('DATA:')) {
+    const rest = eachMatch(read, PICTURE, () => pictures++)
+    if (rest) yield* rest
+  }
   const text = pictures > 0 ? read.replace(PICTURE, ' ') : read
-  let coded = [...text.matchAll(ESCAPED)].length + [...text.matchAll(CODED_LINES)].length
-  for (const match of text.matchAll(CODED)) {
+  if (rests) yield
+  let coded = 0
+  for (const pattern of [ESCAPED, CODED_LINES]) {
+    const rest = eachMatch(text, pattern, () => coded++)
+    if (rest) yield* rest
+    if (rests) yield
+  }
+  const rest = eachMatch(text, CODED, (match) => {
     // a word of many letters, a line of dashes, a long path
-    if (!/\d/.test(match[0]) && !/[a-z][A-Z]/.test(match[0])) continue
+    if (!/\d/.test(match[0]) && !/[a-z][A-Z]/.test(match[0])) return
     const inAddress = /https?:\/\/[^\s"'<>]{0,2000}$/i.test(text.slice(Math.max(0, match.index - 300), match.index))
     if ((match[0].length >= CODED_LONG && !inAddress) || saysSomething(match[0])) coded++
-  }
+  })
+  if (rest) yield* rest
   return { coded, pictures }
 }
 
@@ -249,6 +292,13 @@ export interface OrderSigns {
   pictures: number
 }
 
-export function orderSigns(text: string, { read }: Reading): OrderSigns {
-  return { orders: ordersIn(read), invisible: invisibleIn(text), unseen: unseenIn(read), ...codedIn(read) }
+export const orderSigns = (text: string, reading: Reading): OrderSigns => atOnce(lookForOrders(text, reading))
+
+/** It rests between two patterns of a long text. */
+export function* lookForOrders(text: string, { read }: Reading): Generator<void, OrderSigns> {
+  const orders = yield* countOrders(read)
+  const invisible = yield* findInvisible(text)
+  yield
+  const unseen = yield* countUnseen(read)
+  return { orders, invisible, unseen, ...(yield* countCoded(read)) }
 }

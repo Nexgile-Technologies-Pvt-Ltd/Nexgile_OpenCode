@@ -1,4 +1,5 @@
 /** What came over the network: read with a limit, and without losing a digit. */
+import type { Turns } from '../clock/index.ts'
 import { isTooDeep } from '../content-checks/depth.ts'
 import type { Json } from '../contracts/index.ts'
 import { CallFailure } from './failure.ts'
@@ -8,15 +9,34 @@ import { CallFailure } from './failure.ts'
  * silently be another amount. A value that goes too deep is none: nothing here could look into it.
  */
 export function readJson(text: string): Json | undefined {
+  const read = parsed(text)
+  return isTooDeep(read) ? undefined : read
+}
+
+/** The same for a text that can have 10 MB. */
+export async function readLargeJson(text: string, turns: Turns): Promise<Json | undefined> {
+  await turns.rest()
+  const read = parsed(text)
+  await turns.rest()
+  const isUsable = !isTooDeep(read)
+  await turns.rest()
+  return isUsable ? read : undefined
+}
+
+function parsed(text: string): Json | undefined {
   try {
-    const read = JSON.parse(text, function (_name, value: Json, context?: { source?: string }) {
-      return typeof value === 'number' && context?.source !== undefined && losesDigits(context.source, value) ? context.source : value
-    } as (name: string, value: Json) => Json) as Json
-    return isTooDeep(read) ? undefined : read
+    // with a function for each value, 10 MB take three times as long
+    return (MAY_LOSE_DIGITS.test(text) ? JSON.parse(text, withAllDigits as (name: string, value: Json) => Json) : JSON.parse(text)) as Json
   } catch {
     return undefined
   }
 }
+
+/** A number of 15 signs or more, or one with a power, may stand here. Within a text, only one between two commas looks like it. */
+const MAY_LOSE_DIGITS = /(?:^|[[:,])\s*-?(?:[\d.]{15}|\d[\d.]*e[+-]?\d)[\d.]*(?:e[+-]?\d+)?\s*(?:[\],}]|$)/i
+
+const withAllDigits = (_name: string, value: Json, context?: { source?: string }): Json =>
+  typeof value === 'number' && context?.source !== undefined && losesDigits(context.source, value) ? context.source : value
 
 function losesDigits(source: string, value: number): boolean {
   if (source.length <= 15 && !/[eE]/.test(source)) return false

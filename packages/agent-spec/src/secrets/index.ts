@@ -1,2 +1,2 @@
 /** Keys, tokens and passwords in a text. */
-export { secretPlaces } from './secrets.ts'
+export { findSecrets, secretPlaces } from './secrets.ts'

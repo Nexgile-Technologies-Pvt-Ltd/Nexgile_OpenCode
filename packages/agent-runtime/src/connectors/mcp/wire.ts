@@ -1,8 +1,9 @@
 /** One message to a server and its answer, over Streamable HTTP: the same for both versions of the protocol. */
+import { Turns } from '../../clock/index.ts'
 import type { Json, JsonObject } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { CallFailure, networkFailure } from '../failure.ts'
-import { readJson, textOf } from '../json.ts'
+import { readLargeJson, textOf } from '../json.ts'
 
 export interface Message {
   method: string
@@ -60,10 +61,11 @@ export async function post({ fetch, url, headers, message, signal, maxBytes, sys
     if (kind === 'application/json') {
       let whole = ''
       for await (const part of text) whole += part
-      return { ...answer, ...answerIn(readJson(whole), message.id, response.ok) }
+      const said = await readLargeJson(whole, new Turns())
+      return { ...answer, ...answerIn(said, message.id, response.ok) }
     }
     for await (const event of eventsOf(text)) {
-      const said = readJson(event)
+      const said = await readLargeJson(event, new Turns())
       const found = answerIn(said, message.id, response.ok)
       if (found) return { ...answer, ...found }
       if (isObject(said) && typeof said.method === 'string' && (typeof said.id === 'string' || typeof said.id === 'number')) await onRequest?.({ id: said.id, method: said.method })
@@ -86,13 +88,17 @@ function answerIn(said: unknown, id: number, isOk: boolean): Pick<Answer, 'resul
 
 /** The data of each event of a stream. A stream that ends in the middle of an event has not sent it. */
 export async function* eventsOf(text: AsyncIterable<string>): AsyncGenerator<string> {
-  let rest = ''
+  // a large answer is one line in a thousand parts, so only what is new is looked at
+  let begun = ''
+  let held = ''
   let data: string[] = []
   for await (const part of text) {
-    rest += part
+    const all = held + part
     // a carriage return at the end may be the first half of a line break
-    const lines = rest.split(rest.endsWith('\r') ? /\r\n|\n|\r(?!$)/ : /\r\n|\n|\r/)
-    rest = lines.pop()!
+    held = all.endsWith('\r') ? '\r' : ''
+    const lines = (held === '' ? all : all.slice(0, -1)).split(/\r\n|\n|\r/)
+    lines[0] = begun + lines[0]!
+    begun = lines.pop()!
     for (const line of lines) {
       if (line === '') {
         if (data.length > 0) yield data.join('\n')

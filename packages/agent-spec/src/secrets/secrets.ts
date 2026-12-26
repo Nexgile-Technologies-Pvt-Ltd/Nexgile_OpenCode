@@ -9,7 +9,10 @@
 
 interface SecretShape {
   id: string
-  /** Global. The group `key` is the value when the shape needs words around it. Every repeat is bounded or runs over one kind of character. */
+  /**
+   * Global. The group `key` is the value when the shape needs words around it, and without the group `rest` it is none. Every repeat is bounded
+   * or runs over one kind of character.
+   */
   pattern: RegExp
 }
 
@@ -33,7 +36,8 @@ const SHAPES: readonly SecretShape[] = [
   { id: 'shop-token', pattern: /\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b/g },
   { id: 'azure-account-key', pattern: /\b(?:AccountKey|SharedAccessKey)=(?<key>[A-Za-z0-9+/]{40,100}={0,2})/gd },
   { id: 'slack-webhook', pattern: /hooks\.slack\.com\/services\/(?<key>T[A-Z0-9]{6,20}\/B[A-Z0-9]{6,20}\/[A-Za-z0-9]{16,64})/gd },
-  { id: 'jwt', pattern: /\beyJ[A-Za-z0-9_-]{8,8000}\.eyJ[A-Za-z0-9_-]{8,8000}\.[A-Za-z0-9_-]{16,2000}/g },
+  // what only begins like one is passed as a whole: of "-eyJ1-eyJ1-…" everything behind each of them would be read again
+  { id: 'jwt', pattern: /\beyJ[A-Za-z0-9_-]{8,}(?<rest>\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,})?/g },
   // a token after "Bearer": long, and holding a digit, so "Bearer token" in prose is not one
   { id: 'bearer-token', pattern: /\bBearer\s{1,5}(?<key>(?=[A-Za-z._~+/-]{0,400}\d)[A-Za-z0-9._~+/-]{20,4000}={0,2})/gd },
   // the password of `scheme://user:password@host`
@@ -58,6 +62,8 @@ function privateKeys(text: string): Array<[number, number]> {
   const ends = [...text.matchAll(KEY_END)]
   let next = 0
   let doneTo = 0
+  /** The end of the line that a key begins on. It is looked for once and not for each key: a text can have thousands of them in one line. */
+  let lineEnd = 0
   for (const begin of text.matchAll(KEY_BEGIN)) {
     if (begin.index < doneTo) continue
     const bodyFrom = begin.index + begin[0].length
@@ -67,12 +73,13 @@ function privateKeys(text: string): Array<[number, number]> {
     if (end && end.index - bodyFrom < 20_000) to = end.index + end[0].length
     else {
       to = bodyFrom
-      for (let at = text.indexOf('\n', bodyFrom); at !== -1; ) {
-        const lineEnd = text.indexOf('\n', at + 1)
-        const line = text.slice(at + 1, lineEnd === -1 ? undefined : lineEnd)
+      if (lineEnd !== -1 && lineEnd < bodyFrom) lineEnd = text.indexOf('\n', bodyFrom)
+      for (let at = lineEnd; at !== -1; ) {
+        const nextEnd = text.indexOf('\n', at + 1)
+        const line = text.slice(at + 1, nextEnd === -1 ? undefined : nextEnd)
         if (line.length > 20_000 || (line.trim() !== '' && !KEY_LINE.test(line))) break
         if (line.trim() !== '') to = at + 1 + line.length
-        at = lineEnd
+        at = nextEnd
       }
     }
     const letters = text.slice(bodyFrom, end && to > end.index ? end.index : to).replace(/\\[nrt]|[^A-Za-z0-9+/=]/g, '').length
@@ -85,9 +92,22 @@ function privateKeys(text: string): Array<[number, number]> {
 
 /** Where the keys and tokens of a text stand, in no order; two shapes may name the same place. */
 export function secretPlaces(text: string): Array<[number, number]> {
+  const work = findSecrets(text)
+  for (;;) {
+    const step = work.next()
+    if (step.done) return step.value
+  }
+}
+
+/** The same for a text that can have some megabytes: between two shapes, whoever calls it can do something else. */
+export function* findSecrets(text: string): Generator<void, Array<[number, number]>> {
   const found = text.includes('PRIVATE KEY') ? privateKeys(text) : []
   for (const { pattern } of SHAPES) {
+    if (text.length > 20_000) yield
+    // most texts hold nothing, and to go through no match takes twice as long as this look
+    if (text.search(pattern) === -1) continue
     for (const match of text.matchAll(pattern)) {
+      if (match.groups && 'rest' in match.groups && match.groups.rest === undefined) continue
       const place = match.indices?.groups?.key ?? [match.index, match.index + match[0].length]
       const value = text.slice(place[0], place[1])
       if (PLACEHOLDER.test(value) || SAMPLE.test(value)) continue

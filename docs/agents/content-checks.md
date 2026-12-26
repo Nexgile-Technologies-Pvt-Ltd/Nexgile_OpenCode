@@ -205,4 +205,18 @@ Read the share of the orders with care. The rules and these texts were written b
 were written afterwards, the rules found **none** at first. They were made wider, and now find 59 of these 60. An order in
 new words will often not be found.
 
-100,000 characters take about 25 milliseconds on a machine with four processors.
+100,000 characters take about 15 milliseconds on a machine with four processors.
+
+A Runtime has one thread for all of its work, so a large value is checked in pieces of 10 milliseconds. Between two of them the other runs, the inbox
+and the health check go on. Measured on the same machine on 26 December 2026:
+
+| Value | The whole check | The longest time in which nothing else ran |
+| --- | ---: | ---: |
+| 60,000 invoices, 9 MB | 3.9 s | 70 ms |
+| One text of 10 MB | 1.3 s | 75 ms |
+| One text of 3 million characters in Japanese or Russian, full of addresses, or of keys and tokens that do not end | 0.5 to 1.3 s | 25 to 90 ms |
+| A million numbers, or a million empty lists | 0.5 s | 30 ms |
+| 50,000 invoices, 9.3 MB, on their whole way through the gateway into the record | 4.8 s | 100 ms |
+
+The rest of a stop is what cannot be cut in pieces: reading or writing 10 MB of JSON. An answer in which one number has 16 digits or more takes 0.2 s to
+read, because each digit is kept. A check whose call is canceled ends with its piece.
