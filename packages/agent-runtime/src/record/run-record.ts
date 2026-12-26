@@ -9,14 +9,17 @@
 
 import { inTurns, Turns } from '../clock/index.ts'
 import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
-import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
+import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, listRunEventsWithin, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
 import { secretsHidden } from './hide-secrets.ts'
-import { closePrivate, openPrivate } from './private-part.ts'
+import { closePrivate, openPrivate, sizeOfPrivate } from './private-part.ts'
 
 const MAX_KEY_BYTES = 1000
+/** For `each`. */
+const ROWS_AT_ONCE = 500
+const BYTES_AT_ONCE = 5_000_000
 
 export interface EventInput {
   scope: RunScope
@@ -37,6 +40,20 @@ export interface PreparedEvent {
 /** The event cannot be written, so what it speaks of must not be done. */
 export class NotRecorded extends Error {
   override readonly name = 'NotRecorded'
+}
+
+/** An event of a page. */
+export interface PageEvent extends KeptEvent {
+  /** Its personal fields are empty here, because they have so many bytes. */
+  leftOutBytes?: number
+}
+
+/** How much a page may take from the memory of the Runtime, which works for every area meanwhile. */
+export interface PageSize {
+  /** The personal fields of an event that has more bytes stay where they are, and the event says how many there are. */
+  ofOne: number
+  /** Of all events together. The one that goes over it is the last one. */
+  ofAll: number
 }
 
 export interface RunRecordOptions {
@@ -103,22 +120,85 @@ export class StoredRunRecord implements RunRecord {
     return this.add(tx, await this.prepareWith(input, () => openCaseKey(this.options.keys, tx, input.scope)))
   }
 
-  /** A page of the events of a run, or the ones with these numbers, in their order. */
-  async read(input: { areaId: string; runId: string } & ({ after: number; limit: number } | { numbers: readonly number[] })): Promise<KeptEvent[]> {
-    const { areaId, runId } = input
-    const page = await this.options.store.inArea(
+  /** The events of a run after a number, in their order, all of them in memory at the same time. `each` and `page` are for whoever does not know how large they are. */
+  async read({ areaId, runId, after, limit }: { areaId: string; runId: string; after: number; limit: number }): Promise<KeptEvent[]> {
+    const found = await this.rowsOf(areaId, runId, (tx) => listRunEvents(tx, runId, { after, limit }))
+    const events: KeptEvent[] = []
+    for (const row of found?.rows ?? []) events.push(await this.open(found!, row))
+    return events
+  }
+
+  /** The events of a run after a number, one after the other, however many there are: whoever asks for the next one has let the one before go. */
+  async *each({ areaId, runId, after = 0 }: { areaId: string; runId: string; after?: number }): AsyncGenerator<KeptEvent> {
+    for (let last = after; ; ) {
+      const found = await this.rowsOf(areaId, runId, async (tx) => (await listRunEventsWithin(tx, runId, { after: last, limit: ROWS_AT_ONCE, bytes: BYTES_AT_ONCE })).rows)
+      if (!found) return
+      for (const row of found.rows) yield await this.open(found, row)
+      if (found.rows.length === 0) return
+      last = found.rows.at(-1)!.number
+    }
+  }
+
+  /**
+   * Events for somebody who looks at them, in their order and as many as fit into `size`: the first ones after a number, or the last ones before
+   * one. `isCut`: there are more on that side.
+   */
+  async page({ areaId, runId, size, ...from }: { areaId: string; runId: string; size: PageSize; limit: number } & ({ after: number } | { before: number })): Promise<{ events: PageEvent[]; isCut: boolean }> {
+    let isCut = false
+    const found = await this.rowsOf(areaId, runId, async (tx) => {
+      const some = await listRunEventsWithin(tx, runId, { ...from, bytes: size.ofAll })
+      isCut = some.isCut
+      return some.rows
+    })
+    if (!found) return { events: [], isCut: false }
+    const isUp = 'after' in from
+    const events: PageEvent[] = []
+    let bytes = 0
+    for (const row of isUp ? found.rows : found.rows.toReversed()) {
+      if (bytes >= size.ofAll) break
+      const event = await this.openWithin(found, row, size.ofOne)
+      bytes += sizeOf(row) - (event.leftOutBytes ?? 0)
+      events.push(event)
+    }
+    return { events: isUp ? events : events.reverse(), isCut: isCut || events.length < found.rows.length }
+  }
+
+  /** The events of a run with these numbers, in their order. What does not fit into `size` any more is left out of the older ones. */
+  async withNumbers({ areaId, runId, numbers, size }: { areaId: string; runId: string; numbers: readonly number[]; size: PageSize }): Promise<PageEvent[]> {
+    const found = await this.rowsOf(areaId, runId, (tx) => listRunEventsOf(tx, runId, numbers))
+    const events: PageEvent[] = []
+    let left = size.ofAll
+    for (const row of found?.rows.toReversed() ?? []) {
+      const event = await this.openWithin(found!, row, Math.min(size.ofOne, left))
+      left -= sizeOf(row) - (event.leftOutBytes ?? 0)
+      events.push(event)
+    }
+    return events.reverse()
+  }
+
+  private rowsOf(areaId: string, runId: string, read: (tx: AreaTx) => Promise<RunEventRow[]>): Promise<{ scope: Omit<RunScope, 'releaseDigest'>; rows: RunEventRow[]; caseKey: Uint8Array | null } | null> {
+    return this.options.store.inArea(
       areaId,
       async (tx) => {
         const run = await getRun(tx, runId)
         if (!run) return null
-        return { caseId: run.caseId, rows: await ('numbers' in input ? listRunEventsOf(tx, runId, input.numbers) : listRunEvents(tx, runId, input)), caseKey: await readCaseKey(this.options.keys, tx, { areaId, caseId: run.caseId }) }
+        const scope = { areaId, runId, caseId: run.caseId }
+        return { scope, rows: await read(tx), caseKey: await readCaseKey(this.options.keys, tx, scope) }
       },
       'record.read',
     )
-    if (!page) return []
-    const events: KeptEvent[] = []
-    for (const row of page.rows) events.push(await openRow(this.options.store, { areaId, runId, caseId: page.caseId }, row, page.caseKey))
-    return events
+  }
+
+  private open(found: { scope: Omit<RunScope, 'releaseDigest'>; caseKey: Uint8Array | null }, row: RunEventRow): Promise<KeptEvent> {
+    return openRow(this.options.store, found.scope, row, found.caseKey)
+  }
+
+  /** Without its personal fields, when they have more bytes than `most`. */
+  private async openWithin(found: { scope: Omit<RunScope, 'releaseDigest'>; caseKey: Uint8Array | null }, { private: hidden, ...row }: RunEventRow, most: number): Promise<PageEvent> {
+    const bytes = hidden ? sizeOfPrivate(hidden) : 0
+    if (!hidden || !found.caseKey || bytes <= most) return this.open(found, { ...row, ...(hidden && { private: hidden }) })
+    const { personalDataDeleted: _, ...event } = await this.open(found, row)
+    return { ...event, leftOutBytes: bytes }
   }
 
   private async prepareWith(input: EventInput, caseKey: () => Promise<Uint8Array | null>): Promise<PreparedEvent> {
@@ -141,6 +221,9 @@ export class StoredRunRecord implements RunRecord {
     }
   }
 }
+
+/** How many bytes the values of an event have, wherever they lie. */
+const sizeOf = ({ private: hidden, details }: RunEventRow): number => (hidden ? sizeOfPrivate(hidden) : 0) + (details && 'size' in details ? details.size : 0)
 
 /** The key of the case, made when it is needed for the first time. Null: it was destroyed. */
 export async function openCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<Uint8Array | null> {

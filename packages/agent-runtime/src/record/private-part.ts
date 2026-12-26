@@ -38,6 +38,12 @@ export class PrivatePartLost extends Error {
   override readonly name = 'PrivatePartLost'
 }
 
+/** How many bytes the personal fields have, without reading them from the object store. */
+export function sizeOfPrivate(part: Uint8Array): number {
+  const bytes = Buffer.from(part.buffer, part.byteOffset, part.length)
+  return bytes[0] === IN_OBJECT_STORE && bytes.length === REFERENCE_BYTES ? Number(bytes.readBigUInt64BE(33)) : bytes.length
+}
+
 /** The encrypted bytes, wherever they lie, as they were written. */
 export async function loadPrivate(objects: ObjectStore, place: Place, part: Uint8Array): Promise<Uint8Array> {
   const bytes = Buffer.from(part)

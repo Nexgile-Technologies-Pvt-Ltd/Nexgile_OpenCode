@@ -16119,8 +16119,14 @@
                               "shown",
                               "hidden",
                               "other_person",
-                              "deleted"
+                              "deleted",
+                              "too_large"
                             ]
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -24338,8 +24344,14 @@
                               "shown",
                               "hidden",
                               "other_person",
-                              "deleted"
+                              "deleted",
+                              "too_large"
                             ]
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [

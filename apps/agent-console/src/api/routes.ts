@@ -1998,7 +1998,8 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "deleted"
+        values: "shown" | "hidden" | "other_person" | "deleted" | "too_large"
+        bytes?: number
       }>
       people: Record<string, string>
       keys: Record<string, string>
@@ -3136,7 +3137,8 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "deleted"
+        values: "shown" | "hidden" | "other_person" | "deleted" | "too_large"
+        bytes?: number
       }>
       people: Record<string, string>
       keys: Record<string, string>

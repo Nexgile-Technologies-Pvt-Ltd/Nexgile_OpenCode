@@ -196,6 +196,20 @@ describe('one approval', () => {
     expect(body.events.at(-1).event.step).toBe('s204')
   })
 
+  test('with large answers before it, the page has the newest that fit, and says of a very large one how large it is', async () => {
+    const { role } = await approver()
+    const run = await openRun(program)
+    for (let index = 0; index < 30; index++) await readBefore(program, run, { text: 'x'.repeat(240_000) }, { receipt: `much-${index}` })
+    await readBefore(program, run, { text: 'y'.repeat(3_000_000) }, { receipt: 'much-large' })
+    const { body } = await get(await person('Olga', 'auditor'), `/approvals/${await askApproval(program, { run, role })}/steps`)
+    expect(body.hasEarlier).toBe(true)
+    expect(JSON.stringify(body).length).toBeLessThan(5_500_000)
+    expect(body.events.at(-1)).toMatchObject({ values: 'too_large', bytes: expect.any(Number), event: { receipt: 'much-large', output: null } })
+    const done = body.events.filter(({ event }: { event: { type: string } }) => event.type === 'action.done')
+    expect(done.slice(0, -1).map(({ event }: { event: { receipt: string } }) => event.receipt)).toEqual(Array.from({ length: done.length - 1 }, (_, index) => `much-${31 - done.length + index}`))
+    expect(done.length).toBeGreaterThan(20)
+  }, 30_000)
+
   test('calls the action, the steps and the rules as the package of the run calls them, and says when an action takes another one back', async () => {
     const { role, mia } = await approver()
     const run = await openRun(program, { release: { id: await installedRelease(program), package: 'refunds' } })
@@ -285,6 +299,32 @@ describe('one approval', () => {
     expect(body.seen[0].data.text).toHaveLength(50_000)
     expect(JSON.stringify(body)).not.toContain('of another run')
   })
+
+  test('very large answers take no room from the others, and neither does what another person has read', async () => {
+    const { role, mia } = await approver()
+    const ivan = await person('Ivan', 'approver', role)
+    const run = await openRun(program)
+    const first = await readBefore(program, run, { open: '1.00' })
+    const large = await readBefore(program, run, { text: 'x'.repeat(8_000_000) })
+    const half = await readBefore(program, run, { text: 'y'.repeat(1_500_000) })
+    const theirs = await readBefore(program, run, { text: 'z'.repeat(1_500_000) }, { forPerson: ivan.id, tool: 'get-salary' })
+    const second = await readBefore(program, run, { open: '2.00' })
+    const id = await askApproval(program, { run, role, observationIds: [first, large, half, theirs, second] })
+    const seenBy = async (caller: TestCaller) => (await get(caller, `/approvals/${id}`)).body.seen.map(({ values, data }: { values: string; data: unknown }) => [values, data !== null])
+    expect(await seenBy(mia)).toEqual([['shown', true], ['too_large', false], ['shown', true], ['other_person', false], ['shown', true]])
+    // for the person whose data it is, two of 1.5 MB are too much, and the newer one is there
+    expect(await seenBy(ivan)).toEqual([['shown', true], ['too_large', false], ['too_large', false], ['shown', true], ['shown', true]])
+  }, 30_000)
+
+  test('two questions that are too large to be read are not taken for the same one', async () => {
+    const { role, mia } = await approver()
+    const run = await openRun(program)
+    const ask = (sign: string) => readBefore(program, run, { open: `${sign}.00` }, { input: { ids: sign.repeat(2_200_000) } })
+    const [one, two] = [await ask('1'), await ask('2')]
+    const id = await askApproval(program, { run, role, observationIds: [one, two] })
+    const { seen } = (await get(mia, `/approvals/${id}`)).body
+    expect(seen).toMatchObject([{ receipt: one, values: 'shown', question: null, data: { open: '1.00' }, newest: null }, { receipt: two, values: 'shown', question: null, newest: null }])
+  }, 30_000)
 
   test('who started it sees that they cannot decide, and without the role no value; who has nothing to do with it gets 404', async () => {
     const role = newRole()

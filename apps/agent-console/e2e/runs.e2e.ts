@@ -385,6 +385,51 @@ test('the record is checked, saved as a file, and printed with everything open',
   await expect(page.getByText(/is not as it was written/)).toBeHidden()
 })
 
+test('an answer of 8 MB: the pages open at once and say how large it is, and it is saved as a file', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const read: Event = { type: 'action.done', v: 1, requestKey: 'bills/1', receipt: 'R-large', output: { rows: 'x'.repeat(8_000_000) }, allowedBy: [], saw: null }
+  const small: Event = { ...read, requestKey: 'bills/2', receipt: 'R-small', output: { rows: 'three bills' } }
+  const { id } = await bench.tell('run', { caseKey: 'INV-large', events: [started(), begin('bills', 'read'), read, small, end('bills'), finished] })
+  const pages: number[] = []
+  page.on('response', async (response) => {
+    if (response.url().includes(`/runs/${id}/events?`)) pages.push((await response.body()).length)
+  })
+  const from = Date.now()
+  await open(page, bench, id)
+  await expect(page.getByRole('main')).toContainText('These values are too large for this page (8.0 MB).')
+  await expect(page.getByRole('main')).toContainText('three bills')
+  expect(Date.now() - from).toBeLessThan(3_000)
+  expect(Math.max(...pages)).toBeLessThan(20_000)
+  await expectAccessible(page)
+
+  await page.getByRole('link', { name: 'Event 3 under “Everything”' }).click()
+  // the row of the event says how large it is only when somebody opens it, as it does with everything else
+  const row = page.locator('details').filter({ hasText: 'R-large' })
+  await row.locator('summary').click()
+  await expect(row).toContainText('These values are too large for this page (8.0 MB).')
+  const link = page.getByRole('link', { name: 'Save this event as a file (JSON)' })
+  await expect(link).toHaveCount(1)
+  await expectAccessible(page)
+  const download = page.waitForEvent('download')
+  await link.click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('event-3.json')
+  const saved = JSON.parse(await text(await file.createReadStream()))
+  expect([saved.events.length, saved.events[0].number, saved.events[0].event.output.rows.length]).toEqual([1, 3, 8_000_000])
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  await noSideways(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(page.getByRole('link', { name: 'Dieses Ereignis als Datei speichern (JSON)' })).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('Diese Werte sind zu groß für diese Seite (8,0 MB).')
+  await expectAccessible(page)
+  await noSideways(page)
+  // on paper there is nothing to click on
+  await open(page, bench, id, 'print')
+  await expect(page.getByRole('main')).toContainText('Diese Werte sind zu groß für diese Seite (8,0 MB).')
+  await expect(page.getByRole('link', { name: 'Ereignis 3 unter „Alles“' })).toHaveCount(0)
+})
+
 test('a run in which a newer version of the Runtime wrote: the pages show what is known, and the check raises no alarm', async ({ page, context, bench }) => {
   await reader(bench, context)
   const { id } = await bench.tell('run', { caseKey: 'INV-newer', events: [started(), begin('pay', 'action')] })

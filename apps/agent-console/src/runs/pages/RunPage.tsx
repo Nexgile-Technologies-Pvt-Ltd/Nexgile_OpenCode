@@ -237,7 +237,7 @@ function Depths({ area, run, depth }: { area: string; run: string; depth: string
 }
 
 function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string }) {
-  const { texts } = useConsole()
+  const { texts, address } = useConsole()
   const now = useNow()
   const { events, people, keys } = followed
   const words = useMemo(() => {
@@ -247,8 +247,8 @@ function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run;
   const shown = useMemo(() => {
     if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} />
     if (depth === 'agents') return <AgentsView area={area.id} run={run} />
-    if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} />
-    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
+    if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
+    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
   }, [area, depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null

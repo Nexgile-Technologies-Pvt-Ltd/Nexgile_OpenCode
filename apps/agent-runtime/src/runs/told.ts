@@ -1,6 +1,6 @@
 /** Events of a run as the pages tell them: without the values that the reader has no right to, and with the names of the people in them. */
 import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { personalFieldsOf, withoutPersonal, type StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { type PageEvent, type PageSize, personalFieldsOf, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -24,8 +24,12 @@ const EventView = z.object({
    * - `hidden`: the caller has no right to the values of the case, or only to some of them (`own`)
    * - `other_person`: they rest on what was read with the own access of a person, who is not the caller
    * - `deleted`: the personal data of the case was deleted
+   * - `too_large`: they are too large for a page with other events. Ask for this event alone, with the number before it as `after` and 1 as
+   *   `limit`, or take the export
    */
-  values: z.enum(['shown', 'hidden', 'other_person', 'deleted']),
+  values: z.enum(['shown', 'hidden', 'other_person', 'deleted', 'too_large']),
+  /** How large the values are, when they are `too_large`. */
+  bytes: z.int().optional(),
 })
 
 export const Told = z.object({
@@ -34,6 +38,11 @@ export const Told = z.object({
   people: z.record(z.string(), z.string()),
   keys: z.record(z.string(), z.string()),
 })
+
+/** A page of events holds at most so much. An event with more stands in it without its values. */
+export const EVENTS_PAGE: PageSize = { ofOne: 250_000, ofAll: 5_000_000 }
+/** For one event alone. */
+export const WHOLE_EVENT: PageSize = { ofOne: Number.MAX_SAFE_INTEGER, ofAll: Number.MAX_SAFE_INTEGER }
 
 /** The people and the access keys that an event names, with the key of the call of an agent of another kit. */
 function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; keys: string[] } {
@@ -53,17 +62,19 @@ function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; 
 }
 
 /** `kept`: events of this run, or a part of them. */
-export async function toldOf(runtime: Runtime, { area, runId }: { area: string; runId: string }, kept: Awaited<ReturnType<StoredRunRecord['read']>>, caller: Caller): Promise<z.input<typeof Told>> {
+export async function toldOf(runtime: Runtime, { area, runId }: { area: string; runId: string }, kept: readonly PageEvent[], caller: Caller): Promise<z.input<typeof Told>> {
   const seesValues = maySeeValues(caller, area)
   const others = seesValues && kept.length > 0 ? await othersDataOf(runtime, area, runId, readerOf(caller, area)) : null
   const own = !seesValues && kept.length > 0 ? await ownDataOf(runtime, area, runId, readerOf(caller, area).person) : null
   const ids = kept.map(({ event, actor }) => idsIn(event, actor))
   const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
   return {
-    events: kept.map(({ number, at, actor, event, personalDataDeleted }) => {
+    events: kept.map(({ number, at, actor, event, personalDataDeleted, leftOutBytes }) => {
+      // its values are for no page, whatever their size
       if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
       const isPersonal = personalFieldsOf(event.type, event.v).length > 0
       const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? 'other_person' : 'shown'
+      if (values === 'shown' && leftOutBytes !== undefined) return { number, at, actor, event: { ...event }, values: 'too_large', bytes: leftOutBytes } as const
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' ? withoutPersonal(event) : event) }, values } as const
     }),
     ...names,

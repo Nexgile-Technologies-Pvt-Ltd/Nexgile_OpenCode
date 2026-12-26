@@ -19,7 +19,7 @@ import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
 import { Now, whatIsNow } from '../inbox/look-again.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
-import { Told, toldOf } from '../runs/told.ts'
+import { EVENTS_PAGE, Told, toldOf } from '../runs/told.ts'
 import { personOf } from './people.ts'
 
 const PEOPLE = { kind: 'any_role', people: true } as const
@@ -254,10 +254,9 @@ export const inboxRoutes = [
       const { runtime, area, params, caller } = ctx
       const { run } = await approvalOf(ctx, params.approval)
       const asked = await runtime.store.inArea(area, (tx) => getRunEvent(tx, run.id, `approval.asked:${params.approval}`), 'inbox.steps')
-      const before = (asked?.number ?? 1) - 1
-      const after = Math.max(0, before - MOST_STEPS)
-      const kept = before === 0 ? [] : await runtime.record.read({ areaId: area, runId: run.id, after, limit: before - after })
-      return { ...(await toldOf(runtime, { area, runId: run.id }, kept, caller)), hasEarlier: after > 0 }
+      const before = asked?.number ?? 1
+      const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, before, limit: MOST_STEPS, size: EVENTS_PAGE })
+      return { ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), hasEarlier: isCut }
     },
   }),
   route({

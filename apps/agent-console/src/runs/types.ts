@@ -3,9 +3,10 @@ import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contrac
 
 /**
  * Whether the values of a case are in an event. `hidden`: this person has no right to them. `deleted`: the personal data of the case was
- * deleted, for everybody and for ever. In both cases the fields are empty.
+ * deleted, for everybody and for ever. `too_large`: they are too large for a page, and the event has to be opened alone. The fields are empty in
+ * each of these cases.
  */
-export type ValueState = 'shown' | 'hidden' | 'deleted'
+export type ValueState = 'shown' | 'hidden' | 'deleted' | 'too_large'
 
 export interface RunEventView {
   number: number
@@ -13,6 +14,8 @@ export interface RunEventView {
   actor: Actor
   event: RunEvent | Omit<NewerEvent, 'personal'>
   values: ValueState
+  /** How large they are, when they are `too_large`. */
+  bytes?: number
 }
 
 export interface StepName {

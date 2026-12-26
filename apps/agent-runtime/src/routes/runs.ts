@@ -20,7 +20,7 @@ import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
-import { Told, toldOf } from '../runs/told.ts'
+import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
 import { hasDecisionRecord } from './decision.ts'
 
 const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
@@ -235,12 +235,8 @@ export const runRoutes = [
       // the state first: a run that ends in between has more events than its state says, and is asked once more
       const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [params.run], limit: 1, ...runsOf(caller, area) }), 'runs.events')
       if (!run) throw noSuchRun()
-      const kept = await runtime.record.read({ areaId: area, runId: run.id, after: query.after, limit: query.limit })
-      return {
-        ...(await toldOf(runtime, { area, runId: run.id }, kept, caller)),
-        state: run.state,
-        more: kept.length === query.limit,
-      }
+      const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, after: query.after, limit: query.limit, size: query.limit === 1 ? WHOLE_EVENT : EVENTS_PAGE })
+      return { ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }
     },
   }),
   route({

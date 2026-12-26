@@ -14,14 +14,13 @@ import { type AreaTx, getRun, type Kept, listSteps, type RunRow, type StepRow, t
 
 export interface StepsOptions {
   store: Store
-  record: Pick<StoredRunRecord, 'read'>
+  record: Pick<StoredRunRecord, 'each'>
   approvals: { get(areaId: string, id: string): Promise<Approval | null> }
   questions: { get(areaId: string, id: string): Promise<Question | null> }
 }
 
 /** Between two steps of one try, as in `pay>check`. */
 const INSIDE = '>'
-const EVENTS_AT_ONCE = 500
 
 /** What a step waits for, and which run and which key it has in the record. */
 export interface StepPlace {
@@ -80,11 +79,9 @@ export class TrySteps {
     // the rows first: what the record says after them comes again with the next look
     const { run, rows } = await store.inArea(areaId, async (tx: AreaTx) => ({ run: (await getRun(tx, runId))!, rows: await listSteps(tx, runId) }), 'tries.steps')
     const touched = new Set<string>()
-    for (;;) {
-      const events = await record.read({ areaId, runId, after: this.after, limit: EVENTS_AT_ONCE })
-      for (const event of events) this.take(event, touched)
-      this.after = events.at(-1)?.number ?? this.after
-      if (events.length < EVENTS_AT_ONCE) break
+    for await (const event of record.each({ areaId, runId, after: this.after })) {
+      this.take(event, touched)
+      this.after = event.number
     }
     await this.lookAtAsks(touched)
 

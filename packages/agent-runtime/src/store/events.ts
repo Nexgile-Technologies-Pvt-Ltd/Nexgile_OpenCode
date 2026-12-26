@@ -5,7 +5,7 @@
  */
 import type { Json } from '../contracts/json.ts'
 import type { Actor, ToolRef } from '../contracts/scope.ts'
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatRead } from './observations.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
@@ -314,6 +314,26 @@ export async function listRunEventsOf(tx: AreaTx, runId: string, numbers: readon
     select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
     from run_events where area_id = ${tx.area} and run_id = ${runId} and number = any(array(select jsonb_array_elements_text(${JSON.stringify(numbers)}::text::jsonb)::integer)) order by number`
   return rows.map((row) => toEvent(runId, row))
+}
+
+/**
+ * Some events of a run in their order, as many as have `bytes` in their rows, and at least one: the first ones after a number, or the last ones
+ * before one. `isCut`: there are more on that side.
+ */
+export async function listRunEventsWithin(tx: AreaTx, runId: string, { limit, bytes, ...from }: { limit: number; bytes: number } & ({ after: number } | { before: number })): Promise<{ rows: RunEventRow[]; isCut: boolean }> {
+  const part = partOf(tx)
+  const size = pageSize(limit, 1000, 200)
+  const isUp = 'after' in from
+  const order = isUp ? part`number` : part`number desc`
+  // the sizes are known without unpacking the values, and one row more tells whether there are more
+  const rows = await sqlOf(tx)<RawRunEvent & { found: number }>`
+    select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest, found
+    from (
+      select *, (count(*) over ())::int as found, coalesce(sum(coalesce(octet_length(private), 0) + coalesce(pg_column_size(details), 0)) over (order by ${order} rows between unbounded preceding and 1 preceding), 0) as bytes_before
+      from (select * from run_events where area_id = ${tx.area} and run_id = ${runId} and ${isUp ? part`number > ${from.after}` : part`number < ${from.before}`} order by ${order} limit ${size + 1}) found_rows
+    ) sized where bytes_before < ${bytes} order by ${order}`
+  const some = rows.slice(0, size).map((row) => toEvent(runId, row))
+  return { rows: isUp ? some : some.reverse(), isCut: (rows[0]?.found ?? 0) > some.length }
 }
 
 /** Every column that the tables have in this version. `stored_at` is not in the digest: it is the clock of the database. */

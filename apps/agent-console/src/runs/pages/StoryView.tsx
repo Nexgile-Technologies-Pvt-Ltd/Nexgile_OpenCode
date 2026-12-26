@@ -5,6 +5,7 @@ import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { ValueState } from '../types.ts'
 import type { Fact } from '../words.ts'
+import { sizeOf } from '../../ui/FormField.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
@@ -18,6 +19,8 @@ interface Shown {
   isWhole: boolean
   /** The way to the page of an action, for whoever may open it. */
   actionPath?: (receipt: string) => string
+  /** The way to the page with every event, for whoever may open the run. */
+  eventsPath?: string
 }
 
 export function StoryView({ items, ...shown }: Shown & { items: readonly StoryItem[] }) {
@@ -43,12 +46,12 @@ function Item({ item, ...shown }: Shown & { item: StoryItem }) {
       <time dateTime={item.at} className="text-label whitespace-nowrap text-secondary tabular-nums">
         {shown.times.time(item.at)}
       </time>
-      {item.kind === 'line' ? <Line line={item} actionPath={shown.isWhole ? undefined : shown.actionPath} /> : <Group group={item} {...shown} />}
+      {item.kind === 'line' ? <Line line={item} {...(!shown.isWhole && { actionPath: shown.actionPath, eventsPath: shown.eventsPath })} /> : <Group group={item} {...shown} />}
     </li>
   )
 }
 
-function Line({ line, actionPath }: { line: StoryLine } & Pick<Shown, 'actionPath'>) {
+function Line({ line, actionPath, eventsPath }: { line: StoryLine } & Pick<Shown, 'actionPath' | 'eventsPath'>) {
   const { t } = useTexts()
   return (
     <div className="min-w-0">
@@ -56,7 +59,14 @@ function Line({ line, actionPath }: { line: StoryLine } & Pick<Shown, 'actionPat
         <Dot tone={line.tone} className="mt-2" />
         <span className="min-w-0 break-words">{line.text}</span>
       </p>
-      <Values facts={line.facts} state={line.values} />
+      <Values facts={line.facts} state={line.values} bytes={line.bytes} />
+      {line.values === 'too_large' && eventsPath !== undefined && (
+        <p className="ml-4 text-label">
+          <Link to={eventsPath} className="underline underline-offset-2">
+            {t('runs.values.where', { number: line.number, page: t('runs.depth.events') })}
+          </Link>
+        </p>
+      )}
       {line.receipt !== undefined && actionPath && (
         <p className="mt-1 ml-4 text-label">
           <Link to={actionPath(line.receipt)} className="underline underline-offset-2">
@@ -69,8 +79,8 @@ function Line({ line, actionPath }: { line: StoryLine } & Pick<Shown, 'actionPat
 }
 
 /** The values of a sentence, or why they are not there. */
-export function Values({ facts, state }: { facts: readonly Fact[]; state: ValueState }) {
-  const { t } = useTexts()
+export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; state: ValueState; bytes?: number }) {
+  const { t, language } = useTexts()
   return (
     <>
       {facts.length > 0 && (
@@ -86,7 +96,7 @@ export function Values({ facts, state }: { facts: readonly Fact[]; state: ValueS
           ))}
         </dl>
       )}
-      {state !== 'shown' && <p className="ml-4 text-label text-secondary italic">{t(`runs.values.${state}`)}</p>}
+      {state !== 'shown' && <p className="ml-4 text-label text-secondary italic">{t(`runs.values.${state}`, { size: sizeOf(language, bytes) })}</p>}
     </>
   )
 }

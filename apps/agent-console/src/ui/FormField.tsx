@@ -32,7 +32,7 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
   const days = kind === 'date' && (least !== null || most !== null)
   const hint = [
     description && visible(description), days && t(least === null ? 'inbox.field.until' : most === null ? 'inbox.field.from' : 'inbox.field.between', { least: limitText(language, field, least ?? ''), most: limitText(language, field, most ?? '') }),
-    types && t('inbox.field.types', { types: visible(types.join(', ')) }), maxBytes !== null && t('inbox.field.size', { size: sizeOf(maxBytes) }), kind === 'decimal' && t('inbox.field.decimal'), kind === 'date-time' && t('inbox.field.zone', { zone: new Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    types && t('inbox.field.types', { types: visible(types.join(', ')) }), maxBytes !== null && t('inbox.field.size', { size: sizeOf(language, maxBytes) }), kind === 'decimal' && t('inbox.field.decimal'), kind === 'date-time' && t('inbox.field.zone', { zone: new Intl.DateTimeFormat().resolvedOptions().timeZone }),
   ].filter(Boolean).join(' ')
   const said = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const label = (
@@ -104,7 +104,7 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
             }}
           />
           <p role="status" className="mt-1 text-label break-words text-secondary">
-            {file && t('inbox.field.given', { name: visible(file.name), size: sizeOf(file.size) })}
+            {file && t('inbox.field.given', { name: visible(file.name), size: sizeOf(language, file.size) })}
           </p>
         </>
       ) : kind === 'choice' ? (
@@ -139,5 +139,6 @@ export function fieldProblem({ t, language }: Pick<ReturnType<typeof useTexts>, 
 const limitText = (language: Language, field: FormField | undefined, limit: string): string =>
   field?.kind === 'date' && limit !== '' ? dayIn(language, limit) : limit
 
-/** `1.4 MB`: enough to see that it is the right file. */
-export const sizeOf = (bytes: number): string => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`)
+/** `1.4 MB`, and `1,4 MB` in German: enough to see that it is the right file. */
+export const sizeOf = (language: Language, bytes: number): string =>
+  bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} kB` : `${new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(bytes / 1_000_000)} MB`

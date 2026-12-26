@@ -21,6 +21,8 @@ export interface StoryLine {
   tone: Tone
   facts: Fact[]
   values: ValueState
+  /** How large they are, when they are `too_large`. */
+  bytes?: number
   /** The receipt of an action that can be taken back, and that nobody has taken back yet. */
   receipt?: string
 }
@@ -155,7 +157,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     const waits = isWaiting(event, index)
     if (waits && step) waitingSteps.add(step.key)
     const tone = waits === undefined ? sentence.tone : waits ? 'waiting' : 'plain'
-    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...receiptOf(event) })
+    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event) })
   }
 
   // what is going on now stands at the end of its place, unless it is told already what it waits for

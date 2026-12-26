@@ -340,6 +340,8 @@ Everybody with a role of the Runtime in an area reads its runs. Whoever has only
 
 **Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only, and what was read with the own access of a person to this person and to auditors (`"values": "other_person"` for an operator; [the rule](database.md#who-reads-what-was-read)). For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
 
+**How much comes at once.** A page has up to 500 events, and ends earlier when their values are 5 MB together. `more` says whether there are others behind it, so never take a short page for the last one. An event with more than 250 KB of values comes without them, with `"values": "too_large"` and their size in `bytes`. To read it whole, ask for it alone: `?after=<its number - 1>&limit=1`. The export has everything.
+
 ## Starting runs
 
 Who starts a run, what is checked before, and what happens above a limit is in [starts.md](starts.md). The part `starts` brings each run to the engine.

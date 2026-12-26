@@ -18,7 +18,6 @@ import type { Runtime } from '../runtime.ts'
 import { maySeeValues, readerOf, rolesOf } from '../runs/may-see.ts'
 import { othersDataOf } from '../runs/others-data.ts'
 
-const EVENTS_AT_ONCE = 500
 
 /** Whether there is a decision record that the caller may read. */
 export async function hasDecisionRecord(runtime: Runtime, pack: AgentPackage | null, run: RunSummary, facts: RunFacts, caller: Caller, area: string): Promise<boolean> {
@@ -59,15 +58,10 @@ async function decisionOf(runtime: Runtime, area: string, caller: Caller, runId:
   if (await restsOnOthersData(runtime, area, caller, run.id, workflow.decides_about.review.by)) throw new HttpError('forbidden', 'This decision rests on data that was read with the own access of a person. Only an auditor, or who has the role for the review of this decision, may read it.')
 
   const reader = new DecisionReader(pack, workflow)
-  for (let after = 0; ; ) {
-    const events = await record.read({ areaId: area, runId: run.id, after, limit: EVENTS_AT_ONCE })
-    for (const event of events) {
-      // half of what happened is no reason to give to a person
-      if (event.event.type === 'newer') throw new HttpError('unavailable', 'A newer version of the Runtime wrote a part of this record, and this one does not know what it says. Ask for the decision record when the newer version runs again.')
-      reader.add(event)
-    }
-    if (events.length < EVENTS_AT_ONCE) break
-    after = events.at(-1)!.number
+  for await (const event of record.each({ areaId: area, runId: run.id })) {
+    // half of what happened is no reason to give to a person
+    if (event.event.type === 'newer') throw new HttpError('unavailable', 'A newer version of the Runtime wrote a part of this record, and this one does not know what it says. Ask for the decision record when the newer version runs again.')
+    reader.add(event)
   }
   const { package: name, caseKey, isTest, createdAt, endedAt } = run
   return reader.result({ areaId: area, runId: run.id, caseKey, isTest, package: { name, version: facts.release.version, digest: facts.release.digest }, startedAt: createdAt, endedAt })

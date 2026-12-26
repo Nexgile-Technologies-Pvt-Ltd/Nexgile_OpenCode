@@ -11,6 +11,7 @@ import { Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { PackageNames } from '../runs/package-names.ts'
 import { looksAs, type Reader } from '../runs/others-data.ts'
 import { namesOfRun, packageOf } from '../runs/packages.ts'
+import { EVENTS_PAGE } from '../runs/told.ts'
 import type { Runtime } from '../runtime.ts'
 import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { RunOf, runOf } from './run-of.ts'
@@ -102,7 +103,7 @@ export async function unknownView(runtime: Runtime, area: string, id: string, { 
   }, 'inbox.unknown')
   if (!found) return null
   const numbers = await looksAt(runtime, area, attempt)
-  const events = (await Promise.all(numbers.map((number) => record.read({ areaId: area, runId, after: number - 1, limit: 1 })))).flat()
+  const events = await record.withNumbers({ areaId: area, runId, numbers, size: EVENTS_PAGE })
   const looks = events.flatMap(({ at, event }) => (event.type === 'action.looked_for' ? [{ person: event.person, at: new Date(at), where: event.where, words: event.words }] : []))
   const said = attempt.settledBy
   const sayer = said?.actor.kind === 'person' ? said.actor.id : null

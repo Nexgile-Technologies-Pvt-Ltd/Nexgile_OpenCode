@@ -78,7 +78,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
         if (result.file) return setFiles((all) => ({ ...all, [field]: result.file! }))
         const code = result.problem?.code ?? 'answer_refused'
         const most = fields.find(({ name }) => name === field)?.maxBytes ?? null
-        const size = code === 'file_too_large' ? ` ${t('inbox.field.size', { size: most === null ? MOST_BYTES : sizeOf(most) })}` : ''
+        const size = code === 'file_too_large' ? ` ${t('inbox.field.size', { size: most === null ? MOST_BYTES : sizeOf(texts.language, most) })}` : ''
         setProblems({ ...others, [field]: result.outcome === 'late' ? t('inbox.late') : problemText(texts, code) + size })
       },
     )

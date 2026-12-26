@@ -48,18 +48,18 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
   const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
   const others = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   // One question for each run, however many events are wanted of it
-  const eventsAt = async (some: readonly ReceiptPlace[], number: 'asked' | 'done') => {
+  const eventsAt = async (some: readonly ReceiptPlace[], number: 'asked' | 'done', most = MOST_BYTES) => {
     const numbers = new Map<string, number[]>()
     for (const place of some) if (place[number] !== null) numbers.set(place.runId, [...(numbers.get(place.runId) ?? []), place[number]])
-    const events = (await Promise.all([...numbers].map(([of, wantedOf]) => record.read({ areaId, runId: of, numbers: wantedOf })))).flat()
+    const events = (await Promise.all([...numbers].map(([of, wantedOf]) => record.withNumbers({ areaId, runId: of, numbers: wantedOf, size: { ofOne: most, ofAll: most } })))).flat()
     const byPlace = new Map(events.map((event) => [`${event.runId} ${event.number}`, event]))
     return (place: ReceiptPlace) => byPlace.get(`${place.runId} ${place[number]}`)
   }
   const requestsOf = async (some: readonly ReceiptPlace[]) => {
     const asked = await eventsAt(some, 'asked')
     return (place: ReceiptPlace) => {
-      const event = asked(place)?.event
-      return event?.type === 'action.asked' ? event : null
+      const { event, leftOutBytes } = asked(place) ?? {}
+      return event?.type === 'action.asked' ? { request: event, question: leftOutBytes === undefined ? questionOf(event) : null } : null
     }
   }
 
@@ -71,25 +71,28 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
   let bytes = 0
   // when all of it is too much for a page, the older answers have to go
   const chosen = await theNewest(places, MOST_SEEN - missing.length, requestsOf)
-  const [doneOf, requestOf] = await Promise.all([eventsAt(chosen, 'done'), requestsOf(chosen)])
+  const isOthers = ({ receipt }: ReceiptPlace) => others.receipts.has(receipt)
+  // of what the person may not see, only when it was: it takes no room from the rest
+  const [doneOf, doneOfOthers, requestOf] = await Promise.all([eventsAt(chosen.filter((place) => !isOthers(place)), 'done'), eventsAt(chosen.filter(isOthers), 'done', 0), requestsOf(chosen)])
   for (const place of chosen.toReversed()) {
     const { receipt } = place
-    const [done, request] = [doneOf(place), requestOf(place)]
+    const done = doneOf(place) ?? doneOfOthers(place)
+    const { request, question: asked } = requestOf(place) ?? { request: null, question: null }
     if (done?.event.type !== 'action.done') {
       seen.push(notHere(receipt))
       continue
     }
     const forPerson = request?.forPerson ?? null
     const size = JSON.stringify(done.event.output).length
-    const values = done.personalDataDeleted ? 'deleted' : others.receipts.has(receipt) ? 'other_person' : bytes + size > MOST_BYTES ? 'too_large' : 'shown'
+    const values = done.personalDataDeleted ? 'deleted' : isOthers(place) ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
     if (values === 'shown') bytes += size
     // what was asked can hold a value that the person here may not read. In another run nobody can say on what it rests
     const isOpen = request !== null && !(place.runId === runId ? others.isIn(request, place.asked!) : others.isThere)
     // whoever may not read what was asked does not learn either that it was asked twice
-    const question = isOpen && (values === 'shown' || values === 'too_large') ? questionOf(request) : null
+    const question = isOpen && (values === 'shown' || values === 'too_large') ? asked : null
     seen.push({
       receipt, source: request ? request.tool : { kind: 'unknown', id: '' }, at: new Date(done.at), forPerson, values,
-      question: values === 'shown' && isOpen ? request.input : null, data: values === 'shown' ? (done.event.output satisfies Json) : null, newest: (question !== null && newest.get(question)) || null,
+      question: values === 'shown' && isOpen && asked !== null ? request.input : null, data: values === 'shown' ? (done.event.output satisfies Json) : null, newest: (question !== null && newest.get(question)) || null,
     })
     if (question !== null && !newest.has(question)) newest.set(question, receipt)
   }
@@ -104,7 +107,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
 const notHere = (receipt: string): Seen => ({ receipt, source: { kind: 'unknown', id: '' }, at: null, forPerson: null, values: 'not_here', question: null, data: null, newest: null })
 
 /** The answers for one page, the oldest first: the newest one to each question, and then the ones before, as long as there is `room`. */
-async function theNewest(places: readonly ReceiptPlace[], room: number, requestsOf: (some: readonly ReceiptPlace[]) => Promise<(place: ReceiptPlace) => Parameters<typeof questionOf>[0] | null>): Promise<ReceiptPlace[]> {
+async function theNewest(places: readonly ReceiptPlace[], room: number, requestsOf: (some: readonly ReceiptPlace[]) => Promise<(place: ReceiptPlace) => { question: string | null } | null>): Promise<ReceiptPlace[]> {
   if (places.length <= room) return [...places]
   const lastFirst = places.toReversed()
   const lookedAt = lastFirst.slice(0, MOST_LOOKED)
@@ -113,8 +116,7 @@ async function theNewest(places: readonly ReceiptPlace[], room: number, requests
   const newest = new Set<ReceiptPlace>()
   for (const place of lookedAt) {
     if (newest.size === MOST_SEEN) break
-    const request = requestOf(place)
-    const question = request ? questionOf(request) : place.receipt
+    const question = requestOf(place)?.question ?? place.receipt
     if (!questions.has(question)) newest.add(place)
     questions.add(question)
   }

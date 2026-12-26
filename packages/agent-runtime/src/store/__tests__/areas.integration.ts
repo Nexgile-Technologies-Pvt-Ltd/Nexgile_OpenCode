@@ -227,6 +227,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // the notes of `sales` stay, which the test looks at afterwards
   deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: undefined },
   listRunEventsOf: { call: (tx, ids) => store.listRunEventsOf(tx, ids.runId, [1, 2, 3]), answer: [] },
+  listRunEventsWithin: { call: async (tx, ids) => [await store.listRunEventsWithin(tx, ids.runId, { after: 0, limit: 10, bytes: 1_000_000 }), await store.listRunEventsWithin(tx, ids.runId, { before: 1000, limit: 10, bytes: 1_000_000 })], answer: [{ rows: [], isCut: false }, { rows: [], isCut: false }] },
   listRunEventsBefore: { call: (tx, ids) => store.listRunEventsBefore(tx, ids.runId, 1000), answer: [] },
   readSpanCounts: { call: (tx, ids) => store.readSpanCounts(tx, [ids.caseId]).then((counts) => counts.size), answer: 0 },
   addSpanCounts: { call: (tx, ids) => store.addSpanCounts(tx, new Map([[ids.caseId, 5]])), answer: undefined },

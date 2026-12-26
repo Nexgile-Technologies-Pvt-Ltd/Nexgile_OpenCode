@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { decimalOf, indexRun, unitsOf } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
-import { storyOf } from '../story.ts'
+import { storyOf, type StoryLine } from '../story.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
 import { placeOf } from '../words.ts'
 import { begin, end, finished, lines, minutes, NAMES, started, views, wordsFor } from './made-up.ts'
@@ -343,6 +343,13 @@ describe('what is not there any more', () => {
       const events = views(REFUND, state)
       expect(storyOf(events, wordsFor('en', events)).every((item) => item.kind === 'group' || item.values === state || item.text.startsWith('Allowed or not'))).toBe(true)
     }
+  })
+
+  test('the values are too large for a page: the line says how large, and what it tells without them stays', () => {
+    const events = views([begin('invoice', 'read'), done('invoice', 'O-1'), end('invoice')]).map((view) => (view.number === 2 ? { ...view, values: 'too_large' as const, bytes: 8_000_123 } : view))
+    const told = storyOf(events, wordsFor('en', events)).flatMap((item) => (item.kind === 'group' ? item.items : [item])) as StoryLine[]
+    expect(told.filter(({ values }) => values === 'too_large')).toMatchObject([{ number: 2, bytes: 8_000_123, text: 'An action was done. Receipt: O-1.' }])
+    expect(told.filter((line) => 'bytes' in line)).toHaveLength(1)
   })
 
   test('only a part of the events is there: nothing breaks', () => {

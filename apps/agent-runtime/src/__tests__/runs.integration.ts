@@ -241,6 +241,47 @@ describe('following a run', () => {
     const last = (await get(`/${runId}/events?limit=5&after=10`)).body
     expect([last.events.map(({ number }: { number: number }) => number), last.more]).toEqual([[11, 12], false])
   })
+
+  /** An event with an answer of so many bytes. */
+  const read = (index: number, bytes: number): RunEvent => ({ type: 'action.done', v: 1, requestKey: `read-${index}/1`, receipt: `large-${index}`, output: { rows: 'x'.repeat(bytes) }, allowedBy: [], saw: null })
+
+  test('the values of a very large event stay out of the page, which says how large they are; alone, and in the export, they are there', async () => {
+    const runId = await recordedRun(program, { events: [read(1, 1_000), read(2, 8_000_000), read(3, 1_000)] })
+    for (const caller of [who.operator, who.auditor, who.key]) {
+      const { body } = await get(`/${runId}/events`, caller)
+      expect(body.events.map(({ values }: { values: string }) => values)).toEqual(['shown', 'too_large', 'shown'])
+      expect(body.events[1]).toMatchObject({ number: 2, event: { type: 'action.done', receipt: 'large-2' } })
+      expect(Math.round(body.events[1].bytes / 100_000)).toBe(80)
+      expect(body.events[0].bytes).toBeUndefined()
+      expect(body.more).toBe(false)
+      expect(JSON.stringify(body).length).toBeLessThan(5_000)
+      const { body: alone } = await get(`/${runId}/events?after=1&limit=1`, caller)
+      expect(alone).toMatchObject({ more: true, events: [{ number: 2, values: 'shown' }] })
+      expect(alone.events[0].event.output.rows).toHaveLength(8_000_000)
+    }
+    // whoever has no right to the values learns nothing about them, and gets them alone as little
+    for (const path of ['', '?after=1&limit=1']) {
+      const { body } = await get(`/${runId}/events${path}`, who.builder)
+      const large = body.events.find(({ number }: { number: number }) => number === 2)
+      expect(large).toMatchObject({ values: 'hidden', event: { output: null } })
+      expect(large.bytes).toBeUndefined()
+    }
+    const { body: file } = await get(`/${runId}/export`)
+    expect(file.record.find(({ number }: { number?: number }) => number === 2).event.output.rows).toHaveLength(8_000_000)
+  }, 30_000)
+
+  test('a page ends when it is full, and whoever goes on behind it gets everything', async () => {
+    const runId = await recordedRun(program, { events: Array.from({ length: 40 }, (_, index) => read(index, 240_000)) })
+    const seen: number[] = []
+    for (let after = 0, more = true; more; after = seen.at(-1)!) {
+      const response = await get(`/${runId}/events?after=${after}`)
+      expect(JSON.stringify(response.body).length).toBeLessThan(5_500_000)
+      expect(response.body.events.every(({ values, event }: { values: string; event: { output: { rows: string } } }) => values === 'shown' && event.output.rows.length === 240_000)).toBe(true)
+      seen.push(...response.body.events.map(({ number }: { number: number }) => number))
+      ;({ more } = response.body)
+    }
+    expect(seen).toEqual(Array.from({ length: 40 }, (_, index) => index + 1))
+  }, 30_000)
 })
 
 describe('the check and the export', () => {
