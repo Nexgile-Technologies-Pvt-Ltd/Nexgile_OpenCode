@@ -59,6 +59,9 @@ describe('matchPeople', () => {
 
   test('by name, without case or accents, in name order', () => {
     expect(matchPeople(people, new Set(), 'ELO').shown).toEqual([elodie])
+    // an apostrophe is written in many ways, and often left out
+    const connor = member({ displayName: 'Inês O’Connor' })
+    for (const typed of ["o'connor", 'OConnor', 'O`Connor', 'ines o´c']) expect(matchPeople([...people, connor], new Set(), typed).shown).toEqual([connor])
     expect(matchPeople(people, new Set(), 'ed').shown.map(p => p.displayName)).toEqual(['Eddie Editor'])
     expect(matchPeople(people, new Set(), 'e').shown.map(p => p.displayName ?? p.email)).toEqual(['Eddie Editor', 'Élodie Martin', 'ghost@acme.test', 'Mia Member'])
   })

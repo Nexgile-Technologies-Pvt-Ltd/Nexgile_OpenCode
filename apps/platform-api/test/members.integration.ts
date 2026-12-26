@@ -101,7 +101,7 @@ describe('searching the member list', () => {
   test('finds a person by any part of their name, without case or accents, wherever they are in the list; by role; and in pages', async () => {
     const { owner, org: o } = await org([])
     const tag = o.id.slice(-12)
-    const names = [...Array.from({ length: 120 }, (_, i) => `Person ${i + 1}`), 'Élodie Durand', 'Müller, Jörg', 'محمد علي', '李雷', '100% _sure_', 'ELODIE Martin']
+    const names = [...Array.from({ length: 120 }, (_, i) => `Person ${i + 1}`), 'Élodie Durand', 'Müller, Jörg', 'محمد علي', '李雷', '100% _sure_', 'Inês O’Connor', 'ELODIE Martin']
     await w.t.admin`
       insert into users (id, primary_email, email_verified, display_name)
       select gen_random_uuid(), 'find-' || n || '-' || ${tag} || '@Bulk.test', true, name
@@ -116,6 +116,7 @@ describe('searching the member list', () => {
     // The last to join: behind the first two pages of 50
     for (const q of ['elodie', 'ÉLODIE', ' lodie ']) expect(await found({ q })).toEqual(['Élodie Durand', 'ELODIE Martin'])
     expect(await found({ q: 'jorg' })).toEqual(['Müller, Jörg'])
+    for (const q of ["o'connor", 'OConnor', 'O’CONNOR', 'ines o`c']) expect(await found({ q })).toEqual(['Inês O’Connor'])
     expect(await found({ q: 'محمد' })).toEqual(['محمد علي'])
     expect(await found({ q: '李' })).toEqual(['李雷'])
     // Not a pattern

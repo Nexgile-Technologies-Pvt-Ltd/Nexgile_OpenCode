@@ -150,9 +150,12 @@ const personalSpaceRefusal = (action: string) =>
 const lastOwner = () => new ApiError('conflict', 'An organisation needs at least one owner.', { details: { reason: 'last_owner' } })
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
-/** Text as the member search compares it: without accents and case ("Élodie" is "elodie"), as `listMembers` does in SQL. */
+/** The marks that people and keyboards write for an apostrophe. */
+const APOSTROPHES = "['’‘ʼʹʻ`´′]"
+
+/** Text as the member search compares it: without accents, apostrophes and case ("Élodie" is "elodie", "O’Connor" is "oconnor"), as `listMembers` does in SQL. */
 export function foldedName(text: string): string {
-  return text.trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  return text.trim().replace(new RegExp(APOSTROPHES, 'g'), '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -613,7 +616,7 @@ export class OrgStore {
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
         and (${page.role}::text is null or m.role = ${page.role}::text)
-        and (${page.text}::text = '' or position(${page.text}::text in lower(regexp_replace(normalize(${searched}, NFKD), '[\\u0300-\\u036f]', '', 'g'))) > 0)
+        and (${page.text}::text = '' or position(${page.text}::text in lower(regexp_replace(normalize(regexp_replace(${searched}, ${APOSTROPHES}, '', 'g'), NFKD), '[\\u0300-\\u036f]', '', 'g'))) > 0)
         and (${after?.us ?? null}::bigint is null
              or (m.created_at, m.user_id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
       order by m.created_at, m.user_id

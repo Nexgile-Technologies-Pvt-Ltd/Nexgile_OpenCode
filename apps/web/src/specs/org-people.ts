@@ -44,9 +44,12 @@ export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, or
   return people
 }
 
-/** Lower case without accents, for matching ("Élodie" matches "elo"). */
+/** The marks that people and keyboards write for an apostrophe. */
+const APOSTROPHES = /['’‘ʼʹʻ`´′]/g
+
+/** Lower case without accents and apostrophes, for matching ("Élodie" matches "elo", "O’Connor" matches "oconnor" and "o'connor"). */
 export function folded(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+  return text.replace(APOSTROPHES, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 }
 
 export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnamed: string): string {

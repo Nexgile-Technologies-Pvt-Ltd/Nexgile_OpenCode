@@ -26,12 +26,12 @@ import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition,
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { N } from '@nexgile/spec-editor'
 import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
-import { lowerCase } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { folded } from '../org-people'
 import { blockNamesOf } from './DesignBlockView'
 import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, typedAfterAt, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'
@@ -234,13 +234,12 @@ export interface MentionPerson {
 /** How many members match at most, as for each kind of item. */
 export const MENTION_PEOPLE_MAX = MENTION_LIMITS.targetsPerKind
 
-/** The members whose name holds the query (letter case and accents aside), the ones it starts first. */
+/** The members whose name holds the query (letter case, accents and apostrophes aside), the ones it starts first. */
 export function matchPeople(people: readonly MentionPerson[], query: string): MentionPerson[] {
-  const fold = (s: string) => lowerCase(s.normalize('NFD').replace(/\p{M}+/gu, ''))
-  const q = fold(query.trim())
+  const q = folded(query.trim())
   if (!q) return []
-  const hits = people.filter((p) => fold(p.name).includes(q))
-  const starts = (p: MentionPerson) => (fold(p.name).startsWith(q) || fold(p.name).split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1)
+  const hits = people.filter((p) => folded(p.name).includes(q))
+  const starts = (p: MentionPerson) => (folded(p.name).startsWith(q) || folded(p.name).split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1)
   return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, MENTION_PEOPLE_MAX)
 }
 
