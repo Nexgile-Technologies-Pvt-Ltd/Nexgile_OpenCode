@@ -523,6 +523,52 @@ describe('multi-root sessions (E2-10)', () => {
   });
 });
 
+describe('a read that goes down into the home folder from above it (#1806)', () => {
+  const read = (tool: string, toolInput: Record<string, unknown>) => {
+    const violation = getFolderScopeViolation(tool, toolInput, { workingDirectory: project, workspaceRootPath });
+    return violation && { access: violation.access, paths: violation.paths };
+  };
+  const bash = (command: string) => read('Bash', { command });
+  /** The folder that holds the home folder, as `/home` holds `/home/anna`. */
+  let above: string;
+  beforeEach(() => { above = shellWord(dirname(homedir())); });
+
+  it('asks for a search of the whole disk, or of the folder of all homes, in every mode that can ask', async () => {
+    const root = parse(homedir()).root;
+    expect(bash('grep -rl "class OrderCancelWindow" / 2>/dev/null | grep -v "^/proc" | head -20')).toEqual({ access: 'read', paths: [root] });
+    for (const command of [`grep -rn password ${above}`, `find ${above} -name id_rsa`, `rg token ${above}`, `fd id_rsa ${above}`, `ls -laR ${above}`, `tree ${above}`,
+      `cd ${above} && rg token`, `cd ${above} && find . -name id_rsa`, `cp -r ${above} ./copy`, `find ${above} -maxdepth 3 -name '*.pem'`]) {
+      expect({ command, asks: bash(command)?.access }).toEqual({ command, asks: 'read' });
+    }
+    expect(read('Grep', { pattern: 'token', path: above })?.access).toBe('read');
+    expect(read('Find', { pattern: '*.pem', path: above })?.access).toBe('read');
+    addTrustedFolder(project);
+    for (const mode of ['safe', 'ask', 'accept-edits', 'guarded', 'allow-all'] as const) {
+      expect({ mode, type: (await decide('Bash', { command: `grep -rn password ${above}` }, mode)).type }).toEqual({ mode, type: 'prompt' });
+    }
+  });
+
+  it('asks for each way to write the home folder', () => {
+    const name = homedir().split(/[\\/]/).at(-1)!;
+    for (const command of ['cat ${HOME}/.netrc', 'cat "${HOME}/.netrc"', 'ls $HOME', 'ls -R ${HOME}', `cat ${above}/*/.netrc`, `cat ${above}/${name.slice(0, -1)}?/.netrc`,
+      `cat ${above}/{${name},ben}/.netrc`, 'D=~/Downloads; ls "$D"', `D=${above}; cat $D/${name}/.netrc`, `cd ${above} && ls ${name}`]) {
+      expect({ command, asks: bash(command)?.access }).toEqual({ command, asks: 'read' });
+    }
+    expect(read('Glob', { pattern: '~/.ssh/*' })).toEqual({ access: 'read', paths: [join(homedir(), '.ssh')] });
+    expect(read('Glob', { pattern: '**/id_rsa', path: above })?.access).toBe('read');
+  });
+
+  it('asks nothing where the read stops above the home folder, or goes elsewhere', () => {
+    for (const command of ['ls /', `ls -la ${above}`, 'find / -maxdepth 1', `find ${above} -maxdepth 1 -type d`, 'cat /etc/hosts', 'grep -r localhost /etc /usr/share',
+      'find /usr -name javac', 'grep -rn "/" src', 'grep -rn "/home" .', 'rg password', 'find . -name "*.cs"', 'D=src; grep -r x $D', 'cat src/[id]/page.tsx', 'cp -r src dist']) {
+      expect({ command, asks: bash(command) }).toEqual({ command, asks: null });
+    }
+    expect(read('Ls', { path: '/' })).toBeNull();
+    expect(read('Glob', { pattern: '**/*.cs' })).toBeNull();
+    expect(read('Glob', { pattern: '/etc/*.conf' })).toBeNull();
+  });
+});
+
 describe('folder roots (found in the app: `df -h /c` asked "Reads outside the connected folders (C:\\)")', () => {
   it('keep their separator: C:\\ is the drive root, not the current folder on drive C', () => {
     const root = parse(homedir()).root; // C:\ on Windows, / elsewhere

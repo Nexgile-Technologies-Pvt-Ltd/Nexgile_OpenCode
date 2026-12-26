@@ -117,7 +117,7 @@ Trust a folder from the banner, or under **Settings → Permissions → Trusted 
 The agent works in the folders connected to the session: its working directory, the trusted folders, the workspace and config folders, and the system temp folder. At every permission level:
 
 - **Writes** outside them (file tools, shell redirects, and path arguments of commands that change something) ask first. `allowedWritePaths` widens this.
-- **Reads** outside them ask first when the path is inside your home folder (for example `~/Documents`). System folders such as `/usr` and `/etc` stay readable, and so does `~/.agents/skills`.
+- **Reads** outside them ask first when the path is inside your home folder (for example `~/Documents`), and when a command goes down into it from a folder above, as `grep -r password /` and `find /home -name '*.pem'` do. System folders such as `/usr` and `/etc` stay readable, and so does `~/.agents/skills`.
 
 Plan asks too, and blocks these calls only in a session nobody is watching. **Yes, and don't ask again this session** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
 

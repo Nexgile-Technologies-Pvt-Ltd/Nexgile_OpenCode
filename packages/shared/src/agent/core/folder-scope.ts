@@ -17,7 +17,8 @@
  *   not read-only) asks first;
  * - a read (Read / Glob / Grep, or a path argument of a read-only command) asks
  *   when the path is in the user's home folder. System folders (/usr, /etc, …)
- *   stay readable.
+ *   stay readable. A read of a folder above the home folder asks when it goes down
+ *   into it (`grep -r x /`, `find /home`), and not when it stops before (`ls /`).
  * Plan (Explore) asks too, and blocks only in a session nobody is watching.
  *
  * A host whose home folder is nobody's own (the cloud runner) names it with `setHostHomeFolders`: reads
@@ -29,7 +30,7 @@
  */
 
 import { realpathSync, statSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
@@ -40,6 +41,7 @@ import { READ_ONLY_COMMANDS } from './always-ask.ts';
 import { getDangerousSedReason, onlyReadsByItsArguments, sedScriptArguments } from '../bash-validator.ts';
 import { READ_ONLY_ARGUMENT_INSPECTORS } from '../read-only-arguments.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
+import { foldersReadBelow, literalVariables, searchPatternIndex, withVariables } from './shell-reach.ts';
 
 export type ScopeAccess = 'read' | 'write';
 
@@ -66,25 +68,64 @@ export interface FolderScopeViolation {
 
 const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 /** File tools that read, and the input field holding their path. */
-const FILE_READ_TOOLS: Record<string, { field: string; isFolder: boolean }> = {
+const FILE_READ_TOOLS: Record<string, { field: string; isFolder: boolean; goesBelow?: boolean }> = {
   Read: { field: 'file_path', isFolder: false },
   NotebookRead: { field: 'notebook_path', isFolder: false },
   Glob: { field: 'path', isFolder: true },
-  Grep: { field: 'path', isFolder: true },
+  Grep: { field: 'path', isFolder: true, goesBelow: true },
   LS: { field: 'path', isFolder: true },
   // Pi's names
   Ls: { field: 'path', isFolder: true },
-  Find: { field: 'path', isFolder: true },
+  Find: { field: 'path', isFolder: true, goesBelow: true },
 };
 
 /** Device files and the like that commands write to as a matter of course. */
 const HARMLESS_TARGETS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/tty', 'nul', 'NUL']);
 
+/** The ways to write the home folder: `~`, `~anna`, `$HOME`, `${HOME}`, and Windows' `$USERPROFILE`; alone or before a path. */
+const HOME_WORD = /^(?:~([^\s\\/]*)|\$(?:HOME|USERPROFILE)|\$\{(?:HOME|USERPROFILE)\})(?:[\\/]+(.*))?$/s;
+
+function ownUserName(): string | undefined {
+  try {
+    return userInfo().username;
+  } catch {
+    return undefined;
+  }
+}
+
 function expandHome(path: string, resolvePath: (...parts: string[]) => string = resolve): string {
-  if (path === '~') return homedir();
-  if (path.startsWith('~/') || path.startsWith('~\\')) return resolvePath(homedir(), path.slice(2));
-  if (path.startsWith('$HOME/')) return resolvePath(homedir(), path.slice(6));
-  return path;
+  const home = HOME_WORD.exec(path);
+  if (!home || (home[1] && home[1] !== ownUserName())) return path;
+  return home[2] ? resolvePath(homedir(), home[2]) : homedir();
+}
+
+/** A name of a path as a shell's or a glob's pattern reads it: `*`, `?`, `[ab]`, `{a,b}`. */
+const WILDCARD = /[*?[{]/;
+
+function mayName(pattern: string, name: string): boolean {
+  if (!WILDCARD.test(pattern)) return pattern === name;
+  const source = pattern.replace(/\[[^\]]*\]|[.*+?^${}()|[\]\\,]/g, sign =>
+    sign === '*' ? '.*' : sign === '?' || sign.length > 1 ? '.' : sign === '{' ? '(?:' : sign === '}' ? ')' : sign === ',' ? '|' : `\\${sign}`);
+  try {
+    return new RegExp(`^${source}$`, 's').test(name);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * How many folders `path` lies above the user's home folder: 0 for the home folder and what is in it, null when the
+ * path leads elsewhere. A wildcard counts as every name it can stand for: `/home/*` and `/**` reach the home folder.
+ */
+function foldersAboveHome(path: string, home: string): number | null {
+  const names = (value: string) => (process.platform === 'linux' ? value : value.toLowerCase()).split(/[\\/]+/).filter(Boolean);
+  const at = names(path);
+  const to = names(home);
+  for (let i = 0; i < Math.min(at.length, to.length); i++) {
+    if (at[i] === '**') return 0;
+    if (!mayName(at[i]!, to[i]!)) return null;
+  }
+  return at.includes('**') ? 0 : Math.max(0, to.length - at.length);
 }
 
 function toAbsolute(word: string, base: string): string | null {
@@ -175,8 +216,11 @@ export function connectedFolders(ctx: FolderScopeContext): string[] {
   return [...new Set(folders.map(normalizeFolderPath))];
 }
 
-/** Whether `absPath` is within the session's scope for this kind of access. */
-export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: FolderScopeContext, folders = connectedFolders(ctx)): boolean {
+/**
+ * Whether `absPath` is within the session's scope for this kind of access. `below` says how many folders below it a
+ * read goes: 0 for one file or one listing, Infinity for `grep -r` and the like.
+ */
+export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: FolderScopeContext, folders = connectedFolders(ctx), below = 0): boolean {
   if (HARMLESS_TARGETS.has(absPath)) return true;
   const target = normalizeFolderPath(absPath);
   if (folders.some(folder => isPathInside(folder, target))) return true;
@@ -186,7 +230,11 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   }
   // Reads: only the user's own files are confined; system folders stay readable.
   const home = normalizeFolderPath(homedir());
-  if (!isPathInside(home, target)) return true;
+  if (hostHome && isPathInside(hostHome.home, home)) return true;
+  // `grep -rl "class X" /` read the whole home folder in Plan without a question: only a path in the
+  // home folder counted, not a folder above it that the command goes down from (#1806)
+  const above = foldersAboveHome(target, home);
+  if (above === null || (above > 0 && below <= above)) return true;
   // Shared skills, the app docs the system prompt points to (~/.nexgile-opencode/docs) and the
   // skills the app ships: in a dev or per-user install they lie in the home folder, and Plan
   // refused wcag-audit's SKILL.md, so the agent worked without the skill (found in the app)
@@ -202,15 +250,23 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   return shippedModeFiles().some(file => normalizeFolderPath(file) === target);
 }
 
+/** A path a call touches; `below` is how many folders below it a read goes, left out when it stops there. */
+interface TouchedPath {
+  path: string;
+  access: ScopeAccess;
+  below?: number;
+}
+
 /** Paths a shell line touches: redirect targets (writes) and path-like arguments. Exported for tests. */
-export function shellPaths(command: string, base: string, platform: NodeJS.Platform = process.platform): Array<{ path: string; access: ScopeAccess }> {
-  const found: Array<{ path: string; access: ScopeAccess }> = [];
+export function shellPaths(command: string, base: string, platform: NodeJS.Platform = process.platform): TouchedPath[] {
+  const found: TouchedPath[] = [];
+  const variables = literalVariables(command);
   for (const cmd of collectShellCommands(command)) {
     // `cd`/`pushd` write nothing: the folder is a read, and later relative paths
     // resolve inside it (`cd /etc && echo x > f` writes /etc/f). Windows QA run, F6.
     // Commands are followed in order without subshell scoping, which can only make
     // a later relative path look further away, never closer.
-    const moved = cmd.redirects.length === 0 ? changedDirectory(cmd.argv, base, platform) : null;
+    const moved = cmd.redirects.length === 0 ? changedDirectory(cmd.argv.map(word => withVariables(word, variables)), base, platform) : null;
     if (moved) {
       found.push({ path: moved, access: 'read' });
       base = moved;
@@ -218,10 +274,10 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     }
     for (const redirect of cmd.redirects) {
       if (/^\d+$/.test(redirect.target) || redirect.target.startsWith('&')) continue;
-      const abs = shellWordToPath(redirect.target, base, platform);
+      const abs = shellWordToPath(withVariables(redirect.target, variables), base, platform);
       if (abs) found.push({ path: abs, access: redirect.op.includes('>') ? 'write' : 'read' });
     }
-    const { argv } = unwrapCommand(cmd.argv);
+    const argv = unwrapCommand(cmd.argv).argv.map(word => withVariables(word, variables));
     if (argv.length === 0) continue;
     const name = commandBaseName(argv[0]!);
     // An interpreter's inline code or a shell script string is not a path
@@ -246,6 +302,11 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
     const symlink = name === 'ln' ? symlinkTargets(argv.slice(1), base, platform) : undefined;
     const classPaths = JVM_COMMANDS.has(name) ? classPathsOf(argv.slice(1), platform) : undefined;
+    const below = foldersReadBelow(name, argv.slice(1));
+    const pattern = searchPatternIndex(name, argv.slice(1));
+    // After `cd /home` a bare name is a path too: `ls anna`
+    const aboveHome = (foldersAboveHome(base, normalizeFolderPath(homedir())) ?? 0) > 0;
+    let namesFolder = false;
     for (const [index, word] of argv.slice(1).entries()) {
       if (scripts?.has(index)) continue;
       const libraries = classPaths?.get(index);
@@ -260,15 +321,23 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3)
         : word.startsWith('--target-directory=') ? word.slice('--target-directory='.length)
           : MSBUILD_COMMANDS.has(name) ? pathOfMsbuildWord(word) : word;
-      if (!/^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || /\s/.test(candidate)) continue;
+      const looksLikePath = /^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || HOME_WORD.test(candidate)
+        || (below > 0 && index !== pattern && /^\.{1,2}$/.test(candidate))
+        || (aboveHome && index !== pattern && !candidate.startsWith('-'));
+      if (!looksLikePath || /\s/.test(candidate)) continue;
       // Escape sequences (`tr ':' '\n'`, `'\t'`) are no paths: `\n` read as C:\n on Windows
       if (/^(?:\\.)+$/.test(candidate)) continue;
       const abs = shellWordToPath(candidate, symlink?.targets.has(index) ? symlink.folder : base, platform);
       // `cp` reads what it copies and writes only its destination
       const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) || readByOption?.has(index)
         ? 'read' : 'write';
-      if (abs) found.push({ path: abs, access });
+      if (!abs) continue;
+      const goesBelow = access === 'read' && below > 0 && index !== pattern;
+      namesFolder ||= goesBelow;
+      found.push(goesBelow ? { path: abs, access, below } : { path: abs, access });
     }
+    // `cd / && rg password` names no folder: it searches the one it runs in
+    if (below > 0 && !namesFolder) found.push({ path: base, access: 'read', below });
   }
   return found;
 }
@@ -459,18 +528,21 @@ export function changedDirectory(argv: string[], base: string, platform: NodeJS.
 export function getFolderScopeViolation(toolName: string, input: Record<string, unknown>, ctx: FolderScopeContext): FolderScopeViolation | null {
   try {
     const base = ctx.workingDirectory ?? ctx.workspaceRootPath;
-    const touched: Array<{ path: string; access: ScopeAccess; isFolder?: boolean }> = [];
+    const touched: Array<TouchedPath & { isFolder?: boolean; reaches?: string }> = [];
 
     if (FILE_WRITE_TOOLS.has(toolName)) {
       const raw = input.file_path ?? input.notebook_path ?? input.path;
       const abs = typeof raw === 'string' ? toAbsolute(raw, base) : null;
       if (abs) touched.push({ path: abs, access: 'write' });
     } else if (FILE_READ_TOOLS[toolName]) {
-      const { field, isFolder } = FILE_READ_TOOLS[toolName]!;
+      const { field, isFolder, goesBelow } = FILE_READ_TOOLS[toolName]!;
       // Pi's tools name the field `path`
       const raw = input[field] ?? input.path ?? input.file_path;
       const abs = typeof raw === 'string' && raw.trim() ? toAbsolute(raw.trim(), base) : null;
-      if (abs) touched.push({ path: abs, access: 'read', isFolder });
+      // A glob's own words lead somewhere too: `~/.ssh/*`, `**/id_rsa` from `/`
+      const reaches = toolName === 'Glob' && typeof input.pattern === 'string' ? toAbsolute(input.pattern.trim(), abs ?? base) : null;
+      if (reaches) touched.push({ path: folderBeforeWildcard(reaches), access: 'read', isFolder, reaches });
+      if (abs) touched.push({ path: abs, access: 'read', isFolder, ...(goesBelow ? { below: Infinity } : {}) });
     } else if ((toolName === 'Bash' || toolName === 'Monitor') && typeof input.command === 'string') {
       touched.push(...shellPaths(input.command, base));
     } else if (/(?:^|__)export_artifact$/.test(toolName)) {
@@ -483,7 +555,7 @@ export function getFolderScopeViolation(toolName: string, input: Record<string, 
     }
 
     const folders = connectedFolders(ctx);
-    const outside = touched.filter(t => !isInFolderScope(t.path, t.access, ctx, folders));
+    const outside = touched.filter(t => !isInFolderScope(t.reaches ?? t.path, t.access, ctx, folders, t.below));
     if (outside.length === 0) return null;
     const access: ScopeAccess = outside.some(t => t.access === 'write') ? 'write' : 'read';
     const relevant = outside.filter(t => t.access === access);
@@ -496,6 +568,13 @@ export function getFolderScopeViolation(toolName: string, input: Record<string, 
   } catch {
     return null;
   }
+}
+
+/** The folder a glob starts from: the part of its path before the first name with a wildcard. */
+function folderBeforeWildcard(path: string): string {
+  let folder = path;
+  while (WILDCARD.test(folder) && dirname(folder) !== folder) folder = dirname(folder);
+  return folder;
 }
 
 /** The "Always Allow" key for a scope prompt: the folder, for this kind of access. */

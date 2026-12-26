@@ -238,6 +238,7 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 | 15.6 | Corner: project steering files and AGENTS.md in an untrusted folder | Not sent to the model; the Steering panel marks them untrusted | FIXED this audit: unit inclusion.test.ts › untrusted + e2e steering-references / steering-docs (trust the folder first) |
 | 15.7 | Corner: app-owned folders (workspace, session folders) | Always trusted | e2e steering (workspace project root) + unit folder-trust-scope.test.ts › always trusts the app folders |
 | 15.8 | Corner: a chat is open while its folder is trusted, or no longer trusted | Its `@` menu lists the folder's skills, or no longer lists them, without opening the chat again | e2e folder-trust |
+| 15.9 | Corner: a command, or the tools Grep, Glob and Find, goes down into the home folder from a folder above it (`grep -r x /`, `find /home`), or writes the home folder another way (`${HOME}/…`, `/home/*/…`, a variable of the line, `cd /home && ls anna`) (#1806) | Asks in every mode that can ask; `ls /`, `find / -maxdepth 1` and a search in `/etc` do not | unit folder-trust-scope.test.ts › a read that goes down into the home folder from above it |
 
 **End-to-end tests (real app)**
 
