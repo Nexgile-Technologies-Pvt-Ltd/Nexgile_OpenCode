@@ -53,9 +53,9 @@ describe('the form of the list', () => {
   })
   test('names what is wrong at its field', () => {
     const form: DimensionForm[] = [
-      { key: 9001, name: ' ', variants: [{ key: 9002, code: 'DE', name: 'Germany' }, { key: 9003, code: '', name: 'Austria' }, { key: 9004, code: 'de', name: 'Again' }, { key: 9005, code: 'A;B', name: 'x' }, { key: 9006, code: 'not', name: 'y' }, { key: 9013, code: 'ALL', name: 'Everybody' }] },
+      { key: 9001, name: ' ', variants: [{ key: 9002, code: 'DE', name: 'Germany' }, { key: 9003, code: '', name: 'Austria' }, { key: 9004, code: 'de', name: 'Again' }, { key: 9005, code: 'A;B', name: 'x' }, { key: 9006, code: 'not', name: 'y' }, { key: 9013, code: 'ALL', name: 'Everybody' }, { key: 9016, code: 'D-2', name: ' germany ' }] },
       { key: 9007, name: 'Edition', variants: [{ key: 9008, code: '', name: '' }] },
-      { key: 9009, name: 'edition', variants: [{ key: 9010, code: 'PRO', name: '' }] },
+      { key: 9009, name: 'edition', variants: [{ key: 9010, code: 'PRO', name: '' }, { key: 9014, code: 'P2', name: '' }, { key: 9015, code: 'P3', name: 'Germany' }] },
       { key: 9011, name: 'x'.repeat(200), variants: [{ key: 9012, code: 'C'.repeat(200), name: 'n'.repeat(400) }] },
     ]
     expect(listOfForm(form).faults.map((f) => [f.field, f.key.split('.').at(-1)])).toEqual([
@@ -65,9 +65,11 @@ describe('the form of the list', () => {
       ['c9005', 'code'],
       ['c9006', 'codeWord'],
       ['c9013', 'codeWord'],
+      ['n9016', 'repeatedName'],
       ['c9008', 'noVariant'],
       ['d9009', 'repeated'],
       ['n9010', 'required'],
+      ['n9014', 'required'],
       ['d9011', 'tooLong'],
       ['c9012', 'tooLong'],
       ['n9012', 'tooLong'],

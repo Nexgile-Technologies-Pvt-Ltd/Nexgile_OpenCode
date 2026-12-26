@@ -28526,6 +28526,7 @@
   "specs.variants.form.noVariant": "Add at least one variant, or remove the list.",
   "specs.variants.form.repeated": "Another list has this name already.",
   "specs.variants.form.repeatedCode": "This code is taken: each variant needs its own.",
+  "specs.variants.form.repeatedName": "This name is taken: people choose a variant by its name.",
   "specs.variants.form.required": "Fill this in.",
   "specs.variants.form.tooLong": "At most {{max}} characters.",
   "specs.variants.gone.body": "The text of the documents stays as it is. Rules that name a removed variant show an error in the checks until somebody changes them.",

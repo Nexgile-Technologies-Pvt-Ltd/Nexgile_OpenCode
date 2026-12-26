@@ -747,6 +747,20 @@
       "checked": "A programme with ditto, the old plant control and a private project of an Editor. Made on the screen (wrong keys, a taken key, 121 letters, names in Arabic and Chinese), projects taken in and out, the owner told in the app and by email; a Viewer of the programme reads the private project's name and published numbers only, another organisation nothing. A release of the programme with numbers equal to the projects' lists, left out and back in, a change that takes ready back while the freeze dialog is open (nothing frozen), frozen, unchanged after a project left, CSV with a formula made text. The weekly state from the numbers, refused without a number, by the agent with a real model (all numbers right, says what it does not know), two people at once, sent. 390 px. Repaired: the text of a weekly state is no longer lost when somebody else changed it, the notice names the project, and on a phone the agent drawer makes way for a followed link.",
       "commit": "3e112811e8b4ca5a4414e2cd02a1c25f9d74c183",
       "at": "2026-12-26T01:34:49.142Z"
+    },
+    "specs/work-items": {
+      "outcome": "fixed",
+      "checked": "Items by form, from a spec, by urgent fix, 300 letters, double press; views, table by keyboard, board, own statuses, loops, bad keys and dates, context, attachments, discussion, cancel and restore, two people on one text, delete, viewer, other organisation, 390 and 320 px. Text of a refused change was lost, a long name broke the table",
+      "issue": 1610,
+      "commit": "e06da60838fd646d5dfd58cd4941b3ef15fa3748",
+      "at": "2026-12-26T01:55:40.625Z"
+    },
+    "specs/run-in-cloud": {
+      "outcome": "fixed",
+      "checked": "Real runs that asked, stopped at their budget, were approved, denied, stopped, taken over; read-only runs, no pull request, base branch, pull requests merged and the item Done, several runs at once, viewer, other organisation, phone. A budget raised in the thread was not the run's budget",
+      "issue": 1611,
+      "commit": "d62f0216b076b09aacc804d25d0245551e57c1c0",
+      "at": "2026-12-26T01:55:41.584Z"
     }
   },
   "unreachable": {},
@@ -1157,6 +1171,7 @@
       "specs.findings.makeWorkItem",
       "specs.findings.removePerson",
       "specs.findings.update",
+      "specs.forks.cell",
       "specs.forks.compare",
       "specs.forks.get",
       "specs.forks.set",
@@ -1302,6 +1317,8 @@
       "specs.overlaps.agree",
       "specs.overlaps.list",
       "specs.overlaps.withdraw",
+      "specs.parity.items",
+      "specs.parity.list",
       "specs.pastVersions.confirm",
       "specs.pastVersions.list",
       "specs.pastVersions.read",
@@ -1321,6 +1338,7 @@
       "specs.productMerges.get",
       "specs.productMerges.join",
       "specs.productMerges.list",
+      "specs.productMerges.make",
       "specs.productMerges.rows",
       "specs.productMerges.tree",
       "specs.programmeReleases.create",

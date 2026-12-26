@@ -106,6 +106,7 @@ export function listOfForm(form: readonly DimensionForm[]): { dimensions: SpecVa
     names.add(variantCodeKey(name))
     const rows = d.variants.filter((row) => !isEmpty(row))
     if (rows.length === 0) faults.push({ field: d.variants[0] ? `c${d.variants[0].key}` : at, key: 'specs.variants.form.noVariant' })
+    const called = new Set<string>()
     const variants = rows.map((row) => {
       const variant = { code: tidy(row.code), name: tidy(row.name) }
       if (variant.code === '') faults.push({ field: `c${row.key}`, key: 'specs.variants.form.required' })
@@ -116,6 +117,8 @@ export function listOfForm(form: readonly DimensionForm[]): { dimensions: SpecVa
       codes.add(variantCodeKey(variant.code))
       if (variant.name === '') faults.push({ field: `n${row.key}`, key: 'specs.variants.form.required' })
       else if (variant.name.length > L.nameChars) faults.push({ field: `n${row.key}`, key: 'specs.variants.form.tooLong', values: { max: L.nameChars } })
+      else if (called.has(variantCodeKey(variant.name))) faults.push({ field: `n${row.key}`, key: 'specs.variants.form.repeatedName' })
+      called.add(variantCodeKey(variant.name))
       return variant
     })
     return { name, variants }

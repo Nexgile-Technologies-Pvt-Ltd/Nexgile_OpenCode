@@ -41,10 +41,14 @@ export const SpecVariantDimensions = z
     dimensions.forEach((d, i) => {
       if (names.has(variantCodeKey(d.name))) ctx.addIssue({ code: 'custom', path: [i, 'name'], message: 'must not repeat' })
       names.add(variantCodeKey(d.name))
+      const called = new Set<string>()
       d.variants.forEach((v, j) => {
         // a mark names a code alone: it must say which variant it is
         if (codes.has(variantCodeKey(v.code))) ctx.addIssue({ code: 'custom', path: [i, 'variants', j, 'code'], message: 'must not repeat' })
         codes.add(variantCodeKey(v.code))
+        // people choose a variant by its name, and a fork is the variant of its name
+        if (called.has(variantCodeKey(v.name))) ctx.addIssue({ code: 'custom', path: [i, 'variants', j, 'name'], message: 'must not repeat' })
+        called.add(variantCodeKey(v.name))
       })
     })
   })

@@ -15,7 +15,7 @@ Germany and Professional. A project has at most 2 lists and 50 variants in both 
 
 Codes are what the documents hold. Letters of every script, digits, and single dots, dashes and underscores inside are
 allowed. Words that the marks use themselves are not: "not", "except", "all", and in German and French "nicht", "außer", "alle",
-"sauf", "tous" and "toutes". Capitals do not matter.
+"sauf", "tous" and "toutes". Capitals do not matter. In one list each name is there once.
 
 Changing a variant's name changes nothing in the documents. Removing one, or giving it another code, asks first: the
 documents stay as they are, and each rule that names the old code shows an error in the checks until somebody changes it.

@@ -178,6 +178,7 @@ describe('the list', () => {
       ['a dimension without variants', one([])],
       ['two of one name', [COUNTRIES, { name: 'COUNTRY', variants: many(1) }]],
       ['a code twice', one([{ code: 'DE', name: 'Germany' }, { code: 'de', name: 'Dresden' }])],
+      ['a name twice in one list', one([{ code: 'DE', name: 'Germany' }, { code: 'D2', name: ' GERMANY' }])],
       ['a code in both dimensions', [COUNTRIES, { name: 'Edition', variants: [{ code: 'De', name: 'Deluxe' }] }]],
       ['51 variants', one(many(51))],
       ['51 variants in two dimensions', [{ name: 'Country', variants: many(26) }, { name: 'Edition', variants: many(25, 30) }]],
