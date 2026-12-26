@@ -12,6 +12,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
+import { skillSourceLabel } from '@/lib/skill-source-label'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { confirmDelete } from '@/lib/confirm-delete'
 import { useNavigation } from '@/contexts/NavigationContext'
@@ -121,12 +122,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   // Get skill name for header
   const skillName = skill?.metadata.name || skillSlug
   const canDeleteSkill = skill?.source === 'workspace'
-  const sourceLabel = skill?.source === 'project' ? t('skillInfo.sourceProject') :
-    skill?.source === 'global' ? t('skillInfo.sourceGlobal') :
-    skill?.source === 'builtin' ? t('skillInfo.sourceBuiltin') :
-    skill?.source === 'org' && skill.org?.library ? t('skillInfo.sourceLibrary', { org: skill.org.library.orgName }) :
-    skill?.source === 'org' && skill.org ? t('skillInfo.sourceOrg', { repository: skill.org.repository, sha: skill.org.sha.slice(0, 7) }) :
-    t('skillInfo.sourceWorkspace')
+  const sourceLabel = skill ? skillSourceLabel(t, skill) : ''
 
   // Format path to show just the skill-relative portion (skills/{slug}/)
   const formatPath = (path: string) => {
@@ -169,7 +165,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
               canShowInFinder
               onDelete={canDeleteSkill ? handleDelete : undefined}
               canDelete={canDeleteSkill}
-              deleteLabel={canDeleteSkill ? t('skillInfo.deleteSkill') : t('skillInfo.managedByProject')}
+              deleteLabel={canDeleteSkill ? t('skillInfo.deleteSkill') : sourceLabel}
             />
           </Info_HeaderMenu>
         }

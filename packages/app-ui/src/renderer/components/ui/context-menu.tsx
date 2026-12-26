@@ -208,7 +208,7 @@ function ContextMenuItem({
       data-variant={variant}
       onClick={onClick}
       className={cn(
-        "relative flex min-h-row-menu cursor-default items-center gap-2 rounded-md px-2 text-label outline-hidden select-none focus:bg-fill-hover data-[disabled]:pointer-events-none data-[disabled]:text-disabled data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive-tint data-[variant=destructive]:*:[svg]:!text-destructive [&>svg:not([class*='text-'])]:text-secondary [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex min-h-row-menu cursor-default items-center gap-2 rounded-md px-2 text-label outline-hidden select-none focus:bg-fill-hover data-[disabled]:pointer-events-none data-[disabled]:text-disabled data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive-tint data-[variant=destructive]:*:[svg]:!text-destructive data-[disabled]:data-[variant=destructive]:text-disabled data-[disabled]:data-[variant=destructive]:*:[svg]:!text-disabled [&>svg:not([class*='text-'])]:text-secondary [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
