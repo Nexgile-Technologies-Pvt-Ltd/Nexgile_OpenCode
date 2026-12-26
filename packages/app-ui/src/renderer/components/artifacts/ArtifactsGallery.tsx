@@ -41,6 +41,7 @@ import {
 } from 'lucide-react'
 import { ARTIFACT_TYPES, type ArtifactConfig, type ArtifactType } from '@nexgile/core/types'
 import { LoadingIndicator } from '@nexgile/ui'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useArtifactTypeLabel } from '@nexgile/ui/artifacts'
 import { artifactDownloadExtension } from '@nexgile/ui/artifacts/registry'
 import { openArtifactInBrowser } from './artifact-open'
@@ -250,13 +251,18 @@ export function ArtifactsGallery() {
     const target = deleting
     setDeleting(null)
     if (!activeWorkspaceId || !target) return
+    const at = shown.findIndex(artifact => artifact.id === target.id)
+    const next = shown[at + 1] ?? shown[at - 1]
     try {
       await window.electronAPI.deleteArtifact(activeWorkspaceId, target.id)
+      // What had the focus went with its card: the keyboard goes on at the one that stands there now
+      const item = (id: string) => scrollRef.current?.querySelector(`[data-artifact-id="${CSS.escape(id)}"]`)
+      if (next) focusSoon(() => (item(target.id) ? null : item(next.id)?.querySelector('button')))
       toast.success(t('artifacts.gallery.deleted', { name: target.name }))
     } catch (err) {
       toast.error(t('artifacts.viewer.deleteFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
-  }, [activeWorkspaceId, deleting, t])
+  }, [activeWorkspaceId, deleting, shown, t])
 
   const workspaceId = activeWorkspaceId ?? ''
   const menuFor = (artifact: ArtifactConfig, className?: string) => (

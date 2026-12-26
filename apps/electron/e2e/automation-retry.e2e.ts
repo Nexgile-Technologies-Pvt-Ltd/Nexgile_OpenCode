@@ -76,6 +76,6 @@ test('Retry of a failed webhook sends it once, for a double click and for Enter'
   // By keyboard: Enter went to the row, which opened its details, and nothing was sent
   await retry.first().press('Enter')
   await answered(3)
-  await expect(window.getByText('Replay failed: HTTP 400 Bad Request').first()).toBeVisible()
+  await expect(window.getByText('The webhook was not sent: HTTP 400 Bad Request').first()).toBeVisible()
   expect(pageErrors).toEqual([])
 })

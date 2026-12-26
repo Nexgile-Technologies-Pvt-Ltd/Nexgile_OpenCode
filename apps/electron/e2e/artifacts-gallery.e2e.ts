@@ -286,6 +286,8 @@ test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card
   await dialog.getByRole('button', { name: 'Delete' }).click()
   await expect(items(window)).toHaveCount(11)
   await expect(itemNamed(window, 'Team rota')).toHaveCount(0)
+  // What had the focus went with its card: the keyboard goes on at the card that stands there now
+  await expect.poll(() => window.evaluate(() => !!document.activeElement?.closest('[data-testid="artifacts-gallery-item"]'))).toBe(true)
   expect((await listArtifactsViaRpc(window, ws)).map(a => a.id)).not.toContain(rotaId)
   await navigateTo(window, `artifacts/${rotaId}`)
   await expect(window.getByTestId('artifact-view-gone')).toBeVisible()

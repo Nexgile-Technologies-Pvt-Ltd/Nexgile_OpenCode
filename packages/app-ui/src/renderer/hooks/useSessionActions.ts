@@ -47,6 +47,8 @@ export function useSessionActions({
     if (!onArchive) return
     onArchive(sessionId)
     toast(t('toast.sessionArchived'), {
+      // One notice for a chat, also when somebody pressed twice
+      id: `archive:${sessionId}`,
       description: t('toast.sessionArchivedDesc'),
       action: onUnarchive ? {
         label: t('toast.undo'),
@@ -59,6 +61,7 @@ export function useSessionActions({
     if (!onUnarchive) return
     onUnarchive(sessionId)
     toast(t('toast.sessionRestored'), {
+      id: `archive:${sessionId}`,
       description: t('toast.sessionRestoredDesc'),
       action: onArchive ? {
         label: t('toast.undo'),
