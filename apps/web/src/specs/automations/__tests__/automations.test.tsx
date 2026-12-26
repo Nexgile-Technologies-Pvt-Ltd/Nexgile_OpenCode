@@ -785,7 +785,10 @@ describe('the editor form', () => {
     expect(ids(on, /data-automation-release-branch="([^"]+)"/g)).toEqual(['release/5', 'release/4'])
     expect(textOf(on)).toContain('release/5 (Version 5)')
     expect(textOf(on)).toContain('release/4 (Version 4; the branch was deleted)')
-    expect(textOf(on)).toContain('Check Other release branches.')
+    // nothing chosen, a name that no branch has, and a name in another writing, which is fine
+    expect(textOf(form({ draft: { ...draft, releaseBranches: true, ofReleases: false, releasePatterns: '' }, releaseBranches: releases, fields: ['releasePatterns'] }))).toContain('Tick the branches that the releases name, or write at least one name or pattern here.')
+    expect(textOf(form({ draft: { ...draft, releaseBranches: true, releasePatterns: '发布/**\nrelease 5' }, releaseBranches: releases, fields: ['releasePatterns'] }))).toContain('“release 5” is no name of a branch and no pattern.')
+    expect(bodyOf({ ...draft, name: 'Drift', releaseBranches: true, releasePatterns: '发布/**', branches: '主干' })).not.toMatchObject({ fields: expect.arrayContaining(['releasePatterns']) })
     expect(on).not.toContain('data-automation-release-host')
     // no release names a branch yet; hosts that only tell of every push through a webhook say so
     expect(textOf(form({ draft: { ...draft, releaseBranches: true }, releaseBranches: [] }))).toContain('No release names a branch of this repository yet.')
@@ -808,7 +811,7 @@ describe('the editor form', () => {
     const id = /id="([^"]+)"[^>]*data-automation-field="cron"/.exec(html)?.[1] ?? /data-automation-field="cron"[^>]*id="([^"]+)"/.exec(html)?.[1]
     expect(id).toBeDefined()
     expect(html).toMatch(new RegExp(`aria-describedby="[^"]*${id}-error`))
-    expect(textOf(html)).toContain('Check Schedule.')
+    expect(textOf(html)).toContain('is no schedule that works.')
   })
 
   test('an Editor sees the risky settings but cannot change them, and cannot pick a webhook', () => {
@@ -848,7 +851,8 @@ describe('the editor form', () => {
     // a number out of its range: the range is said
     for (const [field, range] of [['maxRunsPerDay', 'from 1 to 288'], ['quietMinutes', 'from 5 to 240'], ['maxCostUsdPerRun', 'at most 1,000']] as const) expect(textOf(form({ draft: { ...blank, triggerType: 'document_edited', [field]: '99999' }, fields: [field] }))).toContain(range)
     // something is written there: it is named
-    expect(textOf(form({ draft: { ...blank, timezone: 'Mars' }, fields: ['timezone'] }))).toContain(en('specs.automations.editor.invalid').replace('{{field}}', en('specs.automations.editor.timezone')))
+    expect(textOf(form({ draft: { ...blank, timezone: 'Mars' }, fields: ['timezone'] }))).toContain('“Mars” is no time zone that Nexgile knows.')
+    expect(textOf(form({ draft: { ...blank, actionType: 'webhook', url: 'http://hooks.example.com' }, fields: ['url'] }))).toContain(en('specs.automations.editor.urlBad'))
   })
 
   test("TST-6: an agent job on a Tests trigger asks for its spec and document (none is the trigger's); a problem shows under each", () => {

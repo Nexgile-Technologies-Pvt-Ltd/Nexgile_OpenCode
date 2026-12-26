@@ -40,6 +40,7 @@ import {
   charCount,
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
+  fieldReason,
   isTestsTrigger,
   JOB_KIND_KEYS,
   JOB_TARGET_KEYS,
@@ -393,9 +394,12 @@ export function AutomationForm(p: AutomationFormProps) {
     if (field === 'maxRunsPerDay') return t('specs.automations.editor.numberRange', { min: 1, max: AUTOMATION_LIMITS.maxRunsPerDay })
     const range = field === 'quietMinutes' ? t('specs.automations.editor.numberRange', { min: AUTOMATION_LIMITS.quietMinutesMin, max: AUTOMATION_LIMITS.quietMinutesMax }) : null
     if (range !== null && index === 0) return range
+    const why = fieldReason(d, f)
+    const reason = why && t(why.key, why.values)
+    if (reason && index === 0) return reason
     const label = t(FIELD_LABEL_KEYS[field])
     if (index === 0 || !(TRIGGER_FIELDS as readonly string[]).includes(field)) return t('specs.automations.editor.invalid', { field: label })
-    return [t('specs.automations.editor.invalidTrigger', { field: label, n: index + 1 }), range].filter(Boolean).join(' ')
+    return [t('specs.automations.editor.invalidTrigger', { field: label, n: index + 1 }), range ?? reason].filter(Boolean).join(' ')
   }
   const set = (patch: Partial<AutomationDraft>) => p.onChange(patch)
   const setHeader = (i: number, patch: Partial<HeaderDraft>) => set({ headers: d.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) })

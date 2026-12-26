@@ -80,11 +80,25 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, client, busy, lo
   const button = (name: string, label: string, press: () => void, danger = false) => (
     <SecondaryButton className={`min-h-9 w-fit ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`} disabled={busy} onClick={press} data-sync-sending-action={name}>{label}</SecondaryButton>
   )
+  const writer = sending.writer && (
+    <p data-sync-writer="">
+      {t('specs.trackers.sync.sending.writer', { name: sending.writer.setBy ?? t('specs.workItems.formerMember'), when: whenWords(sending.writer.setAt, now, locale) })}
+      {sending.writer.expiresAt && <> {t('specs.trackers.sync.sending.writerEnds', { date: formatDate(sending.writer.expiresAt, { locale }) })}</>}
+    </p>
+  )
+  const forget = sending.writer && button('forget', t('specs.trackers.sync.sending.forget'), () => onStop(true), true)
   const itemLink = (item: { key: string; title: string }) => <ShellLink href={workItemPath(orgSlug, projectKey, item.key)} className="inline-flex min-h-6 items-center underline underline-offset-2 wrap-anywhere">{t('specs.trackers.sync.sending.item', { key: item.key, title: item.title })}</ShellLink>
 
   return (
     <Section name="sending" title={t('specs.trackers.sync.sending.title')} help={t('specs.trackers.sync.sending.help')}>
-      {!view.on ? <p className="text-label-sm">{t('specs.trackers.sync.sending.errors.syncOff')}</p> : (
+      {!view.on ? (
+        <div className="flex min-w-0 flex-col gap-2 text-label-sm">
+          <p>{t('specs.trackers.sync.sending.errors.syncOff')}</p>
+          {/* turning the sync off keeps the sign-in: it is said, and can be deleted, all the same */}
+          {writer}
+          {usable && forget}
+        </div>
+      ) : (
         <>
           {!sending.enabled && <Notice tone="info">{t('specs.trackers.sync.sending.off')}</Notice>}
           <div className="flex min-w-0 flex-col gap-2 text-label-sm">
@@ -95,19 +109,14 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, client, busy, lo
             {stuck && <Notice {...(stuck.waits ? { tone: 'info' as const } : {})}><span data-sync-sending-problem={sending.problem}>{t(stuck.key, { when: sending.waitsUntil ? whenWords(sending.waitsUntil, now, locale) : '' })}</span></Notice>}
             <p data-sync-sends="">{sends.length > 0 ? t('specs.workItems.ticket.sends', { fields: formatList(sends.map((field) => t(FIELD_KEYS[field] as string)), { locale }) }) : t('specs.trackers.sync.sending.noField')}</p>
             {sending.on && sending.waiting > 0 && <p data-sync-waiting={sending.waiting}>{t('specs.trackers.sync.sending.waiting', count(sending.waiting))}</p>}
-            {sending.writer && (
-              <p data-sync-writer="">
-                {t('specs.trackers.sync.sending.writer', { name: sending.writer.setBy ?? t('specs.workItems.formerMember'), when: whenWords(sending.writer.setAt, now, locale) })}
-                {sending.writer.expiresAt && <> {t('specs.trackers.sync.sending.writerEnds', { date: formatDate(sending.writer.expiresAt, { locale }) })}</>}
-              </p>
-            )}
+            {writer}
           </div>
 
           {usable && (
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {sending.on ? button('stop', t('specs.trackers.sync.sending.stop'), () => onStop(false)) : sending.enabled && view.enabled && <PrimaryButton className="min-h-9" disabled={busy} onClick={onAskStart} data-sync-sending-action="start">{t('specs.trackers.sync.sending.start')}</PrimaryButton>}
               {sending.on && sending.enabled && stuck && !stuck.waits && button('token', t('specs.trackers.sync.sending.replace'), onAskStart)}
-              {sending.writer && button('forget', t('specs.trackers.sync.sending.forget'), () => onStop(true), true)}
+              {forget}
             </div>
           )}
 

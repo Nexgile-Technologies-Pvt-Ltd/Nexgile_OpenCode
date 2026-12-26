@@ -1384,9 +1384,10 @@ export const SPEC_AGENT_DIFF_STAT_PLACEHOLDER = '{{DIFF_STAT}}';
 export const SPEC_AGENT_DIFF_MAX_FILES_DEFAULT = 300;
 export const SPEC_AGENT_DIFF_MAX_FILES_LIMIT = 1000;
 
-const CHECKOUT_BRANCH_REF = /^refs\/heads\/[A-Za-z0-9._/-]{1,200}$/;
+// the characters that Git takes in a branch's name, letters of every writing among them (`发布/5.0`)
+const CHECKOUT_BRANCH_REF = /^refs\/heads\/[^\s~^:?*[\\\p{Cc}]{1,200}$/u;
 const CHECKOUT_PULL_REF = /^refs\/(?:pull|merge-requests)\/[0-9]{1,9}\/head$/;
-const BRANCH_NAME = /^[A-Za-z0-9._/-]{1,200}$/;
+const BRANCH_NAME = /^[^\s~^:?*[\\\p{Cc}]{1,200}$/u;
 
 /**
  * Git's own rules for a ref name (`git check-ref-format`), checked without running Git: no `..`, no `@{`, no `//`, no

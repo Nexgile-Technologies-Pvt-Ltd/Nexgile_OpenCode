@@ -28,6 +28,7 @@ import {
   AgentPromptSkill,
   AUTOMATION_DOCUMENT_KINDS,
   AUTOMATION_LIMITS,
+  BranchGlob,
   AUTOMATION_PERMISSION_MODES,
   AUTOMATION_RUN_ERROR_CODES,
   AUTOMATION_TESTS_TRIGGER_TYPES,
@@ -1288,6 +1289,31 @@ export function webhookLocalName(d: AutomationDraft): string | null {
   if (d.actionType !== 'webhook' || !url.success) return null
   const host = new URL(url.data).hostname.toLowerCase()
   return host.includes('.') || host.startsWith('[') ? null : host
+}
+
+/** What is wrong with a field, in words: `null` where only its name can be said. */
+export function fieldReason(d: AutomationDraft, key: FieldKey): { key: string; values?: Record<string, string | number> } | null {
+  const { index, field } = fieldKeyParts(key)
+  const td: TriggerDraft | undefined = index === 0 ? d : d.moreTriggers[index - 1]
+  if (!td) return null
+  switch (field) {
+    case 'branches':
+    case 'releasePatterns': {
+      const names = lines(td[field])
+      if (field === 'releasePatterns' && names.length === 0) return { key: 'specs.automations.editor.releaseNone' }
+      const bad = names.find((name) => !BranchGlob.safeParse(name).success)
+      if (bad !== undefined) return { key: 'specs.automations.editor.branchBad', values: { name: bad } }
+      return names.length > AUTOMATION_LIMITS.branches ? { key: 'specs.automations.editor.linesMax', values: { max: AUTOMATION_LIMITS.branches } } : null
+    }
+    case 'cron':
+      return { key: 'specs.automations.editor.cronBad', values: { value: td.cron.trim() } }
+    case 'timezone':
+      return { key: 'specs.automations.editor.timezoneBad', values: { value: td.timezone.trim() } }
+    case 'url':
+      return WebhookUrl.safeParse(d.url.trim()).success ? null : { key: 'specs.automations.editor.urlBad' }
+    default:
+      return null
+  }
 }
 
 /** Whether nothing is written or chosen in a field that is needed: what is wrong with it is that it is empty. */

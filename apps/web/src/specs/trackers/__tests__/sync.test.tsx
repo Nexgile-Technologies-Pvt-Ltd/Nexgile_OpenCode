@@ -251,6 +251,11 @@ describe('what is sent to Jira', () => {
   test('nothing to do before the two are kept in step, for a reader, and without a connection; Stop also while the switch is off', () => {
     expect(buttons(sending({}, { on: false }))).toEqual([])
     expect(textOf(sending({}, { on: false }))).toContain(s('sending.errors.syncOff'))
+    // a sign-in that may write is kept while the two are not kept in step: whose it is stands there, and it can be deleted
+    const kept = sending({ writer: WRITER }, { on: false })
+    expect(buttons(kept)).toEqual(['forget'])
+    expect(textOf(kept)).toContain('Ana <Ito>')
+    expect(buttons(sending({ writer: WRITER }, { on: false, canManage: false }))).toEqual([])
     expect(buttons(sending({ on: true, writer: WRITER }, { canManage: false }))).toEqual([])
     expect(buttons(sending({}, { tracker: { ...view().tracker, state: 'disconnected' } }))).toEqual([])
     const off = sending({ on: true, writer: WRITER, enabled: false })

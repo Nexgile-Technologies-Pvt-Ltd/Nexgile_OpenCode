@@ -16,6 +16,7 @@
  * only for a run-as person whose role allows it).
  */
 import { z } from 'zod'
+import { isGitBranchName } from './git-branch.ts'
 
 export const AUTOMATION_TRIGGER_TYPES = [
   'schedule',
@@ -196,8 +197,8 @@ export const BranchGlob = z
   .string()
   .min(1)
   .max(AUTOMATION_LIMITS.branchChars)
-  .regex(/^[A-Za-z0-9._\-/*?]+$/, 'is not a branch name or glob')
-  .refine((s) => !s.startsWith('/') && !s.includes('..') && !s.startsWith('refs/'), { message: 'names a branch without refs/heads/' })
+  .refine((s) => isGitBranchName(s.replace(/[*?]/g, 'x')), { message: 'is not a branch name or glob' })
+  .refine((s) => !s.startsWith('refs/'), { message: 'names a branch without refs/heads/' })
 
 /**
  * RPO-14: the release branches a code push trigger watches beside its own ones, never the repository's default branch.

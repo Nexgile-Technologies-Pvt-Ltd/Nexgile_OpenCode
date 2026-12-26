@@ -54,9 +54,11 @@ export function filesOf(places: readonly AnsweredPlace[]): Array<{ path: string;
   return [...files.values()].sort((a, b) => rank[a.answer] - rank[b.answer]).map(({ path, line, answer }) => ({ path, line, answer }))
 }
 
-/** `release/5` in the releases of its connection's repository. */
-const releasesAt = (named: readonly BranchOfReleases[], gitRepositoryId: string, branch: string): string[] =>
-  (named.find((b) => b.gitRepositoryId === gitRepositoryId && b.branch === branch)?.releases ?? []).slice(0, 5).map((r) => r.name.slice(0, 200))
+/** `release/5` in the releases of its connection's repository; of several branches, each release once, in their order. */
+const releasesAt = (named: readonly BranchOfReleases[], gitRepositoryId: string, branches: readonly string[]): string[] => {
+  const found = new Map(branches.flatMap((branch) => (named.find((b) => b.gitRepositoryId === gitRepositoryId && b.branch === branch)?.releases ?? []).map((r) => [r.id, r.name] as const)))
+  return [...found.values()].slice(0, 5).map((name) => name.slice(0, 200))
+}
 
 export async function releaseFixesView(tx: OrgTx, projectId: string, on: { fixes: boolean; releases: boolean }): Promise<ReleaseFixes> {
   if (!on.fixes) return { state: 'off', watched: false, branches: [], open: [], closed: [] }
@@ -70,7 +72,7 @@ export async function releaseFixesView(tx: OrgTx, projectId: string, on: { fixes
     const repo = byGitId.get(b.gitRepositoryId)
     // the default branch is watched by itself
     if (!repo || b.branch === repo.defaultBranch) return []
-    return [{ repositoryId: repo.id, gitRepositoryId: b.gitRepositoryId, branch: b.branch, releases: releasesAt(named, b.gitRepositoryId, b.branch), gone: gone(repo.id, b.branch), watched: anyWatches(triggers, b.gitRepositoryId, { name: b.branch, defaultBranch: repo.defaultBranch, ofRelease: true }) }]
+    return [{ repositoryId: repo.id, gitRepositoryId: b.gitRepositoryId, branch: b.branch, releases: releasesAt(named, b.gitRepositoryId, [b.branch]), gone: gone(repo.id, b.branch), watched: anyWatches(triggers, b.gitRepositoryId, { name: b.branch, defaultBranch: repo.defaultBranch, ofRelease: true }) }]
   })
 
   const { open, closed } = await fixesOfProject(tx, projectId)
@@ -89,7 +91,8 @@ export async function releaseFixesView(tx: OrgTx, projectId: string, on: { fixes
         provider: repo.provider,
         branch: f.branch,
         alsoOn: f.alsoOn,
-        releases: releasesAt(named, repo.gitRepositoryId, f.branch),
+        // Also of the other branches it was made on: a fix found on a hotfix branch first belongs to that release as well
+        releases: releasesAt(named, repo.gitRepositoryId, [f.branch, ...f.alsoOn]),
         branchGone: gone(f.repositoryId, f.branch),
         mainBranch: repo.defaultBranch,
         commit: f.commit,

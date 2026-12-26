@@ -25,6 +25,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { isGitBranchName } from '../git-branch.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
@@ -91,7 +92,7 @@ export const BranchName = z
   .string()
   .min(1)
   .max(255)
-  .refine((b) => !/(^[./-]|\/\.|\.\.|@\{|[\s~^:?*[\\\x00-\x1f\x7f]|\/\/|\.lock(\/|$)|[/.]$)/.test(b), 'is not a branch name Git accepts')
+  .refine(isGitBranchName, 'is not a branch name Git accepts')
 
 export const CreateSpecExportBody = z.strictObject({
   /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */

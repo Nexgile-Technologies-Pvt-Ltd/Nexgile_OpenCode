@@ -91,8 +91,8 @@ describe('the request body', () => {
   })
 
   test('a base branch git accepts', () => {
-    for (const b of ['main', 'release/1.2', 'feat/a_b-c.d']) expect([b, CreateCloudRunBody.safeParse({ ...ok, baseBranch: b }).success]).toEqual([b, true])
-    for (const b of ['', '-x', '.x', '/x', 'a..b', 'a//b', 'a.lock', 'a/', 'a b', 'a~b', 'x'.repeat(256)]) expect([b, CreateCloudRunBody.safeParse({ ...ok, baseBranch: b }).success]).toEqual([b, false])
+    for (const b of ['main', 'release/1.2', 'feat/a_b-c.d', 'release/5-商城', 'größe', 'fix/#12+cents']) expect([b, CreateCloudRunBody.safeParse({ ...ok, baseBranch: b }).success]).toEqual([b, true])
+    for (const b of ['', '-x', '.x', '/x', 'a..b', 'a//b', 'a.lock', 'a/', 'a b', 'a~b', 'a\tb', '发布/.x', '@', 'a@{1}', 'x'.repeat(256)]) expect([b, CreateCloudRunBody.safeParse({ ...ok, baseBranch: b }).success]).toEqual([b, false])
   })
 })
 

@@ -144,6 +144,16 @@ describe('prepareAgentJobCheckout', () => {
     expect(d.logs).toEqual([])
   })
 
+  it('checks out a branch that a team named in its own writing, and compares with one', async () => {
+    const f = fixture()
+    write(f.work, 'fix.txt', 'cents\n')
+    const release = f.push('fix', 'refs/heads/release/5-商城')
+    const d = deps(f)
+    const prepared = await prepareAgentJobCheckout(d, 'job-1', { repositoryPath: f.clone, ref: 'refs/heads/release/5-商城', diffBase: 'release/5-商城' })
+    expect(prepared).toMatchObject({ ok: true, commit: release })
+    expect(d.logs).toEqual([])
+  })
+
   it('checks out a branch with dots and slashes, and a pull request head', async () => {
     const f = fixture()
     write(f.work, 'feature.txt', 'x.y\n')
@@ -192,7 +202,7 @@ describe('prepareAgentJobCheckout', () => {
       'refs/heads/x.lock', 'refs/heads/x/', 'refs/heads/x.', 'refs/heads/@{1}', 'refs/heads/a b', 'refs/heads/a~1', 'refs/heads/a^',
       'refs/heads/a:b', 'refs/heads/a\\b', 'refs/heads/a*', 'refs/heads/a?', 'refs/heads/a[b', 'refs/tags/v1', 'refs/pull/1/merge',
       'refs/pull/x/head', 'refs/pull/1/head/x', '--upload-pack=touch /tmp/pwned', '+refs/heads/main', 'refs/heads/main:refs/heads/x',
-      `refs/heads/${'a'.repeat(201)}`, 'refs/heads/a\nb', 'refs/heads/ä',
+      `refs/heads/${'a'.repeat(201)}`, 'refs/heads/a\nb', 'refs/heads/a\u0007b',
     ]
     for (const ref of refs) {
       const r = await prepareAgentJobCheckout(d, 'job-bad', { repositoryPath: f.clone, ref })

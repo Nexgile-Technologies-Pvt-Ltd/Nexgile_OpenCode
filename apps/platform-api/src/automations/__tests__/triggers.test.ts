@@ -3,7 +3,7 @@
  * and which automations wait for a time. What a push says: modules/git/push.test.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { AUTOMATION_TESTS_TRIGGER_TYPES, AUTOMATION_TRIGGER_TYPES, type AutomationTrigger } from '@nexgile/platform-client'
+import { AUTOMATION_TESTS_TRIGGER_TYPES, AUTOMATION_TRIGGER_TYPES, BranchGlob, type AutomationTrigger } from '@nexgile/platform-client'
 import { AUDIT_ACTIONS } from '../../audit/catalogue.ts'
 import { AUTOMATION_ACTIVITY_EVENTS, AUTOMATION_ACTIVITY_VERBS, testsSummary } from '../triggers/activity.ts'
 import { branchMatches, watchesAsRelease, watchesBranch } from '../triggers/branches.ts'
@@ -54,6 +54,10 @@ describe('RPO-14: release branches', () => {
   })
   test('the own branches of a trigger stay as they were: the default branch without any, else what a glob matches', () => {
     expect(watchesBranch({ branches: [] }, { name: 'main', defaultBranch: 'main' })).toBe(true)
+    // a team names its branches in its own writing
+    for (const glob of ['主干', '发布/**', 'release/?-商城', 'release/*']) expect([glob, BranchGlob.safeParse(glob).success]).toEqual([glob, true])
+    for (const glob of ['', '/x', 'refs/heads/main', 'a..b', 'a b', 'a[bc]', '^main', 'x\n']) expect([glob, BranchGlob.safeParse(glob).success]).toEqual([glob, false])
+    expect(watchesBranch({ branches: ['发布/**'] }, { name: '发布/5/团购', defaultBranch: 'main' })).toBe(true)
     expect(watchesBranch({ branches: [] }, { name: 'release/5', defaultBranch: 'main' })).toBe(false)
     expect(watchesBranch({ branches: [] }, { name: 'main', defaultBranch: null })).toBe(false)
     expect(watchesBranch({ branches: ['release/*'] }, { name: 'release/5', defaultBranch: null })).toBe(true)

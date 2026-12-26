@@ -377,6 +377,12 @@ describe.each([...HOSTS])('pushes on %s', (host) => {
     const again = await push(host, s.release, { [s.file]: text(fixed) })
     expect(await open(s)).toEqual([[again, s.release, 'missing']])
     expect(await closed(s)).toEqual([])
+
+    // found on the other branch first: the release whose branch has it as well is named all the same
+    const both = { ...fixed, 9: 'export const line9 = 3' }
+    const early = await push(host, other, { [s.file]: text({ 9: 'export const line9 = 3' }) })
+    await push(host, s.release, { [s.file]: text(both) })
+    expect((await list(s)).open.find((f) => f.commit === early)).toMatchObject({ branch: other, alsoOn: [s.release], releases: [`Version ${n}`] })
   })
 
   test('a merge of the default branch is no change of the release branch; a merge of another branch is one, and a forced push is looked at from where it left', async () => {

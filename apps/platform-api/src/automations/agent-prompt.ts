@@ -152,8 +152,8 @@ const SUMMARY_KEYS = [
 ] as const
 
 const ID_OR_CODE = /^[A-Za-z0-9_.:-]{1,100}$/
-/** A branch as a message names it: no spaces, quotes or backticks, which a branch's name may have too. */
-const BRANCH = /^[A-Za-z0-9_./+#@=,-]{1,255}$/
+/** A branch as a message names it, in letters of every writing: no spaces, quotes or backticks, which a name may have too. */
+const BRANCH = /^[\p{L}\p{M}\p{N}_./+#@=,-]{1,255}$/u
 
 /**
  * RPO-14: what a run for a push to a release branch is told (`branch` of its summary, `mainBranch` the default one). A name

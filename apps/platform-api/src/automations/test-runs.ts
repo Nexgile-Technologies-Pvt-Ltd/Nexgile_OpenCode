@@ -151,7 +151,8 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         select id, label, kind, context, at, before, data from (
           select distinct on (r.trigger_summary->>'commit')
             r.trigger_summary->>'commit' as id, left(r.trigger_summary->>'commit', 7) as label, null::text as kind,
-            left(g.full_name, 300) as context, r.created_at as at,
+            -- of a push to a release branch, the branch as well: its commit is not on the default one
+            left(g.full_name, 300) || coalesce(' ' || left(r.trigger_summary->>'branch', 255), '') as context, r.created_at as at,
             case when r.trigger_summary->>'before' ~ '^[0-9a-f]{40}$' then r.trigger_summary->>'before' end as before,
             -- RPO-14: of a push to a release branch
             case when r.trigger_summary ? 'branch' then jsonb_strip_nulls(jsonb_build_object('branch', r.trigger_summary->>'branch', 'mainBranch', r.trigger_summary->>'mainBranch')) end as data

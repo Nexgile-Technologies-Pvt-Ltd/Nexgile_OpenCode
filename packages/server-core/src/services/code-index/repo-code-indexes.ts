@@ -199,8 +199,8 @@ const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules
 const DIFF_MAX_STDOUT_BYTES = 8 * 1024 * 1024
 /** A commit's file list: about 100 bytes a file, so some 600,000 files. */
 const TREE_MAX_STDOUT_BYTES = 64 * 1024 * 1024
-/** A conservative branch name: what GitHub allows minus anything that could read as an option or a range. */
-const BRANCH_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock(?:\/|$))[A-Za-z0-9._/+-]{1,255}(?<![./])$/
+/** What Git takes for a branch, letters of every writing among them, minus anything that could read as an option or a range. */
+const BRANCH_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock(?:\/|$))[^\s~^:?*[\\\p{Cc}]{1,255}(?<![./])$/u
 
 /** The fixed sentence of each failure code (what `lastError.message` holds). */
 /** How long the question who calls an API waits for a job of the repository; a longer one has the caller ask again. */

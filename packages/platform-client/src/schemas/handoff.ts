@@ -13,6 +13,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { isGitBranchName } from '../git-branch.ts'
 import { Id, Timestamp } from './common.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
@@ -90,9 +91,7 @@ export const CLOUD_RUN_LIMITS = {
   branchChars: 255,
 } as const
 
-/** A branch name git accepts: letters, digits, `.`, `_`, `-` and `/`, no `..` or `//`, not starting with `-`, `.` or `/`. */
-export const CLOUD_RUN_BRANCH_PATTERN = /^(?![-./])(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)[A-Za-z0-9._/-]+(?<![/.])$/
-const BranchName = z.string().min(1).max(CLOUD_RUN_LIMITS.branchChars).regex(CLOUD_RUN_BRANCH_PATTERN, { message: 'is not a branch name' })
+const BranchName = z.string().min(1).max(CLOUD_RUN_LIMITS.branchChars).refine(isGitBranchName, { message: 'is not a branch name' })
 
 /** Above 0 and at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (the server checks the maximum: 422 `budget_invalid`). */
 const BudgetUsd = z.number().finite()

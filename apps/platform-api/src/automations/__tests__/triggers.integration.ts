@@ -632,6 +632,9 @@ describe('code pushes', () => {
     expect(await saw(both.id)).toEqual([[undefined, undefined, SHA(20)], ['release/5', 'main', SHA(21)], ['hotfix/login', 'main', SHA(22)]])
     expect(await saw(plain.id)).toEqual([[undefined, undefined, SHA(20)]])
     expect(await saw(named.id)).toEqual([[undefined, undefined, SHA(20)], ['release/5', 'main', SHA(21)]])
+    // a Test picks one of these pushes: the ones of a release branch say which
+    const picks = await call(P.owner, 'GET', `${org()}/automations/${both.id}/test-records?triggerIndex=0`)
+    expect(new Map(picks.body.items.map((i: { id: string; context: string }) => [i.id, i.context.split(' ')[1]]))).toEqual(new Map([[SHA(20), undefined], [SHA(21), 'release/5'], [SHA(22), 'hotfix/login']]))
 
     // the switch of release branches, and that of code in releases: a pattern still names branches
     await setFlag('specs.code_releases', false)
