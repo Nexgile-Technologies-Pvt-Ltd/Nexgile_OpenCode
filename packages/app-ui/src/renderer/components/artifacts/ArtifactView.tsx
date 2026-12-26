@@ -39,6 +39,7 @@ import { ARTIFACT_DRAFT_INTERVAL_MS, type ArtifactConfig, type ArtifactVersion }
 import { useArtifactRenderer, artifactDownloadExtension, type ArtifactEditOutcome, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
 import { LoadingIndicator } from '@nexgile/ui'
 import { ArtifactExportGateProvider, useArtifactTheme } from '@nexgile/ui/artifacts'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
@@ -627,8 +628,16 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     return () => { stale = true }
   }, [afterNewVersion, editsCurrent, revisedAt, current, readVersionText])
 
-  // The viewer's ⋯ menu: Edit by hand keeps the keyboard in the editor it opens
+  // The viewer's ⋯ menu: Edit by hand and Rename keep the keyboard in what they open. The name's field is there while the
+  // menu still holds the focus, so it gets the focus as soon as the menu lets go.
   const keepMenuFocus = useKeepFocusAfter()
+  const nameField = React.useRef<HTMLInputElement>(null)
+  const rename = () => {
+    if (!config) return
+    keepMenuFocus.chose()
+    setNameDraft(config.name)
+    focusSoon(() => nameField.current)
+  }
   const startEditing = React.useCallback(() => {
     if (content === null || shownVersionN !== current) return
     setTab('preview')
@@ -678,7 +687,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         // edits onto it here, from the text the editor started on, for the person to look at and save
         const theirs = await readVersionText(now.base).catch(() => null)
         if (theirs) {
-          const merged = merge3(now.baseText, now.text, theirs.text, { mine: t('artifacts.edit.mergeMine'), theirs: t('artifacts.edit.mergeTheirs', { n: now.base }) })
+          const merged = merge3(now.baseText, now.text, theirs.text, { mine: t('artifacts.edit.mergeMine'), theirs: t('artifacts.edit.mergeTheirs', { n: now.base }), markdown: config.type === 'doc' })
           const next: ArtifactEdit = { base: now.base, baseText: theirs.text, baseDigest: theirs.digest, start: merged.text, text: merged.text, stamp: now.stamp + 1 }
           editRef.current = next
           setEdit(next)
@@ -1157,6 +1166,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const nameControl = (
     nameDraft !== null ? (
       <Input
+        ref={nameField}
         autoFocus
         value={nameDraft}
         onChange={e => setNameDraft(e.target.value)}
@@ -1184,7 +1194,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   )
 
   // The full page's More menu; crowded, the ⋯ menu that takes over the row's tools lists them too.
-  // Edit by hand keeps the keyboard in the editor it opens (keepMenuFocus, on both menus).
+  // Edit by hand and Rename keep the keyboard in what they open (keepMenuFocus, on both menus).
   const moreMenuItems = (
     <>
       {canEdit && (
@@ -1195,7 +1205,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       )}
       {writable && (
         <>
-          <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
+          <StyledDropdownMenuItem onClick={rename}>
             <Pencil />
             {t('artifacts.viewer.rename')}
           </StyledDropdownMenuItem>

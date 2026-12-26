@@ -462,7 +462,7 @@
   "artifacts.edit.merge": "Merge",
   "artifacts.edit.mergeFailed": "Your edits could not be merged",
   "artifacts.edit.mergeMine": "Your edits",
-  "artifacts.edit.mergeTheirs": "Agent version v{{n}}",
+  "artifacts.edit.mergeTheirs": "Version {{n}}",
   "artifacts.edit.merged": "Merged with v{{n}}. Review it, then save.",
   "artifacts.edit.mergedConflicts_one": "{{count}} place was changed by both of you: both texts are kept between markers.",
   "artifacts.edit.mergedConflicts_other": "{{count}} places were changed by both of you: both texts are kept between markers.",

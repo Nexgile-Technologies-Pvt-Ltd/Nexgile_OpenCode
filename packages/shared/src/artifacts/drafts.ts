@@ -112,7 +112,8 @@ export async function mergeArtifactDraft(
     readArtifactVersion(workspaceRootPath, id, draft.base),
     readArtifactVersion(workspaceRootPath, id, config.currentVersion),
   ]);
-  return { ...merge3(base.content, draft.content, current.content, labels), current: config.currentVersion };
+  const named = labels ?? { mine: 'Your edits', theirs: `Version ${config.currentVersion}` };
+  return { ...merge3(base.content, draft.content, current.content, { ...named, markdown: config.type === 'doc' }), current: config.currentVersion };
 }
 
 /**

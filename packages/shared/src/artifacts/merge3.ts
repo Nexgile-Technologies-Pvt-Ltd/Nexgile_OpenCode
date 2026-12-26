@@ -15,6 +15,11 @@
 export interface MergeConflictLabels {
   mine: string
   theirs: string
+  /**
+   * The text is a Markdown document: the markers are bold lines between blank lines. Git's own would change what stands
+   * beside them, as `=======` makes the paragraph above it a heading, and `>>>>>>>` is a quote in a quote.
+   */
+  markdown?: boolean
 }
 
 export interface Merge3Result {
@@ -280,11 +285,17 @@ export function merge3(base: string, mine: string, theirs: string, labels: Merge
   const withNewline = (text: string) => (text !== '' && !text.endsWith('\n') ? `${text}\n` : text)
   for (const chunk of merge3Chunks(base, mine, theirs)) {
     if (chunk.kind === 'merged') {
-      out.push(chunk.text)
+      // A blank line below the last marker of a Markdown document, unless the text begins with one
+      out.push(labels.markdown && conflicts > 0 && !/^\r?\n/.test(chunk.text) ? `\n${chunk.text}` : chunk.text)
       continue
     }
     conflicts += 1
     if (out.length > 0) out[out.length - 1] = withNewline(out[out.length - 1]!)
+    if (labels.markdown) {
+      const before = out.length > 0 && !/(^|\n)\r?\n$/.test(out.at(-1)!) ? '\n' : ''
+      out.push(`${before}**▼ ${labels.mine}**\n\n`, withNewline(chunk.mine), `\n**▼ ${labels.theirs}**\n\n`, withNewline(chunk.theirs), `\n**▲ ${labels.mine} / ${labels.theirs}**\n`)
+      continue
+    }
     out.push(`<<<<<<< ${labels.mine}\n`, withNewline(chunk.mine), '=======\n', withNewline(chunk.theirs), `>>>>>>> ${labels.theirs}\n`)
   }
   return { text: out.join(''), conflicts }

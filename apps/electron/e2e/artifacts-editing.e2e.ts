@@ -17,6 +17,8 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { setUpFakeModel, transcriptMessage } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
+import { currentWorkspace, openArtifactPage, seedArtifact } from './support/artifacts'
+import { enterWithoutConnection } from './support/setup'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
@@ -335,4 +337,39 @@ test('editing html: typed form state survives the agent\'s update, the source ed
   expect(await versionText(window, ws, pageId, 3)).toContain('<p id="added">Added by hand</p>')
   await expect(frame.locator('#added')).toHaveText('Added by hand')
   expect(pageErrors).toEqual([])
+})
+
+test('a line that two windows changed: both texts are kept as they are, between marks that change nothing beside them', async ({ launch }) => {
+  test.setTimeout(120_000)
+  const { window } = await launch()
+  await enterWithoutConnection(window)
+  const ws = await currentWorkspace(window)
+  const text = '# Depot notes\n\nThe first train.\n\nThe second train.\n'
+  const { config } = await seedArtifact(window, ws, { type: 'doc', name: 'Depot notes', description: 'Notes of the depot.', icon: 'doc', file: '', content: text })
+  const view = await openArtifactPage(window, config.id)
+  await view.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
+  const editor = view.getByTestId('artifact-doc-editor')
+  await typeAfter(window, editor, 'The first train.', ' It was late.')
+  await api(window, 'updateArtifact', ws.id, config.id, { base: 1, content: text.replace('The first train.', 'The first train. It was early.') })
+
+  const conflict = view.getByTestId('artifact-edit-conflict')
+  await expect(conflict).toContainText('v2 was saved in another window while you were editing.')
+  await conflict.getByRole('button', { name: 'Merge' }).click()
+  await expect(conflict).toHaveCount(0)
+  // The person's line is still a paragraph (it became a heading above git's `=======`), and nothing is a quote
+  await expect(editor.locator('h1, h2')).toHaveText(['Depot notes'])
+  await expect(editor.locator('blockquote')).toHaveCount(0)
+  await expect(editor.locator('p')).toHaveText(['▼ Your edits', 'The first train. It was late.', '▼ Version 2', 'The first train. It was early.', '▲ Your edits / Version 2', 'The second train.'])
+  await view.getByTestId('artifact-edit-save').click()
+  await expect(view.getByTestId('artifact-edit-bar')).toHaveCount(0)
+
+  // Rename in the same menu: the first key goes into the name, not to the menu's button
+  await view.getByTestId('artifact-more-actions').click()
+  await window.getByRole('menuitem', { name: 'Rename' }).click()
+  await expect(view.getByRole('textbox', { name: 'Rename' })).toBeFocused()
+  await window.keyboard.press('ControlOrMeta+a')
+  await window.keyboard.type('Depot diary')
+  await window.keyboard.press('Enter')
+  await expect(view.getByTestId('artifact-name')).toHaveText('Depot diary')
 })

@@ -24,6 +24,27 @@ describe('merge3', () => {
     expect(merge3(BASE, `${same}mine\n`, same.replace('Third', '3rd'))).toEqual({ text: same.replace('Third', '3rd') + 'mine\n', conflicts: 0 })
   })
 
+  it('marks it in a Markdown document with lines of their own, which change nothing beside them', () => {
+    const mine = BASE.replace('Second paragraph.', 'Second, mine.').replace('Third paragraph.', 'Third, mine.')
+    const theirs = BASE.replace('Second paragraph.', 'Second, theirs.').replace('Third paragraph.\n', 'Third, theirs.')
+    const merged = merge3(BASE, mine, theirs, { mine: 'Your edits', theirs: 'Version 4', markdown: true })
+    expect(merged.conflicts).toBe(2)
+    const marked = (n: string) => `**▼ Your edits**\n\n${n}, mine.\n\n**▼ Version 4**\n\n${n}, theirs.\n\n**▲ Your edits / Version 4**\n`
+    expect(merged.text).toBe(`# Plan\n\nFirst paragraph.\n\n${marked('Second')}\n${marked('Third')}`)
+    // Every line that both wrote is still a paragraph: no underlined heading, no quote
+    expect(merged.text).not.toMatch(/^(={3,}|-{3,}|[<>]{2,}.*)$/m)
+  })
+
+  it('writes no text without a conflict into the marks', () => {
+    const merged = merge3('a\nb\nc\n', 'mine\nb\nc\n', 'theirs\nb\nC\n', { mine: 'Your edits', theirs: 'Version 2', markdown: true })
+    expect(merged.text).toBe('**▼ Your edits**\n\nmine\n\n**▼ Version 2**\n\ntheirs\n\n**▲ Your edits / Version 2**\n\nb\nC\n')
+  })
+
+  it('keeps a marker apart from a list or a paragraph that the conflict follows directly', () => {
+    const merged = merge3('- a\n- b\n', '- a\n- mine\n', '- a\n- theirs\n', { mine: 'Your edits', theirs: 'Version 2', markdown: true })
+    expect(merged.text).toBe('- a\n\n**▼ Your edits**\n\n- mine\n\n**▼ Version 2**\n\n- theirs\n\n**▲ Your edits / Version 2**\n')
+  })
+
   it('marks a paragraph both sides changed, keeping both texts', () => {
     const mine = BASE.replace('Second paragraph.', 'Second, the person’s words.')
     const theirs = BASE.replace('Second paragraph.', 'Second, the agent’s words.')
