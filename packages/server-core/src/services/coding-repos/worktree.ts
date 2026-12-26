@@ -55,7 +55,11 @@ export function worktreePathIn(parent: string, name: string, exists: (path: stri
   return candidate
 }
 
-/** What to branch from: the remote's default branch, refreshed when the network allows. */
+/**
+ * What to branch from: the remote's default branch, refreshed when the network allows, else the current branch, else
+ * (a checkout on no branch) its commit: the name `HEAD` would mean the new worktree's own head later, so what was
+ * changed since would always be nothing.
+ */
 export async function resolveBase(dir: string): Promise<string> {
   const remoteHead = await runGit(dir, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
   const candidates = remoteHead ? [remoteHead] : ['origin/main', 'origin/master']
@@ -65,7 +69,7 @@ export async function resolveBase(dir: string): Promise<string> {
     await runGitResult(dir, ['fetch', '--quiet', 'origin', branch], FETCH_TIMEOUT_MS)
     if (await runGit(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) return ref
   }
-  return (await runGit(dir, ['symbolic-ref', '--quiet', '--short', 'HEAD'])) ?? 'HEAD'
+  return (await runGit(dir, ['symbolic-ref', '--quiet', '--short', 'HEAD'])) ?? (await runGit(dir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])) ?? 'HEAD'
 }
 
 function ghClone(nameWithOwner: string, target: string): Promise<{ ok: boolean; message: string }> {

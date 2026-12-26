@@ -24,6 +24,7 @@ import { threadBranch, threadIdKey, threadSlug, threadTrailer, threadWorktreeNam
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import { folderChanges } from './verify'
 import { ThreadWorktrees } from './worktrees'
 import { setWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
 
@@ -137,6 +138,18 @@ describe('ThreadWorktrees', () => {
     expect(sh(a.worktree, ['rev-parse', 'HEAD'])).toBe(sh(repo, ['rev-parse', 'origin/main']))
     // And a named base branch too.
     expect(await worktrees.namedBase(repo, 'main')).toBe('origin/main')
+  })
+
+  it('starts from the commit of a checkout that is on no branch, so that what the thread changes counts', async () => {
+    sh(repo, ['remote', 'remove', 'origin'])
+    sh(repo, ['checkout', '-q', '--detach'])
+    const a = await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId: 'thr_detached0000', title: 'Detached', folder: repo })
+    if (a.kind !== 'worktree') throw new Error('expected a worktree')
+    expect(a.base).toBe(sh(repo, ['rev-parse', 'HEAD']))
+    writeFileSync(join(a.worktree, 'count.ts'), 'export const n = 33\n')
+    sh(a.worktree, ['add', '.'])
+    sh(a.worktree, ['commit', '-qm', 'count'])
+    expect((await folderChanges(a.worktree, a.base))?.files).toEqual([{ path: 'count.ts', added: 1, removed: 0 }])
   })
 
   it('works in the folder itself outside git, and in the same subfolder of its worktree', async () => {
