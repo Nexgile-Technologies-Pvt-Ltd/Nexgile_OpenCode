@@ -4,7 +4,8 @@
  * "fd is not available and could not be downloaded".
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../../../..')
@@ -42,5 +43,41 @@ describe("the image's locale", () => {
     const runtime = dockerfile.slice(dockerfile.lastIndexOf('\nFROM '))
     expect(runtime).toMatch(/^ENV LANG=C\.UTF-8 /m)
     expect(read('infra/runner/smoke-test.sh')).toContain('locale charmap')
+  })
+})
+
+/**
+ * A chat's commands see the home folder and the project as two mounts, and across mounts pnpm keeps its packages in the
+ * project: every worktree of the Spinnaker test downloaded 674 MB again, as untracked files that kept the worktree of a
+ * merged thread on the disk (#1111).
+ */
+describe.skipIf(process.platform === 'win32')('the package managers of a workspace', () => {
+  const run = (name: string, env: Record<string, string> = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), 'package-managers-'))
+    try {
+      copyFileSync(join(ROOT, 'infra/runner/bin/npm'), join(dir, name))
+      writeFileSync(join(dir, 'bunx'), '#!/bin/sh\necho "$*|$pnpm_config_store_dir|$npm_config_store_dir"\n', { mode: 0o755 })
+      const { stdout, exitCode } = Bun.spawnSync(['sh', join(dir, name), 'install'], { env: { PATH: `${dir}:/usr/bin:/bin`, HOME: '/data/home', ...env } })
+      expect(exitCode).toBe(0)
+      return stdout.toString().trim()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  const store = '/data/home/.local/share/pnpm/store'
+
+  test('pnpm keeps its packages in the home folder, under the names that every version of it reads', () => {
+    expect(run('pnpm')).toBe(`--silent --package corepack@0 pnpm install|${store}|${store}`)
+    expect(run('pnpx')).toBe(`--silent --package corepack@0 pnpx install|${store}|${store}`)
+  })
+
+  test('the folder that a person names stays', () => {
+    expect(run('pnpm', { pnpm_config_store_dir: '/data/a' })).toEndWith('|/data/a|/data/a')
+    expect(run('pnpm', { npm_config_store_dir: '/data/b' })).toEndWith('|/data/b|/data/b')
+  })
+
+  test('npm and yarn, which do not know the setting, do not get it', () => {
+    expect(run('npm')).toBe('--silent --package npm@11 npm install||')
+    expect(run('yarn')).toBe('--silent --package corepack@0 yarn install||')
   })
 })

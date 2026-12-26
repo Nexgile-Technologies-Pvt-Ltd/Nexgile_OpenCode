@@ -93,7 +93,9 @@ What the image carries for a project's own build, and what it leaves to the work
   `uv python install` puts another version in `~/.local/share/uv/python`, where the runner links the image's own.
 - **npm, npx, yarn and pnpm as one small script** (`infra/runner/bin/npm`, under each name in `/usr/local/bin`). The
   image has none of them: npm's own dependencies failed the image scan. Bun fetches the one asked for once from the npm
-  registry and keeps it in the workspace's `~/.bun`.
+  registry and keeps it in the workspace's `~/.bun`. For pnpm it also names the store in the home folder
+  (`~/.local/share/pnpm/store`): a chat's commands see the home folder and the project as two mounts, and across mounts
+  pnpm would keep all packages in the project, once for each worktree.
 - **`node` without a warning at every start** (`infra/runner/bin/node`, for commands only): Node.js 22 calls the setting
   that takes it through the workspace's proxy experimental each time it starts.
 - **No Java, Go, Rust, .NET, PHP or Ruby.** Each unpacks into the home folder's tool folders

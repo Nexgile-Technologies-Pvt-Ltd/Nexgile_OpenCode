@@ -4,12 +4,20 @@
 # once, from the npm registry every workspace reaches, and keeps it in ~/.bun; it then runs on the image's Node.js.
 # yarn and pnpm go through corepack, which takes the version the project's package.json names (packageManager), here from
 # the npm registry too, since a workspace does not reach yarn's own.
+# pnpm keeps its packages in the home folder. A chat's commands see the home folder and the project as two mounts, and
+# across mounts pnpm puts its store into the project instead: every worktree downloaded all packages again, and they stood
+# in it as untracked files, 674 MB for one project. pnpm 11 and later read the first name, earlier ones the second.
 name="$(basename "$0")"
 case "$name" in
   npm | npx) package=npm@11 ;;
   yarn | yarnpkg | pnpm | pnpx)
     package=corepack@0
     export COREPACK_NPM_REGISTRY="${COREPACK_NPM_REGISTRY:-https://registry.npmjs.org}" COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+    case "$name" in pnpm | pnpx)
+      export pnpm_config_store_dir="${pnpm_config_store_dir:-${npm_config_store_dir:-$HOME/.local/share/pnpm/store}}"
+      export npm_config_store_dir="${npm_config_store_dir:-$pnpm_config_store_dir}"
+      ;;
+    esac
     ;;
   *) echo "$name: not a package manager of this workspace" >&2; exit 127 ;;
 esac
