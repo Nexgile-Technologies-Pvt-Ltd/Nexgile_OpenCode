@@ -581,7 +581,7 @@ describe('SGN-4.2: Weekly state of the programme', () => {
   const entry = entryOf(RECOMMENDED_AUTOMATIONS, 'programme-week')!
 
   test('for programmes alone, every Friday; it writes the page and nothing else, and only for who runs the programme', () => {
-    expect(entry).toMatchObject({ version: 1, skill: null, flag: 'specs.programmes', onlyIn: 'programme', trigger: { type: 'schedule', cron: '0 14 * * 5', timezone: 'UTC' } })
+    expect(entry).toMatchObject({ version: 2, skill: null, flag: 'specs.programmes', onlyIn: 'programme', trigger: { type: 'schedule', cron: '0 14 * * 5', timezone: 'UTC' } })
     expect(RECOMMENDED_AUTOMATIONS.filter((e) => e.onlyIn).map((e) => e.id)).toEqual(['programme-week'])
     expect(catalogueProblems([{ ...entry, onlyIn: 'project' as never }])).toEqual(["programme-week: onlyIn is not 'programme'"])
     expect(CreateAutomationBody.safeParse(entryCreateBody(entry, null)).success).toBe(true)
