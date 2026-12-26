@@ -12,6 +12,7 @@ import {
   taskNodeId,
   tasksProgress,
 } from '../tasks-md.ts';
+import { parseTasks } from '../grammar/spec/tasks.ts';
 
 const PLAN = `# Implementation Plan
 
@@ -49,6 +50,49 @@ describe('plainTaskMetaLines', () => {
     expect(first!.files).toEqual(['src/a.ts']);
     expect(second!.requirements).toEqual(['5.1']);
     expect(plainTaskMetaLines(plain)).toBe(plain);
+  });
+
+  it('puts metadata lines that stand at the margin under the task before them', () => {
+    const written = [
+      '# Implementation Plan',
+      '',
+      '_Requirements: 9.9_',
+      '',
+      '- [ ] 1. Read the certificates',
+      '  - Read every file of the folder.',
+      '_Requirements: 2.1, 2.2_',
+      '',
+      '- [ ] 2. Send the warnings',
+      '  - [ ] 2.1 Send one',
+      '    - Post it.',
+      '',
+      '_Requirements: 1.6_',
+      '- _Depends: 1_',
+      '  - [ ] 2.2 Try again',
+      '    - _Requirements: 1.7_',
+      '  - _Depends: 1_',
+      '',
+      'What follows is not part of a task.',
+      '_Requirements: 8.8_',
+      '',
+    ].join('\n');
+    const plain = plainTaskMetaLines(written);
+    const lines = plain.split('\n');
+    expect(lines[2]).toBe('_Requirements: 9.9_');
+    expect(lines[6]).toBe('  - _Requirements: 2.1, 2.2_');
+    expect(lines.slice(12, 14)).toEqual(['    - _Requirements: 1.6_', '    - _Depends: 1_']);
+    expect(lines[16]).toBe('  - _Depends: 1_');
+    expect(lines[19]).toBe('_Requirements: 8.8_');
+    for (const tasks of [parseTasksMd(plain).tasks.map((t) => [t.id, t.requirements, t.dependsOn]), parseTasks(plain).tasks.map((t) => [t.id, t.requirements, t.depends])]) {
+      expect(tasks).toEqual([
+        ['1', ['2.1', '2.2'], []],
+        ['2', [], ['1']],
+        ['2.1', ['1.6'], ['1']],
+        ['2.2', ['1.7'], []],
+      ]);
+    }
+    expect(plainTaskMetaLines(plain)).toBe(plain);
+    expect(plainTaskMetaLines(PLAN)).toBe(PLAN);
   });
 });
 

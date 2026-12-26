@@ -95,6 +95,7 @@ import {
 } from '@nexgile/spec-editor'
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
+import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -799,6 +800,9 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
  */
 export type BlockSuggestionPlace = (doc: ReturnType<CollabDocAdapter['read']>, kind: SpecDocumentKind) => { from: number; to: number; markdown: string } | null
 
+/** A text as its kind of document has it: what agents write beside a task belongs to the task (`plainTaskMetaLines`). */
+const asWritten = (markdown: string, kind: SpecDocumentKind): string => (kind === 'tasks' ? plainTaskMetaLines(markdown) : markdown)
+
 /** Why a whole-block suggestion was not written: it no longer fits the live document, or SPC-15 cannot put it there. */
 export type BlockSuggestionSkip = 'changed' | SuggestionTargetReason | 'misfit'
 
@@ -822,7 +826,7 @@ export async function createBlockSuggestion(
       const place = placeOf(tr.doc, kind)
       if (!place) return false
       // agents begin a text with an empty line to say that it is lines of its own: read, that line is an empty block, which no document takes
-      const markdown = place.markdown.replace(/^(?:[ \t]*\r?\n)+/, '')
+      const markdown = asWritten(place.markdown.replace(/^(?:[ \t]*\r?\n)+/, ''), kind)
       const blocks = markdown ? (parseSpecMarkdown(markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
       proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks, numbersStay: kindNamesItems(kind) })
       return true
@@ -928,7 +932,7 @@ export async function suggestNewLines(
             // from the end, so that the earlier positions stay right
             for (const line of changed.reverse()) proposeSuggestion(tr, line)
           } else {
-            const blocks = (parseSpecMarkdown(place.markdown, documentKind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json))
+            const blocks = (parseSpecMarkdown(asWritten(place.markdown, documentKind), documentKind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json))
             proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks })
           }
           if (!tr.docChanged) throw new SuggestionTargetError('unchanged')

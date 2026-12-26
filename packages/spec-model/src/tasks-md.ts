@@ -91,18 +91,40 @@ const META_RE = /^\s*(?:[-*+]\s+)?_?\s*(requirements?|depends(?:\s+on)?|files?)\
 /** A metadata line someone put in backticks: "- `_Requirements: 1.1_`". */
 const CODED_META_RE = /^(\s*(?:[-*+]\s+)?)(`+)\s*(_\s*[a-z]+(?:\s+on)?\s*:[^`]*_)\s*\2\s*$/i;
 
+/** A metadata line of a task and nothing else: "_Requirements: 1.1, 2.3_", with or without a bullet. */
+const TASK_META_LINE_RE = /^(\s*)(?:[-*+]\s+)?(_\s*(?:requirements?|depends(?:\s+on)?|files?|verify|mode|item|validates?)\s*:.*_)\s*$/i;
+
 /**
- * An agent's `tasks.md` with its metadata lines as the format has them. Models copy the backticks that instructions put
- * around `_Requirements: 1.1_`; such a line is code to every reader of the document, so the task would silently lose its
- * requirements and what it waits for. Lines inside fenced blocks, and code inside other text, stay as written.
+ * An agent's `tasks.md` with its metadata lines as the format has them. Two things that models do take a line away from
+ * its task for every reader of the document, so the task would silently lose its requirements and what it waits for:
+ * - they copy the backticks that instructions put around `_Requirements: 1.1_`, and the line is code;
+ * - they write it at the margin, below the task's list instead of in it, and the line is a paragraph of nobody's. It
+ *   goes under the task before it, as a bullet.
+ *
+ * Lines inside fenced blocks, and code inside other text, stay as written; so does a line that a task has already.
  */
 export function plainTaskMetaLines(markdown: string): string {
   let inFence = false;
+  /** The last task, and the one at the left of it that it stands under: a line further left than both is under neither. */
+  let task: { indent: string; margin: number } | undefined;
   return markdown
     .split('\n')
-    .map((line) => {
-      if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
-      return inFence ? line : line.replace(CODED_META_RE, '$1$3');
+    .map((written) => {
+      if (/^\s*(```|~~~)/.test(written)) inFence = !inFence;
+      if (inFence) return written;
+      const line = written.replace(CODED_META_RE, '$1$3');
+      const indent = indentWidth(/^\s*/.exec(line)![0]);
+      if (TASK_LINE_RE.test(line)) {
+        const own = /^\s*/.exec(line)![0];
+        task = { indent: own, margin: task ? Math.min(task.margin, indent) : indent };
+        return line;
+      }
+      if (!task || line.trim() === '' || indent > task.margin) return line;
+      const meta = TASK_META_LINE_RE.exec(line);
+      if (meta) return `${task.indent}  - ${meta[2]!}`;
+      // a heading or a paragraph at the margin ends the list; a bullet there is still one of its lines
+      if (!/^\s*[-*+]\s/.test(line)) task = undefined;
+      return line;
     })
     .join('\n');
 }

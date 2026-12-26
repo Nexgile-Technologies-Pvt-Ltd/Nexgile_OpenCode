@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
+import { parseTasks } from '@nexgile/spec-model/grammar/spec/tasks'
 import * as world from '../../specs/config-tables/__tests__/tables-world.ts'
 import { call, clear, closeWorld, good, newDoc, openWorld, orgPath, P, refusal, textOf, turnOf, type Doc, type ToolResult, type Turn } from '../../specs/config-tables/__tests__/tables-world.ts'
 import { startSuggestions, suggestionsEnv } from '../../specs/suggestions.ts'
@@ -96,6 +97,20 @@ describe('a text with lines of its own', () => {
     expect(textOf(made)).toContain('Suggested')
     good(await accept(made))
     expect(await markdownOf(doc)).toEndWith(`3. ${LAST}\n\nA case that nobody keeps is closed.\n\n- by the clerk\n`)
+  })
+
+  // Found in #1123: a drafted plan had "_Requirements: 1.1_" at the margin, below each task, and no work item knew its criteria
+  test("a task whose metadata lines stand beside it has them in it, so its requirements and what it waits for are known", async () => {
+    const doc = await newDoc(3)
+    const [tasks] = (await world.w.t.admin`select id from spec_documents where spec_id = ${doc.specId} and kind = 'tasks'`) as Array<{ id: string }>
+    const plan = { ...doc, id: tasks!.id }
+    const made = await suggest(await writer('work-item-writing-rules'), plan, '- [ ] 1. Close the cases\n  - After 14 days.\n_Requirements: 1.1, 1.2_\n\n- [ ] 2. Count them\n_Requirements: 1.3_\n_Depends: 1_', { quote: undefined, at: 'end' })
+    if (made.isError) throw new Error(textOf(made))
+    good(await accept(made))
+    expect(parseTasks(await markdownOf(plan)).tasks.map((t) => [t.id, t.requirements, t.depends])).toEqual([
+      ['1', ['1.1', '1.2'], []],
+      ['2', ['1.3'], ['1']],
+    ])
   })
 
   test('a number that the list has is refused with the next free one, also when it only waits', async () => {

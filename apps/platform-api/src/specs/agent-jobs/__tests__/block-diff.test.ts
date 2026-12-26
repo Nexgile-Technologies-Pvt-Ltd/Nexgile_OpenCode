@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { decideSuggestion, parseSpecMarkdown, proposeBlockSuggestion, yjsAdapter as A, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { lintEarsRequirements, parseRequirementsMd, parseSpecAgentDocumentReply } from '@nexgile/spec-model'
+import { parseTasks } from '@nexgile/spec-model/grammar/spec/tasks'
 import { alignKeys, blockKey, diffBlocks, headingLevel, placeHunk, planSuggestions, selectedBlocks, splitInsertion, splitReplacement, type PlannedSuggestion } from '../block-diff.ts'
 
 const FIXTURES = join(import.meta.dir, '../../../../../../packages/spec-model/src/__tests__/fixtures')
@@ -92,6 +93,16 @@ describe('the plan of a draft', () => {
     expect(out).toContain('  - _Depends: 1_')
     // in another document code stays code
     expect(planSuggestions({ base: '# D\n', reply: '# D\n\n- `_Requirements: 1.1_`\n', kind: 'design' }).suggestions[0]!.markdown).toContain('`_Requirements: 1.1_`')
+  })
+
+  it('a tasks draft whose metadata lines stand beside the tasks has them in the tasks, where every reader looks for them', () => {
+    const base = '# Implementation Plan: Codes\n'
+    const reply = `${base}\n- [ ] 1. Match a typed code\n  - Fold it.\n_Requirements: 1.1, 2.3_\n\n- [ ] 2. Say why it was refused\n  - Name the reason.\n_Requirements: 5.1_\n_Depends: 1_\n`
+    const { out } = apply(base, 'tasks', planSuggestions({ base, reply, kind: 'tasks' }), 'accept')
+    expect(parseTasks(out).tasks.map((t) => [t.id, t.requirements, t.depends])).toEqual([
+      ['1', ['1.1', '2.3'], []],
+      ['2', ['5.1'], ['1']],
+    ])
   })
 
   it('a one-line requirements document and the scripted answer: three suggestions, one per requirement', () => {
