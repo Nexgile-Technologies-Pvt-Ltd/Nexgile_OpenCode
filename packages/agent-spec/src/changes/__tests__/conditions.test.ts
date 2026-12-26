@@ -69,4 +69,18 @@ test('the same expression in another way', () => {
   expect(sameExpression('${input.a} > 5', '${input.a} >= 5')).toBe(false)
   expect(sameExpression("${input.a} == '5'", '${input.a} == 5')).toBe(false)
   expect(sameExpression('days(2)', 'days(2, 3)')).toBe(false)
+  // the same number in four ways, and zero has no sign
+  for (const other of ['5.0', "decimal('5.00')", 'decimal(5)', '-(-5)']) expect([other, sameExpression('${input.a} > 5', `\${input.a} > ${other}`)]).toEqual([other, true])
+  expect(sameExpression('${input.a} > 0', '${input.a} > -0.00')).toBe(true)
+  expect(sameExpression('${input.a} > 5', '${input.a} > 50')).toBe(false)
+  // the brackets decide what belongs together
+  expect(sameExpression('${input.a} and (${input.b} or ${input.c})', '(${input.a} and ${input.b}) or ${input.c}')).toBe(false)
+  expect(sameExpression('(${input.a} and ${input.b}) or ${input.c}', '((${input.a}  and ${input.b})  or (${input.c}))')).toBe(true)
+  expect(sameExpression('not ${input.a}', '${input.a}')).toBe(false)
+  // a text is no name and no number
+  expect(sameExpression("${input.a} == '${input.b}'", '${input.a} == ${input.b}')).toBe(false)
+  expect(sameExpression("${input.a} == 'true'", '${input.a} == true')).toBe(false)
+  // what cannot be read is only the same as itself
+  expect(sameExpression('(((', '(((')).toBe(true)
+  expect(sameExpression('(((', '( ((')).toBe(false)
 })

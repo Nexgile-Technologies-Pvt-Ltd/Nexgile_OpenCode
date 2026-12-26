@@ -496,3 +496,28 @@ const IN_NUMBERS = new Intl.Collator('en', { numeric: true })
 export function stepsBefore(list: readonly Step[]): Map<string, readonly string[]> {
   return new Map(list.map((step, index) => [step.id, step.after ?? (index === 0 ? [] : [list[index - 1]!.id])]))
 }
+
+/**
+ * Gives for each step of one list everything that is finished before it: the steps in its `after`, and all that these waited for. What was
+ * found for one step is kept for the others, because 200 steps that each name all earlier ones have millions of ways back. A name that is
+ * not in the list is given like any other, and in a circle a step stands before itself.
+ */
+export function finishedBefore(list: readonly Step[]): (id: string) => ReadonlySet<string> {
+  const before = stepsBefore(list)
+  const known = new Map<string, ReadonlySet<string>>()
+  return (id) => {
+    const kept = known.get(id)
+    if (kept) return kept
+    const all = new Set<string>()
+    const open = [...(before.get(id) ?? [])]
+    for (let next = open.pop(); next !== undefined; next = open.pop()) {
+      if (all.has(next)) continue
+      all.add(next)
+      const behind = known.get(next)
+      if (behind) for (const one of behind) all.add(one)
+      else open.push(...(before.get(next) ?? []))
+    }
+    known.set(id, all)
+    return all
+  }
+}

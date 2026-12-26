@@ -127,4 +127,26 @@ describe('which version changed it', () => {
     // the action is new in version 2; without it, one version less
     expect(only(between([without(refund, ACTION), refund, v2], 3, 1), 'action')).toMatchObject({ kind: 'removed', by: [2], sure: true })
   })
+
+  test('new prices in a table with 1,000 rows, over three versions: each row has the versions that changed it, in seconds', () => {
+    const PRICES = 'ontology/rules/prices.yaml'
+    // version 2 changes every row, version 3 those with an even number, and version 4 every fourth one
+    const table = (version: number) => {
+      const price = (row: number) => 1_000 * row + (version >= 2 ? 1 : 0) + (version >= 3 && row % 2 === 0 ? 10 : 0) + (version >= 4 && row % 4 === 0 ? 100 : 0)
+      const columns = ['small', 'middle', 'large', 'heavy', 'cold']
+      const output = { type: 'object', properties: Object.fromEntries(columns.map((name) => [name, { type: 'integer' }])), required: columns }
+      const rows = Array.from({ length: 1_000 }, (_, row) => ({ id: `r${row}`, when: { zone: row }, then: Object.fromEntries(columns.map((name) => [name, price(row)])) }))
+      return JSON.stringify({ id: 'prices', title: 'Prices', description: 'What a parcel costs.', state: 'draft', source: { kind: 'document', ref: 'a.pdf' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null }, input: { type: 'object', properties: { zone: { type: 'integer' } }, required: ['zone'] }, output, table: { fits: 'one', rows, otherwise: Object.fromEntries(columns.map((name) => [name, 0])) } })
+    }
+    const all = [1, 2, 3, 4].map((version) => ({ ...refund, [PRICES]: table(version) }))
+    const began = performance.now()
+    const { changes, total, unreadable } = between(all, 1, 4)
+    // half a second. When each change is compared with every other one it takes half a minute, and the person gets nothing after 20 seconds
+    expect(performance.now() - began).toBeLessThan(5_000)
+    expect(unreadable).toEqual([])
+    expect(total).toEqual({ riskier: 0, unclear: 5_000, neutral: 0, safer: 0 })
+    expect(changes).toHaveLength(2_000)
+    const by = (row: number) => changes.filter(({ inside }) => inside[0]!.id === `r${row}`).map(({ by, sure }) => `${by.join()} ${sure}`)
+    expect([1, 2, 4].map(by)).toEqual([Array(5).fill('2 true'), Array(5).fill('3,2 true'), Array(5).fill('4,3,2 true')])
+  })
 })

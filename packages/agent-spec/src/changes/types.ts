@@ -56,7 +56,10 @@ export interface Change {
 }
 
 export interface PackageChanges {
+  /** The first ones of each risk, at most `MOST_OF_A_RISK`. */
   changes: Change[]
+  /** How many there are of each risk, also those that are not in the list. */
+  total: Record<Risk, number>
   /** Files that say the same in another way: comments, spaces, the order of fields, a default that is written out. */
   form: string[]
   /** Files that cannot be read in one of the two versions, so that nobody can say what changed in them. */

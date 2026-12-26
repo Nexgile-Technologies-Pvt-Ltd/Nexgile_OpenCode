@@ -2,7 +2,7 @@
 import { compareDecimals } from '../schema/data.ts'
 import type { PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
-import { sameExpression } from './conditions.ts'
+import { meaningOf, sameExpression } from './conditions.ts'
 import { flip, neutral, type Around, type RiskRule, type Weight } from './risk.ts'
 import { DATA, type Field, type JsonObject, type Shape } from './table.ts'
 import type { Change, ChangeKind, Risk, Thing, ValuePath } from './types.ts'
@@ -22,7 +22,24 @@ export interface At {
   weigh?: (before: JsonObject | undefined, after: JsonObject | undefined) => Weight
 }
 
-export type Sink = Change[]
+/**
+ * So many changes of each risk are kept. The lists of a package at its limits can have millions of other values, which nobody reads one by
+ * one, and which need more memory than the program has. The numbers count all of them.
+ */
+export const MOST_OF_A_RISK = 20_000
+
+/** What was found so far. */
+export class Sink {
+  readonly changes: Change[] = []
+  readonly total: Record<Risk, number> = { riskier: 0, unclear: 0, neutral: 0, safer: 0 }
+  /** The files in which something is different. */
+  readonly files = new Set<string>()
+
+  add(change: Change): void {
+    this.files.add(change.file)
+    if (++this.total[change.risk] <= MOST_OF_A_RISK) this.changes.push(change)
+  }
+}
 
 const asObject = (value: Json | undefined): JsonObject => (value ?? {}) as JsonObject
 const titleOf = (value: Json | undefined): string | undefined => {
@@ -40,7 +57,7 @@ const under = (at: At, before: ValuePath, after: ValuePath, inside?: Thing): At 
 })
 
 export function note(out: Sink, at: At, key: string, kind: ChangeKind, risk: Risk, before: Json | undefined, after: Json | undefined): void {
-  out.push({
+  out.add({
     key,
     kind,
     risk,
@@ -134,28 +151,24 @@ function compareSet(out: Sink, at: At, key: string, field: Extract<Field, { as: 
   if (field.whole && (before === undefined || after === undefined)) return noteValue(out, at, key, field.whole, before, after)
   const [b, a] = [before ?? [], after ?? []]
   const name = field.whole ? `${key}.value` : key
-  const has = (list: Json[], value: Json) => list.includes(value) || (field.expressions === true && list.some((other) => sameCondition('text', other, value)))
+  const says = (value: Json) => (field.expressions === true && typeof value === 'string' ? meaningOf(value) : value)
+  const [had, has] = [new Set(b.map(says)), new Set(a.map(says))]
   b.forEach((value, index) => {
-    if (!has(a, value)) noteValue(out, under(at, [index], []), name, field.one, value, undefined)
+    if (!has.has(says(value))) noteValue(out, under(at, [index], []), name, field.one, value, undefined)
   })
   a.forEach((value, index) => {
-    if (!has(b, value)) noteValue(out, under(at, [], [index]), name, field.one, undefined, value)
+    if (!had.has(says(value))) noteValue(out, under(at, [], [index]), name, field.one, undefined, value)
   })
 }
 
 function compareItems(out: Sink, at: At, key: string, field: Extract<Field, { as: 'items' }>, before: JsonObject[], after: JsonObject[]): void {
   const numbered = (list: JsonObject[]) => list.map((value, index) => ({ value, index }))
   const same = pairBy(numbered(before), numbered(after), ({ value }) => canonical(value))
+  // one condition that is written in two ways is no change. An item without one is only like itself
   const { expression } = field
-  // one condition that is written in two ways is no change
-  const isSame = (b: JsonObject, a: JsonObject) => expression !== undefined && canonical(b, expression) === canonical(a, expression) && sameCondition('text', b[expression], a[expression])
-  const left = [...same.added]
-  const gone = same.removed.filter((b) => {
-    const at = left.findIndex((a) => isSame(b.value, a.value))
-    if (at >= 0) left.splice(at, 1)
-    return at < 0
-  })
-  const { pairs, removed, added } = pairBy(gone, left, ({ value }) => field.like(value))
+  const says = ({ value, index }: (typeof same.added)[number], side: string) => (expression !== undefined && typeof value[expression] === 'string' ? `${canonical(value, expression)} ${meaningOf(value[expression])}` : `${side} ${index}`)
+  const written = pairBy(same.removed.map((item) => ({ ...item, says: says(item, 'before') })), same.added.map((item) => ({ ...item, says: says(item, 'after') })), (item) => item.says)
+  const { pairs, removed, added } = pairBy(written.removed, written.added, ({ value }) => field.like(value))
   for (const [b, a] of pairs) noteValue(out, under(at, [b.index], [a.index]), key, field.one, b.value, a.value)
   for (const { value, index } of removed) noteValue(out, under(at, [index], []), key, field.one, value, undefined)
   for (const { value, index } of added) noteValue(out, under(at, [], [index]), key, field.one, undefined, value)

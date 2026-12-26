@@ -215,7 +215,9 @@ const orderMatters = (list: readonly Step[], index: number): boolean => list[ind
 function compareAfter(out: Sink, at: At, old: Found, now: Found): void {
   if (old.step.after === undefined && now.step.after === undefined) return
   const [b, a] = [stepsBefore(old.list.steps).get(old.step.id)!, stepsBefore(now.list.steps).get(now.step.id)!]
-  const [grown, shrunk] = [b.every((id) => a.includes(id)), a.every((id) => b.includes(id))]
+  // two lists of 200 names, at each of 200 steps
+  const [had, has] = [new Set(b), new Set(a)]
+  const [grown, shrunk] = [b.every((id) => has.has(id)), a.every((id) => had.has(id))]
   if (grown && shrunk) return
   const { weight } = at.around
   // an action that waits for more steps waits for more checks
@@ -255,20 +257,16 @@ export function renamedSteps(before: Workflow, after: Workflow): RenamedSteps {
   const branches: { step: string; before: string; after: string }[] = []
   let workflow = before
   const is = stepsOf(after)
+  const says = (step: Step) => canonical(step as unknown as Json, 'id')
+  const texts = new Map([...is.values()].map((step) => [step, says(step)]))
   for (;;) {
     const was = stepsOf(workflow)
     const waiting = new Map<string, Step[]>()
-    const says = (step: Step) => canonical(step as unknown as Json, 'id')
-    for (const step of is.values()) if (!was.has(step.id)) waiting.set(says(step), [...(waiting.get(says(step)) ?? []), step])
-    // a step that names another one with a new id is only the same when that one has its new id
-    const round = new Map<string, string>()
-    if (waiting.size > 0) {
-      for (const step of was.values()) {
-        if (is.has(step.id)) continue
-        const now = waiting.get(says(round.size === 0 ? step : mapSteps({ ...workflow, steps: [inNewWords(step, round)] }, (one) => withNewId(one, round, round)).steps[0]!))?.shift()
-        if (now) round.set(step.id, now.id)
-      }
-    }
+    for (const [step, text] of texts) if (!was.has(step.id)) waiting.set(text, [...(waiting.get(text) ?? []), step])
+    const round = waiting.size === 0 ? new Map<string, string>() : pairInTurn([...was.values()].filter(({ id }) => !is.has(id)), (step, known) => {
+      const text = says(known.size === 0 ? step : mapSteps({ ...workflow, steps: [inNewWords(step, known)] }, (one) => withNewId(one, known, known)).steps[0]!)
+      return waiting.get(text)?.shift()?.id
+    })
     let found = false
     if (round.size > 0) {
       workflow = withNewIds(workflow, round, after)
@@ -288,6 +286,40 @@ export function renamedSteps(before: Workflow, after: Workflow): RenamedSteps {
     }
     if (!found) return { workflow, steps, branches }
   }
+}
+
+/**
+ * Asks for each step that is gone which new one says the same, and gives the ids of those that are found. A step that names another one with
+ * a new id only says the same when that one has its new id, so each is asked once, as soon as all that it names are found, and the rest at
+ * the end. In the order of the file, because two steps can say the same.
+ */
+function pairInTurn(gone: readonly Step[], newIdOf: (step: Step, known: ReadonlyMap<string, string>) => string | undefined): Map<string, string> {
+  const known = new Map<string, string>()
+  const ids = new Set(gone.map(({ id }) => id))
+  const open = gone.map((step) => ({ step, names: namesIn(step).filter((id) => ids.has(id)), isAsked: false }))
+  const ask = (one: (typeof open)[number]): boolean => {
+    one.isAsked = true
+    const id = newIdOf(one.step, known)
+    if (id !== undefined) known.set(one.step.id, id)
+    return id !== undefined
+  }
+  for (let isMore = true; isMore; ) {
+    isMore = false
+    for (const one of open) if (!one.isAsked && one.names.every((id) => known.has(id)) && ask(one)) isMore = true
+  }
+  for (const one of open) if (!one.isAsked) ask(one)
+  return known
+}
+
+/** The other steps that a step names or holds. */
+function namesIn(step: Step): string[] {
+  const names = new Set([...JSON.stringify(step).matchAll(REFERENCE)].map((match) => match[1]!))
+  walkSteps({ steps: [step] }, ({ id, after }) => {
+    names.add(id)
+    after?.forEach((one) => names.add(one))
+  })
+  names.delete(step.id)
+  return [...names]
 }
 
 function stepsOf(workflow: Workflow): Map<string, Step> {

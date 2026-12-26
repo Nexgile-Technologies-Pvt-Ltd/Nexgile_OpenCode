@@ -2,13 +2,13 @@ import type { OpenPackage } from '../files/read.ts'
 import { PACKAGE_PARTS, PART_NAMES, filePath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
 import { walkSteps, type Workflow } from '../schema/workflows.ts'
-import { compareFields, note, type At, type Sink } from './compare.ts'
+import { compareFields, note, Sink, type At } from './compare.ts'
 import { comparePolicies, riskOfPolicy } from './policies.ts'
 import { withNewNames } from './references.ts'
 import { flip, type Around, type RiskRule } from './risk.ts'
 import { compareSteps, decidingParts, renamedSteps, weightOfWorkflow, withStepIds, type StepIds } from './steps.ts'
 import { FILES, type JsonObject, type Shape } from './table.ts'
-import type { PackageChanges } from './types.ts'
+import type { Change, PackageChanges } from './types.ts'
 import { canonical, pairBy } from './values.ts'
 
 /** One version of a package, as `readPackage` gives it. */
@@ -43,7 +43,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
   const hidden = new Set(unreadable.map(({ file }) => file))
   const [old, now] = [filesOf(was, hidden), filesOf(is, hidden)]
 
-  const out: Sink = []
+  const out = new Sink()
   const { renamed, stepIds } = findRenames(old, now, is.model.workflows)
   const oldPath = new Map([...renamed].map(([from, to]) => [to, from]))
   const newId = (part: PartName, id: string) => {
@@ -85,9 +85,8 @@ export function describeChanges(before: Version | null, after: Version | null): 
     compareFields(out, at, shape, then as JsonObject, value as JsonObject)
   }
 
-  const changed = new Set(out.map(({ file }) => file))
-  const form = [...now].filter(([path]) => !changed.has(path) && old.has(path) && !sameBytes(was.files.get(path), is.files.get(path))).map(([path]) => path).sort()
-  return { changes: inOrder(out), form, unreadable }
+  const form = [...now].filter(([path]) => !out.files.has(path) && old.has(path) && !sameBytes(was.files.get(path), is.files.get(path))).map(([path]) => path).sort()
+  return { changes: inOrder(out.changes), total: out.total, form, unreadable }
 }
 
 function startedBy(workflow: Workflow): string[] {
@@ -160,7 +159,7 @@ function findRenames(old: Files, now: Files, workflows: Version['model']['workfl
 }
 
 /** File by file, in the order of the kinds of files. */
-function inOrder(changes: Sink): Sink {
+function inOrder(changes: readonly Change[]): Change[] {
   const place = (part: PartName) => PART_NAMES.indexOf(part)
   return changes
     .map((change, index) => ({ change, index }))

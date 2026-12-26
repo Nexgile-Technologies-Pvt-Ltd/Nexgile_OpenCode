@@ -36,19 +36,18 @@ export function compareVersions({ before, after, histories, backwards }: Compari
   const [was, is] = [before && open(before, migrations), open(after, migrations)]
   const format = { before: was && was.format, after: is.format }
   if (format.before === 'unknown' || format.after === 'unknown') return { ...nothing(), unreadable: differentFiles(before ?? [], after).map((file) => ({ file, before: format.before === 'unknown', after: format.after === 'unknown' })), format }
-  const { changes, form, unreadable } = describeChanges(was && was.package, is.package)
+  const { changes, total, form, unreadable } = describeChanges(was && was.package, is.package)
   const oldFile = oldFiles(changes)
-  const makers = whoChanged(changes, histories, oldFile, backwards)
   const touched = touchedBy(was?.package ?? null, is.package)
   const lines = { before: linesIn(was?.package.files), after: linesIn(is.package.files) }
 
   const risk = ({ risk }: Change) => RISKS.indexOf(risk)
   const inOrder = changes.map((change, index) => ({ change, index })).sort((a, b) => risk(a.change) - risk(b.change) || PARTS.indexOf(a.change.part) - PARTS.indexOf(b.change.part) || a.index - b.index).map(({ change }) => change)
-  const { total } = nothing()
-  for (const { risk } of changes) total[risk]++
+  const shown = inOrder.slice(0, L.changes)
+  const makers = whoChanged(changes, shown, histories, oldFile, backwards)
   return {
     total,
-    changes: inOrder.slice(0, L.changes).map((change): StudioChange => {
+    changes: shown.map((change): StudioChange => {
       const { path, before, after, ...what } = change
       const line = { ...(path.before && { before: lines.before(oldFile.get(change.file) ?? change.file, path.before) }), ...(path.after && { after: lines.after(change.file, path.after) }) }
       return { ...what, ...valuesOf(change), line, ...makers.get(change)!, touches: touched.of(change) }

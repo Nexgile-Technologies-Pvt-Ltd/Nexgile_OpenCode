@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PACKAGE_LIMITS as L, STEP_KINDS, StepSchema, WorkflowSchema, byPlace, cronProblem, stepsBefore, walkSteps, type Step } from '../index.ts'
+import { PACKAGE_LIMITS as L, STEP_KINDS, StepSchema, WorkflowSchema, byPlace, cronProblem, finishedBefore, stepsBefore, walkSteps, type Step } from '../index.ts'
 import { everyStep, fullWorkflow, long, smallestWorkflow } from './examples.ts'
 import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
 
@@ -152,6 +152,29 @@ describe('the order of steps', () => {
   test('without "after" a list is a sequence, and an empty "after" begins at once', () => {
     const list = [read('a'), read('b'), read('c', { after: [] }), read('d', { after: ['b', 'c'] })] as Step[]
     expect([...stepsBefore(list)]).toEqual([['a', []], ['b', ['a']], ['c', []], ['d', ['b', 'c']]])
+  })
+
+  test('everything that is finished before a step: also what the steps before it waited for', () => {
+    const list = [read('a'), read('b'), read('c', { after: [] }), read('d', { after: ['b', 'c'] }), read('e', { after: ['d', 'gone'] })] as Step[]
+    const before = finishedBefore(list)
+    // in any order, and more than once
+    expect(['e', 'a', 'd', 'c', 'b', 'e'].map((id) => [...before(id)].sort().join(' '))).toEqual(['a b c d gone', '', 'a b c', '', 'a', 'a b c d gone'])
+    expect([...before('gone')]).toEqual([])
+    // in a circle each one stands before itself, whichever is asked first
+    const circle = [read('a', { after: ['c'] }), read('b', { after: ['a'] }), read('c', { after: ['b'] }), read('d', { after: ['b'] })] as Step[]
+    for (const first of ['a', 'b', 'c', 'd']) {
+      const round = finishedBefore(circle)
+      expect([first, 'a', 'b', 'c', 'd'].map((id) => [...round(id)].sort().join(''))).toEqual(Array(5).fill('abc'))
+    }
+  })
+
+  test('two hundred steps that each name all earlier ones are gone through once', () => {
+    let asked = 0
+    const names = Array.from({ length: 200 }, (_, index) => `s${index}`)
+    const list = names.map((id, index) => read(id, { after: new Proxy(names.slice(0, index), { get: (all, key) => (typeof key === 'string' && /^\d+$/.test(key) && asked++, Reflect.get(all, key) as unknown) }) })) as Step[]
+    const before = finishedBefore(list)
+    expect(names.map((id) => before(id).size)).toEqual(names.map((_, index) => index))
+    expect(asked).toBeLessThan(200 * 200)
   })
 
   test('every step is visited once with its place', () => {

@@ -34,15 +34,36 @@ interface Step {
   /** One version, or several when the file could not be read in between. */
   versions: number[]
   /** What changed, seen in the direction of the comparison; null: nobody looked, because the texts are too long. */
-  changes: Change[] | null
+  changes: Changes | null
+}
+
+/** The key and the two values of a change, as they are compared. */
+interface Written {
+  key: string
+  before: string | undefined
+  after: string | undefined
+}
+
+/** The changes of one step. A table with new prices has thousands, and each change of the comparison asks for those at its own place. */
+interface Changes {
+  at: ReadonlyMap<string, readonly Written[]>
+  /** Where a thing came or went. `WHOLE_FILE`: the file did. */
+  made: ReadonlySet<string>
+  /** The places of the changes, and every place around them. */
+  around: ReadonlySet<string>
+  /** The names that things had before this step, by the names that they have after the comparison. */
+  older: ReadonlyMap<string, string>
 }
 
 /** The files that have another name on the older side: from the new name to the old one. */
 export const oldFiles = (changes: readonly Change[]): Map<string, string> =>
   new Map(changes.flatMap(({ key, kind, inside, file, part, before }) => (kind === 'renamed' && inside.length === 0 && !key.includes('.') ? [[file, filePath(part, before as string)] as const] : [])))
 
-/** `backwards`: the comparison goes from a newer version to an older one, so that the steps are taken back. */
-export function whoChanged(changes: readonly Change[], histories: readonly FileHistory[], oldFile: ReadonlyMap<string, string>, backwards: boolean): Map<Change, Makers> {
+/**
+ * Who made each of the changes in `shown`, which are some of `changes`. `backwards`: the comparison goes from a newer version to an older
+ * one, so that the steps are taken back.
+ */
+export function whoChanged(changes: readonly Change[], shown: readonly Change[], histories: readonly FileHistory[], oldFile: ReadonlyMap<string, string>, backwards: boolean): Map<Change, Makers> {
   const ofPath = new Map(histories.map((history) => [history.path, history]))
   const steps = new Map<string, Step[]>()
   const stepsOf = (file: string): Step[] => {
@@ -53,7 +74,10 @@ export function whoChanged(changes: readonly Change[], histories: readonly FileH
     steps.set(file, found)
     return found
   }
-  return new Map(changes.map((change) => [change, makersOf(change, changes, stepsOf(change.file))]))
+  const spotOf = (change: Change) => JSON.stringify([change.file, change.key, placeOf(change)])
+  const inSpot = new Map<string, number>()
+  for (const change of changes) inSpot.set(spotOf(change), (inSpot.get(spotOf(change)) ?? 0) + 1)
+  return new Map(shown.map((change) => [change, makersOf(change, inSpot.get(spotOf(change)) === 1, stepsOf(change.file))]))
 }
 
 const encoder = new TextEncoder()
@@ -62,9 +86,9 @@ const packageOf = (texts: ReadonlyMap<string, string>) => readPackage(new Map([.
 /** What each version did, the one nearest to the side "after" first. */
 function stepsIn(histories: readonly FileHistory[], backwards: boolean): Step[] {
   const all = [...new Set(histories.flatMap(({ steps }) => steps.map(({ version }) => version)))].sort((a, b) => a - b)
-  const inOrder = (steps: Step[]) => (backwards ? steps : steps.reverse())
+  const inOrder = <T>(steps: T[]): T[] => (backwards ? steps : steps.reverse())
   if (all.length === 1 || !histories.every(({ known }) => known)) return inOrder(all.map((version) => ({ versions: [version], changes: null })))
-  const found: Step[] = []
+  const found: { versions: number[]; changes: readonly Change[] }[] = []
   const texts = new Map(histories.flatMap(({ path, start }) => (start === null ? [] : [[path, start] as const])))
   let before = packageOf(texts)
   let versions: number[] = []
@@ -81,36 +105,58 @@ function stepsIn(histories: readonly FileHistory[], backwards: boolean): Step[] 
     versions = []
     before = after
   }
-  return inOrder(found)
+  let older: ReadonlyMap<string, string> = new Map()
+  return inOrder(found).map(({ versions, changes }) => {
+    const step = { versions, changes: byPlace(changes, older) }
+    older = olderNames(older, changes)
+    return step
+  })
 }
 
-function makersOf(change: Change, all: readonly Change[], steps: readonly Step[]): Makers {
+function byPlace(changes: readonly Change[], older: ReadonlyMap<string, string>): Changes {
+  const at = new Map<string, Written[]>()
+  const [made, around] = [new Set<string>(), new Set<string>()]
+  for (const change of changes) {
+    const place = placeOf(change)
+    const here = at.get(place)
+    if (here) here.push(written(change))
+    else at.set(place, [written(change)])
+    if (isThing(change) && comesOrGoes(change)) made.add(change.inside.length === 0 ? WHOLE_FILE : place)
+  }
+  for (const place of at.keys()) for (const outer of outside(place)) around.add(outer)
+  return { at, made, around, older }
+}
+
+/** The names before a step: a thing that it gave another name had this one, and the others have those that they had. */
+function olderNames(names: ReadonlyMap<string, string>, changes: readonly Change[]): ReadonlyMap<string, string> {
+  const given = new Map<string, string>()
+  for (const { kind, inside, before } of changes) if (kind === 'renamed' && inside.at(-1)?.id !== undefined) given.set(nameOf(inside.at(-1)!), before as string)
+  if (given.size === 0) return names
+  const older = new Map([...names].map(([name, id]) => [name, given.get(`${name.slice(0, name.indexOf(':'))}:${id}`) ?? id]))
+  for (const [name, id] of given) if (!older.has(name)) older.set(name, id)
+  return older
+}
+
+/** `isAlone`: nothing else in the comparison has this key in this place. */
+function makersOf(change: Change, isAlone: boolean, steps: readonly Step[]): Makers {
   const versionsOf = (some: readonly Step[]) => [...new Set(some.flatMap(({ versions }) => versions))]
   const newest = (some: readonly Step[]) => versionsOf(some).slice(0, MAKERS).sort((a, b) => b - a)
   if (versionsOf(steps).length <= 1) return { by: versionsOf(steps), sure: true }
   // The whole file is gone, and one version did that. Or it is new, and every version that wrote it had a part in it
   if (change.inside.length === 0 && comesOrGoes(change) && isThing(change)) return { by: newest(change.kind === 'removed' ? steps.slice(0, 1) : steps), sure: true }
 
-  const older = new Map<string, string>()
-  const made: Step[] = []
-  const alone = all.filter((other) => other.file === change.file && other.key === change.key && placeOf(other, older) === placeOf(change, older)).length === 1
-  for (const step of steps) {
-    if (step.changes === null) {
-      made.push(step)
-      continue
-    }
-    const place = placeOf(change, older)
-    const same = step.changes.filter((other) => related(other.key, change.key) && placeOf(other, new Map()) === place)
+  const mine = written(change)
+  const made = steps.filter(({ changes }) => {
+    if (changes === null) return true
+    const place = placeOf(change, changes.older)
+    const same = (changes.at.get(place) ?? []).filter((other) => related(other.key, mine.key))
     // two values of one list have the same key and the same place, so the value has to say which one it is
-    if ((alone && same.length === 1) || same.some((other) => sameValue(other, change)) || step.changes.some((other) => holds(other, place) || isIn(other, change, place))) made.push(step)
-    // before this step the thing had its older name
-    for (const { kind, inside, before } of step.changes) {
-      const last = inside.at(-1)
-      if (kind !== 'renamed' || last?.id === undefined) continue
-      for (const [name, id] of older) if (name.startsWith(`${last.what}:`) && id === last.id) older.set(name, before as string)
-      if (!older.has(nameOf(last))) older.set(nameOf(last), before as string)
-    }
-  }
+    if ((isAlone && same.length === 1) || same.some((other) => sameValue(other, mine))) return true
+    // this step made or deleted the thing in which the change is, or the whole file
+    if (changes.made.has(WHOLE_FILE) || outside(place).some((outer) => changes.made.has(outer))) return true
+    // the change is a thing that is new, and this step changed something in it
+    return change.kind === 'added' && isThing(change) && changes.around.has(place)
+  })
   if (made.length === 0) return { by: newest(steps), sure: false }
   return { by: newest(made), sure: made.every(({ versions, changes }) => versions.length === 1 && changes !== null) }
 }
@@ -119,13 +165,12 @@ function makersOf(change: Change, all: readonly Change[], steps: readonly Step[]
 const isThing = ({ key }: Change) => !key.includes('.') || key === 'data.field'
 const comesOrGoes = ({ kind }: Change) => kind === 'added' || kind === 'removed'
 const nameOf = ({ what, id }: Thing) => `${what}:${id ?? ''}`
-const placeOf = ({ inside }: Pick<Change, 'inside'>, older: ReadonlyMap<string, string>): string => inside.map((thing) => `${thing.what}:${older.get(nameOf(thing)) ?? thing.id ?? thing.title ?? ''}`).join('/')
+const placeOf = ({ inside }: Pick<Change, 'inside'>, older?: ReadonlyMap<string, string>): string => inside.map((thing) => `${thing.what}:${older?.get(nameOf(thing)) ?? thing.id ?? thing.title ?? ''}`).join('/')
+/** In place of a place: no thing is called like this. */
+const WHOLE_FILE = '/'
+/** A place and those around it: `step:a/field:b` and `step:a`. */
+const outside = (place: string): string[] => [...`${place}/`.matchAll(/\//g)].map(({ index }) => place.slice(0, index))
 /** `action.limit` and `action.limit.kind` speak of the same thing. */
 const related = (a: string, b: string) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`)
-const text = (value: unknown) => JSON.stringify(value) ?? ''
-const sameValue = (a: Change, b: Change) => (a.before !== undefined && text(a.before) === text(b.before)) || (a.after !== undefined && text(a.after) === text(b.after))
-/** This step made or deleted the thing in which the change is, or the whole file. */
-const holds = (step: Change, place: string) => comesOrGoes(step) && isThing(step) && (step.inside.length === 0 || within(place, placeOf(step, new Map())))
-/** The change is a thing that is new, and this step changed something in it. */
-const isIn = (step: Change, change: Change, place: string) => change.kind === 'added' && isThing(change) && within(placeOf(step, new Map()), place)
-const within = (place: string, outer: string) => `${place}/`.startsWith(`${outer}/`)
+const written = ({ key, before, after }: Change): Written => ({ key, before: JSON.stringify(before), after: JSON.stringify(after) })
+const sameValue = (a: Written, b: Written) => (a.before !== undefined && a.before === b.before) || (a.after !== undefined && a.after === b.after)

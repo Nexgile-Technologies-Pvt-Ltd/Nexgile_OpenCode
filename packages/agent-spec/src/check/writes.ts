@@ -3,7 +3,7 @@
  * docs/agents/checks.md explains each of them.
  */
 import type { PlaceCheck, Place } from '../places/index.ts'
-import { filePath, listsInside, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, finishedBefore, listsInside, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { eachList } from './order.ts'
@@ -124,22 +124,9 @@ export class Writes {
     }
     eachList(workflow, (list, path) => {
       if (!list.some(({ after }) => after !== undefined)) return
-      const before = new Map<string, Set<string>>()
-      const direct = stepsBefore(list)
-      const allBefore = (id: string): Set<string> => {
-        const known = before.get(id)
-        if (known) return known
-        const all = new Set<string>()
-        before.set(id, all)
-        for (const other of direct.get(id) ?? []) {
-          if (!direct.has(other)) continue
-          all.add(other)
-          for (const earlier of allBefore(other)) all.add(earlier)
-        }
-        return all
-      }
+      const before = finishedBefore(list)
       const steps = list.map((step, index) => ({ name: step.id, path: [...path, index], changes: this.changesOf(step) }))
-      this.collide(file, steps, 'step', (a, b) => !allBefore(a).has(b) && !allBefore(b).has(a))
+      this.collide(file, steps, 'step', (a, b) => !before(a).has(b) && !before(b).has(a))
     })
   }
 

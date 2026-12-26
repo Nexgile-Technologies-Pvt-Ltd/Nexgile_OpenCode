@@ -44,6 +44,8 @@ const only = (changes: Change[]): Change => {
   return changes[0]!
 }
 
+const NOTHING = { riskier: 0, unclear: 0, neutral: 0, safer: 0 }
+
 describe('more is riskier, less is safer', () => {
   test('a limit', () => {
     const change = only(says(ACTION, [['max: "5000.00"', 'max: "8000.00"']], ['riskier action.limit changed']))
@@ -334,18 +336,18 @@ describe('the whole package', () => {
       'model main', 'model reserve', 'skill refund-letters', 'test large-refund-refused', 'test small-refund',
     ])
     expect(first.form).toEqual([])
-    expect(describeChanges(null, null)).toEqual({ changes: [], form: [], unreadable: [] })
+    expect(describeChanges(null, null)).toEqual({ changes: [], total: NOTHING, form: [], unreadable: [] })
   })
 
   test('the same package says nothing', () => {
-    for (const name of ['v1/refund', 'v1/everything', 'v1/smallest']) expect(between(example(name), example(name))).toEqual({ changes: [], form: [], unreadable: [] })
+    for (const name of ['v1/refund', 'v1/everything', 'v1/smallest']) expect(between(example(name), example(name))).toEqual({ changes: [], total: NOTHING, form: [], unreadable: [] })
   })
 
   test('comments, spaces, quotes and the order of fields are only the form', () => {
     let files = edited(ACTION, [['effect: final            # money that is gone does not come back by itself\nundo: null\n', '# no way back\nundo: null\neffect: "final"\n'], ['> 500"', '  >  500.00"'], ['deadline: 48h', 'people: 1, deadline: 2d']])
     files = edited('policies/refund.cedar', [['// The agent may look at invoices.', '// It reads.']], files)
     files = edited(AGENT, [['id: letter-reader\n', 'id: letter-reader\r\n']], files)
-    expect(between(refund, files)).toEqual({ changes: [], form: [AGENT, ACTION, 'policies/refund.cedar'], unreadable: [] })
+    expect(between(refund, files)).toEqual({ changes: [], total: NOTHING, form: [AGENT, ACTION, 'policies/refund.cedar'], unreadable: [] })
   })
 
   test('a rule with another name, in every file that names it', () => {
@@ -407,7 +409,7 @@ describe('the whole package', () => {
   test('a file that cannot be read is not said to be gone', () => {
     const broken = readPackage(new Map(refund).set(RULE, bytes('id: [')))
     expect(broken.ok).toBe(false)
-    expect(describeChanges(read(refund), broken.package)).toEqual({ changes: [], form: [], unreadable: [{ file: RULE, before: false, after: true }] })
+    expect(describeChanges(read(refund), broken.package)).toEqual({ changes: [], total: NOTHING, form: [], unreadable: [{ file: RULE, before: false, after: true }] })
     expect(describeChanges(broken.package, read(refund)).unreadable).toEqual([{ file: RULE, before: true, after: false }])
     expect(describeChanges(broken.package, broken.package).unreadable).toEqual([])
   })

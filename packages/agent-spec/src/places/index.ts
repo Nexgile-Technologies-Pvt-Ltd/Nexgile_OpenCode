@@ -21,7 +21,7 @@ import type { Read } from '../schema/reads.ts'
 import type { Rule } from '../schema/rules.ts'
 import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
-import { listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
+import { finishedBefore, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkHttpCall } from './http.ts'
@@ -154,14 +154,14 @@ class WorkflowPlaces {
     const before = stepsBefore(list)
     const byId = new Map(list.map((step, index) => [step.id, { step, index }]))
     const done = new Set<string>()
-    const behind = new Map<string, ReadonlySet<string>>()
+    const behind = finishedBefore(list)
     const visit = (id: string): void => {
       const found = byId.get(id)
       // a circle ends here; PKG-4 says it to the person
       if (!found || done.has(id)) return
       done.add(id)
       for (const other of before.get(id) ?? []) visit(other)
-      const earlier = [...allBefore(id, before, behind)].flatMap((other) => (other === id ? [] : (byId.get(other)?.step ?? [])))
+      const earlier = [...behind(id)].flatMap((other) => (other === id ? [] : (byId.get(other)?.step ?? [])))
       const there = join(around.there, this.learntIn(earlier))
       this.step(found.step, [...path, found.index], { ...around, steps: { ...around.steps, ...this.given(earlier, false) }, ...(there.size > 0 && { there }) })
     }
@@ -283,9 +283,8 @@ class WorkflowPlaces {
    * the steps of this branch have a result, and only those are surely done that this one had to wait for.
    */
   private givenAtEnd(list: readonly Step[], isMaybe: boolean): Record<string, ExprField> {
-    const before = stepsBefore(list)
-    const behind = new Map<string, ReadonlySet<string>>()
-    const ending = list.filter(canEnd).map(({ id }) => allBefore(id, before, behind))
+    const behind = finishedBefore(list)
+    const ending = list.filter(canEnd).map(({ id }) => behind(id))
     const given: Record<string, ExprField> = {}
     for (const step of list) {
       Object.assign(given, this.given([step], isMaybe || !ending.every((done) => done.has(step.id))))
@@ -327,21 +326,6 @@ const maybe = (steps: Readonly<Record<string, ExprField>>): Record<string, ExprF
 
 /** True when nothing comes after this list, because the run ends in it. */
 const endsRun = (list: readonly Step[]): boolean => list.some((step) => step.kind === 'end' && step.when === undefined)
-
-/** The steps that are finished before this one: those in `after`, and those before them. `behind` holds what was found for the others of the list. */
-function allBefore(id: string, before: ReadonlyMap<string, readonly string[]>, behind: Map<string, ReadonlySet<string>>): ReadonlySet<string> {
-  const found = new Set<string>()
-  const open = [...(before.get(id) ?? [])]
-  for (let next = open.pop(); next !== undefined; next = open.pop()) {
-    if (found.has(next)) continue
-    found.add(next)
-    const known = behind.get(next)
-    if (known) for (const other of known) found.add(other)
-    else open.push(...(before.get(next) ?? []))
-  }
-  behind.set(id, found)
-  return found
-}
 
 /** A workflow may start another one 5 levels deep (RTM-3), so a deeper one or a circle has no type. */
 export const MAX_WORKFLOWS = 5

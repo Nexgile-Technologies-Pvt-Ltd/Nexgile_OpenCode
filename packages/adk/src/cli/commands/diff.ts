@@ -1,5 +1,5 @@
-import { describeChanges, RISKS, type Change, type Risk, type Standing, type Thing } from '@nexgile/agent-spec/changes'
-import { placeIn } from '@nexgile/agent-spec/files'
+import { describeChanges, RISKS, type Change, type Standing, type Thing } from '@nexgile/agent-spec/changes'
+import { placeFinder } from '@nexgile/agent-spec/files'
 import type { Command } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
 import { readSide } from '../side.ts'
@@ -38,23 +38,25 @@ export const diff: Command = {
     // what only the check of the whole package finds says nothing about the difference, and "check" names it
     if (!before.open || !after.open) return { exit: EXIT.problem, json: {}, findings: [...before.findings, ...after.findings].filter(({ severity }) => severity === 'error') }
 
-    const { changes, form } = describeChanges(before.open, after.open)
+    const { changes, total, form } = describeChanges(before.open, after.open)
+    const placesIn = new Map([before, after].map((side) => [side, placeFinder(side.files)]))
     const placed = changes.map((change) => {
       const [side, path] = change.path.after ? [after, change.path.after] : [after.files.has(change.file) ? after : before, change.path.before ?? []]
       if (side.project) return { change, ...side.project.lineOf(change.file, path) }
-      return { change, file: side.show(change.file), ...placeIn(side.files, { file: change.file, path, code: 'wrong_value' }) }
+      return { change, file: side.show(change.file), ...placesIn.get(side)!({ file: change.file, path, code: 'wrong_value' }) }
     })
     placed.sort((a, b) => RISKS.indexOf(a.change.risk) - RISKS.indexOf(b.change.risk))
-    const count = (risk: Risk) => changes.filter((change) => change.risk === risk).length
-    const refused = switches.has('refuse-riskier') && count('riskier') + count('unclear') > 0
+    const refused = switches.has('refuse-riskier') && total.riskier + total.unclear > 0
+    const more = RISKS.reduce((sum, risk) => sum + total[risk], 0) - changes.length
     const anew = changes.some(({ kind, risk }) => kind === 'renamed' && risk === 'unclear')
     const [from, to] = [before.open, after.open].map(({ model: { manifest } }) => (manifest ? `${manifest.name} ${manifest.version}` : ''))
     return {
       exit: refused ? EXIT.problem : EXIT.ok,
-      json: { changes: placed.map(({ change, ...place }) => ({ ...change, ...place, file: change.file, shown: place.file })), form, counts: Object.fromEntries(RISKS.map((risk) => [risk, count(risk)])) },
+      json: { changes: placed.map(({ change, ...place }) => ({ ...change, ...place, file: change.file, shown: place.file })), form, counts: total },
       lines: placed.map(({ change, file, line, column }) => `${file}${line === undefined ? '' : `:${line}:${column}`} ${changeText(change)}`),
       notes: [
-        `${from} to ${to}: ${changes.length === 0 ? 'nothing means anything else' : RISKS.filter((risk) => count(risk) > 0).map((risk) => `${count(risk)} ${risk}`).join(', ')}.${form.length > 0 ? ` Only the form is different in ${form.length === 1 ? form[0] : `${form.length} files`}.` : ''}`,
+        `${from} to ${to}: ${changes.length === 0 ? 'nothing means anything else' : RISKS.filter((risk) => total[risk] > 0).map((risk) => `${total[risk]} ${risk}`).join(', ')}.${form.length > 0 ? ` Only the form is different in ${form.length === 1 ? form[0] : `${form.length} files`}.` : ''}`,
+        ...(more > 0 ? [`${more} more changes are counted here and have no line of their own.`] : []),
         ...(anew ? ['An action, an agent or a workflow with another name is a new one for the Runtime: what was done under the old name counts no more, limits begin anew, and a stop for the old name does not hold.'] : []),
         ...(refused ? ['A person has to look at this, because --refuse-riskier is there.'] : []),
       ],

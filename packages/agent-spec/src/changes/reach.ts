@@ -2,7 +2,7 @@
  * What a step has to do with the actions of its workflow, although it changes nothing itself. A rule decides from what a read gave, a branch
  * with an `end` keeps the booking behind it from being done, and a wait gives somebody the time to object.
  */
-import { listsInside, stepsBefore, walkSteps, type Step, type Workflow } from '../schema/workflows.ts'
+import { finishedBefore, listsInside, walkSteps, type Step, type Workflow } from '../schema/workflows.ts'
 import type { Weight } from './risk.ts'
 
 export interface Reach {
@@ -16,33 +16,18 @@ export interface Reach {
 export function holdingSteps(workflow: Workflow, acts: (step: Step) => boolean): Set<string> {
   const holding = new Set<string>()
   const walk = (list: readonly Step[], isEndBefore: boolean, isWaitBefore: boolean) => {
-    const before = allBefore(list)
+    const before = finishedBefore(list)
     const acting = list.filter(acts)
     for (const step of list) {
       const others = acting.filter((other) => other !== step)
       // an `end` stops everything that is not done yet, a wait only what waits for it
-      const [end, wait] = [isEndBefore || others.some(({ id }) => !before.get(step.id)!.has(id)), isWaitBefore || others.some(({ id }) => before.get(id)!.has(step.id))]
+      const [end, wait] = [isEndBefore || others.some(({ id }) => !before(step.id).has(id)), isWaitBefore || others.some(({ id }) => before(id).has(step.id))]
       if ((step.kind === 'end' && end) || (step.kind === 'wait' && wait)) holding.add(step.id)
       for (const { steps, path } of listsInside(step)) if (path[0] !== 'on_failure') walk(steps, end, wait)
     }
   }
   walk(workflow.steps, false, false)
   return holding
-}
-
-/** For each step of a list, everything that is finished before it. */
-function allBefore(list: readonly Step[]): Map<string, ReadonlySet<string>> {
-  const direct = stepsBefore(list)
-  return new Map(list.map(({ id }) => {
-    const all = new Set<string>()
-    const waiting = [...direct.get(id)!]
-    for (let one = waiting.pop(); one !== undefined; one = waiting.pop()) {
-      if (all.has(one)) continue
-      all.add(one)
-      waiting.push(...(direct.get(one) ?? []))
-    }
-    return [id, all]
-  }))
 }
 
 /** `isUsed`: another workflow starts this one and gets its output. */

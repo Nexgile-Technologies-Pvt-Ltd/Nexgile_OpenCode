@@ -8,14 +8,15 @@ and gives keys and values. The page that shows them has the sentences, in each o
 import { describeChanges } from '@nexgile/agent-spec/changes'
 import { readPackage } from '@nexgile/agent-spec/files'
 
-const { changes, form, unreadable } = describeChanges(readPackage(before).package, readPackage(after).package)
+const { changes, total, form, unreadable } = describeChanges(readPackage(before).package, readPackage(after).package)
 ```
 
 Null instead of a package is "not there": before the first version, everything is `added`.
 
 | In the answer | What it is |
 | --- | --- |
-| `changes` | One entry for each thing that means something else than before |
+| `changes` | One entry for each thing that means something else than before. Of each risk, the first 20,000 |
+| `total` | How many there are of each risk, also those that have no entry: lists of choices can have millions of other values |
 | `form` | Files that say the same in another way: comments, spaces, the order of fields, a default that is written out, `48h` that became `2d` |
 | `unreadable` | Files that cannot be read in one of the two versions. Nothing is said about them, so show them |
 
@@ -114,6 +115,13 @@ that. `through` says what stands between: the rule is used by an agent, the agen
 there once, with the shortest way, and `places` has each place in it, with the step.
 
 A rule cannot name another rule in this format, so a chain goes through an agent or a workflow.
+
+## How long it takes
+
+Two versions at the limits of the format are compared in a few seconds, however they are written, and two of a usual size in a few milliseconds.
+`__tests__/large.test.ts` has the shapes that took a minute before: 200 steps that each wait for all earlier ones, 200 renamed steps that each
+name the next one, and 100 expectations in each test. For something new in a comparison this means: find the partner of a thing by a key
+(`pairBy`), and never look through the other side for each one.
 
 ## A new field of the format
 

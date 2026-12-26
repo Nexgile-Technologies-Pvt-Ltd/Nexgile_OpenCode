@@ -1,5 +1,5 @@
 /** What a release does that another one does not, for the person who decides which of them new runs take (CNS-4). */
-import { describeChanges, RISKS, shorten, wordsBetween, type Change, type Risk, type ShownPiece, type Version } from '@nexgile/agent-spec/changes'
+import { describeChanges, shorten, wordsBetween, type Change, type Risk, type ShownPiece, type Version } from '@nexgile/agent-spec/changes'
 import type { Json } from '@nexgile/agent-spec/schema'
 
 /** What stands on a page. The number of all stands beside it. */
@@ -25,12 +25,11 @@ export interface ReleaseChanges {
 const ORDER: readonly Risk[] = ['riskier', 'unclear', 'safer', 'neutral']
 
 export function changesBetween(before: Version, after: Version): ReleaseChanges {
-  const { changes } = describeChanges(before, after)
-  const total = Object.fromEntries(RISKS.map((risk) => [risk, changes.filter((change) => change.risk === risk).length])) as Record<Risk, number>
+  const { changes, total } = describeChanges(before, after)
   // the number of the version is different in every release, and the page has both
   const shown = ORDER.flatMap((risk) => changes.filter((change) => change.risk === risk && change.key !== 'manifest.version'))
-  total.neutral -= changes.some(({ key }) => key === 'manifest.version') ? 1 : 0
-  return { total, changes: shown.slice(0, MOST_CHANGES).map(({ key, kind, risk, part, id, title, inside, ...values }) => ({ key, kind, risk, part, ...(id !== undefined && { id }), ...(title !== undefined && { title }), inside, ...valuesOf(key, values) })) }
+  const isVersion = changes.some(({ key }) => key === 'manifest.version')
+  return { total: { ...total, neutral: total.neutral - (isVersion ? 1 : 0) }, changes: shown.slice(0, MOST_CHANGES).map(({ key, kind, risk, part, id, title, inside, ...values }) => ({ key, kind, risk, part, ...(id !== undefined && { id }), ...(title !== undefined && { title }), inside, ...valuesOf(key, values) })) }
 }
 
 function valuesOf(key: string, { before, after }: Pick<Change, 'before' | 'after'>): Pick<ReleaseChange, 'before' | 'after' | 'words' | 'isCut'> {

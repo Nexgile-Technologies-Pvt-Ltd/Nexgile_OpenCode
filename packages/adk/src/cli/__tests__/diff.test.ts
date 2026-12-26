@@ -103,6 +103,18 @@ test('the example with every field of the format, in both directions: each line 
   }
 })
 
+test('more changes than anybody reads: the riskier one is there, the numbers count all, and it takes seconds', async () => {
+  const list = (first: number) => Array.from({ length: 160 }, (_, field) => `    f${field}: { type: string, enum: [${Array.from({ length: 100 }, (_, value) => `v${2 * value + first}`).join(', ')}] }`).join('\n')
+  for (const [side, first] of [['a', 0], ['b', 1]] as const) edit(join(cwd, side, 'ontology/reads/get-invoice.yaml'), 'output:\n  type: object\n  properties:\n', `output:\n  type: object\n  properties:\n${list(first)}\n`)
+  edit(action(), '5000.00', '8000.00')
+  const began = performance.now()
+  const { exit, out, error } = await call('a', 'b')
+  expect(performance.now() - began).toBeLessThan(10_000)
+  const lines = out.trimEnd().split('\n')
+  expect({ exit, count: lines.length, first: lines[0] }).toEqual({ exit: 0, count: 20_001, first: `b/ontology/actions/book-refund.yaml:22:8 ${LIMIT}` })
+  expect(error).toBe('refund 1.0.0 to refund 1.0.0: 1 riskier, 32000 unclear.\n12000 more changes are counted here and have no line of their own.\n')
+})
+
 test('the words of a difference', () => {
   expect(difference({ a: 1, b: { c: 'x', d: 2 } }, { a: 1, b: { c: 'y', d: 2 }, e: true }, 40)).toBe('b c "x" -> "y", e nothing -> true')
   const long = Array.from({ length: 4000 }, (_, i) => `word${i}`).join(' ')
