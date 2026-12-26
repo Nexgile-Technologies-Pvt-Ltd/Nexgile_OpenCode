@@ -120,7 +120,7 @@ import {
   markLiveBackgroundTasksOrphaned,
 } from '@/components/app-shell/background-task-chip-state'
 import { attachmentsNotSentText } from '@/lib/attachments-not-sent'
-import { rememberAiSetupSkipped, stateAtStart } from '@/lib/ai-setup-skip'
+import { askSetupNeeds, rememberAiSetupSkipped, stateAtStart } from '@/lib/ai-setup-skip'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
@@ -812,7 +812,9 @@ export default function App() {
         const wsId = await window.electronAPI.getWindowWorkspace()
         setWindowWorkspaceId(wsId)
 
-        const needs = await window.electronAPI.getSetupNeeds()
+        const needs = await askSetupNeeds(() => window.electronAPI.getSetupNeeds(), providerHost)
+        // the workspace did not answer: it opens, and catches up once it is connected again
+        if (!needs) return setAppState('ready')
         setSetupNeeds(needs)
 
         // New user or needs setup: the onboarding, once for a cloud workspace whose setup was skipped
