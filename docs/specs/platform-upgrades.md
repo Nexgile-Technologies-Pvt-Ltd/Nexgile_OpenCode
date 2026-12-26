@@ -64,7 +64,9 @@ Two things have a version, and the page keeps them apart:
 
 The versions come from
 [Salesforce's table](https://developer.salesforce.com/docs/atlas.en-us.api_meta.meta/api_meta/meta_api_eol.htm). The page
-says on which day the two were last compared. A call from a system outside the repositories is not seen.
+says on which day the two were last compared. Calls are looked for in the files of the components above and nowhere else: a
+program of yours that calls Salesforce, such as a script or a Java service, is not read here, whether its repository is connected or not.
+Search your code for `/services/data/v` as well.
 
 ## An upgrade
 

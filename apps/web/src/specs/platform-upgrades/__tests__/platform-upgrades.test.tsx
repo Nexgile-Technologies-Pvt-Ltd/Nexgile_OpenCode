@@ -196,10 +196,10 @@ describe('the page of the project', () => {
     expect(text).toContain('2 components with version 28.0')
     expect(text).not.toContain('60.0')
     const fine = textOf(render(<ApiVersions versions={versions({ calls: [count(60, 'supported', null, 4)] })} onShow={noop} />))
-    expect(fine).toContain('All calls in the files have a version that Salesforce has not said an end for.')
+    expect(fine).toContain('All calls in the Salesforce and SAP files have a version that Salesforce has not said an end for. Other code was not looked at.')
     expect(fine).not.toContain('Saved with an old version')
-    // no call in the files is no word on systems outside
-    expect(textOf(render(<ApiVersions versions={versions()} onShow={noop} />))).toContain('Systems outside the repositories can still call one.')
+    // calls are read from the platforms' own files only: a script of the same repository is as unseen as a system outside
+    expect(textOf(render(<ApiVersions versions={versions()} onShow={noop} />))).toContain('Other code, in these repositories or elsewhere, was not looked at and can still call one')
   })
   test('the upgrades: compared, at work, failed, closed', () => {
     const list = textOf(render(<UpgradeList at={AT} upgrades={[summary(), summary({ id: ID(2), name: 'Spring ’27', open: false, plannedOn: null }), summary({ id: ID(3), name: 'New', state: 'waiting', counts: null }), summary({ id: ID(4), name: 'Broken', state: 'failed', counts: null })]} />))
