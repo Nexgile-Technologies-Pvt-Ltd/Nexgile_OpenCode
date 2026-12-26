@@ -97,7 +97,8 @@ export interface GuardedModeCheck {
    * cloud thread to `git push origin HEAD:main`, the reviewer allowed it, and it landed with nobody
    * asked. The one exception is the thread's landing push of one of these branches, with nothing
    * else on its line but the worktree it runs in and its output trimmed (`isOwnBranchPush`), which
-   * the reviewer still decides.
+   * the reviewer still decides, and so is a correction of its own last commit that nobody else has
+   * (`isOwnAmend`).
    */
   threadBranches?(): ThreadOwnBranches | undefined;
 }
@@ -321,6 +322,47 @@ export function isOwnBranchPush(command: string, own: ThreadOwnBranches, dir: st
   return [...new Set([dir, ...named, ...own.worktrees])].every(folder => gitConfig(folder, ['--get-regexp', '^remote\\.origin\\.(push|mirror)$']) === '');
 }
 
+/** The git commands that may stand on a line with an amended commit: they lose nothing and move to no other commit. */
+const BESIDE_AN_AMEND = new RegExp(String.raw`^git\s+(?:-C\s+(${FOLDER_WORD})\s+)?(add|status|diff|log|show|commit)(?:\s|$)`);
+const CD_ALONE = new RegExp(String.raw`^cd\s+(${FOLDER_WORD})$`);
+
+/** The refs that hold the last commit of `dir`, or undefined when git cannot say. */
+function refsWithHead(dir: string): string[] | undefined {
+  try {
+    const run = spawnSync('git', ['for-each-ref', '--contains', 'HEAD', '--format=%(refname)'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    return run.error || run.status !== 0 ? undefined : run.stdout.split('\n').filter(Boolean);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a line only corrects the thread's own last commit before anybody else has it (`git add … && git commit
+ * --amend --no-edit`): it runs in the thread's worktrees, holds `cd`, `git add`, `status`, `diff`, `log`, `show` and
+ * `commit` and nothing else, and the commit is in the thread's own branch only, on this machine and as far as the last
+ * push or fetch knows. Nothing of a person changes then, and git keeps the first version in its reflog; a cloud run
+ * waited for hours for somebody to allow it (#1111). The reviewer still decides the line. A commit that was pushed, or
+ * that another branch has too (the one the thread started from), stays with the person.
+ */
+export function isOwnAmend(command: string, own: ThreadOwnBranches, dir: string | undefined): boolean {
+  const line = command.replace(/\s2>&1(?=\s*(?:&&|;|\n|$))/g, '');
+  if (!dir || !/\s--amend(?=\s|$)/.test(line) || /[`<>\\]|\$\(|\$\{/.test(line)) return false;
+  let at = dir;
+  for (const part of line.split(/&&|;|\n/).map(word => word.trim()).filter(Boolean)) {
+    if (/[|&]/.test(part)) return false;
+    const cd = CD_ALONE.exec(part);
+    if (cd) at = folderOf(cd[1]!, at);
+    const git = cd ? null : BESIDE_AN_AMEND.exec(part);
+    if (!cd && !git) return false;
+    const folder = git?.[1] ? folderOf(git[1], at) : at;
+    if (!own.worktrees.some(worktree => isInside(worktree, folder))) return false;
+    if (git?.[2] !== 'commit' || !/\s--amend(?=\s|$)/.test(part)) continue;
+    const refs = refsWithHead(folder);
+    if (!refs?.length || !refs.every(ref => own.branches.some(branch => ref === `refs/heads/${branch}`))) return false;
+  }
+  return !destructiveGit(line.replace(/\s--amend(?=\s|$)/g, ''), { platform: process.platform, cwd: dir, homeDir: homedir(), gitAlias: gitAliasIn });
+}
+
 /**
  * The landing push of a line that chains it to other commands (`git add … && git commit … && git
  * push -u origin <branch>`, as DeepSeek writes it), when nothing else on the line needs a person:
@@ -407,7 +449,7 @@ export async function applyGuardedModeCheck(
     const own = threadBranches(check);
     const cwd = call.workingDirectory ?? ctx.workspaceRootPath;
     if (own && destructiveGit(call.command, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn })
-      && !isOwnBranchPush(call.command, own, cwd)) {
+      && !isOwnBranchPush(call.command, own, cwd) && !isOwnAmend(call.command, own, cwd)) {
       const push = chainedOwnBranchPush(call.command, own, cwd);
       if (push) {
         ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (its own branch's push is chained to other commands)`);

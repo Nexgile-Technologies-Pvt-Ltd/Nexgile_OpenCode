@@ -10,6 +10,9 @@
  * - inside the thread's own worktree (never its root, never `.git`), with no file git tracks at
  *   or under it: a new worktree holds only tracked files, so anything else was made since it was
  *   made, by the thread (build output, caches, its scratch files);
+ * - or there too, one file that is as the last commit has it (`rm src/old.ts`, `git rm`): git keeps it, the
+ *   deletion is in the thread's changes and in its pull request, and a cloud run waited for hours for somebody
+ *   to allow it (#1111). A file with changes that no commit has, and a folder that holds a tracked file, ask;
  * - or inside the OS temp folder (`os.tmpdir()`, and `/tmp` off Windows; never the app's own
  *   folders, the workspace or the worktree), a regular file or folder made after the thread was
  *   (a folder: every entry, at most `TEMP_ENTRIES_MAX`), or no longer there. There a `*` or `?` in
@@ -17,8 +20,8 @@
  *   run that was ended leaves folders with random names behind.
  *
  * Anything else still asks: any other glob or a variable, a deletion the line does not name the files of
- * (`git clean`, `xargs rm`, inline code), one run as another user, a link, a file git tracks, a
- * folder change the check cannot follow. The command is still checked as any other call is (rules,
+ * (`git clean`, `xargs rm`, inline code), one run as another user, a link, a folder change the
+ * check cannot follow. The command is still checked as any other call is (rules,
  * auto mode's reviewer).
  */
 
@@ -91,6 +94,20 @@ function untracked(worktree: string, target: string): boolean {
   }
 }
 
+/** One regular file that git has in the last commit exactly as it is now, in the index too: deleting it loses nothing. */
+function asCommitted(worktree: string, target: string): boolean {
+  try {
+    if (!lstatSync(target).isFile()) return false;
+    const path = relative(worktree, target);
+    const git = (...args: string[]) => execFileSync('git', ['--literal-pathspecs', '-C', worktree, ...args, '--', path], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
+    // `assume-unchanged` and `skip-worktree` (a lower-case or `S` tag) hide a change from `git status`; a file that no
+    // commit has yet is in the status as added
+    return /^H /.test(git('ls-files', '-v')) && git('status', '--porcelain') === '';
+  } catch {
+    return false;
+  }
+}
+
 /** Made after `since`: a missing file, or a file or folder whose every entry was. Links are never. */
 function madeSince(target: string, since: number): boolean {
   let stat;
@@ -140,7 +157,7 @@ function ownTarget(target: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnC
   if (grant.worktree) {
     const worktree = real(grant.worktree);
     if (insideOrSame(path, worktree) && !strictlyInside(worktree, path)) return false;
-    if (strictlyInside(worktree, path)) return untracked(worktree, path);
+    if (strictlyInside(worktree, path)) return untracked(worktree, path) || asCommitted(worktree, path);
   }
   if (grant.since === undefined) return false;
   if (!tempFolders().some(temp => strictlyInside(temp, path))) return false;
@@ -168,7 +185,7 @@ function ownGlob(word: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnClean
 }
 
 /**
- * Whether a thread's shell line deletes only files it made itself (see the module comment), so
+ * Whether a thread's shell line deletes only files it made itself or that git keeps (see the module comment), so
  * its permanent-deletion ask is skipped. Never throws.
  */
 export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant | undefined, ctx: ThreadOwnCleanupContext): boolean {

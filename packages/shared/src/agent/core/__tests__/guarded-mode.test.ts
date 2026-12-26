@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
-import { applyGuardedModeCheck, DESTRUCTIVE_GIT_NOTE, getGuardedModeCall, INSTALLS_SOFTWARE_NOTE, isOwnBranchPush, needsGuardedModeCheck, type GuardedModeCheck } from '../guarded-mode.ts';
+import { applyGuardedModeCheck, DESTRUCTIVE_GIT_NOTE, getGuardedModeCall, INSTALLS_SOFTWARE_NOTE, isOwnAmend, isOwnBranchPush, needsGuardedModeCheck, type GuardedModeCheck } from '../guarded-mode.ts';
 import { forgetAutoMode, isAutoModePaused, resumeAutoMode, type AutoModeHost } from '../auto-mode-review.ts';
 import type { PreToolUseCheckResult, PreToolUseInput } from '../pre-tool-use.ts';
 import { addTrustedFolder } from '../../../config/trusted-folders.ts';
@@ -461,6 +461,59 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect(await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), threadOf(undefined))).toBe(allow);
     expect(await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), { reviewer, isAttended: () => true })).toBe(allow);
     expect(asked).toHaveLength(2);
+  });
+
+  /** The thread's branch with a commit of its own on top of the commit it started from, which `main` and `origin/main` have. */
+  const ownCommit = () => {
+    git('config', 'user.email', 'thread@example.test');
+    git('config', 'user.name', 'Thread');
+    git('commit', '-qm', 'start', '--allow-empty');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('checkout', '-qb', BRANCH);
+    git('commit', '-qm', 'the thread’s own', '--allow-empty');
+  };
+
+  it('lets the reviewer decide a correction of the thread\'s own last commit that nobody else has, instead of waiting for a person (#1111)', async () => {
+    ownCommit();
+    const lines = ['git commit --amend --no-edit', `cd ${repo} && git add -A && git commit --amend -m 'Fix the parser' && git log --oneline -1`, `git -C "${repo}" commit --amend --no-edit 2>&1`, 'git add README.md\ngit commit --amend --no-edit'];
+    for (const command of lines) {
+      expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toEqual([command, allow]);
+    }
+    expect(asked).toHaveLength(lines.length);
+  });
+
+  it('still leaves with the person: a commit that was pushed, that another branch has, or a line that does more', async () => {
+    ownCommit();
+    const own = { branches: [BRANCH], worktrees: [repo] };
+    const amend = 'git commit --amend --no-edit';
+    expect(isOwnAmend(amend, own, repo)).toBe(true);
+    for (const command of [
+      `git checkout main && ${amend}`,
+      `git reset --soft HEAD~1 && ${amend}`,
+      `${amend} && git push --force origin ${BRANCH}`,
+      `${amend} | tee log`,
+      `${amend} & rm -rf ..`,
+      `cd "$(cat where)" && ${amend}`,
+      `cd / && ${amend}`,
+      `git -C .. commit --amend --no-edit`,
+      `git --git-dir=/elsewhere/.git commit --amend --no-edit`,
+      `GIT_DIR=/elsewhere/.git ${amend}`,
+      `git -c core.editor=./run.sh commit --amend`,
+      'git commit -m "no --amendment here"',
+    ]) expect([command, isOwnAmend(command, own, repo)]).toEqual([command, false]);
+    expect(isOwnAmend(amend, { branches: [OTHER_REPO_BRANCH], worktrees: [repo] }, repo)).toBe(false);
+    expect(isOwnAmend(amend, { branches: [BRANCH], worktrees: [] }, repo)).toBe(false);
+    expect(isOwnAmend(amend, own, undefined)).toBe(false);
+
+    // Pushed: others may have it
+    git('update-ref', `refs/remotes/origin/${BRANCH}`, 'HEAD');
+    expect(isOwnAmend(amend, own, repo)).toBe(false);
+    expect(await applyGuardedModeCheck(allow, bash(amend), threadOf([BRANCH]))).toMatchObject({ type: 'prompt', description: expect.stringContaining(DESTRUCTIVE_GIT_NOTE) });
+    git('update-ref', '-d', `refs/remotes/origin/${BRANCH}`);
+    // No commit of its own yet: the last one is the commit it started from
+    git('reset', '-q', '--hard', 'main');
+    expect(isOwnAmend(amend, own, repo)).toBe(false);
+    expect(asked).toEqual([]);
   });
 
   it('isOwnBranchPush: exactly the landing push, in a repository whose origin maps no push elsewhere', () => {

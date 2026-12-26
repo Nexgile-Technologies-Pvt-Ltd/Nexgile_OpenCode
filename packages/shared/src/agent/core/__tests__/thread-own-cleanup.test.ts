@@ -64,14 +64,42 @@ describe('threadOwnCleanup: files in its own worktree', () => {
     expect(threadOwnCleanup('rm -f coverage.out', grant(), ctx())).toBe(true);
   });
 
-  it('asks for a tracked file, a folder holding one, its root and .git', () => {
-    expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
+  it('asks for a folder holding a tracked file, its root and .git', () => {
     expect(threadOwnCleanup('rm -rf src', grant(), ctx())).toBe(false);
     expect(threadOwnCleanup('rm -rf .', grant(), ctx())).toBe(false);
     expect(threadOwnCleanup(`rm -rf ${q(worktree)}`, grant(), ctx('/'))).toBe(false);
     expect(threadOwnCleanup('rm -rf .git', grant(), ctx())).toBe(false);
-    expect(threadOwnCleanup('rm -rf bin README.md', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup('rm -rf bin src', grant(), ctx())).toBe(false);
   });
+
+  it('deletes one tracked file that is as the last commit has it: git keeps it (#1111)', () => {
+    for (const command of ['rm README.md', 'git rm README.md', 'rm -f src/main.go README.md bin/app', `cd ${q(worktree)} && rm src/main.go`]) {
+      expect([command, threadOwnCleanup(command, grant(), ctx())]).toEqual([command, true]);
+    }
+  });
+
+  it('asks for a tracked file with changes that no commit has', () => {
+    writeFileSync(join(worktree, 'README.md'), '# app\nmore\n');
+    expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
+    // Staged only: the last commit does not have it
+    git('add', 'README.md');
+    expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
+    git('commit', '-qm', 'more');
+    expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(true);
+    // Added and never committed: git's last commit has no copy
+    writeFileSync(join(worktree, 'new.txt'), 'one');
+    git('add', 'new.txt');
+    expect(threadOwnCleanup('rm new.txt', grant(), ctx())).toBe(false);
+  }, 20_000);
+
+  it('asks for a tracked file whose changes git was told not to show', () => {
+    git('update-index', '--assume-unchanged', 'README.md');
+    writeFileSync(join(worktree, 'README.md'), '# hidden change\n');
+    expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
+    git('update-index', '--no-assume-unchanged', 'README.md');
+    git('update-index', '--skip-worktree', 'README.md');
+    expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
+  }, 20_000);
 
   it('asks when the line does not name its files, or runs as another user', () => {
     for (const command of ['rm -rf bin/*', 'rm -rf $OUT', 'rm -rf `pwd`/bin', 'git clean -fdx', 'echo bin | xargs rm -rf', 'sudo rm -rf bin', 'rm -rf ~/bin']) {
@@ -202,8 +230,12 @@ describe('A thread deletes its own files without an ask (pre-tool-use step 5h)',
       initializeModeState(THREAD, mode);
       setThreadApprovals(THREAD, { folder: worktree, edits: true, commands: [], autoMode: true, worktree, since });
       expect({ mode, type: runPreToolUseChecks(bash(THREAD, 'rm -rf bin', mode)).type }).toEqual({ mode, type: 'allow' });
-      // A file git tracks still asks.
+      // A folder with files that git tracks still asks, and so does one of them with a change that no commit has.
+      expect({ mode, type: runPreToolUseChecks(bash(THREAD, 'rm -rf src', mode)).type }).toEqual({ mode, type: 'prompt' });
+      expect({ mode, type: runPreToolUseChecks(bash(THREAD, 'rm README.md', mode)).type }).toEqual({ mode, type: 'allow' });
+      writeFileSync(join(worktree, 'README.md'), '# changed\n');
       expect({ mode, type: runPreToolUseChecks(bash(THREAD, 'rm README.md', mode)).type }).toEqual({ mode, type: 'prompt' });
+      git('checkout', '-q', 'README.md');
     }
   });
 

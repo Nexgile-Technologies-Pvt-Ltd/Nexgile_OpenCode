@@ -84,6 +84,10 @@ workspace reports the cost every 15 seconds.
 - **Review the pull request** shows while the item is In review and leads to the run's pull request.
 - The agent may push its own branch without asking, as a command of its own. A push chained to other commands on one line
   is sent back to the agent with that advice; any other push, and git commands that lose history, wait for you.
+- It may correct its last commit (`git commit --amend`) without asking while nobody else has it: not after the push, and
+  not a commit that another branch holds too.
+- It may delete what it made itself, and a single file that git has in the last commit as it is now: the deletion is in the
+  pull request, and git keeps the file. A folder of the repository's files, and a file with changes that no commit has, ask.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
 - **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one
