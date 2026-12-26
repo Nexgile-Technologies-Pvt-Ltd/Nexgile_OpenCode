@@ -3,8 +3,8 @@ import { describe, expect, it } from 'bun:test'
 import * as React from 'react'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { initReactI18next } from 'react-i18next'
-import { setupI18n } from '@nexgile/shared/i18n'
+import { I18nextProvider } from 'react-i18next'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { ContextReport } from '../EditorCommandCards'
 
 // `bun test` runs every file in one process; see host-consumers.test.tsx for why the renderer is picked this way
@@ -17,11 +17,11 @@ const { renderToStaticMarkup } = requireHere(
     : join(dirname(requireHere.resolve('react-dom/server')), 'cjs/react-dom-server-legacy.node.production.min.js'),
 ) as typeof import('react-dom/server')
 
-setupI18n([initReactI18next])
+setupI18n()
 
 type Report = React.ComponentProps<typeof ContextReport>['data']
 const zeros = { limitTokens: null, compacted: false, categories: [{ id: 'messages', tokens: 0 }, { id: 'tool-calls', tokens: 0 }] }
-const draw = (data: object) => renderToStaticMarkup(<ContextReport data={{ ...zeros, ...data } as unknown as Report} onCompact={() => {}} />)
+const draw = (data: object) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><ContextReport data={{ ...zeros, ...data } as unknown as Report} onCompact={() => {}} /></I18nextProvider>)
 
 describe('ContextReport', () => {
   it('says only that nothing is known yet while the chat has no message', () => {
