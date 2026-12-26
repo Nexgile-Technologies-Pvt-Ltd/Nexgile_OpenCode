@@ -101,6 +101,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
 | `documents/<id>.md` | [One document](#documents) that agents search |
+| `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
 
 The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
@@ -1209,6 +1210,20 @@ the system shows now, and compares.
 
 <!-- end -->
 
+**`documents`**, for reads: a search as above, or the facts of these documents
+([knowledge.md](knowledge.md#facts-out-of-documents)):
+
+<!-- fields: facts-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `facts` | yes | text | The name of a thing: "${input.thing}". |
+| `to` |  | text | The name of another thing. Then the answer is the shortest way from one to the other. |
+| `steps` | yes | whole number | How many links it goes from the thing: 1 gives only what is joined to it directly. |
+| `limit` | yes | whole number | The most facts. |
+
+<!-- end -->
+
 **`servicenow`**, for actions:
 
 <!-- fields: record-call -->
@@ -1351,6 +1366,10 @@ date: 2026-11-02
 ## When an order is closed
 
 An order is closed when it was paid and sent. Until then it stays open.
+
+## An example
+
+Mia ordered number 7. Tom paid for it.
 ```
 
 <!-- end -->
@@ -1369,6 +1388,50 @@ An order is closed when it was paid and sent. Until then it stays open.
 
 The text below the head has at most 900,000 characters, which are about 300 pages, and a file has at most 1 MB. A line with
 `#` is a heading, and an answer names it as the place.
+
+## Facts
+
+What one document says about the things of the company and how they belong together. The kinds are the objects of the business
+map and the relations are its links, so there is no second vocabulary. An agent hears of a fact only when a person has approved
+it and its words still stand in the document ([Facts out of documents](knowledge.md#facts-out-of-documents)).
+
+<!-- example: everything/facts/closing-orders.yaml -->
+
+```yaml
+id: closing-orders
+things:
+  order-7: { kind: order, name: Order 7, also: [The order of May], about: The one that was sent twice. }
+  mia: { kind: person, name: Mia }
+  tom: { kind: person, name: Tom }
+facts:
+  - { id: mia-ordered, from: order-7, link: order-buyer, to: mia, words: Mia ordered number 7., state: approved }
+  - { id: not-read-yet, from: order-7, link: order-buyer, to: tom, words: Tom paid for it., state: draft }
+```
+
+<!-- end -->
+
+<!-- fields: facts -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The document that says all of this: the same as the name of the file, and of the file in documents/. |
+| `things` | yes | by name: fields | The things by a name of your choice. The same name in the file of another document is the same thing. |
+| `things.<name>.kind` | yes | text | What it is: an object of the business map, such as "supplier". |
+| `things.<name>.name` | yes | text | How the document calls it. |
+| `things.<name>.also` |  | list: text | Other names of the same thing in this document. |
+| `things.<name>.about` |  | text | What tells it from another thing with the same name: "the branch in Hamburg". |
+| `facts` | yes | list: fields | What the document says about them. |
+| `facts[].id` | yes | text | A short name that no other fact of this file has. |
+| `facts[].from` | yes | text | A thing of this file, on the side "from" of the link. |
+| `facts[].link` | yes | text | How they belong together: a link of the business map. |
+| `facts[].to` | yes | text | A thing of this file, on the side "to" of the link. |
+| `facts[].words` | yes | text | The words of the document that say it, exactly as they stand there. When they are no longer in the document, nobody hears of the fact. |
+| `facts[].state` | yes | `draft`, `approved` | "approved": a person has compared it with the document. Agents only hear of these. |
+
+<!-- end -->
+
+The file has the name of its document. The same name of a thing in the files of two documents is the same thing: whoever gives
+it to both says so. Two things with one name have two entries, and `about` says what tells them apart.
 
 ## Tests
 

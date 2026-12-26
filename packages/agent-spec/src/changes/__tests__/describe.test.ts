@@ -384,7 +384,7 @@ describe('the whole package', () => {
       }
     }
     expect(Object.fromEntries(Object.entries(risks).map(([part, found]) => [part, [...found].join()]))).toEqual({
-      actions: 'unclear', agents: 'unclear', workflows: 'unclear', links: 'neutral', objects: 'neutral', reads: 'neutral', rules: 'neutral', skills: 'neutral', documents: 'neutral', tests: 'neutral',
+      actions: 'unclear', agents: 'unclear', workflows: 'unclear', links: 'neutral', objects: 'neutral', reads: 'neutral', rules: 'neutral', skills: 'neutral', documents: 'neutral', facts: 'neutral', tests: 'neutral',
     })
   })
 

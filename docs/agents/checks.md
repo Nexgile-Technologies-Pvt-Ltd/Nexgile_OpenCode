@@ -927,6 +927,149 @@ A read for a decision searches in the documents of the package. For a decision, 
 - **The check says:** The read "find-letters" searches in the documents of this package for a decision. Nobody approves them one by one, so they can only explain.
 - **Repair:** Write "use: explain" in line 3 of ontology/reads/find-letters.yaml, and put what decides into a rule of the business map. Or search in a document system in which each document has an owner.
 
+### FACTS_WITHOUT_DOCUMENT
+
+A file with facts belongs to a document that is not in the package. Nobody could look up whether the facts are true, so no agent hears of them.
+
+`documents/depots.md`, where `-` is wrong and `+` is right:
+
+```diff
++---
++id: depots
++title: Our depots
++---
++
++# Our depots
++
++Lantern & Sons get their goods from Harbour Street. The depot in Mill Lane is closed.
+```
+
+- **The check says:** There is no document "depots" in this package, so nobody can look these facts up.
+- **Repair:** Add documents/depots.md, or take facts/depots.yaml out.
+
+### FACT_DOES_NOT_FIT
+
+A fact joins two things whose kinds are not those of its link in the business map. An agent would read that an invoice supplies a customer. Mostly the two sides are the wrong way round.
+
+`facts/depots.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - id: lantern-harbour
+-  from: harbour
+-  link: customer-depot
+-  to: lantern
++  from: lantern
++  link: customer-depot
++  to: harbour
+   words: Lantern & Sons get their goods from Harbour Street.
+```
+
+- **The check says:** The link "customer-depot" goes from "customer" to "depot", and this fact goes from "depot" to "customer".
+- **Repair:** Change "from" and "to" with each other in line 7 of facts/depots.yaml.
+
+### THING_OF_TWO_KINDS
+
+Two documents use one name of a thing for two different kinds. The same name is the same thing, so what is said about a supplier would also be said about a place.
+
+`facts/streets.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ things:
+-  lantern: { kind: depot, name: Lantern Street }
++  lantern-street: { kind: depot, name: Lantern Street }
+ facts: []
+```
+
+- **The check says:** "lantern" is of the kind "depot" here, and of the kind "customer" in facts/depots.yaml. The same name is the same thing.
+- **Repair:** Give one of the two another name, or write the right kind in line 3 of facts/streets.yaml.
+
+### NO_FACTS
+
+A read asks for the facts of the documents, and no fact is approved whose words stand in its document. It would find nothing, and an agent would answer that it does not know.
+
+`facts/depots.yaml`, where `-` is wrong and `+` is right:
+
+```diff
++id: depots
++things:
++  lantern: { kind: customer, name: Lantern & Sons }
++  harbour: { kind: depot, name: Harbour Street }
++facts:
++  - id: lantern-harbour
++    from: lantern
++    link: customer-depot
++    to: harbour
++    words: Lantern & Sons get their goods from Harbour Street.
++    state: approved
+```
+
+- **The check says:** The read "find-letters" asks for the facts of the documents, and there is none that is approved and stands in its document.
+- **Repair:** Approve facts on the page Documents of Studio. Or take the read out, when nobody uses it.
+
+### FACT_GONE
+
+**A warning.** The words of a fact do not stand in its document any more. The document was changed, and the fact may be wrong now. No agent hears of it until somebody has looked.
+
+`facts/depots.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ to: harbour
+-words: Lantern & Sons get their goods only from Harbour Street.
++words: Lantern & Sons get their goods from Harbour Street.
+ state: approved
+```
+
+- **The check says:** The words of the fact "lantern-harbour" do not stand in documents/depots.md. No agent hears of it.
+- **Repair:** Read the document again. Take the fact out in line 6 of facts/depots.yaml, or write the words that say it now.
+
+### FACT_NOT_APPROVED
+
+**A warning.** A fact is a draft that nobody has approved. No agent hears of it.
+
+`facts/depots.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ words: Lantern & Sons get their goods from Harbour Street.
+-state: draft
++state: approved
+```
+
+- **The check says:** The fact "lantern-harbour" is a draft that nobody has approved. No agent hears of it.
+- **Repair:** Compare it with the document, and approve it on the page Documents of Studio. Or take it out.
+
+### FACTS_CONTRADICT
+
+**A warning.** Two approved facts cannot both be true, because their link joins a thing to only one other. An agent gives both and says that they contradict each other. A person has to find out which one is right.
+
+`facts/depots.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   harbour: { kind: depot, name: Harbour Street }
+-  mill: { kind: depot, name: Mill Lane }
+-facts:
+-  - id: lantern-harbour
+-    from: lantern
+-    link: customer-depot
+-    to: harbour
+-    words: Lantern & Sons get their goods from Harbour Street.
+-    state: approved
+-  - id: lantern-mill
+-    from: lantern
+-    link: customer-depot
+-    to: mill
+-    words: The depot in Mill Lane is closed.
++facts:
++  - id: lantern-harbour
++    from: lantern
++    link: customer-depot
++    to: harbour
++    words: Lantern & Sons get their goods from Harbour Street.
+     state: approved
+```
+
+- **The check says:** The fact "lantern-harbour" and "lantern-mill" in facts/depots.yaml cannot all be true: the link "customer-depot" joins a thing to only one other.
+- **Repair:** Find out which one is right, and take the others out. When all are right, change "many" in ontology/links/customer-depot.yaml.
+
 ### DECISION_NOT_COMPARED
 
 **A warning.** An agent decides by approved documents, and its answer has only free texts. Two free texts can say the same in other words, so nothing is compared, and each action by this answer waits for a person.

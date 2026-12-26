@@ -55,6 +55,18 @@ interface Said<T> {
 /** Characters of files in one answer: what a model can take in at once. */
 const SHOWN = 60_000
 const ENTRIES_SHOWN = 300
+/** A document of the package can be longer than an answer, so it comes in parts. Each ends at the end of a line, when there is one. */
+const PART = 50_000
+function partsOfText(text: string): string[] {
+  const parts: string[] = []
+  for (let at = 0; at < text.length; ) {
+    const end = text.lastIndexOf('\n', at + PART - 1) + 1
+    const next = at + PART >= text.length ? text.length : end > at ? end : at + PART
+    parts.push(text.slice(at, next))
+    at = next
+  }
+  return parts
+}
 /** Of the words of an unreadable line, so that the model finds it. */
 const LINE_CHARS = 200
 /** How often a proposal is laid over anew because somebody saved, or a second call was faster. */
@@ -131,6 +143,20 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
   const shown: string[] = []
   const later: string[] = []
   const parts = [...new Set(paths)].flatMap((path) => {
+    const [, document, number = '1'] = /^(documents\/[^#]+)(?:#(\d{1,3}))?$/.exec(path) ?? []
+    const long = document === undefined ? undefined : now.get(document)
+    if (long !== undefined && long.length > SHOWN) {
+      const all = partsOfText(long)
+      const part = all[Number(number) - 1]
+      if (part === undefined) return [`${path}: this document has ${all.length} parts.`]
+      if (part.length > left) {
+        later.push(path)
+        return []
+      }
+      left -= part.length
+      if (!shown.includes(document!)) shown.push(document!)
+      return [`${fenced(`${document}, part ${number} of ${all.length}`, part)}${Number(number) < all.length ? `\nIt goes on in ${document}#${Number(number) + 1}.` : ''}`]
+    }
     const content = now.get(path)
     if (content === undefined) return [`${path}: there is no such file.`]
     if (content.length > SHOWN) return [`${path}: this file is too long for you, with ${content.length} characters. Leave it as it is.`]

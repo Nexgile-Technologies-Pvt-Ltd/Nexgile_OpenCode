@@ -28,7 +28,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
 
 __all__ = [
-    "ActionCall", "AnyCall", "Comparison", "ReadCall", "Where", "create", "function", "http", "query", "search", "table", "tool", "update", "where",
+    "ActionCall", "AnyCall", "Comparison", "ReadCall", "Where", "create", "facts", "function", "http", "query", "search", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -173,6 +173,18 @@ def query(text: str, *, limit: int, person: Literal["row_rules", "in_query"] | N
 def search(text: str | Callable[[Requested], Value], *, limit: int) -> ReadCall:
     """Parts of documents: ``call.search(lambda c: c.input.question, limit=5)``."""
     return ReadCall(written(search=value_with(text, Requested()), limit=limit))
+
+
+def facts(
+    thing: str | Callable[[Requested], Value], *, to: str | Callable[[Requested], Value] | None = None, steps: int, limit: int
+) -> ReadCall:
+    """What approved facts say about a thing: ``call.facts(lambda c: c.input.thing, steps=2, limit=50)``.
+
+    With ``to`` the answer is the shortest way from one thing to the other. ``steps`` says how many links it goes: 1 gives only what is joined
+    to it directly, and 4 is the most.
+    """
+    other = None if to is None else value_with(to, Requested())
+    return ReadCall(written(facts=value_with(thing, Requested()), to=other, steps=steps, limit=limit))
 
 
 def create(table: str, values: Asked) -> ActionCall:

@@ -254,7 +254,7 @@ function words(source: string): { word: Scalar; isName: boolean; path: string }[
 
 describe('everything that the examples say is offered where they say it', () => {
   /** Names that somebody gives: the fields of an input, the things in connections.yaml and models.yaml, what is sent to another system. */
-  const FREE = /(?:^|\.)(?:properties|fields|connections|models|output|values|query|headers|body|expressions|then|otherwise|holds|start|input|with|when|rows|columns)(?:\.|$)/
+  const FREE = /(?:^|\.)(?:properties|fields|connections|models|output|values|query|headers|body|expressions|then|otherwise|holds|start|input|with|when|rows|columns|things)(?:\.|$)/
   for (const [name, files] of [['refund', refund], ['everything', everything], ['complaints', good('complaints')]] as const) {
     test(name, () => {
       const missing: string[] = []

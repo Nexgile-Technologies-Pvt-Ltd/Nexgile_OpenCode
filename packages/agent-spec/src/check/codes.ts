@@ -289,6 +289,41 @@ export const CODES = codes({
     says: 'A read for a decision searches in the documents of the package.',
     why: 'For a decision, the owner of a document approves its version in the document system. The documents of a package have no owner there, so the Runtime would refuse the read.',
   },
+  FACTS_WITHOUT_DOCUMENT: {
+    group: 'documents', severity: 'error',
+    says: 'A file with facts belongs to a document that is not in the package.',
+    why: 'Nobody could look up whether the facts are true, so no agent hears of them.',
+  },
+  FACT_DOES_NOT_FIT: {
+    group: 'documents', severity: 'error',
+    says: 'A fact joins two things whose kinds are not those of its link in the business map.',
+    why: 'An agent would read that an invoice supplies a customer. Mostly the two sides are the wrong way round.',
+  },
+  THING_OF_TWO_KINDS: {
+    group: 'documents', severity: 'error',
+    says: 'Two documents use one name of a thing for two different kinds.',
+    why: 'The same name is the same thing, so what is said about a supplier would also be said about a place.',
+  },
+  NO_FACTS: {
+    group: 'documents', severity: 'error',
+    says: 'A read asks for the facts of the documents, and no fact is approved whose words stand in its document.',
+    why: 'It would find nothing, and an agent would answer that it does not know.',
+  },
+  FACT_GONE: {
+    group: 'documents', severity: 'warning',
+    says: 'The words of a fact do not stand in its document any more.',
+    why: 'The document was changed, and the fact may be wrong now. No agent hears of it until somebody has looked.',
+  },
+  FACT_NOT_APPROVED: {
+    group: 'documents', severity: 'warning',
+    says: 'A fact is a draft that nobody has approved.',
+    why: 'No agent hears of it.',
+  },
+  FACTS_CONTRADICT: {
+    group: 'documents', severity: 'warning',
+    says: 'Two approved facts cannot both be true, because their link joins a thing to only one other.',
+    why: 'An agent gives both and says that they contradict each other. A person has to find out which one is right.',
+  },
   DECISION_NOT_COMPARED: {
     group: 'documents', severity: 'warning',
     says: 'An agent decides by approved documents, and its answer has only free texts.',

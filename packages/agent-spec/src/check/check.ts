@@ -9,6 +9,7 @@ import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
 import { Consequences, fixOf } from './expressions.ts'
 import { HERE, type Finding, type Found } from './finding.ts'
+import { checkFacts } from './facts.ts'
 import { checkGivenFiles } from './given-files.ts'
 import { Known } from './known.ts'
 import { checkNames } from './names.ts'
@@ -112,6 +113,8 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkTeams(known, add)
   checkDocuments(known, add)
+  between()
+  checkFacts(known, add)
   checkRights(known, cedar, add)
   between()
   checkPeople(known, add)

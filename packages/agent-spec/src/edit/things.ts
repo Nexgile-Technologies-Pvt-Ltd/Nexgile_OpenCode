@@ -74,6 +74,9 @@ function renameInPolicy(text: string, part: PartName, id: string, to: string): s
   return text.replace(/\/\/[^\n]*|\b(Agent|Workflow|Action)(\s*::\s*)"([^"\\\n]*)"|"(?:[^"\\]|\\.)*"/g, (whole, kind?: string, between = '', name = '') => (kind !== undefined && kind === IN_POLICY[part] && name === id ? `${kind}${between}"${to}"` : whole))
 }
 
+/** The facts of a document have its name: they go where it goes. */
+const PAIR: Partial<Record<PartName, PartName>> = { documents: 'facts', facts: 'documents' }
+
 /** Another id for a thing, in its own file and in every file that names it. */
 export function renameThing(files: PackageFiles, part: PartName, id: string, to: string): NewValues {
   const next: NewValues = new Map()
@@ -103,6 +106,14 @@ export function renameThing(files: PackageFiles, part: PartName, id: string, to:
     next.set(own, null)
     next.set(filePath(part, to), isText ? value : { ...withNewName(part, value), [nameField(part)]: to })
   }
+  const pair = PAIR[part]
+  if (pair !== undefined && has(files, pair, id)) {
+    const value = lookAt(files, filePath(pair, id))?.value
+    if (!isFields(value)) throw new EditError('unreadable', `"${filePath(pair, id)}" has a mistake that has to be repaired first. It is not written over.`)
+    checkName(files, pair, to)
+    next.set(filePath(pair, id), null)
+    next.set(filePath(pair, to), { ...value, id: to })
+  }
   for (const { file } of usesOfThing(files, part, id)) {
     if (next.has(file)) continue
     const { part: kind } = partOfPath(file)!
@@ -121,7 +132,8 @@ export function removeThing(files: PackageFiles, part: PartName, id: string, any
     throw new EditError('is_used', `The ${titleOf(part)} "${id}" is used in ${count === 1 ? 'one file' : `${count} files`}. Without it, these have a name that nothing has.`, places)
   }
   const all = entriesOf(files, part)
-  if (!all) return new Map([[filePath(part, id), null]])
+  // nobody could look up the facts of a document that is gone
+  if (!all) return new Map([[filePath(part, id), null], ...(part === 'documents' && has(files, 'facts', id) ? [[filePath('facts', id), null] as [string, null]] : [])])
   delete all.entries[id]
   return new Map([[all.file, all.value]])
 }

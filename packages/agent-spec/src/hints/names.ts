@@ -100,6 +100,11 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     }
     case 'objects':
       return where === 'key.*' ? Object.entries(fieldsAt(file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) })).filter(({ name }) => !listAt(file, ['key']).includes(name)) : null
+    case 'facts': {
+      if (path.length === 3 && path[0] === 'things' && last === 'kind') return things(here, 'objects')
+      if (where === 'facts.*.link') return things(here, 'links')
+      return where === 'facts.*.from' || where === 'facts.*.to' ? Object.entries(fieldsAt(file, ['things'])).map(([name, value]) => ({ name, ...(isFields(value) && textAt(value, ['name']) !== '' && { title: textAt(value, ['name']) }) })) : null
+    }
     case 'models': return path.length === 3 && last === 'reserve' ? models(here).filter(({ name }) => name !== path[1]) : null
     case 'reads':
       return where === 'object' ? things(here, 'objects') : where === 'connection' ? connections(here) : null

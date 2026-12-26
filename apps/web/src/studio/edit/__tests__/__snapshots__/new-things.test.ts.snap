@@ -347,6 +347,28 @@ exports[`a new thing in "skills" is there under its name, and asks for what is a
 }
 `;
 
+exports[`a new thing in "documents" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": {
+    "body": "",
+    "id": "something-new",
+    "title": "Something new",
+  },
+}
+`;
+
+exports[`a new thing in "facts" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": {
+    "facts": [],
+    "id": "something-new",
+    "things": {},
+  },
+}
+`;
+
 exports[`a new thing in "tests" is there under its name, and asks for what is a decision 1`] = `
 {
   "missing": [],
@@ -356,17 +378,6 @@ exports[`a new thing in "tests" is there under its name, and asks for what is a 
     "input": {},
     "title": "Something new",
     "workflow": "everything",
-  },
-}
-`;
-
-exports[`a new thing in "documents" is there under its name, and asks for what is a decision 1`] = `
-{
-  "missing": [],
-  "value": {
-    "body": "",
-    "id": "something-new",
-    "title": "Something new",
   },
 }
 `;

@@ -4,9 +4,9 @@ import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, 
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'reads' | 'rules' | 'actions' | 'skills'
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills'
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -243,6 +243,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('tool' in call) return ['mcp']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'sharepoint']
+  if ('facts' in call) return ['documents']
   if ('change' in call) return ['servicenow']
   if ('query' in call) return ['sql']
   return ['sql', 'servicenow']
@@ -255,5 +256,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
   worker: '"function" and "version"',
-  documents: '"search"',
+  documents: '"search" or "facts"',
 }

@@ -46,6 +46,10 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('objects', link.from.object, ['from', 'object'])
     add('objects', link.to.object, ['to', 'object'])
   },
+  facts({ things, facts }: Model['facts'][string], add) {
+    for (const [name, { kind }] of Object.entries(things)) add('objects', kind, ['things', name, 'kind'])
+    facts.forEach(({ link }, index) => add('links', link, ['facts', index, 'link']))
+  },
   reads(read: Model['reads'][string], add) {
     add('objects', read.object, ['object'])
     add('connections', read.connection, ['connection'])

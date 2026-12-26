@@ -43,7 +43,7 @@ function checkTest(known: Known, { id, start = {}, faults = [] }: PackageTest, a
 function checkOwn(known: Known, read: Read, add: Add): void {
   if (useOf(read) === null || !isOwn(known, read)) return
   const file = filePath('reads', read.id)
-  if (known.ids('documents').length === 0) {
+  if ('search' in read.call && known.ids('documents').length === 0) {
     add({
       code: 'NO_DOCUMENTS', file, path: ['call', 'search'],
       message: `The read "${read.id}" searches in the documents of this package, and there are none.`,

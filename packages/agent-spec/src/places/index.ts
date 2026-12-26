@@ -395,6 +395,7 @@ export function placesOfRead(read: Read): Place[] {
   const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
   if ('method' in call) return placesOfHttp(call, types, read.output)
   if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
+  if ('facts' in call) return (['facts', 'to'] as const).flatMap((name): Place[] => (call[name] === undefined ? [] : [{ form: 'template', path: ['call', name], text: call[name], types, result: ONE_VALUE }]))
   if (!('columns' in call)) return []
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))
 }

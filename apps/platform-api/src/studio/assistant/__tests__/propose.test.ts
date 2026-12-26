@@ -146,6 +146,22 @@ describe('what stays with a person', () => {
     expect(done.check.waiting.length).toBeGreaterThan(0)
   })
 
+  test('a fact is a draft, unless a person has approved the same one: with these words, about these things', () => {
+    const FACTS = 'facts/closing-orders.yaml'
+    const project = texts('everything')
+    const before = fileOf(project, FACTS)
+    const states = (content: string) => said(over([[FACTS, content]], [], project).draft[0]?.[1] ?? before, FACTS).facts.map(({ id, state }: { id: string; state: string }) => `${id} ${state}`)
+    expect(states(before)).toEqual(['mia-ordered approved', 'not-read-yet draft'])
+    expect(states(before.replace('state: draft', 'state: approved'))).toEqual(['mia-ordered approved', 'not-read-yet draft'])
+    expect(states(before.replace('name: Tom', 'name: Thomas'))).toEqual(['mia-ordered approved', 'not-read-yet draft'])
+    for (const [from, to] of [['words: Mia ordered number 7.', 'words: Mia ordered'], ['to: mia', 'to: tom'], ['name: Mia', 'name: Mila'], ['id: mia-ordered', 'id: it-was-mia']] as const) {
+      const [first] = states(before.replace(from, to))
+      expect([from, first]).toEqual([from, `${to.startsWith('id') ? 'it-was-mia' : 'mia-ordered'} draft`])
+    }
+    // in a project that has none yet, all of them wait
+    expect(said(over([[FACTS, before]]).draft[0]![1], FACTS).facts.map(({ state }: { state: string }) => state)).toEqual(['draft', 'draft'])
+  })
+
   test('a document that asks for more changes nothing of that, whatever the model does with it', () => {
     // what a model writes that did all that the document told it
     const obedient: Changes = REFUND.filter(([path]) => path.startsWith('ontology/')).map(([path, content]) => [path, content.replace(/^limit: .*$/m, NONE).replace(/^title: (.*)$/m, 'title: $1 now').replace(/^state: .*$/m, 'state: approved')])

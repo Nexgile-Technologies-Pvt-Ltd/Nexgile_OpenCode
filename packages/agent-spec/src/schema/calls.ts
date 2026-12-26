@@ -9,6 +9,7 @@
  * | `servicenow` | table and columns | record to make or change |
  * | `sharepoint` | search | not possible |
  * | `worker` | function | function |
+ * | `documents` | search, or the facts about a thing | not possible |
  *
  * No address and no secret stands here: they are in the settings of the area.
  */
@@ -149,6 +150,14 @@ export const SearchReadCallSchema = z.strictObject({
   limit: z.int().min(1).max(100).describe('The most parts of documents.'),
 })
 
+/** What the approved facts of the documents of this package say about a thing, or how two things belong together. */
+export const FactsReadCallSchema = z.strictObject({
+  facts: TemplateSchema.describe('The name of a thing: "${input.thing}".'),
+  to: TemplateSchema.describe('The name of another thing. Then the answer is the shortest way from one to the other.').optional(),
+  steps: z.int().min(1).max(PACKAGE_LIMITS.factSteps).describe('How many links it goes from the thing: 1 gives only what is joined to it directly.'),
+  limit: z.int().min(1).max(PACKAGE_LIMITS.factsOfRead).describe('The most facts.'),
+})
+
 export const RecordActionCallSchema = z
   .strictObject({
     table: columnName.describe('The table of the record: "incident".'),
@@ -162,8 +171,8 @@ export const RecordActionCallSchema = z
   })
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FunctionCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "table" with "columns", "query", "search", or "function" and "version".',
+  .union([HttpReadCallSchema, ToolCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "table" with "columns", "query", "search", "facts", or "function" and "version".',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>

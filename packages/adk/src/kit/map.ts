@@ -32,6 +32,7 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   searchCall: ['search', 'limit'],
+  factsCall: ['facts', 'to', 'steps', 'limit'],
   recordCall: ['table', 'change', 'record', 'values'],
 } as const
 
@@ -184,6 +185,16 @@ interface SearchCall {
   /** The most parts of documents. */
   limit: number
 }
+interface FactsCall {
+  /** The name of a thing: a text, or a field of the input. */
+  facts: string | AnyExpr
+  /** The name of another thing. Then the answer is the shortest way from one to the other. */
+  to?: string | AnyExpr
+  /** How many links it goes from the thing: 1 gives only what is joined to it directly, and 4 is the most. */
+  steps: number
+  /** The most facts. */
+  limit: number
+}
 interface RecordCall {
   /** The table of the record: "incident". */
   table: string
@@ -194,7 +205,7 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | TableCall | QueryCall | SearchCall | FunctionCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
@@ -225,6 +236,10 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   }
   if ('query' in call) return only(call, 'A call with "query"', MAP_FIELDS.queryCall) ?? said({ query: call.query, person: call.person, limit: call.limit, behind: call.behind })
   if ('search' in call) return only(call, 'A call with "search"', MAP_FIELDS.searchCall) ?? { search: templateText(call.search, 'call.search'), limit: call.limit }
+  if ('facts' in call) {
+    only(call, 'A call with "facts"', MAP_FIELDS.factsCall)
+    return said({ facts: templateText(call.facts, 'call.facts'), to: call.to === undefined ? undefined : templateText(call.to, 'call.to'), steps: call.steps, limit: call.limit })
+  }
   // the format says which forms there are, with its own sentence
   return { ...call }
 }

@@ -12,7 +12,7 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, tests: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
@@ -162,5 +162,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('one more statement', policy('p', 'permit (principal, action, resource);'), policy('p', 'permit (principal, action, resource); forbid (principal, action, resource) when { true };'))
   yield pair('a policy that is none', policy('p', 'permit (principal, action, resource);'), policy('p', 'permit everybody'))
   yield pair('another name of a policy', policy('p', 'permit (principal, action, resource);'), policy('q', 'permit (principal, action, resource);'))
+  const told = (from: string, to: string) =>
+    versionOf({ facts: { d: { id: 'd', things: { [from]: { kind: 'person', name: 'A' }, [to]: { kind: 'person', name: 'B' } }, facts: [{ id: 'f', from, link: 'l', to, words: 'A knows B.', state: 'draft' }] } } })
+  yield pair('a fact about other things', told('a', 'b'), told('c', 'd'))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

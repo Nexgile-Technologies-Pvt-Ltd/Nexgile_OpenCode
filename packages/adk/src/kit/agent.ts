@@ -162,6 +162,63 @@ export function document(id: string, spec: { /** What an answer names as its sou
   })
 }
 
+/** A thing that a document speaks of, by a name of your choice. The same name beside another document is the same thing. */
+export interface ThingSpec {
+  /** What it is: an object of the business map. */
+  kind: Ref<ObjectEntry>
+  /** How the document calls it. */
+  name: string
+  /** Other names of the same thing in this document. */
+  also?: readonly string[]
+  /** What tells it from another thing with the same name: "the branch in Hamburg". */
+  about?: string
+}
+export interface FactSpec<Name extends string = string> {
+  /** A short name that no other fact of this document has. */
+  id: string
+  /** The thing on the side "from" of the link. */
+  from: NoInfer<Name>
+  /** How they belong together: a link of the business map. */
+  link: Ref<Entry<'links'>>
+  /** The thing on the side "to" of the link. */
+  to: NoInfer<Name>
+  /** The words of the document that say it, exactly as they stand there. */
+  words: string
+  /** 'approved': a person has compared it with the document. Agents only hear of these. */
+  state: 'draft' | 'approved'
+}
+
+/**
+ * What a document says about the things of the company and how they belong together: `facts/<id of the document>.yaml`. A read with `facts`
+ * and a connection of the kind "documents" answers out of them. Nothing names them, so they stand in `contents` of the package.
+ *
+ * @example
+ * export const supplyFacts = facts(supplyContract, {
+ *   things: { alder: { kind: supplier, name: 'Alder GmbH' }, 'valve-7': { kind: part, name: 'Valve V-7' } },
+ *   facts: [{ id: 'alder-valve', from: 'alder', link: supplies, to: 'valve-7', words: 'Alder GmbH supplies the valve V-7.', state: 'approved' }],
+ * })
+ */
+export function facts<const Things extends { readonly [name: string]: ThingSpec }>(document: Entry<'documents'>, spec: { things: Things; facts: readonly FactSpec<keyof Things & string>[] }): Entry<'facts'> {
+  if (!isEntry(document) || document.part !== 'documents') throw new DescriptionError('The first argument of facts() is the document that says them, as document() gave it.')
+  return makeEntry('facts', document.id, {}, (compiler) => {
+    needs(spec, 'things', 'facts')
+    only(spec, 'What a document says', ['things', 'facts'])
+    compiler.use(document, 'document', 'documents')
+    const things = Object.entries(spec.things).map(([name, thing]) => {
+      only(thing, `The thing "${name}"`, ['kind', 'name', 'also', 'about'])
+      return [name, said({ kind: compiler.use(thing.kind, `things.${name}.kind`, 'objects').id, name: thing.name, also: thing.also && [...thing.also], about: thing.about })]
+    })
+    return {
+      id: document.id,
+      things: Object.fromEntries(things),
+      facts: spec.facts.map((fact, index) => {
+        only(fact, `facts[${index}]`, ['id', 'from', 'link', 'to', 'words', 'state'])
+        return { id: fact.id, from: fact.from, link: compiler.use(fact.link, `facts[${index}].link`, 'links').id, to: fact.to, words: fact.words, state: fact.state }
+      }),
+    }
+  })
+}
+
 /**
  * Who may do what, in the language Cedar: `policies/<id>.cedar`. Without a policy that allows it, nothing happens.
  *

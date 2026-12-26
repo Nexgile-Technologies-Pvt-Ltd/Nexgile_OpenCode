@@ -31298,7 +31298,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "paths": {
-          "description": "The files to read. Leave it out for the list of all files and what the check says",
+          "description": "The files to read. A long document comes in parts: "documents/handbook.md#2" is its second one. Leave it out for the list of all files and what the check says",
           "items": {
             "maxLength": 1000,
             "type": "string",
@@ -31394,6 +31394,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "steps",
               "map",
               "reads",
+              "documents",
               "actions",
               "calls",
               "tests",
@@ -31427,6 +31428,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "steps",
                   "map",
                   "reads",
+                  "documents",
                   "actions",
                   "calls",
                   "tests",

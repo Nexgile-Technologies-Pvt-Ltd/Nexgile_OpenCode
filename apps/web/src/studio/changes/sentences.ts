@@ -37,6 +37,7 @@ const PLAIN: How = { as: v.plain }
 const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
+  ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
   ...all('call.columns call.digest call.function call.method call.path call.table call.tool call.version check.read connection.title document.source document.title', PLAIN),
   ...all('data.currency data.currency_field data.title entry.title form_field.label form_field.types.value', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
@@ -44,10 +45,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
-  ...all('document manifest model skill test test.made_from data.required', {}),
+  ...all('document facts thing manifest model skill test test.made_from data.required', {}),
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
-  ...all('model.description policy policy.statement row.note document.body skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('call.body test.start', DATA),
   // numbers, times and money
@@ -59,7 +60,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('trigger.limit.at_once trigger.limit.per_hour', { as: v.count('runs') }),
   ...all('call.limit', { as: v.count('results') }),
   ...all('approval.people', { as: v.count('people') }),
-  ...all('agent.team.at_once step.at_once', { as: v.number }),
+  ...all('agent.team.at_once call.steps step.at_once', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('form_field.max_bytes', { as: v.bytes }),
   ...all('agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
@@ -69,7 +70,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
-  ...all('call.headers call.query call.record call.search call.values check.times check.with row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
+  ...all('call.headers call.query call.record call.search call.facts call.to call.values check.times check.with row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
   ...all('trigger.case_key trigger.input workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
   ...all('call.where', { as: v.where }),
@@ -87,6 +88,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.format', { as: v.word('format') }),
   ...all('data.sent_as', { as: v.word('sentAs') }),
   ...all('entry.state', { as: v.word('state') }),
+  ...all('fact.state', { as: v.word('fact') }),
   ...all('link.many', { as: v.word('many') }),
   ...all('read.use', { as: v.word('use') }),
   ...all('step.on_failure', { as: v.word('failure') }),
@@ -121,6 +123,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['data.kind', { as: v.dataType }],
   ['entry.approved', { as: v.approved }],
   ['entry.source', { as: v.sources }],
+  ['fact', { facts: { from: inside('from', v.plain), link: inside('link', v.plain), to: inside('to', v.plain) } }],
   ['link', { as: v.link }],
   ['object', { as: v.objectFields }],
   ['object_field', { as: v.dataType }],
