@@ -188,6 +188,15 @@ describe('what the comparison says', () => {
     expect(compare(...word, { names: new Map([[other!.id, ['Warehouse']]]) }).differences[0]).toMatchObject({ kind: 'value', values: [{ name: 'Warehouse', base: 'Berlin', copy: 'Vienna' }] })
   })
 
+  test('in Chinese only the number differs, not the whole sentence around it', () => {
+    const base = '# 退货\n\n## 规则\n\n- 顾客可以在收货后14天内申请退货。\n- 订单超过30分钟未付款时关闭订单，并释放库存。\n- 运费由商家承担。\n';
+    const copy = base.replace('14天', '30天').replace('30分钟', '2小时').replace('商家', '顾客');
+    const found = compareCopies(base, copy, 'feature', VARIANTS, 'DE')!.differences;
+    expect(found.map((d) => [d.kind, ...d.values.map((v) => `${v.base} > ${v.copy}`)])).toEqual([['value', '14天 > 30天'], ['value', '30分钟 > 2小时'], ['wording']]);
+    const names = new Map([[found[2]!.id, ['承担方']]]);
+    expect(compareCopies(base, copy, 'feature', VARIANTS, 'DE', { names })!.differences[2]).toMatchObject({ kind: 'value', values: [{ name: '承担方', base: '商家', copy: '顾客' }] });
+    expect(variantView(together(base, copy, 'feature', 'DE'), 'feature', VARIANTS, ['DE'])!.markdown).toContain('在收货后30天内申请退货');
+  });
   test('names that are there are not taken again', () => {
     const base = one('THE shop SHALL pay within {Days}\n   _Value: Days: 14 days; DE: 30 days_', 'THE shop SHALL call within 3 days')
     const found = compare(base, one('THE shop SHALL pay within 14 days', 'THE shop SHALL call within 4 days'))

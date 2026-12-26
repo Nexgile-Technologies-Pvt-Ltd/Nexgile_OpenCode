@@ -9,7 +9,7 @@ import { blockSuggestionOf, N, type SpecDocumentKind } from '@nexgile/spec-edito
 import { setVariantLines, variantRuleAt, type TextChange, type VariantRule, type VariantRules } from '@nexgile/spec-editor/variant-lines'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { isValueName } from '@nexgile/spec-model/variant-copies'
-import { formatVariantValue, markText, readVariantMark, readVariantValue, VARIANT_LIMITS, VariantIndex, variantKey, type ProjectVariants, type VariantValue, type VariantValueEntry } from '@nexgile/spec-model/variant-marks'
+import { formatVariantValue, markText, readVariantMark, readVariantValue, UNSPACED_LETTERS, VARIANT_LIMITS, VariantIndex, variantKey, type ProjectVariants, type VariantValue, type VariantValueEntry } from '@nexgile/spec-model/variant-marks'
 import { placeholdersIn } from '@nexgile/spec-model/variant-view'
 import { SUGGEST_TRACKED_META } from '../suggestions/suggest-plugin'
 import { lostIn, markFormOf, markOfForm, type MarkForm } from './fields'
@@ -96,8 +96,9 @@ function waits({ node, top }: VariantRule): boolean {
   return found
 }
 
-/** A number that stands alone: not `001` of an id, nor a part of one. */
-const NUMBER = /(?<![\p{L}\p{N}_{.,:-])\d+(?:[.,:]\d+)*(?![\p{L}\p{N}_}-])/gu
+/** A number that stands alone: not `001` of an id, nor a part of one. In Chinese the words beside it have no space. */
+const NUMBER = new RegExp(`(?<!(?![${UNSPACED_LETTERS}])[\\p{L}\\p{N}_{.,:-])\\d+(?:[.,:]\\d+)*(?!(?![${UNSPACED_LETTERS}])[\\p{L}\\p{N}_}-])`, 'gu')
+const UNSPACED = new RegExp(`[${UNSPACED_LETTERS}]`, 'u')
 const PLACES = 8
 /** How many words before and after a place say which one it is. */
 const WORDS_AROUND = 2
@@ -154,7 +155,10 @@ function placesOfWords(rule: VariantRule, words: string): RulePlace[] {
   const text = markText(words)
   if (text === '') return []
   const literal = text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
-  return matchesIn(rule, new RegExp(`(?<![\\p{L}\\p{N}_{])${literal}(?![\\p{L}\\p{N}_}])`, 'gu')).slice(0, PLACES)
+  // no border between words is seen where one of the two is written without spaces
+  const beside = (own: string, brace: string) => (UNSPACED.test(own) ? `[${brace}]` : `(?![${UNSPACED_LETTERS}])[\\p{L}\\p{N}_${brace}]`)
+  const chars = [...text]
+  return matchesIn(rule, new RegExp(`(?<!${beside(chars[0]!, '{')})${literal}(?!${beside(chars.at(-1)!, '}')})`, 'gu')).slice(0, PLACES)
 }
 
 /** The form after a change: a value whose words were typed takes their place in the rule, where the rule has them. */

@@ -95,9 +95,14 @@ function signOf(...texts: string[]): string {
 const NUMBER = /\p{N}|[€$£¥%]|(?<!\p{L})(?:EUR|USD|CHF|GBP|JPY|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|deux|trois|quatre|cinq|sept|huit|neuf|dix|onze|douze)(?!\p{L})/u;
 /** What belongs to a number: `14 days` is a value rather than `14`, so that another variant can have `14 days plus holidays`. */
 const CURRENCY = /^(?:[€$£¥]|EUR|USD|CHF|GBP|JPY|[A-Z]{3})$/u;
-const UNIT = /^(?:[%€$£¥]|EUR|USD|CHF|GBP|JPY|[Kk]?[gmW]|[kcm]m|m[gls]|[KMGT]B|percent|Prozent|pour|(?:second|minute|hour|day|week|month|quarter|year|time|euro|dollar|attempt|tr(?:y|ie))s?|(?:Sekunde|Minute|Stunde|Woche)n?|(?:Tag|Monat|Jahr)(?:en?)?|Euro|Versuche?|Mal|(?:seconde|minute|heure|jour|semaine|an|année|fois|essai|euro)s?|mois)$/u;
+const UNIT = /^(?:[%€$£¥]|EUR|USD|CHF|GBP|JPY|[Kk]?[gmW]|[kcm]m|m[gls]|[KMGT]B|percent|Prozent|pour|(?:second|minute|hour|day|week|month|quarter|year|time|euro|dollar|attempt|tr(?:y|ie))s?|(?:Sekunde|Minute|Stunde|Woche)n?|(?:Tag|Monat|Jahr)(?:en?)?|Euro|Versuche?|Mal|(?:seconde|minute|heure|jour|semaine|an|année|fois|essai|euro)s?|mois|工作日|自然日|星期|个月|分钟|小时|美元|欧元|[天日周月年秒元分次件人倍])$/u;
 const WORD = /[\p{L}\p{N}]/u;
-const TOKEN = /\{[^{}\n]{1,200}\}|[\p{L}\p{M}\p{N}]+(?:[.,:'’/-][\p{L}\p{M}\p{N}]+)*|[^\s]/gu;
+/** Chinese and Japanese have no spaces: a number is a word of its own there, and so is a unit and each other character. */
+const HAN = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}]';
+const HAN_CHARACTER = new RegExp(`^${HAN}$`, 'u');
+const HAN_UNIT = '工作日|自然日|星期|个月|分钟|小时|美元|欧元';
+const LETTERS = `(?:(?!${HAN})[\\p{L}\\p{M}\\p{N}])+`;
+const TOKEN = new RegExp(`\\{[^{}\\n]{1,200}\\}|${HAN_UNIT}|${HAN}|${LETTERS}(?:[.,:'’/-]${LETTERS})*|[^\\s]`, 'gu');
 /** Signs of Markdown and of the marks: a text with one of them is no value. */
 const NOT_IN_VALUE = /[*_`~[\](){}<>|\\;]/;
 
@@ -221,7 +226,13 @@ interface Hunk {
 /** In place of a value that nobody gave for the variant. */
 const NO_VALUE = '\u0001';
 
-const wordsIn = (tokens: readonly { text: string }[]): number => tokens.filter((t) => WORD.test(t.text)).length;
+/** Two characters of Chinese are about one word. */
+const wordCount = (tokens: readonly string[]): number => {
+  const words = tokens.filter((t) => WORD.test(t));
+  const characters = words.filter((t) => HAN_CHARACTER.test(t)).length;
+  return words.length - characters + Math.ceil(characters / 2);
+};
+const wordsIn = (tokens: readonly { text: string }[]): number => wordCount(tokens.map((t) => t.text));
 
 class Copies {
   private readonly index: VariantIndex;
@@ -682,7 +693,7 @@ function hunksOf(a: readonly Token[], b: readonly { text: string }[]): Hunk[] {
   }, []);
 }
 
-const isValue = (text: string): boolean => text !== '' && !NOT_IN_VALUE.test(text) && !/:\s/.test(text) && markText(text) === text && (text.match(TOKEN) ?? []).filter((t) => WORD.test(t)).length <= VALUE_WORDS && WORD.test(text);
+const isValue = (text: string): boolean => text !== '' && !NOT_IN_VALUE.test(text) && !/:\s/.test(text) && markText(text) === text && wordCount(text.match(TOKEN) ?? []) <= VALUE_WORDS && WORD.test(text);
 
 /** Whether a text can name a value: it stands in braces in the text, and before a colon in the value's line. */
 export const isValueName = (text: string): boolean => WORD.test(text) && [...text].length <= VARIANT_LIMITS.valueNameChars && !NOT_IN_VALUE.test(text) && !text.includes(':') && markText(text) === text;

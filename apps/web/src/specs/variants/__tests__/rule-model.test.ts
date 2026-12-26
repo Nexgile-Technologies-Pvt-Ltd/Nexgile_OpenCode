@@ -40,6 +40,10 @@ describe('the form of a rule', () => {
     // the numbers of its lines are values already
     expect(readyAt(stateAt(RETURNS, 'answer')).places).toEqual([])
   })
+  test('in Chinese, where nothing stands between a number and the words beside it', () => {
+    const chinese = RETURNS.replace('take goods back within 14 days for 5 EUR', '在收货后14天内接受退货，运费不超过12.50元；单号SF100和A2不变')
+    expect(readyAt(stateAt(chinese, 'customer asks')).places.map((p) => p.text)).toEqual(['14', '12.50'])
+  })
   test('a name in the text that nobody gave a value for asks for one', () => {
     const { form } = readyAt(stateAt(RETURNS.replace('   _Value: Hours to answer: 24; DE, AT: 12_\n', ''), 'answer'))
     expect(form.values.map((v) => [v.name, v.base, v.old])).toEqual([['Hours to answer', '', null]])
@@ -84,6 +88,12 @@ describe('the document that a form makes', () => {
     // a number that another value has is taken
     const both = withTypedPlaces({ ...form, values: [{ ...typed('14'), name: 'A' }, { ...newTypedValue(), name: 'B', base: '14' }] }, rule)
     expect(both.values.map((v) => v.place?.text ?? null)).toEqual(['14', null])
+  })
+  test('words of a Chinese sentence are found without spaces around them', () => {
+    const { form, rule } = readyAt(stateAt(RETURNS.replace('take goods back within 14 days for 5 EUR', '提示“该用户已经存在”，VIP用户可以调用API接口'), 'customer asks'))
+    const typed = (base: string) => withTypedPlaces({ ...form, values: [{ ...newTypedValue(), name: '称呼', base, rows: [newValueRow(['DE'], '会员')] }] }, rule).values[0]!
+    expect([typed('用户').place?.text, typed('用户').also.length]).toEqual(['用户', 1])
+    expect(['API', 'AP', 'VIP', '用戶'].map((base) => typed(base).place?.text ?? null)).toEqual(['API', null, 'VIP', null])
   })
   test('a number that the rule says twice is one value in both places, or in one of them', () => {
     const twice = RETURNS.replace('take goods back within 14 days for 5 EUR', 'refuse more than 14 days with "at most 14 days", for 5 EUR')

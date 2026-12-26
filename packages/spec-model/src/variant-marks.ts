@@ -50,6 +50,9 @@ export const VARIANT_LIMITS = {
   valueChars: 300,
 } as const;
 
+/** For a character class: the letters of languages that put no space between a number and what is beside it, as `收货后14天内`, `14日以内`, `14일`. */
+export const UNSPACED_LETTERS = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}';
+
 /** Letters and digits of any script, with single `.`, `_` or `-` inside: `DE`, `PRO`, `de-CH`. */
 export const VARIANT_CODE_REGEX = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}])?$/u;
 
