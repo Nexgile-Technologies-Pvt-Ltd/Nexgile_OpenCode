@@ -80,6 +80,12 @@ describe('searchText', () => {
     expect(second).toMatchObject({ line: 2, column: 6, after: '' })
   })
 
+  it('shows only the end of the text before a hit, so that a narrow list still shows the hit', async () => {
+    const root = folder({ 'Claims.java': '        return refuse(accountId, receivedAt, Reason.TOO_LATE, minutes);\n' })
+    const [match] = (await search(root, 'TOO_LATE')).files[0]!.matches
+    expect(match).toMatchObject({ column: 53, before: '…tId, receivedAt, Reason.', text: 'TOO_LATE', after: ', minutes);' })
+  })
+
   it('applies include and exclude globs relative to the folder', async () => {
     const root = folder({
       'src/a.ts': 'needle\n',

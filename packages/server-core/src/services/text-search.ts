@@ -36,7 +36,8 @@ const REPLACE_MAX_FILES = 5_000
 const DEFAULT_TIMEOUT_MS = 20_000
 /** Files larger than this are skipped (the editor does not open them either). */
 const MAX_FILE_SIZE = '5M'
-const PREVIEW_BEFORE = 60
+/** So little that the hit itself is still in sight where the list stands at its narrowest, beside a chat. */
+const PREVIEW_BEFORE = 24
 const PREVIEW_AFTER = 200
 const PREVIEW_LINE = 400
 const PREVIEW_LINES_PER_FILE = 20
