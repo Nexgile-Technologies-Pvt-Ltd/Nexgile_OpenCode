@@ -641,7 +641,8 @@ export interface ArtifactAskToChangeRequest {
 
 export interface ArtifactAskToChangeResult {
   /** Who got the request: the artifact's owner (or the chat beside it, for the person's own). */
-  sentTo: { kind: 'chat'; sessionId: string } | { kind: 'thread'; projectId: string; threadId: string; sessionId?: string } | { kind: 'coordinator'; projectId: string }
+  /** `created`: no chat made it (the person's own, an opened copy), so one was started for the change */
+  sentTo: { kind: 'chat'; sessionId: string; created?: boolean } | { kind: 'thread'; projectId: string; threadId: string; sessionId?: string } | { kind: 'coordinator'; projectId: string }
   /** The part in words, as the request named it. */
   where: string
 }

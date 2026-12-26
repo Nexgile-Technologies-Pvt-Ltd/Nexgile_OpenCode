@@ -117,7 +117,7 @@ export function useSendAskToChange(workspaceId: string, artifactId: string, besi
           ? { label: t('artifacts.ask.openThread'), onClick: () => navigate(routes.view.allSessions(to.sessionId!)) }
           : undefined
       toast.success(
-        to.kind === 'chat' ? (to.sessionId === besideSessionId ? t('artifacts.ask.sentHere') : t('artifacts.ask.sentToChat')) : to.kind === 'thread' ? t('artifacts.ask.sentToThread') : t('artifacts.ask.sentToCoordinator'),
+        to.kind === 'chat' ? t(to.sessionId === besideSessionId ? 'artifacts.ask.sentHere' : to.created ? 'artifacts.ask.sentToNewChat' : 'artifacts.ask.sentToChat') : to.kind === 'thread' ? t('artifacts.ask.sentToThread') : t('artifacts.ask.sentToCoordinator'),
         // An app's error (ART-68): the whole app may change, so no part is named
         { description: selection.kind === 'error' ? t('artifacts.app.askedToFix') : t('artifacts.ask.sentWhere', { where: result.where }), ...(openChat ? { action: openChat } : {}) },
       )

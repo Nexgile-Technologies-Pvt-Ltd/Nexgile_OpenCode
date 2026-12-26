@@ -118,7 +118,7 @@ describe('artifacts:askToChange (ART-49)', () => {
     const beside = harness(new Set(['chat-2']))
     expect((await beside.ask({ id, version: 1, selection: heading, instruction: 'Shorter', fromSessionId: 'chat-2' })).sentTo).toEqual({ kind: 'chat', sessionId: 'chat-2' })
     const alone = harness(new Set())
-    expect((await alone.ask({ id, version: 1, selection: heading, instruction: 'Shorter' })).sentTo).toEqual({ kind: 'chat', sessionId: 'new-1' })
+    expect((await alone.ask({ id, version: 1, selection: heading, instruction: 'Shorter' })).sentTo).toEqual({ kind: 'chat', sessionId: 'new-1', created: true })
     expect(alone.created).toEqual(['new-1'])
   })
 

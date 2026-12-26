@@ -234,6 +234,7 @@
   "artifacts.ask.sentHere": "Asked this chat to change it",
   "artifacts.ask.sentToChat": "Asked the chat that made it",
   "artifacts.ask.sentToCoordinator": "Asked the workstream chat that made it",
+  "artifacts.ask.sentToNewChat": "Asked a new chat to change it",
   "artifacts.ask.sentToThread": "Asked the thread that made it",
   "artifacts.ask.sentWhere": "Only {{where}} may change.",
   "artifacts.ask.showChange": "Show change",

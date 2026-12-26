@@ -427,6 +427,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
       // A chat: the owner, or for the person's own artifact the chat it is open beside (or a new one)
       let sessionId: string | undefined
+      let created = false
       if (owner.kind === 'session') {
         sessionId = owner.sessionId
         if (!(await deps.sessionManager.getSession(sessionId))) {
@@ -434,13 +435,14 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
         }
       } else {
         const beside = typeof request.fromSessionId === 'string' ? request.fromSessionId : undefined
-        sessionId = beside && (await deps.sessionManager.getSession(beside)) ? beside : (await deps.sessionManager.createSession(workspace.id, {})).id
+        created = !beside || !(await deps.sessionManager.getSession(beside))
+        sessionId = created ? (await deps.sessionManager.createSession(workspace.id, {})).id : beside!
       }
       const artifactSelectionId = guardFor(sessionId)
       void deps.sessionManager
         .sendMessage(sessionId, text, [], [], { turnNote: note, artifactSelectionId, ...(author ? { author } : {}) })
         .catch((error: unknown) => deps.platform.logger.warn(`[artifacts] Ask to change could not reach ${sessionId}:`, error))
-      return { sentTo: { kind: 'chat', sessionId }, where }
+      return { sentTo: { kind: 'chat', sessionId, ...(created ? { created } : {}) }, where }
     },
   )
 
