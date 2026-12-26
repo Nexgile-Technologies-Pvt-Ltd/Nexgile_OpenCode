@@ -26,7 +26,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher.ts';
 import { maskTexts, sessionSecretMask } from '../agent/secret-output.ts';
-import { existsSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { appendOutputLog } from '../output-logs/store.ts';
 import { HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
@@ -573,13 +573,20 @@ export function substituteFilePath(args: string[], filePath: string | undefined)
   return args.map(arg => (arg === '{{filePath}}' ? filePath : arg));
 }
 
+/** Where a hook's command runs: its `cwd` (relative to the project root, or absolute), else the project root. */
 function hookCwd(projectRoot: string, cwd: string | undefined): string {
-  const dir = cwd ? (isAbsolute(cwd) ? cwd : resolve(projectRoot, cwd)) : projectRoot;
+  return cwd ? resolve(projectRoot, cwd) : projectRoot;
+}
+
+/** Why a hook's own `cwd` cannot be used. Its command must not run elsewhere: `rm -rf *` meant for `dist` would empty the project. */
+function cwdProblem(hook: LoadedHooksJsonHook['hook'], dir: string): string | undefined {
+  if (!hook.cwd) return undefined;
   try {
-    return existsSync(dir) && statSync(dir).isDirectory() ? dir : projectRoot;
+    if (statSync(dir).isDirectory()) return undefined;
   } catch {
-    return projectRoot;
+    // Missing, or not readable
   }
+  return `its working directory was not found: ${dir}`;
 }
 
 /** The exit-code contract alone (no JSON): exit 2 blocks, other exits are broken hooks. */
@@ -706,19 +713,23 @@ export async function runHooksJsonHooks(
       const withRoot = value.split('${CLAUDE_PROJECT_DIR}').join(exec.projectRoot);
       return loaded.origin.pluginRoot ? withRoot.split('${CLAUDE_PLUGIN_ROOT}').join(loaded.origin.pluginRoot) : withRoot;
     };
-    const result = hook.type === 'command'
-      ? await runCommand({
-        command: projectDir(hook.command ?? ''),
-        args: substituteFilePath(hook.args, exec.filePathArg).map(projectDir),
-        cwd: hookCwd(exec.projectRoot, hook.cwd),
-        env: exec.envFor(loaded),
-        ...(hook.passStdin ? { stdin: serializeHookPayload(payload) } : {}),
-        timeoutMs: hook.timeoutMs,
-        ...(exec.signal ? { signal: exec.signal } : {}),
-      })
-      : exec.runAction
-        ? await exec.runAction({ loaded, event: ctx.event, payload, ...(exec.filePathArg ? { filePathArg: exec.filePathArg } : {}), timeoutMs: hook.timeoutMs, ...(exec.signal ? { signal: exec.signal } : {}) })
-        : { exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, failure: `${hook.type} hooks cannot run here`, durationMs: 0 };
+    const cwd = hookCwd(exec.projectRoot, hook.cwd);
+    const noCwd = hook.type === 'command' ? cwdProblem(hook, cwd) : undefined;
+    const result: HookCommandResult = noCwd
+      ? { exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, failure: noCwd, durationMs: 0 }
+      : hook.type === 'command'
+        ? await runCommand({
+          command: projectDir(hook.command ?? ''),
+          args: substituteFilePath(hook.args, exec.filePathArg).map(projectDir),
+          cwd,
+          env: exec.envFor(loaded),
+          ...(hook.passStdin ? { stdin: serializeHookPayload(payload) } : {}),
+          timeoutMs: hook.timeoutMs,
+          ...(exec.signal ? { signal: exec.signal } : {}),
+        })
+        : exec.runAction
+          ? await exec.runAction({ loaded, event: ctx.event, payload, ...(exec.filePathArg ? { filePathArg: exec.filePathArg } : {}), timeoutMs: hook.timeoutMs, ...(exec.signal ? { signal: exec.signal } : {}) })
+          : { exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, failure: `${hook.type} hooks cannot run here`, durationMs: 0 };
 
     // What it printed reaches the agent, the chat and the Output panel: secrets by their names
     const mask = sessionSecretMask(exec.envFor(loaded));

@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildHookEnv, escapeHookAgentText, interpretHookAnswer, isReservedHookEnvKey, scrubHookPath, type HookAnswerExtra } from '../contract.ts';
@@ -41,6 +41,41 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   delete process.env.GITHUB_TOKEN;
   delete process.env.ANTHROPIC_API_KEY;
+});
+
+describe('working directory', () => {
+  const run = async (cwd: string, extra: Record<string, unknown> = {}) => {
+    const root = mkdtempSync(join(tmpdir(), 'hooks-contract-'));
+    dirs.push(root);
+    mkdirSync(join(root, 'dist'));
+    const specs: HookCommandSpec[] = [];
+    const s = new HookSession({
+      sessionId: 's',
+      projectRoot: root,
+      loadSnapshot: () => ({ hooks: [hook('BeforeTaskComplete', { cwd, ...extra })], issues: [], takenAt: 0 }),
+      runCommand: async spec => {
+        specs.push(spec);
+        return result(0);
+      },
+      isProjectTrusted: () => true,
+      onRun: () => {},
+    });
+    const outcome = await s.emit('BeforeTaskComplete', { fields: { completion: { result: 'done', stopHookActive: false } } });
+    return { root, specs, outcome };
+  };
+
+  it('runs a command in the folder the hook names', async () => {
+    const { root, specs } = await run('dist');
+    expect(specs.map(spec => spec.cwd)).toEqual([join(root, 'dist')]);
+  });
+
+  it('runs a command nowhere else when that folder is missing', async () => {
+    // It ran in the project root instead: `rm -rf *`, meant for `dist`, would have emptied the project
+    const { root, specs, outcome } = await run('gone', { failureMode: 'warn' });
+    expect(specs).toEqual([]);
+    expect(outcome.runs[0]).toMatchObject({ status: 'failed', exitCode: null });
+    expect(outcome.runs[0]?.note).toContain(`its working directory was not found: ${join(root, 'gone')}`);
+  });
 });
 
 describe('exit codes', () => {

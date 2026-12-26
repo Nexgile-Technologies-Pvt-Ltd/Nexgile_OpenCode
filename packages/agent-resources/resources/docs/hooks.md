@@ -367,6 +367,9 @@ other hooks; a skill of your own needs nothing more than its use.
 | Project (shown as "Workspace") | `<project root>/.nexgile/hooks.json` | Sessions working in that project |
 | Global | `~/.nexgile-opencode/hooks.json` | Every workspace |
 
+A hook with a `cwd` of its own runs there. When that folder is missing, the hook
+fails and its command does not run in another folder.
+
 The **project root** is the session's working directory; without one, the
 workspace's default working directory; without that, the workspace folder.
 
