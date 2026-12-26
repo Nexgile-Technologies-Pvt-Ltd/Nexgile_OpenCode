@@ -812,6 +812,44 @@ describe('two instances (M3: fan-out, presence, server changes, rights)', () => 
     one.ws.close()
   })
 
+  test('the system of the project is switched off (RPL-9): who edits a document only reads on both instances within 2 s; opened again: writes again', async () => {
+    const { old, successor, doc } = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const old = await createProject(tx, sctx, ownerActor, { name: 'Old system', key: 'COLO', description: 'RPL-9', visibility: 'private' })
+        await putMember(tx, sctx, ownerActor, old.id, P.r1.userId, 'editor')
+        const { documents } = await createSpec(tx, sctx, ownerActor, old.id, { name: 'Counter', type: 'feature', description: 'What it did' })
+        const successor = await createProject(tx, sctx, ownerActor, { name: 'What replaces it', key: 'COLN', description: 'RPL-9', visibility: 'private' })
+        return { old, successor, doc: { id: documents[0]!.id, kind: documents[0]!.kind as SpecDocumentKind } }
+      },
+      { userId: P.owner.userId },
+    )
+    const routes = `/api/v1/orgs/${A}/spec-projects`
+    const plan = await w.call(P.owner, 'POST', `${routes}/${successor.id}/parity`, { name: 'Old to new', old: { projectId: old.id, folderId: null }, new: { folderId: null } })
+    expect(plan.status).toBe(201)
+    const closing = `${routes}/${successor.id}/parity/${plan.body.id}/closing`
+    const started = await w.call(P.owner, 'POST', closing)
+    expect(started.status).toBe(200)
+    const one = raw(socketUrl(await ticketFor(P.r1, doc.id), doc.id), { origin: ORIGIN, cookie: P.r1.cookie })
+    const two = raw(socketUrl(await ticketFor(P.r1, doc.id), doc.id, wsBase2), { origin: ORIGIN, cookie: P.r1.cookie })
+    await until(() => one.syncFrames > 0 && two.syncFrames > 0, 'synced')
+    const on = new Date(w.clock.now).toISOString().slice(0, 10)
+    const at = Date.now()
+    const closed = await w.call(P.owner, 'POST', `${closing}/close`, { version: started.body.list.version, on, reason: 'Nobody uses it any more' })
+    expect(closed.status).toBe(200)
+    await until(() => one.access.at(-1) === 'read-only:role' && two.access.at(-1) === 'read-only:role', 'read-only on both', 3000)
+    expect(Date.now() - at).toBeLessThan(2000)
+    // what somebody types into the page that is still open is not stored
+    const before = await newestUpdateId(doc.id)
+    append(two.doc, doc.kind, 'Not stored either.')
+    two.send(syncMsg(2, Y.encodeStateAsUpdate(two.doc)))
+    expect((await two.closed).code).toBe(CLOSE.reload)
+    expect(await newestUpdateId(doc.id)).toBe(before)
+    expect((await w.call(P.owner, 'POST', `${closing}/reopen`, { version: closed.body.list.version })).status).toBe(200)
+    await until(() => one.access.at(-1) === 'write:granted', 'write again', 3000)
+    one.ws.close()
+  })
+
   test('made a viewer of the organisation: read-only on both instances within 2 s, whatever the role in the project is; an editor again: writes again', async () => {
     const doc = docs[11]!
     const open = async (base: string) => {

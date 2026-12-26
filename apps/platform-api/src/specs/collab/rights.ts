@@ -1,7 +1,7 @@
 /**
  * Rights changes (SPC-02 step 10). When a member's project role changes or they are removed, a project's
- * visibility changes, a project is archived, a spec is deleted, SPC-07 locks or unlocks a document, or a document is
- * shared or unshared (EDT-7), the change's transaction calls `notifyRightsChanged(tx, projectId)`:
+ * visibility changes, a project is archived, the system of a project is switched off or opened again (RPL-9), a spec is
+ * deleted, SPC-07 locks or unlocks a document, or a document is shared or unshared (EDT-7), the change's transaction calls `notifyRightsChanged(tx, projectId)`:
  * `NOTIFY spec_collab_rights, '<project_id>'`, delivered when it commits. Every instance listens (service.ts) and, within 2 s, checks the open connections of that
  * project's rooms again: a person who may no longer read the document is closed with 4403, one who may only read is
  * turned read-only (`role`), an approved document turns every connection read-only (`locked`; updates still

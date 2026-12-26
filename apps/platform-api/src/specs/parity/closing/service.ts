@@ -37,6 +37,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../../activity.ts'
 import { readyAttachmentsOf } from '../../attachments.ts'
 import { allowedSpecsActions, effectiveRole, findLiveProject, heldActionsOn } from '../../authz.ts'
+import { notifyRightsChanged } from '../../collab/rights.ts'
 import { jobsOf, mapOf } from '../../config-tables/jobs.ts'
 import { tablesOf } from '../../config-tables/store.ts'
 import { componentDefinitions, listComponents } from '../../design-docs/registry.ts'
@@ -347,6 +348,8 @@ export async function closeSystem(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
     { ...o.closing, readOnlyProjectId: old?.id ?? null, switchedOffOn: body.on, closedAt: o.at, closedBy: actor.userId, openReason: left.length > 0 ? body.reason! : null, proposal: null },
     o.at,
   )
+  // who has a document of the old project open reads it only from then on
+  if (old) await notifyRightsChanged(tx, old.id)
   await makeDates(tx, o, body.on, actor.userId)
   await saidOnBoth(tx, ctx, actor, o.closing, old?.id ?? null, 'specs.closing.closed', left.length)
 }
@@ -376,6 +379,7 @@ export async function reopenSystem(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await store.deleteDates(tx, o.closing.id, made.filter((id) => !ticked.has(id)))
   const old = o.closing.readOnlyProjectId
   o.closing = await store.writeClosing(tx, { ...o.closing, readOnlyProjectId: null, switchedOffOn: null, closedAt: null, closedBy: null, openReason: null }, o.at)
+  if (old) await notifyRightsChanged(tx, old)
   await saidOnBoth(tx, ctx, actor, o.closing, old, 'specs.closing.reopened', 0)
 }
 
