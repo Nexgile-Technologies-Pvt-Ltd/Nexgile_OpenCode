@@ -32,7 +32,10 @@ import { findOne, findVisibleDocument, findVisibleItem, findVisibleProject, orga
  */
 type Rule = 'waits' | 'card' | 'nothing' | ((input: Record<string, unknown>) => boolean)
 /** Without the list the call only reads what is there (what a person has to decide on), so nothing waits. */
-const withList = (name: string): Rule => (input) => Array.isArray(input[name]) && input[name].length > 0
+const withList = (name: string) => (input: Record<string, unknown>): boolean => {
+  const list = input[name]
+  return Array.isArray(list) && list.length > 0
+}
 export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Rule>>> = {
   suggest_spec_change: 'waits',
   comment_on_document: 'waits',
