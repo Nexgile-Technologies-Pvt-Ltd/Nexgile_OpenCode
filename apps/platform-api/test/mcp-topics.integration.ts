@@ -137,7 +137,7 @@ describe('list_topics', () => {
     const own = await inA(async (tx) => {
       const ids: string[] = []
       for (let i = 0; i < 10; i++) ids.push((await createOwnTopic(tx, f.ctx, f.people.owner, { name: `Own ${i}`, question: 'What is it?', examples: ['One.', 'Two.'], systems: ['web_shop'], words: ['bottles'] })).id)
-      await setSystems(tx, f.ctx, { userId: f.people.owner.userId, source: 'person' }, p.id, ['web_shop'])
+      await setSystems(tx, f.ctx, { userId: f.people.owner.userId, source: 'person' }, p.id, { systems: ['web_shop'] })
       return ids
     })
     try {
