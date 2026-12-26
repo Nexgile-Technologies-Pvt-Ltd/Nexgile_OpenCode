@@ -310,6 +310,9 @@ export function sessionFoldersOf(deps: HandlerDeps): PathContext['sessionFolders
 /** A path that is not in the workspace: `/`, `/data`, a repository that is not connected. */
 export const OUTSIDE_WORKSPACE_REFUSED = 'This path is outside the workspace\'s folders. In the cloud, only files in them can be opened.'
 
+/** A path in a chat's own folder that is not there any more: Source Control, the terminal and the files of a finished thread. */
+export const CHAT_FOLDER_GONE = 'This chat\'s folder is not there any more. The folder of a finished thread is removed; its changes are in its branch and its pull request.'
+
 /** The folders a channel's paths must be in: the editor also opens the skills, commands and agents that Settings lists. */
 function foldersOfChannel(channel: string, deps: HandlerDeps, workspaceId: string | null | undefined): string[] {
   if (channel === RPC_CHANNELS.workbench.READ_TEXT_FILE || channel === RPC_CHANNELS.workbench.WATCH_FILES) return getEditorFileDirs(deps, workspaceId, 'read')
@@ -339,15 +342,26 @@ async function withoutGoneFolder(args: unknown[], paths: unknown[], folders: str
   })
 }
 
+/** Whether one of the paths is in a chat's folder that is gone: such a path is refused for that, not as a foreign one. */
+async function inGoneFolder(paths: unknown[], folders: string[]): Promise<boolean> {
+  for (const path of paths) {
+    if (typeof path !== 'string' || !isAbsolute(path)) continue
+    const folder = folders.find(dir => isInside(normalize(path), normalize(dir)))
+    if (folder && !(await realOrNull(folder))) return true
+  }
+  return false
+}
+
 export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf: PathsOf): ChannelOverride {
   const at: PathContext = { sessionFolders: sessionFoldersOf(deps) }
   return core => async (ctx, ...given: unknown[]) => {
     const args = OPEN_CHATS_FOLDER.test(channel)
       ? await withoutGoneFolder(given, pathsOf(given, at), getWorkbenchAllowedDirs(deps, ctx.workspaceId))
       : given
-    if (!(await insideWorkspaceFolders(pathsOf(args, at), foldersOfChannel(channel, deps, ctx.workspaceId)))) {
+    const folders = foldersOfChannel(channel, deps, ctx.workspaceId)
+    if (!(await insideWorkspaceFolders(pathsOf(args, at), folders))) {
       pathRefused(ctx, channel)
-      throw new Error(OUTSIDE_WORKSPACE_REFUSED)
+      throw new Error((await inGoneFolder(pathsOf(args, at), folders)) ? CHAT_FOLDER_GONE : OUTSIDE_WORKSPACE_REFUSED)
     }
     return core(ctx, ...args)
   }

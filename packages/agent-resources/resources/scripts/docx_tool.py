@@ -13,6 +13,7 @@ Usage:
 import json
 import re
 import sys
+from html import unescape
 from pathlib import Path
 
 import click
@@ -33,14 +34,26 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
     """Convert simple markdown text to docx paragraphs.
 
     Supports: # headings (h1-h6, as Word's Heading styles), **bold**, *italic*, `code`,
-    [links](url), - bullet lists, 1. numbered lists, > quotes, ``` fenced code blocks,
-    | pipe | tables |, blank lines as paragraph breaks, and --- as page breaks.
+    [links](url), - bullet lists and 1. numbered lists with lists inside them (each numbered
+    list counts from its own first number), > quotes, ``` fenced code blocks, | pipe | tables |,
+    blank lines as paragraph breaks, and --- as page breaks.
     """
     lines = md_text.split("\n")
+    # The lists that are open at this line, outermost first: the indent of their items, and the
+    # numbering of a numbered one
+    lists: list[tuple[int, str, int | None]] = []
     i = 0
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
+
+        item = LIST_ITEM.match(line.expandtabs(4))
+        if item:
+            _add_list_item(doc, item, lists)
+            i += 1
+            continue
+        if stripped and not line[:1].isspace():
+            lists.clear()
 
         # Fenced code block: its lines as they are, in a monospace font
         fence = re.match(r"^(```|~~~)", stripped)
@@ -61,7 +74,11 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
         # Pipe table: a header row, a |---| separator, then rows
         if stripped.startswith("|") and i + 1 < len(lines) and re.match(r"^\|?\s*:?-{2,}", lines[i + 1].strip()):
             def cells(row: str) -> list[str]:
-                return [c.strip() for c in row.strip().strip("|").split("|")]
+                row = row.strip().removeprefix("|")
+                if row.endswith("|") and not row.endswith("\\|"):
+                    row = row[:-1]
+                # A | that belongs to a cell's text is written \|, also inside `code`
+                return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", row)]
             header = cells(stripped)
             rows: list[list[str]] = []
             i += 2
@@ -92,8 +109,7 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
         heading_match = re.match(r"^(#{1,6})\s+(.+)$", stripped)
         if heading_match:
             level = len(heading_match.group(1))
-            text = heading_match.group(2)
-            doc.add_heading(text, level=level)
+            _add_inline(doc.add_heading("", level=level), heading_match.group(2))
             i += 1
             continue
 
@@ -102,24 +118,6 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
         if quote_match:
             p = doc.add_paragraph(style="Quote")
             _apply_inline_formatting(p, quote_match.group(1))
-            i += 1
-            continue
-
-        # Bullet list
-        bullet_match = re.match(r"^[-*+]\s+(.+)$", stripped)
-        if bullet_match:
-            text = bullet_match.group(1)
-            p = doc.add_paragraph(style="List Bullet")
-            _apply_inline_formatting(p, text)
-            i += 1
-            continue
-
-        # Numbered list
-        num_match = re.match(r"^\d+[.)]\s+(.+)$", stripped)
-        if num_match:
-            text = num_match.group(1)
-            p = doc.add_paragraph(style="List Number")
-            _apply_inline_formatting(p, text)
             i += 1
             continue
 
@@ -134,33 +132,88 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
         i += 1
 
 
+LIST_ITEM = re.compile(r"^(?P<indent> *)(?P<mark>[-*+]|(?P<number>\d{1,9})[.)]) +(?P<text>.+)$")
+
+
+def _add_list_item(doc: Document, item: re.Match, lists: list[tuple[int, str, int | None]]) -> None:
+    """Add one line of a list, at the level its indent gives it. `- - text` is an item in an item."""
+    indent = len(item.group("indent"))
+    while True:
+        number = item.group("number")
+        kind = "List Number" if number else "List Bullet"
+        while lists and (lists[-1][0] > indent or (lists[-1][0] == indent and lists[-1][1] != kind)):
+            lists.pop()
+        if not lists or lists[-1][0] < indent:
+            lists.append((indent, kind, _new_numbering(doc, min(len(lists) + 1, 3), int(number)) if number else None))
+        inner = LIST_ITEM.match(item.group("text"))
+        if not inner:
+            break
+        indent += len(item.group("mark")) + 1
+        item = inner
+
+    level = min(len(lists), 3)  # Word's template has three list styles of each kind
+    paragraph = doc.add_paragraph(style=kind if level == 1 else f"{kind} {level}")
+    if lists[-1][2] is not None:
+        numbering = paragraph._p.get_or_add_pPr().get_or_add_numPr()
+        numbering.get_or_add_ilvl().val = 0
+        numbering.get_or_add_numId().val = lists[-1][2]
+    text = item.group("text")
+    task = re.match(r"^\[([ xX])\]\s+(.*)$", text)
+    if task:
+        text = ("☐ " if task.group(1) == " " else "☒ ") + task.group(2)
+    _add_inline(paragraph, text)
+
+
+def _new_numbering(doc: Document, level: int, start: int) -> int:
+    """A numbering of its own that looks like the style's: without it every list of a document counts on."""
+    style = doc.styles["List Number" if level == 1 else f"List Number {level}"]
+    numbering = doc.part.numbering_part.element
+    of_style = numbering.num_having_numId(style.element.pPr.numPr.numId.val)
+    num = numbering.add_num(of_style.abstractNumId.val)
+    num.add_lvlOverride(ilvl=0).add_startOverride(start)
+    return num.numId
+
+
+INLINE = re.compile(
+    r"(?P<ticks>`+)(?P<code>.+?)(?<!`)(?P=ticks)(?!`)"
+    r"|\\(?P<escaped>[!-/:-@\[-`{-~])"
+    r"|(?P<image>!?)\[(?P<label>[^\]]*)\]\((?P<href>[^)\s]+)[^)]*\)"
+    r"|(?P<stars>\*{1,3})(?=\S)(?P<strong>(?:\\.|`[^`]*`|[^\\])+?)(?<=\S)(?P=stars)(?!\*)"
+)
+
+
 def _apply_inline_formatting(paragraph, text: str) -> None:
-    """Apply bold and italic inline formatting to a paragraph."""
-    # Clear any default runs
+    """Replace the paragraph's text by `text` with its bold, italic, links and inline code."""
     paragraph.clear()
-    # Links read as "text (url)"; inline code and escapes lose their marks
-    text = re.sub(r"!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)", lambda m: m.group(1) if m.group(0).startswith("!") or m.group(1) == m.group(2) else f"{m.group(1)} ({m.group(2)})", text)
-    text = re.sub(r"`([^`]+)`", r"\1", text)
-    text = re.sub(r"\\([\\`*_{}\[\]()#+\-.!|])", r"\1", text)
-    if not text:
-        return
+    _add_inline(paragraph, text)
 
-    # Pattern to match **bold**, *italic*, ***bold italic***
-    pattern = r"(\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|([^*]+|\*(?!\*)))"
 
-    for match in re.finditer(pattern, text):
-        if match.group(2):  # ***bold italic***
-            run = paragraph.add_run(match.group(2))
-            run.bold = True
-            run.italic = True
-        elif match.group(3):  # **bold**
-            run = paragraph.add_run(match.group(3))
-            run.bold = True
-        elif match.group(4):  # *italic*
-            run = paragraph.add_run(match.group(4))
-            run.italic = True
-        elif match.group(5):  # plain text
-            paragraph.add_run(match.group(5))
+def _add_inline(paragraph, text: str, bold: bool = False, italic: bool = False) -> None:
+    """Add `text` as runs. Links read as "text (url)"; inline code, escapes and &lt; lose their marks."""
+    def run(value: str) -> None:
+        if value:
+            added = paragraph.add_run(value)
+            added.bold = bold or None
+            added.italic = italic or None
+
+    plain = ""
+    at = 0
+    for match in INLINE.finditer(text):
+        plain += unescape(text[at:match.start()])
+        at = match.end()
+        if match.group("code") is not None:
+            plain += match.group("code")
+        elif match.group("escaped") is not None:
+            plain += match.group("escaped")
+        elif match.group("href") is not None:
+            label, href = unescape(match.group("label")), match.group("href")
+            plain += label if match.group("image") or label == href else f"{label} ({href})"
+        else:
+            run(plain)
+            plain = ""
+            stars = len(match.group("stars"))
+            _add_inline(paragraph, match.group("strong"), bold or stars >= 2, italic or stars != 2)
+    run(plain + unescape(text[at:]))
 
 
 @click.group()

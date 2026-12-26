@@ -21,6 +21,11 @@ export function sanitizeForTitle(content: string): string {
     .trim()
 }
 
+/** The first `max` characters of a chat's title, with `ellipsis` when more follows: an emoji at the cut is left out whole. */
+export function startOfTitle(title: string, max = 50, ellipsis = '…'): string {
+  return title.length <= max ? title : title.slice(0, max).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + ellipsis
+}
+
 /**
  * The message with each badge as the words the person saw in its place (`[skill:ws:commit]` as "Commit"). A label that
  * would run into the next word gets a space: the request block of an "Add Source" chat has none after it.

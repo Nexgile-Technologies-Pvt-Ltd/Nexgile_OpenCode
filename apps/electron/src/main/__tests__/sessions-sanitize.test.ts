@@ -5,7 +5,7 @@
  * XML, and normalizes whitespace for session title generation.
  */
 import { describe, it, expect } from 'bun:test'
-import { sanitizeForTitle, withBadgeLabels } from '@nexgile/server-core/domain'
+import { sanitizeForTitle, startOfTitle, withBadgeLabels } from '@nexgile/server-core/domain'
 
 // ============================================================================
 // sanitizeForTitle — bracket mention stripping
@@ -195,5 +195,18 @@ describe('sanitizeForTitle', () => {
     it('takes a label with a dollar sign as it is', () => {
       expect(title('[source:rates] today', [{ rawText: '[source:rates]', label: "US$& rates $'" }])).toBe("US$& rates $' today")
     })
+  })
+})
+
+describe('startOfTitle', () => {
+  it('keeps a short title and cuts a long one after 50 characters', () => {
+    expect(startOfTitle('x'.repeat(50))).toBe('x'.repeat(50))
+    expect(startOfTitle('x'.repeat(51))).toBe('x'.repeat(50) + '…')
+    expect(startOfTitle('two words and more', 10)).toBe('two words…')
+  })
+
+  it('leaves an emoji at the cut out whole, never half of it', () => {
+    expect(startOfTitle('看'.repeat(49) + '😀 board')).toBe('看'.repeat(49) + '…')
+    expect(startOfTitle('看'.repeat(48) + '😀 board')).toBe('看'.repeat(48) + '😀…')
   })
 })

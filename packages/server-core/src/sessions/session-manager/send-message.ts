@@ -30,7 +30,7 @@ import { listLabels } from '@nexgile/shared/labels/storage'
 import { getAgentSwitchNotice } from '@nexgile/shared/agents/prompt'
 import { currentSessionBrowserContext, getSessionModeSwitchNotice } from '@nexgile/shared/modes/session-prompt'
 import { filterAttachmentsForModelInput } from '../runtime-config'
-import { sanitizeForTitle, withBadgeLabels } from '@nexgile/server-core/domain'
+import { sanitizeForTitle, startOfTitle, withBadgeLabels } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import { buildServersFromSources, refreshExpiredCredentials, sourcesForSession } from './source-servers'
 import type { AgentInstance, ManagedSession } from './managed-session'
@@ -501,7 +501,7 @@ export async function sendAdmittedMessage(
       const titleSource = withBadgeLabels(message, options?.badges)
       // Sanitize: strip any remaining bracket mentions, XML blocks, tags
       const sanitized = sanitizeForTitle(titleSource)
-      const initialTitle = sanitized.slice(0, 50) + (sanitized.length > 50 ? '…' : '')
+      const initialTitle = startOfTitle(sanitized)
       managed.name = initialTitle
       managed.autoTitle = initialTitle
       this.persistSession(managed)

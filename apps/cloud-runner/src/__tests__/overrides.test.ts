@@ -16,7 +16,7 @@ import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
 import { setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
-import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, folderPickerOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, resetFolderOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
+import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, folderPickerOverride, insideWorkspaceFolders, CHAT_FOLDER_GONE, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, resetFolderOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -266,10 +266,13 @@ describe.skipIf(!posix)('confined path channels', () => {
     expect(await call(RPC_CHANNELS.modes.LIST, 'ws', gone)).toEqual(['ws', undefined])
     expect(await call(RPC_CHANNELS.plugins.COMMANDS_LIST, 'ws', gone)).toEqual(['ws', undefined])
     expect(await call(RPC_CHANNELS.skills.CREATE, 'ws', { name: 'x', location: 'workspace', workingDirectory: gone })).toEqual(['ws', { name: 'x', location: 'workspace' }])
-    // A folder that is there is passed on; one that no chat works in, and a file in the one that is gone, stay refused
+    // A folder that is there is passed on; one that no chat works in stays refused
     expect(await call(RPC_CHANNELS.skills.GET_SETTINGS, 'ws', repo)).toEqual(['ws', repo])
     await expect(call(RPC_CHANNELS.skills.GET_SETTINGS, 'ws', join(base, 'worktrees', 'thread-other'))).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
-    await expect(call(RPC_CHANNELS.workbench.READ_TEXT_FILE, join(gone, 'README.md'))).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+    // What works in the folder itself is refused with the reason, not as if the chat's folder were a foreign one
+    await expect(call(RPC_CHANNELS.workbench.READ_TEXT_FILE, join(gone, 'README.md'))).rejects.toThrow(CHAT_FOLDER_GONE)
+    await expect(call(RPC_CHANNELS.sourceControl.STATUS, gone)).rejects.toThrow(CHAT_FOLDER_GONE)
+    await expect(call(RPC_CHANNELS.sourceControl.STATUS, join(gone, '..', 'thread-other'))).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
   })
 
   it('opens the global skills, commands and agents and the organisation\'s skills that Settings lists, in the editor alone (#1113)', async () => {

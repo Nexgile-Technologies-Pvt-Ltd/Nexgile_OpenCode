@@ -11,6 +11,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { checkAutomationCondition } from '../../decisions/automation-condition'
+import { startOfTitle } from '../../domain'
 import { ensureLabelsExist } from '@nexgile/shared/labels/crud'
 import { createPromptHistoryEntry, appendAutomationHistoryEntry, summarizeSchedules, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
@@ -376,7 +377,7 @@ export async function executePromptAutomation(
     : labels
 
   // Use automation name if provided, otherwise fall back to prompt snippet
-  const fallback = `Automation: ${prompt.slice(0, 50)}${prompt.length > 50 ? '...' : ''}`
+  const fallback = `Automation: ${startOfTitle(prompt, 50, '...')}`
   const sessionName = automationName || fallback
 
   // Create a new session for this automation
