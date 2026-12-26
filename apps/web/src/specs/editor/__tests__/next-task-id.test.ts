@@ -307,6 +307,24 @@ describe('Tab and Shift+Tab', () => {
     expect(read.requirements).toEqual(['1.2', '2.1'])
   })
 
+  test('what waits for the task goes on waiting for it, and a sub-task does not wait for its own parent', () => {
+    const plan = [
+      '- [ ] 1. Table', '- [ ] 2. Order', '  - _Depends: 1_', '- [ ] 3. Join', '  - _Requirements: 3.2_', '  - _Depends: 2_',
+      '- [ ] 4. Pay', '  - _Depends: 1, 3_', '- [ ] 13. Ship', '  - _Depends on: 4, 3 , 3.1, 13_', '',
+    ].join('\n')
+    const nested = run(at(stateOf(plan), '3'), (s, d) => indentTask(s, d, 1)).state
+    expect(markdownOf(nested)).toBe([
+      '- [ ] 1. Table', '- [ ] 2. Order', '  - _Depends: 1_', '  - [ ] 2.1 Join', '    - _Requirements: 3.2_',
+      '- [ ] 4. Pay', '  - _Depends: 1, 2.1_', '- [ ] 13. Ship', '  - _Depends on: 4, 2.1 , 3.1, 13_', '',
+    ].join('\n'))
+    // back at the top it has the next free id, and the others name that one
+    const back = run(at(nested, '2.1'), (s, d) => indentTask(s, d, -1)).state
+    expect(readSpecTasks(back.doc).map(t => [t.id, t.depends.join(' ')])).toEqual([['1', ''], ['2', '1'], ['14', ''], ['4', '1 14'], ['13', '4 14 3.1 13']])
+    // it waits for something else besides its parent
+    const both = run(at(stateOf(plan.replace('_Depends: 2_', '_Depends: 1, 2_')), '3'), (s, d) => indentTask(s, d, 1)).state
+    expect(readSpecTasks(both.doc).find(t => t.id === '2.1')!.depends).toEqual(['1'])
+  })
+
   test('a task with sub-tasks, a first task and a middle sub-task keep their place (the key is still taken)', () => {
     for (const [id, direction] of [['2', 1], ['1', 1], ['2.1', -1]] as const) {
       const { state, taken } = run(at(stateOf(PLAN), id), (s, d) => indentTask(s, d, direction))

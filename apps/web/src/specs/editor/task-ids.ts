@@ -13,8 +13,9 @@
  *   (`enterInListLine`); in an empty last one it ends the list.
  * - Tab makes a task the last sub-task of the task before it, Shift+Tab makes the last sub-task of a task its next
  *   sibling; either gives it the next free id at its new level and moves the lines it owns (meta and detail lines)
- *   with it. A task with sub-tasks, or one that is not the last sub-task, keeps its place (nothing would be
- *   renumbered silently).
+ *   with it. The `_Depends:` lines that name the task get its new id, and a sub-task waits for its own parent no more
+ *   (the parent is done when its sub-tasks are). A task with sub-tasks, or one that is not the last sub-task, keeps its
+ *   place (nothing would be renumbered silently).
  * - Backspace or Delete in an emptied task line takes the line away together with its meta lines, and a selection that ends
  *   in another task's line is deleted so that each task keeps its own (`deleteInTasks`): left where they are, the work item
  *   and the requirements of the line that goes would belong to the task above.
@@ -276,6 +277,32 @@ function reindent(tr: Transaction, doc: ProseMirrorNode, task: SpecTaskNode, id:
   }
 }
 
+/** Writes `next` for the task `id` (nothing for null) in a `_Depends:` line, and leaves the other tasks it names. */
+function dependsWith(value: string, id: string, next: string | null): string {
+  const named = new RegExp(`(?<![\\d.])${id.replaceAll('.', '\\.')}(?!\\d|\\.\\d)`, 'g')
+  if (next !== null) return value.replace(named, next)
+  return value.split(',').filter(part => part.trim().replace(named, '').trim() !== '').join(',').trim()
+}
+
+/** The lines that say what waits for the task go on naming it: it has the id `next` now, under `parent`. */
+function keepDependencies(tr: Transaction, tasks: readonly SpecTaskNode[], task: SpecTaskNode, next: string, parent: SpecTaskNode | null): void {
+  const old = task.writtenId
+  // of two tasks with one id nobody knows which one a line means
+  if (old === null || tasks.some(entry => entry !== task && entry.writtenId === old)) return
+  const own = new Set(ownedLines(tr.doc, { ...task, end: tr.mapping.map(task.end) }).map(line => line.pos))
+  const emptied: string[] = []
+  tr.doc.descendants((node, pos) => {
+    if (node.type.name !== N.specMetaLine || detailStem(String(node.attrs.key)) !== 'depend') return
+    const value = String(node.attrs.value)
+    const isOwn = own.has(pos)
+    const kept = isOwn ? (parent?.writtenId ? dependsWith(value, parent.writtenId, null) : value) : dependsWith(value, old, next)
+    if (kept === value) return
+    if (kept === '') emptied.push(String(node.attrs.key))
+    else tr.setNodeAttribute(pos, 'value', kept)
+  })
+  for (const key of emptied) setTaskMeta(tr, task.id, key, null)
+}
+
 /**
  * Tab (`direction` 1) or Shift+Tab (-1) on a task line. True when the key was taken (also when nothing could change,
  * so focus stays in the editor); false outside a task line.
@@ -300,6 +327,7 @@ export function indentTask(state: EditorState, dispatch: Dispatch, direction: 1 
     if (!dispatch) return true
     const tr = state.tr
     reindent(tr, state.doc, task, id, indent)
+    keepDependencies(tr, tasks, task, id, newParent)
     dispatch(tr)
     return true
   }
@@ -312,6 +340,7 @@ export function indentTask(state: EditorState, dispatch: Dispatch, direction: 1 
   if (!dispatch) return true
   const tr = state.tr
   reindent(tr, state.doc, task, id, indentOfLine(state.doc.nodeAt(parent.pos)!))
+  keepDependencies(tr, tasks, task, id, grandparent)
   dispatch(tr)
   return true
 }

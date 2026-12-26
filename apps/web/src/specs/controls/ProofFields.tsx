@@ -40,6 +40,8 @@ export function ProofFields({ client, params, onAdded, onClose, upload = uploadA
   const faultOf = (field: string) => (fault?.field === field ? t(fault.key, fault.values) : null)
   const change = (next: Partial<ProofForm>) => {
     setProblem(null)
+    // another kind of proof has other fields: nobody left these empty yet
+    if (next.kind) setTried(false)
     setForm((f) => ({ ...f, ...next }))
   }
   const add = () => {

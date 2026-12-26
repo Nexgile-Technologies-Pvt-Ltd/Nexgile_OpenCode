@@ -12568,7 +12568,7 @@
   "specs.controls.errors.organisationsList_personalSpace": "A list that your projects share is made from the same file. So it cannot be kept to named people.",
   "specs.controls.errors.proofs": "A control takes at most {{max}} proofs. Delete one that is not needed any more.",
   "specs.controls.errors.turnedOff": "The states of controls are turned off for now. The lists can be read, and nothing changed here.",
-  "specs.controls.errors.url": "Enter an address that begins with https://.",
+  "specs.controls.errors.url": "Enter an address that begins with https:// and has no user name or password in it.",
   "specs.controls.errors.usedLists": "A project uses at most {{max}} lists of the organisation.",
   "specs.controls.errors.usedLists_personalSpace": "A project uses at most {{max}} shared lists.",
   "specs.controls.errors.usingProjects": "At most {{max}} projects can use one list.",
