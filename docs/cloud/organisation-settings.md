@@ -182,6 +182,10 @@ the browser or language servers.
   text could hold it; a file the agent opens is shown as it is, so do not write a secret into one; and your own terminal
   shows everything you print. An agent that means to can still disguise a value: the workspace's
   [allowed hosts](#network-access) decide where it could send it.
+- **A thread cannot commit a secret.** A thread works alone and opens a pull request at the end, so a commit in it that
+  would put the value of a secret into a file is refused, with the names of the file and of the secret; the agent takes
+  the value out and reads the variable instead. In a chat, where you are there, the agent warns you and does what you
+  ask, and your own commits are yours.
 - A workspace's own secret wins over an organisation secret with the same name.
 - A secret named like an AI provider variable (for example `ANTHROPIC_API_KEY`) is ignored, so a secret cannot replace
   the workspace's AI connection. The Name field warns you. Set the key in AI connections instead.
