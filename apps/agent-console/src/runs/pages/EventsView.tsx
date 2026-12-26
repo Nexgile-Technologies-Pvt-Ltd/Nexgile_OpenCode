@@ -1,5 +1,6 @@
 /** The third depth: every event as it stands in the record, with what went in and came out, the models and their tokens. */
 import { useState } from 'react'
+import { GivenFiles } from '../../inbox/pages/GivenFiles.tsx'
 import { useTexts } from '../../state/console.tsx'
 import type { RunIndex } from '../run-index.ts'
 import { sentenceOf } from '../sentence.ts'
@@ -27,6 +28,7 @@ function Event({ view, file, text, at, accessKey }: { view: RunEventView; file: 
   const { t, language } = useTexts()
   const [isOpen, setOpen] = useState(false)
   const { number, actor, event, values, bytes = 0 } = view
+  const whole = isOpen ? JSON.stringify(event, null, 2) : ''
   return (
     <details onToggle={(browserEvent) => setOpen(browserEvent.currentTarget.open)}>
       <summary className="flex cursor-pointer flex-wrap gap-x-3 px-4 py-2 text-label hover:bg-fill-hover">
@@ -52,8 +54,9 @@ function Event({ view, file, text, at, accessKey }: { view: RunEventView; file: 
             </ButtonLink>
           )}
           <pre tabIndex={0} aria-label={t('runs.event.whole')} className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 font-mono text-mono-ui whitespace-pre-wrap">
-            {JSON.stringify(event, null, 2)}
+            {whole}
           </pre>
+          <GivenFiles text={whole} />
         </div>
       )}
     </details>

@@ -800,6 +800,21 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
   await theirs.goto(place(bench, about))
   await saves(theirs, theirs.getByRole('figure', { name: /^The question/ }))
   await other.close()
+
+  // in the run: beside the sentence that says who answered, and below the event as it is written down
+  const third = await browser.newContext({ locale: 'en-GB' })
+  await bench.signInAs(third, 'Otto', { finance: ['auditor'] })
+  const reads = await third.newPage()
+  await reads.goto(`${bench.address}/areas/finance/runs/${run}`)
+  await saves(reads, main(reads).getByRole('definition').filter({ hasText: `letter: ${file}` }))
+  await fits(reads)
+  await reads.goto(`${bench.address}/areas/finance/runs/${run}/events`)
+  const event = main(reads).locator('details').filter({ hasText: 'question.answered' })
+  await expect(event.getByRole('link')).toHaveCount(0)
+  await event.locator('summary').click()
+  await saves(reads, event)
+  await expectAccessible(reads)
+  await third.close()
 })
 
 test('a file that is lost: its page says so in a tab of its own, and what somebody writes stays', async ({ context, bench }) => {

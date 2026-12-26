@@ -1,5 +1,6 @@
 /** The first depth: what happened, in sentences, with the values beside them. */
 import { useState } from 'react'
+import { GivenFiles } from '../../inbox/pages/GivenFiles.tsx'
 import { useTexts } from '../../state/console.tsx'
 import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
 import type { Times } from '../times.ts'
@@ -85,15 +86,19 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
     <>
       {facts.length > 0 && (
         <dl className="mt-1 ml-4 space-y-0.5 text-label">
-          {facts.map(({ label, values, more }, index) => (
-            <div key={index} className="flex flex-wrap gap-x-2">
-              <dt className="text-secondary">{label}</dt>
-              <dd className="min-w-0 break-words">
-                {values.map(({ name, value }) => (name === '' ? value : `${name}: ${value}`)).join(' · ')}
-                {more && ` · ${more}`}
-              </dd>
-            </div>
-          ))}
+          {facts.map(({ label, values, more }, index) => {
+            const text = values.map(({ name, value }) => (name === '' ? value : `${name}: ${value}`)).join(' · ')
+            return (
+              <div key={index} className="flex flex-wrap gap-x-2">
+                <dt className="text-secondary">{label}</dt>
+                <dd className="min-w-0 break-words">
+                  {text}
+                  {more && ` · ${more}`}
+                  <GivenFiles text={text} />
+                </dd>
+              </div>
+            )
+          })}
         </dl>
       )}
       {state !== 'shown' && <p className="ml-4 text-label text-secondary italic">{t(`runs.values.${state}`, { size: sizeOf(language, bytes) })}</p>}
