@@ -29,6 +29,8 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   const called = release ? `${visible(release.package)} ${release.version}` : ''
   const others = useAnswer('releases.list', { params: { area: area.id }, query: { only: 'active', limit: 200 } }, { every: EVERY_MS })
   const active = others.data?.releases.find((one) => one.package === release?.package) ?? null
+  // when somebody activates it, the list can say so before the release itself does, and nothing is compared with itself
+  const isActive = release?.isActive || active?.id === id
   const stops = useStops(area.id)
   const holding = (stops.data?.stops ?? []).filter((stop) => stop.covers === 'release' && stop.id === id)
   const refresh = (): void => {
@@ -72,10 +74,10 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
               {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLost={() => setDeleting(called)} onDone={toList} />}
             </div>
           )}
-          <Section title={t(release.isActive ? 'agents.changes.ofActive' : 'agents.changes')}>
+          <Section title={t(isActive ? 'agents.changes.ofActive' : 'agents.changes')}>
             {/* a comparison takes the Runtime seconds: it waits until it is known which one is active, and another one comes only when that changes */}
-            {release.isActive || others.data || others.error ? (
-              <Comparison key={release.isActive ? 'the one before' : active?.id} area={area.id} release={id} from={release.isActive ? undefined : active?.id} />
+            {isActive || others.data || others.error ? (
+              <Comparison key={isActive ? 'the one before' : active?.id} area={area.id} release={id} from={isActive ? undefined : active?.id} />
             ) : (
               <KnownPart known={others}>{null}</KnownPart>
             )}

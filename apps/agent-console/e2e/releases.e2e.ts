@@ -90,6 +90,30 @@ test('the page of a release asks for its comparison once, whether it is the acti
   expect(asked.slice(1)).toEqual([first])
 })
 
+test('somebody activates the release that a person looks at, and the list says so before the release does: it is never compared with itself', async ({ context, bench }) => {
+  const { releaseId: first } = await bench.tell('bookings', { area: 'grove', sponsor: 'Paula Sponsor', limit: LIMIT('5000.00') })
+  const { releaseId: second } = await bench.tell('bookingRelease', { area: 'grove', limit: LIMIT('8000.00') })
+  const asked: string[] = []
+  context.on('request', (request) => {
+    const { pathname, search } = new URL(request.url())
+    if (pathname.endsWith('/changes')) asked.push(`${pathname.split('/').at(-2)}${search}`)
+  })
+  const page = await open(bench, context, 'grove', `/${second}`)
+  await expect(region(page, 'What it does that the active one does not')).toContainText('Limit')
+  let letGo = (): void => undefined
+  const isKnown = new Promise<void>((done) => (letGo = done))
+  await context.route(new RegExp(`/releases/${second}$`), async (route) => {
+    await isKnown
+    await route.continue()
+  })
+  const answer = await page.request.post(activateAt(bench, 'grove', second), { data: { reason: 'For the test' }, headers: { origin: new URL(bench.address).origin } })
+  expect(answer.ok(), await answer.text()).toBe(true)
+  await expect(region(page, 'What it does that the one before did not')).toContainText('Limit', { timeout: 20_000 })
+  letGo()
+  await expect(region(page, 'Release')).toContainText('For the test', { timeout: 20_000 })
+  expect(asked).toEqual([`${second}?from=${first}`, second])
+})
+
 test('a release that only gives an action another name: the page says that what was paid before can be paid again', async ({ context, bench }) => {
   await bench.tell('bookings', { area: 'shed', limit: LIMIT('5000.00') })
   const { releaseId } = await bench.tell('bookingRelease', { area: 'shed', limit: LIMIT('5000.00'), action: 'pay-back' })
