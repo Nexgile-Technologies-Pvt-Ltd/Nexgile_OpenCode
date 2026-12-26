@@ -1,7 +1,0 @@
-{
-  "coordinatorReaction": "🎉",
-  "reply": "The project folder is basically empty — just a git repository with one file.\n\nREADME.md — two lines: \"# shop\" and \"A small online shop.\"\n.git/ — an initialized repo on branch master, with no commits and no remotes configured.\n\nSo there's no code, no config, no dependencies — it's a fresh repository with an idea in the README. The folder is also not trusted yet, which is why I could only peek at it",
-  "personReaction": "👍",
-  "coordinatorReactionToSecond": "none",
-  "secondReply": "Read README.md — it's the only file in the folder, and it's two lines: \"# shop\" / \"A small online shop.\" Nothing else to read (.git/ is just the empty repo metadata)."
-}
