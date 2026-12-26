@@ -46,7 +46,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { en } from './support/session-checks.ts'
+import { CONNECTION_LOST, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
@@ -121,7 +121,7 @@ function recordWorkspaceCalls(page: Page, workspaceId: string) {
  * The shared app's log of its read of a new chat that a close cut off (App.tsx's session_created handler). Chromium's
  * text goes on with the error's stack, one line per frame; Firefox's names only the error's class.
  */
-const CUT_OFF_CHAT_READ = /^Failed to handle session_created event: Error(: Connection lost)?(\n|$)/
+const CUT_OFF_CHAT_READ = new RegExp(`^Failed to handle session_created event: Error(: ${CONNECTION_LOST})?(\\n|$)`)
 
 /**
  * The shared app's top bar (its bell) starts below a banner of the page's own (`data-view-only`, `data-timezone-notice`):
@@ -147,11 +147,17 @@ async function waitForState(org: TestOrg, workspaceId: string, state: string): P
   ).toBe(state)
 }
 
+/** Leaves the page first: it would log each read that the end of its workspace cuts off, and the console guard fails on that. */
+async function leaveAndDelete(page: Page, org: TestOrg): Promise<void> {
+  await page.goto('about:blank').catch(() => {})
+  await deleteWorkspaces(org)
+}
+
 test.describe('the connection', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('4104 shows the error screen with Retry focused, makes no further attempt for 30 s and reports once', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
@@ -259,8 +265,8 @@ test.describe('the connection', () => {
 test.describe('a refused upgrade', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('signed out: the page goes to sign-in', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
@@ -313,8 +319,8 @@ test.describe('a refused upgrade', () => {
 test.describe('a close while the coordinator answers', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('4108 just after a project chat message: the chat comes back and shows the answer once, live and after a reload', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
@@ -332,7 +338,7 @@ test.describe('a close while the coordinator answers', () => {
     // The runner no longer knew this tab (a stale reconnect): it is told the workspace again and the chat reads again
     const answers = page.locator('[data-chat-kind="coordinator"]')
     await expect(answers).toHaveCount(1, { timeout: 30_000 })
-    await expect(page.getByText(en('threads.loadFailed', { error: 'Connection lost' }))).toHaveCount(0)
+    await expect(page.getByText(en('threads.loadFailed', { error: '' }).trim())).toHaveCount(0)
     await expect(page.locator('[data-chat-kind="user"]')).toHaveCount(1)
     await page.reload()
     await expect(page.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })
@@ -344,8 +350,8 @@ test.describe('a close while the coordinator answers', () => {
 test.describe('offline and other tabs', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('offline for 10 s: the banner says so, no attempt while offline, connected within 5 s of coming back', async ({ page, context, org, fakeGithub, fakeModel, consoleGuard }) => {
@@ -454,8 +460,8 @@ function gateProbe(page: Page, target: { orgId: string; workspaceId: string }, c
 test.describe('the task kill switch', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   const toastOf = (page: Page, key: string) => page.locator('[data-sonner-toast]').filter({ hasText: en(key) })
@@ -541,8 +547,8 @@ test.describe('the task kill switch', () => {
 test.describe('with a real model @nightly', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('the project chat’s answer reaches the page once across a 4108 close while it is being written', async ({ page, org, fakeGithub, realModel, consoleGuard }) => {
@@ -573,8 +579,8 @@ for (const width of [1280, 390]) {
     test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
     test.use({ viewport: { width, height: 844 } })
 
-    test.afterEach(async ({ org }) => {
-      await deleteWorkspaces(org)
+    test.afterEach(async ({ page, org }) => {
+      await leaveAndDelete(page, org)
     })
 
     test('axe on the waking overlay, the limited screen and the 4104 error screen', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
@@ -650,8 +656,8 @@ const workspaceAddress = (org: TestOrg, workspaceId: string, route: string) => `
 test.describe('coming back', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('a 20 s drop while a chat streams: the reconnecting banner, then the reply that finished meanwhile, once, live and after a reload', async ({ page, org, fakeGithub, scriptedModel }) => {
@@ -717,7 +723,7 @@ test.describe('coming back', () => {
     test.setTimeout(300_000)
     consoleGuard.allow(/Failed to send message/)
     // What the page was still loading when the connection went: each says so once, and is asked again after the reconnect
-    consoleGuard.allow(/The connection to the workspace was interrupted/)
+    consoleGuard.allow(new RegExp(CONNECTION_LOST))
     const model = await scriptedModel(body => (askedBy(body) === 'chat' && hasTools(body) ? { content: `Read: ${lastUserText(body).includes('two trains') ? 'the note' : 'the question'}.` } : undefined))
     const sockets = await routeRunnerSockets(page)
     await createReadyWorkspace(page, org, { fakeGithub, model })
@@ -888,8 +894,8 @@ test.describe('coming back', () => {
 test.describe('several tabs and several people', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('two tabs of one person on one project: both send, neither is read-only, and each shows the other’s message within 2 s', async ({ page, context, org, fakeGithub, fakeModel }) => {
@@ -953,7 +959,7 @@ test.describe('several tabs and several people', () => {
     // one made before the page connects again (WebKit); the page then loads again with the new role, or shows not
     // found. Chromium's text goes on with the error's stack, one line per frame, so the first line is matched whole
     // and the rest left out
-    consoleGuard.allow(/^(Connection lost|\[ProjectInfoPage\] Failed to load project: Error(: (Connection lost|Not connected \(channel: projects:getOne\)))?)(\n|$)/)
+    consoleGuard.allow(new RegExp(`^(${CONNECTION_LOST}|\\[ProjectInfoPage\\] Failed to load project: Error(: ${CONNECTION_LOST})?)(\\n|$)`))
     test.setTimeout(300_000)
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     // An editor of the organisation and a viewer of the workspace (an organisation viewer could not be made a
@@ -1033,8 +1039,8 @@ test.describe('several tabs and several people', () => {
 test.describe('threads in the web app', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test.afterEach(async ({ org }) => {
-    await deleteWorkspaces(org)
+  test.afterEach(async ({ page, org }) => {
+    await leaveAndDelete(page, org)
   })
 
   test('HTML in a message, a thread title and a file name shows as text in the chat, the threads panel and Review changes; More actions has no Copy wake link', async ({ page, org, fakeGithub, scriptedModel }) => {

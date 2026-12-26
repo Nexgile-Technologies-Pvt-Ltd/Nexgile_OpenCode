@@ -53,7 +53,7 @@ import { rescueCutLoads } from './support/load.ts'
 import { signInAs } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, gate, hasTools } from './support/scripted.ts'
-import { browserStorageText, en } from './support/session-checks.ts'
+import { browserStorageText, CONNECTION_LOST, en } from './support/session-checks.ts'
 import { grant } from './support/sources.ts'
 import { holds } from './support/waits.ts'
 import { stack } from './support/stack.ts'
@@ -583,7 +583,7 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     // The page's own runner sockets go through the test, which takes the runner away later
     const sockets = await routeRunnerSockets(page)
     consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)
-    consoleGuard.allow(/Connection lost/)
+    consoleGuard.allow(new RegExp(CONNECTION_LOST))
     const logFrom = platformApiLogSize()
     const key = newKey()
     // The model holds its answers while `held`, so connection tests wait on it

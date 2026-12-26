@@ -18,7 +18,7 @@ import { expect, test, type InstalledApp, type TestOrg } from './support/fixture
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { en } from './support/session-checks.ts'
+import { CONNECTION_LOST, en } from './support/session-checks.ts'
 import { asOwner, createReadyWorkspace, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 import { holds } from './support/waits.ts'
 
@@ -207,7 +207,7 @@ test.describe('the person added in Settings opens the workspace', () => {
 
   test('an editor opens it and works; made a viewer, their page reconnects read only; removed, it ends and leaves their list', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs, consoleGuard }) => {
     test.setTimeout(420_000)
-    consoleGuard.allow(/^(Connection lost|\[ProjectInfoPage\] Failed to load project: Error(: Connection lost)?)$/)
+    consoleGuard.allow(new RegExp(`^(${CONNECTION_LOST}|\\[ProjectInfoPage\\] Failed to load project: Error(: ${CONNECTION_LOST})?)(\\n|$)`))
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const editorId = await addMember(org, 'editor@acme.test', 'editor')
     await page.goto(settings(org))

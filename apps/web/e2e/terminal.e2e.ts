@@ -28,7 +28,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { routeRunnerSockets } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools } from './support/scripted.ts'
-import { en } from './support/session-checks.ts'
+import { CONNECTION_LOST, en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
@@ -236,7 +236,7 @@ test.describe('the terminal in the web app (WEB-08)', () => {
   test('the connection drops for 20 s while the terminal prints: once back, every line shows once; the workspace deleted, the page leaves without asking', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     test.setTimeout(300_000)
     // While the connection is down, the shared app's calls fail and say so in the console
-    consoleGuard.allow(/Connection lost|WebSocket|reconnect/i)
+    consoleGuard.allow(new RegExp(`${CONNECTION_LOST}|WebSocket|reconnect`, 'i'))
     const sockets = await routeRunnerSockets(page)
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     await newChat(page)

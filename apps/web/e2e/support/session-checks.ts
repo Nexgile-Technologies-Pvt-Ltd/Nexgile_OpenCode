@@ -24,6 +24,12 @@ export function en(key: string, values: Record<string, string | number> = {}): s
   })
 }
 
+/**
+ * The source of a pattern for what a call says when its connection went while it waited: the client's own words, or the
+ * page's words for people (`wordConnectionLoss`, packages/app-ui/src/renderer/lib/file-error.ts).
+ */
+export const CONNECTION_LOST = `(?:Connection lost|${en('workbench.fileError.connection').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`
+
 export interface UnsafeApiCall {
   method: string
   url: string
