@@ -51,6 +51,7 @@ import {
   newThreadsId,
   readProjectChat,
   readThreadsIndex,
+  replyForPerson,
   threadState,
   THREADS_TITLE_MAX,
   updateThreads,
@@ -1004,7 +1005,8 @@ export class ProjectCoordinator {
         this.host.changed(workspaceId, config.id)
       }
       const turnStartedAt = new Date().toISOString()
-      const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), onRetry)).trim()
+      const said = await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), onRetry)
+      const reply = replyForPerson(said, new Map(readThreadsIndex(root, config.slug).threads.map(t => [t.id, t.title]))).trim()
       if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         // A message the person deleted meanwhile takes no reply under it.

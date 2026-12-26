@@ -154,4 +154,16 @@ describe('reply in the Workstream chat', () => {
     expect(readProjectChat(root, project.slug).find(e => e.id === entry.id)).toMatchObject({ text: 'This one, please', inReplyTo: { messageId: answer.id } })
     expect(sessions.wakes.at(-1)).toContain('This one, please\n[This is a reply to your earlier message')
   })
+
+  it("the coordinator's reply names no id of an entry or a thread", async () => {
+    const coordinator = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    sessions.script = async (wake) => {
+      const id = /msg_[0-9a-f]{12}/.exec(wake)![0]
+      return { text: `I passed your message (${id}) on to the thread.` }
+    }
+    coordinator.postMessage('ws', project.slug, 'Add a login page')
+    await coordinator.idle('ws', project.id)
+    expect(readProjectChat(root, project.slug).find(e => e.kind === 'coordinator_message')).toMatchObject({ text: 'I passed your message on to the thread.' })
+  })
 })
