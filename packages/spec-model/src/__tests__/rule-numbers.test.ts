@@ -33,6 +33,14 @@ describe('ruleNumbers', () => {
     expect(keys('version 2.0, HTTP 404')).toEqual(['2', '404']);
   });
 
+  test('a range joined with dashes has both its ends, and an ordinal is its number', () => {
+    expect(['a 1-to-3 digit day count', 'a 1- to 3-digit count', 'a 1-or-3-digit count', 'eine 1-bis-3-stellige Zahl'].map((t) => keys(t).filter((k) => k !== '1'))).toEqual(Array(4).fill(['3']));
+    expect(keys('up-to-5 retries')).toEqual(['5']);
+    // the name keeps its dash
+    expect(keys('SHA-256, the plug-to-12-pin and COVID-19')).toEqual([]);
+    expect([keys('2nd'), keys('the 10th'), keys('3D and 4th-gen')]).toEqual([['2'], ['10'], ['4']]);
+  });
+
   test('each number once, and nothing from a text without any', () => {
     expect(ruleNumbers('5 of 5, at most five')).toEqual([{ written: '5', key: '5' }]);
     expect([ruleNumbers(''), ruleNumbers('No number at all.')]).toEqual([[], []]);
@@ -65,6 +73,8 @@ describe('numbersThatDiffer', () => {
     // a word that is more of a phrase, with no number in its place
     ['The button cannot be pressed twice', 'The button works only for the first press'],
     ['No two accounts have the same address', 'An address belongs to an account'],
+    ['after the 3rd attempt', 'after the third attempt'],
+    ['the 1st address', 'an address'],
     ['', ''],
   ];
   for (const [old, now] of same) test(`"${old}" and "${[now].flat().join(' | ')}" have the same`, () => expect(numbersThatDiffer(old, [now].flat())).toBeNull());
@@ -72,6 +82,9 @@ describe('numbersThatDiffer', () => {
   const differ: Array<[string, string | string[], { old: string[]; new: string[] }]> = [
     ['at most 5 pieces of an article', 'at most 7 pieces of one article', { old: ['5'], new: ['7'] }],
     ['höchstens fünf Stück', 'höchstens 7 Stück', { old: ['fünf'], new: ['7'] }],
+    // from a real old system (#1116): the end of the range was taken for a part of a name
+    ['accepts a 1-to-3 digit day count', 'accepts a 1-to-4 digit day count', { old: ['3'], new: ['4'] }],
+    ['after the 3rd failed attempt', 'after the 5th failed attempt', { old: ['3rd'], new: ['5th'] }],
     ['lock for 30 minutes', 'lock for 30 days', { old: ['30 minutes'], new: ['30 days'] }],
     ['a fee of $50', 'a fee of 50 €', { old: ['$50'], new: ['50 €'] }],
     ['VAT 19%', 'VAT 20 percent', { old: ['19%'], new: ['20 percent'] }],

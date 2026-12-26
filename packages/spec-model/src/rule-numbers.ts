@@ -5,11 +5,12 @@
  *
  * - Numbers as digits, with their thousands ("1,000", "1.000", "1 000") and decimals ("1.5", "1,5"), and the words from
  *   two to twelve in English and German. The words for one are articles too ("a day"), so they are never missing on the
- *   other side; they only stand for a 1 there. Ordinals from second to tenth are numbers too.
+ *   other side; they only stand for a 1 there. Ordinals from second to tenth are numbers too, and so are "2nd" and "10th".
  * - Times, sizes, percentages and amounts of money are compared with their unit: 30 minutes is 1,800 seconds and is not
  *   30 days. A number with any other word after it is compared alone. A date is one number, however it is written.
  * - A full hour of the clock is that hour: "08:00" is 8, and "6 pm" is 18.
- * - Below zero is another number: "from -40 to 85" and "from 40 to 85" are not alike. A dash between two numbers is a range.
+ * - Below zero is another number: "from -40 to 85" and "from 40 to 85" are not alike. A dash between two numbers is a range,
+ *   and so is "1-to-3 digits".
  * - A rule's own id ("REQ-CART-003") and the number of a standard ("ISO 8601") are no numbers of the rule.
  *
  * Pure and browser-safe.
@@ -54,6 +55,9 @@ const FOUND = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{L}_]-)([€$£]|(?
 const MINUS = /(?:^|(?<!\p{N})\s|[^\p{L}\p{N}\s_)\]%€$£°-])([-−–]|minus\s)$/iu;
 /** A time of the clock whose minutes are nothing, or one after noon on a clock of twelve hours: "08:00", "6 pm", "6:30 p.m.". */
 const CLOCK = /(?<![\p{L}\p{N}_:.,])(?<![\p{L}_]-)(\d{1,2})(?::([0-5]\d)(?::00)?)?(\s?p\.?m(?![\p{L}\p{N}]))?(?![\d:])/giu;
+/** The joined words of a range before its second number: "1-to-3 digits", "up-to-5 retries", "2-or-3-day". A dash after a word makes a name otherwise ("SHA-256"). */
+const JOINED_RANGE = /(?<=\d|(?<!\p{L})up)-(to|through|or|and|bis|oder|und)-(?=\d)/giu;
+const ORDINAL = /^(?:st|nd|rd|th)(?![\p{L}\p{N}])/iu;
 const RULE_ID = /\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*\b|\b(?:ISO|IEC|DIN|EN|RFC)[ -]\d+(?:[-:]\d+)*\b/g;
 const MONTH = MONTHS.map((m) => `(?:${m})`).join('|');
 const DATES = new RegExp(String.raw`(?<!\d)(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})|(\d{1,2})\.?\s(${MONTH})\.?\s(\d{4})|(${MONTH})\s(\d{1,2}),?\s(\d{4}))(?!\d)`, 'giu');
@@ -91,6 +95,7 @@ export function ruleNumbers(text: string): RuleNumber[] {
   const plain = text
     .normalize('NFC')
     .replace(RULE_ID, ' ')
+    .replace(JOINED_RANGE, ' $1 ')
     .replace(DATES, (written: string, ...g: Array<string | undefined>) => {
       const [y, m, d] = g[0] ? [g[0], Number(g[1]), g[2]] : g[3] ? [g[5], Number(g[4]), g[3]] : g[6] ? [g[8], monthOf(g[7]!), g[6]] : [g[11], monthOf(g[9]!), g[10]];
       add({ written, key: `${y}-${m}-${Number(d)} date` });
@@ -113,8 +118,14 @@ export function ruleNumbers(text: string): RuleNumber[] {
     const value = (digits ? valueOf(digits) : (spelled ?? 1)) * (minus ? -1 : 1);
     if (!Number.isFinite(value)) continue;
     const unit = (before && UNITS.get(before.trim().toLowerCase())) || (after && UNITS.get(after.toLowerCase())) || null;
-    // a letter stuck to the digits that is no unit ("3D", "2nd") makes it a name, not an amount
-    if (!unit && digits && /^\p{L}/u.test(plain.slice(m.index + whole.length))) continue;
+    const rest = plain.slice(m.index + whole.length);
+    const ordinal = digits && !unit ? ORDINAL.exec(rest)?.[0] : undefined;
+    if (ordinal) {
+      add({ written: digits + ordinal, key: String(value), ...(value === 1 ? { article: true as const } : { word: true as const }) });
+      continue;
+    }
+    // a letter stuck to the digits that is no unit ("3D") makes it a name, not an amount
+    if (!unit && digits && /^\p{L}/u.test(rest)) continue;
     add({ written: minus + (unit ? whole : (digits ?? word!)).trim(), key: unit ? `${Number((value * unit.times).toPrecision(12))} ${unit.kind}` : String(value), ...(word ? (spelled === undefined ? { article: true as const } : { word: true as const }) : {}) });
   }
   return [...out.values()];
