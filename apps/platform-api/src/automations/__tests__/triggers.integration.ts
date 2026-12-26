@@ -1029,6 +1029,9 @@ describe('Test on a real record (AUTO-3)', () => {
     expect(await ids(0, 'fb-1')).toEqual([billed])
     for (const words of ['docs', 'design docs', 'Docs Design']) expect(await ids(3, words)).toEqual([spec.doc('design')])
     expect(await ids(3, 'Pause')).toEqual([])
+    // #1118: words that do not stand side by side in the label ("email req" for the requirements of "Email notices")
+    for (const words of ['des docs', 'do  des', 'D d']) expect([words, await ids(3, words)]).toEqual([words, [spec.doc('design')]])
+    expect(await ids(3, 'docs pause')).toEqual([])
 
     // no push yet: none to pick; a push that reached the automation is one, once, with its repository
     expect((await records(auto.id, 2)).body).toEqual({ type: 'push', items: [] })
