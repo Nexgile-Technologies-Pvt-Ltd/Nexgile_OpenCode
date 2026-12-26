@@ -765,6 +765,10 @@ recorded stays. A turn that fails, or a runner without its browser or the Specs 
 leaves that execution Untested. So does a limit of the organisation's plan that keeps the agent's workspace from starting: the time
 that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit.
 
+When the server restarts while the agent works (an update of Nexgile), the run goes on by itself after two to three
+minutes: with the next execution when the interrupted one already has its result, whose recording is then missing, else with
+the same execution once more. An execution that is interrupted twice ends the agent run.
+
 On the run's page (TST-4.3) **Run with agent** sits in the run's header for people who may write tests while
 `specs.tests_agent` is on. It is turned off, with the reason as its tooltip (and read out to a screen reader), while the
 run is Draft or Completed, has no name, or the agent is already running cases of this run or of another run of the

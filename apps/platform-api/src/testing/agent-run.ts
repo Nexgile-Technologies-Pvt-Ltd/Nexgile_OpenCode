@@ -62,8 +62,11 @@
  * environments of `.nexgile/browser.json` in the workspace (test-environments.ts). One of the kind `production`, by its
  * name or its address, ends the agent run `failed` / `production_environment` before a page is opened.
  *
- * `tests.agent_run.watchdog` (the turn's timeout plus 90 seconds): a turn still running then (the instance that waited
- * restarted) ends the agent run `failed` / `lost`.
+ * `tests.agent_run.watchdog` (every minute of a turn): the instance that waits for a turn writes every 20 seconds that it
+ * is there. When it is silent for 90 seconds, also at a second look (a deployment, a crash), or the turn's timeout plus 90
+ * seconds is over, the turn is lost: the runner's session is closed, and the run goes on (#1739), with the next execution when the
+ * lost one has its result (its recording is not kept), else with the same execution once more. An execution whose second
+ * turn is lost too ends the agent run `failed` / `lost`.
  *
  * Logs carry ids, codes, counts, durations and cost: never the notes, the environment's address, a prompt, a comment,
  * a token or the agent's text.
@@ -138,8 +141,15 @@ export const EXECUTION_JOB = 'tests.agent_run.execution'
 export const WATCHDOG_JOB = 'tests.agent_run.watchdog'
 /** PLT-02 attempts of one execution's job; after the last, a runner that cannot be reached fails the agent run. */
 export const EXECUTION_MAX_ATTEMPTS = 4
-/** The watchdog ends a turn this long after its timeout. */
+/** The watchdog takes a turn for lost this long after its timeout, whoever waits for it. */
 export const WATCHDOG_GRACE_MS = 90_000
+/** The instance that waits for a turn writes this often that it is there (`updated_at` of the agent run). */
+export const ALIVE_EVERY_MS = 20_000
+/** The watchdog looks at a running turn this often. */
+export const WATCH_EVERY_MS = 60_000
+/** An instance that has been silent for this long is looked at once more, `SECOND_LOOK_MS` later, and then counts as gone. */
+export const SILENT_AFTER_MS = 90_000
+export const SECOND_LOOK_MS = 15_000
 /** The in-process wait gives the runner's own timeout this much more before it gives up. */
 export const WAIT_GRACE_MS = 30_000
 /** After asking the runner to stop a turn, the wait takes its result this long at most (to release its files). */
@@ -195,6 +205,8 @@ export interface TestAgentEnv {
   /** The wait: how often it reads the agent run (default 2 s) and the kill switch (default 10 s). */
   waitPollMs?: number
   flagPollMs?: number
+  /** How often the wait writes that it is there (default `ALIVE_EVERY_MS`; tests pass a short one). */
+  aliveEveryMs?: number
   /** How long the runner keeps the run's session after a turn (tests pass a short one). */
   idleMs?: number
   /** The largest part of an evidence file one call asks for (tests pass a small one). */
@@ -257,6 +269,7 @@ export interface AgentRunRow {
   createdAt: Date
   startedAt: Date | null
   finishedAt: Date | null
+  updatedAt: Date
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
@@ -265,7 +278,8 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   a.current_execution_id as "currentExecutionId", a.turn_started_at as "turnStartedAt", a.turn_evidence as "turnEvidence",
   a.turn_recorded as "turnRecorded", a.cost_usd::float8 as "costUsd", a.max_cost_usd::float8 as "maxCostUsd", a.error_code as "errorCode",
   a.started_by as "startedBy", sb.display_name as "startedByName", a.stopped_by as "stoppedBy", st.display_name as "stoppedByName",
-  a.workspace_id as "workspaceId", a.created_at as "createdAt", a.started_at as "startedAt", a.finished_at as "finishedAt"`
+  a.workspace_id as "workspaceId", a.created_at as "createdAt", a.started_at as "startedAt", a.finished_at as "finishedAt",
+  a.updated_at as "updatedAt"`
 
 const JOINS = (tx: OrgTx) => tx.fragment`left join users sb on sb.id = a.started_by left join users st on st.id = a.stopped_by`
 
@@ -633,6 +647,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
   const env = testAgentEnv()
   const agentRunId = String(payload.agentRunId ?? '')
   const position = Number.isInteger(payload.position) ? Number(payload.position) : -1
+  const again = payload.again === true
   const orgId = ctx.orgId
   if (!orgId || !UUID.test(agentRunId) || position < 0) {
     ctx.log.warn('Agent run job without an agent run', { event: 'tests.agent_run.invalid_payload' })
@@ -674,7 +689,13 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         where org_id = ${tx.orgId} and id = ${row.id}`
       const deadline = at.getTime() + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS
       await ctx.queue.enqueue(
-        { kind: WATCHDOG_JOB, payload: { agentRunId, position, deadline }, dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
+        {
+          kind: WATCHDOG_JOB,
+          payload: { agentRunId, position, deadline, ...(again ? { again } : {}) },
+          dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:${again ? 'again:' : ''}${ctx.attempt}`,
+          maxAttempts: 3,
+          runAt: new Date(at.getTime() + WATCH_EVERY_MS),
+        },
         tx,
       )
       row = (await readAgentRun(tx, agentRunId)) as AgentRunRow
@@ -907,6 +928,7 @@ async function callAndWait(env: TestAgentEnv, ctx: JobContext, turn: Turn, rt: R
     await releaseAndClose(env, row, rt, turn.execution.id, true)
     return
   }
+  await sayAlive(env, turn)
   ctx.log.info('Agent run turn started', { event: 'tests.agent_run.turn_started', agent_run_id: row.id, org_id: row.orgId, position: row.position, attempt: ctx.attempt, continued: start.continued })
   rt.onWait()
   trackWait(
@@ -956,6 +978,26 @@ export async function releaseAndClose(env: TestAgentEnv, row: Pick<AgentRunRow, 
   }
 }
 
+/**
+ * Writes that this instance waits for the turn (`updated_at`), so that the watchdog does not take it for lost. A
+ * database that does not answer is no reason to end anything: the next one says it again.
+ */
+async function sayAlive(env: TestAgentEnv, turn: Turn): Promise<void> {
+  const { row } = turn
+  try {
+    await env.db.withOrg(
+      row.orgId,
+      (tx) => tx.named('tests.agent_run_alive')`
+        update test_agent_runs set updated_at = ${new Date(env.now())}
+        where org_id = ${tx.orgId} and id = ${row.id} and status = 'running' and current_execution_id = ${turn.execution.id}`,
+      { name: 'tests.agent_run.alive' },
+    )
+  } catch (err) {
+    if (!isDbUnavailable(err)) throw err
+    logAway(env, row, err)
+  }
+}
+
 type Interrupt = { status: EndStatus; code: TestAgentRunError | null } | null
 
 async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub: Subscription): Promise<void> {
@@ -965,6 +1007,8 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
   const flagPollMs = env.flagPollMs ?? 10_000
   let deadline = Date.now() + env.config.executionTimeoutMs + WAIT_GRACE_MS
   let lastFlag = Date.now()
+  const aliveEveryMs = env.aliveEveryMs ?? ALIVE_EVERY_MS
+  let lastAlive = Date.now()
   let next = sub.first
   let canceled = false
   try {
@@ -1010,7 +1054,11 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
         return
       }
       if (canceled) continue
-      let interrupt: Interrupt | undefined
+      if (Date.now() - lastAlive >= aliveEveryMs) {
+        await sayAlive(env, turn)
+        lastAlive = Date.now()
+      }
+      let interrupt: Interrupt | 'moved' | undefined
       try {
         interrupt = await interruptOf(env, turn, Date.now() - lastFlag >= flagPollMs)
       } catch (err) {
@@ -1020,6 +1068,7 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
         continue
       }
       if (Date.now() - lastFlag >= flagPollMs) lastFlag = Date.now()
+      if (interrupt === 'moved') return
       if (interrupt !== undefined) {
         // Stop, the kill switch, or the test run deleted or ended: the turn stops, and its result (canceled) still
         // comes with the evidence so far; the wait takes it for a little while, then lets go
@@ -1035,11 +1084,17 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
   }
 }
 
+/** Whether the (running) agent run is still on this very turn: the same execution, begun at the same moment. */
+function isTurnOf(current: AgentRunRow, turn: Pick<Turn, 'row' | 'execution'>): boolean {
+  return current.status === 'running' && current.currentExecutionId === turn.execution.id && current.turnStartedAt?.getTime() === turn.row.turnStartedAt?.getTime()
+}
+
 /**
- * What stops the turn now: `undefined` nothing; `null` the agent run already ended (Stop) or moved on; else how to
- * end it (the kill switch, read when `flags` is true; the test run deleted or no longer In progress).
+ * What stops the turn now: `undefined` nothing; `null` the agent run already ended (Stop); `'moved'` the watchdog took
+ * this turn for lost and the run goes on without it, with the runner's session of another turn; else how to end it (the
+ * kill switch, read when `flags` is true; the test run deleted or no longer In progress).
  */
-async function interruptOf(env: TestAgentEnv, turn: Turn, flags: boolean): Promise<Interrupt | undefined> {
+async function interruptOf(env: TestAgentEnv, turn: Turn, flags: boolean): Promise<Interrupt | 'moved' | undefined> {
   const { row } = turn
   const now = await env.db.withOrg(
     row.orgId,
@@ -1050,7 +1105,8 @@ async function interruptOf(env: TestAgentEnv, turn: Turn, flags: boolean): Promi
     },
     { name: 'tests.agent_run.status' },
   )
-  if (!now.current || FINAL.has(now.current.status) || now.current.currentExecutionId !== turn.execution.id) return null
+  if (!now.current || FINAL.has(now.current.status)) return null
+  if (!isTurnOf(now.current, turn)) return 'moved'
   if (!now.runLive) return { status: 'stopped', code: 'run_not_in_progress' }
   if (flags) {
     const who = { orgId: row.orgId, userId: turn.startedBy }
@@ -1110,7 +1166,9 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
       { name: 'tests.agent_run.cost' },
     ),
   )
-  const onIt = now !== null && now.status === 'running' && now.currentExecutionId === executionId
+  const onIt = now !== null && isTurnOf(now, turn)
+  // the watchdog took this turn for lost meanwhile: the run, and its session on the runner, belong to another turn
+  if (now?.status === 'running' && !onIt) return
   const recorded = result.recorded || (now?.currentExecutionId === executionId && now.turnRecorded)
   let failed: { code: TestAgentRunError; detail: string } | null = null
   if (!recorded && onIt) {
@@ -1303,34 +1361,92 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
   const position = Number.isInteger(payload.position) ? Number(payload.position) : -1
   const orgId = ctx.orgId
   if (!orgId || !UUID.test(agentRunId) || position < 0) return
+  const again = payload.again === true
   const planned = typeof payload.deadline === 'number' ? payload.deadline : 0
+  const silentSince = typeof payload.silentSince === 'number' ? payload.silentSince : null
   const nowMs = ctx.now().getTime()
-  const ended = await env.db.withOrg(
+  const lost = await env.db.withOrg(
     orgId,
     async (tx) => {
       const row = await readAgentRun(tx, agentRunId, { lock: true })
-      if (!row || row.status !== 'running' || row.position !== position || !row.currentExecutionId) return null
+      if (!row || row.status !== 'running' || row.position !== position) return null
+      // this job's last attempt took the turn for lost and did not come to its end
+      if (!row.currentExecutionId) return row
       // a later attempt of the same turn started after this watchdog was set: its own deadline counts
       const due = Math.max(planned, row.turnStartedAt ? row.turnStartedAt.getTime() + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS : 0)
-      if (due > nowMs) {
-        await ctx.queue.enqueue({ kind: WATCHDOG_JOB, payload: { agentRunId, position, deadline: due }, dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:at:${due}`, maxAttempts: 3, runAt: new Date(due) }, tx)
-        return null
+      const look = nextLook({ nowMs, due, turnStartedMs: row.turnStartedAt?.getTime() ?? null, aliveMs: row.updatedAt.getTime(), silentSince })
+      if (look === null) {
+        // nobody's turn from here on: a result that still comes counts no more, and a wait that lives after all lets go
+        await tx.named('tests.agent_run_turn_lost')`
+          update test_agent_runs set current_execution_id = null, updated_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${row.id}`
+        return row
       }
-      return endInTx(env, tx, row, 'failed', 'lost')
+      await ctx.queue.enqueue(
+        {
+          kind: WATCHDOG_JOB,
+          payload: { agentRunId, position, deadline: due, ...(again ? { again } : {}), ...(look.silentSince === null ? {} : { silentSince: look.silentSince }) },
+          dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:${again ? 'again:' : ''}at:${look.at}`,
+          maxAttempts: 3,
+          runAt: new Date(look.at),
+        },
+        tx,
+      )
+      return null
     },
     { name: 'tests.agent_run.watchdog' },
   )
-  if (!ended) return
-  logEnded(env, ended, 'watchdog')
-  if (ended.workspaceId && ended.startedBy) {
-    const target = { orgId, workspaceId: ended.workspaceId }
-    const actingFor = { userId: ended.startedBy }
+  const lostExecutionId = lost?.executionIds[position]
+  if (!lost || !lostExecutionId) return
+  // the runner first: what is left of the lost turn is stopped, so that the next one finds a session of its own
+  if (lost.workspaceId && lost.startedBy) {
+    const target = { orgId, workspaceId: lost.workspaceId }
+    const actingFor = { userId: lost.startedBy }
     const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor, wake: false }).catch(() => null)
     if (ws) {
-      await cancelTurn(env, ended, { target, actingFor, runnerWs: ws })
-      await releaseAndClose(env, ended, { target, actingFor, runnerWs: ws }, ended.currentExecutionId as string, true)
+      await cancelTurn(env, lost, { target, actingFor, runnerWs: ws })
+      await releaseAndClose(env, lost, { target, actingFor, runnerWs: ws }, lostExecutionId, true)
     }
   }
+  const after = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<{ went: 'on' | 'again' | 'ended'; row: AgentRunRow } | null> => {
+      const row = await readAgentRun(tx, agentRunId, { lock: true })
+      if (!row || row.status !== 'running' || row.position !== position || row.currentExecutionId) return null
+      const execution = await readExecution(tx, lostExecutionId)
+      if (row.turnRecorded || (execution !== null && execution.result !== 'untested')) {
+        const ended = await advanceInTx(env, tx, ctx, row, position)
+        return ended ? { went: 'ended', row: ended } : { went: 'on', row }
+      }
+      if (again) {
+        const ended = await endInTx(env, tx, row, 'failed', 'lost')
+        return ended ? { went: 'ended', row: ended } : null
+      }
+      await ctx.queue.enqueue(
+        { kind: EXECUTION_JOB, payload: { agentRunId, position, again: true }, dedupeKey: `test-agent-run:${agentRunId}:${position}:again`, maxAttempts: EXECUTION_MAX_ATTEMPTS },
+        tx,
+      )
+      return { went: 'again', row }
+    },
+    { name: 'tests.agent_run.lost' },
+  )
+  if (!after) return
+  if (after.went === 'ended') return logEnded(env, after.row, 'watchdog')
+  env.logger.warn('Agent run: nobody waited for a turn any more; the run goes on', { event: 'tests.agent_run.turn_lost', agent_run_id: agentRunId, org_id: orgId, position, again: after.went === 'again' })
+}
+
+/**
+ * When the watchdog looks at a running turn again, or null: the turn is lost. Until the wait has said once that it is
+ * there (`aliveMs` after the turn's start), the turn's own job still works on it (it wakes the workspace, and is tried
+ * again when its instance goes), so only the deadline counts. One silent look is not enough: a database that was away
+ * for a while kept the waiting instance from writing, and it writes again within seconds.
+ */
+export function nextLook(of: { nowMs: number; due: number; turnStartedMs: number | null; aliveMs: number; silentSince: number | null }): { at: number; silentSince: number | null } | null {
+  if (of.nowMs >= of.due) return null
+  const waits = of.turnStartedMs !== null && of.aliveMs > of.turnStartedMs
+  const silent = waits && of.nowMs - of.aliveMs > SILENT_AFTER_MS
+  if (!silent) return { at: Math.min(of.due, of.nowMs + WATCH_EVERY_MS), silentSince: null }
+  if (of.silentSince === of.aliveMs) return null
+  return { at: Math.min(of.due, of.nowMs + SECOND_LOOK_MS), silentSince: of.aliveMs }
 }
 
 /** The worker's agent run jobs: one execution's turn, and the watchdog of a lost turn. */

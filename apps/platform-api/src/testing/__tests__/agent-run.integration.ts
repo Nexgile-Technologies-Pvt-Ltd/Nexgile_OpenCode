@@ -40,7 +40,7 @@ import { createRunnerServices, type RunnerServices } from '../../modules/runners
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { TESTS_AGENT_OFF } from '../../mcp/test-turn.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
-import { BLOCKED_COMMENTS, configureTestAgent, EXECUTION_JOB, registerTestAgentJobs, testAgentWaitsIdle, WATCHDOG_JOB, type TestAgentEnv } from '../agent-run.ts'
+import { BLOCKED_COMMENTS, configureTestAgent, EXECUTION_JOB, nextLook, registerTestAgentJobs, testAgentWaitsIdle, WATCHDOG_JOB, type TestAgentEnv } from '../agent-run.ts'
 import { testsJobEnv } from '../routes.ts'
 
 setDefaultTimeout(60_000)
@@ -1146,21 +1146,119 @@ describe("the runner's failures", () => {
     expect(callsOf('specs:cancelTestExecution').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
   })
 
-  test('the watchdog ends a turn nobody waits for any more (lost); a turn still in time is left alone', async () => {
-    const { run } = await aRun(1)
+  /** The watchdog's jobs of the agent run are due now, and run (`now` is the worker's clock). */
+  const watch = async (id: string, now?: () => number) => {
+    await w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${WATCHDOG_JOB} and payload->>'agentRunId' = ${id} and status = 'queued'`
+    expect(await runQueued(WATCHDOG_JOB, now)).toEqual([null])
+  }
+  /** The instance that waits for the running turn goes away: its wait ends, and it wrote four minutes ago that it was there. */
+  const instanceGone = async (id: string) => {
+    await until(async () => (await agentRow(id)).current !== null, 'the turn to run')
+    await w.t.admin`update test_agent_runs set turn_started_at = turn_started_at - interval '5 minutes', updated_at = turn_started_at - interval '4 minutes' where id = ${id}`
+    await settle()
+  }
+  const turnsOf = (id: string) => requests.filter((r) => r.runId === id).map((r) => r.executionId)
+
+  test('the watchdog: a turn still in time is left alone, one past its time runs once more, and the second one lost ends the agent run', async () => {
+    const { run, executions } = await aRun(1)
     plan = () => ({ finish: null })
     const agent = await started(P.editor, run.id)
+    const late = () => w.clock.now + cfg.executionTimeoutMs + 200_000
     await runQueued()
     await until(async () => (await agentRow(agent.id)).status === 'running', 'the turn to run')
-    await w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${WATCHDOG_JOB} and payload->>'agentRunId' = ${agent.id}`
     // before its deadline: put back
-    expect(await runQueued(WATCHDOG_JOB)).toEqual([null])
-    expect(await agentRow(agent.id)).toMatchObject({ status: 'running' })
-    await w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${WATCHDOG_JOB} and payload->>'agentRunId' = ${agent.id} and status = 'queued'`
-    expect(await runQueued(WATCHDOG_JOB, () => w.clock.now + cfg.executionTimeoutMs + 200_000)).toEqual([null])
+    await watch(agent.id)
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'running', current: executions[0]!.id })
+    await watch(agent.id, late)
+    await settle()
+    expect(callsOf('specs:cancelTestExecution').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
+    expect(callsOf('specs:closeTestRun').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'running', current: null, position: 0 })
+    expect(await runQueued()).toEqual([null])
+    expect(turnsOf(agent.id)).toEqual([executions[0]!.id, executions[0]!.id])
+    await watch(agent.id, late)
     expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode: 'lost' })
     await settle()
-    expect(callsOf('specs:cancelTestExecution').filter((x) => x.args[1] === agent.id).length).toBeGreaterThanOrEqual(1)
+    expect((await getExec(executions[0]!.id)).result).toBe('untested')
+  })
+
+  test('#1739: the server restarts during a turn that recorded its result: the run goes on with the next execution', async () => {
+    const { run, executions } = await aRun(2)
+    plan = (_req, n) => (n === 1 ? { record: { result: 'fail', comment: 'Broken' }, finish: null } : { record: { result: 'pass' }, finish: { kind: 'done' } })
+    const agent = await started(P.editor, run.id)
+    await runQueued()
+    await until(async () => (await getExec(executions[0]!.id)).result === 'fail', 'the first result')
+    await instanceGone(agent.id)
+    // one silent look is not enough
+    await watch(agent.id)
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'running', current: executions[0]!.id, position: 0 })
+    await watch(agent.id)
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'running', position: 1 })
+    await drive()
+    expect(turnsOf(agent.id)).toEqual([executions[0]!.id, executions[1]!.id])
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished', position: 2 })
+    expect([(await getExec(executions[0]!.id)).result, (await getExec(executions[1]!.id)).result]).toEqual(['fail', 'pass'])
+  })
+
+  test('#1739: the server restarts before the turn recorded anything: the same execution runs once more', async () => {
+    const { run, executions } = await aRun(2)
+    plan = (_req, n) => (n === 1 ? { finish: null } : { record: { result: 'pass' }, finish: { kind: 'done' } })
+    const agent = await started(P.editor, run.id)
+    await runQueued()
+    await instanceGone(agent.id)
+    await watch(agent.id)
+    await watch(agent.id)
+    await drive()
+    expect(turnsOf(agent.id)).toEqual([executions[0]!.id, executions[0]!.id, executions[1]!.id])
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished', position: 2 })
+  })
+
+  test('#1739: an instance that was silent and lives after all lets the turn go, and does not disturb the next one', async () => {
+    const { run, executions } = await aRun(1)
+    plan = (_req, n) => (n === 1 ? { finish: null } : { record: { result: 'pass' }, finish: { kind: 'done' } })
+    const agent = await started(P.editor, run.id)
+    await runQueued()
+    await until(async () => (await agentRow(agent.id)).current !== null, 'the turn to run')
+    await w.t.admin`update test_agent_runs set updated_at = turn_started_at + interval '1 second' where id = ${agent.id}`
+    w.clock.now += 200_000
+    await watch(agent.id)
+    await watch(agent.id)
+    await settle()
+    await drive()
+    expect(turnsOf(agent.id)).toEqual([executions[0]!.id, executions[0]!.id])
+    // the watchdog's call only: the old wait sent none of its own
+    expect(callsOf('specs:cancelTestExecution').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished', position: 1 })
+  })
+
+  test('#1739: the wait says that it is there, so a long turn is left alone', async () => {
+    const { run, executions } = await aRun(1)
+    plan = () => ({ finish: null })
+    configureTestAgent({ ...env, aliveEveryMs: 20 })
+    const agent = await started(P.editor, run.id)
+    await runQueued()
+    for (let minute = 0; minute < 4; minute++) {
+      w.clock.now += 120_000
+      await until(async () => ((await w.t.admin`select updated_at as at from test_agent_runs where id = ${agent.id}`) as Array<{ at: Date }>)[0]!.at.getTime() === w.clock.now, 'the wait to say so')
+      await watch(agent.id)
+      expect(await agentRow(agent.id)).toMatchObject({ status: 'running', current: executions[0]!.id })
+    }
+    finishTurn(agent.id, { kind: 'done' })
+    await settle()
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished' })
+  })
+
+  test('when the watchdog looks again', () => {
+    const at = { nowMs: 1_000_000, due: 2_000_000, turnStartedMs: 700_000, aliveMs: 990_000, silentSince: null }
+    expect(nextLook(at)).toEqual({ at: 1_060_000, silentSince: null })
+    expect(nextLook({ ...at, due: 1_010_000 })).toEqual({ at: 1_010_000, silentSince: null })
+    expect(nextLook({ ...at, due: 1_000_000 })).toBeNull()
+    // the turn's own job still wakes the workspace: nobody has said yet that they wait
+    expect(nextLook({ ...at, aliveMs: 700_000 })).toEqual({ at: 1_060_000, silentSince: null })
+    expect(nextLook({ ...at, aliveMs: 800_000 })).toEqual({ at: 1_015_000, silentSince: 800_000 })
+    expect(nextLook({ ...at, aliveMs: 800_000, silentSince: 800_000 })).toBeNull()
+    // it wrote again between the two looks
+    expect(nextLook({ ...at, aliveMs: 999_000, silentSince: 800_000 })).toEqual({ at: 1_060_000, silentSince: null })
   })
 })
 
