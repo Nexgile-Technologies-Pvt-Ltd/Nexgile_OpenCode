@@ -158,6 +158,15 @@ describe('Word and PowerPoint files', () => {
     expect(counts(one, DOCX)).toEqual({ phone: 1 })
   })
 
+  test('a number that Word keeps in one line, with its own spaces and hyphens, is found and hidden', () => {
+    const hyphen = '<w:r><w:noBreakHyphen/></w:r>'
+    const doc = wordFile({ body: p(`${run('SSN 536')}${hyphen}${run('90')}${hyphen}${run('4399')}`) + p(run('IBAN DE59\u00A06474\u00A03673\u00A04820\u00A09907\u00A088')) })
+    expect(counts(doc, DOCX)).toEqual({ national_id: 1, iban: 1 })
+    const out = hideInFile(doc, DOCX, all).bytes
+    expect(scanFile(out, DOCX)).toEqual([])
+    expect(partsOf(out)).not.toMatch(/536|4399|6474/)
+  })
+
   test('the slides: a table, a text box and the speaker notes', () => {
     const slides = fixture('slides.pptx')
     expect(counts(slides, PPTX)).toEqual({ person_name: 5, email: 1, card: 1 })

@@ -155,3 +155,42 @@ describe('in Markdown, where a backslash stands before a sign', () => {
     for (const text of ['a \\* b \\_ c', 'C:\\_temp\\@home', '\\\\server\\share', 'user\\@example.com']) expect(found(text)).toEqual([]);
   });
 });
+
+// Word writes a number that must not be broken so, a web page and a telephone's list of contacts too: an account of a contract was not found
+describe('with other spaces, hyphens and digits than a keyboard has', () => {
+  const written: Array<[string, (value: string) => string]> = [
+    ['spaces that do not break', value => value.replaceAll(' ', '\u00A0')],
+    ['narrow spaces', value => value.replaceAll(' ', '\u202F')],
+    ['hyphens that do not break', value => value.replaceAll('-', '\u2011')],
+    ['a soft hyphen inside', value => `${value.slice(0, 5)}\u00AD${value.slice(5)}`],
+    ['the marks of a telephone around it', value => `\u202A${value}\u202C`],
+    ['full-width digits', value => value.replace(/[0-9]/g, digit => String.fromCharCode(digit.charCodeAt(0) + 0xfee0))],
+  ];
+  for (const [how, write] of written) {
+    it(`finds the same: ${how}`, () => {
+      for (const [kind, rows] of Object.entries(RIGHT)) {
+        for (const [text, value] of rows) {
+          const other = write(value);
+          const seen = found(text.replace(value, () => other));
+          expect([text, seen.map(hit => hit.replace(/[\u202A\u202C]/g, ''))]).toEqual([text, [`${kind}: ${other.replace(/[\u202A\u202C]/g, '')}`]]);
+        }
+      }
+    });
+  }
+
+  it('leaves out the same', () => {
+    for (const [why, text] of NOTHING) for (const [, write] of written.slice(0, 3)) expect([why, found(write(text))]).toEqual([why, []]);
+  });
+
+  it('a telephone number with the dash that Word makes of " - "', () => {
+    expect(found('Call +49 171 \u2013 5550199, Tel. 030 \u2013 1234567')).toEqual(['phone: +49 171 \u2013 5550199', 'phone: 030 \u2013 1234567']);
+    expect(found('between +10 \u2013 20 % and 2019 \u2013 2026')).toEqual([]);
+  });
+
+  it('is hidden whole, in a column too, and the rest keeps its signs', () => {
+    expect(maskPersonalData('Zahlung\u00A0an DE59\u00A06474\u00A03673\u00A04820\u00A09907\u00A088, Konto\u2011Nr.\u00A07').text).toBe('Zahlung\u00A0an [IBAN hidden], Konto\u2011Nr.\u00A07');
+    const table = '| Kunde | IBAN |\n| --- | --- |\n| 1 | DE59\u00A06474\u00A03673\u00A04820\u00A09907\u00A088 |\n| 2 | FR09\u20113004\u20111320\u20115176\u20115879\u20111844\u2011315 |\n';
+    expect(findPersonalData(table)).toMatchObject([{ kind: 'iban', count: 2, columns: [{ column: 1, matching: 2, filled: 2 }] }]);
+    expect(maskPersonalData(table).text).not.toMatch(/6474|3004/);
+  });
+});

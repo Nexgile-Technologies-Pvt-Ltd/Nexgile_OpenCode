@@ -106,7 +106,8 @@ Netherlands (BSN), Belgium, Italy (codice fiscale), Spain (DNI, NIE), Poland (PE
 (national insurance number), the United States (social security number), Brazil (CPF), India (Aadhaar) and China
 (resident identity number, 身份证号).
 
-Spaces and dashes inside numbers are allowed. In Chinese, where no space stands between the words, a value is found right
+Spaces and dashes inside numbers are allowed. That includes Word's spaces and hyphens that do not
+break, soft hyphens and other characters nobody sees, and full-width digits. In Chinese, where no space stands between the words, a value is found right
 beside its word too, as in `手机138…`. A Chinese heading is read by its end: `收货人手机号` is a telephone number,
 `手机品牌` is none.
 

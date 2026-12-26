@@ -9,12 +9,20 @@ const ESCAPED = /\\([!-/:-@[-`{-~])/g;
 /** The text without these backslashes. Every line stays one, with its number. */
 export const withoutEscapes = (text: string): string => (text.includes('\\') ? text.replace(ESCAPED, '$1') : text);
 
-/** The same with the place of each part in `text`: where what stands from `start` to `end` in the read text begins and ends there. */
-export function readWithoutEscapes(text: string): { read: string; placeOf(start: number, end: number): { start: number; end: number } } {
-  const read = withoutEscapes(text);
+/** What a pattern reads in place of a text, with the way back: where what stands from `start` to `end` in `read` begins and ends in the text. */
+export interface ReadText {
+  read: string;
+  placeOf(start: number, end: number): { start: number; end: number };
+}
+
+/** The text without these backslashes and the place of each part. */
+export const readWithoutEscapes = (text: string): ReadText => readWithoutFirst(text, ESCAPED, withoutEscapes(text));
+
+/** `text` without the first character of each match of `pattern` (that is `read`), and the place of each part. */
+export function readWithoutFirst(text: string, pattern: RegExp, read = text.replace(pattern, match => match.slice(1))): ReadText {
   if (read.length === text.length) return { read, placeOf: (start, end) => ({ start, end }) };
-  // where the backslashes were, by the character of the read text that they stood before
-  const before = [...text.matchAll(ESCAPED)].map((match, i) => match.index - i);
+  // where these characters were, by the character of the read text that they stood before
+  const before = [...text.matchAll(pattern)].map((match, i) => match.index - i);
   const countBelow = (index: number): number => {
     let [low, high] = [0, before.length];
     while (low < high) {

@@ -17,6 +17,7 @@
  */
 
 import type { PersonalDataKind } from './kinds.ts';
+import { readValue } from './signs.ts';
 import { isCardNumber, isDate, isEmailAddress, isIban, isNationalNumber, isPhoneNumber, isPhoneWithCountry, isPublicIp } from './text.ts';
 
 /** A table as the judge reads it; a cell that is not there is ''. */
@@ -180,7 +181,7 @@ function sampleOf(table: CellTable, column: number, firstRow: number): string[] 
   const step = Math.max(1, Math.floor(rows / (SAMPLE_VALUES * 2)));
   const out: string[] = [];
   for (let row = firstRow; row < table.rows && out.length < SAMPLE_VALUES; row += step) {
-    const value = table.cell(row, column).trim();
+    const value = readValue(table.cell(row, column));
     if (value !== '') out.push(value);
   }
   return out;
@@ -204,7 +205,7 @@ function headingRow(table: CellTable): number {
     let filled = 0;
     let known = 0;
     for (let column = 0; column < columns; column++) {
-      const value = table.cell(row, column).trim();
+      const value = readValue(table.cell(row, column));
       if (value === '') continue;
       if (BY_VALUES.some(k => k.test(value))) return first;
       filled++;
@@ -224,7 +225,7 @@ export function judgeTable(table: CellTable): JudgedTable {
   const maybe: Array<{ column: number; heading: string }> = [];
   const codes: number[] = [];
   for (let column = 0; column < Math.min(table.columns, MAX_COLUMNS); column++) {
-    const title = heading < 0 ? '' : table.cell(heading, column).trim();
+    const title = heading < 0 ? '' : readValue(table.cell(heading, column));
     const known = title === '' ? null : headingKind(title);
     const sample = sampleOf(table, column, firstRow);
     if (sample.length === 0) continue;
@@ -248,7 +249,7 @@ export function judgeTable(table: CellTable): JudgedTable {
   for (const c of columns) {
     const test = c.heading !== null ? UNDER_HEADING[c.kind] : BY_VALUES.find(k => k.kind === c.kind)!.test;
     for (let row = firstRow; row < table.rows; row++) {
-      const value = table.cell(row, c.column).trim();
+      const value = readValue(table.cell(row, c.column));
       if (value === '') continue;
       c.filled++;
       if (test(value)) c.matching++;

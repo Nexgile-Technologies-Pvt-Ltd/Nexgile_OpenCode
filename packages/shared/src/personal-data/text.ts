@@ -44,7 +44,8 @@ import {
 } from './checks.ts';
 import type { PersonalDataKind } from './kinds.ts';
 import { readOverLines, type ReadLines } from './lines.ts';
-import { readWithoutEscapes } from '../utils/markdown-escapes.ts';
+import { readWithoutUnseen, withUsualSigns } from './signs.ts';
+import { readWithoutEscapes, type ReadText } from '../utils/markdown-escapes.ts';
 
 /** One finding in a text, by its characters: `text.slice(start, end)` is the value. */
 export interface TextHit {
@@ -231,9 +232,9 @@ export function isNationalNumber(value: string, strong = false): boolean {
 // ── telephone numbers ───────────────────────────────────────────────────────
 
 /** Behind a comma one or two digits alone are the end of an amount (`+1234567,50`); other numbers are the next cell of a row. */
-const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.-]\p{N}|,\p{N}{1,2}(?!\p{N}|[.,]\S))/gu;
+const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/–-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.-]\p{N}|,\p{N}{1,2}(?!\p{N}|[.,]\S))/gu;
 const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.-]\p{N})/gu;
-const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)\(?0\d{1,5}\)?(?:[ \/.–-]{0,3}\d){4,11}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
 const PHONE_WORDS = /(?<!\p{L})(?:tel|telefon|telefonnummer|telephone|phone|phone number|mobile?|mobilnummer|handy|handynummer|fax|cell|call|rufnummer|durchwahl|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu;
 
 /** A mobile number of China, written without a country and without a zero: eleven digits that a serial number can have too. */
@@ -349,14 +350,15 @@ const RANK: Readonly<Record<PersonalDataKind, number>> = {
 };
 
 /**
- * Every finding in `text`, in its order, without overlaps. Markdown's backslashes before signs are read over: `anna\\_lee@…` is one address.
+ * Every finding in `text`, in its order, without overlaps, at its place in the text as it is written. Markdown's backslashes before signs are
+ * read over (`anna\\_lee@…` is one address), and so are spaces, hyphens and unseen characters that a pattern does not know (signs.ts).
  * `wrapped`: running text whose lines may end in the middle of a value, which is then found as well.
  */
 export function findInText(text: string, { wrapped = false }: { wrapped?: boolean } = {}): TextHit[] {
-  const find = wrapped ? hitsOverLines : hitsIn;
-  if (!text.includes('\\')) return find(text);
-  const { read, placeOf } = readWithoutEscapes(text);
-  return find(read).map(hit => ({ ...hit, ...placeOf(hit.start, hit.end) }));
+  const seen = readWithoutUnseen(withUsualSigns(text));
+  const plain = readWithoutEscapes(seen.read);
+  const placed = (hit: TextHit, { placeOf }: ReadText): TextHit => ({ ...hit, ...placeOf(hit.start, hit.end) });
+  return (wrapped ? hitsOverLines : hitsIn)(plain.read).map(hit => placed(placed(hit, plain), seen));
 }
 
 /** The findings of `text`, and those that show only where a line end is read over. */

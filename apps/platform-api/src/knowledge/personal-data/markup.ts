@@ -28,8 +28,8 @@ export interface MarkupProfile {
   textTags: ReadonlySet<string> | null
   /** A tag that ends a paragraph (opening or closing). */
   breaksParagraph: ReadonlySet<string>
-  /** A tag that stands for a space or a line end inside a paragraph. */
-  spaces: ReadonlySet<string>
+  /** The tags that stand for a sign inside a paragraph: a space, a line end (read as a space) or a hyphen. */
+  signs: ReadonlyMap<string, string>
   table: string
   row: string
   cells: ReadonlySet<string>
@@ -53,7 +53,7 @@ const set = (...names: string[]) => new Set(names)
 export const WORD: MarkupProfile = {
   textTags: set('w:t', 'w:delText', 'w:instrText', 'w:delInstrText'),
   breaksParagraph: set('w:p'),
-  spaces: set('w:tab', 'w:br', 'w:cr'),
+  signs: new Map([['w:tab', ' '], ['w:br', ' '], ['w:cr', ' '], ['w:noBreakHyphen', '-']]),
   table: 'w:tbl',
   row: 'w:tr',
   cells: set('w:tc'),
@@ -69,7 +69,7 @@ export const WORD: MarkupProfile = {
 export const SLIDE: MarkupProfile = {
   textTags: set('a:t'),
   breaksParagraph: set('a:p'),
-  spaces: set('a:br'),
+  signs: new Map([['a:br', ' ']]),
   table: 'a:tbl',
   row: 'a:tr',
   cells: set('a:tc'),
@@ -88,7 +88,7 @@ export const HTML: MarkupProfile = {
     'address', 'article', 'aside', 'blockquote', 'body', 'caption', 'dd', 'details', 'div', 'dl', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
     'head', 'header', 'hr', 'html', 'legend', 'li', 'main', 'nav', 'ol', 'option', 'p', 'pre', 'section', 'select', 'summary', 'table', 'tbody', 'td', 'textarea', 'tfoot', 'th', 'thead', 'title', 'tr', 'ul',
   ),
-  spaces: set('br'),
+  signs: new Map([['br', ' ']]),
   table: 'table',
   row: 'tr',
   cells: set('td', 'th'),
@@ -222,7 +222,7 @@ export function attributeOf(tag: string, name: string): string | null {
 
 // ── the page as paragraphs and tables ───────────────────────────────────────
 
-/** A text of the markup by its characters; `start` -1 for a space that stands for a tag. */
+/** A text of the markup by its characters; `start` -1 for a sign that stands for a tag. */
 interface Piece {
   start: number
   end: number
@@ -305,8 +305,9 @@ function readPage(markup: string, profile: MarkupProfile): Page {
         }
         if (!tag.empty && profile.gone.has(tag.name)) gone = Math.max(0, gone + (tag.closing ? -1 : 1))
         if (!tag.empty && profile.added.has(tag.name)) added = Math.max(0, added + (tag.closing ? -1 : 1))
-        if (profile.spaces.has(tag.name)) {
-          paragraph.pieces.push({ start: -1, end: -1, text: ' ', tagStart: -1, verbatim: false })
+        const sign = profile.signs.get(tag.name)
+        if (sign) {
+          paragraph.pieces.push({ start: -1, end: -1, text: sign, tagStart: -1, verbatim: false })
           return
         }
         if (profile.breaksParagraph.has(tag.name)) endParagraph()

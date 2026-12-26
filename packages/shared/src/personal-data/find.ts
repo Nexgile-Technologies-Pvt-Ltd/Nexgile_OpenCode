@@ -10,6 +10,7 @@
  */
 
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_LABEL_MAX_CHARS, PERSONAL_DATA_PLACES_MAX, type PersonalDataFinding, type PersonalDataKind } from './kinds.ts';
+import { withUsualSigns } from './signs.ts';
 import { cellsApart, csvTable, judgeTable, markdownTables, type JudgedColumn, type TextTable } from './tables.ts';
 import { findInText } from './text.ts';
 
@@ -78,7 +79,8 @@ export interface PersonalDataScanOptions {
   wrapped?: boolean;
 }
 
-export function scanPersonalData(text: string, options: PersonalDataScanOptions = {}): PersonalDataScan {
+export function scanPersonalData(written: string, options: PersonalDataScanOptions = {}): PersonalDataScan {
+  const text = withUsualSigns(written);
   const tables: TextTable[] = options.format === 'csv' ? [csvTable(text)] : markdownTables(text);
   const findings = new FindingList();
   const inColumns: PersonalDataPlace[] = [];
