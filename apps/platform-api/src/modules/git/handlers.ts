@@ -216,12 +216,18 @@ export function gitHandlers(deps: AppDeps): {
       authz: { action: 'git.installation.manage', orgFrom: 'params.orgId' },
       rateLimit: { key: 'user', limit: 20, windowSeconds: 3600 },
       audit: { none: OWN_AUDIT },
-      async handle(ctx) {
+      async handle(ctx, { query }) {
         git.requireApp()
         const { tx } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        if (query.existing === 'personal') {
+          const own = await tx.named('git.install.personal')`
+            select 1 from organizations where id = ${tx.orgId} and personal and created_by = ${actor.userId} and deleted_at is null`
+          if (!own.length) throw new ApiError('forbidden')
+        }
         const quota = await deps.rateLimitStore.hit(`git.install:${tx.orgId}`, INSTALLS_PER_ORG_HOUR, 3600)
         if (!quota.allowed) throw rateLimited('git.install', quota.resetAt)
-        const url = await startInstall(git, tx, actorOf(ctx))
+        const url = await startInstall(git, tx, actor, query.existing)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { url }
       },

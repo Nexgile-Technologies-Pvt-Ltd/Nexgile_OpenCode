@@ -33,7 +33,13 @@ With no workspace yet the page says **Create a workspace to start**, with the **
 A workspace checks out repositories through the Nexgile GitHub App, which an owner or admin of the organisation installs
 once on a GitHub account (a person or a GitHub organisation).
 
-1. **New workspace**, then **Install the Nexgile GitHub App**. Your browser goes to GitHub.
+In a personal space, choose **Connect GitHub** on **New workspace** or in **Settings → Git**.
+If GitHub shows **Configure** beside your own account, choose **Connect my existing personal installation**.
+Authorize Nexgile on GitHub if asked. Nexgile checks the owner and syncs the repositories you already selected.
+
+For a new installation, follow these steps.
+
+1. Choose **Install the Nexgile GitHub App**. Your browser goes to GitHub.
 2. On GitHub choose the account and the repositories the App may use, and install it.
 3. GitHub sends you back to the organisation's **Git** page, which says the App is installed and on which account.
    **Create a workspace** takes you back to New workspace.

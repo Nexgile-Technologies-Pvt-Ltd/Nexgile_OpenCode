@@ -21,6 +21,18 @@ describe('startInstall', () => {
     expect(went).toEqual([url])
   })
 
+  test('connecting an existing personal installation starts GitHub authorization in the same tab', async () => {
+    const url = 'https://github.com/login/oauth/authorize?client_id=app&state=s1'
+    const { fetch, requests } = fakeFetch(() => ({ status: 200, body: { url } }))
+    const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+    client.setCsrfToken('csrf-token-1')
+    const went: string[] = []
+    await startInstall(client, IDS.acme, u => went.push(u), { existing: 'personal' })
+    expect(requests[0]).toMatchObject({ method: 'POST', path: `/api/v1/orgs/${IDS.acme}/git/github/install?existing=personal` })
+    expect(requests[0]!.headers['x-csrf-token']).toBe('csrf-token-1')
+    expect(went).toEqual([url])
+  })
+
   test('a refusal goes nowhere and reaches the caller', async () => {
     const { fetch } = fakeFetch(() => errorAnswer(403, 'forbidden'))
     const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
@@ -37,7 +49,7 @@ describe('startInstall', () => {
       const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
       client.setCsrfToken('csrf-token-1')
       const went: string[] = []
-      const error = await startInstall(client, IDS.acme, u => went.push(u), installedUrl).then(() => null, (e: unknown) => e)
+      const error = await startInstall(client, IDS.acme, u => went.push(u), { installedUrl }).then(() => null, (e: unknown) => e)
       return { went, error }
     }
     const noApp = errorAnswer(503, 'unavailable', { reason: 'github_app_not_configured' })

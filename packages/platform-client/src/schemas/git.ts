@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
 /** The codes of `/o/<orgSlug>/settings/git?error=<code>` (WEB-07 and WEB-04 word them). */
-export const GIT_INSTALL_ERRORS = ['cancelled', 'approval_requested', 'not_owner', 'already_attached', 'state_invalid', 'github_unavailable'] as const
+export const GIT_INSTALL_ERRORS = ['cancelled', 'approval_requested', 'not_owner', 'personal_not_installed', 'already_attached', 'state_invalid', 'github_unavailable'] as const
 export type GitInstallError = (typeof GIT_INSTALL_ERRORS)[number]
 
 export const GIT_PROVIDERS = ['github', 'gitlab', 'generic', 'azure_devops', 'bitbucket'] as const
@@ -87,7 +87,7 @@ export type GitConnection = z.infer<typeof GitConnection>
 export const GIT_INSTALL_ATTEMPT_MINUTES = 15
 
 export const StartInstallAnswer = z.strictObject({
-  /** `<GITHUB_WEB_URL>/apps/<slug>/installations/new?state=<state>`: send the person's browser there. */
+  /** GitHub's installation page or its OAuth authorization page for an existing installation. */
   url: z.string().max(4096),
 })
 
@@ -148,6 +148,7 @@ export const GIT_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/git/github/install',
     params: z.strictObject({ orgId: Id }),
+    query: z.strictObject({ existing: z.literal('personal').optional() }),
     response: StartInstallAnswer,
     auth: 'session',
     scope: 'org',
