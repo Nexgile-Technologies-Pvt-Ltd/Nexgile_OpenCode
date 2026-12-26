@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 
-const HELPER = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '../components/focus-place.ts'), 'utf8')).replace(/^export /gm, '')
+const codeOf = (file: string) => new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(file, 'utf8')).replace(/^import .*$/gm, '').replace(/^export (?!\{)/gm, '').replace(/^export \{[^}]*\};?$/gm, '')
+const HELPER = [Bun.resolveSync('@nexgile/ui/focus-soon', import.meta.dir), join(import.meta.dir, '../components/focus-place.ts')].map(codeOf).join('\n')
 
 const PAGE = `<!doctype html><html><body><main>
   <h1>Members</h1><button id="invite">Invite member</button>

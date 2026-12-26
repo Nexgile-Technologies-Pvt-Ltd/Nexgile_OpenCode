@@ -30,6 +30,7 @@
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
+import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -41,7 +42,6 @@ import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest } from './alone.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
-import { lateDrawing, withLateDrawing } from './late-drawing.ts'
 import { rescueCutLoads } from './load.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
@@ -439,7 +439,7 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (late-drawing.ts)
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
   browser: [async ({ browser }, use) => use(withLateDrawing(browser, lateDrawing())), { scope: 'worker' }],
 
   machineShare: [async ({}, use, testInfo) => {

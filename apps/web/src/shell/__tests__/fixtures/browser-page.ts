@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
-import { drawLate } from '../../../../e2e/support/late-drawing'
+import { drawLate } from '@nexgile/ui/late-drawing'
 
 async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"

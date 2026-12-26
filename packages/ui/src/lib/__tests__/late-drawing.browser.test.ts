@@ -5,7 +5,7 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import type { Browser } from '@playwright/test'
-import { lateDrawing, withLateDrawing } from '../late-drawing.ts'
+import { lateDrawing, withLateDrawing } from '../late-drawing'
 
 async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"

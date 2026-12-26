@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { test as base, type BrowserContext } from '@playwright/test'
-import { lateDrawing, withLateDrawing } from '../../../web/e2e/support/late-drawing.ts'
+import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
 
 type Roles = Record<string, string[]>
 

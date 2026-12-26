@@ -46,6 +46,7 @@
     "./drop-when-drawn": "./src/lib/drop-when-drawn.ts",
     "./focus-soon": "./src/lib/focus-soon.ts",
     "./focus-when-gone": "./src/lib/focus-when-gone.ts",
+    "./late-drawing": "./src/lib/late-drawing.ts",
     "./sanitize-inline-svg": "./src/lib/sanitize-inline-svg.ts",
     "./pdf-options": "./src/lib/pdf-options.ts",
     "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",
