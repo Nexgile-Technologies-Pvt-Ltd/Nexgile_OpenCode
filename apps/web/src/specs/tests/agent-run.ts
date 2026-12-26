@@ -41,6 +41,10 @@ export type AgentRunGuard = { environments: readonly TestEnvironment[] } | null
 export const productionOf = (v: Pick<AgentRunValues, 'environmentUrl' | 'browserEnvironment'>, guard: AgentRunGuard): TestEnvironment | null =>
   guard ? productionEnvironment(guard.environments, v.environmentUrl, v.browserEnvironment.trim() || null) : null
 
+/** Why an environment of the file is listed and cannot be chosen: production is never tested, and no agent in the cloud reaches a developer's computer. */
+export const closedEnvironmentKey = (e: Pick<TestEnvironment, 'kind'>): string | null =>
+  e.kind === 'production' ? 'specs.tests.agent.productionEnvironment' : e.kind === 'local' ? 'specs.tests.agent.localEnvironment' : null
+
 /** Characters as the platform counts them (code points). */
 export const codePoints = (text: string): number => [...text].length
 

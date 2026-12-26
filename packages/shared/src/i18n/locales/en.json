@@ -26446,6 +26446,7 @@
   "specs.tests.agent.executionsFailed": "Couldn't load the untested cases.",
   "specs.tests.agent.firstHundred": "Only the first {{max}} untested cases are listed: the agent takes at most {{max}} at a time.",
   "specs.tests.agent.loadingExecutions": "Loading the untested cases…",
+  "specs.tests.agent.localEnvironment": "{{name}} (a developer's computer, not reachable from the cloud)",
   "specs.tests.agent.mark": "Agent",
   "specs.tests.agent.markTitle": "Recorded by the test agent",
   "specs.tests.agent.noEnvironment": "None",

@@ -318,7 +318,7 @@ test('RUL-8: a script takes the cases as a table and brings the results back; wh
   await expect(editor.locator('[data-run-script]')).toHaveCount(0)
 })
 
-test('RUL-8: Run with agent offers the environments of the project; a production one cannot be chosen, and its address is refused before anything is sent', async ({ browser, specsTeam }) => {
+test('RUL-8: Run with agent offers the environments of the project; a production one and a developer\'s computer cannot be chosen, and the address of production is refused before anything is sent', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const s = await shop(team)
   const editor = team.people[EDITOR]!.page
@@ -330,6 +330,7 @@ test('RUL-8: Run with agent offers the environments of the project; a production
         environments: [
           { name: 'staging', kind: 'staging', url: 'https://staging.shop.example/', sites: [] },
           { name: 'live', kind: 'production', url: 'https://shop.example/', sites: ['*.shop.example'] },
+          { name: 'laptop', kind: 'local', url: 'http://localhost:3000/', sites: [] },
         ],
       },
     }),
@@ -342,8 +343,9 @@ test('RUL-8: Run with agent offers the environments of the project; a production
   await editor.locator('[data-run-agent]').click()
   const d = dialog(editor, 'run-with-agent')
   const choice = d.locator('[data-agent-environment-choice]')
-  await expect(choice.locator('option')).toHaveText([T('tests.agent.noEnvironment'), 'staging', T('tests.agent.productionEnvironment', { name: 'live' })])
+  await expect(choice.locator('option')).toHaveText([T('tests.agent.noEnvironment'), 'staging', T('tests.agent.productionEnvironment', { name: 'live' }), T('tests.agent.localEnvironment', { name: 'laptop' })])
   await expect(choice.locator('option[value="live"]')).toBeDisabled()
+  await expect(choice.locator('option[value="laptop"]')).toBeDisabled()
   // the address of the chosen environment is filled in; confirmed, then another address asks again
   await choice.selectOption('staging')
   await expect(d.locator('[data-agent-url]')).toHaveValue('https://staging.shop.example/')
