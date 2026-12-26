@@ -230,7 +230,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null
     const when = typeof stopsAt === 'string' ? formatDateTime(stopsAt, { locale }) : null
-    return when ? { key: `${QUOTA_KEYS[limitKey]!}Stops`, values: { percent, when } } : { key: QUOTA_KEYS[limitKey]!, values: { percent } }
+    const values: NotificationDetail['values'] = when ? { percent, when } : { percent }
+    return { key: `${QUOTA_KEYS[limitKey]!}${when ? 'Stops' : ''}`, values }
   },
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
