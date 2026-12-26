@@ -72,13 +72,15 @@ function readValue(text: string, schema: DataSchema, writing: Partial<Writing>):
     return fitting(schema.format === 'time' && /^\d:/.test(same) ? `0${same}` : same, schema)
   }
   const plain = (inside ?? text).trim()
-  if (schema.type === 'string' && schema.format === 'date-time' && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(plain) && /\d:\d{2}/.test(plain)) return wrong(`Say the time zone of ${shown(plain)} too: "Z" at its end for UTC, or "+01:00".`)
+  if (schema.type === 'string' && schema.format === 'date-time' && !/(?:Z|UTC|GMT|[+-]\d{2}:?\d{2}|:\d{2}\s?[+-]\d{2})$/i.test(plain) && /\d:\d{2}|\s\d{1,2}\.\d{2}(?!\d)/.test(plain)) return wrong(`Say the time zone of ${shown(plain)} too: "Z" at its end for UTC, or "+01:00".`)
   const isNumber = schema.type === 'integer' || (schema.type === 'string' && schema.format === 'decimal')
   // digits behind the point have no place in a whole number, so these three are a part of it
   if (schema.type === 'integer' && THREE_BEHIND.test(plain)) return fitting(Number(plain.replace(/[.,]/, '')), schema)
   if (isNumber && /^[+-]?0[.,]\d+$/.test(plain)) return finished(readCell(plain, schema, { decimal: plain.includes(',') ? ',' : '.', days: 'ymd' }), schema)
+  // the thousands of India, or three numbers that somebody wrote in one cell
+  if (isNumber && /^\d{1,2}(?:,\d{2})+,\d{3}$/.test(plain)) return wrong(`${shown(plain)} can mean ${plain.replaceAll(',', '')} or ${plain.replaceAll(',', '; ')}. Write one of the two.`)
   // days with points between them have the day first wherever people write them so
-  const asked = { decimal: writing.decimal, days: writing.days ?? (/^\d{1,2}\.\d{1,2}\.\d{2}/.test(plain) ? 'dmy' : undefined) }
+  const asked = { decimal: writing.decimal, days: writing.days ?? (/^\d{1,2}\.\s?\d{1,2}\.\s?\d{2}/.test(plain) ? 'dmy' : undefined) }
   let first: Wrong | null = null
   const found = new Set<Scalar>()
   // a cell that does not follow what is known about the others can still have one meaning

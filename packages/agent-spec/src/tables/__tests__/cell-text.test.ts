@@ -57,7 +57,8 @@ describe('a condition', () => {
     expect(cell('maybe', yesNo)).toBe('wrong: "maybe" is neither yes nor no.')
     expect(cell('2027-02-29', day)).toContain('is no day')
     expect(cell('2027-01-31T14:30:00+01:00', moment)).toBe('2027-01-31T14:30:00+01:00')
-    expect(cell('2027-01-31 14:30', moment)).toStartWith('wrong: Say the time zone')
+    for (const written of ['2027-01-31 14:30', '31.01.2027 14.30', '1/31/2027 2:30 PM']) expect(cell(written, moment)).toStartWith('wrong: Say the time zone')
+    expect(['31. 1. 2027 14:30 UTC', '2027-01-31 14:30+01'].map((written) => cell(written, moment))).toEqual(['2027-01-31T14:30:00Z', '2027-01-31T14:30:00+01:00'])
     expect(cell('8:30', { type: 'string', format: 'time' })).toBe('08:30')
     expect(cell('nobody', { type: 'string', format: 'email' })).toBe('wrong: This is not an email address.')
   })
@@ -83,6 +84,9 @@ describe('a condition', () => {
     expect(cell('03/04/2027', day)).toBe('unclear: "03/04/2027" can mean 2027-04-03 or 2027-03-04. Write one of the two.')
     expect(cell('03/04/2027', day, AMERICAN)).toBe('2027-03-04')
     expect(cell('03.04.2027', day)).toBe('2027-04-03')
+    // the thousands of India or three numbers: no answer about the whole table settles it
+    for (const writing of [{}, AMERICAN]) expect(cell('10,20,300', euro, writing)).toBe('wrong: "10,20,300" can mean 1020300 or 10; 20; 300. Write one of the two.')
+    expect([cell('10,20,300', whole), cell('12,34,567.00', euro), cell('10; 20; 300', whole)]).toEqual(['wrong: "10,20,300" can mean 1020300 or 10; 20; 300. Write one of the two.', '1234567.00', [10, 20, 300]])
     // to know how numbers are written says nothing about days
     expect(cell('03/04/2027', day, { decimal: ',' })).toStartWith('unclear')
     expect(cell('1.234', euro, { days: 'dmy' })).toStartWith('unclear')

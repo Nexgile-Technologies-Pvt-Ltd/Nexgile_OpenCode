@@ -42,6 +42,8 @@ export function readCell(cell: Json | undefined, schema: DataSchema, writing: Wr
   const read = textOf(cell)
   if (!('text' in read)) return read
   const text = read.text.trim()
+  // what a program puts around numbers so that they stand right beside Hebrew or Arabic
+  const figures = text.replace(DIRECTION, '').trim()
   if (text === '') return { value: undefined }
   switch (schema.type) {
     case 'boolean': {
@@ -49,10 +51,10 @@ export function readCell(cell: Json | undefined, schema: DataSchema, writing: Wr
       return YES.has(word) ? { value: true } : NO.has(word) ? { value: false } : wrong('not_readable', `${shown(text)} is neither yes nor no.`)
     }
     case 'integer': {
-      const number = plainNumber(text, writing)
+      const number = plainNumber(figures, writing)
       return number !== null && /^-?\d+(?:\.0+)?$/.test(number) && Number.isSafeInteger(Number(number)) ? { value: Number(number) } : wrong('not_readable', `${shown(text)} is no whole number.`)
     }
-    case 'string': return readText(text, read.text, schema, writing)
+    case 'string': return readText(schema.format === undefined ? text : figures, read.text, schema, writing)
     case 'array':
     case 'object':
       try {
@@ -69,8 +71,8 @@ function readText(text: string, whole: string, schema: Extract<DataSchema, { typ
     return same === undefined ? wrong('not_readable', `${shown(text)} is none of: ${schema.enum.slice(0, 10).join(', ')}. Say what it means.`) : { value: same }
   }
   if (schema.format === 'decimal') {
-    const [amount, currency] = withoutCurrency(text)
-    if (currency !== null && schema.currency !== undefined && currency !== schema.currency) return wrong('not_readable', `${shown(text)} is in ${currency}, and this field is in ${schema.currency}.`)
+    const { amount, currencies } = withoutCurrency(text)
+    if (currencies !== null && schema.currency !== undefined && !currencies.includes(schema.currency)) return wrong('not_readable', `${shown(text)} is in ${currencies.join(' or ')}, and this field is in ${schema.currency}.`)
     const number = plainNumber(amount, writing)
     return number === null ? wrong('not_readable', `${shown(text)} is no amount in the form ${writing.decimal === ',' ? '1.234,56' : '1,234.56'}.`) : { value: number }
   }
@@ -100,20 +102,50 @@ function fromJson(value: Json, schema: DataSchema): CellValue {
   return { value }
 }
 
-const SIGNS: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', $: 'USD' }
+/**
+ * What stands beside an amount in place of the three letters, and what it can mean: a yen and a yuan have the same sign, and four countries
+ * write "kr". A dollar sign alone is read as nothing: too many countries have one.
+ */
+const SIGNS: ReadonlyMap<string, readonly string[] | null> = new Map([
+  ['$', null], ['us$', ['USD']], ['a$', ['AUD']], ['c$', ['CAD']], ['ca$', ['CAD']], ['nz$', ['NZD']], ['s$', ['SGD']], ['hk$', ['HKD']], ['mx$', ['MXN']], ['r$', ['BRL']],
+  ['€', ['EUR']], ['euro', ['EUR']], ['£', ['GBP']], ['e£', ['EGP']], ['fr', ['CHF']], ['kr', ['SEK', 'NOK', 'DKK', 'ISK']], ['zł', ['PLN']], ['kč', ['CZK']], ['ft', ['HUF']], ['lei', ['RON', 'MDL']], ['лв', ['BGN']],
+  ['₽', ['RUB']], ['₴', ['UAH']], ['₺', ['TRY']], ['tl', ['TRY']], ['₪', ['ILS']], ['r', ['ZAR']], ['₦', ['NGN']],
+  ['₹', ['INR']], ['rs', ['INR', 'PKR', 'LKR', 'NPR']], ['¥', ['JPY', 'CNY']], ['￥', ['JPY', 'CNY']], ['円', ['JPY']], ['元', ['CNY', 'TWD']], ['₩', ['KRW']], ['₫', ['VND']], ['฿', ['THB']], ['₱', ['PHP']], ['rp', ['IDR']],
+])
+/** `undefined`: these letters are no currency. */
+const currenciesOf = (mark: string): readonly string[] | null | undefined => (/^[A-Z]{3}$/.test(mark) ? [mark] : SIGNS.get(mark.toLowerCase().replace(/\.$/, '')))
 
-/** `EUR 1.234,56`, `1.234,56 €`. A dollar sign is read as nothing: many countries have one. */
-function withoutCurrency(text: string): [amount: string, currency: string | null] {
-  const found = /^(-?)\s*(?:([A-Z]{3})\b|([€£¥$]))\s*(-?.*)$/u.exec(text) ?? null
-  if (found) return [`${found[1]}${found[4]}`, found[2] ?? (found[3] === '$' ? null : SIGNS[found[3]!]!)]
-  const behind = /^(.*?)\s*(?:\b([A-Z]{3})|([€£¥$]))$/u.exec(text)
-  return behind ? [behind[1]!, behind[2] ?? (behind[3] === '$' ? null : SIGNS[behind[3]!]!)] : [text, null]
+interface Amount {
+  amount: string
+  /** Those that it can be in. Null when nothing says it. */
+  currencies: readonly string[] | null
 }
 
-/** Between thousands stands the other sign, a blank or an apostrophe, always the same one. */
+/** `EUR 1.234,56`, `1.234,56 €`, `-$5.00 USD`, `(5,00 zł)`. What is no currency stays in the amount, which then is none. */
+function withoutCurrency(text: string): Amount {
+  const inside = /^\((.*)\)$/u.exec(text)
+  if (inside) {
+    const { amount, currencies } = withoutCurrency(inside[1]!.trim())
+    return { amount: `(${amount})`, currencies }
+  }
+  let [amount, currencies]: [string, Amount['currencies']] = [text, null]
+  const before = /^([+−-]?)\s*([^\d\s()+−-]+)\s*(?=[\d(+−-])(.*)$/u.exec(amount)
+  const first = before ? currenciesOf(before[2]!) : undefined
+  if (first !== undefined) [amount, currencies] = [`${before![1]}${before![3]}`, first]
+  const behind = /^(.*[\d)-])\s*([^\d\s()+−-]+)$/u.exec(amount)
+  const last = behind ? currenciesOf(behind[2]!) : undefined
+  if (last === undefined) return { amount, currencies }
+  const both = currencies === null || last === null ? (currencies ?? last) : currencies.filter((one) => last!.includes(one))
+  // two that are not the same: nobody can say which one is meant
+  return both?.length === 0 ? { amount: text, currencies: null } : { amount: behind![1]!, currencies: both }
+}
+
+const DIRECTION = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+
+/** Between thousands stands the other sign, a blank or an apostrophe, always the same one. India puts one after each two digits before them: `12,34,567.00`. */
 const NUMBERS = {
   ',': /^([+-]?)(\d{1,3}(?:([.\u00a0\u202f '’])\d{3})(?:\3\d{3})*|\d+)(?:,(\d+))?$/u,
-  '.': /^([+-]?)(\d{1,3}(?:([,\u00a0\u202f '’])\d{3})(?:\3\d{3})*|\d+)(?:\.(\d+))?$/u,
+  '.': /^([+-]?)(\d{1,3}(?:([,\u00a0\u202f '’])\d{3})(?:\3\d{3})*|\d{1,2}(?:,\d{2})+,\d{3}|\d+)(?:\.(\d+))?$/u,
 }
 
 /** `1.234,56` as `1234.56`. Also `(120.00)` and `120.00-`, as accountants write what is owed. Null when a sign is in the wrong place. */
@@ -126,10 +158,14 @@ export function plainNumber(text: string, { decimal }: Pick<Writing, 'decimal'>)
   return `${minus !== undefined || found[1] === '-' ? '-' : ''}${whole}${found[4] === undefined ? '' : `.${found[4]}`}`
 }
 
+/** Three numbers, also with a blank behind the dots as `31. 12. 2026` or a Bulgarian "г." for the year, and what stands behind the day. */
+const DAY = /^(\d{1,4})(?:[-/]|\.\s?)(\d{1,2})(?:[-/]|\.\s?)(\d{1,4})\.?(?:\s?г\.)?(?:(?:,?\s+|T)(\d{1,2}[:.]\d{2}.*))?$/
+/** `14:30`, `14.30 Uhr`, `2:30:00 PM`, `14:30:00.123+01`, `14:30 UTC`. */
+const TIME = /^(\d{1,2})([:.])(\d{2})(?:\2(\d{2})(?:[.,]\d+)?)?(?:\s*([ap])\.?\s?m\.?|\s*Uhr)?\s*(Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)?$/i
+
 /** `31.12.2026` as `2026-12-31`. A year with two digits is one of this century. A time behind the day is left out. */
 export function plainDay(text: string, { days }: Pick<Writing, 'days'>): string | null {
-  const day = text.replace(/[T ]\d{1,2}:\d{2}.*$/, '').trim()
-  const found = /^(\d{1,4})[-./](\d{1,2})[-./](\d{1,4})$/.exec(day)
+  const found = DAY.exec(text.trim())
   if (!found) return null
   const [, a, b, c] = found as unknown as [string, string, string, string]
   // four digits in front are a year, whatever the others look like
@@ -142,10 +178,14 @@ export function plainDay(text: string, { days }: Pick<Writing, 'days'>): string 
 /** Without a zone it is read as UTC. */
 function plainMoment(text: string, writing: Writing): string | null {
   const day = plainDay(text, writing)
-  const time = /[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/.exec(text)
-  if (day === null || !time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return null
-  const zone = time[4] ?? 'Z'
-  return `${day}T${time[1]!.padStart(2, '0')}:${time[2]}:${time[3] ?? '00'}${zone.length === 5 ? `${zone.slice(0, 3)}:${zone.slice(3)}` : zone}`
+  const time = TIME.exec(DAY.exec(text)?.[4] ?? '')
+  if (day === null || !time) return null
+  const [, hour, , minute, second = '00', half, zone = 'Z'] = time as unknown as [string, string, string, string, string?, string?, string?]
+  // midnight is 12:00 AM and noon 12:00 PM
+  const hours = half === undefined ? Number(hour) : Number(hour) > 12 ? 24 : (Number(hour) % 12) + (half.toLowerCase() === 'p' ? 12 : 0)
+  if (hours > 23 || Number(minute) > 59 || Number(second) > 59) return null
+  const digits = zone.slice(1).replace(':', '').padEnd(4, '0')
+  return `${day}T${String(hours).padStart(2, '0')}:${minute}:${second}${/^[+-]/.test(zone) ? `${zone[0]}${digits.slice(0, 2)}:${digits.slice(2)}` : 'Z'}`
 }
 
 /**
@@ -154,25 +194,50 @@ function plainMoment(text: string, writing: Writing): string | null {
  */
 export function guessWriting(cells: Iterable<Json | undefined>): Writing & { isSure: { decimal: boolean; days: boolean } } {
   const votes = { comma: 0, dot: 0, dmy: 0, mdy: 0, ymd: 0 }
+  const short: ShortDay[] = []
   for (const cell of cells) {
     if (typeof cell !== 'string') continue
-    const text = cell.trim()
-    const day = /^(\d{1,4})[-./](\d{1,2})[-./](\d{1,4})(?:[T ]|$)/.exec(text)
+    const text = cell.replace(DIRECTION, '').trim()
+    const day = DAY.exec(text)
     if (day) {
-      const [first, second] = [Number(day[1]), Number(day[2])]
-      if (day[1]!.length === 4) votes.ymd++
-      else if (first > 12 && first <= 31) votes.dmy++
-      else if (second > 12 && second <= 31) votes.mdy++
+      const [, first, second, third] = day as unknown as ShortDay
+      if (first.length === 4) votes.ymd++
+      else if (third.length < 3) short.push(day as unknown as ShortDay)
+      else if (Number(first) > 12 && Number(first) <= 31) votes.dmy++
+      else if (Number(second) > 12 && Number(second) <= 31) votes.mdy++
       continue
     }
-    const [amount] = withoutCurrency(text)
-    if (/,\d{1,2}-?$|\.\d{3},\d|,\d{4,}$/.test(amount) && plainNumber(amount, { decimal: ',' }) !== null) votes.comma++
-    else if (/\.\d{1,2}-?$|,\d{3}\.\d|\.\d{4,}$/.test(amount) && plainNumber(amount, { decimal: '.' }) !== null) votes.dot++
+    const { amount } = withoutCurrency(text)
+    if (/,\d{1,2}[-)]?$|\.\d{3},\d|,\d{4,}$/.test(amount) && plainNumber(amount, { decimal: ',' }) !== null) votes.comma++
+    else if (/\.\d{1,2}[-)]?$|,\d{3}\.\d|\.\d{4,}$/.test(amount) && plainNumber(amount, { decimal: '.' }) !== null) votes.dot++
   }
+  const isYearKnown = voteOfShort(short, votes)
   const days = (['dmy', 'mdy', 'ymd'] as const).reduce((best, one) => (votes[one] > votes[best] ? one : best), 'ymd')
   return {
     decimal: votes.comma > votes.dot ? ',' : '.',
     days: votes[days] > 0 ? days : votes.comma > votes.dot ? 'dmy' : 'ymd',
-    isSure: { decimal: votes.comma > 0 !== votes.dot > 0, days: [votes.dmy, votes.mdy, votes.ymd].filter((count) => count > 0).length === 1 },
+    isSure: { decimal: votes.comma > 0 !== votes.dot > 0, days: [votes.dmy, votes.mdy, votes.ymd].filter((count) => count > 0).length === 1 && isYearKnown },
   }
+}
+
+type ShortDay = readonly [whole: string, first: string, second: string, third: string]
+
+/**
+ * Days whose year has two digits: 26/12/31 is the last day of 2026 in Japan, and the 26th of December 2031 in Spain. A file holds many
+ * days and few years, so the year is where fewer different numbers stand. False when that does not tell. Beside days with a whole year it is
+ * not asked: the others may be the numbers of versions.
+ */
+function voteOfShort(days: readonly ShortDay[], votes: { dmy: number; mdy: number; ymd: number }): boolean {
+  if (days.length === 0) return true
+  const [firsts, lasts] = ([1, 3] as const).map((at) => new Set(days.map((day) => Number(day[at])))) as [Set<number>, Set<number>]
+  const isAlone = votes.dmy + votes.mdy + votes.ymd === 0
+  const isNoDay = (one: number) => one === 0 || one > 31
+  const monthFirst = days.filter(([, , second]) => Number(second) > 12).length
+  const [isFirst, isLast] = [[...firsts].some(isNoDay) || firsts.size * 2 <= lasts.size, [...lasts].some(isNoDay) || lasts.size * 2 <= firsts.size || monthFirst > 0]
+  if (isAlone && isFirst && !isLast) votes.ymd += days.length
+  else {
+    votes.mdy += monthFirst
+    votes.dmy += days.filter(([, first]) => Number(first) > 12).length
+  }
+  return !isAlone || isFirst !== isLast
 }

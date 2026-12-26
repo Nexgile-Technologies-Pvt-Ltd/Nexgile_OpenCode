@@ -259,8 +259,8 @@ function lineAt(text: string, from: number, place: number, separator: Separator)
     const begin = at
     while (at < text.length && text[at] !== separator && text[at] !== '\n') at++
     const isLast = text[at] !== separator
-    cell += text.slice(begin, at)
-    if (isLast && cell.endsWith('\r')) cell = cell.slice(0, -1)
+    // one that stands in quotation marks belongs to the cell
+    cell += text.slice(begin, isLast && at > begin && text[at - 1] === '\r' ? at - 1 : at)
     cells.push(cell)
     at++
     if (isLast) return { cells, isOpen: false, next: at, nextPlace: nextPlace + 1 }

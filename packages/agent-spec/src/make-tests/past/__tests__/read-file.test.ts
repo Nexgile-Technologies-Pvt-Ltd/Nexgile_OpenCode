@@ -1,6 +1,8 @@
 /** Files as other programs write them. */
 import { describe, expect, test } from 'bun:test'
-import { LARGEST_PAST_FILE, MOST_PAST_ROWS, type PastFile, readPastFile, type ReadFileOptions } from '../../index.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { randomFrom } from '../../../files/__tests__/random.ts'
+import { LARGEST_PAST_FILE, MOST_PAST_ROWS, type PastFile, readPastFile, type ReadFileOptions, SEPARATORS } from '../../index.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 const read = (from: string | Uint8Array, options?: ReadFileOptions): PastFile => {
@@ -68,6 +70,23 @@ describe('CSV', () => {
   test('the line ends of old programs', () => {
     expect(rows(read('a,b\r1,2\r3,4\r'))).toEqual([[2, '1', '2'], [3, '3', '4']])
   })
+})
+
+// what a program writes is what is read, whatever stands in the cells
+test('random tables, written and read again', () => {
+  const random = randomFrom(20261226)
+  const signs = ['"', '""', '\t', '\n', '\r\n', '\r', ',', ';', '|', ' ', 'a', 'ä', '=', "'", '-', '1', '.', '\u00a0', 'sep=', '€', '[', '{', '#N/A', '漢']
+  const cell = () => Array.from({ length: random(5) }, () => signs[random(signs.length)]!).join('')
+  for (let round = 0; round < 5_000; round++) {
+    const [separator, end, width] = [SEPARATORS[random(4)]!, random(2) === 0 ? '\n' : '\r\n', 2 + random(3)]
+    const cells = Array.from({ length: 1 + random(4) }, () => Array.from({ length: width }, cell)).filter((row) => row.some((one) => one.trim() !== ''))
+    if (cells.length === 0) continue
+    const written = (one: string) => (/["\r\n]/.test(one) || one.includes(separator) || random(5) === 0 ? `"${one.replaceAll('"', '""')}"` : one)
+    const text = [cells[0]!.map((_, index) => `c${index}`), ...cells].map((row) => row.map(written).join(separator)).join(end) + (random(2) === 0 ? end : '')
+    const file = read(random(2) === 0 ? text : utf16(text, random(2) === 0, true), { separator })
+    if (!isDeepStrictEqual(file.rows.map((row) => row.cells), cells)) expect({ text, cells: file.rows.map((row) => row.cells) }).toEqual({ text, cells })
+    expect(file.unusable).toEqual([])
+  }
 })
 
 describe('character sets', () => {
