@@ -24,6 +24,9 @@ export function planRunnerQuota(quotas: QuotaService): RunnerQuota {
     async beforeRun(tx, ws) {
       await canRun(tx, ws.resourceClass, ws.id)
     },
+    async mayRun(tx, except) {
+      return (await quotas.check(tx, 'runners.running.max', { adding: 1, ...(except ? { except } : {}) })).allowed
+    },
     async beforeResize(tx, resourceClass) {
       await quotas.enforce(tx, 'runner.resource_classes', { resourceClass })
     },

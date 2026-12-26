@@ -15,6 +15,8 @@ export interface RunnerQuota {
   beforeCreate(tx: OrgTx, resourceClass: string): Promise<void>
   /** This workspace starts (or wakes). */
   beforeRun(tx: OrgTx, ws: WorkspaceRow): Promise<void>
+  /** Whether one more may run beside those that run now; `except` is the workspace to start. */
+  mayRun(tx: OrgTx, except: string | null): Promise<boolean>
   /** A workspace is given this resource class. */
   beforeResize(tx: OrgTx, resourceClass: string): Promise<void>
 }
@@ -27,6 +29,9 @@ export function settingsRunnerQuota(config: Pick<RunnersConfig, 'maxWorkspaces' 
     },
     async beforeRun(tx, ws) {
       if ((await countRunning(tx, ws.id)) >= config.maxRunning) throw quotaExceeded('running', config.maxRunning)
+    },
+    async mayRun(tx, except) {
+      return (await countRunning(tx, except)) < config.maxRunning
     },
     async beforeResize() {},
   }

@@ -53,7 +53,8 @@ import type { WorkspaceActivitySource } from './idle.ts'
 import { mayStartAfterFailure } from './lifecycle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
-import { getWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
+import { makingRoom, stopRestingAgent } from './resting-agents.ts'
+import { getWorkspace, lockOrgLimits, lockWorkspace, markWorkspaceActive, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'azure_devops_event' | 'bitbucket_event' | 'platform_call'
@@ -265,10 +266,12 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
 export function createRunnerServices(options: RunnerServicesOptions): RunnerServices {
   const { config, db, logger } = options
   const now = options.now ?? Date.now
-  const quota = options.quota ?? settingsRunnerQuota(config.runners)
+  const queue = createJobQueue(db)
+  const quota = makingRoom(options.quota ?? settingsRunnerQuota(config.runners), (tx) =>
+    stopRestingAgent(tx, { now, auditSink: options.auditSink, queue, ...(options.activity ? { activity: options.activity } : {}) }),
+  )
   const provider = options.provider !== undefined ? options.provider : providerFor(config, logger, options.metrics)
   const readiness = options.readiness ?? defaultReadinessChecks
-  const queue = createJobQueue(db)
   const reconciler = provider
     ? new Reconciler({
         db,
@@ -347,7 +350,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
             { action: 'workspace.started', orgId, actor, target: { type: 'workspace', id: workspaceId }, outcome: 'success', details: { reason, from_state: ws.state } },
             tx,
           )
-        }
+        } else await markWorkspaceActive(tx, [workspaceId], new Date(now())) // somebody uses it: no other takes its place (resting-agents.ts)
         return changed
       },
       { name: 'runners.ensure_running' },

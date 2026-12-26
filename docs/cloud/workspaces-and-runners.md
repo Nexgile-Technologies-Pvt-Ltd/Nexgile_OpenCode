@@ -165,6 +165,13 @@ detector (job `abuse.detect`, every 5 minutes on the worker) stops a workspace w
 for 60 minutes without agent work, with reason `abuse` (audited `workspace.stopped` by the system), and suspends one
 that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
 
+**Room under the limit** (`resting-agents.ts`). Agent workspaces and Studio's count toward `runners.running.max`, but
+nobody sees them in the list under Agents. When a create or a start would pass the limit, the agent workspace that rests
+longest is asked to stop in the same transaction (`idle`, audited like any idle stop) and the start goes on: conditions 1,
+2 and 4 hold for it, and nothing used it for 2 minutes (`AGENT_REST_MINUTES`; `ensureRunning` moves `last_active_at` each
+time a service asks for a runner that runs). Its next question or job starts it again. The workspaces people opened are never stopped for
+this: when only those and working agents are left, the answer is 402 `quota_exceeded`.
+
 **Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
 (`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged
 `workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's

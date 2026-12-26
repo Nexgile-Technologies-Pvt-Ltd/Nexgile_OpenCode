@@ -282,6 +282,48 @@ describe('idle stop (step 8)', () => {
   })
 })
 
+describe('the limit of running workspaces (resting-agents.ts)', () => {
+  test('a start takes the place of the project agent that rests longest, never of a person, a busy agent or one asked just now', async () => {
+    const { svc } = runnerServices({ ...cfg, runners: { ...cfg.runners, maxRunning: 4 } })
+    const org = await freshOrg()
+    const person = await running(svc, org)
+    const working = await running(svc, org, { kind: 'specs_agent' })
+    const longest = await running(svc, org, { kind: 'specs_agent' })
+    const rested = await running(svc, org, { kind: 'specs_agent' })
+    const waiting = await insert(org, { kind: 'specs_agent' })
+    await w.t.db.withOrg(org, (tx) => setDesiredState(tx, waiting, 'stopped', 'api_stop'))
+    await settle(svc, org, waiting)
+    busy.set(person, false).set(working, true).set(longest, false).set(rested, false)
+    const start = () => svc.wake(org, waiting, 'platform_call')
+
+    // the answers of all three just ended
+    await w.t.db.withOrg(org, (tx) => markWorkspaceActive(tx, [longest, rested, working], new Date(w.clock.now)))
+    w.clock.now += minutes(1)
+    await expect(start()).rejects.toMatchObject({ reason: 'quota' })
+    w.clock.now += minutes(1)
+    // a question for this one arrives before its runner says that it works
+    expect(await svc.wake(org, longest, 'platform_call')).toBe('already')
+    expect((await row(longest)).last_active_at.getTime()).toBe(w.clock.now)
+
+    expect(await start()).toBe('woken')
+    expect(await row(rested)).toMatchObject({ desired_state: 'stopped', desired_reason: 'idle' })
+    for (const id of [person, working, longest]) expect((await row(id)).desired_state).toBe('running')
+    expect((await audit('workspace.stopped', rested)).map((e) => e.details)).toEqual([{ reason: 'idle', from_state: 'running' }])
+    await settle(svc, org, rested)
+    await settle(svc, org, waiting)
+    expect([(await row(rested)).state, (await row(waiting)).state]).toEqual(['stopped', 'running'])
+
+    // nobody rests any more: the limit holds, for a new workspace too
+    await expect(svc.wake(org, rested, 'platform_call')).rejects.toMatchObject({ reason: 'quota' })
+    w.clock.now += minutes(2)
+    busy.set(waiting, null)
+    const made = await svc.createAgentWorkspace({ orgId: org, ownerUserId: ctx.members.A.owner.userId, specProjectId: Bun.randomUUIDv7(), repositoryIds: [] })
+    expect(await row(longest)).toMatchObject({ desired_state: 'stopped', desired_reason: 'idle' })
+    expect(await row(made.id)).toMatchObject({ desired_state: 'running' })
+    for (const id of [person, working, longest, rested]) busy.delete(id)
+  })
+})
+
 describe('scheduled wakes (step 6)', () => {
   test('a stopped workspace whose next_wake_at has passed is woken with reason scheduled; next_wake_at is cleared when it runs', async () => {
     const { svc } = runnerServices()

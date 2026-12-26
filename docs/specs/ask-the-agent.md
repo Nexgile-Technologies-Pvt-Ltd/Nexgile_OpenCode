@@ -759,6 +759,11 @@ The rules:
 | Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
+The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.
+When that limit is reached, the agent of another project that has rested for 2 minutes makes room by itself. The answer
+"as many workspaces are running as the plan allows" means that all of them work or belong to people: stop one under
+**Agents**, or ask again later.
+
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).
 
