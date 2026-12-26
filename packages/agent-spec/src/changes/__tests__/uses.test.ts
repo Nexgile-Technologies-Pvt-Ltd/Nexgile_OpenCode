@@ -4,7 +4,7 @@ import { readPackage } from '../../files/index.ts'
 import { PACKAGE_PARTS, type AgentPackage, type PartName } from '../../schema/index.ts'
 import { namedBy, usesIn, usesOf } from '../index.ts'
 import { referencesOf } from '../references.ts'
-import { models } from './every-change.ts'
+import { models } from './every-change/index.ts'
 import { schemasOf, type Schema } from './schemas.ts'
 
 const refund = readPackage(example('v1/refund')).package.model as AgentPackage

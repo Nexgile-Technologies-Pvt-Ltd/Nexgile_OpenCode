@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
-import { CHANGE_KEYS } from '@nexgile/agent-spec/changes'
+import { CHANGE_KEYS, describeChanges } from '@nexgile/agent-spec/changes'
 import type { ChangeRefusal, InstallRefusal } from '@nexgile/agent-runtime/releases'
+import { everyChange, largerChanges } from '@nexgile/agent-spec/changes/__tests__/every-change'
 import { LANGUAGES, LOCALES, textsOf } from '../../i18n/index.ts'
 import { changeWords, refusalText, unclearText, valueText, type ReleaseChange } from '../changes.ts'
 
@@ -19,8 +20,8 @@ test('everything that can be different in a package has a name in each language,
 
 test('a change in words: where it is, what is different, and both values', () => {
   const words = changeWords(en, CHANGE)
-  expect({ ...words, before: plain(words.before), after: plain(words.after) }).toEqual({ where: 'Action “Book a refund”', what: 'Limit', before: 'At most EUR 5,000.00 a day, for each agent.', after: 'At most EUR 8,000.00 a day, for each agent.' })
-  expect(plain(changeWords(de, CHANGE).after)).toBe('Höchstens 8.000,00 EUR am Tag, für jeden Agenten.')
+  expect({ ...words, before: plain(words.before), after: plain(words.after) }).toEqual({ where: 'Action “Book a refund”', what: 'Limit', before: 'At most EUR 5,000.00 a day, for each agent. It adds up ${input.amount}.', after: 'At most EUR 8,000.00 a day, for each agent. It adds up ${input.amount}.' })
+  expect(plain(changeWords(de, CHANGE).after)).toBe('Höchstens 8.000,00 EUR am Tag, für jeden Agenten. Zusammengezählt wird ${input.amount}.')
   expect(changeWords(en, { ...CHANGE, key: 'step.deadline', part: 'workflows', id: 'refund', title: 'Refund', inside: [PAY], before: '48h', after: '3d' })).toEqual({ where: 'Workflow “Refund” › Step “Pay it back”', what: 'Deadline', before: '48 hours', after: '3 days' })
   // a value that came or went stands on one side only
   expect(changeWords(en, { ...CHANGE, key: 'agent.tools', kind: 'added', part: 'agents', id: 'clerk', title: 'Clerk', before: undefined, after: 'action:book-refund' })).toEqual({ where: 'Agent “Clerk”', what: 'New: Tool', before: null, after: 'action:book-refund' })
@@ -49,6 +50,25 @@ test('values in words, and signs that hide in a text are seen', () => {
   ])
   expect(changeWords(en, { ...CHANGE, title: 'Pay \u202eback' }).where).toBe('Action “Pay [U+202E]back”')
 })
+
+test('fields that are called like a word of ours are fields of the package, and an empty value is no place', () => {
+  expect(valueText(en, { list: ['a'], in: 'x', behind: '5m' })).toBe('list: a, in: x, behind: 5 minutes')
+  expect(valueText(en, { with: {} })).toBe('with: (nothing)')
+})
+
+test('for every small change of a package, the two sides never say the same', () => {
+  const alike: string[] = []
+  let count = 0
+  for (const { what, before, after } of [...everyChange(), ...largerChanges()]) {
+    for (const change of describeChanges(before, after).changes) {
+      count++
+      const words = changeWords(en, { ...change, words: undefined } as unknown as ReleaseChange)
+      if (words.before !== null && words.before === words.after) alike.push(`${what}: ${words.before}`)
+    }
+  }
+  expect(alike).toEqual([])
+  expect(count).toBeGreaterThan(8_000)
+}, 60_000)
 
 test('every reason of the Runtime against a release has a sentence of the Console', () => {
   const reasons: Record<Exclude<InstallRefusal | ChangeRefusal, 'not_found' | 'reason_unusable'>, true> = {

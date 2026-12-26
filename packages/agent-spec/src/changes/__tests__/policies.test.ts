@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { describeChanges, type Risk } from '../index.ts'
-import { versionOf } from './every-change.ts'
+import { versionOf } from './every-change/index.ts'
 
 const policy = (text: string) => versionOf({ policies: { p: text } })
 const changes = (before: string, after: string) => describeChanges(policy(before), policy(after)).changes

@@ -9,7 +9,7 @@ import { readPackage } from '../../files/index.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type AgentPackage } from '../../schema/index.ts'
 import { CHANGE_KEYS, describeChanges, type Change, type Risk } from '../index.ts'
 import { canonical } from '../values.ts'
-import { versionOf } from './every-change.ts'
+import { versionOf } from './every-change/index.ts'
 
 type Model = AgentPackage & Record<string, unknown>
 const models = ['v1/refund', 'v1/everything', 'v1/credit'].map((name) => readPackage(example(name)).package.model as Model)

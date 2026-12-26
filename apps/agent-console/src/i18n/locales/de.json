@@ -262,6 +262,7 @@
   "agents.change.trigger.time_zone": "Zeitzone",
   "agents.change.trigger.title": "Name",
   "agents.change.trigger.when_missed": "Wenn ein Termin verpasst wurde",
+  "agents.change.value.adds": "{{limit}} Zusammengezählt wird {{value}}.",
   "agents.change.value.behind": "hinter: {{thing}}",
   "agents.change.value.first": "als Erstes",
   "agents.change.value.no": "nein",

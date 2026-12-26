@@ -1,7 +1,7 @@
 /** Every small change of two packages that use every field: nothing is overlooked, and every key of the list can really come. */
 import { expect, test } from 'bun:test'
 import { CHANGE_KEYS, describeChanges } from '../index.ts'
-import { everyChange, largerChanges } from './every-change.ts'
+import { everyChange, largerChanges } from './every-change/index.ts'
 
 test('every field has its key: nothing changes without a word, and every key comes', () => {
   const met = new Set<string>()

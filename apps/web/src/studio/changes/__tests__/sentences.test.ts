@@ -9,7 +9,7 @@ import { partsOf } from '@nexgile/agent-spec/signs'
 import type { StudioChange } from '@nexgile/platform-client'
 import { i18n, setupI18n, SUPPORTED_LANGUAGE_CODES } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { everyChange, largerChanges } from '../../../../../../packages/agent-spec/src/changes/__tests__/every-change'
+import { everyChange, largerChanges } from '@nexgile/agent-spec/changes/__tests__/every-change'
 import { placesOf } from '../places'
 import { LONGEST_VALUE, sentenceOf, textOf } from '../sentences'
 

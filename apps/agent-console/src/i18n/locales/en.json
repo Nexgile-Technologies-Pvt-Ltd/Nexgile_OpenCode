@@ -262,6 +262,7 @@
   "agents.change.trigger.time_zone": "Time zone",
   "agents.change.trigger.title": "Name",
   "agents.change.trigger.when_missed": "When a time was missed",
+  "agents.change.value.adds": "{{limit}} It adds up {{value}}.",
   "agents.change.value.behind": "behind {{thing}}",
   "agents.change.value.first": "the first",
   "agents.change.value.no": "no",

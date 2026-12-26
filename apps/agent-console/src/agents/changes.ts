@@ -38,7 +38,11 @@ export function changeWords(texts: Texts, change: ReleaseChange): ChangeWords {
   const what = isThing ? things.pop()! : nameOf(texts, key)
   const said = kind === 'changed' ? what : t(`agents.change.did.${kind}`, { what })
   const shows = !words && !(isThing && kind !== 'moved' && kind !== 'renamed')
-  return { where: things.join(' › '), what: said, before: shows && before !== undefined ? valueText(texts, before) : null, after: shows && after !== undefined ? valueText(texts, after) : null }
+  const textOf = (value: unknown): string => (kind === 'moved' ? standing(texts, isObject(value) ? value : {}) : valueText(texts, value))
+  const [was, is] = [before, after].map((value) => (shows && value !== undefined ? textOf(value) : null)) as [string | null, string | null]
+  // two values with the same words, such as "x" and a list with nothing but "x": then as they stand in the package
+  const isAlike = was !== null && was === is
+  return { where: things.join(' › '), what: said, before: isAlike ? visible(JSON.stringify(before)) : was, after: isAlike ? visible(JSON.stringify(after)) : is }
 }
 
 const NEW_NAMES: Readonly<Record<string, TextKey>> = { action: 'agents.changes.newName.action', agent: 'agents.changes.newName.agent', workflow: 'agents.changes.newName.workflow' }
@@ -64,11 +68,13 @@ export function valueText(texts: Texts, value: unknown): string {
   if (Array.isArray(value)) return value.length === 0 ? t('agents.change.value.nothing') : value.map((one) => valueText(texts, one)).join(', ')
   if (!isObject(value)) return String(value)
   const fields = Object.entries(value)
+  if (fields.length === 0) return t('agents.change.value.nothing')
   const { amount, currency, max, per } = value
   if (fields.length === 2 && typeof amount === 'string' && typeof currency === 'string') return moneyIn(language, { value: amount, currency })
-  if (typeof max !== 'undefined' && typeof per === 'string' && typeof value.for === 'string' && ('sum_of' in value || 'count_of' in value)) return limitText(texts, { per, for: value.for, max: String(max), currency: typeof currency === 'string' ? currency : null } as Limit)
-  if ('behind' in value || 'in' in value || 'list' in value) return standing(texts, value)
-  if (fields.length === 0) return t('agents.change.value.first')
+  if (typeof max !== 'undefined' && typeof per === 'string' && typeof value.for === 'string' && ('sum_of' in value || 'count_of' in value)) {
+    const limit = limitText(texts, { per, for: value.for, max: String(max), currency: typeof currency === 'string' ? currency : null } as Limit)
+    return typeof value.sum_of === 'string' ? t('agents.change.value.adds', { limit, value: visible(value.sum_of) }) : limit
+  }
   return fields.map(([name, one]) => `${visible(name)}: ${isObject(one) ? `(${valueText(texts, one)})` : valueText(texts, one)}`).join(', ')
 }
 

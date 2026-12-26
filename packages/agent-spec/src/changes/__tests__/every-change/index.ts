@@ -1,8 +1,8 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
-import { example } from '../../files/__tests__/helpers.ts'
-import { readPackage } from '../../files/index.ts'
-import { PACKAGE_PARTS, readPart, type AgentPackage, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../schema/index.ts'
-import type { Version } from '../index.ts'
+import { example } from '../../../files/__tests__/helpers.ts'
+import { readPackage } from '../../../files/index.ts'
+import { PACKAGE_PARTS, readPart, type AgentPackage, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import type { Version } from '../../index.ts'
 
 type Path = (string | number)[]
 export interface OneChange {
