@@ -1030,6 +1030,12 @@
       "outcome": "pass",
       "checked": "every named test passes in the real app: accessibility with axe, speed, recovery after a crash, languages",
       "at": "2026-12-26T05:34:44.166Z"
+    },
+    "desktop/E15-artifacts": {
+      "outcome": "fixed",
+      "checked": "All 40 test files of the page run in the real app, three repairs: an app that reads a name its hook does not give is refused with the right names; Publish to Claude is not offered without a Claude account; live runs with a real model pass",
+      "commit": "1370dec532",
+      "at": "2026-12-26T07:32:38.437Z"
     }
   },
   "unreachable": {
@@ -1083,6 +1089,7 @@
       "ai.connections.rotateKey",
       "ai.connections.update",
       "ai.hostedModel.get",
+      "ai.hostedModel.put",
       "ai.policy.get",
       "ai.policy.put",
       "audit.export",
@@ -1424,6 +1431,7 @@
       "specs.codeUploads.part",
       "specs.codeUses.get",
       "specs.codeUses.start",
+      "specs.collab.socket",
       "specs.collab.ticket",
       "specs.comments.createThread",
       "specs.comments.delete",
