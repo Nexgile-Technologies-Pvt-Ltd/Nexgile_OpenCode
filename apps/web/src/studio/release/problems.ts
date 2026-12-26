@@ -29,8 +29,7 @@ export function releaseProblem(t: TFunction, error: unknown): StudioProblem | { 
     if (data?.reason === 'not_open') return { text: data.release ? t('studio.releases.refused.notOpen', { state: stateWords(t, data.release) }) : t('studio.releases.refused.changed') }
     return { text: t(data ? STEPS[data.reason] : 'studio.releases.refused.changed') }
   }
-  const { limit, max, field } = detailsOf(error)
-  if (limit === 'studio_releases_per_org') return { text: t('studio.releases.refused.limit', { max: String(max) }) }
+  const { field } = detailsOf(error)
   const key = REASONS[reasonOf(error) ?? '']
   if (key) return { text: t(key) }
   if (field === 'until') return { text: t('studio.releases.refused.until') }

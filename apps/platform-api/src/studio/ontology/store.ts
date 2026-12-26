@@ -7,7 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { aloneBecause, canonicalText, entryDigest, reviewRank, riskOf, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
-import { STUDIO_MAP_LIMITS as L, type StudioMapAlone, type StudioMapDecision, type StudioMapDecisionKind, type StudioMapItem, type StudioMapKey, type StudioMapReviewers, type StudioMapRisk, type StudioMapState } from '@nexgile/platform-client'
+import { STUDIO_MAP_LIMITS as L, STUDIO_MAP_STATES, type StudioMapAlone, type StudioMapDecision, type StudioMapDecisionKind, type StudioMapItem, type StudioMapKey, type StudioMapReviewers, type StudioMapRisk, type StudioMapState } from '@nexgile/platform-client'
 import type { Source } from '@nexgile/agent-spec/schema'
 import { textList } from '../lists.ts'
 import { person } from '../projects/store.ts'
@@ -258,6 +258,10 @@ export async function countFiltered(tx: OrgTx, projectId: string, filter: ListFi
   const [row] = await tx.named('studio.map.list_count')<{ n: number }>`select count(*)::int as n from studio_map_entries e where ${filtered(tx, projectId, filter)}`
   return row!.n
 }
+
+/** How many entries the map has. What somebody took out is only kept so that no program brings it in again, and takes no room. */
+export const countEntries = (tx: OrgTx, projectId: string): Promise<number> =>
+  countFiltered(tx, projectId, { states: STUDIO_MAP_STATES.filter((state) => state !== 'removed'), kind: null, risk: null, owner: null, source: null, search: '' })
 
 export interface Facets {
   states: Record<StudioMapState, number>

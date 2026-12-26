@@ -2485,7 +2485,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Documents of a chat with the assistant, and their characters together | chat | 10 and 800,000 | — | 422 `limit_reached` (`details.limit`: `studio_documents_per_chat` or `studio_document_chars`) | STU-3 |
 | Findings of the check in an answer about a draft | answer | 50 | — | the answer counts all of them | STU-3 |
 | Entries on one page of the list of a business map | page | 100 | — | 400 `validation_failed`; the page says where the next one begins | ONT-6 |
-| Entries of a business map, with those that a person took out | project | 20,000 | — | 422 `limit_reached` (`details.limit`: `studio_map_entries_per_project`) | ONT-6 |
+| Entries of a business map, without those that a person took out | project | 20,000 | — | 422 `limit_reached` (`details.limit`: `studio_map_entries_per_project`) | ONT-6 |
 | Drafts in one import, and the guesses, questions and warnings of one of them | request | 20,000 and 200 | — | 400 `validation_failed` | ONT-6 |
 | Entries that one click approves together | request | 50 | — | 400 `validation_failed` | ONT-6 |
 | Characters of the reason or the note of a decision | decision | 1,000 | — | 400 `validation_failed` | ONT-6 |
@@ -2505,7 +2505,6 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Test reports of a project that are kept | project | 20 | — | the oldest one that belongs to no release goes | STU-8 |
 | Sign-in before a person approves or signs a release, makes a signing key or allows an exception | person | not older than 15 minutes | — | 401 `reauth_required` | STU-8 |
 | Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts | organisation; exception | 1 to 3,650; 366 | — | 400 `validation_failed` | STU-8 |
-| Releases that were signed, with those that were taken back | organisation | 2,000 | — | 422 `limit_reached` (`details.limit`: `studio_releases_per_org`) | STU-8 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |
@@ -2523,4 +2522,5 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Orders of one Runtime that did not end | Runtime | 50 | — | 409 `conflict` (`details.reason`: `too_many_orders`) | STU-12 |
 | An order with its input, and what comes back | order | 8 MiB and 16 MiB | — | 422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large | STU-12 |
 | What somebody typed into a try, and what came of it | order | 30 days | — | it is deleted | STU-12 |
+| Releases in the list that a Runtime gets | organisation | 2,000 | — | nothing is refused: what was taken back is in it (the last 1,500), then the newest release of each package, then the newest of the others | STU-12 |
 | Days for which the numbers of a Runtime are kept | Runtime | 400 days | — | older days are deleted | STU-12 |

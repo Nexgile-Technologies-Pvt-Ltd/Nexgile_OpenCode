@@ -174,6 +174,10 @@ run `studio leave` in the copy.
 - **Orders and answers** are encrypted with the organisation's key and deleted after 30 days.
 - **The list of releases is a state and no message**: the Runtime says the digest of the list that it has, and gets the whole one when it is
   another. `releasesChanged(tx)` in `releases.ts` tells the connected Runtimes at once.
+- **An organisation can have more releases than the list.** A Runtime takes 2,000 and refuses a longer list, so `listForRuntimes` in
+  `releases/store.ts` chooses. What was taken back comes first, however old it is: all of it, or the last 1,500. Then the newest release of
+  each package, one for the real work and one for tests. Then what is left: the releases for the real work before those for tests, and the
+  newest first. A release that has no room is still in Studio, and its file can be installed by hand.
 - **Old Runtimes.** A field that one side does not know is left out and is no error. What changes the meaning of an order gets a new
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
   of the first programs. The schemas have to read them for ever.

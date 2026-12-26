@@ -554,7 +554,16 @@ describe('numbers', () => {
 describe('the list of releases', () => {
   let releases: StudioLinkRelease[] = []
   const FILE = new Uint8Array([1, 2, 3])
-  const list: ReleaseList = { list: async (tx) => (tx.orgId === A ? releases : []), file: async (tx, digest) => (tx.orgId === A && releases.some((r) => r.digest === digest) ? FILE : null) }
+  /** How often the whole list was read. */
+  let reads = 0
+  const list: ReleaseList = {
+    list: async (tx) => {
+      reads++
+      return tx.orgId === A ? releases : []
+    },
+    mark: async (tx) => (tx.orgId === A ? JSON.stringify(releases) : ''),
+    file: async (tx, digest) => (tx.orgId === A && releases.some((r) => r.digest === digest) ? FILE : null),
+  }
   let app: WorldApp
   let link: StudioLinkService
   const release = (version: string, state: StudioLinkRelease['state'] = 'published'): StudioLinkRelease => ({ package: 'refunds', version, digest: version[0]!.repeat(64), file: { digest: 'f'.repeat(64), bytes: 3 }, state })
@@ -578,7 +587,12 @@ describe('the list of releases', () => {
     await w.t.db.withOrg(A, (tx) => releasesChanged(tx))
     const first = (await open).releases!
     expect(first.releases).toEqual(releases)
-    expect((await program.news({ releases: first.digest })).releases).toBeNull()
+    // as long as nothing is new, nobody reads the whole list again
+    reads = 0
+    for (let n = 0; n < 3; n++) expect((await program.news({ releases: first.digest })).releases).toBeNull()
+    expect(reads).toBe(0)
+    // a Runtime that has none, for example after its database was set up again, gets it
+    expect((await program.news()).releases).toEqual(first)
     const file = await program.send('GET', `/releases/${'2'.repeat(64)}`)
     expect([file.status, file.bytes]).toEqual([200, FILE])
     expect((await program.send('GET', `/releases/${'9'.repeat(64)}`)).status).toBe(404)

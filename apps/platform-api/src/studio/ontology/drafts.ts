@@ -7,10 +7,9 @@ import type { OrgTx } from '@nexgile/db'
 import { mergeDrafts, originOf, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_LIMITS as L, type StudioMapDrafted } from '@nexgile/platform-client'
-import { ApiError } from '../../http/errors.ts'
 import { holdProject, type StudioEnv } from '../projects/service.ts'
 import { fileOf, holdMap } from './catch-up.ts'
-import { checkOwner, record, type MapActor } from './service.ts'
+import { checkOwner, mapIsFull, record, type MapActor } from './service.ts'
 import { digestOf, readEntries, writeEntries, type MapRow, type NewRow } from './store.ts'
 import { writersAfterFind } from './writers.ts'
 
@@ -66,9 +65,8 @@ export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, proj
   const at = new Date(env.now())
   const taken = await readable(finds)
   const { map, report } = await mergeDrafts(mapOf(rows), taken, { kind: 'program', name: from }, at.toISOString(), standing)
-  if (map.entries.length + map.removed.length > L.entries) {
-    throw new ApiError('limit_reached', `The map of a project can have at most ${L.entries} entries.`, { details: { limit: 'studio_map_entries_per_project', max: L.entries } })
-  }
+  // finds for entries that are there already need no room: a map that is full is checked and kept up to date as before
+  if (report.added.length > 0 && map.entries.length > L.entries) throw mapIsFull()
 
   const known = new Map(rows.map((row) => [fileOf(row.entry.kind, row.entry.content.id), row]))
   const written: NewRow[] = []

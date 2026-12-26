@@ -26,7 +26,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.t
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 
 export const STUDIO_MAP_LIMITS = {
-  /** Entries of the map of one project, with those that wait outside the package and those that somebody took out. */
+  /** Entries of the map of one project, with those that wait outside the package. Those that somebody took out do not count. */
   entries: 20_000,
   /** Entries on one page of the list. */
   page: 100,

@@ -42,9 +42,8 @@ export const STUDIO_RELEASE_LIMITS = {
   requestBytes: 15 * MiB,
   /** Test reports of a project that are kept. Those of a release are never taken away. */
   reports: 20,
-  /** Releases on one page of the list, and those of an organisation that a connected Runtime can hear of. */
+  /** Releases on one page of the list. */
   page: 50,
-  releases: 2_000,
   /** What one answer names at most. */
   findings: 20,
   entries: 100,

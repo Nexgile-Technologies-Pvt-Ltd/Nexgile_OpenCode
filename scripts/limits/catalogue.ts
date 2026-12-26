@@ -250,6 +250,7 @@ import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '.
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
+import { LISTED_TAKEN_BACK } from '../../apps/platform-api/src/studio/releases/store.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
@@ -1756,6 +1757,7 @@ function runtimeRows(): Limit[] {
     row('Orders of one Runtime that did not end', 'Runtime', num(OPEN_ORDERS), '409 `conflict` (`details.reason`: `too_many_orders`)'),
     row('An order with its input, and what comes back', 'order', `${bytes(l.orderBytes)} and ${bytes(l.resultBytes)}`, '422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large'),
     row('What somebody typed into a try, and what came of it', 'order', duration(ORDER_DAYS * 86_400), 'it is deleted'),
+    row('Releases in the list that a Runtime gets', 'organisation', num(l.releases), `nothing is refused: what was taken back is in it (the last ${num(LISTED_TAKEN_BACK)}), then the newest release of each package, then the newest of the others`),
     row('Days for which the numbers of a Runtime are kept', 'Runtime', duration(r.numberDays * 86_400), 'older days are deleted'),
   ]
 }
@@ -1809,7 +1811,7 @@ function studioArea(): LimitArea {
       { what: 'Documents of a chat with the assistant, and their characters together', key: 'chat', limit: `${num(a.documents)} and ${num(a.documentChars)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_documents_per_chat` or `studio_document_chars`)', owner: 'STU-3' },
       { what: 'Findings of the check in an answer about a draft', key: 'answer', limit: num(a.findings), window: '—', over: 'the answer counts all of them', owner: 'STU-3' },
       { what: 'Entries on one page of the list of a business map', key: 'page', limit: num(m.page), window: '—', over: '400 `validation_failed`; the page says where the next one begins', owner: 'ONT-6' },
-      { what: 'Entries of a business map, with those that a person took out', key: 'project', limit: num(m.entries), window: '—', over: reached('studio_map_entries_per_project'), owner: 'ONT-6' },
+      { what: 'Entries of a business map, without those that a person took out', key: 'project', limit: num(m.entries), window: '—', over: reached('studio_map_entries_per_project'), owner: 'ONT-6' },
       { what: 'Drafts in one import, and the guesses, questions and warnings of one of them', key: 'request', limit: `${num(m.entries)} and ${num(m.points)}`, window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Entries that one click approves together', key: 'request', limit: num(m.together), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Characters of the reason or the note of a decision', key: 'decision', limit: num(m.note), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
@@ -1829,7 +1831,6 @@ function studioArea(): LimitArea {
       { what: 'Test reports of a project that are kept', key: 'project', limit: num(e.reports), window: '—', over: 'the oldest one that belongs to no release goes', owner: 'STU-8' },
       { what: 'Sign-in before a person approves or signs a release, makes a signing key or allows an exception', key: 'person', limit: `not older than ${num(e.recentMinutes)} minutes`, window: '—', over: '401 `reauth_required`', owner: 'STU-8' },
       { what: 'Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts', key: 'organisation; exception', limit: `1 to ${num(e.reportDays)}; ${num(e.exceptionDays)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-8' },
-      { what: 'Releases that were signed, with those that were taken back', key: 'organisation', limit: num(e.releases), window: '—', over: reached('studio_releases_per_org'), owner: 'STU-8' },
       ...tryRows(),
       ...runtimeRows(),
     ],

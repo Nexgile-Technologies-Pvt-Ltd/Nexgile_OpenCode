@@ -3,7 +3,7 @@
  * service.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidList } from '../lists.ts'
@@ -121,10 +121,8 @@ export function numbersOf(tx: OrgTx, name: string, projectId: string): Promise<R
 }
 
 /** One signature at a time in an organisation, so that two projects never give one number to different files. */
-export async function lockNumbers(tx: OrgTx): Promise<number> {
+export async function lockNumbers(tx: OrgTx): Promise<void> {
   await tx.named('studio.releases.lock_numbers')`select pg_advisory_xact_lock(hashtextextended(${`studio-releases:${tx.orgId}`}, 0))`
-  const [row] = await tx.named('studio.releases.count')<{ n: number }>`select count(*)::int as n from studio_releases where org_id = ${tx.orgId} and state in ('published', 'taken_back')`
-  return row!.n
 }
 
 export interface NewRelease {
@@ -180,16 +178,36 @@ export async function readArchive(tx: OrgTx, id: string): Promise<Uint8Array | n
   return row ? new Uint8Array(row.archive) : null
 }
 
+/** Of the releases that were taken back, this many have room in the list for the connected Runtimes. */
+export const LISTED_TAKEN_BACK = 1_500
+
 /**
  * The list for the connected Runtimes, always in the same order. The same files can be released twice, first for tests: the release for
  * the real work is the one that they get then.
+ *
+ * A Runtime refuses a longer list than `STUDIO_LINK_LIMITS` says, and an organisation can have more releases. What was taken back comes
+ * first, or a Runtime would go on with it: all of it, or the last `LISTED_TAKEN_BACK`. Then the newest release of each package, so that a
+ * package with many releases pushes out no other one. Then what is left: first the releases for the real work, and of those the newest.
  */
 export function listForRuntimes(tx: OrgTx): Promise<StudioLinkRelease[]> {
   return tx.named('studio.releases.for_runtimes')<StudioLinkRelease>`
-    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state from (
-      select distinct on (digest) id, package, version, digest, file_digest, file_bytes, state from studio_releases
-      where org_id = ${tx.orgId} and state in ('published', 'taken_back') order by digest, for_tests, id) one
-    order by id limit ${L.releases}`
+    with one as (
+      select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes from studio_releases
+      where org_id = ${tx.orgId} and state in ('published', 'taken_back') order by digest, for_tests, id),
+    ranked as (
+      select *, row_number() over (partition by state order by taken_back_at desc, id desc) as nth,
+        row_number() over (partition by state, package, for_tests order by published_at desc, id desc) > 1 as has_newer from one),
+    listed as (
+      select * from ranked where state = 'published' or nth <= ${LISTED_TAKEN_BACK}
+      order by state = 'taken_back' desc, has_newer, for_tests, published_at desc, id desc limit ${STUDIO_LINK_LIMITS.releases})
+    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state from listed order by id`
+}
+
+/** A release that was signed stays, and one that was taken back stays taken back. So the two numbers say whether the list is another one. */
+export async function markOfList(tx: OrgTx): Promise<string> {
+  const [row] = await tx.named('studio.releases.mark')<{ all: number; back: number }>`
+    select count(*)::int as all, count(*) filter (where state = 'taken_back')::int as back from studio_releases where org_id = ${tx.orgId} and state in ('published', 'taken_back')`
+  return `${row!.all} ${row!.back}`
 }
 
 export async function archiveForRuntimes(tx: OrgTx, digest: string): Promise<Uint8Array | null> {

@@ -344,8 +344,7 @@ export async function statementToSign(tx: OrgTx, projectId: string, id: string):
 export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, body: { keyId: string; signature?: string }): Promise<StudioRelease> {
   const { project, row, digest } = await holdOpen(tx, projectId, id, ['approved'])
   if (row.digest !== digest) throw outdated(row, project, digest)
-  const released = await lockNumbers(tx)
-  if (released >= L.releases) throw new ApiError('limit_reached', `An organisation can have at most ${L.releases} releases.`, { details: { limit: 'studio_releases_per_org', max: L.releases } })
+  await lockNumbers(tx)
   const at = await lookAt(env, tx, project, row.reportId)
   const missing = missingFor(needsFor(at.facts, row.forTests), 'sign')
   if (missing.length > 0) throw notReady(missing)

@@ -194,7 +194,7 @@ describe('why a decision was refused', () => {
     expect(conflictOf({ status: 500, code: 'internal' })).toBeNull()
     expect(conflictOf(conflict({ reason: 'only_a_newer_app_knows' }))).toBeNull()
     expect(mapProblem(t, { status: 500, code: 'internal' })).not.toHaveProperty('text')
-    expect((mapProblem(t, { status: 409, code: 'limit_reached', details: { limit: 'studio_map_entries_per_project', max: 20_000 } }) as { text: string }).text).toBe('The map of a project can have at most 20000 entries.')
+    expect((mapProblem(t, { status: 409, code: 'limit_reached', details: { limit: 'studio_map_entries_per_project', max: 20_000 } }) as { text: string }).text).toBe('The map of a project can have at most 20000 entries. First take out some that no agent needs.')
   })
 })
 

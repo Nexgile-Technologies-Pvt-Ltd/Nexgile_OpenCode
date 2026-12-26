@@ -89,6 +89,9 @@ An action, a rule about money and an entry with a guess are never among them (`a
 in one call. They wait outside the package until a person decides about them. In the code, `putDrafts` in `drafts.ts` does the same for a program of the
 platform, which can also say which file of Knowledge a document is.
 
+A map can have 20,000 entries. What somebody took out does not count: it is only remembered, so that no program brings it in again. When the
+map is full, new finds are refused until somebody takes out entries that no agent needs. Finds for entries that are there already still work.
+
 - The same file twice changes nothing, so it can be read again every night.
 - A draft that nobody touched says what was found last. What a person changed or approved stays as it is, and the find waits beside it as a
   proposal.

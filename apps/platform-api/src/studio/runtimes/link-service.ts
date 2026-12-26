@@ -50,6 +50,8 @@ const HEARD_MS = 60_000
 /** Orders of one answer: a Runtime reads at most 48 MB, and an order can have 8. It asks again at once, and gets the next ones. */
 const ORDERS_OF_NEWS = 4
 const DAY_MS = 86_400_000
+/** Organisations of whose list of releases the digest is remembered. */
+const MOST_LISTS = 10_000
 
 export interface StudioLinkDeps {
   db: Db
@@ -80,6 +82,8 @@ export interface SignedIn {
 export class StudioLinkService {
   private readonly signals: LinkSignals
   private readonly releases: ReleaseList
+  /** The digest of an organisation's list and the mark that it had then: as long as nothing was released, nobody reads the list again. */
+  private readonly lists = new Map<string, { mark: string; digest: string }>()
 
   constructor(private readonly deps: StudioLinkDeps) {
     this.signals = new LinkSignals(deps, [STUDIO_LINK_CHANNEL])
@@ -341,8 +345,13 @@ export class StudioLinkService {
   /** The list of releases, when the Runtime takes it and has another one. A Runtime without a list knows an empty one already. */
   private async newList(tx: OrgTx, ask: StudioLinkAsk): Promise<StudioLinkReleases | null> {
     if (!ask.takes.includes('releases')) return null
+    const mark = await this.releases.mark(tx)
+    const known = this.lists.get(tx.orgId)
+    if (known?.mark === mark && known.digest === ask.releases) return null
     const releases = await this.releases.list(tx)
     const digest = digestOfList(releases)
+    if (this.lists.size >= MOST_LISTS) this.lists.clear()
+    this.lists.set(tx.orgId, { mark, digest })
     return digest === ask.releases || (ask.releases === null && releases.length === 0) ? null : { digest, releases }
   }
 

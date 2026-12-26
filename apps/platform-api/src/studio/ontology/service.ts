@@ -24,7 +24,7 @@ import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { releaseApprovalOf } from '../rights.ts'
 import { currentMap, fileOf, holdMap, known, partOfKind, personOf, writtenAs } from './catch-up.ts'
 import {
-  approvalsOf, approvedSince, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
+  approvalsOf, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
   type NewDecision, type NewRow,
 } from './store.ts'
 import { UNKNOWN, writersOf } from './writers.ts'
@@ -37,6 +37,9 @@ export type MapActor = StudioActor & { userId: string }
 export function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_project', id: projectId }, outcome: 'success', ...actor.meta, details }, tx)
 }
+
+export const mapIsFull = (): ApiError =>
+  new ApiError('limit_reached', `The map of a project can have at most ${L.entries} entries. Take out some that no agent needs.`, { details: { limit: 'studio_map_entries_per_project', max: L.entries } })
 
 const SENTENCES: Partial<Record<StudioMapConflict['reason'], string>> = {
   changed: 'This entry says something else now.',
@@ -348,6 +351,7 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
         outcome = { row: { ...row, entry: dropProposal(row.entry, body.proposal) }, version: null }
       } else if (body.decision === 'bring_back') {
         if (!row.removed) refuse({ reason: 'changed', last: await lastDecision(now) })
+        if ((await countEntries(tx, projectId)) >= L.entries) throw mapIsFull()
         const { removed: _removed, ...rest } = row
         const { approved: _approved, inUse: _inUse, outdated: _outdated, checks: _checks, ...bare } = row.entry
         outcome = { row: { ...rest, entry: { ...bare, state: 'draft' }, inPackage: false, restart: true, writers: [...(await writersOf(tx, projectId, key, row)), caller.userId] }, version: null }

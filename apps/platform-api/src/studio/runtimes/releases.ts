@@ -10,14 +10,16 @@ import { digestOf } from '../../signed-link/signatures.ts'
 import { tellAllRuntimes } from './orders.ts'
 
 export interface ReleaseList {
-  /** All releases of the organisation, also those that were taken back, always in the same order. */
+  /** The releases of the organisation, also those that were taken back, always in the same order and at most as many as a Runtime takes. */
   list(tx: OrgTx): Promise<StudioLinkRelease[]>
+  /** A text that is another one as soon as the list is another one. Each open question of a Runtime asks for it every two seconds, so it has to cost little. */
+  mark(tx: OrgTx): Promise<string>
   /** The file of a release of the organisation, by the digest of its package; null when there is none. */
   file(tx: OrgTx, digest: string): Promise<Uint8Array | null>
 }
 
 /** For a service without releases, such as one in a test. */
-export const NO_RELEASES: ReleaseList = { list: async () => [], file: async () => null }
+export const NO_RELEASES: ReleaseList = { list: async () => [], mark: async () => '', file: async () => null }
 
 export const digestOfList = (releases: readonly StudioLinkRelease[]): string => digestOf(JSON.stringify(releases))
 

@@ -220,6 +220,23 @@ describe('drafts of a program', () => {
     const full = await m.w.call(m.c.members.A.editor, 'POST', m.url(id, '/drafts'), { from: 'from-sql', entries: [table('one-more'), table('two-more')] })
     expect([full.status, full.body.error.details]).toEqual([422, { limit: 'studio_map_entries_per_project', max: L.entries }])
     expect((await m.map(id, '?state=all')).total).toBe(L.entries - 1)
+    expect((await put(id, [table('one-more')])).added).toBe(1)
+    // the same finds again, and a change of one of them, need no room
+    expect(await put(id, [table('one-more', { description: 'Now with words' })])).toMatchObject({ added: 0, updated: 1 })
+
+    // what somebody takes out makes room for as much: it is only remembered, so that no program brings it in again (#1684)
+    const takeOut = async (key: string) => m.decide(id, key, { decision: 'reject', means: 'out', revision: (await m.entry(id, key)).revision, note: 'No agent needs it.' })
+    await takeOut('object/thing-2')
+    expect(await put(id, [table('two-more'), table('thing-2')])).toMatchObject({ added: 1, stayRemoved: 1 })
+    const all = await m.map(id, '?state=all')
+    expect([all.total, all.states.removed]).toEqual([L.entries, 1])
+    expect((await put(id, [table('two-more')])).unchanged).toBe(1)
+    // and it comes back only when there is room for it
+    const bringBack = async () => m.send(id, 'object/thing-2', { decision: 'bring_back', revision: (await m.entry(id, 'object/thing-2')).revision })
+    const refused = await bringBack()
+    expect([refused.status, refused.body.error.details]).toEqual([422, { limit: 'studio_map_entries_per_project', max: L.entries }])
+    await takeOut('object/two-more')
+    expect((await bringBack()).status).toBe(200)
   })
 })
 
