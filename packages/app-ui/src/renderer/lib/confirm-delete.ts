@@ -64,3 +64,28 @@ export function confirmDeleteAutomations(count: number): Promise<boolean> {
     destructive: true,
   })
 }
+
+/** The same for several chats: the question says how many go, not the name of one of them. */
+export function confirmDeleteChats(count: number): Promise<boolean> {
+  return confirmDialog({
+    title: i18n.t('dialog.confirmDelete.chatsTitle', { count }),
+    description: i18n.t('dialog.confirmDelete.chats'),
+    confirmLabel: i18n.t('common.delete'),
+    destructive: true,
+  })
+}
+
+/**
+ * Deletes the picked chats after one question about all of them; true when they were deleted. One chat alone keeps its
+ * own question, which names it and is left out for an empty chat.
+ */
+export async function deleteChats(
+  ids: readonly string[],
+  deleteChat: (id: string, skipConfirmation?: boolean) => Promise<boolean>,
+  confirm: (count: number) => Promise<boolean> = confirmDeleteChats,
+): Promise<boolean> {
+  if (ids.length === 1) return deleteChat(ids[0]!)
+  if (ids.length === 0 || !await confirm(ids.length)) return false
+  for (const id of ids) await deleteChat(id, true)
+  return true
+}

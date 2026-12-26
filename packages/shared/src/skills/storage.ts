@@ -434,6 +434,13 @@ export function invalidateSkillsCache(): void {
   nestedCache.clear();
 }
 
+/** The person's own skill among those that an organisation's of the same name hides */
+function ownCopyOf(hidden: LoadedSkill | undefined): LoadedSkill['ownCopy'] {
+  if (!hidden) return undefined;
+  const { source, path } = hidden;
+  return source === 'global' || source === 'workspace' || source === 'project' ? { source, path } : hidden.ownCopy;
+}
+
 /**
  * Load all skills from all sources (built-in, plugins, global, workspace, project, organisation)
  * Skills with the same slug are overridden by higher-priority sources.
@@ -495,12 +502,22 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
 
   // 4. Organisation skills (highest priority, SKL-06): the first repository listed wins a name
   for (const skill of [...loadOrgSkills()].reverse()) {
-    skillsBySlug.set(skill.slug, skill);
+    const ownCopy = ownCopyOf(skillsBySlug.get(skill.slug));
+    skillsBySlug.set(skill.slug, ownCopy ? { ...skill, ownCopy } : skill);
   }
 
   const result = Array.from(skillsBySlug.values()).filter(skill => !isSkillForbiddenByPolicy(skill, policy));
   skillsCache.set(cacheKey, { skills: result, ts: now });
   return result;
+}
+
+/**
+ * The folder of a person's own skill, also while an organisation's of the same name hides it: a new version of a
+ * skill of the Skills Library is published from there.
+ */
+export function ownSkillFolder(workspaceRoot: string, slug: string, source: NonNullable<LoadedSkill['ownCopy']>['source'], projectRoot?: string): string | undefined {
+  const skill = loadAllSkills(workspaceRoot, projectRoot).find(s => s.slug === slug);
+  return skill?.source === source ? skill.path : skill?.ownCopy?.source === source ? skill.ownCopy.path : undefined;
 }
 
 /**

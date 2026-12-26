@@ -196,7 +196,13 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
           </div>
 
           {/* Publish to organisation (SAG-03): while this computer is signed in to Nexgile Cloud */}
-          <SkillPublishSection workspaceId={workspaceId} slug={skill.slug} source={skill.source} workingDirectory={workingDirectory} />
+          <SkillPublishSection
+            workspaceId={workspaceId}
+            slug={skill.slug}
+            source={skill.ownCopy?.source ?? skill.source}
+            ownCopyPath={skill.ownCopy ? formatPath(skill.ownCopy.path) : undefined}
+            workingDirectory={workingDirectory}
+          />
 
           {/* Metadata */}
           <Info_Section

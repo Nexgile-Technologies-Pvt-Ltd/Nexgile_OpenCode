@@ -34,7 +34,7 @@ import { buildSkillList, fileSkillsToOffer } from '../skill-list-builder.ts';
 import { renderFileSkillOffer } from '../skill-list.ts';
 import { filesSkillAppliesTo, readSkillPaths } from '../skill-paths.ts';
 import { evaluateSkillsPolicy, type SkillsPolicy } from '../skills-policy.ts';
-import { invalidateSkillsCache, loadAllSkills, loadNestedSkills, loadSkillBySlug } from '../storage.ts';
+import { invalidateSkillsCache, loadAllSkills, loadNestedSkills, loadSkillBySlug, ownSkillFolder } from '../storage.ts';
 import { listSlashInvocations, resolveSlashInvocation } from '../../plugins/invocations.ts';
 import { planPluginTurn } from '../../plugins/turn.ts';
 import { parseMentions, resolveSkillMentions } from '../../mentions/index.ts';
@@ -364,6 +364,11 @@ describe('organisation skills (org-skills.ts)', () => {
     expect(style.source).toBe('org');
     expect(style.org).toMatchObject({ repository: url, ref: 'main', sha: first });
     expect(style.metadata.description).toBe('Our house style.');
+    // The workspace's own one is hidden by it, and still known: its next version is published from there
+    expect(style.ownCopy).toEqual({ source: 'workspace', path: join(workspaceRoot, 'skills', 'org-style') });
+    expect(ownSkillFolder(workspaceRoot, 'org-style', 'workspace')).toBe(join(workspaceRoot, 'skills', 'org-style'));
+    expect(ownSkillFolder(workspaceRoot, 'org-style', 'global')).toBeUndefined();
+    expect(ownSkillFolder(workspaceRoot, 'org-review', 'workspace')).toBeUndefined();
     const view = buildSkillsSettingsView({ workspaceRoot, projectRoot });
     expect(view.org.repositories[0]?.sha).toBe(first);
     expect(view.skills.find(row => row.slug === 'org-style')?.org?.sha).toBe(first);

@@ -541,6 +541,8 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const { getCredentialManager } = await import('@nexgile/shared/credentials')
     const { invalidateSkillsCatalogCache } = await import('@nexgile/shared/skills/marketplace')
     const value = typeof token === 'string' ? token.trim() : ''
+    // Another character cannot be sent in a header: every catalogue would then look offline.
+    if (value && !/^[\x21-\x7e]+$/.test(value)) throw new Error('This is not a GitHub token: it has a space or a character that a token cannot have.')
     if (value) await getCredentialManager().set(GITHUB_TOKEN_ID, { value })
     else await getCredentialManager().delete(GITHUB_TOKEN_ID)
     invalidateSkillsCatalogCache()

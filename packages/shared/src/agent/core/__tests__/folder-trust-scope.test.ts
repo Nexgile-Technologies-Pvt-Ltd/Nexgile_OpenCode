@@ -192,7 +192,10 @@ describe('folder confinement (CW-41)', () => {
     const access = (command: string) => getFolderScopeViolation('Bash', { command }, ctx)?.access ?? null;
     expect(access('(echo > /dev/tcp/localhost/3306) 2>&1 && echo "open" || echo "closed"')).toBeNull();
     expect(access('timeout 2 bash -c "</dev/tcp/127.0.0.1/6379"')).toBeNull();
-    for (const asked of ['cat notes.txt > /dev/tcp/example.com/80', 'echo x > /dev/tcp/localhost.example.com/80', 'echo x > /dev/tcp/localhost/80/../../../sda', 'echo x > /dev/sda']) {
+    // as a second cloud run wrote it: a loop over the ports of several services
+    expect(access('for p in 3306 6379; do (echo >/dev/tcp/127.0.0.1/$p) >/dev/null 2>&1 && echo "$p open" || echo "$p closed"; done')).toBeNull();
+    expect(access('for port in 3306; do (echo > "/dev/tcp/localhost/${port}") 2>/dev/null; done')).toBeNull();
+    for (const asked of ['cat notes.txt > /dev/tcp/example.com/80', 'echo x > /dev/tcp/localhost.example.com/80', 'echo x > /dev/tcp/localhost/80/../../../sda', 'echo x > /dev/tcp/localhost/$p/../x', 'echo x > /dev/tcp/$host/80', 'echo x > /dev/sda']) {
       expect({ asked, access: access(asked) }).toEqual({ asked, access: 'write' });
     }
   });

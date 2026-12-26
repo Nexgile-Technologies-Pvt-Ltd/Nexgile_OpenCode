@@ -392,8 +392,9 @@ const DEVICE_TARGETS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev
 /**
  * No file but a connection that Bash opens, here to a port of this machine: `(echo > /dev/tcp/localhost/3306)` asks whether a database
  * answers. A cloud run asked about it "Writes outside the connected folders", with nobody there to answer (#1117). Another host still asks.
+ * The port may be the variable of a loop over ports: whatever it holds, nothing below `/dev/tcp/localhost` is a file, as no such folder is there.
  */
-const LOCAL_PORT = /^\/dev\/(?:tcp|udp)\/(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|::1)\/\d{1,5}$/;
+const LOCAL_PORT = /^\/dev\/(?:tcp|udp)\/(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|::1)\/(?:\d{1,5}|\$\w+|\$\{\w+\})$/;
 
 /** `2>/dev/null`, `>/dev/stderr`, `>nul` (cmd/Git Bash on Windows), `/dev/fd/3`, `/dev/tcp/localhost/5432`. */
 export function isDeviceTarget(word: string): boolean {

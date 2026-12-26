@@ -21,10 +21,12 @@ const PUBLISHABLE: ReadonlySet<string> = new Set<SkillPublishSource>(['global', 
 
 type Organisation = { id: string; name: string }
 
-export function SkillPublishSection({ workspaceId, slug, source, workingDirectory }: {
+export function SkillPublishSection({ workspaceId, slug, source, ownCopyPath, workingDirectory }: {
   workspaceId: string
   slug: string
   source: string
+  /** Where the person's own copy lies when the Skills Library's version is the one in use */
+  ownCopyPath?: string
   workingDirectory?: string
 }) {
   const { t } = useTranslation()
@@ -101,6 +103,11 @@ export function SkillPublishSection({ workspaceId, slug, source, workingDirector
     <Info_Section title={t('skillInfo.publish.title')}>
       <div className="flex flex-col gap-3 px-3.5 py-3" data-testid="skill-publish">
         <p className="m-0 text-label-sm text-secondary">{t('skillInfo.publish.intro')}</p>
+        {ownCopyPath && (
+          <p className="m-0 text-label-sm text-secondary [overflow-wrap:anywhere]" data-testid="skill-publish-own-copy">
+            {t('skillInfo.publish.ownCopy', { path: ownCopyPath })}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {organisations.length > 1 && (
             <>

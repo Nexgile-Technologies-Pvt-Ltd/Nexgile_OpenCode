@@ -1806,6 +1806,8 @@ export default function AiSettingsPage() {
     try {
       await window.electronAPI.setDecisionApiKey(decisionStatus.settings.provider, decisionKeyDraft.trim())
       setDecisionKeyDraft('')
+      // what the last test said is about the key before this one
+      setDecisionTestResult(null)
       toast.success(t("settings.ai.decisions.keySaved"))
       await refreshDecisionStatus(false)
     } catch (error) {
@@ -1818,6 +1820,7 @@ export default function AiSettingsPage() {
     if (!decisionStatus) return
     try {
       await window.electronAPI.deleteDecisionApiKey(decisionStatus.settings.provider)
+      setDecisionTestResult(null)
       toast.success(t("settings.ai.decisions.keyRemoved"))
       await refreshDecisionStatus(false)
     } catch (error) {

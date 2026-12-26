@@ -22,6 +22,7 @@ import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from '@/ato
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
 import { extractLabelId } from '@nexgile/shared/labels'
+import { deleteChats } from '@/lib/confirm-delete'
 import { LabelMenuItems, StatusMenuItems } from './SessionMenuParts'
 import { hasTransferTargets } from './transfer-targets'
 
@@ -120,20 +121,20 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
   // Batch flag/unflag
   const handleBatchFlag = useCallback(() => {
     selectedIds.forEach(id => onFlagSession(id))
-    toast(`${selectedIds.size} ${selectedIds.size === 1 ? 'session' : 'sessions'} flagged`)
-  }, [selectedIds, onFlagSession])
+    toast(t('toast.chatsFlagged', { count: selectedIds.size }))
+  }, [selectedIds, onFlagSession, t])
 
   const handleBatchUnflag = useCallback(() => {
     selectedIds.forEach(id => onUnflagSession(id))
-    toast(`${selectedIds.size} ${selectedIds.size === 1 ? 'session' : 'sessions'} unflagged`)
-  }, [selectedIds, onUnflagSession])
+    toast(t('toast.chatsUnflagged', { count: selectedIds.size }))
+  }, [selectedIds, onUnflagSession, t])
 
   // Batch archive
   const handleBatchArchive = useCallback(() => {
     selectedIds.forEach(id => onArchiveSession(id))
     clearMultiSelect()
-    toast(`${selectedIds.size} ${selectedIds.size === 1 ? 'session' : 'sessions'} archived`)
-  }, [selectedIds, onArchiveSession, clearMultiSelect])
+    toast(t('toast.chatsArchived', { count: selectedIds.size }))
+  }, [selectedIds, onArchiveSession, clearMultiSelect, t])
 
   // Batch send to workspace
   const handleSendToWorkspace = useCallback(() => {
@@ -147,16 +148,10 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
   // Batch delete
   const handleBatchDelete = useCallback(async () => {
     const count = selectedIds.size
-    const ids = [...selectedIds]
-    // Delete one-by-one (first shows confirmation, rest skip if first is confirmed)
-    const firstDeleted = await onDeleteSession(ids[0])
-    if (!firstDeleted) return // User cancelled
-    for (let i = 1; i < ids.length; i++) {
-      await onDeleteSession(ids[i], true) // skip confirmation for remaining
-    }
+    if (!await deleteChats([...selectedIds], onDeleteSession)) return
     clearMultiSelect()
-    toast(`${count} ${count === 1 ? 'session' : 'sessions'} deleted`)
-  }, [selectedIds, onDeleteSession, clearMultiSelect])
+    toast(t('toast.chatsDeleted', { count }))
+  }, [selectedIds, onDeleteSession, clearMultiSelect, t])
 
   // Resolve current status icon for the submenu trigger
   const statusIcon = activeStatusId

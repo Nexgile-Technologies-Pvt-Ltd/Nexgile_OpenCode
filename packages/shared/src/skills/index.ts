@@ -17,6 +17,7 @@ export {
   loadSkillsFromDirEntry,
   loadSkill,
   loadAllSkills,
+  ownSkillFolder,
   loadPluginSkills,
   loadSkillsFromDir,
   invalidateSkillsCache,

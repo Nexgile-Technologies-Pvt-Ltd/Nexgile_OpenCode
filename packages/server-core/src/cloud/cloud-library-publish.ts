@@ -58,17 +58,17 @@ export async function packSkillForLibrary(
   workspaceRoot: string,
   request: { slug: string; source: SkillPublishRequest['source']; workingDirectory?: string },
 ): Promise<{ ok: true; tar: Uint8Array } | PackRefusal> {
-  const { loadAllSkills } = await import('@nexgile/shared/skills')
+  const { ownSkillFolder } = await import('@nexgile/shared/skills')
   const { existsSync } = await import('node:fs')
   const { slug, source } = request
   const workingDirectory = typeof request.workingDirectory === 'string' && request.workingDirectory && existsSync(request.workingDirectory) ? request.workingDirectory : undefined
-  const skill = loadAllSkills(workspaceRoot, workingDirectory).find(s => s.slug === slug && s.source === source)
-  if (!skill) return refused('not_found', 'There is no such skill here.')
+  const folder = ownSkillFolder(workspaceRoot, slug, source, workingDirectory)
+  if (!folder) return refused('not_found', 'There is no such skill here.')
 
   const { LIBRARY_BUNDLE_MAX_BYTES, LibraryBundleError, packSkillFolder } = await import('@nexgile/shared/skills/library-bundle')
   let tar: Uint8Array
   try {
-    tar = packSkillFolder(skill.path, slug)
+    tar = packSkillFolder(folder, slug)
   } catch (error) {
     if (error instanceof LibraryBundleError) {
       if (error.rule === 'too_large') return refused('bundle_too_large', error.message)

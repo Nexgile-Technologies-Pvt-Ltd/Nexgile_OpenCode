@@ -111,6 +111,8 @@ export interface LoadedSkill {
   pluginName?: string;
   /** The organisation repository it comes from (source 'org' only) */
   org?: SkillOrgOrigin;
+  /** Your own skill of the same name, which the organisation's hides (source 'org' only): its next version is published from there */
+  ownCopy?: { source: 'global' | 'workspace' | 'project'; path: string };
   /** A subfolder's skill: offered only for files under its folder */
   nested?: SkillNestedOrigin;
   /**
