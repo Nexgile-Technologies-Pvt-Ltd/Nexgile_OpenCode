@@ -12,7 +12,8 @@
  *    `E2E_<ACCOUNT>_OTP_KEY` by a `totp()` helper written into the file.
  *  - A page on the origin the recording started on is written relative (`page.goto('/login')`): a
  *    rerun gives each environment's address as `baseURL`. A page the user reached by clicking is
- *    an assertion (`await expect(page).toHaveURL('/account')`), not a second `goto`.
+ *    an assertion (`await expect(page).toHaveURL('/account')`), not a second `goto`. An address whose
+ *    password, code or token was left out of the recording is checked by a pattern that allows any.
  *  - The answer to a question of the page (`confirm`, `prompt`, `alert`, "Leave this page?") is
  *    written before the action that made the page ask (`page.once('dialog', …)`, #1257): a question
  *    holds the page, and Playwright answers one that nobody waits for with "no".
@@ -21,6 +22,7 @@
  */
 
 import { plainLetters } from '../utils/slug'
+import { addressPattern, withheldValues } from './addresses'
 import type { RecordedStep, RecordedTarget } from './types'
 
 export interface JourneyAccount {
@@ -245,7 +247,9 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
         // After "Leave this page?" only the recorder knows which it was (`caused`): the address may have been typed
         const leaving = previous?.type === 'dialog' && previous.kind === 'beforeunload'
         const byAction = step.caused === true || (!leaving && previous !== undefined && previous.type !== 'navigate')
-        body.push(byAction ? `await expect(page).toHaveURL(${quote(address)})` : `await page.goto(${quote(address)})`)
+        const withheld = step.withheld ?? []
+        if (byAction) body.push(`await expect(page).toHaveURL(${withheld.length ? addressPattern(address, withheld) : quote(address)})`)
+        else body.push(`${withheld.length ? `// Recorded without ${withheldValues(withheld)}: a password, code or token is never written here.\n  ` : ''}await page.goto(${quote(address)})`)
         if (!byAction) action = lines.at(-1)
         break
       }

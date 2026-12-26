@@ -5,7 +5,7 @@
  *
  * It reports what the user did, not every event: a click on a button or link, the final value
  * typed in a field, a choice in a list, a ticked box, Enter. Passwords and card numbers are never
- * reported, only that one was entered.
+ * reported, only that one was entered and in which field.
  */
 
 /** Fixed start of every recorder message; the browser's console log for the agent skips these. */
@@ -128,7 +128,8 @@ export function buildCaptureScript(signal: string): string {
     const value = el.isContentEditable ? clean(el.innerText).slice(0, 2000) : String(el.value ?? '')
     if (lastValue.get(el) === value) return
     lastValue.set(el, value)
-    if (isSecret(el)) send({ type: 'fill', target: target(el), value: '', secret: true })
+    // The field's own name too: a form sent with GET writes the value into the next address under it
+    if (isSecret(el)) send({ type: 'fill', target: target(el), value: '', secret: true, field: (el.getAttribute('name') || '').slice(0, 200) })
     else send({ type: 'fill', target: target(el), value })
   }
 

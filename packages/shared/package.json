@@ -79,6 +79,7 @@
     "./dev-servers": "./src/dev-servers/index.ts",
     "./dev-servers/exit-code": "./src/dev-servers/exit-code.ts",
     "./journeys": "./src/journeys/index.ts",
+    "./browser-workflow/addresses": "./src/browser-workflow/addresses.ts",
     "./browser-workflow/types": "./src/browser-workflow/types.ts",
     "./browser-workflow/steps": "./src/browser-workflow/steps.ts",
     "./browser-workflow/journey-test": "./src/browser-workflow/journey-test.ts",

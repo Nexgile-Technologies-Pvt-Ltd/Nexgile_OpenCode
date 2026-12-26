@@ -10,6 +10,7 @@
 import { randomBytes } from 'crypto'
 import { PAGE_DIALOG_ANSWERED_EVENT, RECORDED_DIALOG_KINDS, type RecordedStep, type RecordedTarget, type RecordingMode, type WorkflowRecordingStatus } from '@nexgile/shared/browser-workflow/types'
 import { buildCaptureScript, STOP_CAPTURE_SCRIPT, WORKFLOW_RECORDER_WORLD_ID, WORKFLOW_SIGNAL_PREFIX } from './capture-script'
+import { navigateStep } from '@nexgile/shared/browser-workflow/addresses'
 import { mergeStep } from '@nexgile/shared/browser-workflow/steps'
 
 /** The desktop's new-tab page (`browser-empty-state.html`): one of the app's own pages, never part of a workflow. */
@@ -32,6 +33,8 @@ interface Recording {
   contents: RecordableContents
   signal: string
   steps: RecordedStep[]
+  /** The names of the password and code fields filled in so far: a form sent with GET puts them in the next address */
+  secretFields: Set<string>
   listeners: Array<[string, Listener]>
 }
 
@@ -155,7 +158,7 @@ export class WorkflowRecorder {
   start(instanceId: string, contents: RecordableContents, mode: RecordingMode = 'workflow'): WorkflowRecordingStatus {
     if (this.recording) this.stop()
     const signal = `${WORKFLOW_SIGNAL_PREFIX}${randomBytes(12).toString('hex')}:`
-    const recording: Recording = { instanceId, mode, contents, signal, steps: [], listeners: [] }
+    const recording: Recording = { instanceId, mode, contents, signal, steps: [], secretFields: new Set(), listeners: [] }
     this.recording = recording
 
     const add = (step: RecordedStep) => {
@@ -176,7 +179,12 @@ export class WorkflowRecorder {
       const message = consoleText(args)
       if (!message.startsWith(signal)) return
       try {
-        const step = parseReportedStep(JSON.parse(message.slice(signal.length)), this.now())
+        const reported = JSON.parse(message.slice(signal.length))
+        const step = parseReportedStep(reported, this.now())
+        if (step?.type === 'fill' && step.secret) {
+          const field = text(reported.field, 200)
+          if (field) recording.secretFields.add(field)
+        }
         // A step reported from a page left behind for one of the app's own is not the user's
         if (step && this.recordable(currentUrl())) add(step)
       } catch {
@@ -184,7 +192,7 @@ export class WorkflowRecorder {
       }
     })
     listen('did-navigate', (_event: unknown, url: string) => {
-      if (this.recordable(String(url))) add({ type: 'navigate', url: String(url), at: this.now() })
+      if (this.recordable(String(url))) add(navigateStep(String(url), this.now(), recording.secretFields))
     })
     // The answer to a question of the page is given outside the page (the panel's card, the agent's
     // tool), so the page's script cannot report it: the tab does.
@@ -197,7 +205,7 @@ export class WorkflowRecorder {
 
     // Start from the page the tab is on
     const url = currentUrl()
-    if (this.recordable(url)) recording.steps = [{ type: 'navigate', url, at: 0 }]
+    if (this.recordable(url)) recording.steps = [navigateStep(url, 0)]
     inject()
     return this.status()
   }

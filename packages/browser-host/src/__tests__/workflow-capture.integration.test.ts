@@ -10,7 +10,7 @@ import { keepBunChildPipes } from '../chromium'
 
 keepBunChildPipes()
 
-interface Step { type: string; key?: string; value?: string; target?: { role: string; name: string } }
+interface Step { type: string; key?: string; value?: string; secret?: boolean; field?: string; target?: { role: string; name: string } }
 
 const SIGNAL = `${WORKFLOW_SIGNAL_PREFIX}test:`
 const FORM = `<form id="sign-in" onsubmit="event.preventDefault(); window.sent = (window.sent || 0) + 1">
@@ -71,5 +71,15 @@ describe.skipIf(Boolean(skipped))('what the recorder writes down', () => {
     await page.keyboard.press('Space')
     expect(await sent()).toBe(3)
     expect(seen()).toEqual(['key Sign in Enter', 'click Sign in', 'click Sign in'])
+  })
+
+  test('a password is never written down, only the name of its field, which a form sent with GET puts into the next address (#1121)', async () => {
+    await open('<form action="about:blank"><label>Street <input name="street"></label> <label>Password <input type="password" name="gw"></label> <button>Send</button></form>')
+    await page.fill('input[name=street]', 'Canal St')
+    await page.fill('input[name=gw]', 'made-up-word')
+    await page.click('button')
+    expect(JSON.stringify(steps)).not.toContain('made-up-word')
+    expect(steps.find((step) => step.secret)).toMatchObject({ type: 'fill', field: 'gw', value: '', target: { role: 'password field', name: 'Password' } })
+    expect(steps.some((step) => !step.secret && step.field !== undefined)).toBe(false)
   })
 })

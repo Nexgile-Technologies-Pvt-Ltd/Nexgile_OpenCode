@@ -16,8 +16,11 @@ export interface RecordedTarget {
 }
 
 export type RecordedStep =
-  /** `caused`: the page a click or Enter led to, kept only by Record test (BRW-09) */
-  | { type: 'navigate'; url: string; caused?: boolean; at: number }
+  /**
+   * `caused`: the page a click or Enter led to, kept only by Record test (BRW-09).
+   * `withheld`: the parameters whose values were left out of the address, because they hold a password, code or token.
+   */
+  | { type: 'navigate'; url: string; caused?: boolean; withheld?: string[]; at: number }
   | { type: 'click'; target: RecordedTarget; at: number }
   | { type: 'fill'; target: RecordedTarget; value: string; secret?: boolean; at: number }
   | { type: 'select'; target: RecordedTarget; value: string; at: number }

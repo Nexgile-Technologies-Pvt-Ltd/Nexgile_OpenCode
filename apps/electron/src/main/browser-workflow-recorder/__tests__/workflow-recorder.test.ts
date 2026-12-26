@@ -193,6 +193,25 @@ describe('recording a tab', () => {
     expect(parseDialogAnswer(null, 7)).toBeNull()
   })
 
+  it('leaves a typed password out of the address of the page that follows (#1121)', () => {
+    const now = 100_000
+    const recorder = new WorkflowRecorder(() => now)
+    const tab = new FakeTab('https://shop.example/reset?token=made-up-link-token')
+    recorder.start('tab-1', tab, 'test')
+    const signal = tab.signal()
+    tab.report(signal, { type: 'fill', target: field, value: 'Canal St' })
+    // The word the person typed never reaches the recorder; the form's own name for the field does
+    tab.report(signal, { type: 'fill', target: { role: 'password field', name: 'Geheimwort' }, value: '', secret: true, field: 'gw' })
+    tab.report(signal, { type: 'click', target: button })
+    tab.emit('did-navigate', {}, 'https://shop.example/thanks?q=Canal+St&gw=made-up-word&page=2')
+    const steps = recorder.stop()
+    expect(JSON.stringify(steps)).not.toContain('made-up')
+    expect(steps[0]).toEqual({ type: 'navigate', url: 'https://shop.example/reset?token=', withheld: ['token'], at: 0 })
+    expect(steps.at(-1)).toEqual({ type: 'navigate', url: 'https://shop.example/thanks?q=Canal+St&gw=&page=2', withheld: ['gw'], caused: true, at: now })
+    expect(describeStep(steps.at(-1)!)).toBe('The page goes to https://shop.example/thanks?q=Canal+St&gw=&page=2 (recorded without the value of "gw")')
+    expect(describeStep(steps[0]!)).toBe('Go to https://shop.example/reset?token=. It was recorded without the value of "token": ask the user for a complete address')
+  })
+
   it('stops when the tab closes, and one recording at a time', () => {
     const recorder = new WorkflowRecorder()
     const first = new FakeTab('about:blank')

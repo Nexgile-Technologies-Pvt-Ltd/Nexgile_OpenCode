@@ -4,6 +4,7 @@
  * with its browser tool.
  */
 
+import { withheldValues } from './addresses'
 import type { RecordedStep, RecordedTarget, SaveWorkflowRequest } from './types'
 
 export const MAX_RECORDED_STEPS = 300
@@ -69,8 +70,11 @@ function selectorHint(target: RecordedTarget | undefined): string {
 export function describeStep(step: RecordedStep, options: { hints?: boolean } = {}): string {
   const hint = options.hints === false ? () => '' : selectorHint
   switch (step.type) {
-    case 'navigate':
-      return step.caused ? `The page goes to ${step.url}` : `Go to ${step.url}`
+    case 'navigate': {
+      const missing = step.withheld?.length ? withheldValues(step.withheld) : undefined
+      if (step.caused) return `The page goes to ${step.url}${missing ? ` (recorded without ${missing})` : ''}`
+      return `Go to ${step.url}${missing ? `. It was recorded without ${missing}: ask the user for a complete address` : ''}`
+    }
     case 'click':
       return `Click ${targetText(step.target)}${hint(step.target)}`
     case 'fill':
