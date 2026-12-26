@@ -143,6 +143,7 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd, onConfirm
           {wrong && <span id={`${id}-day`} className="basis-full text-destructive">{t('specs.guests.invite.endsOnTooLate')}</span>}
         </span>
       )}
+      {grant.deleted && <span className="text-destructive" data-guest-grant-deleted={grant.id}>{t('specs.guests.grant.deleted')}</span>}
       {asks && (
         <span className="flex flex-wrap items-center gap-2" data-guest-grant-review={grant.pausedAt !== undefined ? 'paused' : 'asked'}>
           <span className={grant.pausedAt !== undefined ? 'text-destructive' : 'text-foreground/80'}>

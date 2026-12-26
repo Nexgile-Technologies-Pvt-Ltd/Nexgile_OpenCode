@@ -128,6 +128,8 @@ export const GuestGrant = z.strictObject({
   confirmBy: Day.optional(),
   /** SGN-10: nobody confirmed it in time, so it gives nothing until somebody does. */
   pausedAt: Timestamp.optional(),
+  /** What it is to was deleted: it opens nothing. A restored spec makes it count again. */
+  deleted: z.literal(true).optional(),
 })
 export type GuestGrant = z.infer<typeof GuestGrant>
 

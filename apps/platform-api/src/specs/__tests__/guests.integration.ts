@@ -37,7 +37,7 @@ import { startApprovals, approvalsEnv } from '../approvals.ts'
 import { cleanupGuests, expireGuests, guestExpiryEnv } from '../guests/expiry.ts'
 import { guestBlockOf, readGuestSettings, requireGuestAllowed } from '../guests/store.ts'
 import { specSummaries } from '../repo-sync/store.ts'
-import { archiveProject, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { archiveProject, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, restoreSpec, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
 
@@ -516,6 +516,17 @@ describe('what a guest sees, and what they never learn', () => {
     await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, actor, s.id), { userId: P.owner.userId })
     expect(await one(guest, s.docs.requirements!)).toBe(404)
     expect(await kinds()).toEqual([])
+    // the list keeps the access and says that it opens nothing; restored, it counts again
+    const said = async () => {
+      const list = await w.call(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/guests`)
+      expect(list.status).toBe(200)
+      return (list.body.items as GuestEntry[]).flatMap((entry) => entry.grants).filter((given) => given.spec?.id === s.id).map((given) => given.deleted ?? false)
+    }
+    expect(await said()).toEqual([true])
+    await w.t.db.withOrg(A, (tx) => restoreSpec(tx, sctx, actor, s.id), { userId: P.owner.userId })
+    expect(await said()).toEqual([false])
+    expect(await kinds()).toEqual(['contract', 'design', 'requirements', 'tasks'])
+    await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, actor, s.id), { userId: P.owner.userId })
     const t = await newSpec()
     await newGuest(t, { specId: t.id }, { person: guest })
     expect(await kinds()).toEqual(['design', 'requirements', 'tasks'])

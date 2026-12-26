@@ -58,6 +58,15 @@ describe('the list', () => {
     expect(html).not.toContain('data-guest-resend')
   })
 
+  test('an access to a document or spec that was deleted: the list says that it opens nothing, and it can still be ended', () => {
+    const says = en('specs.guests.grant.deleted')
+    const html = list([entry(1, { grants: [grant(41, { deleted: true }), grant(42)] })])
+    expect(textOf(html).split(says)).toHaveLength(2)
+    expect(html).toContain(`data-guest-grant-deleted="${id(41)}"`)
+    expect(html.match(/data-guest-grant-end="/g)).toHaveLength(2)
+    expect(textOf(list([entry(1)]))).not.toContain(says)
+  })
+
   test('a guest whose mail domain is not allowed any more: the list says that they can open nothing', () => {
     const says = en('specs.guests.domainShutOut', { domain: 'client.test' })
     expect(textOf(list([entry(1)], false, ['partner.test']))).toContain(says)

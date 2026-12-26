@@ -99,12 +99,15 @@ interface GrantRow {
   endsAt: Date
   reviewAskedAt: Date | null
   pausedAt: Date | null
+  /** The document, or the spec, was deleted. */
+  deleted: boolean
 }
 
 const GRANTS = (tx: OrgTx) => tx.fragment`
   select gr.id, gr.guest_id as "guestId", gr.invitation_id as "invitationId", gr.project_id as "projectId", p.name as "projectName",
     coalesce(gr.spec_id, d.spec_id) as "specId", s.title as "specTitle", gr.document_id as "documentId", d.title as "documentTitle", d.kind as "documentKind",
-    gr.with_area as "withArea", gr.question_person_id as "questionPersonId", q.id as "setId", q.title as "setTitle", gr.role, gr.ends_at as "endsAt", gr.review_asked_at as "reviewAskedAt", gr.paused_at as "pausedAt"
+    gr.with_area as "withArea", gr.question_person_id as "questionPersonId", q.id as "setId", q.title as "setTitle", gr.role, gr.ends_at as "endsAt", gr.review_asked_at as "reviewAskedAt", gr.paused_at as "pausedAt",
+    (d.deleted_at is not null or s.deleted_at is not null) as "deleted"
   from org_guest_grants gr
   join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
   left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id
@@ -132,6 +135,7 @@ export function grantJson(g: GrantRow, now: number): GuestGrant {
     over: new Date(g.endsAt).getTime() <= now,
     ...(g.reviewAskedAt && !g.pausedAt ? { confirmBy: dayOf(new Date(g.reviewAskedAt).getTime() + GUEST_LIMITS.reviewDays * DAY_MS) } : {}),
     ...(g.pausedAt ? { pausedAt: new Date(g.pausedAt).toISOString() } : {}),
+    ...(g.deleted ? { deleted: true as const } : {}),
   }
 }
 

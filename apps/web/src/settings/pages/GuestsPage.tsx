@@ -115,6 +115,7 @@ function GuestsCard({ orgId, allowedDomains, onSaid }: { orgId: string; allowedD
                 {grantTitle(t, grant)}
                 <span className="text-tertiary"> · {grant.projectName} · {t(GUEST_ROLE_KEYS[grant.role])} · {t('specs.guests.grant.until', { date: lastDay(grant.endsOn, locale) })}</span>
                 {grant.pausedAt && <span className="text-destructive" data-guest-grant-paused={grant.id}> · {t('specs.guests.review.paused', { date: formatDate(grant.pausedAt, locale) ?? '' })}</span>}
+                {grant.deleted && <span className="text-destructive" data-guest-grant-deleted={grant.id}> · {t('specs.guests.grant.deleted')}</span>}
               </li>
             ))}
           </ul>

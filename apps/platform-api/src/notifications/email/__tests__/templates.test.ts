@@ -196,6 +196,17 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
     expect(footer('api_token.expiring')).toContain(`This email from ${SAMPLE_ORG.name} is always sent, because your account needs it.`)
   })
 
+  test('a guest who was given several documents reads "them", and one document stays "it"', () => {
+    const { ctx } = ctxRecording()
+    const text = (role: (typeof GUEST_ROLES)[number], documents: number) => renderEmail('guest.document_added', { ...SAMPLE_PAYLOADS['guest.document_added'], role, documents }, { ...ctx, guest: true }).text
+    expect(text('approver', 3)).toContain('You can read them, comment on them and approve them now')
+    expect(text('commenter', 2)).toContain('You can read them and comment on them now')
+    expect(text('viewer', 2)).toContain('You can read them now')
+    expect(text('viewer', 2)).toContain('Open the first document')
+    expect(text('approver', 1)).toContain('You can read it, comment on it and approve it now')
+    expect(text('approver', 1)).toContain('Open the document')
+  })
+
   test('a signed approval of a phase without steps names no step', () => {
     const { ctx } = ctxRecording()
     const text = (stepName: string) => renderEmail('specs.phase.approval_outdated', { ...SAMPLE_PAYLOADS['specs.phase.approval_outdated'], stepName }, ctx).text

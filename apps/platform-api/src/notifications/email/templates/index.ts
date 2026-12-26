@@ -189,7 +189,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.guest.document_added.body_${data.role}`, params }],
-      action: { label: { key: `${P}.guest.document_added.action` }, href: guestPath(ctx, data.documentId) },
+      action: { label: { key: `${P}.guest.document_added.action`, params }, href: guestPath(ctx, data.documentId) },
       reason: reason(ctx),
     }
   },

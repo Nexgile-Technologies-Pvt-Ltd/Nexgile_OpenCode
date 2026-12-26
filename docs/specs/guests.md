@@ -123,6 +123,8 @@ A guest cannot be asked for reasons for a contract's breaking changes; a member 
   it end. No answer means that it ends. When that person may not manage the project's people any more, its Owners and Admins
   are asked. **Extend** beside the access gives it 90 days from today; the day can also be typed, up to a year from now. The
   audit log says who extended what, and until when it was before.
+- An access to a document or spec that was **deleted** opens nothing. It stays in the list, which says so, and counts again
+  when a spec is [restored](getting-started.md#rename-delete-and-restore-a-spec) before the last day. End it if it is not needed any more.
 - With the last day of a **role on a project** over, everything they came in with stops within a minute: open pages and live
   documents, their API tokens for your organisation, and connected tools find nothing any more. What they looked after (work items,
   specs, open points) is listed on the project's home page for somebody to take over, as when a
