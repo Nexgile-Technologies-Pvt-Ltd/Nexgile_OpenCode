@@ -1228,6 +1228,11 @@ suite, then `cloud:dev --detach` and this one, and uploads `infra/.data/logs/` w
 - **A host service fails to start.** `cloud:dev` printed its last 50 log lines; the full log is
   `infra/.data/logs/<service id>.log`. For the runner, the first start also builds the agent
   subprocess (`bun run server:build:subprocess`); its output is in the same log.
+- **An agent stops at once with "Its process ended unexpectedly (signal SIGABRT)".** Docker gives every runner the same
+  user id, and the kernel counts the processes and threads of a user id over all containers. While a build in one workspace
+  runs about 900 threads or more, an agent of a smaller workspace cannot start one. Wait for the build, or stop that
+  workspace, and send the message again. A runner in a user namespace or a virtual machine of its own is not affected
+  (`apps/cloud-runner/README.md`, "Processes").
 - **A backing service never turns healthy.** `cloud:dev` prints that service's last 50 log lines;
   the full logs are in `infra/.data/logs/compose.log`. `bun run cloud:reset --yes` starts from
   empty volumes.
