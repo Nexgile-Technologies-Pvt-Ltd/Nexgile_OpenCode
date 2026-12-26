@@ -190,6 +190,13 @@ describe('groups of what is left', () => {
       ['Total', { kind: 'pair', old: '4.90', new: '9.90' }, 6],
     ]);
   });
+  test('one that was among others in the first run and is alone the next night keeps its kind; one of another kind is new', () => {
+    const first = [row('Balance', '1302.62', '1302.66'), row('Balance', '1889.99', '1890.03'), row('Balance', '492.00', '510.77')];
+    expect(shown(first)).toEqual([['Balance', { kind: 'larger' }, 3]]);
+    const known = new Map<string, DifferencePattern[]>([['Balance', [{ kind: 'larger' }]]]);
+    expect(shown([row('Balance', '492.00', '510.77')], known)).toEqual([['Balance', { kind: 'larger' }, 1]]);
+    expect(shown([row('Balance', '510.77', '492.00')], known)).toEqual([['Balance', { kind: 'pair', old: '510.77', new: '492.00' }, 1]]);
+  });
   test('every row is in one group, also past the most new patterns', () => {
     const rows = Array.from({ length: 1_000 }, (_, n) => row('Status', `old ${n % 100}`, `new ${n % 100}`));
     const groups = groupDifferences(rows, undefined, 10);

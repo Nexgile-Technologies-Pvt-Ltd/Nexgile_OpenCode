@@ -209,7 +209,7 @@ export function kindOfDifference(row: Pick<Difference, 'old' | 'new'>): Differen
   return compareDecimals(b, a) > 0 ? 'larger' : 'smaller';
 }
 
-/** Rows a pattern of values needs, unless it covers every row of its field that is left. */
+/** Rows a pattern of values needs, unless it covers every row of its field that is left and their kind is not known yet. */
 const PATTERN_ROWS = 5;
 /** `by` is chosen over the values themselves only when it covers this many times as many rows. */
 const BY_OVER_PAIR = 1.25;
@@ -260,14 +260,16 @@ export function groupDifferences(rows: readonly Difference[], known: ReadonlyMap
         open.filter((row) => row.by !== null),
         (row) => row.by!,
       );
-      const enough = (size: number) => size >= PATTERN_ROWS || size === open.length;
+      // a few rows are a pattern only when they are all there is, and when nobody knows their kind yet: one difference that was
+      // among others yesterday and is alone today is the same kind
+      const enough = (list: readonly Keyed[]) => list.length >= PATTERN_ROWS || (list.length === open.length && !list.every((row) => mine.has(kindOfDifference(rows[row.n]!))));
       // the largest classes in one pass; a class is looked at again when another one took rows of it
       const classes = [
         ...[...pairs].map(([key, list]) => ({ key, list, by: false })),
         // values that make up nearly all of an amount say more than the amount
         ...[...bys].filter(([, list]) => list.length > BY_OVER_PAIR * largestPair(list, pairs)).map(([key, list]) => ({ key, list, by: true })),
       ]
-        .filter((c) => enough(c.list.length))
+        .filter((c) => enough(c.list))
         .sort((a, b) => b.list.length - a.list.length || Number(a.by) - Number(b.by) || (a.key < b.key ? -1 : 1));
       if (classes.length === 0) break;
       const taken = new Set<number>();
