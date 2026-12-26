@@ -20,6 +20,9 @@ type AutoModeUpdate = { connection?: string | null; model?: string | null; timeo
 
 const SAME_AS_CHAT = '__chat__'
 const DEFAULT_MODEL = ''
+/** What the server keeps of the notes. Longer ones are not saved: cut in the middle of a name, they
+ *  would tell the reviewer to trust another host. */
+const MAX_NOTES = 2_000
 
 const secondsOf = (state: AutoModeState): string => state.timeoutMs ? String(Math.round(state.timeoutMs / 1000)) : ''
 
@@ -51,7 +54,10 @@ export function AutoModeSettings() {
       toast.error(error instanceof Error ? error.message : String(error))
     }
   }
-  useSaveAfterTyping(notes, state?.environmentNotes, text => void save({ environmentNotes: text }))
+  const notesOver = notes.length - MAX_NOTES
+  useSaveAfterTyping(notes, state?.environmentNotes, text => {
+    if (text.length <= MAX_NOTES) void save({ environmentNotes: text })
+  })
 
   const connectionOptions = [
     { value: SAME_AS_CHAT, label: t('settings.permissions.autoMode.sameAsChat') },
@@ -124,7 +130,8 @@ export function AutoModeSettings() {
           value={notes}
           onChange={setNotes}
           placeholder={t('settings.permissions.autoMode.notesPlaceholder')}
-          maxLength={2000}
+          maxLength={MAX_NOTES}
+          error={notesOver > 0 ? t('settings.permissions.autoMode.notesTooLong', { max: MAX_NOTES, over: notesOver }) : undefined}
           rows={4}
           disabled={!state}
         />

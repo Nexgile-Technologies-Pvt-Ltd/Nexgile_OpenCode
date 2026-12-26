@@ -56,6 +56,19 @@ test('Permissions unifies workspace controls, preserves saves and keeps workspac
   if (process.env.E2E_SCREENSHOT_DIR) {
     await window.screenshot({ path: join(process.env.E2E_SCREENSHOT_DIR, 'global-permissions.png') })
   }
+  // Notes for Auto mode's reviewer that are too long are not cut in the middle of a name: the page says so and keeps
+  // what was saved before.
+  const notes = application.getByRole('textbox', { name: 'Trusted infrastructure' })
+  const savedNotes = () => window.evaluate(async () => (await (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI.getAutoModeSettings()).environmentNotes)
+  await notes.fill('registry.example.com')
+  await expect.poll(savedNotes).toBe('registry.example.com')
+  await notes.fill('x'.repeat(2_003))
+  await expect(application).toContainText('Not saved: notes can be up to 2,000 characters. Remove 3 to save them.')
+  await window.waitForTimeout(1_200)
+  expect(await savedNotes()).toBe('registry.example.com')
+  await notes.fill('x'.repeat(2_000))
+  await expect.poll(async () => (await savedNotes()).length).toBe(2_000)
+  await notes.fill('')
   // Arrow keys switch scopes without exposing both sets of controls at once.
   await globalTab.focus()
   await window.keyboard.press('ArrowLeft')
