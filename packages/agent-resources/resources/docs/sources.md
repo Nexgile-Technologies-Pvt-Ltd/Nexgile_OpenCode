@@ -13,7 +13,7 @@ When a user wants to add a new source, follow this conversational setup process 
 **a) A matching skill.** Skills hold setup instructions for a team's own services and conventions, and they take precedence over this generic workflow.
 1. Run `craft-agent skill list`: it lists workspace, global and project skills with their descriptions. Without the CLI, read the `description` in the frontmatter of each `SKILL.md` under `{workspace}/skills/`, `~/.nexgile-opencode/skills/` and the project's `.nexgile/skills/` (older installs: `~/.agents/skills/` and the project's `.agents/skills/`).
 2. If a skill's description covers setting up this service or source, read its `SKILL.md` and follow it. Where it differs from the steps below, the skill wins.
-3. A skill doesn't replace the checks that keep a source safe: still trigger the right auth flow, write the Explore mode `permissions.json` (step 4) and run `source_test` (step 6).
+3. A skill doesn't replace the checks that keep a source safe: still trigger the right auth flow, write the `permissions.json` for Plan (step 4) and run `source_test` (step 6).
 4. If no skill matches, continue; there is no need to mention the check to the user.
 
 **b) A specialized source guide.** Read [source-guides.md](./source-guides.md) (`~/.nexgile-opencode/docs/source-guides.md`) for a service-specific setup guide.
@@ -87,9 +87,9 @@ Based on research and user intent, create `config.json` with **ALL required fiel
 - Type-specific config (`mcp`, `api`, or `local`)
 - Authentication method appropriate for the service
 
-### 4. Configure Explore Mode Permissions (REQUIRED)
+### 4. Configure Permissions for Plan (REQUIRED)
 
-Sources should work in Explore mode by default. Create `permissions.json` to allow read-only operations.
+Sources should work in Plan, the read-only permission level, by default. Create `permissions.json` to allow read-only operations.
 
 **How it works:** Patterns in a source's `permissions.json` are automatically scoped to that source. Write simple patterns like `list` - the system converts them to `mcp__<sourceSlug>__.*list` internally. This prevents cross-source leakage.
 
@@ -128,7 +128,7 @@ Sources should work in Explore mode by default. Create `permissions.json` to all
 }
 ```
 
-> **Goal:** Sources should be fully functional in Explore mode. Allow all read operations by default. Only block actual mutations (create, update, delete).
+> **Goal:** Sources should be fully functional in Plan. Allow all read operations by default. Only block actual mutations (create, update, delete).
 
 ### 5. Write Comprehensive guide.md
 
@@ -223,7 +223,7 @@ Agent: [Creates config.json with:
         - tagline: "Issue tracking for the Craft iOS team"
         - OAuth authentication]
 Agent: [Writes guide.md mentioning "Craft iOS" project and iOS team context]
-Agent: [Sets up permissions.json for read-only listing in Explore mode]
+Agent: [Sets up permissions.json for read-only listing in Plan]
 Agent: [MANDATORY: Runs source_test to validate]
        mcp__session__source_test({ sourceSlug: "linear" })
 Agent: [Triggers source_oauth_trigger for authentication]
@@ -248,7 +248,7 @@ Sources are stored as folders under:
 Each source folder contains:
 - `config.json` - Source configuration (required)
 - `guide.md` - Usage documentation for Claude (optional)
-- `permissions.json` - Custom permission rules for Explore mode (optional)
+- `permissions.json` - Custom permission rules for Plan (optional)
 - `icon.svg`, `icon.png`, `icon.jpg`, or `icon.jpeg` - Source icon (optional)
 
 ## config.json Schema
@@ -788,21 +788,21 @@ Search for content.
 
 ## permissions.json Format
 
-Custom rules to extend Explore mode permissions for this source.
+Custom rules to extend the permissions of Plan for this source.
 
 ```json
 {
   "allowedMcpPatterns": [
     {
       "pattern": "^mcp__linear__list",
-      "comment": "Allow listing resources in Explore mode"
+      "comment": "Allow listing resources in Plan"
     }
   ],
   "allowedApiEndpoints": [
     {
       "method": "GET",
       "path": "^/search",
-      "comment": "Allow search endpoint in Explore mode"
+      "comment": "Allow search endpoint in Plan"
     },
     {
       "method": "POST",
@@ -939,7 +939,7 @@ Technical steps:
 
 3. Write `guide.md` tailored to user's context and use case
 
-4. **Create `permissions.json` for Explore mode** - List the source's tools, identify read-only operations (list, get, search), and add simple patterns. Patterns are auto-scoped to this source.
+4. **Create `permissions.json` for Plan** - List the source's tools, identify read-only operations (list, get, search), and add simple patterns. Patterns are auto-scoped to this source.
 
 5. Run `source_test` to validate configuration and test connection
 

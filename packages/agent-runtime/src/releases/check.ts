@@ -37,8 +37,8 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
   return problems.slice(0, MOST_PROBLEMS)
 }
 
-/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. */
-export const connectionsOf = (pkg: AgentPackage): string[] => Object.keys(pkg.connections?.connections ?? {}).sort()
+/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents of the package came with it. */
+export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === 'documents' ? [] : [name])).sort()
 
 /** The models that the agents ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {

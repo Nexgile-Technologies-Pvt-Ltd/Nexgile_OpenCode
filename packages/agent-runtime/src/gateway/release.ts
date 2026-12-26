@@ -9,7 +9,8 @@ import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
   type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
-import type { Counts, JsonObject, ToolRef } from '../contracts/index.ts'
+import { createOwnDocuments, OWN_DOCUMENTS } from '../connectors/own-documents/index.ts'
+import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
 import type { NamedEntry } from './parts.ts'
@@ -39,6 +40,8 @@ export interface PreparedRead extends Tool {
   output: DataSchema
   /** What the documents that it finds are for. Null: it reads none. */
   use: DocumentUse | null
+  /** It reads what the package itself holds: no connection of the area is asked, and nobody needs an access. */
+  own: ToolConnector | null
 }
 
 export interface PreparedLimit {
@@ -83,9 +86,14 @@ export class PreparedRelease {
   readonly name: string
   private readonly tools = new Map<string, PreparedTool>()
   private readonly holders = new Map<string, Holder>()
+  private readonly ownDocuments: ToolConnector
+  /** The connections that lead to the package itself. */
+  readonly ownConnections: readonly string[]
 
   constructor(private readonly pkg: AgentPackage) {
     this.name = pkg.manifest.name
+    this.ownDocuments = createOwnDocuments(pkg.documents)
+    this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === OWN_DOCUMENTS ? [name] : []))
   }
 
   /** Why this entry cannot be used today. Null: it can, by its own days or by those that the release of new runs gives it. */
@@ -194,6 +202,7 @@ export class PreparedRelease {
       output: mayFindNothing(read) ? { ...read.output, nullable: true } : read.output,
       use: useOf(read),
       connection: this.connection(read.connection),
+      own: this.ownConnections.includes(read.connection) ? this.ownDocuments : null,
       operation: read.call as Read['call'] & JsonObject,
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }

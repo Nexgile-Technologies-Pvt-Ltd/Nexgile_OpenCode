@@ -138,11 +138,38 @@ Locked cases are not shown here, because nobody should fit a table to them.
 - What is not saved stays in this browser, as with [the text of a file](code-editor.md#nothing-is-lost).
 - Everybody who may read the project can read, copy and try a table. Changing it needs the right `studio.package.edit`.
 
+## Files of the DMN standard
+
+**From a DMN file** opens the tables of a file (DMN 1.1 to 1.5, at most 10 MB). **Save as a DMN file** gives a table as DMN 1.3, which most
+programs read. The code is in `packages/agent-spec/src/dmn`.
+
+A rule that is read in part decides wrongly without a word. So nothing is guessed, and nothing is saved before a person has looked at it:
+
+- The page first says what of the file is taken over and what is not. A table then opens like a new one that nobody has saved.
+- **A cell that is not understood is empty**, which keeps the table from being saved until a person has written it. The words of the file
+  stand in the note of its row.
+- **A decision that no table here can say is left out as a whole**, with its name and the reason: `COLLECT`, `PRIORITY`, `RULE ORDER` and
+  `OUTPUT ORDER`, a decision without a table, a function, a row with too few cells.
+
+| In the file | Here |
+| --- | --- |
+| `UNIQUE`, `FIRST` | exactly one row, the first row that fits |
+| `ANY` | the first row that fits. In the file, the others say the same |
+| `"DE", "AT"`, `not("DE")`, `[1000..5000)`, `]1..5]`, `>= 18`, `date("2027-01-01")`, `-` | the same as a cell |
+| `[1..5], > 9` | an expression that means the same |
+| A name, `Applicant.Age` | an input with this name |
+| A calculation as input, `income - costs` | an input: whoever asks the rule hands over the finished value. The page says so |
+| Another decision as input | an input: a workflow asks for the other decision first. The page says so |
+| The values that a column can have | a choice, or a smallest and a largest number |
+| The default result | **In all other cases** |
+| Functions, names in a cell, durations, times, `null`, an exponent, more than six digits after the point | not understood |
+
+- A file that is damaged, has a document type (`DOCTYPE`), or has letters that do not fit to what it says about itself is refused. Nothing
+  that a file names is ever loaded.
+- In a cell of another language than FEEL (`expressionLanguage`), only a plain value counts.
+- **What Studio writes, it reads again as the same table**, with the names, the types, the names of the rows and their notes. A cell with a
+  formula of Studio is marked with a language of its own: another program refuses such a file, and the page says so when it is saved.
+
 ## What it does not do
 
-- **It reads and writes no files of the DMN standard.** This was decided on 2026-12-25 (#1475). A table comes from a spreadsheet and goes into
-  one through the clipboard, which is how most tables of a business department are kept. DMN has more than tables: decisions that ask other
-  decisions, functions in the FEEL language, and ways to join several rows that fit. A file with any of that would be read only in part, and a
-  rule that is read in part decides wrongly without a word. The decision is looked at again when somebody has DMN files that they need here.
-  Then the tables of a file can become rules, and the page says for each other part that it was left out.
 - A paste makes rows and no columns: a new table needs its columns first.

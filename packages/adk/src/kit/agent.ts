@@ -1,5 +1,5 @@
 /** Agents, skills, policies and the head of the package in code. */
-import { objectOf, type Described, type Duration, type Shape } from './data.ts'
+import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
@@ -148,6 +148,21 @@ export function skill(name: string, spec: { /** When this know-how is needed. Th
 }
 
 /**
+ * A text that agents search: `documents/<id>.md`. A read with `search` and a connection of the kind "documents" finds it. Nothing names a
+ * document, so it stands in `contents` of the package.
+ *
+ * @example
+ * export const returns = document('returns', { title: 'Returns of the shop', source: 'returns.pdf', body: '# Returns\n\nA lamp can be returned within 30 days.' })
+ */
+export function document(id: string, spec: { /** What an answer names as its source. */ title: string; /** Where it comes from: the name of the file, or an address. */ source?: string; /** From which day the text is. */ date?: Day; /** The text, in Markdown. */ body: string }): Entry<'documents'> {
+  return makeEntry('documents', id, {}, () => {
+    needs(spec, 'title', 'body')
+    only(spec, 'A document', ['title', 'source', 'date', 'body'])
+    return said({ id, title: spec.title, source: spec.source, date: spec.date, body: spec.body })
+  })
+}
+
+/**
  * Who may do what, in the language Cedar: `policies/<id>.cedar`. Without a policy that allows it, nothing happens.
  *
  * @example
@@ -161,8 +176,8 @@ export function policy(id: string, cedar: string): Entry<'policies'> {
 }
 
 export interface ConnectionSpec {
-  /** How the system is reached. "worker" runs own functions of the company. */
-  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker'
+  /** How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. */
+  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents'
   title?: string
   description?: string
   /** "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. */

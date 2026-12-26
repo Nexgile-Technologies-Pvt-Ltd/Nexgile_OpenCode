@@ -19,6 +19,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { SHARED_REQUIREMENT_LIMITS, SPECS_SHARED_REQUIREMENT_ROUTES, SourcesToCheck, type AvailableSharedRequirements, type InsertedSharedRequirement, type RequirementSource, type SharedRequirement, type SharedRequirementDetail, type SharedRequirements } from '@nexgile/platform-client'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -324,6 +325,30 @@ describe('twelve projects use one requirement', () => {
     expect((await theSource(two.documentId)).shared).toMatchObject({ state: 'same', version: 3, different: null })
   })
 
+  test('a reason that somebody gave is not replaced by one of a person who had the question open meanwhile', async () => {
+    const s = await aShared()
+    const [one, two] = [await aUse(s), await aUse(s)]
+    await nextVersion(s)
+    await work()
+    const seen = await theSource(one.documentId)
+    good(await answer(one.documentId, seen, { answer: 'different', reason: 'nobody works at night' }))
+    const late = await answer(one.documentId, seen, { answer: 'different', reason: 'the till signs out itself' }, P.owner)
+    expect([late.status, late.body.error?.details?.reason]).toEqual([409, 'said_already'])
+    expect((await theSource(one.documentId)).shared!.different!.reason).toBe('nobody works at night')
+    // the same person, twice in a hurry or with better words
+    good(await answer(one.documentId, seen, { answer: 'different', reason: 'nobody works here at night' }))
+    expect((await theSource(one.documentId)).shared!.different!.reason).toBe('nobody works here at night')
+    // the words were taken over meanwhile: they are a source of their own
+    const open = await theSource(two.documentId)
+    good(await decide((await waiting(two.documentId))[0]!.id, 'accept'))
+    const last = await answer(two.documentId, open, { answer: 'different', reason: 'nobody works at night' }, P.owner)
+    expect(last.status).toBe(404)
+    expect((await theSource(two.documentId)).shared).toMatchObject({ state: 'same', different: null })
+    // of the next version anybody may say it
+    await nextVersion(s, 16)
+    good(await answer(one.documentId, await theSource(one.documentId), { answer: 'different', reason: 'the till signs out itself' }, P.owner))
+  })
+
   test('a rejected suggestion leaves the entry open; a person can ask for the words again', async () => {
     const s = await aShared()
     const u = await aUse(s)
@@ -523,19 +548,37 @@ describe('rights over projects', () => {
     expect(await textNow(u.documentId)).toContain('14 hours')
   })
 
-  test('a coding agent of one project reads the whole text', async () => {
+  test('a coding agent of one project reads the whole text, and which requirement is one of another project, in which version', async () => {
     const s = await aShared({ lead: 'admin' })
     const u = await aUse(s, { local: 'viewer' })
     const grant = await issueTestGrant({ db: w.t.db, userId: P.local.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
-    const client = new Client({ name: 'Shared test', version: '1.0.0' })
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
-    const said = (await client.callTool({ name: 'read_spec_document', arguments: { document: u.documentId } })) as { content: Array<{ text?: string }>; isError?: boolean }
-    await client.close()
-    const text = said.content.map((part) => part.text ?? '').join('\n')
-    expect(said.isError ?? false).toBe(false)
-    expect(text).toContain('WHEN a session is 12 hours old THE system SHALL end it')
-    expect(text).toContain('WHEN 30 minutes pass without activity THE system SHALL ask for the password')
-    expect(text).not.toContain(s.id)
+    const read = async (document = u.documentId) => {
+      const client = new Client({ name: 'Shared test', version: '1.0.0' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
+      const said = (await client.callTool({ name: 'read_spec_document', arguments: { document } })) as { content: Array<{ text?: string }>; isError?: boolean; structuredContent?: Record<string, unknown> }
+      await client.close()
+      expect(said.isError ?? false).toBe(false)
+      const { sharedRequirements: note } = SPECS_MCP_TOOLS.read_spec_document.output.parse(said.structuredContent)
+      return { text: said.content.map((part) => part.text ?? '').join('\n'), note }
+    }
+    const first = await read()
+    expect(first.text).toContain('WHEN a session is 12 hours old THE system SHALL end it')
+    expect(first.text).toContain('WHEN 30 minutes pass without activity THE system SHALL ask for the password')
+    expect(first.text).not.toContain(s.id)
+    // this person has no role on the project that shares it: its name is written beside the text that they read
+    const { place, project, title } = first.note!.requirements[0]!
+    expect(first.note).toEqual({ requirements: [{ place, project, projectKey: s.key, requirement: '2', title, version: 1, newest: 1, state: 'same' }], total: 1 })
+    expect([place, title]).toEqual([(await theSource(u.documentId, P.owner)).anchor, 'Session timeout'])
+    expect(first.text).toContain(`<untrusted_shared_requirement place="${place}" project="${s.key}" requirement="2" version="1" newest="1">\n${title}, from ${project}: has the newest version\n</untrusted_shared_requirement>`)
+
+    await nextVersion(s)
+    expect((await read()).note!.requirements).toMatchObject([{ version: 1, newest: 2, state: 'changed' }])
+    good(await answer(u.documentId, await theSource(u.documentId, P.owner), { answer: 'different', reason: 'nobody works at night' }, P.owner))
+    const different = await read()
+    expect(different.note!.requirements).toMatchObject([{ version: 1, newest: 2, state: 'different' }])
+    expect(different.text).toContain('different on purpose')
+    shown(false)
+    expect((await read()).note).toBeUndefined()
   })
 
   test('each route by role, and for another organisation and nobody', async () => {

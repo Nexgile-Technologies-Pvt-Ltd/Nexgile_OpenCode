@@ -279,6 +279,16 @@ export const CODES = codes({
     why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
   },
 
+  NO_DOCUMENTS: {
+    group: 'documents', severity: 'error',
+    says: 'A read searches in the documents of the package, and the package has none.',
+    why: 'Every search would find nothing, and an agent would answer that it does not know.',
+  },
+  DOCUMENTS_CANNOT_DECIDE: {
+    group: 'documents', severity: 'error',
+    says: 'A read for a decision searches in the documents of the package.',
+    why: 'For a decision, the owner of a document approves its version in the document system. The documents of a package have no owner there, so the Runtime would refuse the read.',
+  },
   DECISION_NOT_COMPARED: {
     group: 'documents', severity: 'warning',
     says: 'An agent decides by approved documents, and its answer has only free texts.',

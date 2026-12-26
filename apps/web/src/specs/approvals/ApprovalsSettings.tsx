@@ -141,6 +141,7 @@ export function ApprovalsSettingsView({ templates, chosen, canChoose, canManage,
 }) {
   const { t } = useTranslation()
   const id = useId()
+  const full = templates.length >= APPROVAL_TEMPLATE_LIMITS.perOrg
   const current = templates.find((x) => x.id === chosen)
   return (
     <>
@@ -173,11 +174,13 @@ export function ApprovalsSettingsView({ templates, chosen, canChoose, canManage,
             <p className="text-label-sm text-muted-foreground">{t('specs.approvals.templates.listHint')}</p>
           </div>
           {canManage && (
-            <PrimaryButton className={SPECS_CONTROL} disabled={templates.length >= APPROVAL_TEMPLATE_LIMITS.perOrg} onClick={() => onOpen({ kind: 'edit', template: null })} data-approval-template-new="">
+            <PrimaryButton className={SPECS_CONTROL} disabled={full} aria-describedby={full ? `${id}-full` : undefined} onClick={() => onOpen({ kind: 'edit', template: null })} data-approval-template-new="">
               {t('specs.approvals.templates.add')}
             </PrimaryButton>
           )}
         </div>
+        {/* the button is off at the limit: say why, as the server would */}
+        {canManage && full && <p id={`${id}-full`} className="text-label-sm text-muted-foreground" data-approval-templates-full="">{t('specs.approvals.templates.errors.full', { max: APPROVAL_TEMPLATE_LIMITS.perOrg })}</p>}
         {templates.length === 0 && <p className="text-label-sm text-muted-foreground" data-approval-templates-empty="">{t('specs.approvals.templates.none')}</p>}
         {templates.length > 0 && (
           <ul className="flex min-w-0 flex-col divide-y divide-border">

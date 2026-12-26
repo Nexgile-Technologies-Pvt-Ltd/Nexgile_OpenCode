@@ -28,7 +28,7 @@ describe('a link that was cut off', () => {
 
   test('nothing is said of an address that names nothing, or something that the view does not know', () => {
     for (const search of ['', '?', '?entry=', '?chat=&set=', '?utm_source=mail']) {
-      expect((['map', 'assistant', 'try', 'tests', 'versions', 'releases', 'picture', 'code', 'tables', 'git'] as const).filter((view) => leadsNowhere(view, search))).toEqual([])
+      expect((['map', 'assistant', 'try', 'tests', 'versions', 'releases', 'picture', 'code', 'documents', 'tables', 'git'] as const).filter((view) => leadsNowhere(view, search))).toEqual([])
     }
     expect(leadsNowhere('map', '?release=x')).toBe(false)
     expect([leadsNowhere('assistant', `?chat=${ID}`), leadsNowhere('assistant', `?chat=${ID.slice(1)}`), leadsNowhere('try', '?again=x')]).toEqual([false, true, true])

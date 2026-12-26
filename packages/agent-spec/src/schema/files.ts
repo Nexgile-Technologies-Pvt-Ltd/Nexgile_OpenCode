@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, text, textProblem, characterCount } from './text.ts'
+import { DateSchema } from './values.ts'
 
 const VERSION_PATTERN = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z-]{1,40}(\.[0-9A-Za-z-]{1,40}){0,5})?$/
 
@@ -24,12 +25,12 @@ export const ManifestSchema = z
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>
 
-export const CONNECTION_KINDS = ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker'] as const
+export const CONNECTION_KINDS = ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'] as const
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
 
 export const ConnectionSchema = z
   .strictObject({
-    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "worker" runs own functions of the company.'),
+    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account.'),
     title: TitleSchema.optional(),
     description: DescriptionSchema.optional(),
     access: z.enum(['person', 'itself']).describe('"person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix.'),
@@ -101,3 +102,15 @@ export const SkillSchema = z
   })
   .meta({ id: 'Skill', title: 'Skill' })
 export type Skill = z.infer<typeof SkillSchema>
+
+/** `documents/<id>.md`: a text that agents search. It explains, and gives no right. */
+export const DocumentSchema = z
+  .strictObject({
+    id: IdSchema.describe('The same as the name of the file.'),
+    title: TitleSchema.describe('What an answer names as its source.'),
+    source: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where it comes from: the name of the file, or an address.').optional(),
+    date: DateSchema.describe('From which day the text is. An agent hears it with each part.').optional(),
+    body: fileText(PACKAGE_LIMITS.documentBody).describe('The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place.'),
+  })
+  .meta({ id: 'Document', title: 'Document' })
+export type PackageDocument = z.infer<typeof DocumentSchema>

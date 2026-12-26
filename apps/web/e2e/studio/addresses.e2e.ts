@@ -61,7 +61,7 @@ test('the title of the tab names what is open, the view and the project', async 
     await titled(page, org, 'A second look', view('picture'), NAME)
   })
   await test.step('each other view with nothing open', async () => {
-    for (const name of ['map', 'tables', 'try', 'tests', 'releases', 'git', 'versions']) {
+    for (const name of ['map', 'documents', 'tables', 'try', 'tests', 'releases', 'git', 'versions']) {
       await goTo(page, name)
       await titled(page, org, view(name), NAME)
     }

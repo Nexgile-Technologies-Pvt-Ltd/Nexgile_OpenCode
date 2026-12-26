@@ -37,7 +37,7 @@ const isPicture = ({ name, type }: Pick<File, 'name' | 'type'>) => type.startsWi
 const megabytes = L.documentBytes / 1024 / 1024
 
 /** Why a file is not even sent. */
-function pickProblem(file: File): StudioProblem | null {
+export function pickProblem(file: File): StudioProblem | null {
   if (isPicture(file)) return { key: 'studio.assistant.documents.errors.picture' }
   if (!documentTypeOf(file)) return { key: 'studio.assistant.documents.errors.type' }
   if (file.size > L.documentBytes) return { key: 'studio.assistant.documents.errors.size', values: { max: megabytes } }

@@ -4,12 +4,16 @@
  * targets, roles, detaching, and a service without the App. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { githubWorld, type GitHubWorld } from './helpers/github-world.ts'
+import { githubWorld, testFixtures, type GitHubWorld } from './helpers/github-world.ts'
 import { orgsWorld } from './helpers/two-orgs.ts'
 
 let g: GitHubWorld
 beforeAll(async () => {
-  g = await githubWorld()
+  const fixtures = testFixtures()
+  fixtures.accounts.push({ login: 'octo-owner', id: 5001, type: 'User' })
+  fixtures.installations.push({ id: 45, account: 'octo-owner', repositorySelection: 'selected', repositories: ['octo-owner/personal'] })
+  fixtures.repositories.push({ fullName: 'octo-owner/personal', id: 50200, private: true, defaultBranch: 'main' })
+  g = await githubWorld({ fixtures })
 })
 afterAll(async () => {
   await g?.close()
@@ -240,6 +244,76 @@ describe('install flow', () => {
     expect(res.status).toBe(429)
     expect(res.body.error.code).toBe('rate_limited')
     expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+  })
+})
+
+describe('existing personal installation', () => {
+  async function authorize(tag: string, login: string) {
+    const owner = await g.w.signIn(`${tag}-${Date.now().toString(36)}@octo.test`)
+    const space = await g.w.call(owner, 'POST', '/api/v1/me/personal-space')
+    expect(space.status).toBe(200)
+    const org = space.body.org
+    const start = await g.w.call(owner, 'POST', `/api/v1/orgs/${org.id}/git/github/install?existing=personal`)
+    expect(start.status).toBe(200)
+    const url = new URL(start.body.url)
+    expect(url.pathname).toBe('/login/oauth/authorize')
+    expect(url.searchParams.get('client_id')).toBe(g.fake.clientId)
+    url.searchParams.set('login', login)
+    const cb = new URL((await fetch(url, { redirect: 'manual' })).headers.get('location')!)
+    expect([...cb.searchParams.keys()].sort()).toEqual(['code', 'state'])
+    const finish = async () => (await g.w.fetch(cb.toString(), { headers: { cookie: owner.cookie } })).headers.get('location')
+    return { org, owner, cb, finish }
+  }
+
+  test('the personal reconnect route cannot attach a personal installation to a team', async () => {
+    const start = await g.w.call(g.members.owner, 'POST', `/api/v1/orgs/${g.org.id}/git/github/install?existing=personal`)
+    expect(start.status).toBe(403)
+  })
+
+  test('a code and state select only the authenticated user among multiple installations and sync their repositories', async () => {
+    const { org, owner, finish } = await authorize('personalapp', 'octo-owner')
+    expect(await finish()).toBe(settings(org.slug, 'installed=1&account=octo-owner'))
+    expect((await installations(org.id)).map(i => i.external_id)).toEqual(['45'])
+    await g.until(10_000, async () => (await repoNames(org.id, owner)).length === 1, 'the personal repository is synced')
+    expect(await repoNames(org.id, owner)).toEqual(['octo-owner/personal'])
+    expect(await finish()).toBe(settings(org.slug, 'error=state_invalid'))
+
+    const other = await authorize('anotherpersonal', 'octo-owner')
+    expect(await other.finish()).toBe(settings(other.org.slug, 'error=already_attached&account=octo-owner'))
+    expect(await installations(other.org.id)).toEqual([])
+  })
+
+  test('an organization and a visible personal installation belonging to someone else are both ineligible', async () => {
+    const { org, finish } = await authorize('nopersonal', 'octo-hidden-user')
+    expect(await finish()).toBe(settings(org.slug, 'error=personal_not_installed'))
+    expect(await installations(org.id)).toEqual([])
+  })
+
+  test('an injected installation id, changed purpose or missing state cannot select an installation', async () => {
+    const { org, cb, finish } = await authorize('wrongpersonal', 'octo-owner')
+    cb.searchParams.set('installation_id', '44')
+    expect(await finish()).toBe(settings(org.slug, 'error=state_invalid'))
+    const state = cb.searchParams.get('state')!
+    expect(state).toMatch(/^personal\.[A-Za-z0-9_-]{43}$/)
+    cb.searchParams.set('state', state.slice('personal.'.length))
+    expect(await finish()).toMatch(/\?error=state_invalid$/)
+    cb.searchParams.delete('state')
+    expect(await finish()).toBe(settings(org.slug, 'error=state_invalid'))
+    cb.searchParams.delete('installation_id')
+    expect(await finish()).toBe(settings(org.slug, 'error=state_invalid'))
+    expect(await installations(org.id)).toEqual([])
+  })
+
+  test('a different owner in the App response stops the attachment', async () => {
+    const { org, finish } = await authorize('changedowner', 'octo-owner')
+    const reset = g.fake.fault({ method: 'GET', path: '/app/installations/45', status: 200, times: 1,
+      body: { id: 45, account: { type: 'User', id: 5002, login: 'octo-hidden-user' } } })
+    try {
+      expect(await finish()).toBe(settings(org.slug, 'error=not_owner'))
+      expect(await installations(org.id)).toEqual([])
+    } finally {
+      reset()
+    }
   })
 })
 

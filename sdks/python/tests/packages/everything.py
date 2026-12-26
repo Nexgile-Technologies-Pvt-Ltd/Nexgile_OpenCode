@@ -22,6 +22,7 @@ from nexgile_adk import (
     data,
     decide,
     decides_about,
+    document,
     form,
     found_by,
     limit,
@@ -55,6 +56,7 @@ finance = connection("finance", "http", title="Finance", description="Invoices a
 tools = connection("tools", "mcp", access="person")
 warehouse = connection("warehouse", "sql", access="person")
 handbook = connection("handbook", "sharepoint", access="person")
+papers = connection("papers", "documents", access="itself")
 desk = connection("desk", "servicenow", access="itself")
 own = connection("own", "worker", access="itself")
 
@@ -147,6 +149,11 @@ by_query = read(
     connection=warehouse,
     call=call.query(QUERY, person="in_query", limit=10, behind="10m"),
     input=ORDER_ID, output=data.list(data.object(ORDER_ID)), title="By a query",
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_own_documents = read(
+    "by-own-documents", title="By the documents of the package", connection=papers, call=call.search(lambda c: c.input.question, limit=5),
+    input={"question": data.text(optional=True)}, output=data.list(data.text()),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 by_search = read(
@@ -400,7 +407,11 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     parts=[
-        everything, about_a_person, order_buyer, by_table, by_query, by_search, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        document(
+            "closing-orders", "Closing orders", source="closing-orders.pdf", date="2026-11-02",
+            body="# Closing orders\n\n## When an order is closed\n\nAn order is closed when it was paid and sent. Until then it stays open.\n",
+        ),
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",

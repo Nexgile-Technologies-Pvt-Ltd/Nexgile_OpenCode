@@ -5,17 +5,17 @@
  *
  * For a decision (`onlyPages`), only pages that their owner has approved give a text, in exactly the approved version. The others are named.
  */
-import { fillFromInput } from '@nexgile/agent-spec/expr'
-import { SearchReadCallSchema } from '@nexgile/agent-spec/schema'
+import { searchWords } from '@nexgile/agent-spec/documents'
 import type { ApprovedVersion, FoundDocument, JsonObject, LeftOut, ToolConnector } from '../../contracts/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY } from '../failure.ts'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
+import { answerOf, bestParts, type Document, foundOf } from '../found-documents.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { answerOf, bestParts } from './answer.ts'
 import { Graph, type Hit } from './graph.ts'
-import { queryOf, searchWords } from './query.ts'
-import { numberOf, readDocument, readNumbered, UNKNOWN, type Document, type Reading } from './read.ts'
+import { operationOf, questionOf } from '../search.ts'
+import { queryOf } from './query.ts'
+import { numberOf, readDocument, readNumbered, UNKNOWN, type Reading } from './read.ts'
 import { SharePointSettingsSchema } from './settings.ts'
 import { Sites } from './sites.ts'
 
@@ -165,20 +165,6 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
       return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'SharePoint is only read. No document is changed from here.' })
     },
   }
-}
-
-const foundOf = ({ page, title, address, version, changedAt }: Document, why: LeftOut | null, parts: FoundDocument['parts'] = []): FoundDocument => ({ page, title, address, version, changedAt, why, parts })
-
-function operationOf(operation: JsonObject): { search: string; limit: number } {
-  const result = SearchReadCallSchema.safeParse(operation)
-  if (!result.success) throw new TypeError(`The operation is no search in documents: ${result.error.issues[0]!.path.join('.')} ${result.error.issues[0]!.message}`)
-  return result.data
-}
-
-function questionOf(search: string, input: JsonObject): string {
-  const filled = fillFromInput(search, input)
-  if (!filled.ok) throw new CallFailure('refused', 'bad_input', `What is searched cannot be made from this input: ${filled.message}`)
-  return typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value)
 }
 
 /**

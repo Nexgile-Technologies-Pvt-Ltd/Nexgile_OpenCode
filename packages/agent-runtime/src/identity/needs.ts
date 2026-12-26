@@ -13,8 +13,9 @@ export function needsOf(pkg: AgentPackage): AccessNeed[] {
   const name = pkg.manifest.name
   const connectionOf = (kind: string, id: string): string[] => {
     const tool = kind === 'read' ? pkg.reads[id] : kind === 'action' ? pkg.actions[id] : undefined
-    // whoever acts has to look at what became of it, with this access or with that of somebody else in the package
-    return tool ? [tool.connection] : []
+    // whoever acts has to look at what became of it, with this access or with that of somebody else in the package. The documents of the
+    // package came with it, and nobody gives an access to them
+    return tool && pkg.connections?.connections[tool.connection]?.kind !== 'documents' ? [tool.connection] : []
   }
   // a helper needs the access of the agent that asks it beside its own
   const needs = Object.values(pkg.agents).map(({ id, title, tools, team }): AccessNeed => ({ kind: 'agent', package: name, id, title, connections: [...tools, ...(team?.tools ?? [])].map(toolOf).flatMap((ref) => connectionOf(ref.kind, ref.id)) }))

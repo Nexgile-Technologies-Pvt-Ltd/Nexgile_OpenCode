@@ -48,7 +48,7 @@ Each workspace keeps its data in one folder, by default `~/.nexgile-opencode/wor
 | Field | Meaning |
 |---|---|
 | `defaults.defaultLlmConnection` | Connection new sessions use in this workspace (overrides the app default) |
-| `defaults.permissionMode` | Starting permission mode: `safe` (Explore), `ask`, `guarded` or `allow-all` (Execute) |
+| `defaults.permissionMode` | Starting permission mode: `ask` (Manual), `accept-edits` (Edit automatically), `safe` (Plan), `guarded` (Auto) or `allow-all` (Bypass permissions) |
 | `defaults.cyclablePermissionModes` | Modes that Shift+Tab cycles through (at least two) |
 | `defaults.workingDirectory` | Folder new sessions start in |
 | `defaults.thinkingLevel` | Default thinking level for new sessions |

@@ -501,6 +501,21 @@ function clip(text: string): string {
   return text.length > PREVIEW_LINE ? `${text.slice(0, PREVIEW_LINE)}…` : text
 }
 
+const startsWith = (buffer: Buffer, ...mark: number[]): boolean => mark.every((byte, i) => buffer[i] === byte)
+
+/**
+ * What ripgrep's positions in a file count in, and the way back to the file's bytes. ripgrep leaves a byte order mark
+ * out, and searches a UTF-16 file as UTF-8.
+ */
+function countedText(buffer: Buffer): { text: Buffer; toFile: (text: Buffer) => Buffer } {
+  if (startsWith(buffer, 0xef, 0xbb, 0xbf)) return { text: buffer.subarray(3), toFile: text => Buffer.concat([buffer.subarray(0, 3), text]) }
+  if (startsWith(buffer, 0xff, 0xfe) || startsWith(buffer, 0xfe, 0xff)) {
+    const read = readTextBytes(buffer)
+    if (read?.exact) return { text: Buffer.from(read.text, 'utf8'), toFile: text => writeTextBytes(text.toString('utf8'), read.form) }
+  }
+  return { text: buffer, toFile: text => text }
+}
+
 /**
  * Replace matches under `request.root` (already resolved with resolveSearchRoot), or say what
  * would change (`dryRun`). Every match is found again and checked against the file's bytes.
@@ -568,16 +583,16 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
   for (const file of picked) {
     try {
       const before = await stat(file.path)
-      const buffer = await readFile(file.path)
+      const { text, toFile } = countedText(await readFile(file.path))
       const usable = file.matches.filter(m =>
-        m.replacement != null && buffer.subarray(m.byteStart, m.byteStart + m.matched.length).equals(m.matched))
+        m.replacement != null && text.subarray(m.byteStart, m.byteStart + m.matched.length).equals(m.matched))
       // The file changed after ripgrep read it: leave it alone rather than patch stale offsets.
       if (usable.length !== file.matches.length) {
         result.skipped.push({ path: file.path, reason: 'changed' })
         continue
       }
       // A replacement goes into the file in the file's own character set
-      const form = usable.some(m => /[^\x00-\x7f]/.test(m.replacement!)) ? readTextBytes(buffer)?.form ?? UTF8 : UTF8
+      const form = usable.some(m => /[^\x00-\x7f]/.test(m.replacement!)) ? readTextBytes(text)?.form ?? UTF8 : UTF8
       const replacements = usable.map(m => m.replacement!).join('')
       // A group of a regex that matched characters outside UTF-8 comes back from ripgrep without them
       const lost = replacements.includes('\ufffd') && !request.replacement.includes('\ufffd')
@@ -589,10 +604,10 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
       let cursor = 0
       for (const match of [...usable].sort((a, b) => a.byteStart - b.byteStart)) {
         if (match.byteStart < cursor) continue
-        pieces.push(buffer.subarray(cursor, match.byteStart), writeTextBytes(match.replacement!, { ...form, mark: false }))
+        pieces.push(text.subarray(cursor, match.byteStart), writeTextBytes(match.replacement!, { ...form, mark: false }))
         cursor = match.byteStart + match.matched.length
       }
-      pieces.push(buffer.subarray(cursor))
+      pieces.push(text.subarray(cursor))
 
       const byLine = new Map<number, FoundMatch[]>()
       for (const match of usable) byLine.set(match.line, [...(byLine.get(match.line) ?? []), match])
@@ -607,7 +622,7 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
           result.skipped.push({ path: file.path, reason: 'changed' })
           continue
         }
-        await writeFile(file.path, Buffer.concat(pieces))
+        await writeFile(file.path, toFile(Buffer.concat(pieces)))
       }
       const entry: WorkbenchReplaceFileResult = { path: file.path, relativePath: file.relativePath, replacements: usable.length, lines, moreLines: byLine.size > lines.length }
       result.files.push(entry)

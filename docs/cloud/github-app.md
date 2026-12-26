@@ -126,9 +126,9 @@ An admin or owner (`git.installation.manage`) starts it from the organisation's 
    authorization during installation", GitHub then sends them to the callback URL.
 3. `GET /api/v1/git/github/callback` (the signed-in person; signed out it answers 401 and attaches
    nothing) checks, in order, and trusts none of the query parameters:
-   - an unconsumed attempt of **this person** (by `state`; when GitHub sends no `state`, the
-     person's single open attempt younger than 15 minutes), and the person may still manage
-     installations in that organisation;
+   - an unconsumed attempt of **this person** matching `state`, and permission to manage installations
+     in that organisation. Only team spaces can use a single open attempt younger than 15 minutes
+     when GitHub omits `state`. Personal spaces need the state to distinguish new installs from reconnects.
    - the ownership proof: the `code` is exchanged for a user token
      (`POST <GITHUB_WEB_URL>/login/oauth/access_token`), which lists the installations the person
      can see (`GET /user/installations`, every page); `installation_id` must be one of them. The
@@ -140,7 +140,16 @@ An admin or owner (`git.installation.manage`) starts it from the organisation's 
    Then, in one transaction: the installation row (a detached row of the same organisation comes
    back with its repositories), the attempt consumed, a repository sync queued, the audit event.
 
-**What GitHub sends to the callback.** GitHub's "Generating a user access token for a GitHub
+**Connecting an existing personal installation.** GitHub's **Configure** opens installation settings.
+To connect an app already installed on a personal account, the web client calls the same install route
+with `?existing=personal`. The server checks that the caller owns this personal space, prefixes
+the random state with `personal.` before hashing and storing it, and sends the browser to
+`/login/oauth/authorize`. This callback requires matching `state` and a `code` and rejects a supplied
+`installation_id`. The server matches the numeric id from `GET /user` to exactly one `User` account
+in `GET /user/installations` and checks that owner again with the App JWT. The same one-space rule,
+transaction and sync apply. An organization is never selected by this flow.
+
+**What GitHub sends to the callback for a new install.** GitHub's "Generating a user access token for a GitHub
 App" documents only `code` (and `state`) for this redirect; "About the setup URL" documents
 `installation_id` and `setup_action` on a setup redirect. After an install with the user
 authorization on, GitHub sends `code`, `installation_id`, `setup_action=install` and `state`; the
@@ -158,6 +167,7 @@ registered.
 | `cancelled` | the person did not authorize the App (GitHub sent `error`, such as `access_denied`); the attempt stays usable for its 15 minutes |
 | `approval_requested` | the person does not manage the GitHub organisation, so GitHub asked its owners to approve the App: it sends the person back with `setup_action=request` and no `installation_id`. Nothing is attached until somebody installs it from the Git page again |
 | `not_owner` | the GitHub account of the person cannot see the installation, or it is not one of this App |
+| `personal_not_installed` | GitHub did not list exactly one installation owned by the signed-in person's own account |
 | `already_attached` | another organisation holds the installation; `&account=<login>` names the GitHub account, never the organisation that has it |
 | `github_unavailable` | GitHub did not answer the code exchange, `/user/installations` or `/app/installations/{id}` within 10 s, answered 5xx or was rate limited; the attempt stays usable for its 15 minutes, so the person can try again from the page |
 

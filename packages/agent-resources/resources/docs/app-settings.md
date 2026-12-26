@@ -45,8 +45,33 @@ App-wide settings live in `~/.nexgile-opencode/config.json`. Personal preference
 | **Workspace** | The current workspace's defaults |
 | **Permissions** | Permission rules, MCP config variables (the approved list for `${NAME}` in MCP source config) |
 | **Labels** | Labels and auto-apply rules |
+| **Editor** | The code editor and the terminal, import from VS Code, language servers (see [below](#code-editor-and-language-servers)) |
 | **Shortcuts** | Keyboard shortcuts |
 | **Preferences** | The fields in `preferences.json` |
+
+## Code editor and language servers
+
+`~/.nexgile-opencode/editor-settings.json` holds the code editor's and the terminal's settings, with VS Code's setting names. Settings → Editor changes the common ones and opens the file (**Open file**). Edits to the file apply right away.
+
+Errors, **Go to Definition**, uses and renames in the code editor come from language servers. TypeScript and JavaScript need no setup, and Python needs only Pyright on the computer (`pip install pyright`). For any other language, install its language server and name it in the file. For C#, for example, run `dotnet tool install --global csharp-ls`, then:
+
+```json
+{
+  "languageServers.servers": [
+    { "command": "csharp-ls", "args": ["server", "--stdio"], "languages": ["csharp"], "extensions": [".cs"] }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `command` | The program, found on `PATH`, or its full path. It speaks the Language Server Protocol over its input and output |
+| `args`, `env` | Its arguments and environment variables |
+| `languages`, `extensions` | The files it serves: the editor's language (`csharp`, `go`, `rust`, `java`, `php`, `ruby`…) or the end of the name (`.cs`). One of the two is needed |
+| `id`, `name` | `name` is shown in the Problems panel. An `id` of `typescript` or `python` replaces the app's own server |
+| `initializationOptions`, `settings` | What the server's documentation asks for |
+
+The Problems panel says which servers run, why one did not start, and when none checks the open file. Many servers read a project's packages only at their start: after `dotnet restore` or a similar command, press **Restart** beside the servers' names there. `"languageServers.enabled": false` turns them all off.
 
 ## Updates
 

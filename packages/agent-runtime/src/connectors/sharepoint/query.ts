@@ -6,16 +6,6 @@
  * 2025, read on 25 December 2026): operators are written in capital letters, words next to each other are joined with AND, and a query that a program
  * makes has at most 4,096 characters.
  */
-import { wordsOf } from '../../documents/index.ts'
-
-const MOST_WORDS = 24
-const MOST_LETTERS = 60
-
-/** The words that are searched, each once and in small letters. */
-export function searchWords(question: string): string[] {
-  const words = wordsOf(question).flatMap((word) => word.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
-  return [...new Set(words)].slice(0, MOST_WORDS).map((word) => [...word].slice(0, MOST_LETTERS).join(''))
-}
 
 /** `all`: every word has to be there. `any`: one of them is enough. */
 export function queryOf(words: readonly string[], how: 'all' | 'any', sites: readonly string[]): string {

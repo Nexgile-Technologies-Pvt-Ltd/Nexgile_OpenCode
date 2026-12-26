@@ -25,6 +25,8 @@ import { agentChatEnvOf, configureAgentChat } from '../../agent-chat/env.ts'
 import type { AgentChatEnv } from '../../agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle, type AgentChatTurnsDeps } from '../../agent-chat/turns.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
+import { followGoalsInTx } from '../../goals/follow.ts'
+import { goalsNote } from '../../goals/note.ts'
 import { connectRepository } from '../../store.ts'
 import { areasOff, areaWorld, OURS, SECRET, SHARED, traces, type AreaWorld, type Part } from './world.ts'
 
@@ -311,6 +313,11 @@ describe("the agent of somebody's part", () => {
 
   test('a question whose answer is outside the part: the agent looks everywhere it can and finds nothing of it', async () => {
     const answers: string[] = []
+    await s.w.t.db.withOrg(s.A, async (tx) => {
+      await tx.named('test.goal')`update spec_documents set markdown = ${`# Product\n\n- GOAL-1: ${SECRET} is sold\n`} where id = ${s.productId}`
+      await followGoalsInTx(tx, s.sctx, { source: 'person', actorUserId: s.P.lead.userId }, s.project.id)
+      expect((await goalsNote(tx, { id: s.shipping.docs.requirements!, kind: 'requirements', projectId: s.project.id }))!.withoutTotal).toBeGreaterThan(0)
+    }, { userId: s.P.lead.userId })
     work = async (req) =>
       withTools(req.mcp!.token, async (c) => {
         const tries: Array<[string, Record<string, unknown>]> = [
@@ -326,6 +333,9 @@ describe("the agent of somebody's part", () => {
           ['list_skills', { project: KEY }],
         ]
         for (const [name, args] of tries) answers.push(...traces(s, JSON.stringify(await call(c, name, args)), JSON.stringify(args)))
+        // SCP-14: a goal of the project that their requirements serve is not theirs either
+        const own = await call(c, 'read_spec_document', { document: s.shipping.docs.requirements! })
+        expect([codeOf(own), (own.structuredContent as { goals?: unknown }).goals]).toEqual(['ok', undefined])
         // what is theirs is found the same way
         expect(JSON.stringify(await call(c, 'search_specs', { query: OURS }))).toContain(s.shipping.docs.requirements!)
         return 'That is not in the part of the project you can open.'

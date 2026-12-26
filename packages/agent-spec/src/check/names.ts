@@ -242,7 +242,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('method' in call) return ['http']
   if ('tool' in call) return ['mcp']
   if ('function' in call) return ['worker']
-  if ('search' in call) return ['sharepoint']
+  if ('search' in call) return ['documents', 'sharepoint']
   if ('change' in call) return ['servicenow']
   if ('query' in call) return ['sql']
   return ['sql', 'servicenow']
@@ -255,4 +255,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
   worker: '"function" and "version"',
+  documents: '"search"',
 }

@@ -3,8 +3,8 @@
  * picture of text is told and not read. How that is found (`picturesOn`) is taken over from `apps/platform-api/src/knowledge/convert/pdf-scans.ts`.
  */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
-import { Blocks, unreadable, type Converted } from './blocks.ts'
-import { plainWords } from './struck.ts'
+import { Blocks, unreadable, type Converted } from '@nexgile/agent-spec/documents'
+import { plainWords } from '@nexgile/agent-spec/documents'
 
 /** Letters that a page with a scan on it may have of its own: a stamp, a page number. */
 const SCAN_MOST_LETTERS = 200

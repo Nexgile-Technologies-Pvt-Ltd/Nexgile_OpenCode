@@ -49,7 +49,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { configTablesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
-import { SharedLines, type SharedAnswering, type SharedOutcome } from '../shared-requirements/SharedLines'
+import { DifferentAnswer, SharedLines, type SharedAnswering, type SharedLinesProps, type SharedOutcome } from '../shared-requirements/SharedLines'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import { CodeLines } from '../sources/CodeLines'
 import { ConfigCellView } from '../sources/ConfigCellView'
@@ -272,6 +272,7 @@ export function StillRightDialog({ title, asked = 'change', busy, problem, onClo
 type Open =
   | { action: 'confirm' | 'replace' | 'remove'; item: SourceToCheck }
   | { action: 'ask'; item: SourceToCheck }
+  | { action: 'different'; item: SourceToCheck; source: SharedLinesProps['source'] }
   | { action: 'reopen'; item: SourceToCheck; step: StepView; steps: readonly StepView[] }
   | null
 
@@ -425,6 +426,10 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       const href = documentSuggestionHref(item, at, suggestionId)
       if (href) navigateShell(href)
     },
+    onDifferent: () => {
+      const { shared } = item.source
+      if (shared) setOpen({ action: 'different', item, source: { ...item.source, shared } })
+    },
     onDone: (outcome) => answered(item, outcome),
     onStale: () => void read(true),
   })
@@ -475,6 +480,21 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
             close()
             say(askedOfWords(thread, t))
           }}
+          onClose={close}
+        />
+      )}
+      {open?.action === 'different' && (
+        <DifferentAnswer
+          client={client}
+          orgId={org.orgId}
+          documentId={open.item.document.id}
+          source={open.source}
+          current={items?.find((item) => item.source.id === open.source.id)?.source}
+          onDone={(outcome) => {
+            close()
+            answered(open.item, outcome)
+          }}
+          onStale={() => void read(true)}
           onClose={close}
         />
       )}

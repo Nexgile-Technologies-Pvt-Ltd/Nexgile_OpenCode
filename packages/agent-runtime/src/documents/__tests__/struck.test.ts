@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { randomFrom } from '../../testing/random.ts'
 import { convert, type Form } from '../convert.ts'
-import { partsOf } from '../parts.ts'
-import { withoutStruck } from '../struck.ts'
+import { partsOf } from '@nexgile/agent-spec/documents'
+import { withoutStruck } from '@nexgile/agent-spec/documents'
 import { docxFile, heading, paragraph, pdfFile, run } from '../../testing/made-up-documents.ts'
 
 async function parts(form: Form, content: string | Uint8Array): Promise<string[]> {

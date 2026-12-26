@@ -1,10 +1,10 @@
 /** How a text is cut into parts, and which of them fit a question. */
 import { describe, expect, test } from 'bun:test'
-import type { Block } from '../blocks.ts'
+import type { Block } from '@nexgile/agent-spec/documents'
 import { randomFrom } from '../../testing/random.ts'
 import { longestStop } from '../../testing/standstill.ts'
-import { chooseParts, partsOf, type Part } from '../parts.ts'
-import { likeness, wordsOf } from '../words.ts'
+import { chooseParts, partsOf, type Part } from '@nexgile/agent-spec/documents'
+import { likeness, wordsOf } from '@nexgile/agent-spec/documents'
 
 const textOf = (blocks: Block[]) => ({ blocks })
 const sentence = (n: number) => `This is the sentence with the number ${n}. `

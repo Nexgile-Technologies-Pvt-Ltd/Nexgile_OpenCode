@@ -14,6 +14,12 @@ type Translate = (key: string, values?: Record<string, string | number>) => stri
 const FIRST_MEANINGS = ['specs.signatures.policy.author', 'specs.signatures.policy.reviewer', 'specs.signatures.policy.approver', 'specs.signatures.policy.responsible'] as const
 export const firstMeanings = (t: Translate): string => FIRST_MEANINGS.map((key) => t(key)).join('\n')
 
+/**
+ * What the field holds when **Approvals are signed** is ticked: the meanings that stood there before the box was unticked in
+ * this dialog, so that a slip of the mouse does not cost what somebody wrote, and the standard ones where there were none.
+ */
+export const meaningsAgain = (last: string | null, t: Translate): string => (last !== null && meaningsOf(last).length > 0 ? last : firstMeanings(t))
+
 /** The meanings of a text with one in each line. */
 export const meaningsOf = (text: string): string[] => text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
 

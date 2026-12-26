@@ -401,10 +401,15 @@ export function mergeEditorSettings(raw: Record<string, unknown>, imported: Edit
   return next
 }
 
+/** One more language server in editor-settings.json, as the file's head and Settings > Editor show it */
+export const LANGUAGE_SERVERS_EXAMPLE = '"languageServers.servers": [{ "command": "csharp-ls", "args": ["server", "--stdio"], "languages": ["csharp"], "extensions": [".cs"] }]'
+
 const FILE_HEADER = [
   '// Nexgile Code editor and terminal settings, with VS Code\'s setting names:',
   '//   "editor.fontSize": 14, "editor.tabSize": 2, "files.autoSave": "afterDelay",',
   '//   "terminal.integrated.fontSize": 13, "[python]": { "editor.tabSize": 4 }',
+  '// A language server for a language that the app has none for (the program must be installed):',
+  `//   ${LANGUAGE_SERVERS_EXAMPLE}`,
   '// Settings > Editor changes the common ones and imports your VS Code settings.',
 ].join('\n')
 

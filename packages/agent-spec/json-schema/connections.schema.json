@@ -36,9 +36,10 @@
             "sql",
             "sharepoint",
             "servicenow",
-            "worker"
+            "worker",
+            "documents"
           ],
-          "description": "How the system is reached. \"worker\" runs own functions of the company."
+          "description": "How the system is reached. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account."
         },
         "title": {
           "type": "string",

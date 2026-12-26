@@ -1,5 +1,5 @@
 /** Agents that search in documents: what the Runtime makes of their answer and of their actions, said before the release (docs/agents/knowledge.md). */
-import { type Agent, comparablePaths, filePath, type Step, toolOf, useOf } from '../schema/index.ts'
+import { type Agent, comparablePaths, filePath, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
 
@@ -8,7 +8,55 @@ export function checkDocuments(known: Known, add: Add): void {
     checkAgent(known, agent, add)
     checkTeam(known, agent, add)
   }
+  for (const [name, { kind, access }] of Object.entries(known.pkg.connections?.connections ?? {})) {
+    if (kind !== 'documents' || access === 'itself') continue
+    add({
+      code: 'WRONG_CONNECTION', file: filePath('connections'), path: ['connections', name, 'access'],
+      message: `The connection "${name}" leads to the documents of this package, which are the same for everybody. There is no account of a person for them.`,
+      fix: `Write "access: itself" ${HERE}.`,
+    })
+  }
+  for (const read of Object.values(known.pkg.reads)) checkOwn(known, read, add)
+  for (const test of Object.values(known.pkg.tests)) checkTest(known, test, add)
   for (const workflow of Object.values(known.pkg.workflows)) checkSteps(known, filePath('workflows', workflow.id), known.stepsOf(workflow), add)
+}
+
+const leadsToOwn = (known: Known, connection: string): boolean => {
+  const connections = known.pkg.connections?.connections ?? {}
+  return Object.hasOwn(connections, connection) && connections[connection]!.kind === 'documents'
+}
+const isOwn = (known: Known, { connection }: Read): boolean => leadsToOwn(known, connection)
+
+/** A test has the documents that a run would have: it could not give others, and no system stands behind them that could fail. */
+function checkTest(known: Known, { id, start = {}, faults = [] }: PackageTest, add: Add): void {
+  const file = filePath('tests', id)
+  const message = (connection: string, what: string) => `The connection "${connection}" leads to the documents of this package. A test uses them as they are, so ${what}.`
+  for (const connection of Object.keys(start)) {
+    if (leadsToOwn(known, connection)) add({ code: 'WRONG_CONNECTION', file, path: ['start', connection], message: message(connection, 'it cannot begin with others'), fix: `Take out "${connection}" ${HERE}.` })
+  }
+  for (const [index, { connection }] of faults.entries()) {
+    if (leadsToOwn(known, connection)) add({ code: 'WRONG_CONNECTION', file, path: ['faults', index, 'connection'], message: message(connection, 'nothing can go wrong there'), fix: 'Take out this fault.' })
+  }
+}
+
+/** A search in the documents that the package itself has. */
+function checkOwn(known: Known, read: Read, add: Add): void {
+  if (useOf(read) === null || !isOwn(known, read)) return
+  const file = filePath('reads', read.id)
+  if (known.ids('documents').length === 0) {
+    add({
+      code: 'NO_DOCUMENTS', file, path: ['call', 'search'],
+      message: `The read "${read.id}" searches in the documents of this package, and there are none.`,
+      fix: `Add a document, such as ${filePath('documents', 'handbook')}. Or take the read out, when nobody uses it.`,
+    })
+  }
+  if (read.use === 'decide') {
+    add({
+      code: 'DOCUMENTS_CANNOT_DECIDE', file, path: ['use'],
+      message: `The read "${read.id}" searches in the documents of this package for a decision. Nobody approves them one by one, so they can only explain.`,
+      fix: `Write "use: explain" ${HERE}, and put what decides into a rule of the business map. Or search in a document system in which each document has an owner.`,
+    })
+  }
 }
 
 function checkAgent(known: Known, agent: Agent, add: Add): void {
@@ -37,7 +85,7 @@ function searchesOf(known: Known, agent: Agent): Array<{ ref: string; use: 'expl
     const { kind, id } = toolOf(ref)
     const read = kind === 'read' ? known.read(id) : undefined
     const use = read ? useOf(read) : null
-    return use === null ? [] : [{ ref, use }]
+    return use === null ? [] : [{ ref, use: isOwn(known, read!) ? 'explain' : use }]
   })
 }
 

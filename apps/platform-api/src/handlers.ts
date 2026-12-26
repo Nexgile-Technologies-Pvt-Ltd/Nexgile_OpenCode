@@ -68,6 +68,7 @@ import { legalHandlers } from './legal/handlers.ts'
 import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
 import { studioAssistantHandlers } from './studio/assistant/routes.ts'
+import { studioDocumentHandlers } from './studio/documents/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
@@ -147,6 +148,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
       ...studioAssistantHandlers(deps),
+      ...studioDocumentHandlers(deps),
       ...studioGitHandlers(deps),
       ...studioMapHandlers(deps),
       ...studioTestsHandlers(deps),

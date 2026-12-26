@@ -156,7 +156,7 @@ function fields(name: string): string {
     'record-call': format.RecordActionCallSchema,
     'function-call': format.FunctionCallSchema,
     table: format.TableSchema,
-    documents: format.TestDocumentSchema,
+    'test-documents': format.TestDocumentSchema,
     file: format.TestFileSchema,
   }
   if (single[name]) return table(rows(shapeOf(single[name])))

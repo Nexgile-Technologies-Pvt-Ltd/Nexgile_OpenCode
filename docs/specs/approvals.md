@@ -162,7 +162,8 @@ reopened. Whoever owns code that the spec's documents or its features link to co
 `CODEOWNERS` file has for them ([code-owners.md](code-owners.md)); nobody is ticked for you.
 
 A design whose review is requested is checked against the company's standards at once, when the organisation does that
-([standards.md](standards.md)). The Approve dialog says how many rules it breaks; approving never waits for the check.
+([standards.md](standards.md)). The Approve dialog says how many rules it breaks and for how many the agent could not
+tell; approving never waits for the check.
 
 For requirements with [quality targets](quality-targets.md#proof) the dialog says how many there are, which have no proof
 yet, and what the document calls not relevant, with each reason. It keeps nobody from approving.

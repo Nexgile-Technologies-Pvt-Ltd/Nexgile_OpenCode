@@ -3,15 +3,17 @@
  *
  * 1. `POST …/git/github/install` (`git.installation.manage`): 32 random bytes of state, stored as their SHA-256 in
  *    `git_install_attempts` for 15 minutes, single use, bound to the organisation and the person; the answer is
- *    `<GITHUB_WEB_URL>/apps/<slug>/installations/new?state=<state>`.
+ *    `<GITHUB_WEB_URL>/apps/<slug>/installations/new?state=<state>`. For an existing personal installation,
+ *    authorize directly instead. GitHub's Configure page does not run the install callback.
  * 2. GitHub installs the App and, with "Request user authorization (OAuth) during installation", sends the person to
  *    the callback with a user-authorization `code`, and (what GitHub and the fake send) `installation_id`,
  *    `setup_action` and `state`. None of these is trusted.
  * 3. `GET /api/v1/git/github/callback` (the signed-in person): the attempt of this person (by `state`; without one,
- *    their single open attempt younger than 15 minutes), still allowed to manage installations; the code exchanged
+ *    their single open team attempt younger than 15 minutes), still allowed to manage installations; the code exchanged
  *    for a user token (`POST <GITHUB_WEB_URL>/login/oauth/access_token`) that lists the installations the person can
- *    see (`GET /user/installations`), which must hold `installation_id` (the ownership proof; the user token is then
- *    dropped); the installation read with the App JWT (`GET /app/installations/{id}`); refused when another
+ *    see (`GET /user/installations`), which must hold `installation_id` (or match the id from `GET /user` for an
+ *    existing personal installation). The user token is dropped and the installation read with the App JWT
+ *    (`GET /app/installations/{id}`); refused when another
  *    organisation holds it; else attached, the attempt consumed and a repository sync queued in one transaction.
  *
  * It ends at `/o/<orgSlug>/settings/git?installed=1&account=<login>`, or `?error=<code>` (GIT_INSTALL_ERRORS), with `&account=<login>`
@@ -31,6 +33,8 @@ import { enqueueSync } from './sync.ts'
 import { AlreadyAttachedError, attachedOrgOf, attachInstallation, consumeAttempt, createAttempt, findAttempts, type AttemptRow } from './store.ts'
 
 export const ATTEMPT_MS = GIT_INSTALL_ATTEMPT_MINUTES * 60_000
+// The dot cannot occur in a normal base64url state. Hash the entire value, including the purpose.
+const PERSONAL_STATE = 'personal.'
 
 export interface InstallActor {
   userId: string
@@ -43,10 +47,19 @@ export function stateHashOf(state: string): Uint8Array {
   return new Uint8Array(createHash('sha256').update(state, 'utf8').digest())
 }
 
-/** Starts an install in the organisation's transaction; returns GitHub's install URL. */
-export async function startInstall(git: GitServices, tx: OrgTx, actor: InstallActor): Promise<string> {
+export function userAuthorizationUrl(webUrl: string, clientId: string, state: string): string {
+  const url = new URL('/login/oauth/authorize', webUrl)
+  url.searchParams.set('client_id', clientId)
+  url.searchParams.set('state', state)
+  url.searchParams.set('allow_signup', 'false')
+  return url.toString()
+}
+
+/** Starts an install in the organisation's transaction; returns the URL to open on GitHub. */
+export async function startInstall(git: GitServices, tx: OrgTx, actor: InstallActor, existing?: 'personal'): Promise<string> {
   const { app } = git.requireApp()
-  const state = randomBytes(32).toString('base64url')
+  const nonce = randomBytes(32).toString('base64url')
+  const state = existing === 'personal' ? PERSONAL_STATE + nonce : nonce
   const now = git.now()
   await createAttempt(tx, stateHashOf(state), actor.userId, new Date(now), new Date(now + ATTEMPT_MS))
   await git.auditSink.record(
@@ -63,6 +76,7 @@ export async function startInstall(git: GitServices, tx: OrgTx, actor: InstallAc
     },
     tx,
   )
+  if (existing === 'personal') return userAuthorizationUrl(git.github.webUrl, app.clientId, state)
   return `${git.github.webUrl}/apps/${encodeURIComponent(app.slug)}/installations/new?state=${state}`
 }
 
@@ -86,7 +100,8 @@ export class Refusal extends Error {
 }
 
 interface AppInstallation {
-  account?: { login?: unknown; type?: unknown }
+  id?: unknown
+  account?: { id?: unknown; login?: unknown; type?: unknown }
   repository_selection?: unknown
   permissions?: unknown
   suspended_at?: unknown
@@ -122,14 +137,29 @@ export async function exchangeCode(client: GitHubClient, clientId: string, clien
   throw new Refusal('github_unavailable', `GitHub refused the code exchange (${error.slice(0, 64)})`)
 }
 
-/** Whether the person whose user token this is can see installation `installationId` (`GET /user/installations`). */
-async function personSeesInstallation(client: GitHubClient, userToken: string, installationId: string): Promise<boolean> {
+/** GitHub's own answer about the account whose user token this is. */
+export async function githubAccountOf(client: GitHubClient, userToken: string): Promise<{ id: number; login: string }> {
+  let res
   try {
-    const installations = await client.paginate<{ installations?: Array<{ id?: unknown }> }, { id?: unknown }>(
+    res = await client.request<{ id?: unknown; login?: unknown }>({ endpoint: 'user.get', path: '/user', auth: { kind: 'token', token: userToken } })
+  } catch (err) {
+    if (err instanceof GitHubAuthError || isGitHubUnavailable(err)) throw new Refusal('github_unavailable', 'GitHub did not answer GET /user')
+    throw err
+  }
+  const id = res.data?.id
+  const login = res.data?.login
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || typeof login !== 'string' || !/^[A-Za-z0-9-]{1,100}$/.test(login)) {
+    throw new Refusal('github_unavailable', 'GitHub answered GET /user without an id and a login')
+  }
+  return { id, login }
+}
+
+async function visibleInstallations(client: GitHubClient, userToken: string): Promise<AppInstallation[]> {
+  try {
+    return await client.paginate<{ installations?: AppInstallation[] }, AppInstallation>(
       { endpoint: 'user.installations', path: '/user/installations', query: { per_page: 100 }, auth: { kind: 'token', token: userToken } },
       (page) => page?.installations,
     )
-    return installations.some((i) => String(i.id) === installationId)
   } catch (err) {
     // A user token GitHub just made and now refuses: GitHub is not answering usefully.
     if (err instanceof GitHubAuthError) throw new Refusal('github_unavailable', 'GitHub refused the user token it issued')
@@ -155,7 +185,7 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
   /** The organisation of this person's attempt with this state, even when it is used or expired (where to land). */
   let knownOrgId: string | null = null
   let orgSlug: string | null = null
-  const installationId = query.installation_id && /^\d{1,20}$/.test(query.installation_id) ? query.installation_id : null
+  let installationId = query.installation_id && /^\d{1,20}$/.test(query.installation_id) ? query.installation_id : null
 
   const refuse = async (r: Refusal): Promise<string> => {
     ctx.log.warn('GitHub App install refused', { event: 'github_install_refused', reason: r.reason, detail: r.detail, params, org_id: attempt?.orgId })
@@ -200,12 +230,17 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
       throw new Refusal('state_invalid', query.state ? 'no open install of this person has this state (another person, used, or older than 15 minutes)' : `the callback has no state and the person has ${usable.length} open installs`)
     }
     const found1 = attempt
+    const personal = query.state?.startsWith(PERSONAL_STATE) === true
     // 2. Still allowed to manage installations of that organisation (a role can change within 15 minutes).
     const allowed = await git.db.withOrg(
       found1.orgId,
       async (tx) => {
-        const slug = await tx.named('git.callback.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId} and deleted_at is null`
-        orgSlug = slug[0]?.slug ?? null
+        const [org] = await tx.named('git.callback.org')<{ slug: string; personal: boolean; owner: boolean }>`
+          select slug, personal, created_by = ${userId} as owner from organizations where id = ${tx.orgId} and deleted_at is null`
+        orgSlug = org?.slug ?? null
+        if (personal && !(org?.personal && org.owner)) return false
+        // Without state a personal reconnect could be mistaken for a new installation with an injected id.
+        if (org?.personal && !query.state && !requested) throw new Refusal('state_invalid', 'personal space requires the original state')
         return orgSlug !== null && (await authorizer.check(tx, principal, 'git.installation.manage', { orgId: found1.orgId })).allow
       },
       { userId, name: 'git.callback.authorize' },
@@ -213,12 +248,25 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
     if (!allowed) throw new Refusal('state_invalid', 'the person may no longer manage installations of the organisation')
     if (requested) throw new Refusal('approval_requested', 'the person asked the owners of the GitHub account to install the App')
     if (query.error) throw new Refusal('cancelled', `GitHub answered ${query.error.slice(0, 64)} (the person did not authorize the App)`)
-    if (!installationId) throw new Refusal('state_invalid', 'the callback has no installation_id')
+    if (personal && query.installation_id !== undefined) throw new Refusal('state_invalid', 'unexpected installation_id for personal authorization')
+    if (!personal && !installationId) throw new Refusal('state_invalid', 'the callback has no installation_id')
     if (!query.code) throw new Refusal('state_invalid', 'the callback has no code')
 
     // 3. The ownership proof, with the person's user token (used for this check only, then dropped).
     const userToken = await exchangeCode(git.client, app.clientId, app.clientSecret, query.code)
-    if (!(await personSeesInstallation(git.client, userToken, installationId))) {
+    const visible = await visibleInstallations(git.client, userToken)
+    const account = personal ? await githubAccountOf(git.client, userToken) : null
+    if (account) {
+      // Visibility may include the person's employer and other people's repositories. Never pick the first entry.
+      const matches = visible.filter(i => i.account?.type === 'User' && i.account.id === account.id)
+      const id = matches[0]?.id
+      if (matches.length !== 1 || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+        await consume(git, found1, now)
+        throw new Refusal('personal_not_installed', 'no unique installation on the authenticated GitHub account')
+      }
+      installationId = String(id)
+    }
+    if (!installationId || !visible.some(i => String(i.id) === installationId)) {
       await consume(git, found1, now)
       throw new Refusal('not_owner', 'the installation is not one the person can see')
     }
@@ -239,6 +287,10 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
       }
       unavailableOr(err, 'installation read')
     }
+    if (account && (String(inst?.id) !== installationId || inst?.account?.type !== 'User' || inst.account.id !== account.id)) {
+      await consume(git, found1, now)
+      throw new Refusal('not_owner', 'the installation no longer belongs to the authenticated GitHub account')
+    }
     const accountLogin = typeof inst?.account?.login === 'string' ? inst.account.login.slice(0, 255) : null
     if (!accountLogin) throw new Error('GitHub answered the installation without an account')
     const accountType = typeof inst.account?.type === 'string' && inst.account.type ? inst.account.type.toLowerCase().slice(0, 32) : 'organization'
@@ -255,11 +307,12 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
     }
 
     // 6. Attach, consume and queue the sync in one transaction.
+    const externalId = installationId
     const done = await git.db.withOrg(
       found1.orgId,
       async (tx) => {
         if (!(await consumeAttempt(tx, found1.stateHash, now))) throw new Refusal('state_invalid', 'the install was used meanwhile')
-        const attached = await attachInstallation(tx, { provider: 'github', externalId: installationId, accountLogin, accountType, repositorySelection: selection, permissions, suspendedAt, installedBy: userId, now })
+        const attached = await attachInstallation(tx, { provider: 'github', externalId, accountLogin, accountType, repositorySelection: selection, permissions, suspendedAt, installedBy: userId, now })
         await enqueueSync(git, tx.orgId, attached.installation.id, 'install', String(nowMs), tx)
         await git.auditSink.record(
           {
@@ -268,7 +321,7 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
             actor: { type: 'user', id: userId },
             target: { type: 'git_installation', id: attached.installation.id },
             outcome: 'success',
-            details: { provider: 'github', external_id: installationId, account_type: accountType, repository_selection: selection, reattached: attached.reattached },
+            details: { provider: 'github', external_id: externalId, account_type: accountType, repository_selection: selection, reattached: attached.reattached },
             requestId: ctx.requestId,
             ip: ctx.clientIp,
             userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null,

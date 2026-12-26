@@ -80,7 +80,7 @@ describe('the example packages', () => {
 // PACKAGE_LIMITS holds the maxima. Here each text and each list of every example is made too large, one at a time, so that a new field
 // without a maximum is found.
 test('every text and every list has a maximum', () => {
-  const huge = 'a'.repeat(L.skillText + 1)
+  const huge = 'a'.repeat(Math.max(L.skillText, L.documentBody) + 1)
   const open: string[] = []
   const walk = (value: unknown, path: (string | number)[], refused: (path: (string | number)[], other: unknown) => boolean) => {
     if (typeof value === 'string' && !refused(path, huge)) open.push(path.join('.'))
@@ -150,6 +150,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, tests: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, documents: true, tests: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

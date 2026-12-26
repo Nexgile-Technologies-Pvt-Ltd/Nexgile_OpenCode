@@ -33,6 +33,12 @@ Set the limit so that the worst day is one that you can explain. It counts for a
 
 More: [The canvas](../canvas.md).
 
+### Give your agents something to read
+
+Do customers ask what stands in a manual, a price list or a policy? Open **Documents** and drop the files there. Look at what was read, and press the button that adds them to the project. Turn on the agents that may search there, and approve the search in the business map. With **Try a question** you see at once which parts an agent would get. Give a new version of a file under the same name, and it takes the place of the old one.
+
+A document explains, it never decides: what an agent may do stands in the business map. More: [Documents of a package](../knowledge.md#documents-of-a-package).
+
 ## 4. Try it
 
 **Try it** lets your draft work on a Runtime, with the systems for tests that your administrator has joined to it. Nothing real happens. Fill in a case, press **Start**, and read what each step got and gave. When the agent asks for a person, you are that person: **Yes, do it in the test system**.

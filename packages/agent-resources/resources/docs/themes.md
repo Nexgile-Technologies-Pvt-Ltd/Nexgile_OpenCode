@@ -50,8 +50,8 @@ When `colorTheme` is omitted or undefined, the workspace inherits the app defaul
 |-------|---------|-------|
 | `background` | Surface/page background | Light/dark surface color |
 | `foreground` | Text and icons | Primary text color |
-| `accent` | Brand color, Execute mode | Highlights, active states, purple UI elements |
-| `info` | Warnings, Ask mode | Amber indicators, attention states |
+| `accent` | Brand color, Bypass permissions | Highlights, active states, purple UI elements |
+| `info` | Warnings, Manual | Amber indicators, attention states |
 | `success` | Connected status | Green checkmarks, success states |
 | `destructive` | Errors, delete actions | Red alerts, failed states |
 

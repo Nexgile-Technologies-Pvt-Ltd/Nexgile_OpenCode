@@ -87,7 +87,10 @@ export class LspManager {
     return this.specs
   }
 
-  /** A file opened in the editor; starts the servers for it as needed. */
+  /**
+   * A file opened in the editor; starts the servers for it as needed. With `restart` its running servers are ended
+   * first; the answer does not wait for that.
+   */
   didOpen(clientId: string, request: LspTextDocument): LspOpenResult {
     if (!request?.root || !request.path) throw new Error('A document needs a folder and a path')
     this.checkSize(typeof request.text === 'string' ? request.text : '')
@@ -114,8 +117,28 @@ export class LspManager {
       }
       this.documents.set(docKey, document)
     }
+    if (request.restart) this.endServersOf(document)
     this.attach(document)
     return { serverIds: [...document.servers].map(serverKey => this.servers.get(serverKey)?.status.serverId).filter((id): id is string => !!id) }
+  }
+
+  /** Ends the servers of a document, for all their documents, and opens the others anew; the caller opens this one. */
+  private endServersOf(document: OpenDocument): void {
+    const others = new Set<OpenDocument>()
+    for (const serverKey of [...document.servers]) {
+      const entry = this.servers.get(serverKey)
+      if (!entry) continue
+      for (const each of this.documentsFor(serverKey)) {
+        each.servers.delete(serverKey)
+        if (each !== document) others.add(each)
+      }
+      // Not in the list any more: what it still says while it ends belongs to nobody
+      this.servers.delete(serverKey)
+      const { root, serverId } = entry.status
+      for (const path of entry.diagnostics.keys()) this.events.onDiagnostics({ root, serverId, path, diagnostics: [] })
+      void this.stopEntry(serverKey, entry)
+    }
+    for (const other of others) this.attach(other)
   }
 
   private checkSize(text: string): void {

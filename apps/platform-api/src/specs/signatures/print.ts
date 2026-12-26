@@ -8,7 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { DocFileAppendix } from '../../doc-files/content.ts'
 import { translator, type Translate } from '../doc-files/words.ts'
 import { file, table, words } from '../markdown-table.ts'
-import { printedMoment } from './record.ts'
+import { localMoment, printedMoment } from './record.ts'
 import { signaturesWhere, textIn, type SignatureRow } from './store.ts'
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -65,7 +65,12 @@ export function signerWords(s: Pick<PrintedSignature, 'printedName' | 'guestDoma
 
 const columns = (t: Translate) => [t('specs.signatures.file.name'), t('specs.signatures.file.meaning'), t('specs.signatures.file.when')]
 const cells = (s: PrintedSignature, t: Translate) => [signerWords(s, t), s.meaning, printedMoment(s)]
-const withdrawnWords = (s: Pick<PrintedSignature, 'withdrawnAt'>, t: Translate) => (s.withdrawnAt ? [t('specs.signatures.file.withdrawn', { date: s.withdrawnAt.toISOString().slice(0, 10) })] : [])
+/**
+ * On which day the approval was withdrawn, on the clock of the signature beside it: a signature of 05:41 on the 27th in Sydney
+ * that was withdrawn minutes later must not say the 26th, which is the day in UTC. In UTC where the zone is not known here.
+ */
+const withdrawnDay = (at: Date, timeZone: string) => (localMoment(at, timeZone) ?? at.toISOString()).slice(0, 10)
+const withdrawnWords = (s: Pick<PrintedSignature, 'withdrawnAt' | 'timeZone'>, t: Translate) => (s.withdrawnAt ? [t('specs.signatures.file.withdrawn', { date: withdrawnDay(s.withdrawnAt, s.timeZone) })] : [])
 /** That the text is another one now. An approved plan gets the keys of its work items and its check marks from Nexgile, and the reader is told so. */
 const changedWords = (s: Pick<PrintedSignature, 'phase'>, t: Translate) => t(s.phase === 'tasks' ? 'specs.signatures.file.changedPlan' : 'specs.signatures.file.changed')
 const textWords = (s: PrintedSignature, sha256: string | null, variant: string | null, t: Translate) => [

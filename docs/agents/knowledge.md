@@ -176,3 +176,39 @@ A paragraph that quotes another document begins with `> `: quotes on web pages a
 - `packages/agent-runtime/src/knowledge`: `holds.ts` (cases, days, the closer page), `found.ts` (what may be used), `pages.ts` (the approved pages for the gateway), `compare.ts` (what holds when several speak of one field), `statements.ts` (what a model reads in one source, and the check of its passage), `answers.ts` (what people said before), `desk.ts` (approving and withdrawing), `draft.ts` (the draft of a rule). The tables are [`approved_pages` and `source_answers`](database.md). `gateway/gateway.ts` asks before an action; the pages of a read and the step that held them to the sources stand in `observations`.
 - `packages/agent-runtime/src/agent-step/decision.ts` is the way from the answer of the agent to its end. Every call, question and event is a step that is kept, so a restart asks nobody twice.
 - A connector for documents gets `onlyPages` in the call and names in `documents` what it has found. For a decision, one that does not name its documents is refused.
+
+## Documents of a package
+
+Many companies have what agents need in a few files: a manual, a price list, a policy for returns. Nobody needs a document system for them. They are put into the project in Studio, on the page **Documents**, and go with the package through its versions, its tests and its release ([#1765](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1765)).
+
+The page shows what was read of each file before it is added, takes a new version of a file in the place of the old one, and answers a question with the parts that an agent would get, without a model and without a Runtime. There a person also says which agents may search.
+
+Two things are needed besides the document. Studio makes both, and the policy, when the first agent is allowed to search:
+
+```yaml
+# connections.yaml
+connections:
+  documents: { kind: documents, access: itself }
+```
+
+```yaml
+# ontology/reads/search-documents.yaml, shortened
+connection: documents
+call: { search: "${input.question}", limit: 5 }
+```
+
+An agent finds documents only when this read is one of its `tools` and a policy allows it.
+
+| | |
+| --- | --- |
+| Files that Studio takes | PDF, Word, HTML, Markdown and text, up to 20 MB each. Scanned pages have no text: Studio says how many of them there are, and nothing of them is found |
+| Size | At most 500 documents of 900,000 characters each. A longer one is divided into two documents |
+| How it is searched | By words, in every language, with the usual endings of a word. Words that every text has, such as "the" or "der", do not count. There is no search by meaning: who asks for "vacation" does not find "holiday". An agent that finds nothing is told to ask again with other words and with the words translated, so that a German question finds an English document |
+| What comes back | The best parts, at most `limit` of them, each with the title of its document and the headings above it, so that an answer can name the place |
+| Nothing fits | The agent hears that nothing was found, and never gets the next best text |
+| Who may read them | Everybody for whom the agent works. A text that only some people may see stays in the [document system](sharepoint.md), where each person has their own rights |
+| For a decision | Not possible (`use: decide`): nobody approves these documents one by one. A rule of the business map decides |
+| Orders in the text | They stay a text. A document gives no right, whatever stands in it, and the [checks of the content](content-checks.md) look at each part before a model reads it |
+| Changing a document | A new version of the project, with a comparison like every other change. A Runtime uses it after the next release |
+
+The record of a run names each document that was found with its version, the first 12 digits of the SHA-256 of its text. A test of the package searches in the same documents: `start` cannot give others.

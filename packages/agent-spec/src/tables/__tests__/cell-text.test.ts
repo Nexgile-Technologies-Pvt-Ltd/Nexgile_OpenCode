@@ -60,6 +60,8 @@ describe('a condition', () => {
     expect(cell('maybe', yesNo)).toBe('wrong: "maybe" is neither yes nor no.')
     expect(cell('2027-02-29', day)).toContain('is no day')
     expect(cell('2027-01-31T14:30:00+01:00', moment)).toBe('2027-01-31T14:30:00+01:00')
+    // a part of a second decides too: it is never cut off without a word (#1781)
+    for (const exact of ['2027-06-01T12:30:00.5Z', '2027-06-01T12:30:00.123456+05:30']) expect([exact, cell(exact, moment), cell(`< ${exact}`, moment)]).toEqual([exact, exact, { less: exact }])
     for (const written of ['2027-01-31 14:30', '31.01.2027 14.30', '1/31/2027 2:30 PM']) expect(cell(written, moment)).toStartWith('wrong: Say the time zone')
     expect(['31. 1. 2027 14:30 UTC', '2027-01-31 14:30+01'].map((written) => cell(written, moment))).toEqual(['2027-01-31T14:30:00Z', '2027-01-31T14:30:00+01:00'])
     expect(cell('8:30', { type: 'string', format: 'time' })).toBe('08:30')

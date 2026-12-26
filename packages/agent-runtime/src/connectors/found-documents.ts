@@ -1,8 +1,25 @@
 /** From the documents that were read to the answer of a call: the parts that fit the question, each with what is needed to name it later. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { chooseParts, type Part } from '../../documents/index.ts'
-import type { DocumentPart, Json } from '../../contracts/index.ts'
-import type { Document } from './read.ts'
+import type { DocumentPart, FoundDocument, Json, LeftOut } from '../contracts/index.ts'
+import { chooseParts, type Part } from '../documents/index.ts'
+
+/** What a decision has to be able to name later. */
+export interface About {
+  /** `FoundDocument.page`: its own number in its system, which it keeps with another name, another place and a new version. */
+  page: string
+  title: string
+  /** Where a person opens it. */
+  address: string
+  /** As its system counts, such as "3.0", or "unknown". */
+  version: string
+  changedAt: string | null
+  /** This person sees a draft, and its system does not say which version everybody sees. */
+  isDraft?: true
+}
+/** With `withText: false`, `parts` is empty. */
+export type Document = About & ({ parts: Part[]; notes: string[] } | { /** Why there is no text of it, as a sentence. */ unread: string })
+
+export const foundOf = ({ page, title, address, version, changedAt }: Document, why: LeftOut | null, parts: FoundDocument['parts'] = []): FoundDocument => ({ page, title, address, version, changedAt, why, parts })
 
 export interface Found {
   output: Json

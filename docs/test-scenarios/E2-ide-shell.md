@@ -92,7 +92,7 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 | 20.1 | Find text across the session folder and replace in files | Results grouped by file; replace writes the files | e2e search-view |
 | 20.2 | Select a result | Opens the file at that line | e2e search-view |
 | 20.3 | Corner: match case, whole word, regex, invalid regex | Options honoured; invalid regex reported, not "no results" | unit text-search.test.ts |
-| 20.4 | Corner: regex replace with capture groups and newlines; CRLF and multi-byte text | Expanded and byte-exact | unit text-search.test.ts |
+| 20.4 | Corner: regex replace with capture groups and newlines; CRLF and multi-byte text; files that start with a byte order mark (UTF-8 from Visual Studio, UTF-16) | Expanded and byte-exact, the mark stays | unit text-search.test.ts |
 | 20.5 | Corner: file changed since the search, or has unsaved edits in the editor | That match is not touched | unit text-search.test.ts |
 | 20.6 | Corner: ignored files (.gitignore), git's own and sensitive files, paths outside the folder or through a symlink | Skipped / refused; other files that start with a dot (`.github`, `.nexgile/specs`) are searched | unit text-search.test.ts |
 | 20.7 | Corner: result caps and cancel | Stops and says so | unit text-search.test.ts |
@@ -341,6 +341,8 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 | 28.9 | Corner: the agent, a command or Git changes files that no tab holds | Servers that leave the watching to the editor (gopls) are told within seconds; outdated errors go | unit lsp-manager.integration |
 | 28.10 | Corner: a server that first loads the project's libraries (Kotlin, Java) | Gets up to five minutes for its first answer; the Problems view says that it starts | by hand |
 | 28.11 | Corner: a repository with thousands of problems in hundreds of files, reported one file after the other | The window keeps answering; the counts follow in steps; the list draws its first 200 rows and more as it is scrolled | unit editor-status, problems-view |
+| 28.12 | Corner: a file in a language without a server, such as C# | The Problems view says that no language server checks it; "Add a language server" opens Settings, Editor, which shows how | unit language-unserved, by hand with csharp-ls |
+| 28.13 | Corner: packages restored while a server runs that reads them only at its start; "Restart" in the Problems view | The server ends and starts again, what it had reported goes, and the new errors come | unit lsp-manager.integration, language-unserved |
 
 **End-to-end tests (real app)**
 

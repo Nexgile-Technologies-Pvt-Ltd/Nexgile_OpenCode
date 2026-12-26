@@ -885,6 +885,27 @@
       "outcome": "pass",
       "checked": "Six shops in groups with bad, double and 300 names, states with mouse, Shift, keyboard and by phone, a day in the future, undo beside another person's change, a transition step for two shops, Show for on features and in search, export with and without names, every role; the agent said rightly which system counts in three shops",
       "at": "2026-12-26T17:18:09.257Z"
+    },
+    "specs/areas": {
+      "outcome": "fixed",
+      "checked": "As Rita, an Editor of one feature: search, work items, board, bulk change, context, comments, suggestions, history, Word file and the agent hold their part only, and 23 outside addresses answer Page not found. Role changed to Commenter and Viewer and access removed with the document open, whole role and back, project opened to everyone and closed, feature moved and deleted dialog naming who gains and loses, a guest with everything under a feature, API token, kill switch, phone in the dark. Repaired: seven actions that were offered and refused, and the dead links of a guest of a whole project",
+      "issue": 1777,
+      "commit": "1cab859e5b",
+      "at": "2026-12-26T18:04:30.922Z"
+    },
+    "specs/shared-requirements": {
+      "outcome": "fixed",
+      "checked": "Shared, inserted, changed three times, taken over, rejected, asked again, different on purpose, withdrawn, kept, taken out and shared again as owner, admin, editor, commenter, viewer, a person without access to the source, guest and stranger; an approved document, two people at once (their typed reason was lost, repaired), Word with sources, phone in dark, kill switch",
+      "issue": 1780,
+      "commit": "b132cb7cf6",
+      "at": "2026-12-26T18:30:34.476Z"
+    },
+    "specs/goals": {
+      "outcome": "fixed",
+      "checked": "Alpine Shop: five goals got IDs from the agent, 12 links proposed and all sensible, accepted, declined, by hand in lists and in a document; GOAL-2 reworded and GOAL-5 removed: kept, to be changed, dropped to the Scope board, taken back, open work cancelled and kept, two people at once, reasons, doubled and odd IDs; Viewer and Commenter read only, a part, guest and stranger find nothing; phone, dark, keyboard, switch off. Repaired: the agent could not say what serves a goal (asked again: right in 33 s).",
+      "issue": 1783,
+      "commit": "7836433e3e",
+      "at": "2026-12-26T18:58:39.629Z"
     }
   },
   "unreachable": {
@@ -1219,7 +1240,11 @@
       "specs.approvals.updatePolicy",
       "specs.archives.project",
       "specs.archives.spec",
+      "specs.areas.list",
+      "specs.areas.put",
       "specs.areas.readers",
+      "specs.areas.remove",
+      "specs.areas.sees",
       "specs.attachments.create",
       "specs.attachments.delete",
       "specs.attachments.html",
@@ -1494,8 +1519,13 @@
       "specs.forks.start",
       "specs.forks.stop",
       "specs.forks.suggest",
+      "specs.goals.decide",
+      "specs.goals.decideWork",
       "specs.goals.document",
+      "specs.goals.explain",
       "specs.goals.get",
+      "specs.goals.requirements",
+      "specs.goals.work",
       "specs.guests.confirm",
       "specs.guests.endGrant",
       "specs.guests.invite",
@@ -1943,6 +1973,13 @@
       "specs.secondLook.take",
       "specs.securityContacts.get",
       "specs.securityContacts.set",
+      "specs.shared.answer",
+      "specs.shared.available",
+      "specs.shared.get",
+      "specs.shared.insert",
+      "specs.shared.list",
+      "specs.shared.publish",
+      "specs.shared.withdraw",
       "specs.shares.list",
       "specs.shares.mine",
       "specs.shares.mineGet",

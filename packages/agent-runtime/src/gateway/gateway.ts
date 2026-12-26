@@ -258,7 +258,7 @@ export class Gateway implements ActionGateway {
       const tool = release.tool({ kind: 'action', id: actionId })
       if (tool?.kind !== 'action') throw new Refused('not_valid', 'The release of this run does not have this action.')
       const by = { kind: 'workflow', id: run.workflowId } as const
-      const { own, others } = await this.parts.facts.accounts(areaId, release.name, by)
+      const { own, others } = await this.accountsOf(areaId, release, by)
       const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds, ...(seenBy && { seenBy }) }
       const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]) }
       await this.stop(passage, tool)
@@ -520,19 +520,26 @@ export class Gateway implements ActionGateway {
     // Who takes something back uses the access of whoever did it: the same account, also when it has none any more
     const before = p.first && noteOf(p.first)
     const actor = before?.by ?? p.by
-    const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.parts.facts.accounts(areaId, p.release.name, actor) : { own: new Map(), others: new Map() }
+    const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor) : { own: new Map(), others: new Map() }
     const accounts = new Map([...others, ...own, ...Object.entries(before?.accounts ?? {})])
     if (before === null && !own.has(tool.connection.name)) throw new Refused('no_access', `You may not use the system "${tool.connection.name}" in this area.`, { connection: tool.connection.name })
     if (before === null && calledBy !== undefined) {
-      const callers = await this.parts.facts.accounts(areaId, p.release.name, { kind: 'agent', id: calledBy })
+      const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy })
       if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked you may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
     if (p.run.isTry) {
-      for (const connection of connectionsOf(tool)) if (!(await this.systems.isForTries(areaId, accounts.get(connection)!))) throw new Refused('no_access', notForTests(connection), { connection })
+      for (const connection of connectionsOf(tool)) if (!p.release.ownConnections.includes(connection) && !(await this.systems.isForTries(areaId, accounts.get(connection)!))) throw new Refused('no_access', notForTests(connection), { connection })
     }
     p.accounts = accounts
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
+  }
+
+  /** Whoever may use a read of what the package itself holds needs no access for it: it came with the release. */
+  private async accountsOf(areaId: string, release: PreparedRelease, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {
+    const { own, others } = await this.parts.facts.accounts(areaId, release.name, who)
+    const itself = release.ownConnections.map((name) => [name, name] as const)
+    return itself.length === 0 ? { own, others } : { own: new Map([...own, ...itself]), others }
   }
 
   /**
@@ -543,6 +550,7 @@ export class Gateway implements ActionGateway {
     if (this.parts.isTest) return
     // mostly the check of an action uses the same one
     for (const [name, kind] of new Map([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].map((one) => [one.name, one.kind]))) {
+      if (p.release.ownConnections.includes(name)) continue
       const why = await this.systems.whyNotThere(this.asking(p), name, kind)
       if (why !== null) throw notNow(why)
     }

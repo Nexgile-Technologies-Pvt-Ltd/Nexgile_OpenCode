@@ -344,6 +344,8 @@ export async function answerShared(env: SharedEnv, principal: Principal, actor: 
     const state = store.stateOf(found.place, shared)
     if ((body.changedAt === null ? null : new Date(body.changedAt).getTime()) !== (state === 'same' ? null : shared.changedAt.getTime())) throw changedAgain()
     const fits = body.answer === 'remove' ? shared.withdrawnAt !== null : body.answer === 'different' ? shared.withdrawnAt === null : state === 'changed' || state === 'different'
+    // the reason that the other project reads already is not replaced by one of somebody who has not seen it
+    if (body.answer === 'different' && state === 'different' && found.place.differentBy !== actor.userId) throw conflict('said_already', 'Somebody else said meanwhile why it is different.')
     if (!fits) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.answer', message: shared.withdrawnAt ? 'does not fit a requirement that was withdrawn' : 'does not fit how the place stands' }] })
     return { source, shared, state }
   }

@@ -358,7 +358,7 @@ Runs axe-core's WCAG 2.2 A and AA rules on the page, or on the part a CSS select
 
 ## Secondary helper: `browser-tool parse-url`
 
-Use this for safe URL debugging in Explore mode without running a generic interpreter snippet:
+Use this for safe URL debugging in Plan without running a generic interpreter snippet:
 
 ```bash
 bun run browser-tool parse-url https://example.com/path?q=1#hash
@@ -371,7 +371,7 @@ Output is deterministic JSON (`href`, `protocol`, `host`, `hostname`, `pathname`
 
 ## Behavior notes
 
-- Browser tools are allowed in **Explore/Safe mode** by default.
+- Browser tools are allowed in **Plan** by default.
 - Before first browser tool usage, the agent must read this guide (`~/.nexgile-opencode/docs/browser-tools.md`).
 - Closing browser UI via OS controls may hide the window; use `browser_tool close` for explicit teardown.
 

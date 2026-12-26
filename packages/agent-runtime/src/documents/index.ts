@@ -1,9 +1,6 @@
-/** From files to the parts of their text that fit a question. */
-export type { Block, Converted, FileText, Unreadable } from './blocks.ts'
-export { Blocks, WHY_UNREADABLE } from './blocks.ts'
+/** From files to the parts of their text that fit a question. What is done with a text alone stands in the package format, because Studio does it too. */
 export { formOf, type Form } from './convert.ts'
 export { addHtml } from './html.ts'
-export { chooseParts, type Choice, type Chosen, type Part, type ReadFile } from './parts.ts'
 export { createDocumentReader, type DocumentReader } from './reader.ts'
-export { withoutStruck } from './struck.ts'
-export { likeness, wordsOf } from './words.ts'
+export { Blocks, chooseParts, convertPlain, cut, likeness, WHY_UNREADABLE, withoutStruck, wordsOf } from '@nexgile/agent-spec/documents'
+export type { Block, Choice, Chosen, Converted, FileText, Part, ReadFile, Unreadable } from '@nexgile/agent-spec/documents'

@@ -891,6 +891,42 @@ What an agent has read in a document leads to an action only when approved docum
 
 <!-- codes: documents -->
 
+### NO_DOCUMENTS
+
+A read searches in the documents of the package, and the package has none. Every search would find nothing, and an agent would answer that it does not know.
+
+`documents/handbook.md`, where `-` is wrong and `+` is right:
+
+```diff
++---
++id: handbook
++title: Handbook
++---
++
++# Letters
++
++Each letter gets an answer within two days.
+```
+
+- **The check says:** The read "find-letters" searches in the documents of this package, and there are none.
+- **Repair:** Add a document, such as documents/handbook.md. Or take the read out, when nobody uses it.
+
+### DOCUMENTS_CANNOT_DECIDE
+
+A read for a decision searches in the documents of the package. For a decision, the owner of a document approves its version in the document system. The documents of a package have no owner there, so the Runtime would refuse the read.
+
+`ontology/reads/find-letters.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Find the letters of a customer
+-use: decide
++use: explain
+ connection: handbook
+```
+
+- **The check says:** The read "find-letters" searches in the documents of this package for a decision. Nobody approves them one by one, so they can only explain.
+- **Repair:** Write "use: explain" in line 3 of ontology/reads/find-letters.yaml, and put what decides into a rule of the business map. Or search in a document system in which each document has an owner.
+
 ### DECISION_NOT_COMPARED
 
 **A warning.** An agent decides by approved documents, and its answer has only free texts. Two free texts can say the same in other words, so nothing is compared, and each action by this answer waits for a person.
@@ -1009,7 +1045,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |

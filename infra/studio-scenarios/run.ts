@@ -8,6 +8,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { API } from './people.ts'
 import { AREAS, Failed, type Result, type Scenario } from './scenario.ts'
 import { cleanUp, ROOT } from './studio.ts'
 
@@ -48,6 +49,11 @@ if (import.meta.main) {
   const wanted = process.argv.slice(2)
   const all = await scenarios()
   const chosen = wanted.length === 0 ? all : all.filter(({ id }) => wanted.some(start => id.startsWith(start)))
+  // the service starts again by itself when somebody saves one of its files
+  for (let i = 0; (await fetch(`${API}/readyz`).catch(() => null))?.status !== 200; i++) {
+    if (i === 60) throw new Error(`${API} does not answer: start the stack first (docs/test-scenarios/studio/README.md)`)
+    await Bun.sleep(1_000)
+  }
   const results = new Map<string, Result>()
   const waiting = [...chosen]
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {

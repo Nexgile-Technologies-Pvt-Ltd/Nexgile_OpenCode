@@ -44,6 +44,7 @@ export const PROBLEM_KEYS: Record<SharingProblemName, string> = {
 
 const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   changed_again: 'specs.shared.errors.changedAgain',
+  said_already: 'specs.shared.errors.saidAlready',
   no_change: 'specs.shared.errors.noChange',
   withdrawn: 'specs.shared.errors.withdrawn',
   document_changed: 'specs.shared.errors.documentChanged',
@@ -72,6 +73,12 @@ export function sharedProblem(error: unknown): SharedProblem {
   if (limit && Object.hasOwn(LIMIT_KEYS, limit)) return { key: LIMIT_KEYS[limit]!, values: { max: formatNumber(detailNumber(error, 'max') ?? 0) } }
   if (code === 'feature_disabled') return { key: 'specs.shared.off' }
   return specsProblem(error)
+}
+
+/** Of an answer: a place that is not found has other words by now, which are a source of their own, or it went with its text. */
+export function answerProblem(error: unknown): SharedProblem {
+  const problem = sharedProblem(error)
+  return problem.gone ? { key: 'specs.shared.errors.answered', stale: true } : problem
 }
 
 // ---- what a place can answer ----

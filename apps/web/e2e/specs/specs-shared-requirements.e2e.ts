@@ -8,6 +8,8 @@
  * - **Different on purpose** in another project, whose reason Lea reads; a third project that Lea cannot open is a number.
  * - Somebody who only reads, and cannot open the security project, reads the text and the change without a link or a button.
  * - **Withdrawn**: each place decides. axe on the pages and dialogs, 320 px, the kill switch.
+ * - **Two people at once** (#1780): the reason that Ana is typing stays when somebody else answers first, on the page of the sources
+ *   to check and in the document's Sources tab, and she is told so.
  *
  * The rights, twelve projects and the job are tested in platform-api (`shared-requirements.integration.ts`), the words in
  * `src/specs/shared-requirements/__tests__`.
@@ -261,5 +263,66 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     await openDocument(ana, team, pay, 'requirements')
     await expectNoDocumentAction(ana, INSERT)
     await expect.poll(() => documentText(ana)).toContain('WHEN a session is 14 hours old')
+  })
+})
+
+test('SGN-6: a reason that somebody is typing stays when somebody else answers first', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: LEA, orgRole: 'editor' }, { email: ANA, orgRole: 'editor' }])
+  const rules = await editorSpec(team, { [LEA]: 'admin' }, 'SEC')
+  const pay = await editorSpec(team, { [ANA]: 'editor' }, 'PAY')
+  const erp = await editorSpec(team, { [ANA]: 'editor' }, 'ERP')
+  await seedDocument(team, rules.documents.requirements!, RULES)
+  for (const project of [pay, erp]) await seedDocument(team, project.documents.requirements!, OWN)
+  const [lea, ana] = [LEA, ANA].map((who) => team.people[who]!.page) as [Page, Page]
+  // the answer that comes second is refused
+  team.people[ANA]!.consoleGuard.allow(/status of 409/)
+  const owner = clientOf(team)
+  const org = { orgId: team.orgId }
+  const publish = () => owner.call('specs.shared.publish', { params: { ...org, projectId: rules.project.id }, body: { documentId: rules.documents.requirements!, requirementId: 'REQ-SEC-003' } })
+  await publish()
+  const { items } = SharedRequirements.parse(await owner.call('specs.shared.list', { params: { ...org, projectId: rules.project.id } }))
+  for (const { documents } of [pay, erp]) await owner.call('specs.shared.insert', { params: { ...org, documentId: documents.requirements! }, body: { sharedId: items[0]!.id, version: 1 } })
+  await openDocument(lea, team, rules, 'requirements')
+  await caretAtEndOf(lea, 'THE SYSTEM SHALL ask for the password')
+  await lea.keyboard.type(' It keeps the draft.')
+  await untilStored(team, rules.documents.requirements!, (text) => text.includes('It keeps the draft.'), 'the new words')
+  await publish()
+
+  const different = dialog(ana, 'shared-different')
+  /** The owner's answer to the place that Ana has open. */
+  const first = async (documentId: string, reason: string) => {
+    const place = (await owner.call('specs.sources.list', { params: { ...org, documentId } })).items.find((source) => source.shared)!
+    await owner.call('specs.shared.answer', { params: { ...org, documentId, sourceId: place.id }, body: { answer: 'different', changedAt: place.shared!.changedAt, reason } })
+  }
+
+  await test.step('on the page of the sources to check', async () => {
+    await openShown(ana, team, checksPath(team, 'PAY'), entry(ana).first())
+    await press(ana, '[data-check-source] [data-shared-action="different"]')
+    await ana.keyboard.type(REASON)
+    await first(pay.documents.requirements!, 'The till signs out by itself.')
+    await expect(entry(ana)).toHaveCount(0)
+    await expect(different.locator('[data-shared-reason]')).toHaveValue(REASON)
+    await press(ana, '[data-shared-say-different]')
+    await expect(different).toContainText(en('specs.shared.errors.saidAlready'))
+    await expect(different.locator('[data-shared-reason]')).toHaveValue(REASON)
+    await ana.keyboard.press('Escape')
+    await expect(different).toHaveCount(0)
+  })
+
+  await test.step('in the Sources tab of the document', async () => {
+    await openDocument(ana, team, erp, 'requirements')
+    await ana.locator('[data-side-panel-tab="sources"]').click()
+    await press(ana, '[data-shared-action="different"]')
+    await ana.keyboard.type(REASON)
+    await first(erp.documents.requirements!, 'The till signs out by itself.')
+    const theirs = lines(ana).filter({ hasText: 'The till signs out by itself.' })
+    await expect(theirs).toHaveCount(1)
+    await expect(different.locator('[data-shared-reason]')).toHaveValue(REASON)
+    await press(ana, '[data-shared-say-different]')
+    await expect(different).toContainText(en('specs.shared.errors.saidAlready'))
+    await ana.keyboard.press('Escape')
+    await expect(different).toHaveCount(0)
+    await expect(theirs).toHaveCount(1)
   })
 })

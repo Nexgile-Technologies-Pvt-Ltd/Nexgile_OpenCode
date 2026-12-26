@@ -102,7 +102,9 @@ is right for those.
 ## How long they are kept
 
 As long as the organisation. Nobody can change or delete a signature: there is no button and no address for it, and the database itself
-refuses it, whoever asks.
+refuses to change or delete one, whichever login asks, the ones of Nexgile's own services too. That rule guards each signature. It does
+not stop whoever owns the database from emptying or removing the whole table, as in any database: the access to the database and its
+backups stand against that.
 
 - **When a person deletes their account,** the signature stays with the name that was printed. The link to the account goes, and with it
   everything else that is known of the person. A signature without a name would not say who signed, and the company that has to show it

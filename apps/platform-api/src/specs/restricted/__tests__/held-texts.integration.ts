@@ -277,7 +277,9 @@ describe('an answer of Ask the agent', () => {
     await reads(turn, ids.contract!)
     const question = { kind: 'choice', text: 'When is an invoice paid?', options: ['Within 30 days', 'Within 60 days'], becomes: 'THE shop SHALL be paid {answer}.', documentId: spec.documentId }
     expect((await tool(turn, 'propose_question_sets', { sets: [{ title: 'Paying', role: 'Accounting', questions: [question] }] })).code).toBe('needs_person')
-    const [{ title }] = (await w.t.admin`select title from spec_documents where id = ${spec.documentId}`) as [{ title: string }]
+    // every spec has a document "Requirements": which spec it is says the title of the spec
+    const [{ title }] = (await w.t.admin`select s.title || ': ' || d.title as title from spec_documents d join specs s on s.id = d.spec_id where d.id = ${spec.documentId}`) as [{ title: string }]
+    expect(title).toMatch(/: Requirements$/)
     expect((await held(P.editor))[0]).toMatchObject({ names: [{ id: spec.documentId, name: title }] })
 
     // who has a role on a part only is told of the documents of that part (SGN-7)

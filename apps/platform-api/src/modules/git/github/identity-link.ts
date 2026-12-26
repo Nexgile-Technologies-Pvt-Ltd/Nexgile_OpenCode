@@ -22,8 +22,7 @@ import { sqlState } from '@nexgile/db'
 import { GIT_LINK_ATTEMPT_MINUTES, type GitIdentity, type GitLinkError } from '@nexgile/platform-client'
 import type { RequestContext } from '../../../http/context.ts'
 import type { GitServices } from '../index.ts'
-import { GitHubAuthError, isGitHubUnavailable } from './client.ts'
-import { exchangeCode, Refusal, type CallbackQuery } from './install.ts'
+import { exchangeCode, githubAccountOf, userAuthorizationUrl, Refusal, type CallbackQuery } from './install.ts'
 
 export const LINK_ATTEMPT_MS = GIT_LINK_ATTEMPT_MINUTES * 60_000
 /** Where the callback lands. */
@@ -69,11 +68,7 @@ export async function startLink(git: GitServices, userId: string): Promise<strin
     },
     { name: 'git.link.start' },
   )
-  const url = new URL('/login/oauth/authorize', `${git.github.webUrl}/`)
-  url.searchParams.set('client_id', app.clientId)
-  url.searchParams.set('state', state)
-  url.searchParams.set('allow_signup', 'false')
-  return url.toString()
+  return userAuthorizationUrl(git.github.webUrl, app.clientId, state)
 }
 
 /** Step 2: whether the callback's state is one of this person's link attempts (used or not), so it is no install. */
@@ -94,24 +89,6 @@ class LinkRefusal extends Error {
   ) {
     super(detail)
   }
-}
-
-/** GitHub's own answer about the account whose user token this is. */
-async function githubAccountOf(git: GitServices, userToken: string): Promise<{ id: number; login: string }> {
-  let res
-  try {
-    res = await git.client.request<{ id?: unknown; login?: unknown }>({ endpoint: 'user.get', path: '/user', auth: { kind: 'token', token: userToken } })
-  } catch (err) {
-    // a user token GitHub just made and now refuses: GitHub is not answering usefully
-    if (err instanceof GitHubAuthError || isGitHubUnavailable(err)) throw new LinkRefusal('github_unavailable', 'GitHub did not answer GET /user')
-    throw err
-  }
-  const id = res.data?.id
-  const login = res.data?.login
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || typeof login !== 'string' || !/^[A-Za-z0-9-]{1,100}$/.test(login)) {
-    throw new LinkRefusal('github_unavailable', 'GitHub answered GET /user without an id and a login')
-  }
-  return { id, login }
 }
 
 /**
@@ -146,14 +123,14 @@ export async function completeLink(git: GitServices, ctx: RequestContext, query:
     if (consumed.length === 0) throw new LinkRefusal('state_invalid', 'no open link of this person has this state (used, or older than 15 minutes)')
     if (query.error) throw new LinkRefusal(query.error === 'access_denied' ? 'cancelled' : 'state_invalid', `GitHub sent the person back with an error (${query.error.slice(0, 64)})`)
     if (!query.code) throw new LinkRefusal('state_invalid', 'the callback has no code')
-    let userToken: string
+    let account: Awaited<ReturnType<typeof githubAccountOf>>
     try {
-      userToken = await exchangeCode(git.client, app.clientId, app.clientSecret, query.code)
+      const userToken = await exchangeCode(git.client, app.clientId, app.clientSecret, query.code)
+      account = await githubAccountOf(git.client, userToken)
     } catch (err) {
       if (err instanceof Refusal) throw new LinkRefusal(err.reason === 'github_unavailable' ? 'github_unavailable' : 'state_invalid', err.detail)
       throw err
     }
-    const account = await githubAccountOf(git, userToken)
     try {
       await git.db.withUser(
         userId,

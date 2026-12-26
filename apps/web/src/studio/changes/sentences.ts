@@ -37,17 +37,17 @@ const PLAIN: How = { as: v.plain }
 const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
-  ...all('call.columns call.digest call.function call.method call.path call.table call.tool call.version check.read connection.title', PLAIN),
+  ...all('call.columns call.digest call.function call.method call.path call.table call.tool call.version check.read connection.title document.source document.title', PLAIN),
   ...all('data.currency data.currency_field data.title entry.title form_field.label form_field.types.value', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.title', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
-  ...all('manifest model skill test test.made_from data.required', {}),
+  ...all('document manifest model skill test test.made_from data.required', {}),
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
-  ...all('model.description policy policy.statement row.note skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('model.description policy policy.statement row.note document.body skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('call.body test.start', DATA),
   // numbers, times and money
@@ -63,7 +63,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('form_field.max_bytes', { as: v.bytes }),
   ...all('agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
-  ...all('entry.valid.from', { as: v.day }),
+  ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
   ...all('data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),

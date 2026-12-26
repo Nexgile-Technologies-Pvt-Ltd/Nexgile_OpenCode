@@ -70,6 +70,7 @@ import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
 import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowHeldDocuments, WorkflowState } from './schemas/specs-workflows.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_SOURCES, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
+import { SHARED_REQUIREMENT_LIMITS, SHARED_USE_STATES, SharedProject } from './schemas/specs-shared-requirements.ts'
 import { REPOSITORY_NAME_LIMITS } from './repository-name-rule.ts'
 import { PARITY_RUN_LIMITS } from './schemas/specs-parity-runs.ts'
 import { PARITY_DECISIONS, PARITY_LEVELS, PARITY_LIMITS, PARITY_LOOK_AGAIN, PARITY_PROPOSAL_STATES, PARITY_SHOWS, PARITY_STATES, ParityCounts } from './schemas/specs-parity.ts'
@@ -86,7 +87,7 @@ import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_PROBLEMS, TRANSITION_S
 import { REPOSITORY_TEMPLATE_LIMITS, RepositoryFullName } from './schemas/specs-repository-templates.ts'
 import { SPEC_TERM_LANGUAGES, SPEC_TERM_LIMITS, SPEC_TERM_STATES, SpecTermMeanings } from './schemas/specs-terms.ts'
 import { TRACKER_COMMENT_READING, TRACKER_GROUPINGS, TRACKER_LEFT_OUT, TRACKER_LIMITS, TRACKER_STATES, TrackerNumbers } from './schemas/specs-trackers.ts'
-import { GOALS_LIMITS } from './schemas/specs-goals.ts'
+import { GOAL_LINK_STATES, GOALS_LIMITS } from './schemas/specs-goals.ts'
 import { SpecPhaseSchema } from './schemas/specs-approvals.ts'
 import { CHANGE_KINDS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CHANGE_REQUEST_LIMITS, CHANGE_REQUEST_STATES, ChangeCost, ChangeRequestSuggestion } from './schemas/specs-change-requests.ts'
 import { CLAUSE_DELIVERIES, DEMAND_KINDS, DEMAND_LIMITS, DEMAND_LIST_KINDS, DEMAND_STATES } from './schemas/specs-demands.ts'
@@ -168,6 +169,8 @@ export const SPECS_MCP_LIMITS = {
   /** `read_spec_document` (TRC-2): the sources whose file changed that it tells of. */
   changedSources: 20,
   withoutSource: 200,
+  /** `read_spec_document` (SGN-6): the requirements of other projects that it names. */
+  sharedRequirements: 100,
   /** `read_spec_document`: the suggestions that wait whose words it gives when it is asked, and the bytes of all of them. */
   pendingSuggestions: 100,
   pendingSuggestionBytes: 100_000,
@@ -416,6 +419,9 @@ export const SPECS_MCP_LIMITS = {
   goalRequirements: 40,
   goalRequirementChars: 800,
   goalReadChars: 400,
+  /** SCP-14 `read_spec_document`: the goals beside a document, and the requirements it names of all of them. */
+  goalsNoteGoals: 50,
+  goalsNoteRequirements: 300,
   goalLinkPlaces: 100,
   /** CAG-1's `create_knowledge_note`: the Markdown that arrives as suggestions, and its top-level sections (a proposal's limits). */
   noteMarkdownChars: AGENT_CHAT_LIMITS.documentMarkdownChars,
@@ -3054,6 +3060,58 @@ const TableValuesNote = z.strictObject({
 })
 export type TableValuesNote = z.infer<typeof TableValuesNote>
 
+/**
+ * SGN-6: the requirements of a document that are those of another project, those that wait for an answer kept first when
+ * there are too many: where they stand, what they are called there, the version the place has, and the newest one.
+ */
+const SharedRequirementsNote = z.strictObject({
+  requirements: z
+    .array(
+      z.strictObject({
+        place: z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars),
+        project: SharedProject.shape.name,
+        projectKey: SharedProject.shape.key,
+        requirement: z.string().max(SHARED_REQUIREMENT_LIMITS.idChars),
+        title: z.string().max(SHARED_REQUIREMENT_LIMITS.titleChars),
+        version: z.number().int().min(1),
+        newest: z.number().int().min(1),
+        state: z.enum(SHARED_USE_STATES),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.sharedRequirements),
+  /** All of them. */
+  total: z.number().int().min(1),
+})
+export type SharedRequirementsNote = z.infer<typeof SharedRequirementsNote>
+
+/**
+ * SCP-14: the goals that have to do with a document: those that the requirements of a requirements document serve, or those
+ * that stand in a product document, each with the requirements that serve it and how it changed last.
+ */
+const GoalPlace = { document: Id, spec: z.string(), place: z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars), title: z.string().max(GOALS_LIMITS.titleChars * 2) }
+const GoalsNote = z.strictObject({
+  goals: z
+    .array(
+      z.strictObject({
+        goal: z.number().int().min(1),
+        words: z.string().max(SPECS_MCP_LIMITS.goalReadChars * 2 + 1),
+        /** It is in no document any more. */
+        isGone: z.boolean(),
+        /** `was` null: it was new then. */
+        lastChange: z.strictObject({ at: Timestamp, by: z.string().nullable(), was: z.string().max(SPECS_MCP_LIMITS.goalReadChars * 2 + 1).nullable(), reason: z.string().max(GOALS_LIMITS.reasonChars * 2).nullable() }).nullable(),
+        requirements: z.array(z.strictObject({ ...GoalPlace, state: z.enum(GOAL_LINK_STATES) })).max(SPECS_MCP_LIMITS.goalsNoteRequirements),
+        /** All of them. */
+        total: z.number().int().min(0),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.goalsNoteGoals),
+  total: z.number().int().min(0),
+  /** Requirements that serve no goal, and that nobody proposed one for: of the document, or of the project. */
+  without: z.array(z.strictObject(GoalPlace)).max(SPECS_MCP_LIMITS.goalsNoteRequirements),
+  withoutTotal: z.number().int().min(0),
+})
+export type GoalsNote = z.infer<typeof GoalsNote>
+
 /** SCP-11: the requirements that the team left out for now ("not now" on the Scope board). */
 const NotNowNote = z.strictObject({
   requirements: z.array(z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars)).max(SPECS_MCP_LIMITS.withoutSource),
@@ -3142,6 +3200,10 @@ const ReadSpecDocumentOutput = z.strictObject({
   withoutSource: WithoutSourceNote.optional(),
   /** DBR-2: on the first page, that places rest on values of configuration tables, and which of those changed; absent when none does. */
   tableValues: TableValuesNote.optional(),
+  /** SGN-6: on the first page of a requirements document, which requirements are those of another project; absent when none is. */
+  sharedRequirements: SharedRequirementsNote.optional(),
+  /** SCP-14: on the first page, the goals that the requirements serve, or that the document has; absent when there is none. */
+  goals: GoalsNote.optional(),
   /** SCP-11: on the first page of a requirements document, what the team left out for now; absent when that is nothing. */
   notNow: NotNowNote.optional(),
   /** DSI-5: on the first page, that places rest on frames, which `read_frames` reads; absent when none does. */

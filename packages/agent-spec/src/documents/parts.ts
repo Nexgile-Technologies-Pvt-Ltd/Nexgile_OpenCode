@@ -1,5 +1,5 @@
 /** A text is cut into parts, each with the place where it stands, and the parts that fit a question best are chosen from several documents. */
-import { Turns } from '../clock/index.ts'
+import { Turns } from './turns.ts'
 import type { Converted, FileText, NotRead } from './blocks.ts'
 import { eachStruck, written, writtenLength } from './struck.ts'
 import { Finder, wordsOf } from './words.ts'
@@ -124,7 +124,10 @@ const isBefore = (a: Scored, b: Scored): boolean => (b.score - a.score || a.rank
 /** The best ones, the best first. A search can find a hundred thousand parts, and an answer has room for some of them. */
 class Best {
   readonly all: Scored[] = []
-  constructor(private readonly most: number) {}
+  private readonly most: number
+  constructor(most: number) {
+    this.most = most
+  }
 
   add(one: Scored): void {
     if (this.all.length === this.most && !isBefore(one, this.all.at(-1)!)) return

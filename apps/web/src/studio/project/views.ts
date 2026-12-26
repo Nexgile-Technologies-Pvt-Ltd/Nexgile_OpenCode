@@ -3,7 +3,7 @@
  * here with its word, its icon and its page. A view loads when it is first opened.
  */
 import { lazy, type ComponentType } from 'react'
-import { FileCode, FlaskConical, GitBranch, History, ListChecks, MapPinned, MessageSquareText, PackageCheck, Table2, Workflow, type LucideIcon } from 'lucide-react'
+import { BookOpen, FileCode, FlaskConical, GitBranch, History, ListChecks, MapPinned, MessageSquareText, PackageCheck, Table2, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
@@ -41,6 +41,7 @@ export const VIEWS: Readonly<Record<ProjectView, ViewOfProject>> = {
   picture: { label: 'studio.project.views.picture', icon: Workflow, View: lazy(() => import('../canvas/WorkflowsView')), isLive: true },
   code: { label: 'studio.project.views.code', icon: FileCode, View: lazy(() => import('../code/CodeView')) },
   map: { label: 'studio.project.views.map', icon: MapPinned, View: lazy(() => import('../ontology/MapView')) },
+  documents: { label: 'studio.project.views.documents', icon: BookOpen, View: lazy(() => import('../documents/DocumentsView')) },
   tables: { label: 'studio.project.views.tables', icon: Table2, View: lazy(() => import('../tables/TablesView')) },
   assistant: { label: 'studio.project.views.assistant', icon: MessageSquareText, View: lazy(() => import('../assistant/AssistantView')), forEditors: true },
   try: { label: 'studio.project.views.try', icon: FlaskConical, View: lazy(() => import('../try/TryView')) },

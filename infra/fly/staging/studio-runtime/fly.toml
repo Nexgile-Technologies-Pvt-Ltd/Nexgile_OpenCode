@@ -1,0 +1,43 @@
+# Studio's test Runtime of staging on Fly.io ("the sandbox"): the Runtime in which every organisation of staging may
+# try a draft (docs/agents/try-a-draft.md, "Without a Runtime of your own"; docs/cloud/fly.md, "Studio's test
+# Runtime"). One Machine with three programs (start.sh): the Runtime, a PostgreSQL of its own, and the made-up
+# business systems. It has no public address and no service below: it calls Studio, and nothing calls it. The app is
+# on a private network of its own (`nexgile-staging-studio`), so it reaches nothing of staging but its public address.
+#
+# Build and deploy, from the repository root:
+#
+#   1. The Runtime's own image, into this app's registry. It prints the image's digest; the first FROM of the
+#      Dockerfile of this folder names the image by it:
+#
+#        fly deploy . --config infra/fly/staging/studio-runtime/fly.toml --dockerfile infra/Dockerfile.agent-runtime \
+#          --remote-only --build-only --push --image-label runtime-<commit> \
+#          --build-arg GIT_SHA=$(git rev-parse HEAD) --build-arg VERSION=<version of apps/electron/package.json>
+#
+#   2. The made-up business systems as one file (the repository's .dockerignore keeps infra/ out of a build):
+#
+#        bun build infra/dev/fake-business.ts --target=bun --outfile infra/fly/staging/studio-runtime/dist/fake-business.js
+#
+#   3. The sandbox's image and its Machine:
+#
+#        cd infra/fly/staging/studio-runtime && fly deploy --remote-only --ha=false --no-public-ips --build-arg VERSION=<the same>
+#
+# Its secrets are Fly.io app secrets (docs/cloud/fly.md lists them); none is in this folder.
+
+app = "nexgile-staging-studio-runtime"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+# longer than the 30 seconds the Runtime gives what runs when it is told to stop
+kill_timeout = "45s"
+
+# The Runtime's database and its files. They belong together: the Runtime does not start with one of them emptied.
+[mounts]
+  source = "studio_runtime_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "2gb"
+
+[[restart]]
+  policy = "always"

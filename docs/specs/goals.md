@@ -91,7 +91,9 @@ the page says how many that were. When the words of a goal change while you choo
 | Cancel or keep the open work | Owner, Admin, Editor |
 
 People a document is only shared with, guests, and people with a role on a [part](areas.md) of the project see no goals. What they
-write still moves the links along. The agent proposes links and decides nothing.
+write still moves the links along. The agent proposes links and decides nothing. It reads beside a document which requirements
+serve its goals, and which goals its requirements serve, as every coding agent does (`goals`,
+[mcp.md](mcp.md#read_spec_document)): ask it what a requirement is for, or what a goal still has.
 
 ## Limits
 

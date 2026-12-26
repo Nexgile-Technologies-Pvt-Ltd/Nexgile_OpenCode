@@ -27,6 +27,8 @@ interface TrackedModel {
   model: monaco.editor.ITextModel
   /** The folder it is open in on the servers' side, or null when not sent */
   openIn: string | null
+  /** The servers that took it and the folder they run in, or null while that is not known */
+  takenBy: { serverIds: readonly string[]; folder: string } | null
   subscriptions: monaco.IDisposable[]
 }
 
@@ -40,6 +42,8 @@ const diagnostics = new Map<string, Map<string, LspDiagnostic[]>>()
 const statuses = new Map<string, LspServerStatus>()
 const statusListeners = new Set<() => void>()
 let statusSnapshot: LspServerStatus[] = []
+/** Open files that no language server takes */
+let unservedSnapshot: ReadonlySet<string> = new Set()
 let listening = false
 
 function api() {
@@ -135,14 +139,39 @@ function clearFolder(): void {
 
 function publishStatuses(): void {
   statusSnapshot = [...statuses.values()].sort((a, b) => a.name.localeCompare(b.name))
+  updateUnserved()
   updateBuiltInDiagnostics()
   for (const listener of statusListeners) listener()
+}
+
+function serversOf(entry: TrackedModel): LspServerStatus[] {
+  return (entry.takenBy?.serverIds ?? []).flatMap(id => statuses.get(`${entry.takenBy!.folder}\n${id}`) ?? [])
+}
+
+/** Whether no server checks an open file: none took it, or those that did were taken out of the settings. */
+function isUnserved(entry: TrackedModel): boolean {
+  if (!entry.openIn || !entry.takenBy) return false
+  const servers = serversOf(entry)
+  return entry.takenBy.serverIds.length === servers.filter(status => status.state === 'stopped').length
+}
+
+function updateUnserved(): boolean {
+  const next = new Set([...tracked.values()].filter(isUnserved).map(entry => entry.path))
+  if (next.size === unservedSnapshot.size && [...next].every(path => unservedSnapshot.has(path))) return false
+  unservedSnapshot = next
+  return true
+}
+
+function publishUnserved(): void {
+  if (updateUnserved()) for (const listener of statusListeners) listener()
 }
 
 function applyStatus(status: LspServerStatus): void {
   if (!isOurs(status.root)) return
   statuses.set(`${status.root}\n${status.serverId}`, status)
   publishStatuses()
+  // One that was added to the settings meanwhile may take files that had none: opening them again tells
+  if (status.state === 'starting') for (const entry of tracked.values()) if (isUnserved(entry)) sendOpen(entry)
 }
 
 export function languageServerStatuses(): LspServerStatus[] {
@@ -155,7 +184,16 @@ export function subscribeLanguageServerStatuses(listener: () => void): () => voi
 }
 
 export function useLanguageServerStatuses(): LspServerStatus[] {
-  return React.useSyncExternalStore(subscribeLanguageServerStatuses, languageServerStatuses)
+  return React.useSyncExternalStore(subscribeLanguageServerStatuses, languageServerStatuses, languageServerStatuses)
+}
+
+export function unservedFiles(): ReadonlySet<string> {
+  return unservedSnapshot
+}
+
+/** The open files whose language no server checks, by path. */
+export function useUnservedFiles(): ReadonlySet<string> {
+  return React.useSyncExternalStore(subscribeLanguageServerStatuses, unservedFiles, unservedFiles)
 }
 
 /**
@@ -195,13 +233,17 @@ export function reportSavedFiles(paths: string[]): void {
   for (const [folder, own] of byFolder) void api()?.didSave(folder, own).catch(() => {})
 }
 
-function sendOpen(entry: TrackedModel): void {
+function sendOpen(entry: TrackedModel, restart = false): void {
   const lsp = api()
   if (!lsp || !root || entry.model.isDisposed()) return
   const folder = root
   entry.openIn = folder
-  lsp.didOpen({ root, path: entry.path, languageId: entry.model.getLanguageId(), version: entry.model.getVersionId(), text: entry.model.getValue() })
+  lsp.didOpen({ root, path: entry.path, languageId: entry.model.getLanguageId(), version: entry.model.getVersionId(), text: entry.model.getValue(), ...(restart ? { restart } : {}) })
     .then((opened) => {
+      if (entry.openIn === folder && tracked.get(entry.path) === entry) {
+        entry.takenBy = opened ? { serverIds: opened.serverIds, folder: opened.root ?? folder } : null
+        publishUnserved()
+      }
       if (opened?.root && root === folder) void joinRepository(opened.root)
     })
     .catch((error: unknown) => {
@@ -216,6 +258,19 @@ export function startLanguageServersAgain(): void {
   for (const entry of tracked.values()) if (entry.openIn) sendOpen(entry)
 }
 
+/** Ends the folder's running servers and starts them again: what they read at their start only is read anew. */
+export function restartLanguageServers(): void {
+  const ended = new Set<LspServerStatus>()
+  for (const entry of tracked.values()) {
+    if (!entry.openIn) continue
+    // One file ends its servers for all of them
+    const servers = serversOf(entry).filter(status => status.state === 'running')
+    if (servers.every(status => ended.has(status))) continue
+    for (const status of servers) ended.add(status)
+    sendOpen(entry, true)
+  }
+}
+
 /** Takes in what the servers of a repository below the folder report, and what they reported before this was known. */
 async function joinRepository(repository: string): Promise<void> {
   if (repositories.has(repository)) return
@@ -227,6 +282,7 @@ function sendClose(entry: TrackedModel): void {
   const lsp = api()
   const folder = entry.openIn
   entry.openIn = null
+  entry.takenBy = null
   if (!lsp || !folder) return
   void lsp.didClose(folder, entry.path).catch(() => {})
 }
@@ -244,7 +300,7 @@ function startListening(): void {
 export function trackModel(path: string, model: monaco.editor.ITextModel): void {
   untrackModel(path)
   startListening()
-  const entry: TrackedModel = { path, model, openIn: null, subscriptions: [] }
+  const entry: TrackedModel = { path, model, openIn: null, takenBy: null, subscriptions: [] }
   entry.subscriptions.push(model.onDidChangeContent((event) => {
     const lsp = api()
     if (!lsp || !entry.openIn) return
@@ -278,6 +334,7 @@ export function untrackModel(path: string): void {
   tracked.delete(path)
   for (const subscription of entry.subscriptions) subscription.dispose()
   sendClose(entry)
+  publishUnserved()
 }
 
 /** The editor's folder (null before a chat is focused): servers run there. */

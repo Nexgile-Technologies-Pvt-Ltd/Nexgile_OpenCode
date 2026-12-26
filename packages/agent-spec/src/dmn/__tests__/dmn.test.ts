@@ -1,0 +1,236 @@
+/** Decision tables from and to DMN files: the same table comes back, and nothing that is not understood is taken over in silence. */
+import { describe, expect, test } from 'bun:test'
+import { isDeepStrictEqual } from 'node:util'
+import type { Rule } from '../../schema/rules.ts'
+import type { ObjectData } from '../../schema/data.ts'
+import { checkRule, columnsOf, readDraft } from '../../tables/index.ts'
+import { cellOf, readLiteral, readTests, resultOf } from '../feel.ts'
+import { type DmnTable, readDmn, writeDmn } from '../index.ts'
+import { readXml } from '../xml.ts'
+import { madeUp, ruleOf } from './made-up.ts'
+
+const EMPTY = { id: 'x', input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } } as const
+const read = (text: string | Uint8Array) => {
+  const found = readDmn(text)
+  if (!found.ok) throw new Error(`${found.why} ${found.line ?? ''}`)
+  return found
+}
+const only = (text: string): DmnTable => {
+  const { tables, left } = read(text)
+  if (tables.length !== 1) throw new Error(JSON.stringify(left))
+  return tables[0]!
+}
+const tableOf = ({ draft }: DmnTable) => readDraft(EMPTY, draft)
+
+const DMN = 'https://www.omg.org/spec/DMN/20191111/MODEL/'
+const file = (inside: string, more = '') => `<?xml version="1.0"?><definitions xmlns="${DMN}" name="x" namespace="y" ${more}>${inside}</definitions>`
+const decision = (table: string, more = '') => file(`<decision id="d" name="Discount">${more}${table}</decision>`)
+interface Clause { says: string; type?: string; label?: string; values?: string; language?: string }
+const input = ({ says, type, label, values }: Clause) => `<input ${label ? `label="${label}"` : ''}><inputExpression ${type ? `typeRef="${type}"` : ''}><text>${says}</text></inputExpression>${values ? `<inputValues><text>${values}</text></inputValues>` : ''}</input>`
+const rows = (all: string[][], inputs = 1) => all.map((cells) => `<rule>${cells.map((cell, index) => (index < inputs ? `<inputEntry><text>${cell}</text></inputEntry>` : `<outputEntry><text>${cell}</text></outputEntry>`)).join('')}</rule>`).join('')
+const simple = (clause: Clause, cells: string[], more = '') => decision(`<decisionTable ${more}>${input(clause)}<output name="result" typeRef="string"/>${rows(cells.map((cell, index) => [cell, `"r${index}"`]))}</decisionTable>`)
+
+describe('a table that is written and read again', () => {
+  test('is the same table: 1,500 made-up ones', () => {
+    for (let seed = 1; seed <= 1_500; seed++) {
+      const rule = madeUp(seed)
+      const { text } = writeDmn(rule)
+      const back = only(text)
+      const got = tableOf(back)
+      const wanted = { title: rule.title, description: rule.description ?? '', columns: columnsOf(rule), table: { fits: 'one', ...rule.table }, mistakes: [], notes: [], id: rule.id }
+      const found = { title: back.title, description: back.description, columns: back.draft.columns, table: got.table && { fits: 'one', ...got.table }, mistakes: got.mistakes.filter(({ severity }) => severity === 'error'), notes: back.notes, id: back.id }
+      const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown
+      if (!isDeepStrictEqual(plain(found), plain(wanted))) expect({ seed, text, ...(plain(found) as object) }).toEqual({ seed, text, ...(plain(wanted) as object) })
+    }
+  }, 60_000)
+
+  test('a formula is named, because another program refuses the file', () => {
+    const rule = ruleOf({ input: { type: 'object', properties: { a: { type: 'integer' }, b: { type: 'integer', title: 'Limit' } }, required: ['a', 'b'] } as ObjectData, output: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] } as ObjectData, table: { rows: [{ id: 'over', when: { b: { expr: '${input.a} > ${input.b}' } }, then: { ok: false } }] } })
+    const { text, formulas } = writeDmn(rule)
+    expect(formulas).toEqual([{ row: 'over', column: 'Limit' }])
+    expect(text).toContain('<inputEntry expressionLanguage="urn:nexgile:agents:cells:v1"><text>${input.a} &gt; ${input.b}</text></inputEntry>')
+  })
+
+  test('a column that got another type in another program follows the file, and not what Studio wrote', () => {
+    const { text } = writeDmn(madeUp(3))
+    const changed = text.replaceAll('typeRef="number"', 'typeRef="string"')
+    for (const { schema } of only(changed).draft.columns) if (schema.type === 'string') expect(schema.format).not.toBe('decimal')
+  })
+})
+
+describe('a table of another program', () => {
+  test('as Camunda writes it: DMN 1.1 with labels, numbers as double, and results in another language', () => {
+    const { title, draft, notes, id } = only(`<?xml version="1.0" encoding="UTF-8"?>
+<dmn:definitions xmlns:dmn="http://www.omg.org/spec/DMN/20151101/dmn.xsd" xmlns:camunda="http://camunda.org/schema/1.0/dmn" id="defs" name="d" namespace="http://camunda.org/schema/1.0/dmn">
+  <dmn:decision id="dish" name="Dish">
+    <dmn:decisionTable id="decisionTable" hitPolicy="FIRST">
+      <dmn:input id="input1" label="Season"><dmn:inputExpression id="e1" typeRef="string"><dmn:text>season</dmn:text></dmn:inputExpression><dmn:inputValues><dmn:text>"Fall","Winter","Spring"</dmn:text></dmn:inputValues></dmn:input>
+      <dmn:input id="input2" label="How many guests"><dmn:inputExpression id="e2" typeRef="integer"><dmn:text>guestCount</dmn:text></dmn:inputExpression></dmn:input>
+      <dmn:output id="output1" label="Dish" name="desiredDish" typeRef="string" />
+      <dmn:rule id="DecisionRule_1x"><dmn:description>Many guests</dmn:description><dmn:inputEntry id="a"><dmn:text>"Fall", "Winter"</dmn:text></dmn:inputEntry><dmn:inputEntry id="b"><dmn:text>[5..8[</dmn:text></dmn:inputEntry><dmn:outputEntry id="c" expressionLanguage="juel"><dmn:text>"Roastbeef"</dmn:text></dmn:outputEntry></dmn:rule>
+      <dmn:rule id="DecisionRule_2x"><dmn:inputEntry id="f"><dmn:text>not("Fall")</dmn:text></dmn:inputEntry><dmn:inputEntry id="g"><dmn:text>&lt;= 4, 100</dmn:text></dmn:inputEntry><dmn:outputEntry id="h"><dmn:text><![CDATA["Steak & <Fries>"]]></dmn:text></dmn:outputEntry></dmn:rule>
+      <dmn:rule id="DecisionRule_3x"><dmn:inputEntry id="i"><dmn:text></dmn:text></dmn:inputEntry><dmn:inputEntry id="j"><dmn:text>-</dmn:text></dmn:inputEntry><dmn:outputEntry id="k"><dmn:text>"Stew"</dmn:text></dmn:outputEntry></dmn:rule>
+    </dmn:decisionTable>
+  </dmn:decision>
+</dmn:definitions>`)
+    expect([title, id, notes]).toEqual(['Dish', 'dish', []])
+    expect(draft).toEqual({
+      fits: 'first', otherwise: null,
+      columns: [
+        { kind: 'input', name: 'season', title: 'Season', schema: { type: 'string', enum: ['Fall', 'Winter', 'Spring'], title: 'Season' }, isRequired: true },
+        { kind: 'input', name: 'guestcount', title: 'How many guests', schema: { type: 'integer', title: 'How many guests' }, isRequired: true },
+        { kind: 'output', name: 'desiredDish', title: 'Dish', schema: { type: 'string', title: 'Dish' }, isRequired: true },
+      ].map((one) => ({ ...one, name: one.name === 'guestcount' ? 'guestCount' : one.name })),
+      rows: [
+        { id: 'row-1', cells: ['Fall, Winter', '>= 5 and < 8', 'Roastbeef'], note: 'Many guests' },
+        { id: 'row-2', cells: ['!= Fall', '(${input.guestCount} <= 4) or ${input.guestCount} == 100', 'Steak & <Fries>'], note: '' },
+        { id: 'row-3', cells: ['any', 'any', 'Stew'], note: '' },
+      ],
+    } as never)
+  })
+
+  test('with types of its own, names of several words, a default and a decision before it', () => {
+    const { tables, left } = read(file(`
+      <itemDefinition name="tRisk"><typeRef>string</typeRef><allowedValues><text>"LOW", "HIGH"</text></allowedValues></itemDefinition>
+      <itemDefinition name="tAge"><typeRef>number</typeRef><allowedValues><text>[0..120]</text></allowedValues></itemDefinition>
+      <decision id="first" name="Risk Category"><literalExpression><text>if x then "LOW" else "HIGH"</text></literalExpression></decision>
+      <decision id="second" name="Loan Offer"><variable name="Loan Offer" typeRef="boolean"/>
+        <informationRequirement><requiredDecision href="#first"/></informationRequirement>
+        <decisionTable hitPolicy="ANY">${input({ says: 'Risk Category', type: 'tRisk' })}${input({ says: 'Applicant.Age', type: 'tAge' })}
+          <output><defaultOutputEntry><text>false</text></defaultOutputEntry></output>${rows([['"LOW"', '&gt;= 18', 'true']], 2)}</decisionTable></decision>
+      <businessKnowledgeModel id="b" name="Instalment"><encapsulatedLogic/></businessKnowledgeModel>`))
+    expect(left).toEqual([{ title: 'Risk Category', why: 'no_table', text: 'literalExpression' }, { title: 'Instalment', why: 'no_table', text: 'businessKnowledgeModel' }])
+    const [offer] = tables as [DmnTable]
+    expect(offer.notes).toEqual([{ about: 'any' }, { about: 'asks', decisions: ['Risk Category'] }])
+    expect(offer.draft.columns.map(({ name, schema }) => [name, schema])).toEqual([
+      ['riskCategory', { type: 'string', enum: ['LOW', 'HIGH'], title: 'Risk Category' }], ['applicantAge', { type: 'string', format: 'decimal', minimum: '0', maximum: '120', title: 'Applicant.Age' }], ['loanOffer', { type: 'boolean', title: 'Loan Offer' }],
+    ] as never)
+    expect([offer.draft.fits, offer.draft.otherwise, offer.draft.rows[0]!.cells]).toEqual(['first', ['', '', 'no'], ['LOW', '>= 18', 'yes']])
+    expect(tableOf(offer).table).not.toBeNull()
+  })
+
+  test('without types: the cells say them', () => {
+    const typeOf = (cells: string[]) => only(simple({ says: 'x' }, cells)).draft.columns[0]!.schema
+    expect(typeOf(['"a"', '-'])).toEqual({ type: 'string' })
+    expect(typeOf(['&gt; 5', '3'])).toEqual({ type: 'string', format: 'decimal' })
+    expect(typeOf(['true', 'not(true)'])).toEqual({ type: 'boolean' })
+    expect(typeOf(['&lt; date("2027-01-01")'])).toEqual({ type: 'string', format: 'date' })
+    expect(only(simple({ says: 'x' }, ['5', '"5"'])).notes[0]).toEqual({ about: 'type', column: 'x', text: '' })
+  })
+
+  test('the same words asked twice, and a calculated column, are named', () => {
+    const twice = only(decision(`<decisionTable>${input({ says: 'age', type: 'number', label: 'From' })}${input({ says: 'age', type: 'number', label: 'To' })}${input({ says: 'income - costs', type: 'number', label: 'Left over' })}<output name="r" typeRef="string"/>${rows([['&gt; 1', '&lt; 5', '-', '"a"']], 3)}</decisionTable>`))
+    expect(twice.notes).toEqual([{ about: 'twice', column: 'To', text: 'age' }, { about: 'calculated', column: 'Left over', text: 'income - costs' }])
+    expect(twice.draft.columns.map(({ name }) => name)).toEqual(['age', 'age2', 'leftOver', 'r'])
+  })
+})
+
+/** What stands in a cell, and what is not a cell of ours. */
+const NOT_OURS: [type: string, text: string][] = [
+  ['number', '&gt; limit'], ['number', 'count(items) &gt; 3'], ['number', '? * 2 &gt; 5'], ['number', '1e3'], ['number', '"5"'], ['number', '1.0000001'], ['number', '[5..]'], ['number', '5,'], ['number', '&lt; 5 and &gt; 2'],
+  ['number', 'null'], ['number', '1,5 "x'], ['string', 'gold'], ['string', '&gt; "a"'], ['string', '["a".."b"]'], ['string', 'contains(?, "x")'], ['string', '"a" + "b"'], ['string', "'a'"], ['string', 'not(customer)'],
+  ['integer', '5.5'], ['integer', '&lt; 5.5'], ['date', '"2027-01-01"'], ['date', 'date("01.02.2027")'], ['date', 'date("2027-02-30")'], ['date', '&gt; today()'], ['date', 'date(2027, 1, 1)'], ['boolean', '"true"'], ['boolean', 'yes'], ['date and time', 'date and time("2027-01-01T10:00:00")'],
+  ['time', 'time("10:00:00")'], ['days and time duration', 'duration("P5D")'],
+]
+describe('what is not understood', () => {
+  test.each(NOT_OURS)('%s: %s stays empty, keeps the table from being saved, and is named with its row', (type, text) => {
+    const found = only(simple({ says: 'x', type }, ['-', text]))
+    const said = text.replaceAll('&gt;', '>').replaceAll('&lt;', '<')
+    expect(found.draft.rows[1]).toEqual({ id: 'row-2', cells: ['', 'r1'], note: `DMN, x: ${said}` })
+    expect(found.notes).toContainEqual({ about: 'cell', row: 'row-2', column: 'x', text: said })
+    const { table, mistakes } = tableOf(found)
+    expect([table, mistakes[0]]).toEqual([null, expect.objectContaining({ row: 1, column: 0, code: 'empty' })] as never)
+  })
+
+  test('a result that is calculated, and one that a row does not give', () => {
+    const found = only(decision(`<decisionTable>${input({ says: 'x', type: 'string' })}<output name="a" typeRef="number"/><output name="b" typeRef="string"/>${rows([['-', 'x * 2', '"b"'], ['-', '5', '']])}</decisionTable>`))
+    expect(found.notes).toEqual([{ about: 'cell', row: 'row-1', column: 'a', text: 'x * 2' }, { about: 'no_result', column: 'b', rows: 1 }])
+    expect(found.draft.columns.map(({ isRequired }) => isRequired)).toEqual([true, true, false])
+    expect(tableOf(found).table).toBeNull()
+  })
+
+  test('a result that no cell can show: an empty text, and one with blanks at its ends', () => {
+    const found = only(decision(`<decisionTable>${input({ says: 'x', type: 'string' })}<output name="a" typeRef="string"/>${rows([['-', '""'], ['-', '" a "']])}</decisionTable>`))
+    expect(found.notes.map((note) => 'text' in note && note.text)).toEqual(['""', '" a "'])
+  })
+
+  test('a default that is calculated keeps "In all other cases" empty', () => {
+    const found = only(decision(`<decisionTable>${input({ says: 'x', type: 'string' })}<output name="a" typeRef="number"><defaultOutputEntry><text>1 + 1</text></defaultOutputEntry></output>${rows([['-', '5']])}</decisionTable>`))
+    expect(found.notes).toEqual([{ about: 'otherwise', column: 'a', text: '1 + 1' }])
+    expect(tableOf(found).table).toBeNull()
+  })
+
+  test.each([['COLLECT', 'COLLECT'], ['COLLECT" aggregation="SUM', 'COLLECT SUM'], ['RULE ORDER', 'RULE ORDER'], ['OUTPUT ORDER', 'OUTPUT ORDER'], ['PRIORITY', 'PRIORITY'], ['LAST', 'LAST']])('a table that joins its rows with %s is left out as a whole', (policy, text) => {
+    expect(read(simple({ says: 'x' }, ['"a"'], `hitPolicy="${policy}"`))).toEqual({ ok: true, tables: [], left: [{ title: 'Discount', why: 'policy', text }] })
+  })
+
+  test('a row with too few cells, no rows, no results and 1,001 rows', () => {
+    const table = (inside: string) => read(decision(`<decisionTable>${inside}</decisionTable>`)).left[0]?.why
+    const head = `${input({ says: 'x', type: 'string' })}<output name="a" typeRef="string"/>`
+    expect([table(`${head}<rule><outputEntry><text>"a"</text></outputEntry></rule>`), table(head), table(`${input({ says: 'x' })}<rule/>`), table(head + rows(Array.from({ length: 1_001 }, () => ['-', '"a"'])))]).toEqual(['uneven', 'no_rows', 'no_results', 'too_many_rows'])
+  })
+
+  test('in another language only plain values count', () => {
+    const cell = (text: string) => only(simple({ says: 'x', type: 'number' }, [text]).replace('<inputEntry>', '<inputEntry expressionLanguage="groovy">')).draft.rows[0]!.cells[0]
+    expect([cell('5'), cell('-'), cell('[1..5]'), cell('cell &gt; 5')]).toEqual(['5', 'any', '', ''])
+  })
+})
+
+describe('files that are refused', () => {
+  const refused = (text: string | Uint8Array) => { const found = readDmn(text); return found.ok ? 'read' : found.why }
+  const good = simple({ says: 'x' }, ['"a"'])
+  test.each([
+    ['nothing', '', 'not_xml'], ['a text', 'hello', 'not_xml'], ['cut off', good.slice(0, 200), 'not_xml'], ['two roots', `${good}<a/>`, 'not_xml'], ['tags that cross', '<a><b></a></b>', 'not_xml'], ['an attribute twice', '<a x="1" x="2"/>', 'not_xml'],
+    ['an unknown entity', good.replace('"r0"', '&secret;'), 'not_xml'], ['a sign that XML does not have', good.replace('"r0"', '"\u0000"'), 'not_xml'], ['a number of a sign that XML does not have', good.replace('"r0"', '&#0;'), 'not_xml'], ['a prefix without a namespace', '<x:a/>', 'not_xml'],
+    ['a document type', good.replace('?>', '?><!DOCTYPE definitions>'), 'doctype'],
+    ['a file that asks for another file', good.replace('?>', '?><!DOCTYPE d [<!ENTITY e SYSTEM "file:///etc/passwd">]>').replace('"r0"', '&e;'), 'doctype'],
+    ['one that grows while it is read', '<!DOCTYPE a [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;">]><a>&b;</a>', 'doctype'],
+    ['levels without end', '<a>'.repeat(200) + '</a>'.repeat(200), 'too_large'],
+    ['a process and no decision', '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"/>', 'no_dmn'], ['a page', '<html/>', 'no_dmn'], ['no decision', file(''), 'no_decision'],
+    ['more than 10 MB', good.padEnd(11_000_000, ' '), 'too_large'],
+  ])('%s', (_, text, why) => expect(refused(text)).toBe(why))
+
+  test('a file is read in the letters that it names', () => {
+    const text = simple({ says: 'x', label: 'Größe' }, ['"a"']).replace('version="1.0"', 'version="1.0" encoding="ISO-8859-1"')
+    expect(read(Uint8Array.from(text, (sign) => sign.charCodeAt(0))).tables[0]!.draft.columns[0]!.title).toBe('Größe')
+    const wide = `\ufeff${simple({ says: 'x', label: '金额' }, ['"a"'])}`
+    expect(read(new Uint8Array(Uint16Array.from(wide, (sign) => sign.charCodeAt(0)).buffer)).tables[0]!.draft.columns[0]!.title).toBe('金额')
+    expect(refused(Uint8Array.from(simple({ says: 'x', label: 'Größe' }, ['"a"']), (sign) => sign.charCodeAt(0)))).toBe('letters')
+    expect(refused(new TextEncoder().encode(good.replace('version="1.0"', 'version="1.0" encoding="klingon"')))).toBe('letters')
+  })
+
+  test('elements of other programs beside those of DMN count for nothing', () => {
+    const text = simple({ says: 'x' }, ['"a"']).replace('<rule>', '<v:rule xmlns:v="urn:v"><v:inputEntry/></v:rule><rule>')
+    expect(only(text).draft.rows).toHaveLength(1)
+  })
+
+  test('1,000 rows with 8 conditions are read in less than a second', () => {
+    const wide = decision(`<decisionTable hitPolicy="FIRST">${Array.from({ length: 8 }, (_, index) => input({ says: `c${index}`, type: 'number' })).join('')}<output name="a" typeRef="string"/>${rows(Array.from({ length: 1_000 }, (_, row) => [...Array.from({ length: 8 }, (_one, index) => `[${row}..${row + index + 1})`), '"a"']), 8)}</decisionTable>`)
+    const start = performance.now()
+    expect(only(wide).draft.rows).toHaveLength(1_000)
+    expect(performance.now() - start).toBeLessThan(1_000)
+  })
+})
+
+describe('FEEL', () => {
+  test('values', () => {
+    expect(['"a\\"b\\\\\\n\\u00e4"', '-5', '- 5', '.5', '007', '1.50', 'true', '@"2027-01-01"', 'date and time("2027-01-01T10:00:00Z")', 'null'].map((text) => readLiteral(text)?.value)).toEqual(['a"b\\\nä', '-5', '-5', '0.5', '7', '1.50', 'true', '2027-01-01', '2027-01-01T10:00:00Z', 'null'])
+    expect(['"a', 'a"', '5 6', '+5', '1.', 'TRUE', 'date("x")', '"\\x"', ''].map(readLiteral)).toEqual(Array(9).fill(null))
+  })
+  test('ranges with every bracket, and lists of them', () => {
+    const cell = (text: string) => cellOf(text, 'n', { type: 'integer' })
+    expect(['[1..5]', '(1..5)', ']1..5[', '[1..5)', '(-5 .. -1]', '1, 2,3', 'not(1,2)', '= 4'].map(cell)).toEqual(['>= 1 and <= 5', '> 1 and < 5', '> 1 and < 5', '>= 1 and < 5', '> -5 and <= -1', '1, 2, 3', 'not (1, 2)', '4'])
+    expect(cell('(1..5], 9')).toBe('(${input.n} > 1 and ${input.n} <= 5) or ${input.n} == 9')
+    expect(cell('not([1..5], > 9)')).toBe('not ((${input.n} >= 1 and ${input.n} <= 5) or (${input.n} > 9))')
+    expect(readTests('"a, b", "c"')).toMatchObject({ tests: [{ is: { value: 'a, b' } }, { is: { value: 'c' } }] })
+  })
+  test('a formula out of several ranges can be checked and decided here', () => {
+    const rule = (text: string) => ({ id: 'x', input: { type: 'object', properties: { n: { type: 'integer' } }, required: ['n'] }, output: { type: 'object', properties: { r: { type: 'string' } }, required: ['r'] }, table: { rows: [{ id: 'a', when: { n: { expr: text } }, then: { r: 'x' } }] } }) as unknown as Rule
+    for (const tests of ['(1..5], 9', 'not([1..5], > 9)']) expect(checkRule(rule(cellOf(tests, 'n', { type: 'integer' })!)).errors).toEqual([])
+  })
+  test('a result with ${…} in it would take values of the case, so a person looks at it', () => expect(resultOf('"${input.x}"', { type: 'string' })).toBeNull())
+  test('a text that looks like XML inside of a text is a text', () => {
+    const found = readXml('<a b="1 &lt; 2 &#x1F642;">x &amp;lt; y<!-- <c> --><![CDATA[<d>]]></a>')
+    expect(found.ok && [found.root.attributes.get('b'), found.root.text]).toEqual(['1 < 2 🙂', 'x &lt; y<d>'])
+  })
+})

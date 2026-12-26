@@ -135,7 +135,14 @@ export interface ContentChecks {
    */
   check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>>
 
-  /** Whether the area has words, patterns or topics of its own for what leaves. Then the answer of an agent is looked at too. Without it: no. */
+  /**
+   * Whether the area has words, patterns or topics of its own for what leaves. Then the answer of an agent is looked at too. Without this
+   * method: no.
+   *
+   * - Repeat: the same answer, until an administrator changes the settings of the area.
+   * - Restart: nothing is kept here.
+   * - Cancel: there is nothing to end. It reads settings.
+   */
   looksAtAnswers?(areaId: string): Promise<boolean>
 
   /**

@@ -173,6 +173,15 @@ description: Write here when an agent should read this.
 
 Write here what an agent has to know.
 `,
+  documents: ({ id, title }) => `---
+id: ${id}
+title: ${title}
+---
+
+# ${title}
+
+Write here what agents may find, or paste it.
+`,
   tests: ({ id, title, first }) => `id: ${id}
 title: ${title}
 workflow: ${first('workflows', 'write-a-workflow')}

@@ -14,6 +14,7 @@ export const INSTALL_ERROR_KEYS: Readonly<Record<GitInstallError, string>> = {
   cancelled: 'cloud.github.installError.cancelled',
   approval_requested: 'cloud.github.installError.approval_requested',
   not_owner: 'cloud.github.installError.not_owner',
+  personal_not_installed: 'cloud.github.installError.personal_not_installed',
   already_attached: 'cloud.github.installError.already_attached',
   state_invalid: 'cloud.github.installError.state_invalid',
   github_unavailable: 'cloud.github.installError.github_unavailable',

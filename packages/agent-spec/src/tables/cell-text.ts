@@ -85,6 +85,8 @@ function readValue(text: string, schema: DataSchema, writing: Partial<Writing>):
   }
   const plain = (inside ?? text).trim()
   if (schema.type === 'string' && schema.format === 'date-time' && !/(?:Z|UTC|GMT|[+-]\d{2}:?\d{2}|:\d{2}\s?[+-]\d{2})$/i.test(plain) && /\d:\d{2}|\s\d{1,2}\.\d{2}(?!\d)/.test(plain)) return wrong(`Say the time zone of ${shown(plain)} too: "Z" at its end for UTC, or "+01:00".`)
+  // a moment in the form of the files is taken as it stands, with its parts of a second
+  if (schema.type === 'string' && schema.format === 'date-time' && checkData({ type: 'string', format: 'date-time' }, plain).length === 0) return fitting(plain, schema)
   const isNumber = schema.type === 'integer' || (schema.type === 'string' && schema.format === 'decimal')
   // digits behind the point have no place in a whole number, so these three are a part of it
   if (schema.type === 'integer' && THREE_BEHIND.test(plain)) return fitting(Number(plain.replace(/[.,]/, '')), schema)
@@ -335,8 +337,8 @@ export function writeCondition(name: string, cell: Cell | null | undefined, sche
   return !isText || cell.length < 2 || isRead(list, cell) ? list : cell.map(inQuotes).join(', ')
 }
 
-/** `not one_of(${input.country}, 'DE', 'AT')` is `not (DE, AT)`. Null for every other expression. */
-function exceptOf(name: string, text: string, schema: DataSchema): string | null {
+/** The values of `not one_of(${input.country}, 'DE', 'AT')` and of `${input.country} != 'DE'`. Null for every other expression. */
+export function exceptedIn(name: string, text: string, schema: DataSchema): (string | number | boolean)[] | null {
   const parsed = parseExpression(text)
   if (!parsed.ok) return null
   const { expr } = parsed
@@ -344,7 +346,13 @@ function exceptOf(name: string, text: string, schema: DataSchema): string | null
   const values = expr.kind === 'compare' && expr.op === '!=' && isInput(expr.left) ? [expr.right] : expr.kind === 'not' && expr.of.kind === 'call' && expr.of.name === 'one_of' && isInput(expr.of.args[0]) ? expr.of.args.slice(1) : null
   if (!values) return null
   const cells = values.flatMap((one) => (one.kind === 'literal' ? [one.type === 'whole' && schema.type === 'integer' ? Number(one.value) : one.value] : []))
-  if (cells.length < values.length) return null
+  return cells.length < values.length ? null : cells
+}
+
+/** `not one_of(${input.country}, 'DE', 'AT')` is `not (DE, AT)`. Null for every other expression. */
+function exceptOf(name: string, text: string, schema: DataSchema): string | null {
+  const cells = exceptedIn(name, text, schema)
+  if (!cells) return null
   return cells.length === 1 ? `!= ${writeCondition(name, cells[0]!, schema)}` : `not (${writeCondition(name, cells, schema)})`
 }
 

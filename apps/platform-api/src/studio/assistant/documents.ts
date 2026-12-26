@@ -7,11 +7,11 @@
  * password, and personal data that the organisation's rules forbid.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { STUDIO_ASSISTANT_LIMITS as L, type StudioChatDocument, type StudioDocumentProblem } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { STUDIO_ASSISTANT_LIMITS as L, type StudioChatDocument } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { ExtractError, ExtractUnavailable, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
+import type { KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
+import { type FileText, type GivenFile, nameOfFile, readGivenFile } from '../documents/given-file.ts'
 import { openProject } from '../projects/service.ts'
 
 export interface DocumentsEnv {
@@ -20,73 +20,33 @@ export interface DocumentsEnv {
   extractor: () => KnowledgeExtractor
 }
 
-export interface GivenFile {
-  name: string
-  contentType: string
-  bytes: Uint8Array
-}
-
 /** Stands between two pages of a text. */
 export const PAGE = '\f'
 /** So many documents of a person wait for a message about one project. A new one takes the place of the oldest. */
 const WAITING = 2 * L.documents
 
-const unreadable = (reason: StudioDocumentProblem) => new ApiError('document_unreadable', undefined, { details: { reason } })
-const PROBLEMS: Partial<Record<ExtractFailure, StudioDocumentProblem>> = { needs_password: 'needs_password', wrong_password: 'needs_password', rights_protected: 'rights_protected', timeout: 'timeout', too_large: 'too_large' }
-
-/** The name on one line, without the folders that some browsers send with it. */
-const nameOf = (name: string): string => {
-  const line = name.toWellFormed().replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').split(/[/\\]/).at(-1)!.replace(/ +/g, ' ').trim()
-  return [...line].slice(0, 200).join('').trim() || 'document'
-}
-
-interface Read {
-  text: string
-  pages: number | null
-  scanned: number
-}
-
 /** The text with its pages, of which a source of a rule says the number. */
-function pagedText({ markdown, filePages }: ExtractResult): Read {
-  const text = markdown.toWellFormed().replaceAll(PAGE, '\n')
-  if (!filePages || filePages.starts.length === 0) return { text, pages: null, scanned: 0 }
-  const starts = [0, ...filePages.starts.slice(1)]
-  return { text: starts.map((start, index) => text.slice(start, starts[index + 1] ?? text.length)).join(PAGE), pages: starts.length, scanned: filePages.scanned.length }
+function pagedText({ text: written, starts, scanned }: FileText): { text: string; pages: number | null; scanned: number } {
+  const text = written.replaceAll(PAGE, '\n')
+  if (starts.length === 0) return { text, pages: null, scanned: 0 }
+  return { text: starts.map((start, index) => text.slice(start, starts[index + 1] ?? text.length)).join(PAGE), pages: starts.length, scanned }
 }
 
-/** Whether there is a word in it: the converter names a picture that it could not read. */
-const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text.replace(/\[Picture \d+: not read\]/g, ''))
-
-async function read(env: DocumentsEnv, { bytes, contentType }: GivenFile, signal: AbortSignal | undefined): Promise<Read> {
-  if (bytes.length === 0) throw unreadable('no_text')
-  let result: ExtractResult
-  try {
-    result = await env.extractor().extract(bytes, contentType, signal ? { signal } : {})
-  } catch (error) {
-    if (error instanceof ExtractError) throw unreadable(PROBLEMS[error.reason] ?? 'convert_error')
-    if (error instanceof ExtractUnavailable) throw new ApiError('unavailable', 'The file cannot be read at the moment.')
-    throw error
-  }
-  const paged = pagedText(result)
-  if (!hasWords(paged.text)) throw unreadable('no_text')
-  if (paged.text.length > L.documentChars) throw tooMuch()
-  const [secret] = findSecretsInContent(paged.text)
-  if (secret) throw new ApiError('secret_in_attachment', undefined, { details: { rule: secret.rule } })
-  return paged
+const mayHave = (chars: number): void => {
+  if (chars > L.documentChars) throw tooMuch()
 }
-
 const tooMuch = () => new ApiError('limit_reached', `The documents of a chat can have at most ${L.documentChars} characters together.`, { details: { limit: 'studio_document_chars', max: L.documentChars } })
 
 /** Reads a file and keeps its text for the next message of this person about the project. */
 export async function addDocument(env: DocumentsEnv, orgId: string, userId: string, projectId: string, file: GivenFile, signal?: AbortSignal): Promise<StudioChatDocument> {
   const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, work, { userId, name: `studio.assistant.${name}` })
   await inOrg('document_project', (tx) => openProject(tx, projectId))
-  const { text, pages, scanned } = await read(env, file, signal)
+  const { text, pages, scanned } = pagedText(await readGivenFile(env.extractor, file, { mayHave, signal }))
   return inOrg('document_add', async (tx) => {
     await openProject(tx, projectId)
     const content = await enforceText(tx, text, L.documentChars)
     if (content.length > L.documentChars) throw tooMuch()
-    const document: StudioChatDocument = { id: Bun.randomUUIDv7(), name: nameOf(file.name), pages, scanned, chars: content.length }
+    const document: StudioChatDocument = { id: Bun.randomUUIDv7(), name: nameOfFile(file.name), pages, scanned, chars: content.length }
     await tx.named('studio.assistant.document_insert')`
       insert into studio_chat_documents (id, org_id, project_id, user_id, name, content, chars, pages, scanned, created_at)
       values (${document.id}, ${tx.orgId}, ${projectId}, ${userId}, ${document.name}, ${content}, ${document.chars}, ${pages}, ${scanned}, ${new Date(env.now())})`

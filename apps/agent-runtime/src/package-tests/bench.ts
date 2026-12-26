@@ -154,7 +154,8 @@ export class ProgramBench implements Bench {
   }
 
   isForTests(connection: string, pkg: AgentPackage): boolean | null {
-    if (this.shelfNames(pkg).includes(connection)) return true
+    // what the package itself holds is the same in a test
+    if (this.shelfNames(pkg).includes(connection) || pkg.connections?.connections[connection]?.kind === 'documents') return true
     const found = this.area.connections.find(({ name }) => name === connection)
     return found ? found.test !== undefined : null
   }

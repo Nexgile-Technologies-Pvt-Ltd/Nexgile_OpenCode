@@ -1,9 +1,9 @@
 /** The tables of pages and Word files: each row is a line that can be understood alone, whatever its cells lie over. */
 import { describe, expect, test } from 'bun:test'
 import { randomFrom } from '../../testing/random.ts'
-import { MOST_CHARACTERS } from '../blocks.ts'
+import { MOST_CHARACTERS } from '@nexgile/agent-spec/documents'
 import { convert, type Form } from '../convert.ts'
-import { partsOf } from '../parts.ts'
+import { partsOf } from '@nexgile/agent-spec/documents'
 import { docxFile, paragraph, run, table } from '../../testing/made-up-documents.ts'
 
 async function read(form: Form, content: string | Uint8Array) {

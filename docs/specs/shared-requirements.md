@@ -64,6 +64,9 @@ An approved document gets both too. It has to be reopened before the suggestion 
 Answering needs the right to edit the document, on an approved one too: it changes no text. A suggestion that was only prepared goes
 away once somebody answers without it. Rejecting a suggestion does not answer: the place stays open.
 
+When two people answer at once, the first answer counts. The second person reads that somebody was first, and keeps the reason they
+typed until they close the window.
+
 ## Where it is used
 
 The page of a shared requirement says **8 taken over, 3 open, 1 different on purpose**, and lists the places below: the project, the
@@ -99,7 +102,9 @@ with see the source and share or insert nothing.
 - In a repository, `sources.json` names it as `"shared": { "project": …, "requirement": …, "version": … }`
   ([repository.md](repository.md)). An import keeps the name and does not follow the requirement: in another
   organisation the same ID may be another requirement.
-- An agent reads the text with the document's other requirements. It can neither share nor answer.
+- An agent reads the text with the document's other requirements, and is told which of them are those of another project, in
+  which version, and whether a newer one waits (`sharedRequirements`, [mcp.md](mcp.md#read_spec_document)). It can neither
+  share nor answer.
 
 ## For developers
 

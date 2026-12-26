@@ -21,6 +21,7 @@ the end of this page.
 | `nexgile-staging-runners` | One Machine and one volume for each workspace, made by platform-api ([Runners](#runners) below); the runner image's registry | `infra/fly/staging/runners` | platform-api only, on the private network. No public address |
 | `nexgile-staging-egress` | One egress gateway Machine for each running workspace | The same | Its own runner only. No public address |
 | `nexgile-dev-runners`, `nexgile-dev-egress`, `nexgile-dev-relay` | Not staging: the workspaces of developers' machines and their relay, on a private network of their own ([Developers' workspaces](#developers-workspaces) below) | `infra/fly/dev/relay`, `infra/dev/fly-workspaces.env` | The relay: the internet, with its token. The other two: the relay only |
+| `nexgile-staging-studio-runtime` | Studio's test Runtime, "the sandbox": one Machine (1 shared vCPU, 2 GB) with a 1 GB volume, which holds the Runtime, a PostgreSQL of its own and made-up business systems ([Studio's test Runtime](#studios-test-runtime) below) | `infra/fly/staging/studio-runtime` | Nothing: it has no public address and is on a private network of its own. It calls Studio |
 
 | Cloudflare Worker | What it is | Files | Answers at |
 | --- | --- | --- | --- |
@@ -514,6 +515,90 @@ What to know:
 - **Measured on 26 December 2026**, from a Windows machine outside Fly.io: a workspace was `running` 85 seconds after
   its creation; the runner registered and the browser opened the workspace through the relay; `local:dev stop`
   stopped the two Machines; the workspace came back by itself after the next start.
+
+## Studio's test Runtime
+
+Studio lets a person try a draft of a business agent before anything is released. A try runs in a Runtime, and an
+organisation that has connected none uses **the test Runtime of ours**
+([try-a-draft.md](../agents/try-a-draft.md#without-a-runtime-of-your-own)). On staging that is the app
+`nexgile-staging-studio-runtime`, since 26 December 2026 (the owner asked for it). It is an ordinary Runtime
+([install.md](../agents/install.md)) with one area, `try-out`, which is for tests; it takes tries from Studio and
+nothing else.
+
+One Machine runs three programs, which `start.sh` starts and watches. When one of them ends, it stops the other two
+and ends itself, and Fly.io starts the Machine again.
+
+| Program | Runs as | Listens on | What it is |
+| --- | --- | --- | --- |
+| The Runtime | `agents` (uid 10001) | `127.0.0.1:4150` | The image of `infra/Dockerfile.agent-runtime`, with the settings `runtime.yaml` of the folder |
+| PostgreSQL 16 | `postgres` | `127.0.0.1:5432` | The Runtime's own database, with the two logins of the install guide. Its data is on the volume, beside the Runtime's files (`/data/pgdata`, `/data/objects`) |
+| The made-up business systems | `madeup` (uid 10002) | `127.0.0.1:4151` | `infra/dev/fake-business.ts` as one file: a made-up finance system, Ledgerly. Each try gets a system of its own, so no organisation sees what another did |
+
+What holds it apart from staging:
+
+- **It reaches nothing of staging but its public address.** The app is on a Fly.io private network of its own
+  (`nexgile-staging-studio`), so the names of staging's database, service and runners do not resolve in it (tried:
+  `getent hosts nexgile-staging-db.internal` answers nothing). Its database is in its own Machine and not on
+  staging's server for the same reason, and because a new login on staging's server means a restart of it.
+- **Nothing reaches it.** It has no public address and its app has no service, and each of the three programs listens
+  on `127.0.0.1` alone. The Runtime calls Studio; Studio never calls it.
+- **A draft reaches nothing real.** The only business system of the area is the made-up one. Its program gets an
+  empty environment, so it holds no secret, and it runs as a user that is not the Runtime's.
+- **The model is paid by us.** Every try of every organisation spends from the sandbox's own DeepSeek key
+  ([models.md](../agents/models.md)): `deepseek-flash`, and `deepseek-v4-pro` as the reserve. The key's limit of
+  money is the prepaid amount at the vendor. Studio's own limits hold too: 4 open tries and 40 in 24 hours for an
+  organisation, 60 minutes a try.
+- **Its Console is closed.** The Console needs a sign-in service that speaks OpenID Connect, and staging has none.
+  The settings name one that cannot exist (`https://sign-in.invalid`), so nobody signs in. Operators use the command
+  line below.
+
+Its secrets are Fly.io app secrets; none is in the repository:
+
+| Secret | What it is |
+| --- | --- |
+| `AGENTS_OWNER_PASSWORD` | The password of `agents_owner`, the login that owns and migrates the Runtime's database. `start.sh` sets it on the login at every start, so a changed secret holds after a restart |
+| `AGENTS_PROGRAM_PASSWORD` | The password of `agents_program`, the login the Runtime works with |
+| `AGENTS_ENCRYPTION_KEY` | 32 random bytes in base64. It encrypts what the Runtime's database keeps hidden: **losing it loses that**, so a copy is kept apart from Fly.io |
+| `DEEPSEEK_API_KEY` | The model key of the sandbox, with its limit of money at the vendor. Without it the Runtime starts and every agent step fails (`model_key_missing` in the log) |
+
+### Setting it up
+
+1. The app, on a network of its own: `fly apps create nexgile-staging-studio-runtime --network nexgile-staging-studio`.
+2. The three secrets that are random values, from a private file: `fly secrets import --stage`. The model key the
+   same way, from a file that its owner filled.
+3. The two images and the Machine: the three commands at the top of `infra/fly/staging/studio-runtime/fly.toml`. The
+   first deploy makes the volume.
+4. An organisation of ours on staging, used for nothing else: `nexgile-operators`. In Studio, Runtimes,
+   **Connect a Runtime** gives a code that works once, for 15 minutes; the Runtime takes it with
+   `sandbox-runtime studio pair --code <code>` (below).
+5. The mark that makes it the test Runtime of every organisation, in the service's Machine
+   ([try-a-draft.md](../agents/try-a-draft.md#set-it-up)):
+   `bun src/admin/cli.ts studio test-runtime --runtime <id> --reason "<text>" --operator <address>`. The command refuses
+   a Runtime that has an area for real work. `--off` takes the mark away again.
+
+### Operating it
+
+```sh
+fly ssh console -a nexgile-staging-studio-runtime -C "sandbox-ready"                    # do the three programs answer
+fly ssh console -a nexgile-staging-studio-runtime -C "sandbox-runtime studio status"    # is it connected, when did Studio answer last
+fly ssh console -a nexgile-staging-studio-runtime -C "sandbox-runtime try-models"       # one short question to each model
+fly ssh console -a nexgile-staging-studio-runtime -C "sandbox-runtime stops list"       # what is stopped
+fly logs -a nexgile-staging-studio-runtime
+```
+
+`sandbox-runtime` is the Runtime's own command line ([runtime.md](../agents/runtime.md)) as the Runtime's user and with
+its settings.
+
+- **A new version of the Runtime** is the three commands of `fly.toml` again, with the new digest in the `Dockerfile`.
+  The Machine restarts; a try that is running then ends with a fault, and the person tries again.
+- **To stop offering it,** take the mark away (`studio test-runtime --off`), or stop the Machine: Studio then says
+  that the test Runtime does not answer, and nothing else of staging changes.
+- **The volume holds the pairing and the Runtime's record.** The Runtime does not start with its database or its
+  files emptied alone; a new volume means connecting it again (step 4) and marking the new Runtime (step 5).
+- **The made-up systems keep their data in memory.** A restart of the Machine empties them, which ends the tries that
+  were open.
+- **Cost.** About US$11 a month for the Machine and US$0.15 for the volume, and what the tries spend at the model's
+  vendor: US$0.0001 to US$0.002 a try with these models (measured on 26 December 2026).
 
 ## Object storage
 

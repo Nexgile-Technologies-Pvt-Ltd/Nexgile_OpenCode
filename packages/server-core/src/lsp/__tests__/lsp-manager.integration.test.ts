@@ -304,6 +304,64 @@ describe.skipIf(!node)('files that the editor writes', () => {
   }, 60_000)
 })
 
+/** A server that reads the project's packages once, when it starts, as csharp-ls does. */
+const READS_PACKAGES_ONCE = `
+const { existsSync } = require('node:fs')
+const restored = existsSync(process.argv[2])
+let rest = Buffer.alloc(0)
+const send = (message) => { const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...message })); process.stdout.write('Content-Length: ' + body.length + '\\r\\n\\r\\n'); process.stdout.write(body) }
+process.stdin.on('data', (chunk) => {
+  rest = Buffer.concat([rest, chunk])
+  for (;;) {
+    const head = rest.indexOf('\\r\\n\\r\\n')
+    if (head < 0) return
+    const length = Number(/Content-Length: (\\d+)/.exec(rest.subarray(0, head).toString())[1])
+    if (rest.length < head + 4 + length) return
+    const message = JSON.parse(rest.subarray(head + 4, head + 4 + length).toString())
+    rest = rest.subarray(head + 4 + length)
+    if (message.method === 'exit') process.exit(0)
+    if (message.method === 'textDocument/didOpen' && !restored) {
+      const range = { start: { line: 0, character: 6 }, end: { line: 0, character: 14 } }
+      send({ method: 'textDocument/publishDiagnostics', params: { uri: message.params.textDocument.uri, diagnostics: [{ range, severity: 1, code: 'CS0246', message: 'Pgvector could not be found (process ' + process.pid + ')' }] } })
+    }
+    if (message.id === undefined) continue
+    if (message.method === 'initialize') send({ id: message.id, result: { capabilities: { textDocumentSync: { openClose: true, change: 1 } } } })
+    else send({ id: message.id, result: null })
+  }
+})
+`
+
+describe.skipIf(!node)('a running server that is started again', () => {
+  it('learns of the packages that were restored meanwhile: its old errors go, in every file, and it stays one', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-restart-'))
+    const script = join(dir, 'server.cjs')
+    const packages = join(dir, 'project.assets.json')
+    writeFileSync(script, READS_PACKAGES_ONCE)
+    const files = ['CatalogApi.cs', 'OrdersApi.cs'].map(name => ({ root: dir, path: join(dir, name), languageId: 'csharp', version: 1, text: 'using Pgvector;\n' }))
+    recorder = new Recorder(() => servers([{ id: 'csharp', name: 'C#', command: node!, args: [script, packages], languages: ['csharp'], extensions: ['.cs'] }]))
+    const { manager } = recorder
+    for (const file of files) manager.didOpen('client-1', file)
+    const errors = () => files.map(file => recorder!.latest(file.path, 'csharp')?.diagnostics.map(d => d.code) ?? null)
+    await recorder.waitFor(() => errors().every(codes => codes?.length === 1), 'the errors before the restore')
+
+    writeFileSync(packages, '{}')
+    // Opening the file once more changes nothing: the server runs
+    manager.didOpen('client-1', files[0]!)
+    expect(errors()).toEqual([['CS0246'], ['CS0246']])
+
+    const before = recorder.statuses.length
+    expect(manager.didOpen('client-1', { ...files[0]!, restart: true })).toEqual({ serverIds: ['csharp'] })
+    expect(errors()).toEqual([[], []])
+    await recorder.waitFor(() => recorder!.statuses.slice(before).some(s => s.state === 'running'), 'the new server to run')
+    // The end of the old one is not told as the end of the new one
+    expect(recorder.statuses.slice(before).map(s => s.state)).toEqual(['starting', 'running'])
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(errors()).toEqual([[], []])
+    expect(manager.getState(dir)).toMatchObject({ servers: [{ serverId: 'csharp', state: 'running' }], diagnostics: [] })
+    expect(manager.serverCount).toBe(1)
+  }, 60_000)
+})
+
 describe.skipIf(!node)('files that somebody else changes', () => {
   it('a server that does not watch the folder is told of its files: new, changed and gone, not of ignored ones', async () => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-lsp-disk-')))

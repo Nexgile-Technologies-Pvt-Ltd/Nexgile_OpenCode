@@ -12,6 +12,15 @@ import { codeOf, detailNumber, detailsOf, detailString, detailStrings, reasonOf 
 import { phaseOf, phaseWords } from '../phase'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
+/**
+ * Whether a change of this document's text changes what the bar says about the approvals of the current phase, so
+ * that the page reads them again. In steps and with signatures an approval is for the exact text. Without either it
+ * goes on counting and the bar says "Approved an earlier text, which still counts": that is news once, for each
+ * approval that does not say so yet.
+ */
+export const textChangeShows = (approvals: Pick<SpecApprovals, 'phases'>, documentId: string | undefined): boolean =>
+  approvals.phases.some((p) => p.state === 'current' && p.documentId === documentId && p.approvals.length > 0 && (p.steps !== undefined || p.approvals.some((a) => a.signature || !a.earlierText)))
+
 /** `waiting`: an earlier phase is not approved yet; `inReview`: the current phase, with open review requests. */
 export type StepState = 'waiting' | 'current' | 'inReview' | 'approved'
 
@@ -89,8 +98,8 @@ export function approverName(person: { displayName: string | null; guest?: { dom
   return person.guest ? words.guest(name, person.guest.domain) : name
 }
 
-/** The names of the people behind approvals, in their order. Who approved in several steps (a policy may allow it) is named once. */
-function approverNames(approvals: SpecPhaseStatus['approvals'], words: NameWords): string[] {
+/** The names of the people behind approvals, in their order. Who approved in several steps (a policy may allow it) is named once: on the bar, and on the banner of the approved document. */
+export function approverNames(approvals: SpecPhaseStatus['approvals'], words: NameWords): string[] {
   const seen = new Set<string>()
   return approvals.flatMap((a) => {
     const key = a.userId && `${a.userId} ${a.standingInFor?.userId ?? ''}`

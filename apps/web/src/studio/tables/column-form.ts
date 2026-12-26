@@ -3,7 +3,7 @@
  * type that the form does not know, such as a list, stays as it is in the file.
  */
 import { DataSchemaSchema, fieldNameProblem, PACKAGE_LIMITS, type DataSchema } from '@nexgile/agent-spec/schema'
-import { idFrom } from '@nexgile/agent-spec/edit'
+import { fieldNameFrom } from '@nexgile/agent-spec/edit'
 import type { ColumnSaid, TableColumn } from '@nexgile/agent-spec/tables'
 
 /** In the order in which the form offers them. */
@@ -59,17 +59,6 @@ function schemaOf({ type, values, currency }: ColumnForm, old: DataSchema | null
   }
 }
 
-/** `Invoice amount` is `invoiceAmount`. A title without a letter from a to z gives `field`, `field2` and so on. */
-export function nameFrom(title: string, taken: ReadonlySet<string>): string {
-  const camel = (id: string) => id.replaceAll(/-+([a-z0-9])/g, (_, first: string) => first.toUpperCase())
-  const plain = camel(idFrom(title.replaceAll(/(\p{Ll})(\p{Lu})/gu, '$1 $2'), 'field', new Set()))
-  const base = fieldNameProblem(plain) === null ? plain : 'field'
-  for (let count = 1; ; count++) {
-    const name = count === 1 ? base : `${base}${count}`
-    if (!taken.has(name)) return name
-  }
-}
-
 export type ColumnField = 'title' | 'name' | 'values' | 'currency'
 export interface ColumnRead {
   column: ColumnSaid
@@ -82,7 +71,7 @@ export function readForm(form: ColumnForm, columns: readonly TableColumn[], old:
   const others = columns.filter((column) => column !== old && column.kind === form.kind)
   const taken = new Set(others.map(({ name }) => name))
   const title = form.title.trim()
-  const name = form.name === null ? (title === '' ? '' : nameFrom(title, taken)) : form.name.trim()
+  const name = form.name === null ? (title === '' ? '' : fieldNameFrom(title, taken)) : form.name.trim()
   const { title: _title, ...plain } = schemaOf(form, old?.schema ?? null)
   // A title that says no more than the name is not written into the file, and neither is the old name of a column that never had a title
   const isTitle = title !== '' && title !== name && (old === null || old.schema.title !== undefined || title !== old.name)

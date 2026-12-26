@@ -7,7 +7,7 @@ import { callerPlace, type CodePlace } from './place.ts'
 export const ENTRY = Symbol('nexgile.adk.entry')
 
 /** The kinds of files that a function of the kit can describe, by their name in the format. */
-export type EntryPart = 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'agents' | 'workflows' | 'skills' | 'policies' | 'tests'
+export type EntryPart = 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'agents' | 'workflows' | 'skills' | 'documents' | 'policies' | 'tests'
 
 /** What an entry needs when it is written: the other entries that it names. */
 export interface Compiler {

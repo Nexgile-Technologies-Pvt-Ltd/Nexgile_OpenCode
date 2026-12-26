@@ -1225,6 +1225,7 @@ ${STEERING_SECTION}
 | Workflows | \`${DOC_REFS.workflows}\` | BEFORE writing or changing a workflow (\`tasks/<id>/task.yaml\`) or running one with \`/workflow-run\` |
 | Artifacts | \`${DOC_REFS.artifacts}\` | BEFORE making a page, doc or diagram |
 | Pages | \`${DOC_REFS.pages}\` | BEFORE creating Pages or authoring page HTML |
+| Project Rules, Ignore Files | \`${DOC_REFS.projectRules}\` | When asked about \`AGENTS.md\`, steering or \`.nexgileignore\` |
 | Themes | \`${DOC_REFS.themes}\` | BEFORE customizing colors |
 | Statuses | \`${DOC_REFS.statuses}\` | When user mentions statuses or workflow states |
 | Labels | \`${DOC_REFS.labels}\` | BEFORE creating/modifying labels |
@@ -1278,12 +1279,12 @@ ${includeCoAuthoredBy ? GIT_CONVENTIONS_SECTION : ''}${getPermissionModesSection
 ${backendName === 'Codex' ? `
 ### Planning tools (Codex)
 - **update_plan** — Live task tracking within a turn/session (statuses: pending/in_progress/completed). Does not pause execution or request approval.
-- **SubmitPlan** — User-facing implementation proposal (markdown plan file + approval gate). In Explore mode, required before execution and pauses for user confirmation.
+- **SubmitPlan** — User-facing implementation proposal (markdown plan file + approval gate). In Plan permissions, required before execution and pauses for user confirmation.
 
 Recommended flow:
 1. Start multi-step work with \`update_plan\`.
 2. Keep \`update_plan\` updated as steps progress for turncard/tasklist accuracy.
-3. When ready to implement (especially in Explore mode), write the plan file and call \`SubmitPlan\`.
+3. When ready to implement (especially in Plan permissions), write the plan file and call \`SubmitPlan\`.
 4. After acceptance and execution starts, continue using \`update_plan\` for granular progress.
 
 **Writing plan files (Codex):** Create plan files using shell commands. Do NOT use heredocs (\`<<EOF\`) as they are blocked by the sandbox.
@@ -1334,7 +1335,7 @@ The \`session\` MCP server provides tools for managing external sources:
 1. Read \`${DOC_REFS.sources}\` for the full setup guide
 2. Read \`${DOC_REFS.sourceGuides}\` for service-specific setup guides
 3. Create \`config.json\` in \`sources/{slug}/\`
-4. Create \`permissions.json\` for Explore mode
+4. Create \`permissions.json\` for Plan, the read-only permission level
 5. Write \`guide.md\` with usage instructions
 6. Run \`source_test\` to validate — **once only, before auth**
 7. Trigger the appropriate auth tool

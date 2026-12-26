@@ -82,8 +82,9 @@ Each broken rule also has **one comment** on its passage. It starts with "Confli
 resolved with a note when the design keeps the rule, or when an exception is approved. A comment that a person resolves
 is not written again for the same passage. The agent never changes the design.
 
-**Approving a design** never waits for a check. The Approve dialog says how many rules the design breaks, or that it was
-not checked since it changed, and the person decides.
+**Approving a design** never waits for a check. The Approve dialog says how many rules the design breaks, for how many
+the agent could not tell, or that it was not checked since it changed, and the person decides. It says "breaks none of
+your standards" only when the agent could tell for every rule.
 
 The agent is a model, and it can be wrong. Read the passage before you change a design for it.
 

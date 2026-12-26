@@ -32,7 +32,7 @@ The tools exist only while Office add-ins are turned on.
 - PowerPoint slide numbers start at 1. Get shape ids from `read_slides` before `set_shape_text`.
 - To move numbers from Excel to a slide: `office_excel` `read_range`, then `office_powerpoint` `insert_table` with the values.
 - To add a designed deck: export a `slides` block to .pptx (or make one with `pptx-tool`) and call `insert_pptx` with its absolute path.
-- Changing tools (`office_excel`, `office_powerpoint`) are blocked in Explore mode and follow the session's permission mode otherwise.
+- Changing tools (`office_excel`, `office_powerpoint`) are blocked in Plan and follow the chat's permission level otherwise.
 
 ## Troubleshooting
 

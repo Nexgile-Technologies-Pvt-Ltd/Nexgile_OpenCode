@@ -3,9 +3,9 @@
  * output as JSON. `reader.ts` starts it with an empty environment and ends it when it takes too long or too much memory. Nothing of the file
  * goes anywhere else, and no message of an error does, because it can quote the file.
  */
-import { unreadable } from './blocks.ts'
+import { unreadable } from '@nexgile/agent-spec/documents'
 import { convert, type Form } from './convert.ts'
-import { cut, type ReadFile } from './parts.ts'
+import { cut, type ReadFile } from '@nexgile/agent-spec/documents'
 
 let result: ReadFile
 try {
