@@ -8,6 +8,7 @@
  * about one topic or about all that are missing (SCP-6), a text the agent suggests after asking, or **Not relevant** with a reason, which no later check asks about again. The kinds of system
  * decide which topics there are.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -248,7 +249,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   }, [load])
   // an effect, because a dialog that is still open keeps the focus from the page behind it
   useEffect(() => {
-    if (goTo && (goTo.always || document.activeElement === document.body)) area.current?.querySelector<HTMLElement>(`[data-topic="${CSS.escape(goTo.topic)}"]`)?.focus()
+    if (goTo && (goTo.always || isFocusLost())) area.current?.querySelector<HTMLElement>(`[data-topic="${CSS.escape(goTo.topic)}"]`)?.focus()
   }, [goTo])
   useProjectEventsOf(orgId, project.id, (event) => event.type === 'topics.changed' || event.type === 'open_point.changed', () => void load())
 

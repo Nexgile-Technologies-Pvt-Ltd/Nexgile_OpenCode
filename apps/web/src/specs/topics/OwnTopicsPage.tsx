@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { BookOpen, FolderOpen, Plus } from 'lucide-react'
 import { roleAllows, type OwnTopic, type OwnTopicList, type PlatformClient } from '@nexgile/platform-client'
 import { QUALITY_SYSTEMS, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -138,7 +139,7 @@ export default function OwnTopicsPage({ client = platform }: { client?: Client }
 
   // the button that was pressed went with the deleted topic: the focus goes to the list's heading
   useEffect(() => {
-    if (said !== '' && document.activeElement === document.body) document.getElementById('own-topics-title')?.focus()
+    if (said !== '' && isFocusLost()) document.getElementById('own-topics-title')?.focus()
   }, [state, said])
 
   const changed = (words: string, apply: (own: readonly OwnTopic[]) => OwnTopic[]) => {

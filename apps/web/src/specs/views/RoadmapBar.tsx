@@ -6,6 +6,7 @@
  */
 import type { KeyboardEvent, PointerEvent, ReactElement } from 'react'
 import type { WorkItemListItem } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { setInJira } from '../items/model'
 import { partAt, type BarPart } from './model/roadmap-layout'
 
@@ -60,7 +61,7 @@ export function roadmapBar(props: RoadmapBarProps): ReactElement {
         props.refocus
           ? (el: HTMLButtonElement | null) => {
               // only while the focus is nowhere (its old element was just dropped): never taken from another control
-              if (el && props.refocus?.current === item.id && (document.activeElement === null || document.activeElement === document.body)) el.focus({ preventScroll: true })
+              if (el && props.refocus?.current === item.id && isFocusLost()) el.focus({ preventScroll: true })
             }
           : undefined
       }

@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { BookA } from 'lucide-react'
 import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecProjectDetail, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
 import { compareWords } from '@nexgile/spec-model/terms'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
@@ -129,7 +130,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     if (!focusOn || busy !== null) return
     setFocusOn(null)
     // whoever went on meanwhile keeps their place
-    if (document.activeElement && document.activeElement !== document.body) return
+    if (!isFocusLost()) return
     for (const selector of focusOn) {
       const found = root.current?.querySelector<HTMLElement>(selector)
       if (found) return found.focus()

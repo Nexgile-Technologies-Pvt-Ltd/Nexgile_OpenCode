@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_IMPORT_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -87,7 +88,7 @@ export function UploadExport({ to, client, label, name, primary = false, waiting
   useEffect(() => {
     if (!stopped.current || !button.current) return
     stopped.current = false
-    if (document.activeElement === document.body) button.current.focus()
+    if (isFocusLost()) button.current.focus()
   })
 
   async function send(file: File) {

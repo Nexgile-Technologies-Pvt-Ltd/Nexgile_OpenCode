@@ -17,6 +17,7 @@
  *
  * Both are views: the pages read the catalogue and send Add and the update; the server decides both.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { SPECS_BADGE as BADGE } from '../components/specs-styles'
@@ -42,7 +43,7 @@ const TRIGGER_ICONS: Partial<Record<RecommendedAutomation['trigger']['type'], Lu
 }
 
 /** Whether the focus was lost: the button that had it is gone (Add once added, Review once the update is out of date). */
-const focusLost = (): boolean => typeof document !== 'undefined' && (document.activeElement === null || document.activeElement === document.body)
+const focusLost = (): boolean => typeof document !== 'undefined' && isFocusLost()
 
 /** **Update available** beside an automation added from a Recommended entry whose version rose. */
 export function UpdateBadge() {

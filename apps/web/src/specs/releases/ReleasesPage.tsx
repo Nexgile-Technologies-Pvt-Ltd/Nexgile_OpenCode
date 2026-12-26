@@ -12,6 +12,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DeletedRelease, Release, ReleasePage as ReleaseList, ReleasePolicy, ReleasesAction, SpecProjectDetail } from '@nexgile/platform-client'
 import { CalendarDays, GitBranch, Package, Snowflake } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -189,7 +190,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
   // a release that was frozen or deleted took the button that was pressed with it: the reader goes on from the heading
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    if (said && dialog === null && (document.activeElement === null || document.activeElement === document.body)) title.current?.focus()
+    if (said && dialog === null && isFocusLost()) title.current?.focus()
   }, [list, dialog, said])
 
   return (

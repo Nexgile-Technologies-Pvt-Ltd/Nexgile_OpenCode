@@ -13,6 +13,7 @@
  * A project whose documents link no code yet gets the hint to start instead, and one without a repository, or with the
  * switch `specs.new_code` off, nothing at all. Read again on the project's events. The notices lead to `#new-code`.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_LINK as LINK, SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -139,7 +140,7 @@ export function NewCodeView({ view, rights, orgSlug, projectKey, documents, busy
   }, [shown, hash])
   // the row and its buttons are gone: someone who works by keyboard goes on from what is said about it
   useEffect(() => {
-    if (done && (document.activeElement === null || document.activeElement === document.body)) said.current?.focus()
+    if (done && isFocusLost()) said.current?.focus()
   }, [done])
   if (!shown) return null
   const action = (key: string, row: NewCodeFolder) => t('specs.newCode.actionOf', { action: t(key), folder: folderName(t, row) })

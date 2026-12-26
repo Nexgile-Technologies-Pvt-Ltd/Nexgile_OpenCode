@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type LinksElsewhere, type MissingHere } from '@nexgile/platform-client'
 import { FolderSearch } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -63,7 +64,7 @@ export function MissingHereNote({ orgId, projectId, missing, maySuggest, client,
   const answered = useRef<HTMLDivElement>(null)
   // the button goes once nothing is left to check: someone who pressed it by keyboard goes on from the answer
   useEffect(() => {
-    if (state.answer && !missing && (document.activeElement === null || document.activeElement === document.body)) answered.current?.focus()
+    if (state.answer && !missing && isFocusLost()) answered.current?.focus()
   }, [state.answer, missing])
   const check = async () => {
     if (state.busy) return

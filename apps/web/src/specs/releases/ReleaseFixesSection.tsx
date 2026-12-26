@@ -10,6 +10,7 @@
  * Nothing is shown while no automation watches a release branch, no release names one and there is no fix; and with the
  * switch `specs.release_fixes` off. Read again on the project's events. The notice leads to `#release-fixes`.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_LINK as LINK, SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -162,7 +163,7 @@ export function ReleaseFixesView({ view, write, automations, orgSlug, projectKey
   }, [shown, hash])
   // the row and its buttons are gone: someone who works by keyboard goes on from what is said about it
   useEffect(() => {
-    if (done && (document.activeElement === null || document.activeElement === document.body)) said.current?.focus()
+    if (done && isFocusLost()) said.current?.focus()
   }, [done])
   if (!shown) return null
   const action = (key: string, fix: ReleaseFix) => t('specs.releaseFixes.actionOf', { action: t(key), commit: shortCommit(fix.commit) })

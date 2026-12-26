@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { Target } from 'lucide-react'
 import type { DecideGoalsBody, GoalChange, GoalLinkState, GoalRequirement, GoalWork, GoalWorkItem, GoalRequirements, SpecGoal, SpecGoals, SpecProjectDetail } from '@nexgile/platform-client'
 import { goalId } from '@nexgile/spec-model/goals'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -153,7 +154,7 @@ function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProject
   }, [view])
   // after the rows that were decided about are gone, and their buttons with them
   useEffect(() => {
-    if (said && (document.activeElement === null || document.activeElement === document.body)) status.current?.focus()
+    if (said && isFocusLost()) status.current?.focus()
   }, [said])
 
   const agentOn = useGoalsAgent(orgId)

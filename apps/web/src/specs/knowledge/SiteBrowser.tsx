@@ -16,6 +16,7 @@
  * Everything is a button or a field in the order it is read, so the keyboard needs no keys of its own. The focus moves to
  * the heading of what was opened, and back to its button on the way up; how many places are there is read out.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -110,7 +111,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
     const wanted = back.current
     back.current = null
     // Only while the person is still where the change left them
-    if (document.activeElement === heading.current || document.activeElement === document.body || !document.activeElement?.isConnected) list.current?.querySelector<HTMLElement>(`[data-place-open="${CSS.escape(wanted)}"]`)?.focus()
+    if (document.activeElement === heading.current || isFocusLost() || !document.activeElement?.isConnected) list.current?.querySelector<HTMLElement>(`[data-place-open="${CSS.escape(wanted)}"]`)?.focus()
   }, [isListed, places])
 
   return (

@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, type KnowledgeConnection, type KnowledgeOriginals, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type PlatformClient } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -242,7 +243,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const placeId = place?.id ?? null
   const placeWas = useRef(placeId)
   useLayoutEffect(() => {
-    if (placeWas.current !== placeId && (!document.activeElement || document.activeElement === document.body)) document.getElementById(`${id}-place`)?.focus()
+    if (placeWas.current !== placeId && isFocusLost()) document.getElementById(`${id}-place`)?.focus()
     placeWas.current = placeId
   }, [placeId, id])
 

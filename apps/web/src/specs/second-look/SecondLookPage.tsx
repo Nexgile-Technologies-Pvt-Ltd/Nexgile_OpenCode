@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { ScanSearch } from 'lucide-react'
 import type { ProjectDocumentSummary, SecondLook, SecondLookResult, SpecProjectDetail, TakeSecondLookBody } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
@@ -172,7 +173,7 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
     const n = pressed.current
     if (busy || n === null) return
     pressed.current = null
-    if (!document.activeElement || document.activeElement === document.body) box.current?.querySelector<HTMLElement>(`[data-look-rule="${n}"]`)?.focus()
+    if (isFocusLost()) box.current?.querySelector<HTMLElement>(`[data-look-rule="${n}"]`)?.focus()
   }, [busy])
 
   /** One press at a time; `send` answers the look as it is then, or null to read it again. */

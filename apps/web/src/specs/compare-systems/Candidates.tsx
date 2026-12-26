@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ComparisonAnswer, ComparisonCandidate, ComparisonCandidates, ComparedFeature, RefusedPair } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -167,7 +168,7 @@ export function Candidates({ orgId, orgSlug, client, value, onChange, onAgain, o
   )
   // the button that was pressed goes with its pair: the focus goes to the heading above the pairs
   useEffect(() => {
-    if (said && document.activeElement === document.body) document.getElementById('compare-pairs')?.focus()
+    if (said && isFocusLost()) document.getElementById('compare-pairs')?.focus()
   }, [value, said])
 
   const look = () =>

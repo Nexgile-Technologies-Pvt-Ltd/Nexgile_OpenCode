@@ -18,6 +18,7 @@
  * (agent.ts). Each change sends the version the page shows: when someone was faster, the page says so and shows the point as
  * it is now. It is read again when someone changes it.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_LINK, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -385,7 +386,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   useEffect(() => {
     if (!changed.current || dialog !== null || unlinking !== null) return
     changed.current = false
-    if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-point-heading]')?.focus()
+    if (isFocusLost()) document.querySelector<HTMLElement>('[data-point-heading]')?.focus()
   })
 
   /** What a write answered is newer than any read on its way. */

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Scale } from 'lucide-react'
 import type { Release, ScopeBoard, ScopeImportance, SetScopeBody, Spec, SpecProjectDetail } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -159,7 +160,7 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
 
   // an effect, because a dialog that is still open keeps the focus from the page behind it; again whenever the cards are put anew: a board that was read, a move that was refused
   useEffect(() => {
-    if (goTo && (goTo.always || document.activeElement === document.body)) area.current?.querySelector<HTMLElement>(`[data-scope-key="${CSS.escape(goTo.key)}"]`)?.focus()
+    if (goTo && (goTo.always || isFocusLost())) area.current?.querySelector<HTMLElement>(`[data-scope-key="${CSS.escape(goTo.key)}"]`)?.focus()
     if (goTo?.always) setGoTo({ key: goTo.key, always: false })
   }, [goTo, columns])
   useEffect(() => {

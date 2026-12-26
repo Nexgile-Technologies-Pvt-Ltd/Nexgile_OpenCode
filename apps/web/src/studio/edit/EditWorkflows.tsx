@@ -11,6 +11,7 @@ import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nex
 import { lookAt } from '@nexgile/agent-spec/files'
 import { filePath, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -157,7 +158,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     go({ workflow: shownId })
   }, [files, store, wantedFlow, wantedStep, shown, shownId, stepTitle, go])
   // Whoever was writing in its form has the keyboard nowhere now
-  useEffect(() => { if (gone !== null && document.activeElement === document.body) goneNote.current?.focus() }, [gone])
+  useEffect(() => { if (gone !== null && isFocusLost()) goneNote.current?.focus() }, [gone])
   const workflow = shownId ?? ''
   /** The step at this place of the file has another name after a change. */
   const nameAt = (at: readonly (string | number)[] | undefined): string | null => {

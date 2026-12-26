@@ -10,6 +10,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { PROGRAMME_RELEASE_LIMITS, type ProgrammeWeek } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { platform } from '../../shell/platform'
@@ -134,7 +135,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
   const title = useRef<HTMLHeadingElement>(null)
   // a button that went with what it did leaves the reader at the heading
   useEffect(() => {
-    if (said && !dialog && !editing && (document.activeElement === null || document.activeElement === document.body)) title.current?.focus()
+    if (said && !dialog && !editing && isFocusLost()) title.current?.focus()
   }, [said, dialog, editing, state])
   const all = programmeWeeksPath(org.slug, project.key)
   const back = (

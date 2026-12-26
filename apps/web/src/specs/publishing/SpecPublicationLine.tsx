@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookUp, ExternalLink } from 'lucide-react'
 import type { SpecPublication } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
@@ -102,7 +103,7 @@ export function SpecPublicationLine({ client, orgId, specId, refreshKey }: { cli
 
   // the button that was pressed may be gone with the new state
   useEffect(() => {
-    if (acted > 0 && document.activeElement === document.body) box.current?.focus()
+    if (acted > 0 && isFocusLost()) box.current?.focus()
   }, [acted])
 
   async function act(kind: Acting) {

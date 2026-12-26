@@ -4,6 +4,7 @@
  * page. Here it goes to the heading of the nearest part of the page that is still there, such as "Member directory".
  * A page that puts the focus somewhere itself is left alone, and so is somebody who has gone on meanwhile.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 
 /** How long a page has to put the focus somewhere itself. */
 const PAGE_FIRST_MS = 300
@@ -19,7 +20,7 @@ export function focusPlace(element: Element | null): { restore(): void } {
       if (!(element instanceof HTMLElement)) return
       if (element.isConnected && document.activeElement !== element) element.focus()
       whenGone(element, () => {
-        if (document.activeElement !== null && document.activeElement !== document.body) return
+        if (!isFocusLost()) return
         const heading = nearestHeading(parts)
         if (!heading) return
         if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1

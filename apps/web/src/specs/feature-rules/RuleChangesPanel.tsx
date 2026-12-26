@@ -8,6 +8,7 @@
  * The rules of the features are read when the form opens. A failed change says so in place and keeps what was entered;
  * a link someone else took away meanwhile is gone from the list with the next read.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -90,7 +91,7 @@ export interface RuleChangeFormProps {
 const takeFocus = (element: HTMLElement | null) => element?.focus()
 /** As `takeFocus`, but not away from where somebody works meanwhile: the rules can come long after the form was opened. */
 const takeFreeFocus = (element: HTMLElement | null) => {
-  if (!document.activeElement || document.activeElement === document.body) element?.focus()
+  if (isFocusLost()) element?.focus()
 }
 
 /** The form that links a criterion to a rule, or changes what a link says. */

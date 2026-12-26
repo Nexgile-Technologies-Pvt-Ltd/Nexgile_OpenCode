@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ComparedFeature, ComparedProject, FeatureComparison } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -118,7 +119,7 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
   useWhileAtWork(isAtWork(value), again)
   // the button that was pressed went with its feature: the focus goes to the heading of the list
   useEffect(() => {
-    if (said !== '' && document.activeElement === document.body) document.getElementById('compared-features')?.focus()
+    if (said !== '' && isFocusLost()) document.getElementById('compared-features')?.focus()
   }, [value, said])
 
   const back = compareSystemsPath(slug, value?.systems.map((s) => s.project.key))

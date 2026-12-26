@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { QUESTION_SET_LIMITS, type AnswerQuestionBody, type Member, type MyQuestion, type MyQuestionSet } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { shortName } from '../../shell/display'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -179,7 +180,7 @@ function OneQuestion({ question: q, people, onNeedPeople, me, isFirst, isLast, o
   useUnsaved(typed || typedPassing)
   // the page's own heading has the focus when it opens; from question to question the new one gets it
   useEffect(() => {
-    if (document.activeElement === document.body || document.activeElement === null) text.current?.focus()
+    if (isFocusLost()) text.current?.focus()
   }, [])
   const change = (over: Partial<AnswerForm>) => {
     setForm((now) => ({ ...now, ...over }))
@@ -376,7 +377,7 @@ export function Overview({ set, until, onChange }: { set: MyQuestionSet; until: 
   const heading = useRef<HTMLHeadingElement>(null)
   const waiting = set.items.filter((q) => q.state === 'waiting').length
   useEffect(() => {
-    if (document.activeElement === document.body || document.activeElement === null) heading.current?.focus()
+    if (isFocusLost()) heading.current?.focus()
   }, [])
   const words = (q: MyQuestion) =>
     q.state === 'waiting' ? t('specs.questionSets.mine.noAnswer') : q.state === 'unknown' ? t('specs.questionSets.mine.unknown') : q.state === 'passed' ? t(q.who ? 'specs.questionSets.mine.saidWho' : 'specs.questionSets.mine.saidPassed', { who: q.who ?? '' }) : givenWords(q, q.given, number, list)

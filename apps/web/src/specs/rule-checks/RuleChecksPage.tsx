@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCheck } from 'lucide-react'
 import type { MyRuleChecks, RuleCheck, SpecProjectDetail } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -233,7 +234,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
     if (nothing && acted.current) emptyHeading.current?.focus()
   }, [nothing])
   // whether the rule that is about to appear takes the focus: after an answer, or when the one that had it is gone
-  const focus = acted.current || (shown.current !== null && shown.current !== check?.id && typeof document !== 'undefined' && (document.activeElement === null || document.activeElement === document.body))
+  const focus = acted.current || (shown.current !== null && shown.current !== check?.id && typeof document !== 'undefined' && isFocusLost())
   useEffect(() => {
     shown.current = check?.id ?? null
     if (check) acted.current = false

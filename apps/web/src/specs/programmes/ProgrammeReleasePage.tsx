@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, ArrowLeft, Check, CircleDashed, Download, Lock, MinusCircle, Snowflake } from 'lucide-react'
 import type { ProgrammeNumbers, ProgrammeReleaseProject, ProgrammeReleaseView, WorkItemStatus } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -226,7 +227,7 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
   const title = useRef<HTMLHeadingElement>(null)
   // a button that went with what it did leaves the reader at the heading
   useEffect(() => {
-    if (said && dialog === null && (document.activeElement === null || document.activeElement === document.body)) title.current?.focus()
+    if (said && dialog === null && isFocusLost()) title.current?.focus()
   }, [said, dialog, state])
   const back = programmeReleasesPath(org.slug, project.key)
 

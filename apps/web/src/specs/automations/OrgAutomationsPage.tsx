@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CirclePause, CirclePlay, Pause, Play, Zap } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import type { AutomationsPause } from '@nexgile/platform-client'
@@ -43,7 +44,7 @@ export function OrgAutomationsView(p: OrgAutomationsViewProps) {
     // while it works the next button cannot take the focus yet
     if (p.busy || shown.current === step) return
     shown.current = step
-    if (document.activeElement === null || document.activeElement === document.body) panel.current?.querySelector<HTMLElement>('[data-org-automations-step]')?.focus()
+    if (isFocusLost()) panel.current?.querySelector<HTMLElement>('[data-org-automations-step]')?.focus()
   }, [step, p.busy])
   return (
     <div ref={panel} data-org-automations={p.pause ? 'paused' : 'running'}>

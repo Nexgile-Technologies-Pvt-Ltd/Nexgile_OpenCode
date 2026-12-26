@@ -20,6 +20,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../knowledge/validity-model'
@@ -204,7 +205,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     if (removing || replacing || asking) asked.current = true
     else if (asked.current) {
       asked.current = false
-      if (document.activeElement === null || document.activeElement === document.body) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
+      if (isFocusLost()) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
     }
   }, [removing, replacing, asking])
 
@@ -214,7 +215,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     if (adding) wasAdding.current = true
     else if (wasAdding.current) {
       wasAdding.current = false
-      if (document.activeElement === null || document.activeElement === document.body) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
+      if (isFocusLost()) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
     }
   }, [adding])
 

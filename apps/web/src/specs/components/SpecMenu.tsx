@@ -1,6 +1,7 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronDown, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 
 export const menuRow = 'flex cursor-pointer items-center gap-2.5 px-3 py-2 text-label-sm text-foreground no-underline outline-none data-[highlighted]:bg-accent-tint data-[highlighted]:text-accent'
 
@@ -35,7 +36,7 @@ export function SpecMenu({ label, icon: Icon, children, align = 'start' }: {
           className="z-dropdown max-h-[min(26rem,var(--radix-dropdown-menu-content-available-height))] w-max max-w-[calc(100vw-1.5rem)] min-w-48 overflow-y-auto border border-border bg-background shadow-elev-2"
           onCloseAutoFocus={event => {
             // An action can already have focused the document or opened a dialog.
-            if (document.activeElement !== document.body && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
+            if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
           }}
         >
           {children}

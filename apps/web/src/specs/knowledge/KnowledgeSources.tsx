@@ -16,6 +16,7 @@
  *
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -159,7 +160,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
     const next = focusNext.current
     if (next === null || sources === null) return
     if (next === 'section') {
-      if (document.activeElement === document.body) heading.current?.focus()
+      if (isFocusLost()) heading.current?.focus()
     } else {
       const started = sources.find((s) => s.id === next.started)
       if (started && isPreview(started)) return

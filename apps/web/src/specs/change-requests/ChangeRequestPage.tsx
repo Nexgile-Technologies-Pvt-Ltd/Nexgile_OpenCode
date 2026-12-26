@@ -12,6 +12,7 @@
  * The buttons follow the API's `allowed`; each change sends the version the page shows. The page is read again when
  * somebody changes the request.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_SECTION as BOX } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -430,7 +431,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
   useEffect(() => {
     if (!changed.current || dialog !== null) return
     changed.current = false
-    if (document.activeElement === document.body || document.activeElement === null) heading.current?.focus()
+    if (isFocusLost()) heading.current?.focus()
   })
 
   /** What a write answered is newer than any read on its way. */

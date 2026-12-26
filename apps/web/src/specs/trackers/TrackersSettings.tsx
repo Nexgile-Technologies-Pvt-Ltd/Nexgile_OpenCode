@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { SpecProjectDetail, Tracker, TrackerDetail, TrackerList } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
@@ -130,7 +131,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
 
   // Pause and Resume take each other's place: when the pressed button went, its project's name takes the focus
   useEffect(() => {
-    if (acted && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-tracker="${acted.id}"] [data-tracker-name]`)?.focus()
+    if (acted && isFocusLost()) document.querySelector<HTMLElement>(`[data-tracker="${acted.id}"] [data-tracker-name]`)?.focus()
   }, [acted])
 
   // back from a page of one project: the link to it takes the focus, not the top of the page

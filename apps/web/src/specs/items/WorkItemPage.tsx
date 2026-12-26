@@ -37,6 +37,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -884,7 +885,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             setRunDialog(null)
             // opened from the address, the dialog had no button to give the focus back to
             setTimeout(() => {
-              if (document.activeElement === document.body) runButton.current?.focus()
+              if (isFocusLost()) runButton.current?.focus()
             }, 0)
           }}
           onStarted={run => {

@@ -17,6 +17,7 @@
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -296,7 +297,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
     const to = next.current
     if (!said || to === null) return
     next.current = null
-    if (document.activeElement && document.activeElement !== document.body) return
+    if (!isFocusLost()) return
     const item = to === '' ? null : box.current?.querySelector<HTMLElement>(`[data-rule="${CSS.escape(to)}"]`)
     ;(item ?? box.current?.querySelector<HTMLElement>('[data-rules-not-confirmed]'))?.focus()
   }, [said])

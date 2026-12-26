@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDateTime, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -254,7 +255,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
     if (was.current !== undefined && was.current !== state) {
       onChanged()
       // the button that was pressed went with the state it was for
-      if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+      if (isFocusLost()) heading.current?.focus({ preventScroll: true })
     }
     was.current = state
   }, [state, onChanged])
@@ -263,7 +264,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
   const pressed = useRef<string | null>(null)
   useEffect(() => {
     if (open || pressed.current === null) return
-    if (document.activeElement === document.body) (document.getElementById(areaRowId(pressed.current)) ?? list.current)?.focus({ preventScroll: true })
+    if (isFocusLost()) (document.getElementById(areaRowId(pressed.current)) ?? list.current)?.focus({ preventScroll: true })
     else if (!list.current?.contains(document.activeElement)) pressed.current = null
   }, [open, areas])
 
