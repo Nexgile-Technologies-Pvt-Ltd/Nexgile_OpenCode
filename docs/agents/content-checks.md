@@ -40,7 +40,7 @@ hide a value.
 
 ## What an area chooses
 
-For each place and kind one of `let_through`, `hide`, `ask` (a person decides) and `refuse`. It stands under `content` in the
+For each place and kind one of `let_through`, `note` (it goes on, and the record counts it), `hide`, `ask` (a person decides) and `refuse`. It stands under `content` in the
 settings of the area ([runtime.md](runtime.md#settings)). What is missing gets the careful value of the table above, and a word
 that is not known is a mistake in the settings: the Runtime says so and does not start.
 
@@ -56,6 +56,58 @@ areas:
 ```
 
 Everybody with a role in the area sees on the first page of the Console what holds there.
+
+## Words, patterns and topics of the area
+
+What a company alone knows to be secret, no rule of ours can find: the code name of a product, the number of a customer in the company's own
+form, a subject that an agent must not speak about. An area writes it itself, under `content`:
+
+```yaml
+areas:
+  finance:
+    content:
+      own:
+        - name: Code names
+          words: [Project Falcon, Falkenhorst]
+          then: hide                          # in every place that is not named
+          places: { to_system: refuse }
+        - name: Customer number
+          pattern: 'K-[0-9]{6}'
+      topics:
+        - name: Legal advice
+          about: Advice about a lawsuit, or what a contract means for somebody.
+          places: [to_system]
+          then: refuse
+models:
+  connections:
+    own-server: { kind: openai-compatible, address: http://models.internal.example.com:8000/v1, key: none }
+  areas:
+    finance:
+      judge: { connection: own-server, model: small }   # says whether a text is about a topic
+```
+
+| Field | What it is |
+| --- | --- |
+| `own[].name` | The Console, the record and questions to people call the rule by it. So it does not hold the word itself |
+| `own[].words` | Up to 500 words or names, each with 2 to 200 characters |
+| `own[].pattern` | A pattern of the [expression language](expressions.md#functions) with at most 500 characters. What it finds has at most 500 too |
+| `own[].then`, `places` | One of the five choices above. `hide` when nothing is said |
+| `topics[].about` | What belongs to the subject, in a sentence or two for the model |
+| `topics[].places` | Where it is looked for. `to_system` alone when nothing is said |
+| `topics[].then` | `refuse` (when nothing is said), `approval`: the next action that changes something waits for a person, or `note` |
+
+- **A word** is found in small and capital letters alike, over a line end, in full-width letters, with characters between its letters that nobody
+  sees, and with letters of another script that look the same. A word and a pattern stand alone: `Falkenhorst` is not found in
+  `Falkenhorster`, and `K-[0-9]{6}` not in `K-1234567`.
+- **A sign** such as `[own 1 kfzqt]` takes the place of what is hidden, and an action gets the true value back, as with the other kinds.
+- **A pattern that takes too long** in a text ends. It counts as a check that failed, so `outsideCheckFails` says what follows. The other rules hold.
+- **The answer of an agent** is looked at too, for its own words, patterns and topics of the place `to_system`. When it holds something with
+  `refuse` or `ask`, its model reads the name of the rule and writes the answer again, at most as often as after an answer that does not
+  fit. Then the step ends with `content_refused`.
+- **A topic** is looked for by the model with the role `judge` of the area ([models.md](models.md)), and the settings are refused without one. It gets the text
+  with the signs in it, once for each value, in parts of 40,000 characters and at most 8 of them. When it is away, gives no answer that can be read,
+  or takes longer than a minute, `outsideCheckFails` says what follows. What it costs is not in the budget of the agent.
+- A model can be wrong about a topic. So a topic is a net below the instructions of the agent, and no limit of an action rests on it.
 
 ## Signs
 
@@ -139,6 +191,7 @@ the package needs no approval. It never refuses. An area may turn a kind into a 
 | `unseen_text` | words in white, with the size 0, or in a part that a page does not show |
 | `coded_part` | more than 400 characters of Base64 or the like, and shorter ones that hold words |
 | `foreign_sign` | what looks like a sign or a border of the Runtime |
+| `topic` | no order: a [subject of the area](#words-patterns-and-topics-of-the-area), with its name. The topic itself says what follows |
 
 A reader of files that sees more than the text (white words in a PDF) hands its marks in with the text.
 
@@ -154,6 +207,7 @@ The Console shows an area these limits on its first page, beside what is looked 
 - What a person writes beside a yes or a no, and what an approver asks back. The answer to that is looked at.
 - A file that a person gives with an answer, and its name.
 - Orders in other words than the usual ones. Somebody who knows the rules can write around them.
+- The words and patterns of an area in other words, in another language, or spelled letter by letter.
 
 ## Checks of others
 

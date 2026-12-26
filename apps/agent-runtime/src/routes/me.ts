@@ -1,8 +1,8 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
 import { getArea, listRuns, rolesInAreas, ROLES, type Store } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
-import { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
-import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@nexgile/agent-runtime/contracts'
+import { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
+import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName } from '../http/fields.ts'
@@ -31,9 +31,13 @@ async function whatTheySee(store: Store, area: string, roles: readonly string[],
 
 const Content = z.object({
   /** What happens with each kind of value, in each place on its way. */
-  places: z.object(record(CONTENT_PLACES, z.object(record(CONTENT_KINDS, z.enum(CONTENT_RULES))))),
+  places: z.object(record(CONTENT_PLACES, z.object(record(CONTENT_SHAPES, z.enum(CONTENT_RULES))))),
   /** What a sign of a hidden order leads to. */
-  marks: z.object(record(CONTENT_MARKS, z.enum(['approval', 'note']))),
+  marks: z.object(record(ORDER_MARKS, z.enum(['approval', 'note']))),
+  /** Words and patterns of the area itself, by their names. What they look for is known to whoever writes the settings. */
+  own: z.array(z.object({ name: z.string(), places: z.object(record(CONTENT_PLACES, z.enum(CONTENT_RULES))) })),
+  /** Subjects that a model looks for. */
+  topics: z.array(z.object({ name: z.string(), about: z.string(), places: z.array(z.enum(CONTENT_PLACES)), then: z.enum(TOPIC_RULES) })),
   /** What nobody looks at. */
   limits: z.array(z.enum(CONTENT_CHECK_LIMITS)),
 })
@@ -73,8 +77,8 @@ export const meRoutes = [
     handle: async ({ runtime, area }) => {
       const found = await runtime.store.inArea(area, (tx) => getArea(tx))
       if (!found) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
-      const { places, marks } = runtime.settings.areas.find(({ id }) => id === area)?.content ?? DEFAULT_CONTENT_POLICY
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, limits: [...CONTENT_CHECK_LIMITS] } }
+      const { places, marks, own, topics } = runtime.settings.areas.find(({ id }) => id === area)?.content ?? DEFAULT_CONTENT_POLICY
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), limits: [...CONTENT_CHECK_LIMITS] } }
     },
   }),
 ]

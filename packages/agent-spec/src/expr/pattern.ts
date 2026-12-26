@@ -221,6 +221,15 @@ interface Reached {
   isFoundAtEnd: boolean
 }
 
+const IN_WORD = /[\p{LC}\p{N}]/u
+const isOfWord = (text: string, at: number): boolean => {
+  const code = text.charCodeAt(at)
+  if (code < 128) return (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)
+  return IN_WORD.test(text.slice(code >= 0xdc00 && code <= 0xdfff ? at - 1 : at, code >= 0xd800 && code <= 0xdbff ? at + 2 : at + 1))
+}
+/** Whether the place `at` lies between two letters or digits. */
+const isInWord = (text: string, at: number): boolean => at > 0 && at < text.length && isOfWord(text, at - 1) && isOfWord(text, at)
+
 /** A pattern that meets more places than this is walked without keeping them. */
 const MAX_PLACES = 1_000
 
@@ -299,6 +308,78 @@ export class Pattern {
       place = next
     }
     return place.isFound || place.isFoundAtEnd
+  }
+
+  /**
+   * Every place where the pattern fits: from each start the longest one, in order and without overlaps. A place never begins or ends inside a
+   * word or a number, so `K-[0-9]{6}` does not fit in `K-1234567`. At most `longest` characters long, and never empty.
+   *
+   * The work grows with the length of the text, but with a pattern such as `a|a*b` as much as `longest` times: `spend` may throw to end it.
+   * It rests after every 5,000 characters.
+   */
+  *findAll(text: string, longest: number, spend: (work: number) => void): Generator<void, Array<[start: number, end: number]>> {
+    const { after, ends, starts, states, takes, later, first } = this
+    const kinds = this.borders.length + 1
+    const found: Array<[number, number]> = []
+    // for each state where the place began that has reached it, now and behind the next character; -1 for none
+    let [from, next] = [new Int32Array(states.length).fill(-1), new Int32Array(states.length).fill(-1)]
+    let [now, soon]: [number[], number[]] = [[], []]
+    let best: [number, number] | null = null
+    let [work, rest] = [0, 5_000]
+    for (let at = 0; at < text.length || best; ) {
+      if (at >= text.length || (best && now.length === 0)) {
+        // nothing that began as early can still become longer
+        const [, end]: [number, number] = best!
+        found.push(best!)
+        for (const id of now) from[id] = -1
+        now = []
+        at = end
+        best = null
+        continue
+      }
+      if (!best && !isInWord(text, at)) {
+        for (const id of (at === 0 ? first : later)?.waiting ?? []) {
+          if (from[id] !== -1) continue
+          from[id] = at
+          now.push(id)
+        }
+      }
+      const code = text.codePointAt(at)!
+      const kind = code < 128 ? this.kindOfAscii[code]! : this.findKind(code)
+      const behind = at + (code > 0xffff ? 2 : 1)
+      const isLast = behind >= text.length
+      const mayEnd = !isInWord(text, behind)
+      work += now.length + 1
+      for (const id of now) {
+        const start = from[id]!
+        from[id] = -1
+        if (takes[id * kinds + kind] === 0 || behind - start > longest) continue
+        if (mayEnd && (ends[id]! & 1 || (isLast && ends[id] !== 0)) && (!best || start <= best[0])) best = [start, behind]
+        for (let i = starts[id]!; i < starts[id + 1]!; i++) {
+          const to = after[i]!
+          work++
+          if (next[to] === -1) soon.push(to)
+          else if (next[to]! <= start) continue
+          next[to] = start
+        }
+      }
+      if (best) {
+        // what began later than the best one is none
+        const [begin]: [number, number] = best
+        const kept = soon.filter((id) => next[id]! <= begin)
+        for (const id of soon) if (next[id]! > begin) next[id] = -1
+        soon = kept
+      }
+      ;[from, next, now, soon] = [next, from, soon, []]
+      at = behind
+      if (work > rest) {
+        spend(work)
+        ;[work, rest] = [0, 5_000]
+        yield
+      }
+    }
+    spend(work)
+    return found
   }
 
   private findKind(code: number): number {

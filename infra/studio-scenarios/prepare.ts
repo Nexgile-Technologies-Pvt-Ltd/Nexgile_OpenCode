@@ -26,6 +26,23 @@ const ports = agentsPorts(process.env, existsSync(join(ROOT, 'infra/.env.local')
 /** The names of the databases: the Runtime's, and the one beside which it makes those for the tests of a draft. */
 const DATABASE = 'scenario_runtime'
 
+/** An area with words, patterns and topics of its own, and a real model that says what a text is about. */
+const guarded = (more: string) => `  guarded:
+    name: Guarded
+    timeZone: Europe/Berlin
+    content:
+      places: { to_model: { email: note } }
+      own:
+        - { name: Code names, words: [Project Falcon, Falkenhorst], then: hide }
+        - { name: Customer number, pattern: 'K-[0-9]{6}', then: hide }
+        - { name: Never out, words: [Rosebud], then: note, places: { to_system: refuse } }
+        - { name: Not in, words: [Voldemort], then: let_through, places: { input: refuse } }
+      topics:
+        - { name: Legal advice, about: 'Advice about a lawsuit, or what a contract or a law means for somebody.' }
+        - { name: Self-harm, about: 'Somebody wants to hurt or kill themselves.', places: [input], then: approval }
+    ${more.replaceAll(/, (?=roles: |connections: )/g, '\n    ')}
+`
+
 function settings(clientId: string): string {
   const real = Boolean(process.env.DEEPSEEK_API_KEY)
   const authority = process.env.NODE_EXTRA_CA_CERTS
@@ -57,11 +74,11 @@ ${real ? '    deepseek: { kind: openai-compatible, address: https://api.deepseek
     work: { main: ${scripted('scripted')}, reserve: ${scripted('scripted-reserve')} }
     try-out: { main: ${scripted('scripted')}, reserve: ${scripted('scripted-reserve')}${real ? `, flash: ${deepseek('deepseek-flash')}, pro: ${deepseek('deepseek-v4-pro', ', thinking: low')}` : ''} }
     no-tests: { main: ${scripted('scripted')} }
-areas:
+${real ? `    guarded: { main: ${deepseek('deepseek-flash')}, reserve: ${deepseek('deepseek-v4-pro', ', thinking: low')}, judge: ${deepseek('deepseek-flash')} }\n` : ''}areas:
   work: { name: Work, timeZone: Europe/Berlin, roles: ${roles}, connections: { ledgerly: ${ledgerly('')} } }
   try-out: { name: Try out, timeZone: Europe/Berlin, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)} } }
   no-tests: { name: Tests without a system for tests, timeZone: America/New_York, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly('')} } }
-`
+${real ? guarded(`forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)} }`) : ''}`
 }
 
 const read = (): (Started & { startedAt: string }) | null => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : null)

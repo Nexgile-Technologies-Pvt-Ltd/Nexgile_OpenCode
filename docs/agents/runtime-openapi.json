@@ -560,6 +560,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -569,6 +570,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -578,6 +580,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -587,6 +590,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -596,6 +600,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -605,6 +610,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -628,6 +634,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -637,6 +644,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -646,6 +654,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -655,6 +664,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -664,6 +674,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -673,6 +684,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -696,6 +708,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -705,6 +718,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -714,6 +728,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -723,6 +738,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -732,6 +748,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -741,6 +758,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -764,6 +782,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -773,6 +792,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -782,6 +802,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -791,6 +812,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -800,6 +822,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -809,6 +832,7 @@
                                   "type": "string",
                                   "enum": [
                                     "let_through",
+                                    "note",
                                     "hide",
                                     "ask",
                                     "refuse"
@@ -882,6 +906,115 @@
                           ],
                           "additionalProperties": false
                         },
+                        "own": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "places": {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "type": "string",
+                                    "enum": [
+                                      "let_through",
+                                      "note",
+                                      "hide",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "from_outside": {
+                                    "type": "string",
+                                    "enum": [
+                                      "let_through",
+                                      "note",
+                                      "hide",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "to_model": {
+                                    "type": "string",
+                                    "enum": [
+                                      "let_through",
+                                      "note",
+                                      "hide",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "to_system": {
+                                    "type": "string",
+                                    "enum": [
+                                      "let_through",
+                                      "note",
+                                      "hide",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "from_outside",
+                                  "to_model",
+                                  "to_system"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "places"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "topics": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "about": {
+                                "type": "string"
+                              },
+                              "places": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "input",
+                                    "from_outside",
+                                    "to_model",
+                                    "to_system"
+                                  ]
+                                }
+                              },
+                              "then": {
+                                "type": "string",
+                                "enum": [
+                                  "refuse",
+                                  "approval",
+                                  "note"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "about",
+                              "places",
+                              "then"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "limits": {
                           "type": "array",
                           "items": {
@@ -891,7 +1024,8 @@
                               "names",
                               "passwords",
                               "spread",
-                              "other_orders"
+                              "other_orders",
+                              "own_words"
                             ]
                           }
                         }
@@ -899,6 +1033,8 @@
                       "required": [
                         "places",
                         "marks",
+                        "own",
+                        "topics",
                         "limits"
                       ],
                       "additionalProperties": false

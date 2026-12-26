@@ -20,7 +20,7 @@ import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import {
   type Actor,
-  type ContentKind,
+  type ContentAllowed,
   type Json,
   type JsonObject,
   type ModelAnswer,
@@ -37,7 +37,7 @@ import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
-import { askPerson, checkForModel, kindsWith, whyFileHeld, whyHeld } from './content-step.ts'
+import { askPerson, checkForModel, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
@@ -115,13 +115,15 @@ class AgentStep {
   private refusals = 0
   private repairs = 0
   private repair: string | null = null
+  /** How many answers were looked at before they got out. */
+  private answers = 0
   private readonly callIds = new Set<string>()
   /** The calls of the last answer that passed the checks here and have not started yet. */
   private ready: Array<{ callId: string; tool: Offered; input: JsonObject; key: string }> = []
   private readonly running = new Map<string, Promise<ToolOutcome>>()
   private readonly outcomes = new Map<string, ToolOutcome>()
   /** The kinds of values that a person let go to the model in this step. */
-  private readonly allowed: ContentKind[] = []
+  private readonly allowed: ContentAllowed[] = []
   /** The last thing that was written about the content. Each call sends all messages, so each one finds the same again. */
   private noted = ''
   /** What the model wrote as input, by the id of the call. */
@@ -686,7 +688,11 @@ class AgentStep {
     const reading = readAnswer(texts.map((part) => part.text ?? '').join('\n'), this.output, this.request.agent.output)
     if (reading.ok && !cut) {
       const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
-      if (settled.kind === 'decided') this.ending = { kind: 'done', output: reading.value }
+      if (settled.kind === 'decided') {
+        const checked = await this.checkAnswer(reading.value)
+        if (checked.why === null) this.ending = { kind: 'done', output: checked.output }
+        else this.askAgain(`${checked.why} Write it again without that.`, 'content_refused', checked.why)
+      }
       if (settled.kind === 'again') this.repair = settled.message
       if (settled.kind === 'failed') this.ending = { ...settled, attemptId: null }
       return
@@ -694,17 +700,39 @@ class AgentStep {
     const message = cut
       ? `The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Answer again, and shorter.`
       : reading.ok ? '' : reading.message
+    this.askAgain(message, cut ? 'answer_cut' : 'answer_invalid', message)
+  }
+
+  /** The model may write its answer again, a few times. `problem`: what the person reads who looks at the run. */
+  private askAgain(message: string, code: AgentStepFailure, problem: string): void {
     if (this.repairs >= MOST_REPAIRS) {
-      this.ending = {
-        kind: 'failed',
-        code: cut ? 'answer_cut' : 'answer_invalid',
-        message: `The agent gave no usable answer in ${MOST_REPAIRS + 1} tries. The last problem: ${message}`,
-        attemptId: null,
-      }
+      this.ending = { kind: 'failed', code, message: `The agent gave no usable answer in ${MOST_REPAIRS + 1} tries. The last problem: ${problem}`, attemptId: null }
       return
     }
     this.repairs++
     this.repair = message
+  }
+
+  /**
+   * What the area has written itself, its words, patterns and topics, is looked for in the answer too: it leaves the agent, and mostly for a
+   * person. The kinds with a shape are not: the model has only read their signs.
+   */
+  private async checkAnswer(output: Json): Promise<{ output: Json; why: string | null }> {
+    const { ctx, content, record } = this.services
+    const { key, scope } = this.request
+    if (!content.looksAtAnswers || !(await content.looksAtAnswers(scope.areaId))) return { output, why: null }
+    const name = `${key}/answer-${++this.answers}`
+    const checked = await ctx.step(
+      name,
+      async (_attempt, signal): Promise<Json> => {
+        const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: output, onlyOwn: true }, signal)
+        if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(name, 'to_system', note) })
+        const why = whyAnswerHeld(note)
+        return why === null ? { output: value, why } : { output: null, why }
+      },
+      TOOL_OPTIONS,
+    )
+    return checked as { output: Json; why: string | null }
   }
 
   private end(hit: LimitHit): null {

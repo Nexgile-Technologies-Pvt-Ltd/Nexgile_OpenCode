@@ -4,4 +4,6 @@ export { MemoryHiddenValues, type CaseRef, type HiddenValues, type ValueToHide }
 export { hidesInNames, type HidesInName } from './names.ts'
 export { storedHiddenValues, type StoredHiddenValuesOptions } from './stored-hidden-values.ts'
 export type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './outside-checks.ts'
-export { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, parseContentPolicy, type ContentPolicy, type MarkRule } from './policy.ts'
+export { LONGEST_OWN, whyNoPattern, type OwnRule } from './own-rules.ts'
+export { topicCheck, TOPIC_CHECK } from './topics.ts'
+export { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, parseContentPolicy, TOPIC_RULES, type ContentPolicy, type MarkRule, type Topic, type TopicRule } from './policy.ts'

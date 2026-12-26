@@ -8,7 +8,7 @@
 
 import type { ContentKind } from '../contracts/index.ts'
 
-const LABELS: Readonly<Record<ContentKind, string>> = { card: 'card', iban: 'iban', us_ssn: 'ssn', email: 'email', phone: 'phone', secret: 'key' }
+const LABELS: Readonly<Record<ContentKind, string>> = { card: 'card', iban: 'iban', us_ssn: 'ssn', email: 'email', phone: 'phone', secret: 'key', own: 'own' }
 /** Without vowels, so that they make no word, and without letters that are taken for another one. */
 const LETTERS = 'bcdfghjkmnpqrstvwxz'
 const TAG_LENGTH = 5

@@ -1,6 +1,6 @@
 /** SHP-3: the four places, the rules of an area, signs, marks and the way back. Every number and address is made up. */
 import { describe, expect, test } from 'bun:test'
-import { CONTENT_KINDS, CONTENT_PLACES, type ContentPlace, type ContentRequest, type Json } from '../../contracts/index.ts'
+import { CONTENT_SHAPES, CONTENT_PLACES, type ContentPlace, type ContentRequest, type Json } from '../../contracts/index.ts'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy, DEFAULT_CONTENT_POLICY, type ContentPolicy, type OutsideCheck, type OutsideCheckRequest } from '../index.ts'
 import { Maker, randomFrom } from './test-set.ts'
 
@@ -99,7 +99,7 @@ describe('what an area chooses', () => {
   test('a person lets one kind through; what is refused or hidden stays so', async () => {
     const { check } = setUp(everywhere({ card: 'ask', iban: 'refuse', us_ssn: 'hide' }))
     expect(await check(CARD, 'input', { allowed: ['card'] })).toMatchObject({ verdict: 'pass', value: CARD, found: [] })
-    expect(await check(`${CARD} ${IBAN} ${SSN}`, 'input', { allowed: CONTENT_KINDS })).toMatchObject({ verdict: 'refuse', value: `${CARD} [iban 1 kfzqt] [ssn 1 kfzqt]` })
+    expect(await check(`${CARD} ${IBAN} ${SSN}`, 'input', { allowed: CONTENT_SHAPES })).toMatchObject({ verdict: 'refuse', value: `${CARD} [iban 1 kfzqt] [ssn 1 kfzqt]` })
   })
 
   test('without a choice: numbers of accounts and keys are hidden, addresses and phone numbers go through', async () => {

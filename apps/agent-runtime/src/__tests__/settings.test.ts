@@ -264,14 +264,48 @@ describe('what happens with personal data in texts', () => {
     expect(sales!.content).toEqual(DEFAULT_CONTENT_POLICY)
   })
 
+  test('an area writes words, patterns and topics of its own', () => {
+    const own = "{ own: [{ name: Code names, words: [Project Falcon], then: refuse, places: { to_model: hide } }, { name: Customer number, pattern: 'K-[0-9]{6}' }] }"
+    const { places } = DEFAULT_CONTENT_POLICY
+    expect(read(content(own)).areas[0]!.content).toEqual({
+      ...DEFAULT_CONTENT_POLICY,
+      places,
+      own: [
+        { name: 'Code names', words: ['Project Falcon'], pattern: null, places: { input: 'refuse', from_outside: 'refuse', to_model: 'hide', to_system: 'refuse' } },
+        { name: 'Customer number', words: [], pattern: 'K-[0-9]{6}', places: { input: 'hide', from_outside: 'hide', to_model: 'hide', to_system: 'hide' } },
+      ],
+    })
+  })
+
+  test('a topic needs the model that judges in this area', () => {
+    const topics = content('{ topics: [{ name: Legal advice, about: Advice about a lawsuit. }] }')
+    expect(problems(topics)).toMatchObject([{ field: 'areas.finance.content.topics', message: expect.stringContaining('"models.areas.finance.judge"') }])
+    const models = '\nmodels:\n  connections: { local: { kind: openai-compatible, address: https://models.example.com/v1, key: none } }\n  areas: { finance: { judge: { connection: local, model: small } } }\n'
+    expect(read(topics + models).areas[0]!.content.topics).toEqual([{ name: 'Legal advice', about: 'Advice about a lawsuit.', places: ['to_system'], then: 'refuse' }])
+  })
+
   test.each([
     ['a place that does not exist', '{ places: { to_models: { email: hide } } }', 'places.to_models', 'is not a setting'],
     ['a kind that does not exist', '{ places: { to_model: { mail: hide } } }', 'places.to_model.mail', 'is not a setting'],
     ['a rule that does not exist', '{ places: { to_model: { email: hidden-word } } }', 'places.to_model.email', 'Invalid option'],
     ['a mark that refuses', '{ marks: { coded_part: refuse } }', 'marks.coded_part', 'Invalid option'],
+    ['a rule without words and without a pattern', '{ own: [{ name: hidden-word }] }', 'own.0', 'needs "words" or "pattern"'],
+    ['a pattern that is none', "{ own: [{ name: a, pattern: 'hidden-word[' }] }", 'own.0.pattern', 'is not closed'],
+    ['a pattern that fits everything', "{ own: [{ name: a, pattern: '.*' }] }", 'own.0.pattern', 'fits in every text'],
+    ['a word of one letter', '{ own: [{ name: a, words: [x] }] }', 'own.0.words.0', 'at least 2 characters'],
+    ['two rules with one name', '{ own: [{ name: a, words: [hidden-word] }, { name: a, words: [other] }] }', 'own', 'the same name twice'],
+    ['a name that looks like a sign', "{ own: [{ name: '[card 1]', words: [other] }] }", 'own.0.name', 'without quotes, square brackets'],
+    ['a mark that belongs to topics', '{ marks: { topic: note } }', 'marks.topic', 'is not a setting'],
   ])('%s is a mistake, so that nobody believes in a rule that does not hold', (_, yaml, field, says) => {
     expect(problems(content(yaml))).toMatchObject([{ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) }])
     expect(JSON.stringify(problems(content(yaml)))).not.toContain('hidden-word')
+  })
+
+  test.each([
+    ['a topic without a sentence', '{ topics: [{ name: a, about: law }] }', 'topics.0.about', 'needs a sentence'],
+    ['a topic that hides', '{ topics: [{ name: a, about: All about the law., then: hide }] }', 'topics.0.then', 'Invalid option'],
+  ])('%s is a mistake', (_, yaml, field, says) => {
+    expect(problems(content(yaml))).toContainEqual({ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) })
   })
 })
 

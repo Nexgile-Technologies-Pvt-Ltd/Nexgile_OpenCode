@@ -1,13 +1,13 @@
 /** The words of the content checks (SHP-3) that stay inside this folder. The ones that others use are in `../contracts/content.ts`. */
 
-import type { ContentKind, ContentPlace } from '../contracts/index.ts'
+import type { ContentPlace, ContentShape } from '../contracts/index.ts'
 
 /** Places whose text somebody outside wrote: a sign in it is not ours. */
 export const OUTSIDE_PLACES: ReadonlySet<ContentPlace> = new Set<ContentPlace>(['input', 'from_outside'])
 
 /** One value's place in a text: `text.slice(start, end)`. Stays in memory. */
 export interface ContentHit {
-  kind: ContentKind
+  kind: ContentShape
   start: number
   end: number
   /** The value in one spelling, so that the same card with and without spaces is the same value. */
