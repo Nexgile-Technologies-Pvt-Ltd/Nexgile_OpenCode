@@ -388,7 +388,9 @@ test('reactions in a workstream chat hold up at the edges', async ({ launch, pro
   await second.getByTestId('react-button').last().click()
   await window.getByTestId('quick-reaction').filter({ hasText: '🙏' }).click()
   await expect(chip(second, '🙏')).toBeVisible()
-  const askedBefore = reactionRequests().length
+  // The first message's reaction fails, and its call is tried again for a while: those requests do not count here
+  const asked = () => reactionRequests().filter(r => !reactionTarget(r.body).includes('The coordinator reaction fails here')).length
+  const askedBefore = asked()
   await second.hover()
   await second.getByTestId('chat-message-edit').click()
   await window.getByTestId('chat-edit-input').fill('What is the plan for today?')
@@ -396,7 +398,7 @@ test('reactions in a workstream chat hold up at the edges', async ({ launch, pro
   const edited = entries.locator('[data-chat-kind="user"]').filter({ hasText: 'What is the plan for today?' })
   await expect(edited).toBeVisible()
   await expect.poll(() => reactionRequests().some(r => reactionTarget(r.body).includes('What is the plan for today?'))).toBe(true)
-  expect(reactionRequests().length).toBe(askedBefore + 1)
+  expect(asked()).toBe(askedBefore + 1)
   await window.waitForTimeout(1500)
   await expect(chip(edited, '👀')).toHaveCount(0)
   await expect(chip(edited, '🙏')).toBeVisible()
