@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
-import { sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listTroubles, putConnection, releaseForNewRun, releaseSpace, StoreError, type AreaTx } from '../../store/index.ts'
+import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listTroubles, putConnection, releaseForNewRun, releaseSpace, StoreError, type AreaTx } from '../../store/index.ts'
 import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { CannotRun } from '../../interpreter/index.ts'
 import { setStopIn } from '../../stops/index.ts'
@@ -172,6 +172,25 @@ describe('activate', () => {
       expect(results.map((result) => (result.kind === 'refused' ? result.message : result.release.id))).toEqual(Array(4).fill(wanted.id))
     }
     expect((await events()).filter(({ type }) => type === 'release.activated')).toHaveLength(5)
+  })
+
+  test('a run that starts while another release is activated waits for it, and takes the new one', async () => {
+    await connect()
+    const [one, two] = await Promise.all(['1.0.0', '1.1.0'].map(async (version) => (await installed(await testRelease(key, { version }))).release))
+    await releases.activate({ areaId: area, releaseId: one!.id, ...by })
+    const during = async (change: (tx: AreaTx) => Promise<unknown>) => {
+      const changed = Promise.withResolvers<void>()
+      const ended = inArea(async (tx) => {
+        await change(tx)
+        changed.resolve()
+        while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      })
+      await changed.promise
+      const [start] = await Promise.all([inArea((tx) => releaseForNewRun(tx, 'refund')), ended])
+      return start
+    }
+    expect(await during((tx) => activateRelease(tx, { releaseId: two!.id, instead: one!.id, by: 'mia', reason: by.reason, at: NOW }))).toMatchObject({ kind: 'ready', release: { version: '1.1.0' } })
+    expect(await during((tx) => deactivateRelease(tx, two!.id))).toEqual({ kind: 'none' })
   })
 
   test('stepping back is the same with an older release, also with one that was retired', async () => {

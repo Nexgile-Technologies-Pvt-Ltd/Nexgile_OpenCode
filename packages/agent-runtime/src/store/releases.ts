@@ -127,21 +127,26 @@ export async function findReleasesOf(tx: AreaTx, digests: readonly string[]): Pr
     where r.area_id = ${tx.area} and r.digest in (select jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb))`)
 }
 
-/** The release that a new run of this package takes, and holds it until the transaction ends. `revoked`: one is active, but nobody trusts its key any more. */
+/**
+ * The release that a new run of this package takes, and holds it until the transaction ends. `revoked`: one is active, but nobody trusts its key
+ * any more. While another transaction activates a release, this waits for its end. Then PostgreSQL looks at the changed row again, and only at
+ * that one: joined with its release, no row fits any more, as if nothing were active. So the release is read after it.
+ */
 export async function releaseForNewRun(tx: AreaTx, packageName: string): Promise<{ kind: 'ready' | 'revoked'; release: ReleaseRow } | { kind: 'none' }> {
-  const active = one(
-    await sqlOf(tx)<{ id: string }>`
-      select r.id from active_releases a join releases r on r.area_id = a.area_id and r.id = a.release_id where a.area_id = ${tx.area} and a.package = ${packageName} for share`,
-  )
-  const release = active && (await getRelease(tx, active.id))
+  const active = one(await sqlOf(tx)<{ id: string }>`select release_id as id from active_releases where area_id = ${tx.area} and package = ${packageName} for share`)
+  const release = active && (await holdRelease(tx, active.id))
   if (!release) return { kind: 'none' }
   return { kind: release.state === 'installed' ? 'ready' : 'revoked', release }
 }
 
 /** A release whose state stays as it is until the transaction ends: whoever changes it afterwards sees what was written here. */
 export async function holdRelease(tx: AreaTx, releaseId: string): Promise<ReleaseRow | null> {
-  await sqlOf(tx)`select 1 from releases where area_id = ${tx.area} and id = ${releaseId} for share`
-  return getRelease(tx, releaseId)
+  const row = one(
+    await sqlOf(tx)<RawRelease>`
+      select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, to_jsonb(key_ids)::text as key_ids, state, state_reason, installed_by, installed_at, is_draft
+      from releases where area_id = ${tx.area} and id = ${releaseId} for share`,
+  )
+  return row && toRelease(row)
 }
 
 /** How many releases an area keeps, the space of their archives, and the names of their packages. Drafts are none. */

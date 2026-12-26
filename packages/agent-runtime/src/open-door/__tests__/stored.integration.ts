@@ -842,7 +842,16 @@ describe('what the second look at slice 2 found (#1473)', () => {
       expect((await read(CLERK, open.invoiceId, open.caseId)).state).toBe('done')
       expect((await read(CLERK, late.invoiceId, late.caseId)).state).toBe('done')
       expect(await fieldsOf(open.caseId)).toEqual(['invoiceId', 'amount', 'note'])
-      expect(await activate(newerId, RELEASE_ID)).toEqual({ isActive: true })
+      // an agent that asks at this very moment waits for its end, and is not told that it has no access
+      const changed = Promise.withResolvers<void>()
+      const activated = store.inArea('finance', async (tx) => {
+        const result = await activateRelease(tx, { releaseId: newerId, instead: RELEASE_ID, by: 'otto', reason: 'For a test', at: w.people.clock.now() })
+        changed.resolve()
+        while ((await w.people.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+        return result
+      })
+      await changed.promise
+      expect(await Promise.all([door.tools(CLERK).then((tools) => tools.length), activated])).toEqual([5, { isActive: true }])
 
       // the list: the open case has the fields of its release, everything new has those of the new one
       expect(await fieldsOf(open.caseId)).toEqual(['invoiceId', 'amount', 'note'])
