@@ -44,7 +44,8 @@ notification leads to it, and so does the project's home under **Needs attention
 - **They stop at any point.** Each answer is on the server at once, and what was typed and not sent stays in this browser tab
   while other pages are looked at. Days later they go on with the next question.
 - **An answer can be changed** until something of it was confirmed, or somebody else was asked.
-- After an answer the agent **may ask one further question**, never more.
+- After an answer the agent **may ask one further question**, never more. When the person changes the answer before they
+  answered that question, it goes, and the agent may ask one about what they say now.
 
 ## "Did we understand you?"
 

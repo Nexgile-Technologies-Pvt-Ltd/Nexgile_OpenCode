@@ -76,7 +76,10 @@ describe('what waits for the editor', () => {
     expect(mayPass({ ...sent, expertActive: false }, q({}))).toBe(true)
     expect(mayPass({ ...sent, state: 'stopped' }, q({}))).toBe(true)
     expect(mayPass({ ...sent, state: 'stopped' }, q({ state: 'answered' }))).toBe(false)
-    expect(mayPass({ state: 'draft', expertActive: false }, q({}))).toBe(false)
+    expect(mayPass({ state: 'draft', expertActive: false, sentAt: null }, q({}))).toBe(false)
+  })
+  test('#1118: questions that were stopped before anybody got them go to nobody else: the server refuses it', () => {
+    expect(mayPass({ ...interview(), state: 'stopped', sentAt: null }, q({}))).toBe(false)
   })
   test('a sentence without a place, until it is left out', () => {
     expect([null, { kind: 'written' as const }, { kind: 'waiting' as const, problem: 'full' as const }, { kind: 'waiting' as const, problem: 'left' as const }].map((outcome) => needsPlace(statement(1, { state: 'confirmed', outcome })))).toEqual([false, false, true, false])

@@ -223,13 +223,15 @@ export async function passTo(tx: OrgTx, questionId: string, madeId: string, now:
     where org_id = ${tx.orgId} and id = ${questionId}`
 }
 
-/** Keeps the answer. What the agent made of an earlier one, and nobody confirmed, goes with it. */
+/** Keeps the answer. What the agent made of an earlier one, and nobody confirmed, goes with it: its sentences, and its further question while nobody answered that. */
 export async function writeAnswer(tx: OrgTx, questionId: string, a: Said, now: Date): Promise<void> {
   await tx.named('specs.expert_interviews.answer')`
     update expert_questions set state = ${a.state}, option_chosen = ${a.option}, answer = ${a.answer}, who_words = ${a.whoWords}, who_user_id = ${a.whoId}::uuid, answered_at = ${now}, updated_at = ${now},
       read_at = ${a.state === 'unknown' ? now : null}
     where org_id = ${tx.orgId} and id = ${questionId}`
   await tx.named('specs.expert_interviews.forget')`delete from expert_statements where org_id = ${tx.orgId} and question_id = ${questionId} and state = 'proposed'`
+  // it asks about words the person took back; the new answer may get a question of its own
+  await tx.named('specs.expert_interviews.forget_further')`delete from expert_questions where org_id = ${tx.orgId} and follows_id = ${questionId} and state = 'waiting'`
 }
 
 /** An agent has read the answer. `knows` false: the person said that they do not know, and maybe who does. */
