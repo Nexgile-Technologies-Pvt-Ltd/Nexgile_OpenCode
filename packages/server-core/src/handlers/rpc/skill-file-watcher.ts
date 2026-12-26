@@ -4,8 +4,9 @@
  * `.nexgile/skills`, and tells that workspace's clients when a skill there changes, as the Coding
  * Agent's SkillsManager does. The workspace's own `skills/` folder is watched by ConfigWatcher.
  *
- * A skills folder that does not exist yet is waited for in its parent (`.nexgile`, `.agents`);
- * once it appears, the next listing watches it.
+ * A skills folder that does not exist yet is waited for in its parent (`.nexgile`, `.agents`), and
+ * where that is missing too in the folder above it, so that the first skill of a repository shows
+ * without a restart; once it appears, the next listing watches it.
  */
 
 import { existsSync, watch, type FSWatcher } from 'fs'
@@ -40,17 +41,29 @@ function close(entry: Entry): void {
   }
 }
 
-/** The skills folder itself (everything under it), else its parent for the folder appearing. */
+/**
+ * The skills folder itself (everything under it), else its parent for the folder appearing, else the
+ * folder above for the parent appearing. Each folder is waited in once, for all the names it matters for.
+ */
 export function skillFolderTargets(skillsDirs: readonly string[]): Target[] {
   const list: Target[] = []
-  for (const dir of skillsDirs) {
-    if (existsSync(dir)) {
-      list.push({ path: dir, recursive: true, matters: () => true })
-      continue
+  const awaited = new Map<string, Set<string>>()
+  const waitFor = (folder: string, name: string) => {
+    const names = awaited.get(folder)
+    if (names) {
+      names.add(name)
+      return
     }
+    const wanted = new Set([name])
+    awaited.set(folder, wanted)
+    list.push({ path: folder, recursive: false, matters: changed => wanted.has(changed) })
+  }
+  for (const dir of skillsDirs) {
     const parent = dirname(dir)
-    const name = basename(dir)
-    if (existsSync(parent)) list.push({ path: parent, recursive: false, matters: changed => changed === name })
+    const above = dirname(parent)
+    if (existsSync(dir)) list.push({ path: dir, recursive: true, matters: () => true })
+    else if (existsSync(parent)) waitFor(parent, basename(dir))
+    else if (existsSync(above)) waitFor(above, basename(parent))
   }
   return list
 }

@@ -58,7 +58,7 @@ describe('skill folder watcher (SKL-10)', () => {
     const folder = temp()
     mkdirSync(join(folder, '.nexgile'))
     const nexgile = join(folder, '.nexgile', 'skills')
-    expect(skillFolderTargets([nexgile, join(folder, '.agents', 'skills')]).map(t => [t.path, t.recursive]))
+    expect(skillFolderTargets([nexgile, join(folder, '.nexgile', 'skills-plan')]).map(t => [t.path, t.recursive]))
       .toEqual([[join(folder, '.nexgile'), false]])
     let calls = 0
     watchSkillFolders('ws', folder, [nexgile], () => { calls++ })
@@ -70,5 +70,33 @@ describe('skill folder watcher (SKL-10)', () => {
     expect(calls).toBe(1)
     // Listing again watches the new folder itself
     expect(skillFolderTargets([nexgile]).map(t => [t.path, t.recursive])).toEqual([[nexgile, true]])
+  })
+
+  it('sees the first skill of a repository that has no .agents folder yet, and one that comes back', async () => {
+    const folder = temp()
+    const dirs = [join(folder, '.agents', 'skills'), join(folder, '.nexgile', 'skills')]
+    expect(skillFolderTargets(dirs).map(t => [t.path, t.recursive, t.matters('.agents'), t.matters('.nexgile'), t.matters('src')]))
+      .toEqual([[folder, false, true, true, false]])
+    let calls = 0
+    const listAgain = () => watchSkillFolders('ws', folder, dirs, () => { calls++; listAgain() })
+    listAgain()
+    await new Promise(r => setTimeout(r, 300))
+    writeFileSync(join(folder, 'pom.xml'), 'x')
+    await new Promise(r => setTimeout(r, 400))
+    expect(calls).toBe(0)
+    skill(dirs[0]!, 'first')
+    await until(() => calls > 0)
+    expect(calls).toBeGreaterThan(0)
+    await new Promise(r => setTimeout(r, 500))
+    // Taken away as a whole, as a checkout of another branch does, and there again
+    calls = 0
+    rmSync(join(folder, '.agents'), { recursive: true })
+    await until(() => calls > 0)
+    expect(calls).toBeGreaterThan(0)
+    await new Promise(r => setTimeout(r, 500))
+    calls = 0
+    skill(dirs[0]!, 'again')
+    await until(() => calls > 0)
+    expect(calls).toBeGreaterThan(0)
   })
 })
