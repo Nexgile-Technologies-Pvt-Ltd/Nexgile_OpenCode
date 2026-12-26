@@ -546,11 +546,23 @@ test('two people at one set, and a question that somebody hands on inside the or
     await openAnswers(eddie, team, target)
     await settle(eddie, HOW_LONG, 'settled').click()
     await dialog(eddie, 'answers-settled').locator('[data-settled-note]').fill('Clear enough')
+    // the page hears of the answer only after the decision, as on a slow line: a dialog that has it by then shows it and takes the decision
+    let decided = () => {}
+    const refused = new Promise<void>(resolve => (decided = resolve))
+    const answers = /\/question-answers(\?.*)?$/
+    await eddie.route(answers, async (route) => {
+      await refused
+      await route.continue()
+    })
     const asVic = clientOf(team, team.people[VIC]!)
     const { items: [mine] } = await asVic.call('specs.questionSets.mine', { params: { orgId: team.orgId, setId: draft.id } })
     await asVic.call('specs.questionSets.answer', { params: { orgId: team.orgId, askId: mine!.askId }, body: { answer: 'given', chosen: [1] } })
+    const decision = eddie.waitForResponse(r => /\/question-answers\/outcomes$/.test(r.url()))
     await dialog(eddie, 'answers-settled').locator('[data-settled-save]').click()
+    expect((await decision).status()).toBe(409)
+    decided()
     await expect(eddie.getByText(en('specs.questionSets.errors.newAnswers')).first()).toBeVisible()
+    await eddie.unroute(answers)
     await eddie.keyboard.press('Escape')
     await expect(answersOf(eddie, HOW_LONG)).toContainText('For 24 hours')
     await expect(answersOf(eddie, HOW_LONG)).not.toContainText('Clear enough')

@@ -15,7 +15,7 @@
  * A repository whose server is behind a relay says when nothing comes through to it now (RPO-9).
  * Without a Git connection, the empty state links to the organisation's Git settings (WEB-07).
  */
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
 import { FolderGit2 } from 'lucide-react'
@@ -35,6 +35,7 @@ import { isUploadedCode } from '../uploads/model'
 import { UploadedCode } from '../uploads/UploadedCode'
 import { hostedRepositories } from '../database/model'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { useStaysInSight } from '../hooks/useStaysInSight'
 import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -134,6 +135,9 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [notice, setNotice] = useState<string | null>(null)
   // said beside the form: the list is far above it, out of sight
   const [connectedName, setConnectedName] = useState<string | null>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const connectedRef = useRef<HTMLDivElement>(null)
+  useStaysInSight(connectedRef, pageRef, connectedName)
   const [disconnecting, setDisconnecting] = useState<SpecProjectRepository | null>(null)
   const [lostForks, setLostForks] = useState<{ of: string; names: string[] } | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
@@ -249,7 +253,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const noInstallation = choices.status === 'ready' && choices.installations === 0
 
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
+    <div ref={pageRef} className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
       <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
       {notice && <Notice tone="info">{notice}</Notice>}
       {choosesReads && <p className="text-label-sm text-foreground/70" data-agent-reads-note="">{t(opensOthers ? 'specs.project.repositories.readsNote' : 'specs.project.repositories.readsNoteOff', { max: AGENT_WORKSPACE_REPOSITORIES })}{keptWithoutRow.length > 0 && ` ${t('specs.project.repositories.readsNoteImports', { names: keptWithoutRow.join(', ') })}`}</p>}
@@ -305,7 +309,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           }}
         />
       )}
-      {connectedName && <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })}</Notice>}
+      {connectedName && (
+        // the sections of a connected repository come in above it, one after the other
+        <div ref={connectedRef}>
+          <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })}</Notice>
+        </div>
+      )}
       {/* SCP-9: a new repository, made from one of the organisation's templates */}
       {choices.status === 'ready' && !noInstallation && (
         <NewRepository

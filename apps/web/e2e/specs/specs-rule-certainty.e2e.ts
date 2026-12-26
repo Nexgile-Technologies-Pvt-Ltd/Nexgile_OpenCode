@@ -19,7 +19,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
-import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { editorContent, seedDocument, selectText, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -167,19 +167,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
 
   // capital letters keep it; another number does not, and the tab shows the words that were confirmed
   const typeOver = async (from: string, to: string) => {
-    await editorContent(editor).getByText(from).first().evaluate((el, word) => {
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const at = node.textContent!.indexOf(word)
-        if (at < 0) continue
-        const range = document.createRange()
-        range.setStart(node, at)
-        range.setEnd(node, at + word.length)
-        getSelection()!.removeAllRanges()
-        getSelection()!.addRange(range)
-      }
-    }, from)
-    await editorContent(editor).focus()
+    await selectText(editor, from)
     await editor.keyboard.type(to)
   }
   await typeOver('possible for', 'POSSIBLE for')
