@@ -13,11 +13,20 @@ export type WeekBlock = AnswerBlock
 
 /** An escaped character while the text is read: a private one, which the reader takes for a letter. */
 const ESCAPED = 0xe100
-const hide = (text: string) => text.replace(/[\ue100-\ue17f]/g, '').replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => String.fromCharCode(ESCAPED + c.charCodeAt(0)))
-const show = (text: string) => text.replace(/[\ue100-\ue17f]/g, c => String.fromCharCode(c.charCodeAt(0) - ESCAPED))
+/**
+ * Before the address of a link of the page itself (`../../programme`). The reader takes such an address for a file beside a
+ * document, which a comment or an answer is not in, and draws no link (#1728); this page has an address to read it from.
+ */
+const OWN = '/\ue180'
+const hide = (text: string) =>
+  text
+    .replace(/[\ue100-\ue180]/g, '')
+    .replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => String.fromCharCode(ESCAPED + c.charCodeAt(0)))
+    .replace(/\]\((?=\.\.?\/)/g, `](${OWN}`)
+const show = (text: string) => text.replaceAll(OWN, '').replace(/[\ue100-\ue17f]/g, c => String.fromCharCode(c.charCodeAt(0) - ESCAPED))
 
 /** In code a backslash is a backslash. */
-const showCode = (text: string) => text.replace(/[\ue100-\ue17f]/g, c => `\\${show(c)}`)
+const showCode = (text: string) => text.replaceAll(OWN, '').replace(/[\ue100-\ue17f]/g, c => `\\${show(c)}`)
 
 const ADDRESS = new RegExp(`(https?:\\/\\/[^\\s<>${WIDE_MARKS}]*[^\\s<>.,;:!?'")\\]${WIDE_MARKS}])`)
 

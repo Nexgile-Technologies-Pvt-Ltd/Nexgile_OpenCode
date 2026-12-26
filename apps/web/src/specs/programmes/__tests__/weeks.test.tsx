@@ -40,6 +40,13 @@ describe('the text', () => {
     expect(html.match(/role="heading" aria-level="3"/g)).toHaveLength(3)
   })
 
+  test("a link of the page in code, in a table and in a list", () => {
+    const html = draw('`[a](../releases/1)`\n\n| Release |\n| --- |\n| [June](../releases/2) |\n\n- [July](./releases/3) and [a file](src/a.ts)')
+    expect(textOf(html)).toContain('[a](../releases/1)')
+    expect(links(html)).toEqual(['/o/acme/specs/TAX/programme/releases/2', '/o/acme/specs/TAX/programme/weeks/releases/3'])
+    expect(textOf(html)).toContain('a file (src/a.ts)')
+  })
+
   test('a link that leaves the app says where it leads and opens apart; one that is not safe is its words', () => {
     expect(links(draw('见 https://plan.test/c（第二版），和“https://plan.test/d”。'))).toEqual(['https://plan.test/c', 'https://plan.test/d'])
     const html = draw('See [the plan](https://plan.test/a) and https://plan.test/b. Not [this](javascript:alert(1)) or [that](//evil.test/x).')
