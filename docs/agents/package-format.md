@@ -1385,12 +1385,12 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles, when a policy asks for them. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. |
-| `input` | yes | by name: any value | The input of what is tested. |
+| `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
 | `answers[].by` |  | text | In which role the person answers. |
 | `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. |
-| `answers[].value` |  | by name: any value | For a question: the filled form. |
+| `answers[].value` |  | by name: any value | For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }. |
 | `answers[].reason` |  | text | Why this was decided. A person reads it at the release. |
 | `answers[].after` |  | text | How long the person takes. |
 | `faults` |  | list: fields | What goes wrong on purpose. |
@@ -1460,6 +1460,27 @@ start:
 | `changes[].text` |  | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changes[].version` |  | text | The new version. A new text or title needs one. |
 | `changes[].seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+
+<!-- end -->
+
+### A file in a test
+
+Where a form asks for a file, and where an input has `format: file`, the test has the file itself. [Test an agent](tests.md#files) shows how it is used.
+
+```yaml
+# a file in a test
+answers:
+  - step: ask-letter
+    value:
+      letter: { name: letter.pdf, text: I send the lamp back within 14 days. }
+```
+
+<!-- fields: file -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
+| `text` |  | text | Its text, as an agent reads it. Without this field the file has none, as a photo or a scan. |
 
 <!-- end -->
 

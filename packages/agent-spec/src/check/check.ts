@@ -12,7 +12,7 @@ import { checkGivenFiles } from './given-files.ts'
 import { Known } from './known.ts'
 import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
-import { documentProblems, readingOf, repairOf } from './reading.ts'
+import { documentProblems, fileProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
 import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
@@ -80,7 +80,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     unfilled.see(place)
     checkGivenFiles(known, place, check, add)
   })
-  for (const problem of documentProblems(pkg)) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
+  for (const problem of [...documentProblems(pkg), ...fileProblems(pkg)]) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)

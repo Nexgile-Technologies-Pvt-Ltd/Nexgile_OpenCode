@@ -23,7 +23,7 @@ export const AnswerSchema = z
     step: IdSchema.describe('The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts.'),
     by: RoleSchema.describe('In which role the person answers.').optional(),
     answer: z.enum(['yes', 'no', 'none']).describe('For an approval. "none", for a question too: nobody answers.').optional(),
-    value: z.record(FieldNameSchema, JsonSchema).describe('For a question: the filled form.').optional(),
+    value: z.record(FieldNameSchema, JsonSchema).describe('For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }.').optional(),
     reason: ReasonSchema.optional(),
     after: DurationSchema.describe('How long the person takes.').optional(),
   })
@@ -86,7 +86,7 @@ export const TestSchema = z
       .describe('The person for whom the run works. Without this field, the agents work as themselves.')
       .optional(),
     start: z.record(IdSchema, JsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them.').optional(),
-    input: z.record(FieldNameSchema, JsonSchema).describe('The input of what is tested.'),
+    input: z.record(FieldNameSchema, JsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
     faults: list(
       z.strictObject({

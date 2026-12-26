@@ -19,6 +19,7 @@ import type { AgentPackage, PartName } from '../schema/package.ts'
 import { mayFindNothing } from '../schema/reads.ts'
 import type { Read } from '../schema/reads.ts'
 import type { Rule } from '../schema/rules.ts'
+import { withFilesAs } from '../schema/test-files.ts'
 import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import { finishedBefore, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
@@ -417,8 +418,15 @@ function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | un
   }
 }
 
+/** A value that a test writes for one who receives it. */
+interface Filled {
+  path: PlacePath
+  value: Json
+  into: ObjectData
+}
+
 /** The forms that people fill in, also in the workflows that this one starts. The Runtime takes only what fits. */
-function answersOfTest(test: PackageTest, known: Known): Place[] {
+function answersOfTest(test: PackageTest, known: Known): Filled[] {
   if (!test.answers?.some(({ value }) => value)) return []
   const forms = new Map<string, ObjectData[]>()
   // a rule alone is a run with one step, which has the name of its kind
@@ -430,21 +438,30 @@ function answersOfTest(test: PackageTest, known: Known): Place[] {
       if (form) forms.set(step.id, [...(forms.get(step.id) ?? []), form])
     })
   }
-  return test.answers.flatMap(({ step, value }, index): Place[] => {
+  return test.answers.flatMap(({ step, value }, index): Filled[] => {
     // when two workflows have a question of this name, nobody knows which of them is meant
     const [into, ...others] = forms.get(step) ?? []
-    return into && others.length === 0 && value ? [{ form: 'value', path: ['answers', index, 'value'], value, types: {}, into }] : []
+    return into && others.length === 0 && value ? [{ path: ['answers', index, 'value'], value, into }] : []
   })
 }
 /** The person fills in the output of the rule. */
 const decidedByPerson = (rule: Rule | undefined): ObjectData | undefined => (rule?.decided_by === undefined ? undefined : rule.output)
 
+const filledIn = ({ schema }: { schema: ObjectData | undefined }, test: PackageTest, known: Known): Filled[] => [...(schema ? [{ path: ['input'], value: test.input, into: schema }] : []), ...answersOfTest(test, known)]
+
+/** The files that people give in a test: what stands where the one who receives it takes a file. */
+export function filesOfTest(test: PackageTest, known: Known): Array<{ path: PlacePath; file: Json }> {
+  const files: Array<{ path: PlacePath; file: Json }> = []
+  for (const { path, value, into } of filledIn(sidesOfTest(test, known), test, known)) withFilesAs(into, value, (file, at) => (files.push({ path: at, file }), file), path)
+  return files
+}
+
 export function placesOfTest(test: PackageTest, known: Known): Place[] {
   const { schema, output } = sidesOfTest(test, known)
   const input = schema ? typeOfData(schema) : UNKNOWN
   return [
-    ...(schema ? [{ form: 'value' as const, path: ['input'], value: test.input, types: {}, into: schema }] : []),
-    ...answersOfTest(test, known),
+    // the Runtime puts the number of the file there, and that is a text. What is wrong with the file itself, the check says (`filesOfTest`)
+    ...filledIn({ schema }, test, known).map(({ path, value, into }): Place => ({ form: 'value', path, value: withFilesAs(into, value, (file) => (typeof file === 'string' ? file : '')), types: {}, into })),
     ...(test.expect.systems ?? []).flatMap((system, index): Place[] => {
       const read = own(known.reads, system.read)
       const path = ['expect', 'systems', index]

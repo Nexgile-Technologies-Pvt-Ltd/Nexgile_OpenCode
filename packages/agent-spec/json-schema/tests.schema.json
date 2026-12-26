@@ -129,7 +129,7 @@
             "maxLength": 64
           },
           "additionalProperties": {},
-          "description": "The input of what is tested."
+          "description": "The input of what is tested. For a file that a person gave, its name and its text, as in an answer."
         },
         "answers": {
           "minItems": 1,
@@ -166,7 +166,7 @@
                   "maxLength": 64
                 },
                 "additionalProperties": {},
-                "description": "For a question: the filled form."
+                "description": "For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: \"...\" }."
               },
               "reason": {
                 "type": "string",

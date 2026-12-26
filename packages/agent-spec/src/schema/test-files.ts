@@ -1,0 +1,61 @@
+/**
+ * The files that people give in a test (#1691): what a test writes where a field of the format `file` has the number of a file in a real case.
+ * That is in the filled form of a question, and in the input of an agent that is tested alone. A package holds only texts, so a test says the
+ * name of the file and its text, and nobody has to make a PDF for it.
+ *
+ * `value` and `input` are free in the file of a test. The check of a package knows from the form and from the input of what is tested which
+ * fields take a file, and holds what stands there against this.
+ */
+import { z } from 'zod'
+import type { DataSchema } from './data.ts'
+import { PACKAGE_LIMITS } from './limits.ts'
+import type { ProblemPath } from './problems.ts'
+import { text } from './text.ts'
+import type { Json } from './values.ts'
+
+/** What a browser says about a file with this ending. Of the first group, an agent can read the text. */
+const READABLE: Readonly<Record<string, string>> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', docm: 'application/vnd.ms-word.document.macroenabled.12', dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  html: 'text/html', htm: 'text/html', md: 'text/markdown', markdown: 'text/markdown', csv: 'text/csv', tsv: 'text/tab-separated-values', txt: 'text/plain', text: 'text/plain', log: 'text/plain',
+  json: 'application/json', xml: 'application/xml', yaml: 'application/yaml', yml: 'application/yaml',
+}
+const OTHERS: Readonly<Record<string, string>> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', tif: 'image/tiff', tiff: 'image/tiff', bmp: 'image/bmp', svg: 'image/svg+xml',
+  doc: 'application/msword', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  zip: 'application/zip', eml: 'message/rfc822', msg: 'application/vnd.ms-outlook', mp3: 'audio/mpeg', mp4: 'video/mp4', mov: 'video/quicktime',
+}
+/** The endings of the files whose text an agent can read. The Runtime has a reader for each. */
+export const READABLE_ENDINGS: readonly string[] = Object.keys(READABLE)
+
+const endingOf = (name: string): string => /\.([a-z0-9]+)$/i.exec(name.trim())?.[1]?.toLowerCase() ?? ''
+const canBeRead = (name: string): boolean => Object.hasOwn(READABLE, endingOf(name))
+/** What a browser says about a file with this name. */
+export function mediaTypeOf(name: string): string {
+  const ending = endingOf(name)
+  return [READABLE, OTHERS].find((group) => Object.hasOwn(group, ending))?.[ending] ?? 'application/octet-stream'
+}
+
+const FORM = 'Write the file itself: { name: letter.pdf, text: "What stands in it." }, or without "text" for a photo.'
+
+export const TestFileSchema = z
+  .strictObject(
+    {
+      name: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg".'),
+      text: text({ max: PACKAGE_LIMITS.documentText }).describe('Its text, as an agent reads it. Without this field the file has none, as a photo or a scan.').optional(),
+    },
+    { error: (issue) => (issue.code === 'invalid_type' && issue.input !== undefined ? `Here a person gives a file. ${FORM}` : undefined) },
+  )
+  .superRefine((file, ctx) => {
+    if (file.text !== undefined && !canBeRead(file.name)) ctx.addIssue({ code: 'custom', message: `Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: ${['pdf', 'docx', 'html', 'txt'].map((ending) => `"letter.${ending}"`).join(', ')}.`, path: ['text'] })
+  })
+export type TestFile = z.infer<typeof TestFileSchema>
+
+/** The value with something else in each place where this shape has a file. A place where nothing stands is none. */
+export function withFilesAs(shape: DataSchema, value: Json, change: (file: Json, path: ProblemPath) => Json, path: ProblemPath = []): Json {
+  if (value === undefined || value === null) return value
+  if (shape.type === 'string') return shape.format === 'file' ? change(value, path) : value
+  if (shape.type === 'array') return Array.isArray(value) ? value.map((one, index) => withFilesAs(shape.items, one, change, [...path, index])) : value
+  if (shape.type !== 'object' || typeof value !== 'object' || Array.isArray(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, Object.hasOwn(shape.properties, name) ? withFilesAs(shape.properties[name]!, one, change, [...path, name]) : one]))
+}

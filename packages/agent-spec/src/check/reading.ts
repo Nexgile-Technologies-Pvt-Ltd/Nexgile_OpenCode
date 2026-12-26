@@ -8,7 +8,8 @@
 import type { FileProblem, OpenPackage } from '../files/index.ts'
 import { contentOf } from '../files/read.ts'
 import { decode } from '../files/text.ts'
-import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, TestDocumentsSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
+import { filesOfTest } from '../places/index.ts'
+import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, TestDocumentsSchema, TestFileSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
 import type { CheckCode } from './codes.ts'
 import { askedIn, guessIn, type Finding } from './finding.ts'
 
@@ -135,5 +136,18 @@ export const documentProblems = ({ tests, connections }: Pick<AgentPackage, 'tes
       if (!Object.hasOwn(known, connection) || known[connection]!.kind !== 'sharepoint') return []
       const read = readPart(TestDocumentsSchema, documents)
       return read.ok ? [] : withoutMisspelt(read.problems.map(({ path, ...problem }) => ({ ...problem, file: filePath('tests', id), path: ['start', connection, ...path] })))
+    }),
+  )
+
+/**
+ * What is wrong with the files that people give in a test. A workflow, a rule or an action may get a number alone in its input: it only hands it
+ * on. An agent would hear that there is no such file, and a question takes nothing but a file.
+ */
+export const fileProblems = (pkg: AgentPackage): FileProblem[] =>
+  Object.entries(pkg.tests).flatMap(([id, test]) =>
+    filesOfTest(test, pkg).flatMap(({ path, file }) => {
+      if (typeof file === 'string' && path[0] === 'input' && test.agent === undefined) return []
+      const read = readPart(TestFileSchema, file)
+      return read.ok ? [] : withoutMisspelt(read.problems.map((problem) => ({ ...problem, file: filePath('tests', id), path: [...path, ...problem.path] })))
     }),
   )
