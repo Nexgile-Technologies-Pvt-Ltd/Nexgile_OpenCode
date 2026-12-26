@@ -247,10 +247,12 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
 
     // AC3: Uninstall removes each server from the file it was installed to.
     await installedRow(window, 'Notes Remote').getByRole('button', { name: 'Uninstall Notes Remote' }).click()
+    await window.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(installedRow(window, 'Notes Remote')).toHaveCount(0)
     expect(serverNames(projectMcp)).toEqual([])
     expect(serverNames(userMcp)).toEqual(['hand-made', 'weather-tools'])
     await installedRow(window, 'Weather Tools').getByRole('button', { name: 'Uninstall Weather Tools' }).click()
+    await window.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(window.getByTestId('mcp-installed-empty')).toBeVisible()
     expect(serverNames(userMcp)).toEqual(['hand-made'])
     await expect.poll(() => existsSync(source), { timeout: 15_000 }).toBe(false)

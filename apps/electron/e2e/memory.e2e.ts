@@ -144,12 +144,18 @@ test('memory view lists global and project memories with types; delete, refresh,
 
   // Delete one project note and one account note (KR-105): gone from the view and from disk.
   await entry(window, project, 'The consent page').getByRole('button', { name: /^Delete memory:/ }).click()
+  await expect(window.getByTestId('confirm-dialog')).toContainText('Later chats no longer know it')
+  await window.getByTestId('confirm-dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(entry(window, project, 'The consent page')).toBeVisible()
+  await entry(window, project, 'The consent page').getByRole('button', { name: /^Delete memory:/ }).click()
+  await window.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(entry(window, project, 'The consent page')).toHaveCount(0)
   const memoryFile = readFileSync(join(projectDir, 'MEMORY.md'), 'utf-8')
   expect(memoryFile).not.toContain('consent page')
   expect(memoryFile).toContain('Use the staging account for login tests.')
 
   await entry(window, global, 'Prefers short answers').getByRole('button', { name: /^Delete memory:/ }).click()
+  await window.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(entry(window, global, 'Prefers short answers')).toHaveCount(0)
   await expect(entry(window, global, 'Works in TypeScript')).toBeVisible()
   expect(readJson(join(profile.configDir, 'preferences.json')).notes).toBe('- Works in TypeScript')

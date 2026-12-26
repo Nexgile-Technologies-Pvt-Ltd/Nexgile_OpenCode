@@ -436,7 +436,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             organisation skill is read only */}
         {row.source !== 'plugin' && !readOnly && (
           <IconButton
-            aria-label={t('settings.skills.configureModes')}
+            aria-label={t('settings.skills.actionOn', { action: t('settings.skills.configureModes'), name: row.name })}
             title={t('settings.skills.configureModes')}
             icon={<Settings2 className="size-4" />}
             onClick={() => onConfigureModes(row)}
@@ -444,14 +444,14 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
           />
         )}
         <IconButton
-          aria-label={viewLabel}
+          aria-label={t('settings.skills.actionOn', { action: viewLabel, name: row.name })}
           title={viewLabel}
           icon={readOnly ? <Eye className="size-4" /> : <Pencil className="size-4" />}
           onClick={() => openSkillFile(row.file, undefined, readOnly)}
         />
         {row.source !== 'plugin' && !readOnly && !row.nested && (
           <IconButton
-            aria-label={t('settings.skills.deleteSkill')}
+            aria-label={t('settings.skills.actionOn', { action: t('settings.skills.deleteSkill'), name: row.name })}
             title={t('settings.skills.deleteSkill')}
             icon={<Trash2 className="size-4" />}
             onClick={() => onDelete(row)}

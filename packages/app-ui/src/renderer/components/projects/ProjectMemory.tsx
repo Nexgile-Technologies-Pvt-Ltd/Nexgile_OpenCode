@@ -22,6 +22,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { confirmDeleteMemory } from '@/lib/confirm-delete'
 
 interface ProjectMemorySectionProps {
   workspaceId: string
@@ -116,6 +117,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
   }, [draft, workspaceId, projectId, load, t])
 
   const deleteEntry = React.useCallback(async (entry: MemoryEntry) => {
+    if (!await confirmDeleteMemory(entry)) return
     try {
       const deleted = await window.electronAPI.deleteMemoryEntry(workspaceId, { scope: 'project', id: entry.id, projectId })
       if (!deleted) toast.error(t('settings.memory.deleteFailed'))

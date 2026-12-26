@@ -5,9 +5,10 @@
  */
 import type { LlmConnection } from '@nexgile/shared/config'
 import { i18n } from '@nexgile/shared/i18n'
+import type { MemoryEntry } from '@nexgile/shared/memory'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 
-export type DeletedKind = 'source' | 'server' | 'skill' | 'plugin' | 'label' | 'secret' | 'spec'
+export type DeletedKind = 'source' | 'server' | 'skill' | 'plugin' | 'label' | 'secret' | 'spec' | 'memory'
 
 /** Asks "Delete <name>?" with what goes with it; true when the person confirms. */
 export function confirmDelete(kind: DeletedKind, name: string): Promise<boolean> {
@@ -17,6 +18,17 @@ export function confirmDelete(kind: DeletedKind, name: string): Promise<boolean>
     confirmLabel: i18n.t('common.delete'),
     destructive: true,
   })
+}
+
+/** What a memory entry is called in the question: its first words, because most have no title. */
+export function memoryEntryName({ content, title }: Pick<MemoryEntry, 'content' | 'title'>): string {
+  const name = (content || title).replace(/\s+/g, ' ').trim()
+  return name.length > 60 ? `${name.slice(0, 60)}…` : name
+}
+
+/** Asks before an entry of a memory is deleted. */
+export function confirmDeleteMemory(entry: Pick<MemoryEntry, 'content' | 'title'>): Promise<boolean> {
+  return confirmDelete('memory', memoryEntryName(entry))
 }
 
 type Connection = Pick<LlmConnection, 'slug' | 'name' | 'credentialsFrom'>

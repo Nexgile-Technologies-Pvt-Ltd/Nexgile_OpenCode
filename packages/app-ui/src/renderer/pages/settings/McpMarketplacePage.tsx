@@ -27,6 +27,7 @@ import { useAtomValue } from 'jotai'
 import { ArrowLeft, ArrowUpCircle, BadgeCheck, ExternalLink, KeyRound, RefreshCw, Search, Server, WifiOff } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
+import { confirmDelete } from '@/lib/confirm-delete'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -151,14 +152,17 @@ function useInstallActions(workspaceId: string, onChanged: () => void) {
       toast.success(t('mcpMarketplace.installed.updated', { name: install.displayName, version: result.install?.version ?? '' }))
     }
   })
-  const uninstall = (install: McpInstallSummary) => run(async () => {
+  const uninstall = async (install: McpInstallSummary) => {
+    if (await confirmDelete('server', install.displayName)) await run(() => uninstallNow(install))
+  }
+  const uninstallNow = async (install: McpInstallSummary) => {
     const result = await window.electronAPI.uninstallMcpMarketplaceInstall(workspaceId, install.id)
     if (!result.ok) {
       toast.error(t('mcpMarketplace.installed.uninstallFailed', { name: install.displayName }), { description: result.error })
       return
     }
     toast.success(t('mcpMarketplace.installed.uninstalled', { name: install.displayName }), { description: install.configPath })
-  })
+  }
   return { busy, run, update, uninstall, mayChange }
 }
 

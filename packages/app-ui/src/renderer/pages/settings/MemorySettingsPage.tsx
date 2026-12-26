@@ -20,6 +20,7 @@ import { Spinner } from '@nexgile/ui'
 import type { MemoryEntry, MemoryMode, MemoryOverview, MemoryScope } from '@nexgile/shared/memory'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, IconButton } from '@/components/ui/button'
+import { confirmDeleteMemory } from '@/lib/confirm-delete'
 import { routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
 import {
@@ -132,6 +133,7 @@ export default function MemorySettingsPage() {
   }, [activeWorkspaceId, load, t])
 
   const deleteEntry = useCallback(async (scope: MemoryScope, entry: MemoryEntry, projectId?: string) => {
+    if (!await confirmDeleteMemory(entry)) return
     try {
       const deleted = await window.electronAPI.deleteMemoryEntry(activeWorkspaceId ?? null, { scope, id: entry.id, projectId })
       if (!deleted) toast.error(t('settings.memory.deleteFailed'))

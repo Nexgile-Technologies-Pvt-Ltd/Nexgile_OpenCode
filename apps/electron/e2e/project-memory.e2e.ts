@@ -119,6 +119,7 @@ test('the project page shows, edits, deletes and clears project memory and turns
 
   // Delete one entry.
   await entry(window, 'Release on Fridays').getByRole('button', { name: /^Delete memory:/ }).click()
+  await window.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(entry(window, 'Release on Fridays')).toHaveCount(0)
   expect(readFileSync(join(alphaDir, 'MEMORY.md'), 'utf-8')).not.toContain('Release on Fridays')
 
