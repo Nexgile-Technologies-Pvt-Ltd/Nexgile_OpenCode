@@ -5,7 +5,8 @@
  * `workspace_starting`, a close without a code (1006, the instance died) and a refused or failed upgrade (the API is
  * down); never after a close that ends the tab (4104 protocol violation, 4106 session ended), which is recorded.
  * The retry is a fixed `retryMs` (1 s, the web client's shortest), so the time measured is the platform's, not a
- * backoff's.
+ * backoff's. An attempt that nobody answers is given up after 10 s, as the web client's (`connectTimeout` of
+ * packages/server-core/src/transport/client.ts).
  *
  * Each drop is kept: when, why, and when the tab had a working connection again (a handshake answered).
  */
@@ -46,6 +47,8 @@ export function afterClose(close: WsClose): 'now' | 'retry' | 'stop' {
   return 'stop'
 }
 
+const OPEN_TIMEOUT_MS = 10_000
+
 export class Tab {
   rpc: GatewayRpc | null = null
   readonly drops: Drop[] = []
@@ -69,7 +72,7 @@ export class Tab {
   }
 
   private open(): Promise<GatewayRpc> {
-    return GatewayRpc.open({ base: this.o.base, orgId: this.o.orgId, workspaceId: this.o.workspaceId, cookie: this.o.cookie, timeoutMs: 30_000, onUnexpectedClose: (close) => this.onClose(close) })
+    return GatewayRpc.open({ base: this.o.base, orgId: this.o.orgId, workspaceId: this.o.workspaceId, cookie: this.o.cookie, timeoutMs: 30_000, openTimeoutMs: OPEN_TIMEOUT_MS, onUnexpectedClose: (close) => this.onClose(close) })
   }
 
   /** The first connection; throws when it fails. */

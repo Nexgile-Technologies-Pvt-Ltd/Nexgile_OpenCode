@@ -59,6 +59,8 @@ export interface GatewayOpenOptions {
   /** The `Cookie` header with the session cookie. */
   cookie: string
   timeoutMs?: number
+  /** How long the connection may take until its handshake is answered (default `timeoutMs`). */
+  openTimeoutMs?: number
   /** Called once when the connection closes without `close()` having been called. */
   onUnexpectedClose?: (close: WsClose) => void
 }
@@ -78,8 +80,9 @@ export class GatewayRpc {
 
   static async open(options: GatewayOpenOptions): Promise<GatewayRpc> {
     const timeoutMs = options.timeoutMs ?? 30_000
+    const openTimeoutMs = options.openTimeoutMs ?? timeoutMs
     const url = workspaceRpcUrl(options.base, options.orgId, options.workspaceId)
-    const opened = await RawWs.open(url, { headers: { Origin: new URL(options.base).origin, Cookie: options.cookie, 'User-Agent': 'nexgile-load' }, timeoutMs })
+    const opened = await RawWs.open(url, { headers: { Origin: new URL(options.base).origin, Cookie: options.cookie, 'User-Agent': 'nexgile-load' }, timeoutMs: openTimeoutMs })
     if (isRefused(opened)) {
       let code = ''
       try {
@@ -92,9 +95,10 @@ export class GatewayRpc {
     const rpc = new GatewayRpc(opened, timeoutMs)
     let ack: { registeredChannels?: unknown }
     try {
-      ack = await rpc.handshake()
+      ack = await rpc.handshake(openTimeoutMs)
     } catch (error) {
       if (opened.closed) throw new GatewayClosed(opened.closed)
+      await rpc.close()
       throw error
     }
     rpc.registered = Array.isArray(ack.registeredChannels) ? (ack.registeredChannels as string[]) : []
@@ -120,10 +124,10 @@ export class GatewayRpc {
     return rpc
   }
 
-  private async handshake(): Promise<{ registeredChannels?: unknown }> {
+  private async handshake(timeoutMs: number): Promise<{ registeredChannels?: unknown }> {
     const id = `load-handshake-${crypto.randomUUID()}`
     this.ws.send(serializeEnvelope({ id, type: 'handshake', protocolVersion: PROTOCOL_VERSION, clientCapabilities: [] } as never))
-    const ack = await this.ws.until((m) => m?.type === 'handshake_ack' || m?.type === 'error', this.timeoutMs)
+    const ack = await this.ws.until((m) => m?.type === 'handshake_ack' || m?.type === 'error', timeoutMs)
     if (ack.type !== 'handshake_ack') throw new RpcError('handshake', ack.error?.code ?? 'error', ack.error?.message ?? '')
     return ack
   }

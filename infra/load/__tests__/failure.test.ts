@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { GatewayRpc } from '../driver/gateway.ts'
 import { afterClose, dropsBetween, Tab } from '../driver/tab.ts'
 import { apiRecoveryMs, planL8, slowestReconnect, type Request } from '../scenarios/L8-failure.ts'
 
@@ -42,6 +43,28 @@ describe('tabs', () => {
     expect(slowestReconnect(dropsBetween([tab], 0, 6_000))).toBe(2_000)
     expect(slowestReconnect(dropsBetween([tab], 0, 10_000))).toBeNull()
     expect(slowestReconnect([])).toBe(0)
+  })
+})
+
+describe('a connection that nobody answers', () => {
+  const ID = '00000000-0000-4000-8000-000000000001'
+  const open = (port: number) => GatewayRpc.open({ base: `http://127.0.0.1:${port}`, orgId: ID, workspaceId: ID, cookie: '', timeoutMs: 30_000, openTimeoutMs: 200 }).then(() => 'open', (error: Error) => error.message)
+
+  test('is given up after the time to open, not after the time of a call: before the upgrade and before the handshake', async () => {
+    const silent = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+    let closed = () => {}
+    const closing = new Promise<void>((resolve) => (closed = resolve))
+    const upgrades = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: (request, server) => (server.upgrade(request) ? undefined : new Response('', { status: 400 })), websocket: { message() {}, close: () => closed() } })
+    try {
+      const at = performance.now()
+      expect(await Promise.all([open(silent.port), open(upgrades.port!)])).toEqual([expect.stringContaining('no upgrade answer'), 'no matching message in time'])
+      expect(performance.now() - at).toBeLessThan(5_000)
+      // and is not left open
+      await closing
+    } finally {
+      silent.stop(true)
+      await upgrades.stop(true)
+    }
   })
 })
 
