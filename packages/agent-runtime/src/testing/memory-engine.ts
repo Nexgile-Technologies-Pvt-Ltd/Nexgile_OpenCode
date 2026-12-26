@@ -13,6 +13,7 @@ import {
   StepFailed,
   type StepFailure,
   type StepOptions,
+  type StepWork,
   UnknownProgram,
   UnknownRun,
 } from '../contracts/index.ts'
@@ -46,6 +47,8 @@ interface KeptRun {
   end: RunEnd | null
   /** By `step:<key>`, `wait:<name>:<number>`, `wait:<name>:<as>#<number>`, and `sleep:<time>`. */
   kept: Map<string, string>
+  /** How often each step was begun without an end that anybody knows. */
+  open: Map<string, number>
   /** `heard`: who had it, of those that wait for it together (`as`). */
   signals: Array<{ name: string; signalId: string; value: string; taken: boolean; heard: string[] }>
   over: Array<(end: RunEnd) => void>
@@ -123,7 +126,7 @@ export class MemoryEngine implements DurableEngine {
     if (!this.programs.has(program)) throw new UnknownProgram(program)
     const problem = notJson(input)
     if (problem) throw new TypeError(`The input of run ${JSON.stringify(runId)} is not JSON: ${problem}`)
-    const run: KeptRun = { runId, program, input: JSON.stringify(input), startedAt: this.clock.now().getTime(), end: null, kept: new Map(), signals: [], over: [] }
+    const run: KeptRun = { runId, program, input: JSON.stringify(input), startedAt: this.clock.now().getTime(), end: null, kept: new Map(), open: new Map(), signals: [], over: [] }
     this.store.runs.set(runId, run)
     this.begin(run)
     return 'started'
@@ -258,7 +261,7 @@ export class MemoryEngine implements DurableEngine {
       isUndone: () => false,
       now: () => new Date(here().at),
 
-      step: async <T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> => {
+      step: async <T extends Json>(key: string, work: StepWork<T>, options: StepOptions): Promise<T> => {
         checkOptions(key, options)
         await go()
         const branch = here()
@@ -267,7 +270,7 @@ export class MemoryEngine implements DurableEngine {
           // Two branches that ask for the same step share its work
           let atWork = pass.steps.get(key)
           if (!atWork) {
-            atWork = this.work(pass, key, work as (attempt: number, signal: AbortSignal) => Promise<Json>, options, kept => keep(name, kept)).then(() => null)
+            atWork = this.work(pass, key, work as StepWork<Json>, options, kept => keep(name, kept)).then(() => null)
             pass.steps.set(key, atWork)
           }
           await atWork
@@ -380,7 +383,7 @@ export class MemoryEngine implements DurableEngine {
   }
 
   /** Tries a step until it has a result that can be kept. */
-  private async work(pass: Pass, key: string, work: (attempt: number, signal: AbortSignal) => Promise<Json>, options: StepOptions, keep: (kept: Kept) => void): Promise<void> {
+  private async work(pass: Pass, key: string, work: StepWork<Json>, options: StepOptions, keep: (kept: Kept) => void): Promise<void> {
     const plan = this.stopPlan
     const isLast = plan !== null && --plan.step === 0
     const stopHere = async (place: StopPlace) => {
@@ -391,10 +394,13 @@ export class MemoryEngine implements DurableEngine {
     try {
       await stopHere('before')
       let [failures, awayInARow] = [0, 0]
+      const interrupted = pass.run.open.get(key) ?? 0
       for (let attempt = 1; ; attempt++) {
         pass.canceled.signal.throwIfAborted()
-        const result = await this.attempt(pass, key, attempt, work, options.timeoutMs)
+        pass.run.open.set(key, interrupted + 1)
+        const result = await this.attempt(pass, key, attempt, interrupted, work, options.timeoutMs)
         await stopHere('during')
+        pass.run.open.set(key, interrupted)
         const at = this.clock.now().getTime()
         if (result.kind === 'value') keep({ kind: 'value', value: result.value, at })
         else if (result.again === 'not_now' && options.retryOn !== 'never') {
@@ -432,7 +438,8 @@ export class MemoryEngine implements DurableEngine {
     pass: Pass,
     key: string,
     attempt: number,
-    work: (attempt: number, signal: AbortSignal) => Promise<Json>,
+    interrupted: number,
+    work: StepWork<Json>,
     timeoutMs: number,
   ): Promise<{ kind: 'value'; value: Json } | { kind: 'failed'; code: StepFailure; reason: string; again: 'never' | 'not_now' | 'nothing_happened' | 'may_have_happened' }> {
     const name = `${pass.run.runId}/${key}`
@@ -440,7 +447,7 @@ export class MemoryEngine implements DurableEngine {
     const controller = new AbortController()
     const timer = new AbortController()
     let late = false
-    const working = (async () => work(attempt, controller.signal))()
+    const working = (async () => work(attempt, controller.signal, interrupted))()
     working.then(
       () => (late || this.dead) && this.dropped.push(name),
       () => {},

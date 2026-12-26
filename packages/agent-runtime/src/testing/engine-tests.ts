@@ -184,6 +184,35 @@ export const engineCases: ReadonlyArray<Case<MakeEngine>> = [
     },
   },
   {
+    name: 'the work hears how often a program stopped in the middle of it; an attempt that failed, and one of another step, does not count',
+    async run(make) {
+      const heard: Record<string, number[]> = { before: [], one: [], two: [] }
+      const main: Program = async ctx => {
+        const note = (key: string, interrupted: number) => heard[key]!.push(interrupted)
+        await ctx.step('before', async (_, __, interrupted) => note('before', interrupted), once)
+        const again: StepOptions = { ...once, attempts: 2, retryOn: 'any_error' }
+        await ctx.step('one', async (_, __, interrupted) => {
+          const begun = note('one', interrupted)
+          if (begun === 1 || begun === 2) await never
+          if (begun === 3) throw new Error('cut off')
+          return null
+        }, again)
+        return ctx.step('two', async (_, __, interrupted) => (note('two', interrupted) === 1 ? await never : null), once)
+      }
+      await scene(make, { main }, async (rig, { start, ended, see }) => {
+        await start()
+        await see('the first is at work', () => heard.one!.length === 1)
+        await rig.crash()
+        await see('the first is at work again', () => heard.one!.length === 2)
+        await rig.crash()
+        await see('the second is at work', () => heard.two!.length === 1)
+        await rig.crash()
+        await ended('done')
+        expect(heard).toEqual({ before: [0], one: [0, 1, 2, 2], two: [0, 1] })
+      })
+    },
+  },
+  {
     name: 'a run that is over is not begun again after a restart',
     async run(make) {
       let begun = 0

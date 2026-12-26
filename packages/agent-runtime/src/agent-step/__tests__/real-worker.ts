@@ -185,8 +185,8 @@ function mortal(ctx: DurableContext, name: string, sql: SQL): DurableContext {
       const step: DurableContext['step'] = async (key, work, options) => {
         const result = await target.step(
           key,
-          async (attempt, signal) => {
-            const done = await work(attempt, signal)
+          async (attempt, signal, interrupted) => {
+            const done = await work(attempt, signal, interrupted)
             await sql`insert into trial_steps (run_id, key) values (${ctx.runId}, ${key}) on conflict (run_id, key) do update set times = trial_steps.times + 1`
             await dieHere(key, 'lost')
             return done

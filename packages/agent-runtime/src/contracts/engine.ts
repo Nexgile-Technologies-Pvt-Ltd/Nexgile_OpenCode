@@ -48,7 +48,8 @@ export interface DurableContext {
    *
    * `key` names the step within the run. `attempt` counts from 1; do not make a key for another system from it, because a restart begins to
    * count anew. `signal` is aborted at the timeout and when the run is canceled: work that does not look at it goes on, and its late
-   * result is dropped.
+   * result is dropped. `interrupted` says how often a program stopped in the middle of this step before, so that nobody knows how far it came:
+   * work that costs something each time it is begun has to count these.
    *
    * - Repeat: a second call with the same `key` in a run gives the first result (or the first error) and does no work.
    * - Restart: a finished step gives its kept result. One that was at work when the process stopped is **done again, whatever `retryOn`
@@ -58,7 +59,7 @@ export interface DurableContext {
    * Rejects with `StepFailed` when the last attempt failed, and also when the result is not JSON (`notJson`): the message names the step.
    * The same error comes back after a restart.
    */
-  step<T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T>
+  step<T extends Json>(key: string, work: StepWork<T>, options: StepOptions): Promise<T>
 
   /**
    * Waits for a signal with this name, or until the time `until`. No process has to be there while it waits. A signal that came earlier
@@ -98,6 +99,9 @@ export interface DurableContext {
    */
   all<T>(branches: ReadonlyArray<() => Promise<T>>, options: { atOnce: number }): Promise<T[]>
 }
+
+/** What a step does. The three are explained at `DurableContext.step`. */
+export type StepWork<T extends Json> = (attempt: number, signal: AbortSignal, interrupted: number) => Promise<T>
 
 /** How a step is tried. */
 export interface StepOptions {

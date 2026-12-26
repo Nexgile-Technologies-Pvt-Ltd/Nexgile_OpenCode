@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
 import { requireOwnerXid } from '@dbos-inc/dbos-sdk/internal/context'
 import { pause } from '../clock/index.ts'
-import { notJson, NothingHappened, NotNow, notNowPauseMs, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions } from '../contracts/index.ts'
+import { notJson, NothingHappened, NotNow, notNowPauseMs, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions, type StepWork } from '../contracts/index.ts'
 import { isDown } from '../store/index.ts'
 import type { AtWork } from './at-work.ts'
 import type { History, Kept } from './history.ts'
@@ -169,7 +169,7 @@ export class Execution implements DurableContext {
     this.movedAt = performance.now()
   }
 
-  async step<T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> {
+  async step<T extends Json>(key: string, work: StepWork<T>, options: StepOptions): Promise<T> {
     const over = this.begins(key)
     try {
       return await this.stepOnce(key, work, options)
@@ -178,7 +178,7 @@ export class Execution implements DurableContext {
     }
   }
 
-  private async stepOnce<T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> {
+  private async stepOnce<T extends Json>(key: string, work: StepWork<T>, options: StepOptions): Promise<T> {
     const { branch } = this
     let step = this.steps.get(key)
     if (!step) {
@@ -364,7 +364,7 @@ export class Execution implements DurableContext {
     return watched ? AbortSignal.any([watched, this.local.signal]) : this.local.signal
   }
 
-  private async attempts(key: string, work: (attempt: number, signal: AbortSignal) => Promise<Json>, options: StepOptions, begin: () => () => void): Promise<Kept> {
+  private async attempts(key: string, work: StepWork<Json>, options: StepOptions, begin: () => () => void): Promise<Kept> {
     const { tables, settings } = this.tools
     const canceled = this.cancelSignal()
     const holder = requireOwnerXid(this.runId)
@@ -387,7 +387,7 @@ export class Execution implements DurableContext {
         await tables.endStep(this.runId, key, attempt, { error: reason, final: true })
         return this.failure('error', reason, attempt)
       }
-      let tried = await this.attempt(key, work, attempt, options.timeoutMs, canceled)
+      let tried = await this.attempt(key, work, attempt, interruptions, options.timeoutMs, canceled)
       if (tried.ok) {
         try {
           const kept = await this.tools.values.keep(this.runId, tried.value)
@@ -413,7 +413,7 @@ export class Execution implements DurableContext {
   }
 
   /** One attempt, for as long as its time allows. A result that comes later is dropped and noted. */
-  private async attempt(key: string, work: (attempt: number, signal: AbortSignal) => Promise<Json>, attempt: number, timeoutMs: number, canceled: AbortSignal): Promise<Tried> {
+  private async attempt(key: string, work: StepWork<Json>, attempt: number, interruptions: number, timeoutMs: number, canceled: AbortSignal): Promise<Tried> {
     const time = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     let stop = () => {}
@@ -429,7 +429,7 @@ export class Execution implements DurableContext {
       )
     })
     const working = Promise.resolve()
-      .then(() => asStep({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]))))
+      .then(() => asStep({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]), interruptions)))
       .then(
         (value): Tried => {
           const problem = notJson(value)
