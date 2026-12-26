@@ -114,7 +114,8 @@ const PYTHON_SERVERS: Array<{ command: string; args: string[]; name: string }> =
 ]
 
 function pythonServer(ctx: ServerResolveContext): LanguageServerSpec {
-  const base = { id: PYTHON_SERVER_ID, languages: ['python'], extensions: ['.py', '.pyi'], watchesFiles: true }
+  // None of them watches the folder: Pyright's own watching is that of its command line, its language server is told
+  const base = { id: PYTHON_SERVER_ID, languages: ['python'], extensions: ['.py', '.pyi'] }
   for (const candidate of PYTHON_SERVERS) {
     const command = ctx.findOnPath(candidate.command)
     if (!command) continue
