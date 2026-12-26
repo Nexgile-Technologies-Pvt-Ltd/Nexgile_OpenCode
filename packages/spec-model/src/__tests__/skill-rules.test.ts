@@ -191,6 +191,8 @@ describe("the team's writing rules in a job's prompt", () => {
     expect(prompt).toContain("## The team's writing rules");
     expect(prompt).toContain('<skill name="requirements-writing-rules" title="Requirements writing rules">\n# Requirements writing rules\n\nEvery requirement has a Terminology section.\n</skill>');
     expect(prompt).toContain("where it differs from the guide above, the team's rules win");
+    // a house rule stands below the built-in text, whose examples show another form
+    expect(prompt).toContain('Where a skill says two different things about one point, follow what stands further down');
     expect(prompt.indexOf('## How to write it')).toBeLessThan(prompt.indexOf("## The team's writing rules"));
     expect(prompt.indexOf("## The team's writing rules")).toBeLessThan(prompt.indexOf('## Repository'));
     const two = buildSpecAgentJobPrompt({ ...base, writingRules: [terminology, { name: 'b', title: 'B', instructions: 'More.' }] });

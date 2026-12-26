@@ -173,6 +173,9 @@ const statusLine = (kind: 'Draft' | 'Refine', state: string, count?: number) =>
   count === undefined
     ? en('specs.agent.panel.statusLine', { kind, status: state })
     : en(count === 1 ? 'specs.agent.panel.statusDone_one' : 'specs.agent.panel.statusDone_other', { kind, status: state, count })
+/** The line of a job that ended, with the guesses that a real model left as comments. */
+const doneLine = (job: AgentJob) =>
+  statusLine('Draft', en('specs.agent.status.succeeded'), job.suggestionCount) + (job.guessCount === 0 ? '' : `, ${en(job.guessCount === 1 ? 'specs.agent.panel.guessCount_one' : 'specs.agent.panel.guessCount_other', { count: job.guessCount })}`)
 
 const inserted = (page: Page) => editorContent(page).locator('.spec-suggest-part[data-suggest-part="insert"]')
 
@@ -917,7 +920,7 @@ test.describe('agent drafting with runner containers', () => {
     const drafted = await finalOf(asked!.id)
     expect(drafted, facts(drafted)).toMatchObject({ status: 'succeeded' })
     expect(drafted.suggestionCount).toBeGreaterThan(0)
-    await expect(status(editor)).toHaveText(statusLine('Draft', en('specs.agent.status.succeeded'), drafted.suggestionCount), { timeout: 10_000 })
+    await expect(status(editor)).toHaveText(doneLine(drafted), { timeout: 10_000 })
     await expect(inserted(editor).first()).toBeVisible({ timeout: 10_000 })
     await editor.screenshot({ path: test.info().outputPath('real-model-draft.png') })
     await panel(editor).locator('[data-agent-run-accept]').click()

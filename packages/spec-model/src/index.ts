@@ -279,6 +279,7 @@ export {
   type SpecAgentJobRequest,
   type SpecAgentJobError,
   type SpecAgentJobResult,
+  LATER_RULE_WINS,
   LONG_KNOWLEDGE_FILE_RULES,
 } from './agent-jobs.ts';
 export {

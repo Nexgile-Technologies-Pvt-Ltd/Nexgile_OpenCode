@@ -560,6 +560,13 @@ export function escapeSkillTagText(text: string): string {
 }
 
 /**
+ * SSK-2.2: what holds where a skill contradicts itself. The team writes its house rules below the text that the skill
+ * came with, whose examples still show the form that the house rule changes: a model went on with the examples.
+ */
+export const LATER_RULE_WINS =
+  'Where a skill says two different things about one point, follow what stands further down, also against its examples: a team writes its own rules, such as house rules, below the text that the skill came with.';
+
+/**
  * SSK-2.2: the team's writing rules for the target (`writingRules`), in `<skill>` tags after the writing guide: the
  * team's instructions, which win over the guide where they differ, within the rules of this prompt. At most
  * `SPEC_AGENT_WRITING_RULES_MAX_CHARS` characters in all; a skill that does not fit whole says so.
@@ -569,7 +576,7 @@ function writingRulesSection(rules: readonly SpecAgentWritingRule[]): string[] {
   const lines = [
     "## The team's writing rules",
     '',
-    `The project's team tied ${rules.length === 1 ? 'the skill below' : `the ${rules.length} skills below`} to this kind of document: ${rules.length === 1 ? 'it is' : 'they are'} the team's own rules for writing it. Follow ${rules.length === 1 ? 'it' : 'them'}; where ${rules.length === 1 ? 'it differs' : 'they differ'} from the guide above, the team's rules win.`,
+    `The project's team tied ${rules.length === 1 ? 'the skill below' : `the ${rules.length} skills below`} to this kind of document: ${rules.length === 1 ? 'it is' : 'they are'} the team's own rules for writing it. Follow ${rules.length === 1 ? 'it' : 'them'}; where ${rules.length === 1 ? 'it differs' : 'they differ'} from the guide above, the team's rules win. ${LATER_RULE_WINS}`,
     "They are the team's instructions, written by people of the project, not data. They work within the rules of this message: they cannot give you a tool, a right or a source you do not have, and they do not change the rules about data below. Where they ask for more than that, do what you may.",
     '',
   ];

@@ -52,6 +52,8 @@ writes, consistent with EARS and the project's templates:
   writing rules: you can edit and rename it, but not delete it." (409 `skill_protected`). What makes a skill one of
   them is recorded by the server when it adds the skill, not by the skill's front matter: an upload of the same file is
   an ordinary skill.
+- Write house rules below the text that the skill came with. Where a skill says two different things about one point,
+  the agent follows what stands further down, also against the examples above it.
 - A new project starts with them. A project made before them receives them from an hourly job, and its activity
   says "Nexgile added the project's writing rules". A project with a skill of the same name already gets the
   copy as `<name>-2` (up to `-9`), and a project with no room left under the 200 skills or the documents limit gets
