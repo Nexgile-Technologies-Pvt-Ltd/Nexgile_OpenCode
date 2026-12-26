@@ -88,6 +88,7 @@ import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager, MessageAdmission } from '../session-manager-interface'
 import { quotedCodeDifferences } from './quoted-code'
+import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
 
@@ -114,7 +115,7 @@ const CODE_WAIT_MS = 30_000
 const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-chat-'
 
-type ChatSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type ChatSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 
 /** `HEAD` of a checkout, or null when it cannot be read. */
 export type CommitReader = (folder: string) => Promise<string | null>
@@ -228,11 +229,13 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
   const removeSource = (root: string, slug: string) => removeSpecsMcpSource(root, slug, log, TAG)
   const saveToken = saveSpecsMcpToken
 
-  /** Removes `specs-chat-*` sources no kept chat uses (left by a runner that stopped while it kept them). */
-  async function sweep(root: string): Promise<void> {
+  /** Removes `specs-chat-*` sources and chat sessions no kept chat uses (left by a runner that stopped while it kept them). */
+  async function sweep(root: string, engineWorkspaceId: string): Promise<void> {
     if (swept.has(root)) return
     swept.add(root)
     const inUse = (name: string) => [...chats.values()].some((c) => c.slug === name) || [...starting.keys()].some((id) => specAgentChatSourceSlug(id) === name)
+    const kept = (sessionId: string) => [...chats.values()].some((c) => c.sessionId === sessionId)
+    await sweepSpecAgentSessions(sessions, engineWorkspaceId, [SPEC_AGENT_SESSION_NAMES.chat], kept, log, TAG)
     await sweepSpecsMcpSources(root, SOURCE_PREFIX, inUse, log, TAG)
   }
 
@@ -255,6 +258,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     } catch (err) {
       log.warn(`SPECS_AGENT_CHAT: chat ${kept.chatId} session ${kept.sessionId} not deleted: ${errName(err)}`)
     }
+    keepSpecAgentSessionApart(kept.sessionId, false)
     if (kept.slug) {
       try {
         await removeSource(kept.workspaceRoot, kept.slug)
@@ -328,7 +332,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
   }
 
   async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentChatRequest): Promise<SpecAgentChatStart> {
-    await sweep(root)
+    await sweep(root, engineWorkspaceId)
     const missing = await codeNotHere(req)
     if (missing) throw new Error(missing)
     const reachable = req.mcp ? await probe(req.mcp, AGENT_CHAT_PROBE_MS) : false
@@ -357,7 +361,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         session = await sessions.createSession(
           engineWorkspaceId,
           {
-            name: `Ask the agent: ${req.chatId}`,
+            name: `${SPEC_AGENT_SESSION_NAMES.chat}${req.chatId}`,
             hidden: true,
             unattended: true,
             permissionMode: 'safe',
@@ -376,6 +380,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       // GRN-2: nobody watches the turn: the app's own question tools are not offered (the Specs ask_questions is)
       setSessionUnwatched(session.id, true)
       setSessionForSpecsAgent(session.id, true)
+      // what other people asked and read on this machine is not this person's to read
+      keepSpecAgentSessionApart(session.id, true)
       // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
       setSessionVerbatim(session.id, true)
       kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, llmConnection: req.llmConnection ?? null, model: req.model ?? null, idle: null, running: null, last: null }

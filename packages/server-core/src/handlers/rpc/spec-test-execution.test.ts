@@ -26,7 +26,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
+import { isSessionKeptApart, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
 import {
   SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES,
   SPEC_PROGRAM_PAGES_FILE,
@@ -87,6 +87,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   const sent: Array<{ id: string; message: string }> = []
   const canceled: string[] = []
   const deleted: string[] = []
+  /** The sessions of the workspace when the runner starts */
+  const leftBehind: Array<{ id: string; workspaceId: string; name: string; hidden?: boolean }> = []
   const listeners = new Set<(e: Completion) => void>()
   const activity = new Map<string, Set<Activity>>()
   const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
@@ -115,6 +117,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       setTimeout(() => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'interrupted' }), 5)
     },
     async deleteSession(id: string) { deleted.push(id) },
+    getSessions: (workspaceId?: string) => leftBehind.filter((s) => s.workspaceId === workspaceId),
     getSessionSnapshot(id: string) {
       const u = usage.get(id)
       return u ? { id, model: 'deepseek-chat', tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
@@ -127,7 +130,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       return () => set.delete(l)
     },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind }
 }
 
 interface BrowserFaults {
@@ -380,6 +383,8 @@ describe('specs:runTestExecution', () => {
     expect(isUnwatchedSession('s1')).toBe(true)
     // AGT-4: the platform writes the run's messages: their `[file:…]` reach the model as written
     expect(isVerbatimSession('s1')).toBe(true)
+    // the workspace's other sessions are other people's
+    expect(isSessionKeptApart('s1')).toBe(true)
 
     const result = await h.ended(id.executionId)
     // the browser was open on the address and recording (WebM) before the turn's message went
@@ -432,7 +437,7 @@ describe('specs:runTestExecution', () => {
     // idle: the session, its browser, the source and the credential go
     await Bun.sleep(SHORT_IDLE + 200)
     expect(h.deleted).toEqual(['s1'])
-    expect([isUnwatchedSession('s1'), isVerbatimSession('s1')]).toEqual([false, false])
+    expect([isUnwatchedSession('s1'), isVerbatimSession('s1'), isSessionKeptApart('s1')]).toEqual([false, false, false])
     expect(h.fb.calls.at(-1)).toEqual(['destroy', 's1'])
     expect(existsSync(h.fb.sessionDir('s1'))).toBe(false)
     expect(existsSync(sourceDir(id.runId))).toBe(false)
@@ -815,7 +820,13 @@ describe('specs:runTestExecution', () => {
     mkdirSync(evidenceDir(leftover.runId, leftover.executionId), { recursive: true })
     writeFileSync(join(evidenceDir(leftover.runId, leftover.executionId), 'recording.webm'), 'old')
     const h = harness((t) => { setTimeout(() => t.finish(REPLY), 5) })
+    h.leftBehind.push(
+      { id: 'old-run', workspaceId: WORKSPACE_ID, name: `Run tests: ${leftover.runId}`, hidden: true },
+      { id: 'old-program', workspaceId: WORKSPACE_ID, name: `Program without source: ${leftover.runId}`, hidden: true },
+      { id: 'a-persons', workspaceId: WORKSPACE_ID, name: 'Run tests: every night' },
+    )
     await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect(h.deleted).toEqual(['old-run', 'old-program'])
     expect(existsSync(sourceDir(leftover.runId))).toBe(false)
     expect(existsSync(join(root, 'sources', other))).toBe(true)
     expect(existsSync(join(evidenceRoot, leftover.runId))).toBe(false)

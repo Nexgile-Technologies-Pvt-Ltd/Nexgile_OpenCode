@@ -27,6 +27,7 @@ import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import { SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 
 export interface RunnerSandboxPaths {
@@ -175,7 +176,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       sandbox = opts.createSandbox?.({ purpose: req.purpose, ...(req.sessionId ? { sessionId: req.sessionId } : {}), interactive }) ?? new SessionSandbox({
         sessionId: id,
         ...(opts.loadSettings ? { loadSettings: opts.loadSettings } : {}),
-        workspaceRootPath: opts.paths.workspaceRoot,
+        // a session kept apart (the Specs agent's) sees its own folder of the workspace's only: the others are other people's chats
+        ...(isSessionKeptApart(req.sessionId) ? {} : { workspaceRootPath: opts.paths.workspaceRoot }),
         homeDir: opts.paths.homeDir,
         configDir: opts.paths.configDir,
         extraHiddenPaths: () => hidden,

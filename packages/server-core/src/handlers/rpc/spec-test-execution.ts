@@ -80,6 +80,7 @@ import type { IBrowserPaneManager } from '../browser-pane-manager-interface'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { ProgramPages, type ProgramBrowser } from './program-pages'
+import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
 
@@ -102,7 +103,7 @@ const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-testrun-'
 const TAG = 'SPECS_TEST_EXECUTION'
 
-type RunSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type RunSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 /** What the runner asks of the browser host (`@nexgile/browser-host`'s manager on the cloud runner). */
 export type TestExecutionBrowser = Pick<IBrowserPaneManager, 'createForSessionAsync' | 'navigate' | 'screenshot' | 'browserRecordingAsync' | 'destroyForSession'> & Partial<ProgramBrowser>
 
@@ -217,7 +218,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
 
   const removeSource = (root: string, slug: string) => removeSpecsMcpSource(root, slug, log, TAG)
 
-  async function sweep(root: string): Promise<void> {
+  async function sweep(root: string, engineWorkspaceId: string): Promise<void> {
     if (!evidenceSwept) {
       evidenceSwept = true
       // a runner that stopped left its unreleased files: nobody can read them now
@@ -232,6 +233,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     if (swept.has(root)) return
     swept.add(root)
     const inUse = (name: string) => [...runs.values()].some((r) => r.slug === name) || [...starting.keys()].some((id) => specTestRunSourceSlug(id) === name)
+    const kept = (sessionId: string) => [...runs.values()].some((r) => r.sessionId === sessionId)
+    await sweepSpecAgentSessions(sessions, engineWorkspaceId, [SPEC_AGENT_SESSION_NAMES.testRun, SPEC_AGENT_SESSION_NAMES.program], kept, log, TAG)
     await sweepSpecsMcpSources(root, SOURCE_PREFIX, inUse, log, TAG)
   }
 
@@ -280,6 +283,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     } catch (err) {
       log.warn(`${TAG}: run ${kept.runId} session ${kept.sessionId} not deleted: ${errName(err)}`)
     }
+    keepSpecAgentSessionApart(kept.sessionId, false)
     try {
       await removeSource(kept.workspaceRoot, kept.slug)
     } catch (err) {
@@ -341,7 +345,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
   const noUsage = (): SpecTestExecutionUsage => ({ inputTokens: 0, outputTokens: 0, costUsd: 0, toolCalls: 0 })
 
   async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecTestExecutionRequest, browserHost: TestExecutionBrowser): Promise<SpecTestExecutionStart> {
-    await sweep(root)
+    await sweep(root, engineWorkspaceId)
     const reachable = await probe(req.mcp, SPECS_MCP_PROBE_MS)
     const canceled = () => new Error('The test execution was canceled before it started.')
     if (canceledWhileStarting.has(req.runId)) throw canceled()
@@ -373,7 +377,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
         session = await sessions.createSession(
           engineWorkspaceId,
           {
-            name: `${program ? 'Program without source' : 'Run tests'}: ${req.runId}`,
+            name: `${program ? SPEC_AGENT_SESSION_NAMES.program : SPEC_AGENT_SESSION_NAMES.testRun}${req.runId}`,
             hidden: true,
             unattended: true,
             permissionMode: 'safe',
@@ -391,6 +395,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       }
       // nobody watches the turn: the app's own question tools are not offered
       setSessionUnwatched(session.id, true)
+      // what other people asked and read on this machine is not this run's to read
+      keepSpecAgentSessionApart(session.id, true)
       // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
       setSessionVerbatim(session.id, true)
       kept = { runId: req.runId, workspaceRoot: root, sessionId: session.id, slug, fileBugs, program, idle: null, running: null, closing: false }

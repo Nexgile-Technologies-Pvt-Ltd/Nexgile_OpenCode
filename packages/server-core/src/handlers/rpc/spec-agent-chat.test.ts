@@ -24,7 +24,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-settings'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { getSessionReadScope, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
+import { getSessionReadScope, isSessionKeptApart, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
 import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -80,6 +80,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   const sent: Array<{ id: string; message: string }> = []
   const canceled: string[] = []
   const deleted: string[] = []
+  /** The sessions of the workspace when the runner starts */
+  const leftBehind: Array<{ id: string; workspaceId: string; name: string; hidden?: boolean }> = []
   const listeners = new Set<(e: Completion) => void>()
   const activity = new Map<string, Set<Activity>>()
   const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
@@ -120,6 +122,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       setTimeout(() => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'interrupted' }), 5)
     },
     async deleteSession(id: string) { deleted.push(id) },
+    getSessions: (workspaceId?: string) => leftBehind.filter((s) => s.workspaceId === workspaceId),
     getSessionSnapshot(id: string) {
       const u = usage.get(id)
       return u ? { id, model: 'deepseek-chat', isProcessing: processing.has(id), tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
@@ -132,7 +135,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       return () => set.delete(l)
     },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, steer, steers, processing }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind, steer, steers, processing }
 }
 
 interface HarnessOptions {
@@ -757,6 +760,17 @@ describe('specs:agentChatSend', () => {
     expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId), isSpecsAgentSession(sessionId)]).toEqual([false, false, false])
   })
 
+  it("keeps the chat's session from the others of the workspace (they are other people's) for as long as it lives", async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('Done.'), 5) })
+    const { sessionId } = (await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))) as SpecAgentChatStart
+    expect(isSessionKeptApart(sessionId)).toBe(true)
+    await h.ended(id.messageId)
+    expect(isSessionKeptApart(sessionId)).toBe(true)
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(isSessionKeptApart(sessionId)).toBe(false)
+  })
+
   // RPO-7.2
   it('says what a stopped answer used, also when its turn had ended already', async () => {
     const id = ids()
@@ -1008,6 +1022,30 @@ describe('specs:agentChatSend', () => {
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: missingFolder() })))).rejects.toThrow('does not exist on this runner')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, 'no-such-workspace', request(id)))).rejects.toThrow('Workspace not found')
     expect(h.created).toEqual([])
+  })
+
+  it('deletes the chat sessions a restarted runner left behind at its first turn, and no other session', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('ok'), 5) })
+    h.leftBehind.push(
+      { id: 'old-1', workspaceId: WORKSPACE_ID, name: `Ask the agent: ${ids().chatId}`, hidden: true },
+      // the very chat that goes on now: its old session is as unknown to this process as the others
+      { id: 'old-2', workspaceId: WORKSPACE_ID, name: `Ask the agent: ${id.chatId}`, hidden: true },
+      { id: 'job', workspaceId: WORKSPACE_ID, name: `Specs agent: ${ids().chatId}`, hidden: true },
+      { id: 'elsewhere', workspaceId: 'another-workspace', name: `Ask the agent: ${ids().chatId}`, hidden: true },
+      { id: 'a-persons', workspaceId: WORKSPACE_ID, name: 'Ask the agent: how do I do this?' },
+      { id: 'thread', workspaceId: WORKSPACE_ID, name: 'Repair the sign-in', hidden: true },
+    )
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: 60_000 }))
+    expect(h.deleted).toEqual(['old-1', 'old-2'])
+    await h.ended(id.messageId)
+    // only once: a session of this process with such a name is a chat that is kept
+    const next = ids()
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(next, { idleMs: SHORT_IDLE }))
+    await h.ended(next.messageId)
+    expect(h.deleted).toEqual(['old-1', 'old-2'])
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, { chatId: id.chatId }).catch(() => {})
+    await Bun.sleep(SHORT_IDLE + 200)
   })
 
   it('removes chat sources a restarted runner left behind at its first turn, and only those', async () => {

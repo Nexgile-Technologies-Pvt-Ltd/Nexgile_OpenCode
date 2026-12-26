@@ -1126,7 +1126,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // ============================================================
   // Before every rule, mode and prompt: no answer, "Always Allow" or rule opens them. Desktop never
   // sets the forced mode, so this is null there.
-  if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId })) {
+  if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId, sessionPath: getSessionPath(workspaceRootPath, sessionId) })) {
     return { type: 'block', reason: CLOUD_PATH_REFUSAL };
   }
   // What only the workspace's owner may change (its sources, scheduled tasks, permissions) stays theirs

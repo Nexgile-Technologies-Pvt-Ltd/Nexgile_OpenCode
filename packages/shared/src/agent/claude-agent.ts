@@ -54,6 +54,7 @@ import * as persistentQuery from './claude-agent/persistent-query.ts'
 import * as lifecycle from './claude-agent/lifecycle.ts'
 import { getSessionMemoryPolicy } from '../memory/session-policy.ts'
 import { formatMemoryPolicyChangeNotice } from '../memory/prompt.ts'
+import { isSessionKeptApart } from './session-scoped-tool-callback-registry.ts'
 import * as chatTurnModule from './claude-agent/chat-turn.ts'
 import * as promptBuilding from './claude-agent/prompt-building.ts'
 import * as errors from './claude-agent/errors.ts'
@@ -210,7 +211,8 @@ export class ClaudeAgent extends BaseAgent {
     this.sessionSandbox ??= new SessionSandbox({
       sessionId,
       sessionPath: getSessionPath(this.workspaceRootPath, sessionId),
-      workspaceRootPath: this.workspaceRootPath,
+      // a session kept apart sees its own folder of the workspace's only
+      ...(isSessionKeptApart(sessionId) ? {} : { workspaceRootPath: this.workspaceRootPath }),
       log: (msg) => this.onDebug?.(msg),
     });
     return this.sessionSandbox;

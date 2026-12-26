@@ -273,6 +273,22 @@ export function isSpecsAgentSession(sessionId: string | undefined): boolean {
   return !!sessionId && specsAgentSessions.has(sessionId);
 }
 
+// The sessions of a machine that works for several people (a project's agent workspace): each chat with the Specs agent is one
+// person's, and what it read went by that person's rights. Such a session has a folder of its own beside the others', so it
+// is kept from all of the app's own folder but that (cloud-path-guard.ts for file tools, `SessionSandbox` for commands).
+const apartSessions = new Set<string>();
+
+/** Keeps a session from the other sessions of its workspace (their chats, saved results and sources), or lets it go. */
+export function setSessionKeptApart(sessionId: string, keptApart: boolean): void {
+  if (keptApart) apartSessions.add(sessionId);
+  else apartSessions.delete(sessionId);
+}
+
+/** Whether the session may see nothing of the other sessions of its workspace (`setSessionKeptApart`). */
+export function isSessionKeptApart(sessionId: string | undefined): boolean {
+  return !!sessionId && apartSessions.has(sessionId);
+}
+
 // Jobs of the Specs agent that have all they need in their prompt (a rule's history, a file's chapters): what they read was
 // written by people, so they are offered no tool at all, and no text in it can have them read something else.
 const promptOnlySessions = new Set<string>();

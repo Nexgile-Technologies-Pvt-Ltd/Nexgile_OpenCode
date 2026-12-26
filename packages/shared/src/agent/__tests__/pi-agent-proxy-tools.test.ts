@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { ensureConfigDir } from '../../config/storage/config-file.ts'
 import { PiAgent } from '../pi-agent.ts'
-import { setSessionForSpecsAgent, setSessionPromptOnly } from '../session-scoped-tool-callback-registry.ts'
+import { setSessionForSpecsAgent, setSessionKeptApart, setSessionPromptOnly } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionPath } from '../../sessions/storage.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
 
@@ -123,6 +124,17 @@ describe('PiAgent proxy tools', () => {
       expect([...disabled()[0]!].sort()).toEqual(['bash', 'edit', 'find', 'grep', 'ls', 'read', 'update_todo_list', 'web_fetch', 'web_search', 'write'])
     } finally {
       setSessionPromptOnly('pi-proxy-tools', false)
+    }
+  })
+
+  it('a session kept apart starts in its own folder, not in the one with everybody\'s sessions', () => {
+    const cwd = () => (createAgent().agent as any).resolvedCwd()
+    expect(cwd()).toBe('/tmp/pi-proxy-tools-ws')
+    setSessionKeptApart('pi-proxy-tools', true)
+    try {
+      expect(cwd()).toBe(getSessionPath('/tmp/pi-proxy-tools-ws', 'pi-proxy-tools'))
+    } finally {
+      setSessionKeptApart('pi-proxy-tools', false)
     }
   })
 

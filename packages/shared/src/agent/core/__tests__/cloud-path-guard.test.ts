@@ -25,6 +25,7 @@ import { permissionsConfigCache } from '../../permissions-config.ts'
 import { PermissionManager } from '../permission-manager.ts'
 import { folderScopeRememberKey, getFolderScopeViolation } from '../folder-scope.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts'
+import { setSessionKeptApart } from '../../session-scoped-tool-callback-registry.ts'
 
 // The guard runs only in the cloud runner's Linux image, and its deny list is Linux paths (/proc, /data/...): on Windows
 // they resolve to D:\data and the like, and a link to /data/config names nothing (DSK-06)
@@ -295,6 +296,90 @@ linuxOnly('runPreToolUseChecks in the cloud', () => {
         const result = runPreToolUseChecks(checkInput('Read', { file_path: path }, mode))
         expect(['allow', 'prompt', 'modify']).toContain(result.type)
         expect(JSON.stringify(result)).not.toContain(CLOUD_PATH_REFUSAL)
+      }
+    }
+  })
+})
+
+linuxOnly('files a tool attaches', () => {
+  const attach = (tool: string, attachments: unknown) => cloudFileToolRefusal(`mcp__session__${tool}`, { prompt: 'x', attachments }, { cwd: checkout, sessionId: SESSION, sessionPath: session })
+
+  it('go by the same list as those of the file tools, in each form a tool takes them', () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    for (const tool of ['call_llm', 'spawn_session', 'send_agent_message']) {
+      for (const [path, pathClass] of denied()) {
+        expect([tool, path, attach(tool, [path])?.pathClass]).toEqual([tool, path, pathClass])
+        expect(attach(tool, [join(checkout, 'app.ts'), { path, startLine: 1, endLine: 5 }])?.pathClass).toBe(pathClass)
+      }
+      expect(attach(tool, [join(checkout, 'env-link')])?.pathClass).toBe('proc')
+      // from the session's folder, as call_llm reads a relative path, and from the home folder
+      expect(attach(tool, ['../../../config/config.json'])?.pathClass).toBe('config')
+      expect(attach(tool, ['~/.claude/.credentials.json'])?.pathClass).toBe('home')
+      for (const fine of [undefined, [], 'text', [null, 7, {}], ['notes.md', join(checkout, 'app.ts'), { path: join(session, 'notes.md') }]]) expect(attach(tool, fine)).toBeNull()
+    }
+    expect(cloudFileToolRefusal('mcp__github__create_issue', { attachments: ['/proc/self/environ'] }, { cwd: checkout })).toBeNull()
+  })
+
+  it('are left alone on the desktop', () => {
+    delete process.env.NEXGILE_SANDBOX_REQUIRED
+    expect(attach('call_llm', ['/proc/self/environ'])).toBeNull()
+  })
+})
+
+linuxOnly('a session kept apart from the others of its workspace', () => {
+  let sessions: string
+  let own: string
+  let anothers: string
+  const APART = 'apart-1'
+
+  beforeEach(() => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    const root = join(config, 'workspaces', 'cloud', '.nexgile')
+    sessions = join(root, 'sessions')
+    own = join(sessions, APART)
+    anothers = join(sessions, 'another-persons')
+    for (const dir of [join(own, 'long_responses'), join(anothers, 'long_responses'), join(root, 'sources', 'specs-chat-1'), join(config, 'docs'), join(config, 'skills', 'review'), join(config, 'skills-plan'), join(config, 'org-skills', 'org-1', 'checkouts', 'house')]) mkdirSync(dir, { recursive: true })
+    for (const file of [join(own, 'session.jsonl'), join(own, 'long_responses', 'a.txt'), join(anothers, 'session.jsonl'), join(anothers, 'long_responses', 'b.txt'), join(root, 'sources', 'specs-chat-1', 'config.json'), join(config, 'docs', 'skills.md'), join(config, 'skills', 'review', 'SKILL.md'), join(config, 'skills-plan', 'x.md'), join(config, 'org-skills', 'org-1', 'checkouts', 'house', 'SKILL.md'), join(config, 'org-skills', 'org-1', 'state.json')]) writeFileSync(file, 'text')
+    symlinkSync(join(anothers, 'session.jsonl'), join(checkout, 'chat-link'))
+    setSessionKeptApart(APART, true)
+  })
+  afterEach(() => setSessionKeptApart(APART, false))
+
+  const refusal = (tool: string, input: Record<string, unknown>, sessionId = APART) => cloudFileToolRefusal(tool, input, { cwd: checkout, sessionId, sessionPath: join(sessions, sessionId) })
+
+  it('reads nothing of another session with any file tool or as an attachment, and everything of its own', () => {
+    for (const path of [join(anothers, 'session.jsonl'), join(anothers, 'long_responses', 'b.txt'), join(config, 'workspaces', 'cloud', '.nexgile', 'sources', 'specs-chat-1', 'config.json'), join(checkout, 'chat-link'), join(config, 'org-skills', 'org-1', 'state.json'), join(own, '..', 'another-persons', 'session.jsonl')]) {
+      for (const tool of SEVEN) expect([tool, path, refusal(tool, toolInput(tool, path))?.pathClass]).toEqual([tool, path, 'config'])
+      expect(refusal('mcp__session__call_llm', { attachments: [path] })?.pathClass).toBe('config')
+    }
+    expect(refusal('mcp__session__call_llm', { attachments: [`../another-persons/session.jsonl`] })?.pathClass).toBe('config')
+    // what holds the others' folders is not searched or listed either
+    for (const tool of ['Grep', 'Glob', 'LS', 'Find']) for (const path of [sessions, join(config, 'workspaces'), config]) expect([tool, path, refusal(tool, toolInput(tool, path))?.pathClass]).toEqual([tool, path, 'config'])
+
+    for (const path of [join(own, 'session.jsonl'), join(own, 'long_responses', 'a.txt'), join(config, 'docs', 'skills.md'), join(config, 'skills', 'review', 'SKILL.md'), join(config, 'skills-plan', 'x.md'), join(config, 'org-skills', 'org-1', 'checkouts', 'house', 'SKILL.md'), join(checkout, 'app.ts')]) {
+      expect([path, refusal('Read', { file_path: path })]).toEqual([path, null])
+      expect(refusal('mcp__session__call_llm', { attachments: [path] })).toBeNull()
+    }
+    for (const path of [own, join(own, 'long_responses'), checkout]) expect([path, refusal('Grep', toolInput('Grep', path))]).toEqual([path, null])
+  })
+
+  it('changes nothing for a session that is not: a person\'s own workspace', () => {
+    expect(refusal('Read', { file_path: join(anothers, 'session.jsonl') }, 'a-persons')).toBeNull()
+    expect(refusal('Grep', toolInput('Grep', sessions), 'a-persons')).toBeNull()
+    expect(refusal('mcp__session__call_llm', { attachments: [join(anothers, 'session.jsonl')] }, 'a-persons')).toBeNull()
+  })
+
+  it('is refused by the checks every tool call goes through, in every mode', () => {
+    const root = join(config, 'workspaces', 'cloud', '.nexgile')
+    for (const mode of ['safe', 'ask', 'allow-all'] as const) {
+      const check = (tool: string, input: Record<string, unknown>) => runPreToolUseChecks({ ...checkInput(tool, input, mode), sessionId: APART, workspaceRootPath: root })
+      initializeModeState(APART, mode)
+      try {
+        expect(check('Read', { file_path: join(anothers, 'session.jsonl') })).toEqual({ type: 'block', reason: CLOUD_PATH_REFUSAL })
+        expect(check('mcp__session__call_llm', { prompt: 'x', attachments: [join(anothers, 'session.jsonl')] })).toEqual({ type: 'block', reason: CLOUD_PATH_REFUSAL })
+        expect(check('Read', { file_path: join(own, 'long_responses', 'a.txt') })).not.toMatchObject({ type: 'block' })
+      } finally {
+        cleanupModeState(APART)
       }
     }
   })

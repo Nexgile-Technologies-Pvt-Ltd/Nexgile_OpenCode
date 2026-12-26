@@ -28,7 +28,7 @@ import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
-import { getSessionReadScope, getSessionScopedToolCallbacks, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
+import { getSessionReadScope, getSessionScopedToolCallbacks, isSessionKeptApart, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
@@ -448,7 +448,10 @@ export abstract class BaseAgent implements AgentBackend {
   constructor(config: BackendConfig, defaultModel: string, contextWindow?: number) {
     this.config = config;
     // Use session's workingDirectory if set (user-changeable), fallback to workspace root
-    this.workingDirectory = config.session?.workingDirectory ?? config.workspace.rootPath ?? process.cwd();
+    // A session kept apart starts in its own folder: the workspace's holds the others', and commands may write where they start
+    const sessionId = config.session?.id;
+    const ownFolder = sessionId && isSessionKeptApart(sessionId) ? getSessionPath(config.workspace.rootPath, sessionId) : undefined;
+    this.workingDirectory = config.session?.workingDirectory ?? ownFolder ?? config.workspace.rootPath ?? process.cwd();
     this._sessionId = config.session?.id || `agent-${Date.now()}`;
     this._model = config.model || defaultModel;
     // Managed settings (issue #79): never keep a utility model the organization does not allow.

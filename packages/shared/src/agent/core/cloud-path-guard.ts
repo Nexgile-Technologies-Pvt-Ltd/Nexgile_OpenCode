@@ -15,14 +15,20 @@
  * `<home>/.claude/.credentials.json`. The session's own folders and thread worktrees in the config folder stay
  * readable. The desktop never sets the forced mode, so its file tools are unchanged.
  *
+ * A session that is kept apart (`setSessionKeptApart`: an answer of the Specs agent, whose workspace works for a whole
+ * project) reads nothing in the config folder but its own folder, the skills and the agent's guides: the other sessions
+ * there are other people's chats. The files that `call_llm`, `spawn_session` and `send_agent_message` attach go by the
+ * same list as those of the file tools, for every session.
+ *
  * This is a guard, not a boundary: the agent process is not in bubblewrap, and the container is the boundary (D2).
  */
 
-import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
+import { isSessionKeptApart } from '../session-scoped-tool-callback-registry.ts';
 
 /** What a refused path was, for the metric and the log line (never the path itself). */
 export type CloudPathClass = 'proc' | 'sys' | 'run' | 'config' | 'volume' | 'home';
@@ -34,6 +40,8 @@ export interface CloudDenyEntry {
   pathClass: CloudPathClass;
   /** tree: the path and everything in it; file: exactly the path; config-top: the folder's own settings and credential files. */
   kind: 'tree' | 'file' | 'config-top';
+  /** Of a tree: folders in it that are not on the list. */
+  except?: readonly string[];
 }
 
 export interface CloudDenyFolders {
@@ -62,6 +70,22 @@ export function cloudDenyList(folders: CloudDenyFolders): CloudDenyEntry[] {
   ];
 }
 
+/**
+ * What a session that is kept apart may not read: the config folder, but for its own folder, the skills (their scripts
+ * and files) and the agent's guides. The same folders as its commands see (`SessionSandbox`).
+ */
+export function keptApartDenyEntry(configDir: string, sessionPath: string | undefined): CloudDenyEntry {
+  const config = resolve(configDir);
+  const folders = (dir: string) => { try { return readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name); } catch { return []; } };
+  const except = [
+    ...(sessionPath ? [resolve(sessionPath)] : []),
+    join(config, 'docs'),
+    ...folders(config).filter(name => name === 'skills' || name.startsWith('skills-')).map(name => join(config, name)),
+    ...folders(join(config, 'org-skills')).map(id => join(config, 'org-skills', id, 'checkouts')),
+  ];
+  return { path: config, pathClass: 'config', kind: 'tree', except: [...new Set(except.flatMap(path => [path, canonical(path)]))] };
+}
+
 let configured: CloudDenyEntry[] | null = null;
 
 /** The cloud runner sets the list for its folders at start; null goes back to the default. */
@@ -71,7 +95,7 @@ export function setCloudDenyList(entries: readonly CloudDenyEntry[] | null): voi
 
 /** The list in force: the runner's, else one for the folders this process was started with. */
 export function getCloudDenyList(env: NodeJS.ProcessEnv = process.env): CloudDenyEntry[] {
-  if (configured) return configured;
+  if (configured) return [...configured];
   return cloudDenyList({ dataDir: env.NEXGILE_RUNNER_DATA_DIR || '/data', configDir: resolveConfigDir(env), homeDir: env.HOME || homedir() });
 }
 
@@ -108,7 +132,7 @@ function isConfigTopFile(path: string, configDir: string): boolean {
 
 function classOf(path: string, list: readonly CloudDenyEntry[]): CloudPathClass | null {
   for (const entry of list) {
-    if (entry.kind === 'tree' ? inside(path, entry.path) : entry.kind === 'file' ? path === entry.path : isConfigTopFile(path, entry.path)) return entry.pathClass;
+    if (entry.kind === 'tree' ? inside(path, entry.path) && !entry.except?.some(folder => inside(path, folder)) : entry.kind === 'file' ? path === entry.path : isConfigTopFile(path, entry.path)) return entry.pathClass;
   }
   return null;
 }
@@ -145,6 +169,22 @@ const FILE_TOOLS: Record<string, { field: 'file_path' | 'notebook_path' | 'path'
   Find: { field: 'path', search: true },
 };
 
+/** Tools that send the files they are given to a model or to another session, and the field that lists them. */
+const ATTACHING_TOOLS: Record<string, 'attachments'> = {
+  mcp__session__call_llm: 'attachments',
+  mcp__session__spawn_session: 'attachments',
+  mcp__session__send_agent_message: 'attachments',
+};
+
+/** The paths in a list of attachments: each a path, or `{ path }`. */
+function attachedPaths(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(item => {
+    const path = typeof item === 'string' ? item : (item as { path?: unknown } | null)?.path;
+    return typeof path === 'string' && path.trim() ? [path.trim()] : [];
+  });
+}
+
 export function expandHome(path: string, home: string): string {
   if (path === '~') return home;
   if (path.startsWith('~/')) return join(home, path.slice(2));
@@ -175,6 +215,8 @@ export interface CloudPathGuardContext {
   /** Where relative paths start (the session's working directory). */
   cwd: string;
   sessionId?: string;
+  /** The session's folder: where a relative path of an attachment starts, and what a session kept apart may read. */
+  sessionPath?: string;
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
 }
@@ -195,13 +237,24 @@ export function cloudFileToolRefusal(toolName: string, input: Record<string, unk
   try {
     if (!isSandboxForced(ctx.env ?? process.env)) return null;
     const tool = FILE_TOOLS[toolName];
-    if (!tool) return null;
+    const attaching = ATTACHING_TOOLS[toolName];
+    if (!tool && !attaching) return null;
     const home = ctx.homeDir ?? ctx.env?.HOME ?? process.env.HOME ?? homedir();
     const list = getCloudDenyList(ctx.env ?? process.env);
-    const raw = input[tool.field] ?? input.path ?? input.file_path ?? input.notebook_path;
+    if (isSessionKeptApart(ctx.sessionId)) {
+      const config = list.find(entry => entry.kind === 'config-top')?.path ?? resolveConfigDir(ctx.env ?? process.env);
+      list.push(keptApartDenyEntry(config, ctx.sessionPath));
+    }
+    const raw = (tool ? input[tool.field] : undefined) ?? input.path ?? input.file_path ?? input.notebook_path;
     const given = typeof raw === 'string' && raw.trim() ? resolve(ctx.cwd, expandHome(raw.trim(), home)) : null;
     let pathClass: CloudPathClass | null = null;
-    if (tool.search) {
+    if (!tool) {
+      // From the session's folder, as `call_llm` reads a relative path, and from the working directory
+      const bases = [ctx.sessionPath, ctx.cwd].filter((base): base is string => !!base);
+      for (const path of attachedPaths(input[attaching!])) {
+        for (const base of bases) pathClass ??= classifyCloudPath(resolve(base, expandHome(path, home)), list);
+      }
+    } else if (tool.search) {
       const root = given ?? resolve(ctx.cwd);
       pathClass = classifyCloudSearchRoot(root, list);
       // A pattern searches from its own fixed part (`Glob` `/proc/*/environ`, `../../run/*`); Grep's is a regex

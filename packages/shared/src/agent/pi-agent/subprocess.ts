@@ -19,7 +19,7 @@ import { loadProjectById, buildProjectPromptContext } from '../../projects/stora
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
-import { isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
+import { isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -358,6 +358,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     workingDirectory,
     // Multi-root (E2-10): folders the bash sandbox keeps writable besides the working directory
     additionalDirectories: this.config.session?.additionalDirectories ?? [],
+    // A session of the Specs agent: its commands see its own folder of the workspace's, not the other chats'
+    keptApart: isSessionKeptApart(sessionId),
     plansFolderPath,
     miniModel: this.config.miniModel,
     providerType: this.config.providerType,

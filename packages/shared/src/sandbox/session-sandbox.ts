@@ -87,7 +87,7 @@ export interface SessionSandboxOptions {
   sessionId: string;
   /** The session's folder (writable inside the sandbox). */
   sessionPath?: string;
-  /** The workspace folder (readable inside the sandbox even though the config folder is hidden). */
+  /** The workspace folder (readable inside the sandbox even though the config folder is hidden). Leave it out for a session that is kept from the workspace's others. */
   workspaceRootPath?: string;
   /** Default: config.json `sandbox`. */
   loadSettings?: () => SandboxSettings;

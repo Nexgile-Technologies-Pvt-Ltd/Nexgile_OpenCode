@@ -17,7 +17,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
-import { evaluatePermissionRules, isPromptOnlySession, permissionsConfigCache } from '@nexgile/shared/agent'
+import { evaluatePermissionRules, isPromptOnlySession, isSessionKeptApart, permissionsConfigCache } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PushTarget } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -54,6 +54,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   const sent: Array<{ id: string; message: string }> = []
   const canceled: string[] = []
   const deleted: string[] = []
+  /** The sessions of the workspace when the runner starts */
+  const leftBehind: Array<{ id: string; workspaceId: string; name: string; hidden?: boolean }> = []
   const listeners = new Set<(e: Completion) => void>()
   const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
   let n = 0
@@ -79,6 +81,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       setTimeout(() => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'interrupted' }), 5)
     },
     async deleteSession(id: string) { deleted.push(id) },
+    getSessions: (workspaceId?: string) => leftBehind.filter((s) => s.workspaceId === workspaceId),
     getSessionSnapshot(id: string) {
       const u = usage.get(id)
       return u ? { id, model: 'deepseek-chat', tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
@@ -86,7 +89,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
     onSessionComplete(l: (e: Completion) => void) { listeners.add(l); return () => listeners.delete(l) },
     onSessionActivity() { return () => {} },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind }
 }
 
 interface FakeTurn {
@@ -275,6 +278,26 @@ describe('specs:runAgentJob', () => {
     await other.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout }))
     await other.finished()
     expect(withFolder).toEqual([false])
+  })
+
+  it("keeps the job's session from the others of the workspace until it is deleted, and deletes those a stopped runner left behind", async () => {
+    const apart: boolean[] = []
+    const h = harness(t => {
+      apart.push(isSessionKeptApart('s1'))
+      setTimeout(() => t.finish(REPLY), 5)
+    })
+    h.leftBehind.push(
+      { id: 'old', workspaceId: WORKSPACE_ID, name: 'Specs agent: 0193a000-0000-7000-8000-00000000dead', hidden: true },
+      { id: 'chat', workspaceId: WORKSPACE_ID, name: 'Ask the agent: 0193a000-0000-7000-8000-00000000beef', hidden: true },
+      { id: 'a-persons', workspaceId: WORKSPACE_ID, name: 'Specs agent: notes' },
+    )
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    expect(h.deleted).toEqual(['old'])
+    await h.finished()
+    await Bun.sleep(20)
+    expect(apart).toEqual([true])
+    expect(h.deleted).toEqual(['old', 's1'])
+    expect(isSessionKeptApart('s1')).toBe(false)
   })
 
   it('stops the turn at the cost cap within one poll and sends no reply', async () => {

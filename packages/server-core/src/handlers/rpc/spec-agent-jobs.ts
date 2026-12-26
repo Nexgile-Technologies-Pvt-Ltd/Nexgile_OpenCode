@@ -60,6 +60,7 @@ import {
 } from '../../services/code-index'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
+import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
 
@@ -83,7 +84,7 @@ const ROOM_POLL_MS = 1_000
 const SOURCE_PREFIX = 'specs-job-'
 const TAG = 'SPECS_AGENT_JOB'
 
-type AgentJobSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type AgentJobSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 
 export interface SpecAgentJobHandlerOptions {
   /** Cost read interval; tests pass a short one. */
@@ -155,6 +156,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
   const canceledWhileStarting = new Set<string>()
   /** Workspace folders whose leftover job sources were removed. */
   const swept = new Set<string>()
+  const sessionsSwept = new Set<string>()
   const slugOf = (jobId: string) => specAgentJobSourceSlug(jobId)
   /** Sources of turns that ended, until they are removed. */
   const closing = new Set<string>()
@@ -281,6 +283,11 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
   }
 
   async function startJob(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentJobRequest): Promise<SpecAgentJobStart> {
+    if (!sessionsSwept.has(root)) {
+      sessionsSwept.add(root)
+      const kept = (sessionId: string) => [...running.values()].some((job) => job.sessionId === sessionId)
+      await sweepSpecAgentSessions(sessions, engineWorkspaceId, [SPEC_AGENT_SESSION_NAMES.job], kept, log, TAG)
+    }
     let checkout: Extract<PreparedAgentJobCheckout, { ok: true }> | null = null
     let prompt = req.prompt
     if (req.checkout) {
@@ -335,7 +342,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       session = await sessions.createSession(
         engineWorkspaceId,
         {
-          name: `Specs agent: ${req.jobId}`,
+          name: `${SPEC_AGENT_SESSION_NAMES.job}${req.jobId}`,
           hidden: true,
           unattended: true,
           // Explore mode: files and commands stay read-only, and of the source only the read tools are allowed
@@ -355,12 +362,15 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     }
     const sessionId = session.id
     setSessionForSpecsAgent(sessionId, true)
+    // what other people asked and read on this machine is not this job's to read
+    keepSpecAgentSessionApart(sessionId, true)
     setSessionPromptOnly(sessionId, promptOnly)
     if (canceledWhileStarting.has(req.jobId)) {
       await removeCheckout()
       setSessionForSpecsAgent(sessionId, false)
       setSessionPromptOnly(sessionId, false)
       await sessions.deleteSession(sessionId).catch(() => {})
+      keepSpecAgentSessionApart(sessionId, false)
       await removeSource()
       throw canceled()
     }
@@ -429,6 +439,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       } catch (err) {
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} session ${sessionId} not deleted: ${err instanceof Error ? err.name : 'error'}`)
       }
+      keepSpecAgentSessionApart(sessionId, false)
       // the session first: its MCP connection goes with it, then the source and its credential (platform-api revokes
       // the token itself when the result arrives)
       await removeSource()

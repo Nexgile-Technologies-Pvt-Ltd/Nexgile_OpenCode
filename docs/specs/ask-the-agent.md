@@ -592,7 +592,14 @@ token and its session allow, whatever the text says:
   or rejects a suggestion, approves a phase, or changes members, roles, settings or automations.
 - Everything acts as the person who asked, with their role in the project: a Viewer's agent writes and proposes
   nothing. The token works in the chat's project only, until the answer ends (at most 15 minutes), and is revoked then.
-- In the runner, the session may call only these tools by name; it cannot write files or run commands.
+- In the runner, the session may call only these tools by name, read files, and run commands that only read: it is in
+  Explore mode, so nothing it does changes a file.
+- The agent workspace works for everybody in the project, and each chat, job and test run on it is one person's. So such
+  a session is **kept apart**: of the runner's own folder it sees its own session folder, the skills and the agent's
+  guides, and none of the other sessions, neither with a file tool, a command or a script, nor as a file attached for
+  another model. What another person asked, and what was read with their rights, stays theirs. The session is deleted
+  when the chat rests, the job ends or the run closes; what a stopped runner left behind is deleted at the first turn
+  of the next one.
 - `specs.agent_writes` off takes the writing and proposal tools away; the agent then only answers, with the proposals
   of its answer's text. `specs.agent_test_cases` off takes `propose_test_cases` alone away (the agent then writes the
   cases in its answer); **Create drafts** on cases proposed earlier keeps working while the Tests module (`specs.tests`)

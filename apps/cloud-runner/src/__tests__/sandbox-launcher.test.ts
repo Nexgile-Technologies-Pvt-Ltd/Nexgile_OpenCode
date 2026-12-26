@@ -10,6 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import net from 'node:net'
 import { join } from 'node:path'
 import { SandboxUnavailableError, detectSandboxBackend } from '@nexgile/shared/sandbox'
+import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
 import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
@@ -432,5 +433,31 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
     expect(readFileSync(join(cwd, 'out.txt'), 'utf8')).toBe('THE-INPUT')
     for (const hidden of ['CONFIG-SECRET', 'ENCRYPTED-CREDENTIALS', 'LEASE', 'DEV-TOKEN-VALUE', 'GIT-SIGN-IN', 'WROTE-THE-INPUT', 'NPM_TOKEN']) expect(out).not.toContain(hidden)
     await launcher.dispose()
+  })
+
+  it('a script of a session kept apart sees its own folder, not the other sessions of the workspace (other people\'s chats)', async () => {
+    const sessions = join(paths.configDir, 'workspaces', 'cloud', '.nexgile', 'sessions')
+    const own = join(sessions, 'apart')
+    mkdirSync(join(own, 'data'), { recursive: true })
+    mkdirSync(join(sessions, 'other'), { recursive: true })
+    writeFileSync(join(own, 'data', 'in.txt'), 'MY-OWN')
+    writeFileSync(join(sessions, 'other', 'session.jsonl'), 'ANOTHER-PERSONS-CHAT')
+    const launcher = createSandboxLauncher({ paths: { ...paths, workspaceRoot: join(paths.configDir, 'workspaces', 'cloud') }, env: rules, limitRun: () => [] })
+    const cwd = join(own, 'data')
+    const print = async (sessionId: string) => {
+      const plan = await launcher.launch({ command: `cat in.txt; cat ${join(sessions, 'other', 'session.jsonl')}; ls ${sessions}`, shell: true, cwd, env: { PATH: process.env.PATH ?? '/usr/bin:/bin' }, purpose: 'script', sessionId, network: 'blocked' })
+      return run(plan, cwd)
+    }
+    setSessionKeptApart('apart', true)
+    try {
+      const out = await print('apart')
+      expect(out).toContain('MY-OWN')
+      expect(out).not.toContain('ANOTHER-PERSONS-CHAT')
+      // a session of a person's own workspace reads its others, as before
+      expect(await print('plain')).toContain('ANOTHER-PERSONS-CHAT')
+    } finally {
+      setSessionKeptApart('apart', false)
+      await launcher.dispose()
+    }
   })
 })

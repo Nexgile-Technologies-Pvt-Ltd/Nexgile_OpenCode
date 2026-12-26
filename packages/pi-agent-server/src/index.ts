@@ -169,6 +169,8 @@ interface InitMessage {
   workingDirectory: string;
   /** Multi-root (E2-10): the session's other folders, writable in the bash sandbox too */
   additionalDirectories?: string[];
+  /** The bash sandbox leaves the workspace's folder hidden (the other sessions in it) but the session's own (`setSessionKeptApart`) */
+  keptApart?: boolean;
   plansFolderPath: string;
   miniModel?: string;
   agentDir?: string;
@@ -706,7 +708,7 @@ function getSessionSandbox(): SessionSandbox {
   sessionSandbox ??= new SessionSandbox({
     sessionId: initConfig.sessionId,
     sessionPath: initConfig.sessionPath || getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId),
-    workspaceRootPath: initConfig.workspaceRootPath,
+    ...(initConfig.keptApart ? {} : { workspaceRootPath: initConfig.workspaceRootPath }),
     // Multi-root (E2-10): file tools take absolute paths anywhere (the main process's
     // pre-tool-use checks confine them); bash in the sandbox may write in these folders too.
     additionalDirectories: () => initConfig?.additionalDirectories ?? [],
