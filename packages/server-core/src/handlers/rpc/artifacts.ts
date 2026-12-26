@@ -46,7 +46,7 @@ import { validateFilePath } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
-import { artifactPaths, readArtifactPageContent, readArtifactVersion } from '@nexgile/shared/artifacts/store'
+import { artifactPaths, loadArtifactConfig, readArtifactPageContent, readArtifactVersion } from '@nexgile/shared/artifacts/store'
 import { isPageType, type ArtifactPageOptions, type ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
 import type { ArtifactRunCheckResult } from '@nexgile/shared/artifacts/render-check'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, sheetFormulaFinding } from '../../artifacts/render-check'
@@ -161,6 +161,15 @@ export function notifyArtifactThumbnail(workspaceId: string, id: string, version
   thumbnailPush?.(workspaceId, { id, version })
 }
 
+/**
+ * The same for a page's poster, which the page thumbnailer draws: a page is an `html` artifact, and the gallery's
+ * cards read their picture again only at this push (`pages:changed` reaches the list of pages, not them).
+ */
+export async function notifyPagePoster({ workspaceId, workspaceRootPath, slug }: { workspaceId: string; workspaceRootPath: string; slug: string }): Promise<void> {
+  const config = await loadArtifactConfig(workspaceRootPath, slug)
+  if (config) notifyArtifactThumbnail(workspaceId, slug, config.currentVersion)
+}
+
 function workspaceOf(workspaceId: string): ArtifactWorkspace {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
@@ -190,8 +199,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     }
   })
   // A page's files the service changed (ART-10): poke the watcher so pages:changed goes out too.
+  // Its picture is the page thumbnailer's, which passes over a page whose content is still the one drawn.
   service.onPageChanged((workspace, slug) => {
     deps.sessionManager.notifyConfigFileChange(workspace.rootPath, pageConfigRelativePath(slug))
+    if (getArtifactsPolicyState().thumbnails) deps.sessionManager.enqueuePageThumbnail(workspace.id, workspace.rootPath, slug)
   })
   thumbnailPush = (workspaceId, event) => {
     pushTyped(server, RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED, { to: 'workspace', workspaceId }, workspaceId, event)

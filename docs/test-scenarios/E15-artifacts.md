@@ -897,6 +897,7 @@ The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is 
 | 261.2 | A doc card shows its real title and first lines; renaming changes the caption, not the doc title. | ✅ `gallery-card.test.ts`, `artifacts-gallery-cards.e2e.ts` |
 | 261.2a | Corner: a doc's card with escaped characters (`&lt;b&gt;`) and a `<NAME>` in a code span. | ✅ `gallery-card.test.ts` › shows escaped characters as the doc does, and a code span letter for letter |
 | 261.3 | Updating a page produces a new thumbnail within 5 s; an unchanged update does not recapture. | ✅ `artifacts-gallery-cards.e2e.ts`, `thumbnails.test.ts` |
+| 261.3a | Corner: the creation is a page (an interactive one with approvals or live data). Its new version asks for the picture at once, and the open gallery shows it when it is drawn, on the desktop and in a cloud workspace. | ✅ `artifacts-page-poster.test.ts`, `artifact-hosts.test.ts` (cloud runner); found by hand (#1795) |
 | 261.4 | 100 cards in view queue captures one at a time; scrolling stays smooth. | ✅ `artifacts-gallery-cards.e2e.ts` (100 cards: 200 captures, at most one capture window open at a time, no long task over 50 ms while scrolling), `artifact-thumbnailer.test.ts` |
 | 261.5 | Every card has an accessible name ("Launch plan, Doc, updated 2 days ago"). | ✅ `artifacts-gallery-cards.e2e.ts` |
 

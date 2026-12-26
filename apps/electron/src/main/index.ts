@@ -119,7 +119,7 @@ import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
 import { ThumbnailQueue } from './thumbnail-queue'
 import { captureHtmlToJpeg } from './thumbnail-capture'
-import { notifyArtifactThumbnail, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
+import { notifyArtifactThumbnail, notifyPagePoster, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
 import { withWindowlessNotifications } from './windowless-notifications'
@@ -845,8 +845,9 @@ app.whenReady().then(async () => {
             queue: thumbnailQueue,
             capture: (html, options) => captureHtmlToJpeg(html, options),
             log: (m) => mainLog.info(m),
-            onCaptured: ({ workspaceRootPath, slug }) => {
-              sm.notifyConfigFileChange(workspaceRootPath, `artifacts/${slug}/page.json`)
+            onCaptured: (req) => {
+              sm.notifyConfigFileChange(req.workspaceRootPath, `artifacts/${req.slug}/page.json`)
+              void notifyPagePoster(req)
             },
           })
           sm.setPageThumbnailer((req) => pageThumbnailer.enqueue(req))
