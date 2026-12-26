@@ -504,9 +504,10 @@
     },
     "specs/design-documents": {
       "outcome": "fixed",
-      "checked": "Kinds, paths that are refused, components, models and integrations with mistakes and a key, # mentions, links with Check again, own categories, decision log, coverage counted against git, linking by the agent (6 of 6 right); repaired: errors out of order, a mention called an outside address",
-      "commit": "92dc5d103",
-      "at": "2026-12-24T18:54:09.190Z"
+      "checked": "Links in a document's text open the code on its host or the other document, as Viewer and as Editor, in earlier versions and variants too; before, every one ended on Page not found",
+      "issue": 1728,
+      "commit": "4da4b33e0a",
+      "at": "2026-12-26T10:38:47.190Z"
     },
     "specs/product-documents": {
       "outcome": "pass",
