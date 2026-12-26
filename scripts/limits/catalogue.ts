@@ -807,7 +807,7 @@ const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces
   'runner.seconds.monthly': { what: 'Runner seconds', over: 'starts and wakes refused from 100 %; running workspaces stopped past the grace' },
   'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
   'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'new agent jobs refused' },
-  'api_tokens.service.max': { what: 'Active service tokens', over: 'refused once PLT-14 wires it' },
+  'api_tokens.service.max': { what: 'Active service tokens', over: 'a new service token refused' },
   'quota.grace_percent': { what: 'How far past 100 % a monthly limit goes before running workspaces stop', over: 'running workspaces stop 10 min after the final notice' },
 }
 

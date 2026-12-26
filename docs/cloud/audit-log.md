@@ -112,8 +112,8 @@ default (`limit` 1 to 100, `nextCursor` for the next page):
 
 Each item: `{ id, occurredAt, actor: { type, id, displayName }, action, target, outcome, ip, userAgent, requestId,
 details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
-list allows 60 calls a minute per person (an API token counts as its person until PLT-14 adds per-token keys) and 600
-a minute per organisation; answers are never cached (`Cache-Control: no-store`).
+list allows 60 calls a minute per person (an API token counts as its person, and has [its own limits](rest-api.md#rate-limits)
+on top) and 600 a minute per organisation; answers are never cached (`Cache-Control: no-store`).
 
 ```sh
 curl -s -b jar.txt "$BASE/api/v1/orgs/$ORG/audit-events?action=member.*&limit=10"

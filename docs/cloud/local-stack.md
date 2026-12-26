@@ -396,7 +396,7 @@ Cloud workspaces created through platform-api (PLT-07) run in containers, so the
 `NEXGILE_DEV_RUNNERS=provider` (in `infra/.env.local`, or `NEXGILE_DEV_RUNNERS=provider bun run
 cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 
-- `host` (default until PLT-07 lands): `cloud:dev` leaves `RUNNER_PROVIDER` unset, so creating a
+- `host` (the default): `cloud:dev` leaves `RUNNER_PROVIDER` unset, so creating a
   cloud workspace starts nothing useful; use the host runner.
 - `provider`: the doctor checks the runner image `nexgile/cloud-runner:dev` (build it once with
   `bun run runner:image`, RUN-02) and, on a Docker host with AppArmor (Ubuntu), that RUN-09's

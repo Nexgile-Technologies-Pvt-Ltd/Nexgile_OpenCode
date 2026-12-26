@@ -91,7 +91,7 @@ once OPS-02's staging base is applied.
 | What | Bound | Where |
 |---|---|---|
 | Runners at once | `PLATFORM_MAX_RUNNING_RUNNERS` | this page |
-| Runners of one organisation at once | `PLATFORM_DEFAULT_MAX_RUNNING` (3) until PLT-11 | [workspaces-and-runners.md](workspaces-and-runners.md) |
+| Runners of one organisation at once | `PLATFORM_DEFAULT_MAX_RUNNING` (3), or `runners.running.max` of its plan | [workspaces-and-runners.md](workspaces-and-runners.md) |
 | One runner's size | its resource class (`small`, `medium`, `large`) | [workspaces-and-runners.md](workspaces-and-runners.md) |
 | A forgotten runner | the workspace's idle stop (`idleStopMinutes`, 5 to 240, default 30) | [workspaces-and-runners.md](workspaces-and-runners.md) |
 | One runaway turn | `RUNNER_MAX_TURN_MINUTES` | this page |

@@ -106,8 +106,8 @@ the email or its domain is on the allow-list, or the email has an open invitatio
 otherwise the callback ends at `/sign-in?error=not_in_beta`, where the web app shows the waitlist form. `POST
 /api/v1/waitlist` (public, 5 an hour per address) stores the entry and always answers 202 `{ "status": "received" }`,
 so it never says who is listed. Operators manage both with `bun run admin beta …` (each change audited as
-`admin.beta_allowlist_changed`); `beta invite --waitlist <id>` allow-lists the address and prints the sign-up link to
-send until PLT-12 sends the email.
+`admin.beta_allowlist_changed`); `beta invite --waitlist <id>` allow-lists the address and prints the sign-up link. No
+email goes out by itself: the operator sends the link.
 
 Waitlist entries are personal data: OPS-07 lists them in its inventory, deletes entries older than 12 months (or on
 request) and includes them in the personal export.
