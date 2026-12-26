@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Plus } from 'lucide-react'
+import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { cn } from '@/lib/utils'
 import { LabelIcon } from './label-icon'
 import { extractLabelId, flattenLabels, type LabelConfig } from '@nexgile/shared/labels'
@@ -168,7 +169,7 @@ export function InlineLabelMenu({
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
+  const [selectedIndex, setSelectedIndex] = useChosenIndex(open ? filter : null)
   const filteredItems = filterItems(items, filter)
   const filteredStates_ = filterSessionStatuses(states, filter)
   const filteredContexts = contextProviders.filter(p => p.id.startsWith(filter.toLowerCase()) || (p.label ?? '').startsWith(filter.toLowerCase()))
@@ -182,11 +183,6 @@ export function InlineLabelMenu({
 
   // When no items exist at all but onAddLabel is provided, show the "Add New Label" row
   const showAddLabel = totalItemCount === 0 && !!onAddLabel
-
-  // Reset selection when filter changes
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [filter])
 
   // Scroll selected item into view
   React.useEffect(() => {
@@ -256,7 +252,7 @@ export function InlineLabelMenu({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, filteredContextItems, contextItemCount, onSelectContextItem, filteredContexts, contextCount, filteredStates_, filteredItems, totalItemCount, selectedIndex, onSelect, onSelectState, onSelectContext, onAddLabel, onOpenChange, showAddLabel, filter])
+  }, [open, filteredContextItems, contextItemCount, onSelectContextItem, filteredContexts, contextCount, filteredStates_, filteredItems, totalItemCount, selectedIndex, setSelectedIndex, onSelect, onSelectState, onSelectContext, onAddLabel, onOpenChange, showAddLabel, filter])
 
   // Close on click outside
   React.useEffect(() => {

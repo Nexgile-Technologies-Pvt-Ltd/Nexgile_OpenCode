@@ -6,6 +6,7 @@ import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import type { LoadedSkill, LoadedSource, FileSearchResult } from '../../../shared/types'
 import { AGENTS_PLUGIN_NAME } from '@nexgile/shared/skills/types'
+import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import {
   INLINE_MENU_ITEM,
   INLINE_MENU_ITEM_SELECTED,
@@ -112,14 +113,9 @@ export function InlineMentionMenu({
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
+  const [selectedIndex, setSelectedIndex] = useChosenIndex(open ? filter : null)
   const filteredSections = filterSections(sections, filter)
   const flatItems = flattenItems(filteredSections)
-
-  // Reset selection when filter changes
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [filter])
 
   // Keyboard navigation
   // Don't attach listener when no items - allows Enter to propagate to input handler
@@ -156,7 +152,7 @@ export function InlineMentionMenu({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, flatItems, selectedIndex, onSelect, onOpenChange])
+  }, [open, flatItems, selectedIndex, setSelectedIndex, onSelect, onOpenChange])
 
   // Close on click outside
   React.useEffect(() => {

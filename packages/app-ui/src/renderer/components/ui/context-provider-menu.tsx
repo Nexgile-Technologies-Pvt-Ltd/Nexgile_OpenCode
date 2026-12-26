@@ -13,6 +13,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hash } from 'lucide-react'
+import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { cn } from '@/lib/utils'
 import type {
   ChatContextArgumentSuggestion,
@@ -230,12 +231,8 @@ export function InlineContextArgumentMenu({ open, providerId, items, position, o
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
+  const [selectedIndex, setSelectedIndex] = useChosenIndex(items)
   const provider = providerId ? listContextProviders().find(p => p.id === providerId) : undefined
-
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [items])
 
   React.useEffect(() => {
     if (!open || items.length === 0) return
@@ -265,7 +262,7 @@ export function InlineContextArgumentMenu({ open, providerId, items, position, o
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, items, selectedIndex, onSelect, onClose])
+  }, [open, items, selectedIndex, setSelectedIndex, onSelect, onClose])
 
   React.useEffect(() => {
     if (!open) return

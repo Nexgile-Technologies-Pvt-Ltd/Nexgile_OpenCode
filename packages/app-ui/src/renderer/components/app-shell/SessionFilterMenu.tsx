@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
+import { useChosenIndex } from "@nexgile/ui/chosen-index"
 import { cn } from "@/lib/utils"
 import { isMac } from "@/lib/platform"
 import { HeaderIconButton } from "@/components/ui/HeaderIconButton"
@@ -418,7 +419,7 @@ export function SessionFilterMenu({
 
   // Keyboard navigation in flat search mode.
   // Unified index: [0..matchedStates-1] = statuses, [matchedStates..total-1] = labels.
-  const [filterDropdownSelectedIdx, setFilterDropdownSelectedIdx] = React.useState(0)
+  const [filterDropdownSelectedIdx, setFilterDropdownSelectedIdx] = useChosenIndex(filterDropdownQuery)
   const filterDropdownListRef = React.useRef<HTMLDivElement>(null)
   const filterDropdownInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -429,11 +430,6 @@ export function SessionFilterMenu({
       labels: filterLabelMenuItems(flatLabelMenuItems, filterDropdownQuery),
     }
   }, [filterDropdownQuery, effectiveSessionStatuses, flatLabelMenuItems])
-
-  // Reset selected index when query changes
-  React.useEffect(() => {
-    setFilterDropdownSelectedIdx(0)
-  }, [filterDropdownQuery])
 
   // Scroll keyboard-highlighted item into view
   React.useEffect(() => {

@@ -4,6 +4,7 @@
  */
 
 import { searchItems } from '@nexgile/shared/search'
+import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
@@ -65,13 +66,8 @@ export function InlineSkillMention({
   className,
 }: InlineSkillMentionProps) {
   const menuRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
+  const [selectedIndex, setSelectedIndex] = useChosenIndex(open ? filter : null)
   const filteredSkills = filterSkills(skills, filter)
-
-  // Reset selection when filter changes
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [filter])
 
   // Keyboard navigation
   React.useEffect(() => {
@@ -104,7 +100,7 @@ export function InlineSkillMention({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, filteredSkills, selectedIndex, onSelect, onOpenChange])
+  }, [open, filteredSkills, selectedIndex, setSelectedIndex, onSelect, onOpenChange])
 
   // Close on click outside
   React.useEffect(() => {

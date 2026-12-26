@@ -249,7 +249,19 @@ export interface FolderActionsProps {
   renderTree?(renderActions: NonNullable<FolderTreeProps['renderActions']>, newFolderButton: ReactNode): ReactNode
 }
 
-type Open = null | 'new' | 'rename' | 'move' | 'delete'
+type FolderForm = 'new' | 'rename' | 'move' | 'delete'
+
+/** The form that is open, the folder it is about (null: the top), and the folder that was shown when it was opened. */
+interface OpenForm {
+  form: FolderForm
+  about: string | null
+  shown: string | null
+}
+
+/** Whether a form stays with the folder `selected`: another folder shown starts them again, but the form of that folder. */
+function staysWith(opened: OpenForm, selected: string | null): boolean {
+  return opened.shown === selected || (opened.form !== 'new' && opened.about === selected)
+}
 
 // Align the form with the entire row, even when the trigger is the first of three icons.
 function positionFolderForm(panel: HTMLElement, trigger: HTMLButtonElement) {
@@ -273,26 +285,28 @@ function positionFolderForm(panel: HTMLElement, trigger: HTMLButtonElement) {
 export function FolderActions({ folders, selected, onCreate, onRename, onMove, onDelete, renderTree }: FolderActionsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState<Open>(null)
+  const [opened, setOpened] = useState<OpenForm | null>(null)
   const [name, setName] = useState('')
   const [to, setTo] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const popover = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const [actionId, setActionId] = useState<string | null>(null)
+  // decided with each drawing and not after it: a form of the folder before must not take the next click for its own
+  const open = opened && staysWith(opened, selected) ? opened.form : null
+  const actionId = opened?.about ?? null
   const selectedFolder = folders.find((f) => f.id === selected) ?? null
   const folder = open && open !== 'new' ? folders.find((f) => f.id === actionId) : selectedFolder
   const top = t('specs.knowledge.folders.top')
   const canAdd = mayAddFolderUnder(folders, selectedFolder?.id ?? null)
   const targets = useMemo(() => (folder ? folderMoveTargets(folders, folder.id) : []), [folders, folder])
 
-  // another folder shown: its forms start again
+  // another folder shown: its forms start again, also when the folder before is shown once more
   useEffect(() => {
+    if (open) return
     popover.current?.hidePopover()
-    setOpen(null)
-    setError(null)
-  }, [selected])
+    setOpened((now) => (now && !staysWith(now, selected) ? null : now))
+  }, [open, selected])
 
   useLayoutEffect(() => {
     const panel = popover.current
@@ -300,7 +314,7 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
     if (!open || !panel || !trigger) return
     const position = () => positionFolderForm(panel, trigger)
     const dismiss = () => {
-      if (!panel.matches(':popover-open')) setOpen(null)
+      if (!panel.matches(':popover-open')) setOpened(null)
     }
     panel.addEventListener('toggle', dismiss)
     panel.showPopover()
@@ -319,15 +333,14 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
     }
   }, [open, actionId])
 
-  function show(which: Exclude<Open, null>, trigger: HTMLButtonElement, target = selectedFolder) {
+  function show(which: FolderForm, trigger: HTMLButtonElement, target = selectedFolder) {
     if (open === which && triggerRef.current === trigger && (!renderTree || popover.current?.matches(':popover-open'))) {
       close()
       return
     }
     triggerRef.current = trigger
-    setActionId(target?.id ?? null)
     setError(null)
-    setOpen(which)
+    setOpened({ form: which, about: target?.id ?? null, shown: selected })
     if (which === 'new') setName('')
     if (which === 'rename') setName(target?.name ?? '')
     if (which === 'move') setTo('')
@@ -336,7 +349,7 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
   function close() {
     popover.current?.hidePopover()
     if (renderTree) triggerRef.current?.focus({ preventScroll: true })
-    setOpen(null)
+    setOpened(null)
   }
 
   async function run(request: () => Promise<FolderOutcome>) {

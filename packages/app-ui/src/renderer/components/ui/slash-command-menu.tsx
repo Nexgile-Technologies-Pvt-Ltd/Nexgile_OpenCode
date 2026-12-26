@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, MousePointerClick, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { matchModesForSlash } from '@nexgile/shared/modes'
+import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { useHostCapabilities, useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
@@ -555,14 +556,9 @@ export function InlineSlashCommand({
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
+  const [selectedIndex, setSelectedIndex] = useChosenIndex(open ? filter : null)
   const filteredSections = filterSections(sections, filter)
   const flatItems = flattenSections(filteredSections)
-
-  // Reset selection when filter changes
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [filter])
 
   // Scroll selected item into view
   React.useEffect(() => {
@@ -614,7 +610,7 @@ export function InlineSlashCommand({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, flatItems, selectedIndex, handleSelect, onOpenChange])
+  }, [open, flatItems, selectedIndex, setSelectedIndex, handleSelect, onOpenChange])
 
   // Close on click outside
   React.useEffect(() => {

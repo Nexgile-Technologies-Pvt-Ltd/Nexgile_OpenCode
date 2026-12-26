@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
+import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { MentionPeopleFrom } from '../editor/registries'
@@ -134,7 +135,6 @@ export function CommentComposer(props: CommentComposerProps) {
   const { drafts, draftKey } = props
   const [shown, setShown] = useState<ShownComment>(() => shownComment(drafts.get(draftKey) || props.initial || ''))
   const [caret, setCaret] = useState(0)
-  const [active, setActive] = useState(0)
   const [closed, setClosed] = useState<number | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const listId = useId()
@@ -146,11 +146,9 @@ export function CommentComposer(props: CommentComposerProps) {
   const query = useMemo(() => mentionTyped(shown, caret), [shown, caret])
   const candidates = useMemo(() => (query ? mentionCandidates(props.people, query.query) : []), [props.people, query])
   const open = query !== null && closed !== query.start
+  const [chosen, choose] = useChosenIndex(query?.query)
+  const active = chosen < candidates.length ? chosen : 0
   const left = charactersLeft(body)
-
-  useEffect(() => {
-    setActive(0)
-  }, [query?.query])
 
   const update = useCallback(
     (next: ShownComment, at: number) => {
@@ -209,7 +207,7 @@ export function CommentComposer(props: CommentComposerProps) {
     if (open && candidates.length > 0) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
-        setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : candidates.length - 1)) % candidates.length)
+        choose((active + (e.key === 'ArrowDown' ? 1 : candidates.length - 1)) % candidates.length)
         return
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
