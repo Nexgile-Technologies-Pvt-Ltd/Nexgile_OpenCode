@@ -383,9 +383,10 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       const calls = proxy.toolCalls().map(c => ({ name: c.name.replace(/^mcp__session__/, ''), args: c.arguments ?? {} }))
       // A template is read with create_artifact { template } (an earlier name such as "report" counts as its
       // template), or as its file under docs/artifact-templates/ with a file read or a shell command, as the guide allows.
-      // An app's starter is read the same ways (`create_artifact { type: "app", template }`, or its .tsx file)
+      // An app's starter is read the same ways (`create_artifact { type: "app", template }`, or its .tsx file).
+      // A file of the kit (`kit:app/nexgile-ui.d.ts`), read there too, is no template
       const read = calls.flatMap(c => {
-        if (c.name === 'create_artifact' && typeof c.args.template === 'string') return [getDesignTemplate(c.args.template)?.id ?? (c.args.template as string)]
+        if (c.name === 'create_artifact' && typeof c.args.template === 'string') return c.args.template.startsWith('kit:') ? [] : [getDesignTemplate(c.args.template)?.id ?? (c.args.template as string)]
         if (c.name === 'create_artifact' || c.name === 'write' || c.name === 'edit') return []
         return [...JSON.stringify(c.args).matchAll(/artifact-templates[\\/]+([a-z-]+)\.(?:html|tsx)/g)].map(m => m[1]!).filter(t => getDesignTemplate(t) || getAppStarter(t))
       })
@@ -461,8 +462,9 @@ test('a diagram request makes a diagram artifact', async ({ launch }) => {
     const calls = proxy.toolCalls().map(c => c.name.replace(/^mcp__session__/, ''))
     console.log(`[template-choice] ${JSON.stringify({ id: 'diagram', types: artifacts.map(a => a.type), calls })}`)
     expect(artifacts.map(a => a.type), 'one diagram artifact').toEqual([expect.stringMatching(/^(?:mermaid|svg)$/)])
-    const content = readVersionFromDisk(ws, artifacts[0]!.id).content.toLowerCase()
-    for (const part of ['composer', 'session manager', 'permission']) expect(content, `the diagram names the ${part}`).toContain(part)
+    // "Session manager" and "SessionManager" are both a name for it
+    const content = readVersionFromDisk(ws, artifacts[0]!.id).content.toLowerCase().replace(/\s+/g, '')
+    for (const part of ['composer', 'sessionmanager', 'permission']) expect(content, `the diagram names the ${part}`).toContain(part)
     if (SHOTS) {
       const out = join(SHOTS, 'template-choice')
       mkdirSync(out, { recursive: true })

@@ -175,8 +175,8 @@ test('a pasted image shows as a thumbnail, opens full size, is removed with ×, 
     session.defaultSession.once('will-download', (_event, item) => item.setSavePath(path))
   }, downloaded)
   await toolbar.getByRole('button', { name: 'Download image' }).click()
-  await expect.poll(() => existsSync(downloaded)).toBe(true)
-  expect(readFileSync(downloaded).subarray(1, 4).toString()).toBe('PNG')
+  // The file is there before its bytes are
+  await expect.poll(() => (existsSync(downloaded) ? readFileSync(downloaded).subarray(1, 4).toString() : '')).toBe('PNG')
 
   await toolbar.getByRole('button', { name: 'Open in side panel' }).click()
   await expect(overlay).toHaveCount(0)
