@@ -214,15 +214,20 @@ function starterSentences(starter: string): string[] {
   return [...new Set(words.flatMap(s => s.split(/\$?\{[^}]*\}|\n/)).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length >= 28 && !/[(){}=;<>[\]]/.test(s) && !STARTER_STATE_NOTICES.some(n => s.startsWith(n))))]
 }
 
-/** The starter an app was made from: of those the model read, the one with the most lines of code in the app. */
-function followedStarter(source: string, read: string[]): string | undefined {
+/**
+ * The template or starter a page or an app was made from: of those the model read, the one with the most lines of its
+ * own in the result. A model may read a second one to see how it does one part, such as the prices of a landing page.
+ */
+function followedTemplate(source: string, read: string[], ending: 'html' | 'tsx'): string | undefined {
   const codeLines = (code: string) => new Set(code.split('\n').map(line => line.trim()).filter(line => line.length >= 12 && !line.startsWith('import ')))
-  const app = codeLines(source)
-  const shared = (starter: string) => {
-    const file = join(TEMPLATES, `${starter}.tsx`)
-    return existsSync(file) ? [...codeLines(readFileSync(file, 'utf8'))].filter(line => app.has(line)).length : 0
-  }
-  return [...new Set(read)].map(starter => ({ starter, lines: shared(starter) })).sort((a, b) => b.lines - a.lines)[0]?.starter
+  const made = codeLines(source)
+  const linesOf = new Map([...new Set(read)].map(name => {
+    const file = join(TEMPLATES, `${name}.${ending}`)
+    return [name, existsSync(file) ? codeLines(readFileSync(file, 'utf8')) : new Set<string>()] as const
+  }))
+  // A line that another one of them has too says nothing about which was followed
+  const own = (name: string) => [...linesOf.get(name)!].filter(line => made.has(line) && ![...linesOf].some(([other, lines]) => other !== name && lines.has(line))).length
+  return [...linesOf.keys()].map(name => ({ name, lines: own(name) })).sort((x, y) => y.lines - x.lines)[0]?.name
 }
 
 /** The page's text, for the facts and the leak check. */
@@ -410,9 +415,8 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       // An app's version is its TSX module: its words and figures are in the source
       const app = artifact.type === 'app'
       const text = (app ? version.content : pageText(version.content)) + ' ' + rows
-      // A page follows the last template read before it was written. An app's model reads a second starter to see
-      // how it does one thing, so the app's own code says which one it was made from
-      const chosen = app ? followedStarter(version.content, read) : read.at(-1)
+      // The result's own code says which one it was made from, not the order in which the model read them
+      const chosen = followedTemplate(version.content, read, app ? 'tsx' : 'html')
       const leaked = [...new Set(read)].flatMap(t => app ? starterSentences(t) : getDesignTemplate(t) ? exampleSentences(t) : []).filter(s => text.includes(s))
       // A figure may be written 84300 (32_000 in code), or stored as a number with its unit apart (a dashboard's "value": 41, "unit": "%")
       const plain = text.replace(/(\d)[,_](\d)/g, '$1$2')
