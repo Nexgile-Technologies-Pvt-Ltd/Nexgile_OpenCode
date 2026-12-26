@@ -268,7 +268,7 @@ test('corner cases: a slow save while the person moves on, typing during a save,
   const spec = await createSpec(team, project.id, { name: 'Checkout', type: 'feature', description: 'Bezahlen 💳 in einem Schritt' })
   expect(await specDocument(team, spec.id, 'requirements')).toBe('# Checkout 🚀\n\nÜberblick · 日本語 · مرحبا · Ελληνικά\n\nBezahlen 💳 in einem Schritt\n')
 
-  // Two tabs: each saves its own text, and the last save wins (as the docs say).
+  // Two tabs: the second one is told that the text changed and keeps its own; saved again, it replaces the other.
   const second = await page.context().newPage()
   await openTemplates(second, team, 'CRN')
   await typeButton(second, 'product-users').click()
@@ -276,7 +276,11 @@ test('corner cases: a slow save while the person moves on, typing during a save,
   await text(page).fill('# First tab\n')
   await page.locator('[data-template-save]').click()
   await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible()
+  consoleGuard.allow(/status of 409/)
   await text(second).fill('# Second tab\n')
+  await second.locator('[data-template-save]').click()
+  await expect(second.getByText(en('specs.project.templates.changedMeanwhile'))).toBeVisible()
+  await expect(text(second)).toHaveValue('# Second tab\n')
   await second.locator('[data-template-save]').click()
   await expect(second.getByText(en('specs.project.templates.saved'))).toBeVisible()
   await page.reload()

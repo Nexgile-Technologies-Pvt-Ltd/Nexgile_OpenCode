@@ -228,6 +228,8 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       const answer = scope === 'org'
         ? await client.call('specs.orgTemplates.put', { params: { orgId: org.orgId, type: selected }, body: { markdown: text, updatedAt } })
         : await client.call('specs.templates.put', { params: { orgId: org.orgId, projectId: project.id, type: selected }, body: { markdown: text, updatedAt } })
+      // what was typed during the save stays a draft, and is now a change of the text just saved
+      draftMadeFrom.set(`${place}:${key}`, answer.updatedAt)
       applyAnswer(answer, key)
       forgetDraft(key, text)
       if (showing.current === key) setSaved('saved')
