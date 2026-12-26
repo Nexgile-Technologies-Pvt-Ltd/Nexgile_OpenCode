@@ -9892,6 +9892,7 @@
   "specs.automations.editor.quietMinutesHint": "Runs once nobody has edited the document for this many minutes, and at most once an hour for each document.",
   "specs.automations.editor.quietMinutesHintCase": "Runs once nobody has edited the test case for this many minutes, and at most once an hour for each case.",
   "specs.automations.editor.readOnly": "You can read this automation. Editors, admins and owners here change it.",
+  "specs.automations.editor.readOnlyNew": "Editors, admins and owners here add automations.",
   "specs.automations.editor.releaseBranches": "Also check release branches",
   "specs.automations.editor.releaseBranchesHint": "The agent compares a push to a release branch with the documents of that release, or with the project's own when it has none. The Releases page lists the fixes that the default branch does not have.",
   "specs.automations.editor.releaseBranchesHintAzureDevOps": "Without service hooks in this Azure DevOps project, pushes to release branches are not noticed.",

@@ -21,7 +21,7 @@ import { devNotify, freshOwner, localStack, mailTo, NEEDS_LOCAL_STACK, waitForMa
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, deleteWorkspaces } from './support/workspace.ts'
+import { createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 test.use({ orgOwner: freshOwner('prefs') })
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
@@ -82,10 +82,7 @@ async function preferences(page: Page) {
 /** A workspace of the person in the organisation (created, not opened): `thread.*` notifications name it. */
 async function ownWorkspace(org: TestOrg, fakeGithub: FakeGithubHelpers): Promise<Workspace> {
   const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-  return asOwner(org, async client => (await client.call('workspaces.create', {
-    params: { orgId: org.id },
-    body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
-  })).workspace)
+  return createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
 }
 
 test('email for thread.failed off for all organisations: stored as one row, and the next one sends no email but shows in the app', async ({ page, org, fakeGithub }) => {

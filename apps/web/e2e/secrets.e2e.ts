@@ -28,7 +28,7 @@ import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { asOwner, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const secretsPage = (org: TestOrg) => `/o/${org.slug}/settings/secrets`
 const table = (page: Page) => page.locator('[data-settings-table="secrets"]')
@@ -616,7 +616,7 @@ test.describe("a workspace's secrets", () => {
   test('the owner adds NPM_TOKEN on the Secrets tab; after a stop and a start the runner got it (secret.delivered, names only); editors, viewers and admins see no tab and are refused', async ({ page, org, fakeGithub, addMember, signInAs }) => {
     const value = secretValue()
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-    const ws: Workspace = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] } })).workspace)
+    const ws: Workspace = await createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
     const editorId = await addMember(org, 'editor@acme.test', 'editor')
     const viewerId = await addMember(org, 'viewer@acme.test', 'viewer')
     await addMember(org, 'admin@acme.test', 'admin')

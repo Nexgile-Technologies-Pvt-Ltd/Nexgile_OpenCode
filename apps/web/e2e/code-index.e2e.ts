@@ -67,7 +67,7 @@ import { expect, test, type InstalledApp, type TestOrg } from './support/fixture
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { REPO_ROOT } from './support/people.ts'
-import { asOwner, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
+import { asOwner, createSettledWorkspace, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
 import { largeSource } from '../../../packages/shared/src/codebase-index/__tests__/made-up-large-file.ts'
 import { onMainframe } from '../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 
@@ -82,7 +82,7 @@ const READY_TIMEOUT = 180_000
 const PUSH_TIMEOUT = 60_000
 
 async function createWorkspace(org: TestOrg, installed: InstalledApp, name = 'hello-world'): Promise<Workspace> {
-  return asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name, repositoryIds: [installed.repositories[0]!.id] } })).workspace)
+  return createSettledWorkspace(org, { name, repositoryIds: [installed.repositories[0]!.id] })
 }
 
 async function waitForState(org: TestOrg, workspaceId: string, state: string): Promise<void> {
@@ -355,7 +355,7 @@ test.describe('the code index of a workspace', () => {
       return project.id
     })
     const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'shop', repositoryIds: [shop.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'shop', repositoryIds: [shop.id] })
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     // every file of the shop but the designer's
@@ -405,7 +405,7 @@ test.describe('the code index of a workspace', () => {
     const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
     // before a runner has read the repository, the ending alone counts
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(14)
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'desk', repositoryIds: [desk.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'desk', repositoryIds: [desk.id] })
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const { fileCount, leftOut } = await indexed()
@@ -450,7 +450,7 @@ test.describe('the code index of a workspace', () => {
     const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
     // before a runner has read the repository, a LaTeX class counts by its ending
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(18)
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'platforms', repositoryIds: [desk.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'platforms', repositoryIds: [desk.id] })
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const { fileCount, leftOut } = await indexed()
@@ -601,7 +601,7 @@ test.describe('the code index of a workspace', () => {
     })
     const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(10)
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'rules', repositoryIds: [desk.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'rules', repositoryIds: [desk.id] })
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const asText = [{ label: 'BPMN', files: 2 }]
@@ -696,7 +696,7 @@ test.describe('the code index of a workspace', () => {
     })
     const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(8)
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'figures', repositoryIds: [figures.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'figures', repositoryIds: [figures.id] })
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const leftOut = { files: 1, groups: [{ reason: 'unknown_type', label: '.ipynb', files: 1 }], asText: [{ label: 'SSIS', files: 1 }] }
@@ -792,7 +792,7 @@ test.describe('the code index of a workspace', () => {
       return project.id
     })
     const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'purchasing', repositoryIds: [purchasing.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'purchasing', repositoryIds: [purchasing.id] })
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const leftOut = { files: 1, groups: [{ reason: 'unknown_type', label: '.xml', files: 1 }] }
@@ -876,7 +876,7 @@ test.describe('the code index of a workspace', () => {
     const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
     // before a runner has read the repository only names count: a member and a screen of IBM i have none, any `.mac` has one
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(14)
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'bank', repositoryIds: [bank.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'bank', repositoryIds: [bank.id] })
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const asText = [{ label: 'Assembler', files: 2 }]
@@ -995,7 +995,7 @@ test.describe('the code index of a workspace', () => {
       'Submodules and a large file',
       { submodules: { 'libs/hello': pinned, 'libs/disk': 'a'.repeat(40) } },
     )
-    const create = (name: string, repositoryIds: string[]) => asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name, repositoryIds } })).workspace)
+    const create = (name: string, repositoryIds: string[]) => createSettledWorkspace(org, { name, repositoryIds })
     const statusOf = (ws: Workspace) => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories.find(r => r.repositoryId === shop.id)!)
     const [alone, ws] = [await create('shop alone', [shop.id]), await create('shop', [shop.id, hello.id])]
     for (const w of [alone, ws]) await expect.poll(async () => (await statusOf(w)).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')

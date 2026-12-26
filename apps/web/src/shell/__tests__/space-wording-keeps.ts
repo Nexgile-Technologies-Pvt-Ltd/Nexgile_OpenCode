@@ -273,6 +273,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Specs: what a role below owner is told, a mention of someone else, and a view shared with other members
   'specs.agent.chat.proposal.testCaseUpdateNotAllowed': 'team',
   'specs.automations.editor.readOnly': 'team',
+  'specs.automations.editor.readOnlyNew': 'team',
   'specs.automations.editor.webhookAdminOnly': 'team',
   'specs.automations.errors.riskySetting': 'team',
   'specs.comments.errors.mentionNotMember': 'team',

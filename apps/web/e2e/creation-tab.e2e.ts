@@ -19,7 +19,7 @@ import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const PLAN_NAME = 'WEB05 plan'
 const PLAN_TEXT = 'Open the creation on the workspace runner.'
@@ -183,10 +183,7 @@ test.describe('a creation in a tab of its own', () => {
     // The browser logs the platform's 404 for the workspace, which is what this test is about
     consoleGuard.allow(/status of 404/)
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-    const workspace = await asOwner(org, async client => (await client.call('workspaces.create', {
-      params: { orgId: org.id },
-      body: { name: 'secret-creations', repositoryIds: [installed.repositories[0]!.id] },
-    })).workspace)
+    const workspace = await createSettledWorkspace(org, { name: 'secret-creations', repositoryIds: [installed.repositories[0]!.id] })
     const query = 'workspaceId=00000000-0000-4000-8000-000000000001&artifactWindow=art-1&route=artifacts%2Fart-1'
     const sockets: string[] = []
     page.on('websocket', socket => sockets.push(socket.url()))

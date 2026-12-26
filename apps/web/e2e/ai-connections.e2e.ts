@@ -57,7 +57,7 @@ import { browserStorageText, CONNECTION_LOST, en } from './support/session-check
 import { grant } from './support/sources.ts'
 import { holds } from './support/waits.ts'
 import { stack } from './support/stack.ts'
-import { addConnectionThroughForm, addModelConnection, asOwner, deleteWorkspaces, runnerCall, settled } from './support/workspace.ts'
+import { addConnectionThroughForm, addModelConnection, asOwner, createSettledWorkspace, deleteWorkspaces, runnerCall, settled } from './support/workspace.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..', '..')
 const PLATFORM_API_LOG = join(REPO_ROOT, 'infra', '.data', 'logs', 'platform-api.log')
@@ -134,10 +134,7 @@ async function axeAddConnection(page: Page, reopen: () => Promise<void>, prepare
 }
 
 async function createWorkspace(org: TestOrg, installed: InstalledApp): Promise<Workspace> {
-  return asOwner(org, async client => (await client.call('workspaces.create', {
-    params: { orgId: org.id },
-    body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
-  })).workspace)
+  return createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
 }
 
 /** On the workspace's start-up view as its owner: trusts the repository, and waits for the shared app. */

@@ -21,7 +21,7 @@ import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { stack } from './support/stack.ts'
-import { addModelConnection, allowFakeGithubFavicon, asOwner, deleteWorkspaces, runnerCall, trustAndOpen } from './support/workspace.ts'
+import { addModelConnection, allowFakeGithubFavicon, asOwner, createSettledWorkspace, deleteWorkspaces, runnerCall, trustAndOpen } from './support/workspace.ts'
 
 /** The `POST …/workspaces` requests this page sends. */
 function recordCreates(page: Page): Request[] {
@@ -407,7 +407,7 @@ test.describe('the start-up view', () => {
   test('a workspace editor waits for the owner to trust, and the runner refuses their trust call', async ({ page, org, fakeGithub, addMember, signInAs }) => {
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     const repo = `${installed.account}/hello-world`
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] } })).workspace)
+    const ws = await createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
     const editorId = await addMember(org, 'editor@acme.test', 'editor')
     await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: ws.id, userId: editorId }, body: { role: 'editor' } }))
 

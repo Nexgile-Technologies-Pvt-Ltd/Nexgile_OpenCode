@@ -406,7 +406,7 @@ export function AutomationForm(p: AutomationFormProps) {
   const webhookLocked = d.actionType === 'webhook' && !p.canSetRisky
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-automation-form="">
-      {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{t('specs.automations.editor.readOnly')}</p>}
+      {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{t(p.isNew ? 'specs.automations.editor.readOnlyNew' : 'specs.automations.editor.readOnly')}</p>}
       <TextField
         id={`${uid}-name`}
         label={t('specs.automations.editor.name')}

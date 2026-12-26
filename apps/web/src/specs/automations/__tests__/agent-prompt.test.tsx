@@ -434,6 +434,13 @@ describe('the editor of an agent prompt', () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-agent-tools-defaults/)
   })
 
+  test('a reader who opens the address of a new automation reads who adds one, not that they may read it', () => {
+    expect(textOf(form({}, { canManage: false }))).toContain('Editors, admins and owners here add automations.')
+    const existing = textOf(form({}, { canManage: false, isNew: false }))
+    expect(existing).toContain('You can read this automation.')
+    expect(existing).not.toContain('add automations')
+  })
+
   test('names, instructions and skill names are text, never markup', () => {
     const html = form({ agentInstructions: SCRIPT, agentSkill: 'x' }, { skills: [{ name: 'x', title: SCRIPT }] })
     expect(html).not.toContain('<script>')
