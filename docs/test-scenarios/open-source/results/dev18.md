@@ -5,7 +5,7 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-95 pages pass, 42 were repaired, 0 are blocked, 37 are not checked yet.
+104 pages pass, 45 were repaired, 0 are blocked, 25 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -14,12 +14,12 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 295 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 10 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 209 | 133 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 133 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 173 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 10 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 46 of 122 |
@@ -203,6 +203,23 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [specs/measurements](../../../../docs/specs/measurements.md) | pass | Three imported months for the query frontend (720 answer times), the compaction's end and the series: averages, worst days and 95 of 100 equal to a count by hand; the nginx query of the page run on a log; empty, unknown unit, e-mail, two kinds of unit refused with the line; targets with a margin suggested, refused for a vague word, accepted, and reported under Sources to check after a slower month; deleted; viewer reads only, guest and outsider 404 |
 | [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | Window with kinds of system, blanks and wrong numbers, targets as criteria in limit-warnings, the agent's interview; as owner: own question added and deleted, a product's question changed (a sentence that is no requirement and a name with < refused in words), hidden, shown again, changes taken back; the change and the hiding are seen in an editor's document at once; a viewer reads the page without a button |
 | [specs/open-points](../../../../docs/specs/open-points.md) | pass | Add by hand, assumptions, decide, dismiss, open again, confirm, was wrong, due dates and reminders, filters, decision log, follow-up work items (MB-19) and a bug (BUG-3), rules that look wrong; Find contradictions by the agent over seven company documents: it found the 80/75 percent pair, saw that OP-10 asks it already and proposed nothing twice, five pairs that only look like one named with the reason, all quotes checked word for word; viewer reads, guest and other organisation see nothing, 390 px |
+
+## Replacing an old system: batch jobs, lost programs, parity, data, switch-over
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/batch-jobs](../../../../docs/specs/batch-jobs.md) | pass | Wrong files refused in words (names only, a crontab); a plan of 12 jobs with a circle, a job ten minutes late, a missing name, two unreadable rows, a column not read, a password in a command not stored, an Arabic name; times handed to measurements, a newer export, the plan beside the code of night-jobs (two jobs of the code not in the plan, a program without source: true), map with drawing, viewer without buttons |
+| [specs/lost-programs](../../../../docs/specs/lost-programs.md) | fixed (`e2c81cc9d`) | Wrong addresses refused, a screen by hand and by the agent (27 values, 3 screens, the limit 99999 found exactly, real system never opened), accept, write the document, suggest what is new, answer, set aside, stop, delete, viewer. Repaired: an amount in a text field got a limit of length. The agent missed one combined rule (credit notes over 500) |
+| [specs/parity](../../../../docs/specs/parity.md) | fixed (`d23de68e4`) | 5 old features with 62 rules against 24 new ones; the agent paired one feature rightly, found no partner for four and said why; accept and decide, change, undo, keep, drop asked by one and agreed or refused by a second person, open again, pairs by hand (then it needs another look), proof by a test case, CSV and Word, rename, viewer without buttons. Repaired: Accept and decide claimed a decision that nobody made |
+| [specs/parallel-runs](../../../../docs/specs/parallel-runs.md) | pass | Files with names, an email column and a name as the case are refused with the column named; 113 differences of 10,000 cases are five kinds; expected, new system wrong (bug filed), old system wrong, not known yet; the same file counts once, another file of a day asks first, runs in a row, two kinds at once, decide again, rules changed and deleted, a run deleted, the agent's reasons |
+| [specs/data-migration](../../../../docs/specs/data-migration.md) | pass | Spec from the template; the mapping's five findings (a shorter type, a field filled twice, nothing decided, a required field without a source, a question mark) and the two of the checks named with their lines; a file with a customer column refused, an unknown check named by its line; 1200 = 1200.0 held, 0.01 off held as allowed, 12 and 13 did not; duration and a corrected number asked again; delete, viewer sees no buttons. Found here and repaired with specs/editor: a triple click opened a comment |
+| [specs/transition](../../../../docs/specs/transition.md) | pass | Steps before each other in the wrong order, no way back, a change that nothing copies back and copies without a delay are named; move the later days too, several features at once, records with copies, a spec from the copy rules, delete, Arabic and <b> names |
+| [specs/switch-over](../../../../docs/specs/switch-over.md) | pass | The night of the clock change (Vienna, 28 Mar 2027): a time that the clock leaves out is named, all ends are right; rehearsal by two people with a problem, a button pressed by mistake, a step started early with a reason, a decision with two conditions by the named person, the point of no return; a real run that went back, its record is read-only; the plan can then not be deleted |
+| [specs/close-old-system](../../../../docs/specs/close-old-system.md) | pass | Usual points plus the four chains of the night; proof by sentence, link (javascript: refused) and file; data to keep checked by a second person; 11 work items; dates ticked off, repeated, deleted; the agent filled the list twice (one text waited for the one who may read its source, then written again without it; one claim wrong: it called INTCALC absent, the code has it); closed by the owner of both with 11 open points and a reason, the old project read-only for everybody, opened again |
+| [specs/compare-systems](../../../../docs/specs/compare-systems.md) | pass | Two systems that differ: 97 rules in 30 rows, every row found in one system only, which is true; Markdown, take out, not the same and take back, delete; a system without rules refused first |
+| [specs/platform-upgrades](../../../../docs/specs/platform-upgrades.md) | fixed (`2b2a02285`) | 18 components read rightly, a wrong form refused, an upgrade compared with its notes, an instruction inside the notes ignored and marked, risk changed with a reason, test plan, next upgrade closes the first, viewer read-only. Repaired: the page said no call with a version was found although a script of the repository calls one; it now says where it looks |
+| [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | PostgreSQL script on a schema with an Arabic and umlaut name, a table called host <b>, a trigger, a check and a view: definitions only, no row value in the file; imported as database/dev18_oldmon. Earlier: a second version, a compressed file, a cut file and one of another kind refused in words. Oracle, SQL Server, Db2 and MySQL scripts were not run here (no such server) |
+| [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | pass | ServiceNow, SAP tables and Salesforce of hello-world: the agent named the mandatory field, the tolerances 50 EUR/5 % and 10 EUR, the limits 10,000 and 2,500 with their codes, the ABAP class that reads them and both API versions of the script with their files: 6 of 6 right when compared |
 
 ## Test cases, test runs and bugs; plans, limits, operation of the cloud
 
