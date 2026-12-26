@@ -27,6 +27,30 @@ export interface UseWorkingDirectoryStateInput {
   onClose: () => void
 }
 
+/**
+ * Shows the branch of the folder; returns what stops a late answer. A chat of a finished thread names a folder that is
+ * gone, which the cloud refuses to read: then there is no branch, and never that of the chat before.
+ */
+export function showBranchOf(
+  folder: string | undefined,
+  read: (folder: string) => Promise<string | null> | undefined,
+  show: (branch: string | null) => void,
+): () => void {
+  show(null)
+  let isShown = true
+  if (folder) {
+    read(folder)?.then(
+      (branch) => {
+        if (isShown) show(branch)
+      },
+      () => {},
+    )
+  }
+  return () => {
+    isShown = false
+  }
+}
+
 type ServerBrowserBridge = ReturnType<typeof useDirectoryPicker>
 
 export interface UseWorkingDirectoryStateResult {
@@ -98,13 +122,7 @@ export function useWorkingDirectoryState(
   }, [workspaceId])
 
   React.useEffect(() => {
-    if (workingDirectory) {
-      window.electronAPI?.getGitBranch?.(workingDirectory).then((branch: string | null) => {
-        setGitBranch(branch)
-      })
-    } else {
-      setGitBranch(null)
-    }
+    return showBranchOf(workingDirectory, (dir) => window.electronAPI?.getGitBranch?.(dir), setGitBranch)
   }, [workingDirectory])
 
   React.useEffect(() => {

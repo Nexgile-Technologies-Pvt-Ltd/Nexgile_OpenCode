@@ -3,6 +3,7 @@ import {
   WORKING_DIR_FILTER_THRESHOLD,
   deriveSelectionFlags,
   deriveSortedRecent,
+  showBranchOf,
   withWorkstreamFolders,
 } from '../use-working-directory-state'
 
@@ -11,6 +12,24 @@ describe('withWorkstreamFolders', () => {
     const offered = withWorkstreamFolders(['/work/shop'], ['/work/planets', undefined, '/work/shop'])
     expect(offered).toEqual(['/work/shop', '/work/planets'])
     expect(deriveSortedRecent(offered, '/work/shop')).toEqual(['/work/planets'])
+  })
+})
+
+describe('showBranchOf', () => {
+  it('shows the branch of the folder, none of a folder that is gone, and no late answer for the chat before', async () => {
+    const shown: Array<string | null> = []
+    const show = (branch: string | null) => void shown.push(branch)
+    showBranchOf('/work/shop', async () => 'main', show)
+    await Bun.sleep(0)
+    expect(shown.splice(0)).toEqual([null, 'main'])
+    showBranchOf('/worktrees/finished', () => Promise.reject(new Error('This path is outside the folders.')), show)
+    await Bun.sleep(0)
+    expect(shown.splice(0)).toEqual([null])
+    const leave = showBranchOf('/work/slow', async () => 'late', show)
+    leave()
+    showBranchOf(undefined, async () => 'never', show)
+    await Bun.sleep(0)
+    expect(shown).toEqual([null, null])
   })
 })
 
