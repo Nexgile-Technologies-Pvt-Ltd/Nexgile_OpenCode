@@ -617,7 +617,7 @@ Then, per route:
     429 `rate_limited` with `Retry-After`, a `rate_limited` log line and `rate_limit_refusals_total{route}`. Every
     route's rules, and every other limit, are listed in [limits.md](limits.md), which `scripts/limits/catalogue.ts`
     writes from the code (OPS-13).
-11. **Timeout**: `PLATFORM_REQUEST_TIMEOUT_MS` (or the route's own: `rawBody.timeoutSeconds`, or `answerSeconds` where it starts a sleeping workspace); a late handler's
+11. **Timeout**: `PLATFORM_REQUEST_TIMEOUT_MS` (or the route's own: `rawBody.timeoutSeconds`, or `answerSeconds` where it starts a sleeping workspace or reads a whole package of Studio); a late handler's
     `ctx.signal` is aborted and the answer is 503 `unavailable` with a `request_timeout` line.
 12. **Handler**: the `Idempotency-Key` header is checked (400 on a route that does not support it, a bad key or an
     anonymous caller), params, query and body are parsed (`{"a":` is 400 `bad_request`; schema failures are 400

@@ -9,6 +9,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_VERSION_MARKS, type StudioSitting, type StudioVersionMark } from '@nexgile/platform-client'
+import { intList } from '../lists.ts'
 import { findVersions, versionJson } from './store.ts'
 
 /** More than this between two versions, and the second one begins another sitting. */
@@ -82,7 +83,7 @@ export type KeptFor = 'comparison' | 'step' | 'pull_request' | 'words'
 export async function keepVersions(tx: OrgTx, projectId: string, versions: readonly number[], why: KeptFor): Promise<void> {
   await tx.named('studio.versions.keep')`
     update studio_versions set kept_for = array_append(kept_for, ${why}) where org_id = ${tx.orgId} and project_id = ${projectId} and not ${why} = any(kept_for)
-      and version in (select jsonb_array_elements_text((${{ versions }}::jsonb)->'versions')::int)`
+      and version = any(${intList(tx, versions)})`
 }
 
 /** The version that has the changes of `version` now; null when no such version was ever there. */
@@ -176,7 +177,7 @@ async function joinEqual(tx: OrgTx, projectId: string, at: readonly number[]): P
     with standing as (
       select path, from_version, to_version, sha256, lag(to_version) over earlier as ended, lag(sha256) over earlier as was from studio_files
       where org_id = ${tx.orgId} and project_id = ${projectId} and path in (
-        select path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and from_version in (select jsonb_array_elements_text((${{ at }}::jsonb)->'at')::int))
+        select path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and from_version = any(${intList(tx, at)}))
       window earlier as (partition by path order by from_version)),
     runs as (select standing.*, sum(case when ended = from_version and was = sha256 then 0 else 1 end) over (partition by path order by from_version) as run from standing)
     select path, min(from_version) as first, case when bool_or(to_version is null) then null else max(to_version) end as "to" from runs group by path, run having count(*) > 1`

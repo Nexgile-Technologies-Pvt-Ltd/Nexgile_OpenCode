@@ -22,7 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 
 const MiB = 1024 * 1024
 
@@ -336,15 +336,15 @@ const ofSet = ofProject.extend({ setId: Id })
 const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_TESTS_ROUTES = {
-  'studio.tests.get': defineRoute({ ...own, id: 'studio.tests.get', method: 'GET', path: TESTS, params: ofProject, response: StudioTests }),
-  'studio.tests.make': defineRoute({ ...own, id: 'studio.tests.make', method: 'POST', path: `${TESTS}/made`, params: ofProject, body: StudioTestsMake, response: StudioTestsMade }),
-  'studio.tests.files': defineRoute({ ...own, id: 'studio.tests.files', method: 'GET', path: `${TESTS}/files`, params: ofProject, query: StudioTestFilesQuery, response: StudioTestFiles }),
-  'studio.tests.createSet': defineRoute({ ...own, id: 'studio.tests.createSet', method: 'POST', path: `${TESTS}/sets`, params: ofProject, body: StudioTestSetCreate, response: StudioTestSet, status: 201, idempotency: 'supported' }),
+  'studio.tests.get': defineRoute({ ...own, id: 'studio.tests.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: TESTS, params: ofProject, response: StudioTests }),
+  'studio.tests.make': defineRoute({ ...own, id: 'studio.tests.make', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/made`, params: ofProject, body: StudioTestsMake, response: StudioTestsMade }),
+  'studio.tests.files': defineRoute({ ...own, id: 'studio.tests.files', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/files`, params: ofProject, query: StudioTestFilesQuery, response: StudioTestFiles }),
+  'studio.tests.createSet': defineRoute({ ...own, id: 'studio.tests.createSet', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets`, params: ofProject, body: StudioTestSetCreate, response: StudioTestSet, status: 201, idempotency: 'supported' }),
   'studio.tests.updateSet': defineRoute({ ...own, id: 'studio.tests.updateSet', method: 'PATCH', path: `${TESTS}/sets/:setId`, params: ofSet, body: StudioTestSetUpdate, response: StudioTestSet }),
   'studio.tests.deleteSet': defineRoute({ ...own, id: 'studio.tests.deleteSet', method: 'DELETE', path: `${TESTS}/sets/:setId`, params: ofSet, response: z.undefined(), status: 204 }),
-  'studio.tests.lookPast': defineRoute({ ...own, id: 'studio.tests.lookPast', method: 'POST', path: `${TESTS}/sets/:setId/past/look`, params: ofSet, body: StudioPastLook, response: StudioPastLooked, maxBodyBytes: L.requestBytes }),
-  'studio.tests.keepPast': defineRoute({ ...own, id: 'studio.tests.keepPast', method: 'POST', path: `${TESTS}/sets/:setId/past`, params: ofSet, body: StudioPastKeep, response: StudioPastKept, maxBodyBytes: L.requestBytes }),
-  'studio.tests.cases': defineRoute({ ...own, id: 'studio.tests.cases', method: 'GET', path: `${TESTS}/sets/:setId/cases`, params: ofSet, query: StudioTestCasesQuery, response: StudioTestCases }),
-  'studio.tests.decide': defineRoute({ ...own, id: 'studio.tests.decide', method: 'POST', path: `${TESTS}/sets/:setId/cases/:caseId`, params: ofSet.extend({ caseId: z.string().regex(/^[0-9a-f]{16}$/) }), body: StudioCaseDecide, response: StudioTestCase, idempotency: 'supported' }),
+  'studio.tests.lookPast': defineRoute({ ...own, id: 'studio.tests.lookPast', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/past/look`, params: ofSet, body: StudioPastLook, response: StudioPastLooked, maxBodyBytes: L.requestBytes }),
+  'studio.tests.keepPast': defineRoute({ ...own, id: 'studio.tests.keepPast', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/past`, params: ofSet, body: StudioPastKeep, response: StudioPastKept, maxBodyBytes: L.requestBytes }),
+  'studio.tests.cases': defineRoute({ ...own, id: 'studio.tests.cases', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/cases`, params: ofSet, query: StudioTestCasesQuery, response: StudioTestCases }),
+  'studio.tests.decide': defineRoute({ ...own, id: 'studio.tests.decide', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/cases/:caseId`, params: ofSet.extend({ caseId: z.string().regex(/^[0-9a-f]{16}$/) }), body: StudioCaseDecide, response: StudioTestCase, idempotency: 'supported' }),
   'studio.tests.lock': defineRoute({ ...own, id: 'studio.tests.lock', method: 'POST', path: `${TESTS}/sets/:setId/locks`, params: ofSet, body: StudioCasesLock, response: StudioCasesLocked }),
 } as const

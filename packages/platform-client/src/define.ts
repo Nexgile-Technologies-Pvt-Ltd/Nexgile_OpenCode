@@ -97,7 +97,7 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
   /**
    * The time limit that replaces the 30 s default where an answer can take longer: the route starts a workspace that
-   * sleeps. The client waits 5 s more than that. At most 110: a connection that is silent for 120 s is closed.
+   * sleeps, or reads a whole package of Studio. The client waits 5 s more than that. At most 110: a connection that is silent for 120 s is closed.
    */
   answerSeconds?: number
   /**

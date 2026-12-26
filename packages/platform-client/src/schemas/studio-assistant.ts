@@ -27,7 +27,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { AgentChatAnswers, AgentChatQuestions } from './specs-agent-chat.ts'
 import { AgentReadiness } from './specs-agent-jobs.ts'
-import { STUDIO_FILE_CHANGES, STUDIO_PROJECT_LIMITS, StudioComparison, StudioConflict, StudioMessage, StudioVersion } from './studio-projects.ts'
+import { STUDIO_FILE_CHANGES, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioComparison, StudioConflict, StudioMessage, StudioVersion } from './studio-projects.ts'
 
 export const STUDIO_ASSISTANT_LIMITS = {
   /** Files that one draft changes, and their bytes together. */
@@ -291,7 +291,7 @@ export const STUDIO_ASSISTANT_ROUTES = {
   }),
   'studio.assistant.stop': defineRoute({ ...own, id: 'studio.assistant.stop', method: 'POST', path: `${CHAT}/stop`, params: ofChat, response: StudioChatStopped }),
   'studio.assistant.delete': defineRoute({ ...own, id: 'studio.assistant.delete', method: 'DELETE', path: CHAT, params: ofChat, response: z.undefined(), status: 204 }),
-  'studio.assistant.draft': defineRoute({ ...own, id: 'studio.assistant.draft', method: 'GET', path: `${CHAT}/draft`, params: ofChat, response: StudioDraftAnswer }),
-  'studio.assistant.accept': defineRoute({ ...own, id: 'studio.assistant.accept', method: 'POST', path: `${CHAT}/draft/accept`, params: ofChat, body: StudioDraftAccept, response: StudioDraftAccepted, idempotency: 'supported', maxBodyBytes }),
+  'studio.assistant.draft': defineRoute({ ...own, id: 'studio.assistant.draft', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${CHAT}/draft`, params: ofChat, response: StudioDraftAnswer }),
+  'studio.assistant.accept': defineRoute({ ...own, id: 'studio.assistant.accept', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${CHAT}/draft/accept`, params: ofChat, body: StudioDraftAccept, response: StudioDraftAccepted, idempotency: 'supported', maxBodyBytes }),
   'studio.assistant.refuse': defineRoute({ ...own, id: 'studio.assistant.refuse', method: 'POST', path: `${CHAT}/draft/refuse`, params: ofChat, body: StudioDraftRefuse, response: StudioDraftRefused, idempotency: 'supported', maxBodyBytes }),
 } as const

@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_PROJECT_LIMITS as L, type StudioFile, type StudioFileChange, type StudioFileInfo, type StudioMadeBy, type StudioPerson, type StudioProject, type StudioVersion } from '@nexgile/platform-client'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { intList, textList } from '../lists.ts'
 import type { PackageFile } from './files.ts'
 
 const DAY_MS = 86_400_000
@@ -215,7 +216,7 @@ export function filesOf(tx: OrgTx, projectId: string, version: number): Promise<
 export function readFiles(tx: OrgTx, projectId: string, version: number, paths: readonly string[] | null = null): Promise<StudioFile[]> {
   return tx.named('studio.files.read')<StudioFile>`
     select f.path, f.size_bytes as "sizeBytes", f.sha256, f.from_version as since, f.content from studio_files f
-    where ${standsIn(tx, projectId, version)} and (${paths === null} or f.path in (select jsonb_array_elements_text((${{ paths: paths ?? [] }}::jsonb)->'paths')))
+    where ${standsIn(tx, projectId, version)} and (${paths === null} or f.path = any(${textList(tx, paths ?? [])}))
     order by f.path`
 }
 
@@ -239,7 +240,7 @@ export function contentsBetween(tx: OrgTx, projectId: string, first: number, las
   return tx.named('studio.files.between')<FileRow>`
     select f.path, f.from_version as "fromVersion", f.to_version as "toVersion", f.size_bytes as "sizeBytes" from studio_files f
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.from_version <= ${last} and (f.to_version is null or f.to_version > ${first})
-      and f.path in (select jsonb_array_elements_text((${{ paths }}::jsonb)->'paths')) order by f.path, f.from_version`
+      and f.path = any(${textList(tx, paths)}) order by f.path, f.from_version`
 }
 
 /** The texts of these contents, by path and first version. */
@@ -255,7 +256,7 @@ export async function readContents(tx: OrgTx, projectId: string, rows: ReadonlyA
 /** These versions, the newest first. */
 export function findVersions(tx: OrgTx, projectId: string, versions: readonly number[]): Promise<VersionRow[]> {
   return tx.named('studio.versions.some')<VersionRow>`
-    select ${versionsWith(tx)} where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version in (select jsonb_array_elements_text((${{ versions }}::jsonb)->'versions')::int)
+    select ${versionsWith(tx)} where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version = any(${intList(tx, versions)})
     order by v.version desc`
 }
 
@@ -267,7 +268,7 @@ export async function writeFiles(tx: OrgTx, projectId: string, version: number, 
   if (gone.length > 0) {
     await tx.named('studio.files.end')`
       update studio_files set to_version = ${version}
-      where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is null and path in (select jsonb_array_elements_text((${{ paths: gone }}::jsonb)->'paths'))`
+      where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is null and path = any(${textList(tx, gone)})`
   }
   for (let start = 0; start < files.length; ) {
     const rows: PackageFile[] = []
@@ -288,5 +289,5 @@ export async function takeAgain(tx: OrgTx, projectId: string, version: number, f
   await tx.named('studio.files.take_again')`
     insert into studio_files (org_id, project_id, path, from_version, content, sha256, size_bytes)
     select f.org_id, f.project_id, f.path, ${version}, f.content, f.sha256, f.size_bytes from studio_files f
-    where ${standsIn(tx, projectId, from)} and f.path in (select jsonb_array_elements_text((${{ paths }}::jsonb)->'paths'))`
+    where ${standsIn(tx, projectId, from)} and f.path = any(${textList(tx, paths)})`
 }

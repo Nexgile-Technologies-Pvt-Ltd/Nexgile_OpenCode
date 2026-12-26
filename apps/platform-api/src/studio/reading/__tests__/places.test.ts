@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { ROUTES, STUDIO_PACKAGE_WORK, type AnyRouteDef } from '@nexgile/platform-client'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import { ApiError } from '../../../http/errors.ts'
-import { createPackagePlaces, needPlace, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
+import { createPackagePlaces, needPlace, READS_PACKAGES, WAIT_MS, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
+import { TIMEOUT_MS } from '../pool.ts'
 
 /** Somebody who takes a place, says so, and keeps it until `leave`. */
 function visit(places: PackagePlaces, came: string[], name: string, of: Partial<PlaceOf> = {}) {
@@ -114,5 +116,14 @@ describe('places for requests that read whole packages', () => {
     expect(await call('studio.releases.page')).toBe(1)
     expect(await call('studio.projects.get').catch((error: Error) => error.message)).toContain('READS_PACKAGES')
     expect(places.taken).toBe(0)
+  })
+
+  test('the browser waits for the longest wait and the longest work of each of these routes, and gives up after 15 seconds on every other one (#1673)', () => {
+    const studio = Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([id]) => id.startsWith('studio.'))
+    expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES].sort())
+    for (const id of READS_PACKAGES) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, STUDIO_PACKAGE_WORK.answerSeconds])
+    // what is left is for the save after the work; many proxies close a connection that says nothing for 60 seconds, that of Fly.io too
+    expect(STUDIO_PACKAGE_WORK.answerSeconds * 1000).toBeGreaterThan(WAIT_MS + TIMEOUT_MS + 10_000)
+    expect(STUDIO_PACKAGE_WORK.answerSeconds).toBeLessThan(60)
   })
 })

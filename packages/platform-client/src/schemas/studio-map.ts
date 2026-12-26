@@ -22,7 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 
 export const STUDIO_MAP_LIMITS = {
   /** Entries of the map of one project, with those that wait outside the package and those that somebody took out. */
@@ -397,14 +397,14 @@ const ofEntry = z.strictObject({ orgId: Id, projectId: Id, kind: z.enum(STUDIO_M
 const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_MAP_ROUTES = {
-  'studio.map.list': defineRoute({ ...own, id: 'studio.map.list', method: 'GET', path: MAP, params: ofProject, query: StudioMapQuery, response: StudioMapList }),
-  'studio.map.settings': defineRoute({ ...own, id: 'studio.map.settings', method: 'PATCH', path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
+  'studio.map.list': defineRoute({ ...own, id: 'studio.map.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: MAP, params: ofProject, query: StudioMapQuery, response: StudioMapList }),
+  'studio.map.settings': defineRoute({ ...own, id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
   'studio.map.reviewers': defineRoute({ ...own, id: 'studio.map.reviewers', method: 'GET', path: `${MAP}/reviewers`, params: ofProject, response: StudioMapReviewers }),
-  'studio.map.get': defineRoute({ ...own, id: 'studio.map.get', method: 'GET', path: ENTRY, params: ofEntry, response: StudioMapEntry }),
+  'studio.map.get': defineRoute({ ...own, id: 'studio.map.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ENTRY, params: ofEntry, response: StudioMapEntry }),
   'studio.map.decide': defineRoute({
-    ...own, id: 'studio.map.decide', method: 'POST', path: ENTRY, params: ofEntry, body: StudioMapDecide, response: StudioMapDecided, idempotency: 'supported', maxBodyBytes: 2 * STUDIO_PROJECT_LIMITS.fileBytes,
+    ...own, id: 'studio.map.decide', ...STUDIO_PACKAGE_WORK, method: 'POST', path: ENTRY, params: ofEntry, body: StudioMapDecide, response: StudioMapDecided, idempotency: 'supported', maxBodyBytes: 2 * STUDIO_PROJECT_LIMITS.fileBytes,
   }),
-  'studio.map.approve': defineRoute({ ...own, id: 'studio.map.approve', method: 'POST', path: `${MAP}/approvals`, params: ofProject, body: StudioMapApprove, response: StudioMapApproved, idempotency: 'supported' }),
-  'studio.map.drafts': defineRoute({ ...own, id: 'studio.map.drafts', method: 'POST', path: `${MAP}/drafts`, params: ofProject, body: StudioMapDrafts, response: StudioMapDrafted, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
-  'studio.map.checks': defineRoute({ ...own, id: 'studio.map.checks', method: 'POST', path: `${MAP}/checks`, params: ofProject, body: StudioMapChecks, response: StudioMapChecked, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
+  'studio.map.approve': defineRoute({ ...own, id: 'studio.map.approve', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/approvals`, params: ofProject, body: StudioMapApprove, response: StudioMapApproved, idempotency: 'supported' }),
+  'studio.map.drafts': defineRoute({ ...own, id: 'studio.map.drafts', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/drafts`, params: ofProject, body: StudioMapDrafts, response: StudioMapDrafted, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
+  'studio.map.checks': defineRoute({ ...own, id: 'studio.map.checks', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/checks`, params: ofProject, body: StudioMapChecks, response: StudioMapChecked, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
 } as const

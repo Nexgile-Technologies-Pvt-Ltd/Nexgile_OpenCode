@@ -9,6 +9,7 @@ import type { EntryKind } from '@nexgile/agent-ontology'
 import { aloneBecause, canonicalText, entryDigest, reviewRank, riskOf, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import { STUDIO_MAP_LIMITS as L, type StudioMapAlone, type StudioMapDecision, type StudioMapDecisionKind, type StudioMapItem, type StudioMapKey, type StudioMapReviewers, type StudioMapRisk, type StudioMapState } from '@nexgile/platform-client'
 import type { Source } from '@nexgile/agent-spec/schema'
+import { textList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 
 /** Everything about an entry beside its content. */
@@ -236,7 +237,7 @@ interface ItemRow {
 }
 
 const filtered = (tx: OrgTx, projectId: string, f: ListFilter) => tx.fragment`
-  e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state in (select jsonb_array_elements_text((${{ states: f.states }}::jsonb)->'states'))
+  e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state = any(${textList(tx, f.states)})
   and (${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
   and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
   and (${f.source}::text is null or ${f.source}::text = any(e.sources))

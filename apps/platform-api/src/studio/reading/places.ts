@@ -17,8 +17,8 @@ import { ApiError } from '../../http/errors.ts'
 
 /** Of the connections of the pool, so many can be places. */
 const SHARE = 0.4
-/** Shorter than the 15 seconds after which the browser gives up. */
-const WAIT_MS = 10_000
+/** Whoever gets no place hears soon that they have to ask again. The work after it can take longer (`STUDIO_PACKAGE_WORK`). */
+export const WAIT_MS = 10_000
 
 export interface PlaceOf {
   orgId: string
@@ -135,8 +135,11 @@ export function needPlace(): void {
   if (HERE.getStore() === 'none' && process.env.NODE_ENV === 'test') throw new Error('This route reads whole packages: name it in READS_PACKAGES (studio/reading/places.ts)')
 }
 
-/** The routes of Studio that read whole packages in their transaction, or a part that somebody else changed since the last look. */
-const READS_PACKAGES: ReadonlySet<string> = new Set([
+/**
+ * The routes of Studio that read whole packages in their transaction, or a part that somebody else changed since the last look. Each of them
+ * has `STUDIO_PACKAGE_WORK`, so that the browser waits as long as the work can take.
+ */
+export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.assistant.accept', 'studio.assistant.draft',
   'studio.map.approve', 'studio.map.checks', 'studio.map.decide', 'studio.map.drafts', 'studio.map.get', 'studio.map.list', 'studio.map.settings',
   'studio.projects.create',

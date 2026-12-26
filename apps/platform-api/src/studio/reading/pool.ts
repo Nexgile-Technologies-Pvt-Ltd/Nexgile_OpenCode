@@ -13,7 +13,7 @@ import type { ReadingTask } from './tasks.ts'
 export type PackageTask = ({ of: 'reading' } & ReadingTask) | ({ of: 'releases' } & ReleaseTask) | ({ of: 'tests' } & TestsTask)
 
 /** 10,000 rows with letters take about five seconds, and the check of a package of 20 MB about as long as reading it. */
-const TIMEOUT_MS = 25_000
+export const TIMEOUT_MS = 25_000
 /** More than one organisation has places (`places.ts`), so that none of them can keep the others waiting. */
 const AT_ONCE = 6
 const MAX_QUEUED = 64

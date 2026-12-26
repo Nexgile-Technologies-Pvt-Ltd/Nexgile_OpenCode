@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 import type { CameBack, ChangedBy } from './editors.ts'
 
@@ -222,7 +223,7 @@ export function cameBack(tx: OrgTx, projectId: string, upTo: number): Promise<Ca
 export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, string | null>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('studio.releases.names')<{ id: string; name: string | null }>`
-    select id, display_name as name from users where id in (select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')::uuid)`
+    select id, display_name as name from users where id = any(${uuidList(tx, ids)})`
   return new Map(rows.map(({ id, name }) => [id, name]))
 }
 
@@ -230,7 +231,7 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
 export async function othersOf(tx: OrgTx, roles: readonly string[], without: readonly string[]): Promise<string[]> {
   const rows = await tx.named('studio.releases.others')<{ id: string }>`
     select user_id as id from memberships where org_id = ${tx.orgId} and role = any(${textArray(roles)}::text[])
-      and user_id not in (select jsonb_array_elements_text((${{ without }}::jsonb)->'without')::uuid)`
+      and user_id <> all(${uuidList(tx, without)})`
   return rows.map(({ id }) => id)
 }
 

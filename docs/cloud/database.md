@@ -1620,6 +1620,9 @@ await db.withOrg(orgId, async (tx) => {
 - Bun's helper form works for rows, update sets and lists: ``tx.sql`insert into t ${tx.sql(rows)}` `` and
   ``tx.sql`… where id in ${tx.sql(ids)}` ``. A JavaScript array passed as a plain value fails. Use the
   `in ${tx.sql(list)}` form. Objects go in as `${obj}::jsonb`.
+- A list that can be long and goes in as JSON is written `= any(array(select jsonb_array_elements_text(…)))`, as
+  `studio/lists.ts` does. With `in (select jsonb_array_elements_text(…))` PostgreSQL can choose to unpack the list again
+  for every row while its statistics do not know the rows yet: 10,000 ids took 17 seconds in place of half a second.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.

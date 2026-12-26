@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { StudioCaseState, StudioPerson, StudioSaid, StudioTestCase, StudioTested } from '@nexgile/platform-client'
 import { POLICY } from '../../authz/policy.ts'
+import { textList, uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 
 /** The roles that decide about cases, lock them and read the locked ones. Whoever answers for a set has one of them. */
@@ -43,7 +44,7 @@ const setOf = ({ kind, tested, ownerId, ownerName, reading, ...row }: RawSet): S
 const setsWith = (tx: OrgTx) => tx.fragment`
   s.id, s.title, s.tests_kind as kind, s.tests_id as tested, m.user_id as "ownerId", u.display_name as "ownerName", s.secret, s.reading::text as reading, s.created_at as "createdAt", s.updated_at as "updatedAt"
   from studio_test_sets s
-  left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and m.role in (select jsonb_array_elements_text((${{ roles: DECIDERS }}::jsonb)->'roles'))
+  left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and m.role = any(${textList(tx, DECIDERS)})
   left join users u on u.id = m.user_id`
 
 export async function listSets(tx: OrgTx, projectId: string): Promise<SetRow[]> {
@@ -77,13 +78,13 @@ export async function deleteSet(tx: OrgTx, projectId: string, id: string): Promi
 export async function peopleWith(tx: OrgTx, roles: readonly string[], limit: number): Promise<StudioPerson[]> {
   const rows = await tx.named('studio.tests.people')<{ id: string; name: string | null }>`
     select m.user_id as id, u.display_name as name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.role in (select jsonb_array_elements_text((${{ roles }}::jsonb)->'roles')) order by u.display_name, m.user_id limit ${limit}`
+    where m.org_id = ${tx.orgId} and m.role = any(${textList(tx, roles)}) order by u.display_name, m.user_id limit ${limit}`
   return rows.map(({ id, name }) => person(id, name)!)
 }
 
 export async function hasRole(tx: OrgTx, userId: string, roles: readonly string[]): Promise<boolean> {
   const rows = await tx.named('studio.tests.has_role')`
-    select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and m.role in (select jsonb_array_elements_text((${{ roles }}::jsonb)->'roles'))`
+    select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and m.role = any(${textList(tx, roles)})`
   return rows.length > 0
 }
 
@@ -125,7 +126,7 @@ export async function readyCases(tx: OrgTx, sets: readonly string[]): Promise<Re
   if (sets.length === 0) return []
   const rows = await tx.named('studio.tests.ready')<Omit<ReadyRow, 'input' | 'start' | 'right'> & { input: string; start: string | null; right: string }>`
     select set_id as "setId", case_id as id, locked, input::text as input, start::text as start, to_char(day, 'YYYY-MM-DD') as day, right_answer::text as right
-    from studio_test_cases where org_id = ${tx.orgId} and set_id in (select (jsonb_array_elements_text((${{ sets }}::jsonb)->'sets'))::uuid) and state = 'ready' order by set_id, case_id`
+    from studio_test_cases where org_id = ${tx.orgId} and set_id = any(${uuidList(tx, sets)}) and state = 'ready' order by set_id, case_id`
   return rows.map(({ input, start, right, ...row }) => ({ ...row, input: parsed(input)!, start: parsed(start), right: parsed(right)! }))
 }
 
@@ -184,9 +185,9 @@ export async function listCases(tx: OrgTx, setId: string, { state, locked, after
 /** These cases, held until the end of the transaction. */
 export async function holdCases(tx: OrgTx, setId: string, ids: readonly string[]): Promise<CaseRow[]> {
   await tx.named('studio.tests.hold')`
-    select 1 from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and case_id in (select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')) order by case_id for update`
+    select 1 from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and case_id = any(${textList(tx, ids)}) order by case_id for update`
   const rows = await tx.named('studio.tests.some')<RawCase>`
-    select ${casesWith(tx)} where c.org_id = ${tx.orgId} and c.set_id = ${setId} and c.case_id in (select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')) order by c.case_id`
+    select ${casesWith(tx)} where c.org_id = ${tx.orgId} and c.set_id = ${setId} and c.case_id = any(${textList(tx, ids)}) order by c.case_id`
   return rows.map(caseOf)
 }
 
@@ -246,7 +247,7 @@ export async function decideCase(
 export async function lockCases(tx: OrgTx, setId: string, ids: readonly string[], locked: boolean): Promise<number> {
   const rows = await tx.named('studio.tests.lock')`
     update studio_test_cases set locked = ${locked}, revision = revision + 1
-    where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready' and locked <> ${locked} and case_id in (select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')) returning case_id`
+    where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready' and locked <> ${locked} and case_id = any(${textList(tx, ids)}) returning case_id`
   return rows.length
 }
 
@@ -255,6 +256,6 @@ export async function lockShare(tx: OrgTx, setId: string, share: number): Promis
   const rows = await tx.named('studio.tests.lock_share')`
     with ready as (select case_id, locked from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready'),
       more as (select case_id from ready where not locked order by random() limit (select greatest(0, ceil(count(*) * ${share}::int / 100.0) - count(*) filter (where locked))::int from ready))
-    update studio_test_cases c set locked = true, revision = revision + 1 from more where c.org_id = ${tx.orgId} and c.set_id = ${setId} and c.case_id = more.case_id returning c.case_id`
+    update studio_test_cases set locked = true, revision = revision + 1 where org_id = ${tx.orgId} and set_id = ${setId} and case_id = any(array(select case_id from more)) returning case_id`
   return rows.length
 }
