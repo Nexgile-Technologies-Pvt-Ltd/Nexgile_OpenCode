@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { SALESFORCE_FILES, ABAPGIT_FILES } from '../../codebase-index/__tests__/made-up-platforms.ts'
+import { abapGit, SALESFORCE_FILES, ABAPGIT_FILES } from '../../codebase-index/__tests__/made-up-platforms.ts'
 import { factsOf, inventoryOf, placeOf, type PlatformObject } from '../index.ts'
 import { KNOWN_SALESFORCE, KNOWN_SAP } from './made-up-components.ts'
 
@@ -56,6 +56,17 @@ describe('the inventory of a repository', () => {
     const group = byName(objects).get('FUGR ZORDER_TOOLS')!
     expect(group.files.length).toBeGreaterThan(1)
     expect(byName(objects).get('CLAS /ACME/CL_LOG')).toMatchObject({ class: 'custom', way: 'program' })
+  })
+
+  test('a package is the team\'s, whatever its folder is called, and has the name of the packages above it', () => {
+    const text = abapGit('DEVC', '<CTEXT>Orders</CTEXT>')
+    const { objects } = inventory(
+      Object.fromEntries(['src', 'src/ui', 'src/ui/core', 'src/objects/core', 'src/zorder', 'src/zorder/ui', 'src/#acme#order', 'tools/src/aunit', 'zlogs'].map(folder => [`${folder}/package.devc.xml`, text])),
+    )
+    expect(new Set(objects.map(o => o.way))).toEqual(new Set(['settings']))
+    expect(objects.map(o => o.name).sort()).toEqual(['/ACME/ORDER', 'AUNIT', 'OBJECTS_CORE', 'SRC', 'UI', 'UI_CORE', 'ZLOGS', 'ZORDER', 'ZORDER_UI'])
+    // nothing a vendor says of an object `UI` or `CORE` is about it
+    expect(objects.flatMap(o => o.uses)).toEqual([])
   })
 
   test('two classes of one name in two packages are two, and each is known by its folder', () => {

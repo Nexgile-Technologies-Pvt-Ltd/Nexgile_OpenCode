@@ -514,6 +514,14 @@ describe('organisation detail', () => {
     // a payload from before names no document
     expect(text('feature')).toMatch(new RegExp(`${home}\\s`))
   })
+
+  test('a later date of the list that closes a system does not say that the system is off: people add dates before that', () => {
+    for (const kind of ['read_sample', 'delete', 'other'] as const) {
+      const { text } = renderEmail('specs.closing.due', { ...SAMPLE_PAYLOADS['specs.closing.due'], kind }, ctxRecording().ctx)
+      expect(text).toContain(SAMPLE_PAYLOADS['specs.closing.due'].system)
+      expect(text).not.toContain('switched off')
+    }
+  })
 })
 
 describe('payloads', () => {

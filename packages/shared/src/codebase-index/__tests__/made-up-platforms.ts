@@ -376,7 +376,7 @@ public with sharing class OrderService {
   'src/layouts/Invoice__c-Invoice Layout.layout': metadata('Layout', '    <showEmailCheckbox>false</showEmailCheckbox>'),
 }
 
-const abapGit = (serializer: string, body: string) =>
+export const abapGit = (serializer: string, body: string) =>
   xml(`<abapGit version="v1.0.0" serializer="LCL_OBJECT_${serializer}" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
   <asx:values>

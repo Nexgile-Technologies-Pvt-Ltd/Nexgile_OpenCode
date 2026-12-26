@@ -44,7 +44,8 @@ page sorts by the way something was made, because that says most about an upgrad
 
 The order for SAP follows SAP's own levels of a
 [clean core](https://news.sap.com/2025/08/extend-sap-s4hana-cloud-right-way-clean-clear/): released places first, changes of
-SAP's own code last.
+SAP's own code last. A package in the repository counts as **Settings and texts**, whatever it is called: only the team's own packages
+are there.
 
 **Change the risk** when it is another one in your project. A reason is needed, and the page shows it with your name.
 
