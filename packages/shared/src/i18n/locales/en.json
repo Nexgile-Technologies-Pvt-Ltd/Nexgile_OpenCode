@@ -28693,6 +28693,7 @@
   "specs.versions.specRestore.confirm_one": "Restore {{count}} document",
   "specs.versions.specRestore.confirm_other": "Restore {{count}} documents",
   "specs.versions.specRestore.description": "Each of the spec's documents goes back to its version at that time. Each restore can be undone from that document's history.",
+  "specs.versions.specRestore.future": "This time has not come yet. Choose an earlier one.",
   "specs.versions.specRestore.noVersion": "Stays as it is: it has no version that old.",
   "specs.versions.specRestore.preview": "Show what changes",
   "specs.versions.specRestore.sameText": "Stays as it is: it already has that text.",

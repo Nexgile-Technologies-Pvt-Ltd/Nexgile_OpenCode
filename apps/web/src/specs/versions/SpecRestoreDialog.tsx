@@ -21,10 +21,15 @@ export function localInputValue(at: Date): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`
 }
 
-/** The ISO time of a `datetime-local` value (read in the browser's time zone), or null. */
-export function isoOfLocalInput(value: string): string | null {
-  const at = new Date(value)
-  return Number.isFinite(at.getTime()) ? at.toISOString() : null
+/**
+ * The time to restore to, of a `datetime-local` value (read in the browser's time zone): the end of its minute, since
+ * the history shows its versions by the minute, and 12:37 means the version of 12:37 too. `future`: that minute has not
+ * come yet.
+ */
+export function restoreTimeOf(value: string, now: Date): { at: string } | 'none' | 'future' {
+  const start = new Date(value).setSeconds(0, 0)
+  if (!Number.isFinite(start)) return 'none'
+  return start > now.getTime() ? 'future' : { at: new Date(start + 59_999).toISOString() }
 }
 
 export interface SpecRestoreDialogProps {
@@ -43,14 +48,14 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
   const [preview, setPreview] = useState<SpecRestorePreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const at = isoOfLocalInput(when)
+  const time = restoreTimeOf(when, new Date())
 
   async function showPreview() {
-    if (!at || busy) return
+    if (typeof time === 'string' || busy) return
     setBusy(true)
     setProblem(null)
     try {
-      setPreview(await client.call('specs.versions.restoreToPreview', { params: { orgId, specId }, query: { at } }))
+      setPreview(await client.call('specs.versions.restoreToPreview', { params: { orgId, specId }, query: { at: time.at } }))
     } catch (error) {
       setProblem(versionProblem(error))
     } finally {
@@ -91,7 +96,7 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
               {t('specs.versions.specRestore.confirm', { count: changing })}
             </DangerButton>
           ) : (
-            <SecondaryButton type="submit" disabled={busy || !at} data-spec-restore-preview="">{t('specs.versions.specRestore.preview')}</SecondaryButton>
+            <SecondaryButton type="submit" disabled={busy || typeof time === 'string'} data-spec-restore-preview="">{t('specs.versions.specRestore.preview')}</SecondaryButton>
           )}
         </>
       }
@@ -102,6 +107,7 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
         label={t('specs.versions.specRestore.at')}
         value={when}
         max={localInputValue(new Date())}
+        error={time === 'future' ? t('specs.versions.specRestore.future') : undefined}
         onChange={(e) => {
           setWhen(e.target.value)
           setPreview(null)

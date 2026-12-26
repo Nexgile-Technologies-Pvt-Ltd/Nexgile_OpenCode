@@ -93,7 +93,8 @@ the text around it did not change.
   offers to copy them ([working offline](editing.md#working-offline)).
 
 **Restore spec to a point in time** (on the spec's History tab) restores every document of the spec to its last
-version at or before the time you choose. The dialog lists what changes; documents whose text is already the same are
+version at or before the time you choose. The time is a minute and counts to its end, so 12:37 takes a version the
+history shows at 12:37. The dialog lists what changes; documents whose text is already the same are
 left as they are. If any document is approved, or changed since the list was shown, nothing is restored. The spec's
 phase and approvals do not change.
 
