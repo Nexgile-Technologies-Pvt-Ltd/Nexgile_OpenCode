@@ -328,7 +328,7 @@ describe('what the area has written itself, in the answer', () => {
     const model = new PlayedModel([says(told!), says(good!)])
     const result = await runAgentStep(request(), services(model, undefined, { content: held('refuse') }))
     expect(result.kind === 'done' && result.output).toEqual(JSON.parse(good!))
-    expect(model.requests[1]!.messages.at(-1)!.text).toBe('The answer holds what the area does not let out: 1 × "Code names". Write it again without that.')
+    expect(model.requests[1]!.messages.at(-1)!.text).toMatch(/^The answer holds what the area does not let out: 1 × "Code names"\. .* Write the whole answer again without them\. .* you may not say it\.$/)
   })
 
   test('a model that goes on with it ends the step, and the person reads the name of the rule', async () => {

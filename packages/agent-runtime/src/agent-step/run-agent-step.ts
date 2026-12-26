@@ -52,6 +52,8 @@ import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServ
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
+/** To the model, after its answer was held back. It knows the rule by its name alone, so it is told that it may also say no. */
+const WITHOUT_IT = 'A program looks for it in every answer, so the same words are held back again. Write the whole answer again without them. When nothing is left of it then, write in the answer that you may not say it.'
 /** How many reading tools of one answer run at the same time. */
 const READS_AT_ONCE = 8
 /** So often a helper may be asked the same and give the same answer, while nothing new comes in between. */
@@ -691,7 +693,7 @@ class AgentStep {
       if (settled.kind === 'decided') {
         const checked = await this.checkAnswer(reading.value)
         if (checked.why === null) this.ending = { kind: 'done', output: checked.output }
-        else this.askAgain(`${checked.why} Write it again without that.`, 'content_refused', checked.why)
+        else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
       }
       if (settled.kind === 'again') this.repair = settled.message
       if (settled.kind === 'failed') this.ending = { ...settled, attemptId: null }

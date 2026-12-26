@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createArchiveCheck, problemsInArchive, sayProblem } from '../check-archive.ts'
+import { openByDigest } from '../releases.ts'
 import { refundFiles } from '../testing/index.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -44,6 +45,13 @@ deadline: 1d
     expect(others).toEqual([])
     expect(problem).toMatchObject({ file: 'workflows/more.yaml', line: 8, code: 'unknown_field', fix: expect.any(String) })
     expect(sayProblem(problem!)).toStartWith('workflows/more.yaml:8: ')
+  })
+
+  test('a draft with a mistake is not called damaged: whoever tries it reads which file and line to mend', async () => {
+    const card = new TextDecoder().decode(refundFiles().get('agent-package.yaml')).replace(/^description:.*\n(?: .*\n)*/m, '')
+    expect(await openByDigest(await archive(['agent-package.yaml', card]))).toEqual({ ok: false, message: expect.stringMatching(/^The check of the package finds an error: agent-package\.yaml:\d+: The field "description" is missing\./) })
+    const damaged = await openByDigest((await archive()).slice(0, 500))
+    expect(damaged).toEqual({ ok: false, message: expect.not.stringContaining('finds an error') })
   })
 
   test('what is no package, or a damaged one, is a problem and no error', async () => {

@@ -8,5 +8,6 @@ export { asMoney, moneyToBillionths, type LimitCode, type StepLimits, type StepU
 export type { RulesInUse, RuleStanding, RunTime, StepRule, StepSkill } from './own-tools.ts'
 export type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 export { TO_REPAIR, type ToRepair } from './model-step.ts'
+export { whyInputHeld } from './content-step.ts'
 export { runAgentStep } from './run-agent-step.ts'
 export type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, StepTool } from './types.ts'

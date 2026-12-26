@@ -14,6 +14,7 @@ export const AREAS = {
   releases: 'Releases and signing',
   runtimes: 'Connected Runtimes',
   tries: 'Trying a draft',
+  guard: 'Guard: words, patterns and topics',
   assistant: 'Assistant',
   git: 'Git',
   runtime: 'Runtime',

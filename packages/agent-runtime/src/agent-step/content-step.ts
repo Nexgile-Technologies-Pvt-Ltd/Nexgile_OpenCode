@@ -130,6 +130,13 @@ export function whyAnswerHeld(note: ContentNote): string | null {
   return 'The answer could not be checked, and the area lets nothing out without that.'
 }
 
+/** Why what comes in does not get in: for the person who sent it. */
+export function whyInputHeld(note: ContentNote): string {
+  if (note.refusedBy) return `is not let in by the check "${note.refusedBy.name}": ${note.refusedBy.reason}`
+  const what = counted(note, 'refuse')
+  return `has something in it that the rules of the area do not let in${what === '' ? '' : `: ${what}`}.`
+}
+
 export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAllowed[] {
   return note.found.filter((finding) => finding.rule === rule).map(({ kind, by }) => (kind === 'own' ? (`own:${by!}` as const) : kind))
 }

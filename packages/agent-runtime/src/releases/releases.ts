@@ -579,7 +579,11 @@ export class StoredReleases implements Releases {
  */
 export async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; model: AgentPackage } | { ok: false; message: string }> {
   const files = await readArchive(archive, null)
-  return files.ok ? files : { ok: false, message: files.why === 'damaged' ? files.message : 'Its files are damaged.' }
+  if (files.ok) return files
+  if (files.why === 'damaged') return { ok: false, message: files.message }
+  // of a draft this is what its author has to mend, so it is named with its file and its line
+  const [problem] = files.why === 'invalid' ? files.problems : []
+  return { ok: false, message: problem ? `The check of the package finds an error: ${sayProblem(problem)}` : 'Its files are damaged.' }
 }
 
 /** Of the budgets of its agents and its cases. Models have their prices in US dollars. */
