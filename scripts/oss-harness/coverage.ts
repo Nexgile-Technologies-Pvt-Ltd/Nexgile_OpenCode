@@ -45,17 +45,21 @@ const add = (into: Record<string, Used>, key: string, result: 'ok' | 'refused' |
 /** A channel's answer when its handler threw something that names no reason; every other code says no for a reason. */
 const FAILED_CODE = 'HANDLER_ERROR'
 
+/** A connection writes no request line: platform-api says that it was made, with the kind of the connection. */
+const SOCKET_ROUTES: Readonly<Record<string, string>> = { 'specs-collab': 'specs.collab.socket' }
+
 /** Adds one log line; false when it is about something else. */
 export function countLine(coverage: Coverage, line: string): boolean {
   const start = line.indexOf('{')
-  if (start < 0 || !/"event":"(?:request|runner\.channel_used)"/.test(line)) return false
-  let entry: { event?: string; route?: string; status?: number; duration_ms?: number; fields?: { channel?: string; code?: string } }
+  if (start < 0 || !/"event":"(?:request|websocket_upgraded|runner\.channel_used)"/.test(line)) return false
+  let entry: { event?: string; route?: string; kind?: string; status?: number; duration_ms?: number; fields?: { channel?: string; code?: string } }
   try {
     entry = JSON.parse(line.slice(start)) as typeof entry
   } catch {
     return false
   }
   if (entry.event === 'request' && entry.route && typeof entry.status === 'number') add(coverage.routes, entry.route, entry.status < 400 ? 'ok' : entry.status < 500 ? 'refused' : 'failed', entry.duration_ms)
+  else if (entry.event === 'websocket_upgraded' && SOCKET_ROUTES[entry.kind ?? '']) add(coverage.routes, SOCKET_ROUTES[entry.kind!]!, 'ok')
   else if (entry.event === 'runner.channel_used' && entry.fields?.channel) {
     const { channel, code = '' } = entry.fields
     add(coverage.channels, channel, code === 'OK' ? 'ok' : code === FAILED_CODE ? 'failed' : 'refused')

@@ -93,10 +93,12 @@ describe('coverage', () => {
     expect(countLine(coverage, line({ event: 'request', route: 'orgs.get', status: 404, duration_ms: 2100.4 }))).toBe(true)
     expect(countLine(coverage, line({ event: 'request', route: 'orgs.list', status: 503, duration_ms: 9 }))).toBe(true)
     expect(countLine(coverage, line({ event: 'runner.channel_used', fields: { channel: 'terminal:open', code: 'OK' } }, '2026-12-24T05:00:00.000000000Z '))).toBe(true)
+    expect(countLine(coverage, line({ event: 'websocket_upgraded', kind: 'specs-collab', status: 101 }))).toBe(true)
+    expect(countLine(coverage, line({ event: 'websocket_upgraded', kind: 'gateway', status: 101 }))).toBe(false)
     expect(countLine(coverage, line({ event: 'route_bound', route: 'orgs.get' }))).toBe(false)
     expect(countLine(coverage, '{"event":"request","route":')).toBe(false)
     expect(coverage).toEqual({
-      routes: { 'orgs.get': { ok: 1, refused: 1, failed: 0, maxMs: 2100 }, 'orgs.list': { ok: 0, refused: 0, failed: 1, maxMs: 9 } },
+      routes: { 'orgs.get': { ok: 1, refused: 1, failed: 0, maxMs: 2100 }, 'orgs.list': { ok: 0, refused: 0, failed: 1, maxMs: 9 }, 'specs.collab.socket': { ok: 1, refused: 0, failed: 0, maxMs: 0 } },
       channels: { 'terminal:open': { ok: 1, refused: 0, failed: 0, maxMs: 0 } },
     })
     expect(troubleIn(coverage)).toEqual({ failed: [{ id: 'orgs.list', times: 1 }], slow: [{ id: 'orgs.get', ms: 2100 }] })
