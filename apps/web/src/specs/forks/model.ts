@@ -170,6 +170,10 @@ export function formProblems(form: ForkForm): Map<string | null, Words> {
 export const lostBy = (form: ForkForm, { base, forks }: Pick<ProductForks, 'base' | 'forks'>): string[] =>
   forks.filter((f) => f.compared && (form.baseId !== base?.id || !chosen(form).some((r) => r.repositoryId === f.repository.id))).map((f) => f.name)
 
+/** Forks whose comparisons go with a repository that is taken out of the project: the fork itself, or all of them with their product. */
+export const lostWithout = (repositoryId: string, { base, forks }: Pick<ProductForks, 'base' | 'forks'>): string[] =>
+  forks.filter((f) => f.compared && (base?.id === repositoryId || f.repository.id === repositoryId)).map((f) => f.name)
+
 // ── a suggestion in the feature ─────────────────────────────────────────────
 
 /** The page's project in an address. */

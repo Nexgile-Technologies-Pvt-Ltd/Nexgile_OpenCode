@@ -70,6 +70,7 @@ async function sideJson(tx: OrgTx, l: Loaded, s: Side): Promise<ProductMergeSide
       dropped: count(({ f }) => f.state === 'dropped'),
       open: count(({ f }) => f.state === 'open'),
       waiting: count(({ f }) => f.waiting),
+      notDropped: count(({ r, f }) => r.choice === 'drop' && r.madeAt !== null && f.state === 'open' && !f.waiting && !f.gone),
     },
   }
 }

@@ -412,6 +412,18 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
     await stored(['THE shop SHALL send a receipt', '_Variants: not CH_'], 'the accepted suggestion of the approved document')
   })
 
+  await test.step('a list whose rules have marks begins where every other list does', async () => {
+    await seedDocument(team, target.documents.design!, '# Design: Returns\n\n## Rules\n\n- The shop refunds goods\n- The shop sends a receipt\n\nOnly here:\n\n- The shop collects large parcels\n  _Variants: DE_\n')
+    await openDocument(eddie, team, target, 'design')
+    const startOf = (words: string) =>
+      editorContent(eddie).getByText(words).evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getBoundingClientRect().left
+      })
+    expect(Math.abs((await startOf('The shop collects large parcels')) - (await startOf('The shop refunds goods')))).toBeLessThan(2)
+  })
+
   await test.step('a Viewer has no button; at 320 px the dialog fits', async () => {
     await openDocument(vic, team, target, 'requirements')
     await expect(bar(vic)).toBeVisible()

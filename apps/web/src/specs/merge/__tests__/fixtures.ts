@@ -22,7 +22,7 @@ const side = (which: 'a' | 'b', over: Partial<ProductMerge['sides'][number]> = {
   mayRead: true,
   planId: which === 'a' ? ID.planA : ID.planB,
   features: { total: 40, taken: 12, other: 8, new: 5, drop: 3, open: 12 },
-  parity: { kept: 0, changed: 0, dropped: 0, open: 40, waiting: 0 },
+  parity: { kept: 0, changed: 0, dropped: 0, open: 40, waiting: 0, notDropped: 0 },
   ...over,
 })
 export const merge = (over: Partial<ProductMerge> = {}): ProductMerge => ({
@@ -47,5 +47,6 @@ export const tree = (over: Partial<ProductMergeTree> = {}): ProductMergeTree => 
   ],
   open: { total: 0, rows: [] },
   waiting: { features: 1, drops: 0 },
+  variants: [],
   ...over,
 })

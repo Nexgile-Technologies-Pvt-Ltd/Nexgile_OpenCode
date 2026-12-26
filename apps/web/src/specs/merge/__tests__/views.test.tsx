@@ -28,7 +28,8 @@ describe('the products', () => {
     expect(text({ state: 'project_gone', project: null })).toContain('This project was deleted.')
     expect(text({ state: 'folder_gone', folder: 'Orders' })).toContain('was deleted')
     expect(text({ mayRead: false, project: { id: ID.shopA, key: null } })).toContain('You cannot read this project')
-    expect(text({ parity: { kept: 0, changed: 0, dropped: 1, open: 39, waiting: 2 } })).toContain('The drop of 2 features waits for a second person')
+    expect(text({ parity: { kept: 0, changed: 0, dropped: 1, open: 39, waiting: 2, notDropped: 0 } })).toContain('The drop of 2 features waits for a second person')
+    expect(text({ parity: { kept: 0, changed: 0, dropped: 1, open: 39, waiting: 0, notDropped: 1 } })).toContain('1 feature is not dropped: a second person did not agree')
   })
   test('how many rows have a choice; none has an empty bar', () => {
     expect(textOf(render(createElement(Progress, { counts: merge().counts })))).toContain('41 of 55 rows have a choice')
@@ -53,6 +54,14 @@ describe('a row', () => {
     expect(textOf(html)).toContain('Basket')
     expect(buttons(html)).toEqual([])
     expect(html).toContain('data-merge-hidden')
+  })
+  test('a drop that nobody agreed to is said, with the way to the list that knows why', () => {
+    const asked = (state: 'open' | 'dropped', waiting: boolean, over = {}) => show(row({ choice: taken({ kind: 'drop', side: null }), made: { at: AT, document: null }, features: [basket({ parity: { state, waiting } })], ...over }))
+    const html = asked('open', false)
+    expect(textOf(html)).toContain('Not dropped: a second person did not agree, or it was opened again (Basket).')
+    expect(html).toContain(`href="/o/acme/specs/ONE/parity?plan=${ID.planB}"`)
+    // it still waits, it is dropped, or nobody was asked yet
+    for (const other of [asked('open', true), asked('dropped', false), asked('open', false, { made: null })]) expect(other).not.toContain('data-merge-row-not-dropped')
   })
   test('a reader reads the choice with its reason, and changes nothing', () => {
     const chosen = row({ choice: taken(), touched: { customers: 1200, unknown: 1 } })
@@ -110,6 +119,13 @@ describe('the new product', () => {
     const text = textOf(show({ open: { total: 3, rows: [{ row: ID.row, name: 'Vouchers' }, { row: ID.other, name: EVIL }] } }))
     for (const words of ['3 rows without a choice are not in it', 'Vouchers', 'and 1 more']) expect(text).toContain(words)
     expect(show({ open: { total: 1, rows: [{ row: ID.other, name: EVIL }] } })).not.toContain('<img')
+  })
+  test('variants that came along with the old texts are named, with the way to the list of this project', () => {
+    expect(show()).not.toContain('data-merge-variants')
+    const html = show({ variants: ['mb', 'DE-<b>'] })
+    expect(textOf(html)).toContain('Some rules name variants that this project does not have: mb, DE-<b>.')
+    expect(html).toContain('href="/o/acme/specs/ONE/settings/variants"')
+    expect(textOf(show({ variants: ['mb'] }))).toContain('Some rules name a variant that this project does not have: mb.')
   })
   test('without a choice there is no tree yet', () => expect(textOf(show({ nodes: [] }))).toContain('No choice makes a feature yet.'))
 })

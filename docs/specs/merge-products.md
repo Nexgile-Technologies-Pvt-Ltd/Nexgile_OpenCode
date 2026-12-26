@@ -66,13 +66,16 @@ later in the same way. What the project had before stays as it is.
 - A feature that is taken is a copy of the old text under its new name. Its rules keep their ids; only an id that this project uses
   already gets a new number. **A place in the code stays as a name, not as a link**, for example `acme/shop/src/till.ts`: it belongs to
   the old product's repository. The pair in the list below leads back to the old rules.
+- Lines that say for which [variants](variants.md) a rule is come along. When this project does not have such a variant, the page names it
+  and links to the project's list: until it is there, the line says nothing.
 - When one of the old features has a partner in this project already, that one is used, and nothing is made twice.
 - From then on the row keeps its choice, its name and its features. When the feature is deleted in the new product, you can choose again.
 
 **Each product has its own list of old and new**, an ordinary [parity plan](parity.md) against this project: **Old and new compared** at the
 product opens it. Adding the features fills it in: what was taken is kept, what another product does or what is built new is changed, for the
-reason of the choice, and for what is dropped a second person is asked to agree there. (A personal space has nobody else: there it is
-dropped at once.) Rules are compared there too.
+reason of the choice, and for what is dropped a second person is asked to agree there. When that person does not agree, the feature is open
+again in the list, and the product and its row here say that it is not dropped: choose again. (A personal space has nobody else: there it
+is dropped at once.) Rules are compared there too.
 
 ## Who can do what
 

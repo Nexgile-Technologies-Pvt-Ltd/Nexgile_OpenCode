@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { SpecVariantStateDocument, SpecVariantStates, TestResult } from '@nexgile/platform-client'
 import { variantDocumentState } from '@nexgile/spec-model/variant-checks'
 import { holdsFor, VariantIndex, variantKey, type VariantMark } from '@nexgile/spec-model/variant-marks'
+import { variantUnits } from '@nexgile/spec-model/variant-view'
 import { projectVariants } from './store.ts'
 
 /** One read goes through this much text: the documents that changed last come first. */
@@ -26,6 +27,25 @@ const documentsWithMarks = (tx: OrgTx, projectId: string) => tx.named('specs.var
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind not in ('contract', 'skill') and d.deleted_at is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.markdown ~* '(^|\n)[ \t]*([-*+][ \t]+)?[_*](vari|val|wert)'
   ) d order by place`
+
+/**
+ * The variants that these documents name and the project does not have, as written, sorted: the marks of a text that came from
+ * another project say nothing here, and without a list of variants no check says so.
+ */
+export async function variantsNotHere(tx: OrgTx, projectId: string, documentIds: ReadonlySet<string>): Promise<string[]> {
+  if (documentIds.size === 0) return []
+  const index = new VariantIndex((await projectVariants(tx, projectId)).dimensions)
+  const codes = new Map<string, string>()
+  for (const d of await documentsWithMarks(tx, projectId)) {
+    if (d.markdown === null || !documentIds.has(d.id)) continue
+    for (const u of variantUnits(d.markdown, d.kind)) {
+      for (const code of [...(u.mark?.mark.codes ?? []), ...u.values.flatMap((v) => v.value.entries.flatMap((e) => e.codes))]) {
+        if (!index.find(code) && !codes.has(variantKey(code))) codes.set(variantKey(code), code)
+      }
+    }
+  }
+  return [...codes.values()].sort((a, b) => a.localeCompare(b, 'en'))
+}
 
 interface CaseRow {
   id: string

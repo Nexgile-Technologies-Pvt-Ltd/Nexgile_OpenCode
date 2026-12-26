@@ -27,7 +27,9 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { relayProblem } from '../../shell/relay-state'
 import { placeOf, repositoryChoices } from '../../shell/repository-choices'
+import { formatList } from '../../format'
 import { DatabaseImports } from '../database/DatabaseImports'
+import { lostWithout } from '../forks/model'
 import { isUploadedCode } from '../uploads/model'
 import { UploadedCode } from '../uploads/UploadedCode'
 import { hostedRepositories } from '../database/model'
@@ -110,6 +112,17 @@ async function loadChoices(client: SpecsClient, orgId: string, projectId: string
 export const keptOpenWithoutRow = (connected: readonly Pick<SpecProjectRepository, 'provider' | 'agentReads' | 'fullName'>[]): string[] =>
   connected.filter(r => r.provider === 'import' && r.agentReads === 'kept_open').map(r => r.fullName)
 
+/** What goes with a repository that is taken out of the project, before it does. `forks`: those whose comparisons go too (RPO-15). */
+export function DisconnectWords({ forks }: { forks: readonly string[] }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <>
+      <p>{t('specs.project.repositories.disconnectDescription')}</p>
+      {forks.length > 0 && <p className="mt-2 wrap-anywhere" role="status" data-disconnect-forks={forks.length}>{t('specs.project.repositories.disconnectForks', { names: formatList(forks, { locale: i18n.language || 'en' }) })}</p>}
+    </>
+  )
+}
+
 export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const [connected, connectedList] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
@@ -121,6 +134,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   // said beside the form: the list is far above it, out of sight
   const [connectedName, setConnectedName] = useState<string | null>(null)
   const [disconnecting, setDisconnecting] = useState<SpecProjectRepository | null>(null)
+  const [lostForks, setLostForks] = useState<{ of: string; names: string[] } | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
   const [changeProblem, setChangeProblem] = useState<SpecsProblem | null>(null)
   const opensOthers = useFlag('specs.open_repository', org.orgId)
@@ -157,6 +171,15 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     setChanging(null)
   }
 
+  function askDisconnect(repository: SpecProjectRepository) {
+    setDisconnecting(repository)
+    client.call('specs.forks.get', { params: { orgId: org.orgId, projectId: project.id } }).then(
+      data => setLostForks({ of: repository.id, names: lostWithout(repository.id, data) }),
+      // the question stands without it
+      () => setLostForks(null),
+    )
+  }
+
   function relayNote(gitRepositoryId: string) {
     const relay = choices.status === 'ready' ? choices.repositories.find(r => r.id === gitRepositoryId)?.relay : undefined
     const stop = relayProblem(relay, i18n.language || 'en', Date.now())
@@ -175,7 +198,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.openWhenNeeded' : 'specs.project.repositories.keepOpen')}
         </SecondaryButton>
       )}
-      <SecondaryButton onClick={() => setDisconnecting(r)} aria-label={t('specs.project.repositories.disconnectOf', { name: r.fullName })}>
+      <SecondaryButton onClick={() => askDisconnect(r)} aria-label={t('specs.project.repositories.disconnectOf', { name: r.fullName })}>
         {t('specs.project.repositories.disconnect')}
       </SecondaryButton>
     </div>
@@ -301,7 +324,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           name="disconnect-repository"
           danger
           title={t('specs.project.repositories.disconnectTitle', { name: disconnecting.fullName })}
-          description={<p>{t('specs.project.repositories.disconnectDescription')}</p>}
+          description={<DisconnectWords forks={lostForks?.of === disconnecting.id ? lostForks.names : []} />}
           confirmLabel={t('specs.project.repositories.disconnect')}
           busyLabel={t('specs.project.repositories.disconnecting')}
           describe={error => specsProblem(error)}

@@ -55,6 +55,8 @@ export const PRODUCT_MERGE_LIMITS = {
   promisesListed: 20,
   /** The rows without a choice that the target tree lists by name. */
   openListed: 200,
+  /** The variants named in the target's texts that it does not have: as many as a project can have. */
+  variantsListed: 50,
 } as const
 
 export const MERGE_SIDES = ['a', 'b', 'c'] as const
@@ -127,8 +129,11 @@ export const ProductMergeSide = z.strictObject({
   planId: Id,
   /** Its features by what was chosen for them: `total` is always the sum of the others. `other`: another side's is taken. */
   features: z.strictObject({ total: Count, taken: Count, other: Count, new: Count, drop: Count, open: Count }),
-  /** Its features by how they stand in its parity list; `waiting` are open ones whose drop somebody still has to agree to. */
-  parity: z.strictObject({ kept: Count, changed: Count, dropped: Count, open: Count, waiting: Count }),
+  /**
+   * Its features by how they stand in its parity list; `waiting` are open ones whose drop somebody still has to agree to,
+   * `notDropped` open ones whose drop nobody agreed to, or that were opened again there.
+   */
+  parity: z.strictObject({ kept: Count, changed: Count, dropped: Count, open: Count, waiting: Count, notDropped: Count }),
 })
 export type ProductMergeSide = z.infer<typeof ProductMergeSide>
 
@@ -325,6 +330,8 @@ export const ProductMergeTree = z.strictObject({
   open: z.strictObject({ total: Count, rows: z.array(z.strictObject({ row: Id, name: Title })).max(PRODUCT_MERGE_LIMITS.openListed) }),
   /** Rows whose choice is not carried out yet: features to make, and drops to ask for in the sides' lists. */
   waiting: z.strictObject({ features: Count, drops: Count }),
+  /** The codes of variants that its features name and the target does not have: they came along with the old texts. */
+  variants: z.array(z.string()).max(PRODUCT_MERGE_LIMITS.variantsListed),
 })
 export type ProductMergeTree = z.infer<typeof ProductMergeTree>
 /** `version`: of the merge, so that nobody makes a tree they did not see. `leaveOpen`: although rows have no choice. */

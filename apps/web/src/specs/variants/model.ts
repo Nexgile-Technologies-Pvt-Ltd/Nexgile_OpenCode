@@ -97,6 +97,7 @@ export function listOfForm(form: readonly DimensionForm[]): { dimensions: SpecVa
   const faults: FormFault[] = []
   const names = new Set<string>()
   const codes = new Set<string>()
+  let count = 0
   const dimensions = form.map((d) => {
     const name = tidy(d.name)
     const at = `d${d.key}`
@@ -109,7 +110,9 @@ export function listOfForm(form: readonly DimensionForm[]): { dimensions: SpecVa
     const called = new Set<string>()
     const variants = rows.map((row) => {
       const variant = { code: tidy(row.code), name: tidy(row.name) }
-      if (variant.code === '') faults.push({ field: `c${row.key}`, key: 'specs.variants.form.required' })
+      // more empty rows than the limit can be filled in afterwards: said at the first one that is too many
+      if (++count === L.variants + 1) faults.push({ field: `c${row.key}`, key: 'specs.variants.list.full', values: { max: L.variants } })
+      else if (variant.code === '') faults.push({ field: `c${row.key}`, key: 'specs.variants.form.required' })
       else if (variant.code.length > L.codeChars) faults.push({ field: `c${row.key}`, key: 'specs.variants.form.tooLong', values: { max: L.codeChars } })
       else if (isVariantMarkWord(variant.code)) faults.push({ field: `c${row.key}`, key: 'specs.variants.form.codeWord', values: { code: variant.code } })
       else if (!SpecVariantCode.safeParse(variant.code).success) faults.push({ field: `c${row.key}`, key: 'specs.variants.form.code' })

@@ -50,6 +50,12 @@ export function mergeSearch(q: Partial<MergeQuery>): string {
   return s ? `?${s}` : ''
 }
 
+// ---- a drop ----
+
+/** Features of a dropped row whose drop was asked for and that are open again in their product's list: nobody agreed, or somebody opened them. */
+export const notDropped = (row: Pick<ProductMergeRow, 'choice' | 'made' | 'features'>): MergeFeature[] =>
+  row.choice?.kind === 'drop' && row.made ? row.features.filter((f) => f.parity.state === 'open' && !f.parity.waiting && !f.gone) : []
+
 // ---- words ----
 
 export const LETTERS: Readonly<Record<MergeSide, string>> = { a: 'A', b: 'B', c: 'C' }

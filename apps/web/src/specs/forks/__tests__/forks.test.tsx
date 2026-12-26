@@ -3,9 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { AGENT_JOB_ERRORS, FORK_CAUSES, FORK_ERRORS, FORK_LIMITS, FORK_REFUSALS, FORK_SUGGEST_REFUSALS, FORK_VERDICTS, SUGGESTION_STATUSES, ForkCell, ForkCellDetail, ProductFork, ProductForks, type ForkRow } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CellView } from '../CellDialog'
+import { DisconnectWords } from '../../components/RepositoryPicker'
 import { ForkFields, StartFields } from '../dialogs'
 import { ForksView } from '../ForksPage'
-import { bodyOf, codeWords, formOf, formProblems, forksProblem, isAtWork, lostBy, maySuggest, notesOf, rowsShown, runWords, startable, verdictOf, type ForkForm } from '../model'
+import { bodyOf, codeWords, formOf, formProblems, forksProblem, isAtWork, lostBy, lostWithout, maySuggest, notesOf, rowsShown, runWords, startable, verdictOf, type ForkForm } from '../model'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const T0 = '2026-12-20T10:00:00.000Z'
@@ -231,6 +232,12 @@ describe('the form of the forks', () => {
     expect(formProblems(form({ rows: rows(Array.from({ length: FORK_LIMITS.forks + 1 }, (_, i) => `n${i}`)) })).get(null)).toEqual({ key: 'specs.forks.edit.tooMany', values: { max: FORK_LIMITS.forks } })
     expect(formProblems(form({ baseId: '' })).size).toBe(0)
     expect([lostBy(form(), named), lostBy(form({ baseId: id(2) }), named), lostBy(form({ rows: rows([null, null]) }), named), lostBy(form({ baseId: '' }), data({ forks: [fork(3, 'Hafen', { compared: null })] }))]).toEqual([[], ['Hafen'], ['Hafen'], []])
+  })
+  test('a repository that is taken out of the project names the forks whose comparisons go with it', () => {
+    const both = data({ forks: [fork(3, 'Hafen'), fork(2, 'Süd 🏘️ <b>'), fork(4, 'Never compared', { compared: null })] })
+    expect([lostWithout(id(3), both), lostWithout(id(1), both), lostWithout(id(4), both), lostWithout(id(9), both)]).toEqual([['Hafen'], ['Hafen', 'Süd 🏘️ <b>'], [], []])
+    expect(textOf(render(<DisconnectWords forks={lostWithout(id(1), both)} />))).toContain('What was found for these forks is deleted too: Hafen and Süd 🏘️ <b>.')
+    expect(render(<DisconnectWords forks={[]} />)).not.toContain('data-disconnect-forks')
   })
   test('shows a name only for a fork, and the problem at its field', () => {
     const html = render(<ForkFields form={form({ rows: [{ repositoryId: id(2), isFork: true, name: '' }, { repositoryId: id(3), isFork: false, name: '' }] })} data={named} busy={false} tried onChange={nothing} />)

@@ -393,8 +393,8 @@ describe('the target', () => {
     const after = await m.get(merge)
     addsUp(after, await m.rows(merge))
     expect(after.sides.map((x) => x.parity)).toEqual([
-      { kept: 22, changed: 13, dropped: 0, open: 5, waiting: 5 },
-      { kept: 23, changed: 17, dropped: 0, open: 0, waiting: 0 },
+      { kept: 22, changed: 13, dropped: 0, open: 5, waiting: 5, notDropped: 0 },
+      { kept: 23, changed: 17, dropped: 0, open: 0, waiting: 0, notDropped: 0 },
     ])
     for (const x of after.sides) {
       const list = await m.items(merge, x.planId, { level: 'feature' })
@@ -410,7 +410,7 @@ describe('the target', () => {
     expect(drops.map((i) => i.decision!.reason)).toEqual(Array(5).fill('Nobody uses it'))
     expect((await m.agree(merge, after.sides[0]!.planId, drops, 'editor')).status).toBe(403)
     m.good(await m.agree(merge, after.sides[0]!.planId, drops, 'admin'))
-    expect((await m.get(merge)).sides[0]!.parity).toEqual({ kept: 22, changed: 13, dropped: 5, open: 0, waiting: 0 })
+    expect((await m.get(merge)).sides[0]!.parity).toEqual({ kept: 22, changed: 13, dropped: 5, open: 0, waiting: 0, notDropped: 0 })
     // pressed again: there is nothing left
     expect(m.reasonOf(await m.make(merge))).toEqual([409, 'merge_nothing_to_make'])
     expect((await m.told(merge.mergeId)).audits.at(-1)).toMatchObject({ change: 'made', rows: 55 })
@@ -449,6 +449,23 @@ describe('the target', () => {
     expect(m.reasonOf(await m.call('editor', 'specs.productMerges.updateRow', { ...merge, rowId: row.id }, { version: row.version, newName: 'Till' }))).toEqual([409, 'merge_row_made'])
     // what is known of a feature still changes
     expect((await m.change(merge, 'Checkout & pay', { features: [{ id: row.features[0]!.id, customers: 3 }] })).features[0]!.customers).toBe(3)
+  })
+
+  test('variants that a taken text names are listed until this project has them', async () => {
+    const rules = () => ['REQ-PAY-001 The till shall take cards.\n  _Variants: mb, not-here_', 'REQ-PAY-002 The till shall round to {Step}.\n  _Value: Step: 5; CH: 10_']
+    const a = await m.product('Shop A', ['Till'], { rules })
+    const b = await m.product('Shop B', ['Desk'])
+    const target = await m.product('New shop', ['Older'], { rules: () => ['REQ-OLD-001 The desk shall close at six.\n  _Variants: zz_'] })
+    const merge = await m.start({ target: target.id, sides: [a.id, b.id] })
+    const variants = async () => (await m.tree(merge)).variants
+    await m.choose(merge, ['Till'], { choice: 'side', side: 'a', reason: 'x' })
+    // nothing is copied yet, and what the project had before is not the merge's
+    expect(await variants()).toEqual([])
+    m.good(await m.make(merge, { leaveOpen: true }))
+    expect(await variants()).toEqual(['CH', 'mb', 'not-here'])
+    const dimensions = [{ name: 'Town', variants: [{ code: 'MB', name: 'Millbrook' }, { code: 'ch', name: 'Chur' }] }]
+    m.good(await m.w.call(m.P.owner, 'PUT', `/api/v1/orgs/${m.A}/spec-projects/${target.id}/variants`, { dimensions, version: 0 }))
+    expect(await variants()).toEqual(['not-here'])
   })
 
   test("a taken feature names the old places in the code, and links none: they are not in this project's repository", async () => {
@@ -522,8 +539,8 @@ describe('the target', () => {
     expect((await m.features(target.id)).map((f) => f.title)).toEqual(['Desk', 'Cart'])
     // nothing was copied, so people compare the two, as in any list; the till of B is changed for the reason of the choice
     expect((await m.get(merge)).sides.map((s) => s.parity)).toEqual([
-      { kept: 1, changed: 0, dropped: 0, open: 1, waiting: 0 },
-      { kept: 0, changed: 1, dropped: 0, open: 0, waiting: 0 },
+      { kept: 1, changed: 0, dropped: 0, open: 1, waiting: 0, notDropped: 0 },
+      { kept: 0, changed: 1, dropped: 0, open: 0, waiting: 0, notDropped: 0 },
     ])
 
     const cart = await m.row(merge, 'Cart')
@@ -534,11 +551,17 @@ describe('the target', () => {
     expect((await m.tree(merge)).waiting).toEqual({ features: 1, drops: 0 })
     await m.choose(merge, ['Cart'], { choice: 'drop', reason: 'We do not need it' })
     expect(m.good(await m.make(merge)).body).toMatchObject({ made: 0, dropped: 1 })
-    expect((await m.get(merge)).sides[0]!.parity).toMatchObject({ dropped: 0, open: 2, waiting: 1 })
+    expect((await m.get(merge)).sides[0]!.parity).toMatchObject({ dropped: 0, open: 2, waiting: 1, notDropped: 0 })
+    // nobody agrees to the drop: the product and the row say so, although the choice stands
+    const plan = (await m.get(merge)).sides[0]!.planId
+    const asked = (await m.items(merge, plan, { level: 'feature' })).filter((i) => i.decision?.state === 'dropped')
+    m.good(await m.refuse(merge, plan, asked, 'Two shops still use it', 'admin'))
+    expect((await m.get(merge)).sides[0]!.parity).toMatchObject({ dropped: 0, open: 2, waiting: 0, notDropped: 1 })
+    expect(await m.row(merge, 'Cart')).toMatchObject({ choice: { kind: 'drop' }, made: { document: null }, features: [{ parity: { state: 'open', waiting: false } }] })
     // a drop can be chosen anew, too
     await m.choose(merge, ['Cart'], { choice: 'side', side: 'a', reason: 'We do' })
     expect(m.good(await m.make(merge)).body).toMatchObject({ made: 1, dropped: 0 })
-    expect((await m.get(merge)).sides[0]!.parity).toMatchObject({ kept: 1, waiting: 0 })
+    expect((await m.get(merge)).sides[0]!.parity).toMatchObject({ kept: 1, waiting: 0, notDropped: 0 })
     expect((await m.features(target.id)).map((f) => f.title)).toEqual(['Desk', 'Cart'])
   })
 
@@ -581,8 +604,8 @@ describe('the target', () => {
     const chosen = m.good(await s.call('specs.productMerges.choose', p, { rows: rows.map(m.ref), choice: 'drop', reason: 'x' })).body
     m.good(await s.call('specs.productMerges.make', p, { version: chosen.merge.version }))
     expect(m.good(await s.call('specs.productMerges.get', p)).body.sides.map((x: ProductMerge['sides'][number]) => x.parity)).toEqual([
-      { kept: 0, changed: 0, dropped: 2, open: 0, waiting: 0 },
-      { kept: 0, changed: 0, dropped: 1, open: 0, waiting: 0 },
+      { kept: 0, changed: 0, dropped: 2, open: 0, waiting: 0, notDropped: 0 },
+      { kept: 0, changed: 0, dropped: 1, open: 0, waiting: 0, notDropped: 0 },
     ])
   })
 })

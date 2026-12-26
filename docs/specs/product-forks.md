@@ -19,7 +19,8 @@ a customer, a country or an edition.
   [code coverage](design-documents.md), of the [new code without a document](new-code.md) and of
   [long recovery runs](recovery-runs.md). The agent opens a fork only when a question needs it, unless an Admin chose otherwise in the
   settings.
-- Who takes a repository off the list, or chooses another product, deletes what was found for it. The dialog says so first.
+- Who takes a repository off the list, chooses another product, or disconnects the repository of a fork or of the product from the
+  project, deletes what was found for it. The dialog says so first.
 
 ## Compare
 

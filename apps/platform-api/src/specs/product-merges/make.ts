@@ -23,6 +23,7 @@ import { documentRepositorySql } from '../design-docs/link-repository.ts'
 import { checkRoom, createProjectDoc, documentCounts, lockProject } from '../project-docs.ts'
 import { claimOrRenumber } from '../rule-ids.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
+import { variantsNotHere } from '../variants/state.ts'
 import { isDone, isMade, loadMerge, type Loaded } from './load.ts'
 import { recordMerge, refused } from './service.ts'
 import { documentsOf, pairedWith, touchMerge, writeRows, type RowRow } from './store.ts'
@@ -67,6 +68,7 @@ export async function treeJson(tx: OrgTx, l: Loaded): Promise<ProductMergeTree> 
     nodes: nodes.map(({ parent: _p, ...n }) => ({ ...n, document: documents.get(documentOf.get(n.row) ?? '') ?? null })),
     open: { total: open.length, rows: open.slice(0, PRODUCT_MERGE_LIMITS.openListed).map((r) => ({ row: r.id, name: nameOfRow(treeRow(r)) })) },
     waiting: { features: waiting.filter((r) => r.choice !== 'drop').length, drops: waiting.filter((r) => r.choice === 'drop').length },
+    variants: (await variantsNotHere(tx, l.merge.projectId, new Set(documentOf.values()))).slice(0, PRODUCT_MERGE_LIMITS.variantsListed),
   }
 }
 

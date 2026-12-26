@@ -9,9 +9,9 @@ import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { demandsHref } from '../demands/model'
 import { PersonName } from '../open-points/parts'
-import { featurePath, parityPath } from '../paths'
+import { featurePath, parityPath, projectSettingsPath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
-import { LETTERS, mayChange, nameOfSide, RISK_KEYS } from './model'
+import { LETTERS, mayChange, nameOfSide, notDropped, RISK_KEYS } from './model'
 
 const SMALL = 'h-8 gap-1.5 px-2'
 const BADGE = 'inline-flex w-fit max-w-full shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-label-sm'
@@ -70,6 +70,7 @@ export function Sides({ merge, orgSlug, projectKey }: { merge: ProductMerge; org
               ))}
             </dl>
             {s.parity.waiting > 0 && <p className={`w-fit rounded px-1.5 py-0.5 ${NOTE}`} data-merge-waiting={s.parity.waiting}>{t('specs.productMerge.side.waiting', { count: s.parity.waiting, formatted: formatNumber(s.parity.waiting) })}</p>}
+            {s.parity.notDropped > 0 && <p className={`w-fit rounded px-1.5 py-0.5 ${NOTE}`} data-merge-not-dropped={s.parity.notDropped}>{t('specs.productMerge.side.notDropped', { count: s.parity.notDropped, formatted: formatNumber(s.parity.notDropped) })}</p>}
             {note && <p className={`w-fit rounded px-1.5 py-0.5 ${NOTE}`} data-merge-side-note="">{t(note)}</p>}
             <ShellLink href={`${parityPath(orgSlug, projectKey)}?plan=${s.planId}`} className={`w-fit ${LINK}`} data-merge-parity="">{t('specs.productMerge.side.list')}</ShellLink>
           </li>
@@ -205,6 +206,7 @@ export function Row({ merge, row, orgSlug, projectKey, ticked, busy, acts }: { m
     <SecondaryButton className={SMALL} disabled={busy} onClick={onClick} aria-describedby={id} {...mark}>{icon}{words}</SecondaryButton>
   )
   const { choice, difference, touched, made } = row
+  const back = notDropped(row)
   return (
     <li className="flex min-w-0 flex-col gap-2.5 px-3 py-3 text-label-sm sm:px-4" data-merge-row={row.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -237,6 +239,12 @@ export function Row({ merge, row, orgSlug, projectKey, ticked, busy, acts }: { m
           )}
         </div>
       )}
+      {back.length > 0 && (
+        <p className={`w-fit max-w-full rounded px-1.5 py-0.5 wrap-anywhere ${NOTE}`} data-merge-row-not-dropped="">
+          {t('specs.productMerge.row.notDropped', { names: back.map((f) => f.title).join(', ') })}{' '}
+          <ShellLink href={`${parityPath(orgSlug, projectKey)}?plan=${merge.sides.find((s) => s.side === back[0]!.side)!.planId}`} className={LINK}>{t('specs.productMerge.side.list')}</ShellLink>
+        </p>
+      )}
       {merge.mayEdit && !row.mayRead && <p className="text-foreground/80" data-merge-hidden="">{t('specs.productMerge.row.hidden')}</p>}
       {merge.mayEdit && row.mayRead && (
         <div className="flex min-w-0 flex-wrap gap-2">
@@ -253,9 +261,15 @@ export function Row({ merge, row, orgSlug, projectKey, ticked, busy, acts }: { m
 /** The target's features as the choices make them, and the rows that nobody chose for. */
 export function Tree({ merge, tree, orgSlug, projectKey }: { merge: ProductMerge; tree: ProductMergeTree; orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
-  const { nodes, open } = tree
+  const { nodes, open, variants } = tree
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      {variants.length > 0 && (
+        <p className={`max-w-3xl rounded-md px-3 py-2 text-label-sm wrap-anywhere ${NOTE}`} data-merge-variants={variants.length}>
+          {t('specs.productMerge.tree.variants', { count: variants.length, codes: variants.join(', ') })}{' '}
+          <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'variants')} className={LINK}>{t('specs.productMerge.tree.variantsOpen')}</ShellLink>
+        </p>
+      )}
       {nodes.length === 0 ? (
         <p className="text-label-sm text-foreground/80" data-merge-no-tree="">{t('specs.productMerge.tree.empty')}</p>
       ) : (

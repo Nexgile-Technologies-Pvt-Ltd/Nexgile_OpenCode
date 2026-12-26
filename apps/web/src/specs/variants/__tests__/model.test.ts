@@ -51,6 +51,12 @@ describe('the form of the list', () => {
     form[0]!.variants[0]!.name = 'Germany (all)'
     expect(formDiffers(form, EDITIONS)).toBe(true)
   })
+  test('says at the first row over the limit that a project can have 50', () => {
+    const rows = (n: number, from = 0) => Array.from({ length: n }, (_, i) => newRow(`C${from + i}`, `Customer ${from + i}`))
+    expect(listOfForm([{ key: 1, name: 'Customer', variants: rows(30) }, { key: 2, name: 'Edition', variants: rows(20, 30) }]).faults).toEqual([])
+    const form: DimensionForm[] = [{ key: 1, name: 'Customer', variants: rows(30) }, { key: 2, name: 'Edition', variants: rows(30, 30) }]
+    expect(listOfForm(form).faults).toEqual([{ field: `c${form[1]!.variants[20]!.key}`, key: 'specs.variants.list.full', values: { max: 50 } }])
+  })
   test('names what is wrong at its field', () => {
     const form: DimensionForm[] = [
       { key: 9001, name: ' ', variants: [{ key: 9002, code: 'DE', name: 'Germany' }, { key: 9003, code: '', name: 'Austria' }, { key: 9004, code: 'de', name: 'Again' }, { key: 9005, code: 'A;B', name: 'x' }, { key: 9006, code: 'not', name: 'y' }, { key: 9013, code: 'ALL', name: 'Everybody' }, { key: 9016, code: 'D-2', name: ' germany ' }] },

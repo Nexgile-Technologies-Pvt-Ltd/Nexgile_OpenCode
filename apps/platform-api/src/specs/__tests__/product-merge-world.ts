@@ -197,6 +197,8 @@ export async function productMergeWorld(prefix: string) {
   const refs = (list: readonly ParityItem[]) => list.map((i) => ({ id: i.id, version: i.version }))
   /** `who` agrees to the drops of a side's list. */
   const agree = (merge: Merge, planId: string, list: readonly ParityItem[], who: Who) => w.call(P[who], 'POST', parityPath(merge.projectId, `/${planId}/second`), { items: refs(list), agree: true })
+  /** `who` does not agree: the features are open again in the side's list. */
+  const refuse = (merge: Merge, planId: string, list: readonly ParityItem[], reason: string, who: Who) => w.call(P[who], 'POST', parityPath(merge.projectId, `/${planId}/second`), { items: refs(list), agree: false, reason })
   const pair = (merge: Merge, planId: string, item: ParityItem, ids: readonly string[]) => w.call(P.editor, 'PUT', parityPath(merge.projectId, `/${planId}/items/${item.id}/pairs`), { version: item.version, with: ids })
   const deletePlan = (merge: Merge, planId: string, who: Who) => w.call(P[who], 'DELETE', parityPath(merge.projectId, `/${planId}`))
 
@@ -314,5 +316,5 @@ export async function productMergeWorld(prefix: string) {
     }
   }
 
-  return { w, c, A, P, sctx, off, without, person, inOrg, call, good, reasonOf, pathsOf, product, add, move, rewrite, remove, shops, start, get, list, rows, row, ref, choose, change, tree, make, plans, plan, items, agree, pair, deletePlan, purge, fill, contract, limitTo, personal, features, markdownOf, told, asAgent, rulesIn, evidence, close }
+  return { w, c, A, P, sctx, off, without, person, inOrg, call, good, reasonOf, pathsOf, product, add, move, rewrite, remove, shops, start, get, list, rows, row, ref, choose, change, tree, make, plans, plan, items, agree, refuse, pair, deletePlan, purge, fill, contract, limitTo, personal, features, markdownOf, told, asAgent, rulesIn, evidence, close }
 }

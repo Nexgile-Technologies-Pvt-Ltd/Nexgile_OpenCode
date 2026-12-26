@@ -63,6 +63,9 @@
 .spec-editor li.spec-line { display: flex; gap: 0.5rem; padding: 0.125rem 0 0.125rem 1.6rem; }
 .spec-editor .spec-line-bullet { flex-shrink: 0; user-select: none; color: color-mix(in srgb, var(--foreground) 75%, transparent); }
 .spec-editor .spec-line-text { flex: 1; min-width: 0; }
+/* Without a task in it, such a list is an ordinary one with marks (`_Variants: DE_`): it begins where every other list does. */
+.spec-editor ul[data-type="spec-task-list"]:not(:has(> li.spec-task)) > li.spec-line { padding-inline: 0.44rem 0; }
+.spec-editor ul[data-type="spec-task-list"]:not(:has(> li.spec-task)) > li.spec-meta { padding-inline: 1.5rem 0; }
 /* As high as the first line of the words and centred on it: a box without a number has no line of its own to stand on. */
 .spec-editor .spec-task-gutter { display: inline-flex; gap: 0.375rem; align-items: center; min-height: 1lh; flex-shrink: 0; user-select: none; }
 .spec-editor .spec-task-gutter > [hidden] { display: none; }
