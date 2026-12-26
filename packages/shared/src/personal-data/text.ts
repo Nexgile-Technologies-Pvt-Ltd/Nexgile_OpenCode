@@ -146,11 +146,18 @@ function findIbans(text: string, out: TextHit[]): void {
   }
 }
 
-/** A comma behind a digit is a decimal comma (`0,4006…`); any other one stands between two values (`DE,4006…,12.50`, a row of a file in a question). */
-const CARD = /(?<![\p{LC}\p{N}_.+-]|\p{N},)\d(?:[ -]?\d){12,18}(?![\p{LC}\p{N}_]|[.-]\d)/gu;
+/**
+ * A comma is a decimal comma only behind a single zero (`0,4006…`): nobody writes so many digits behind another number. Any other one stands
+ * between two values (`1001,4006…,12.50`, a row of a file in a question), and so does one with a further comma right behind the digits.
+ */
+const CARD = /(?<![\p{LC}\p{N}_.+-])\d(?:[ -]?\d){12,18}(?![\p{LC}\p{N}_]|[.-]\d)/gu;
+const isDecimal = (text: string, start: number, end: number) => /(?<![\p{N}.,([])0,$/u.test(text.slice(Math.max(0, start - 3), start)) && !/^,\S/.test(text.slice(end, end + 2));
 
 function findCards(text: string, out: TextHit[]): void {
-  for (const m of text.matchAll(CARD)) if (cardValid(compact(m[0]))) out.push({ kind: 'card', start: m.index, end: m.index + m[0].length });
+  for (const m of text.matchAll(CARD)) {
+    const end = m.index + m[0].length;
+    if (cardValid(compact(m[0])) && !isDecimal(text, m.index, end)) out.push({ kind: 'card', start: m.index, end });
+  }
 }
 
 /** Whether the whole of `value` is an IBAN or a card number that passes its check digits. */
@@ -170,8 +177,8 @@ export interface NationalNumber {
   words: RegExp;
 }
 
-const START = String.raw`(?<![\p{LC}\p{N}_.+/-]|\p{N},)`;
-const END = String.raw`(?![\p{LC}\p{N}_]|[.,/-]\p{N})`;
+const START = String.raw`(?<![\p{LC}\p{N}_.+/-])`;
+const END = String.raw`(?![\p{LC}\p{N}_]|[./-]\p{N})`;
 const number = (body: string) => new RegExp(`${START}${body}${END}`, 'gu');
 
 /** The countries whose rule is public, those the first customers need first. */
@@ -199,7 +206,7 @@ function findNationalNumbers(text: string, out: TextHit[]): void {
     // a weak shape is looked at only when its word stands in the text at all
     if (n.weak && !n.words.test(text)) continue;
     for (const m of text.matchAll(n.pattern)) {
-      if (!n.valid(m[0].replace(/[ .+-]/g, '').toUpperCase())) continue;
+      if (!n.valid(m[0].replace(/[ .+-]/g, '').toUpperCase()) || isDecimal(text, m.index, m.index + m[0].length)) continue;
       if (n.weak && !n.words.test(before(text, m.index))) continue;
       out.push({ kind: 'national_id', start: m.index, end: m.index + m[0].length });
     }
@@ -221,8 +228,9 @@ export function isNationalNumber(value: string, strong = false): boolean {
 
 // ── telephone numbers ───────────────────────────────────────────────────────
 
-const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
-const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+/** Behind a comma one or two digits alone are the end of an amount (`+1234567,50`); other numbers are the next cell of a row. */
+const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.-]\p{N}|,\p{N}{1,2}(?!\p{N}|[.,]\S))/gu;
+const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.-]\p{N})/gu;
 const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
 const PHONE_WORDS = /(?<!\p{L})(?:tel|telefon|telefonnummer|telephone|phone|phone number|mobile?|mobilnummer|handy|handynummer|fax|cell|call|rufnummer|durchwahl|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu;
 

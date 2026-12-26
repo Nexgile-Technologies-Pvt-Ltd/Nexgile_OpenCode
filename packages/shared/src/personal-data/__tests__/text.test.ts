@@ -24,6 +24,8 @@ const RIGHT: Partial<Record<PersonalDataKind, Array<[text: string, value: string
     ['Tel.: 030/1234567', '030/1234567'],
     ['+33 6 12 34 56 78', '+33 6 12 34 56 78'],
     ['+4915112345678', '+4915112345678'],
+    ['1001,+49 30 1234567,12.50', '+49 30 1234567'],
+    ['1001,(415) 555-0142,7', '(415) 555-0142'],
   ],
   birth_date: [
     ['Date of birth: 1984-03-17', '1984-03-17'],
@@ -42,12 +44,16 @@ const RIGHT: Partial<Record<PersonalDataKind, Array<[text: string, value: string
   card: [
     ['Card 4006 7346 9252 3202 was charged', '4006 7346 9252 3202'],
     ['why was DE,4006734692523202,12.50 refused', '4006734692523202'],
+    ['1001,4006734692523202,12.50', '4006734692523202'],
+    ['insert into p values (0,4006 7346 9252 3202)', '4006 7346 9252 3202'],
     ['4006-7346-9252-3202', '4006-7346-9252-3202'],
     ['"4006734692523202"', '4006734692523202'],
     ['Amex 3714 496353 98431', '3714 496353 98431'],
   ],
   national_id: [
     ['SSN 125-17-7153', '125-17-7153'],
+    ['1001,125-17-7153,42', '125-17-7153'],
+    ['1001,12345678Z,42', '12345678Z'],
     ['Steuer-ID: 70 871 265 935', '70 871 265 935'],
     ['Steueridentifikationsnummer 70871265935', '70871265935'],
     ['NI number AB 12 34 56 C', 'AB 12 34 56 C'],
@@ -72,7 +78,7 @@ const NOTHING: ReadonlyArray<[why: string, text: string]> = [
   ['a cut address', 'anna@ kestrel.co.uk, @kestrel.co.uk, anna@kestrel'],
   // telephone
   ['a time, a date and a zone', '2026-12-22 10:15:00 UTC+01:00, +2026-11-01'],
-  ['an amount and a change', '+12 000 000 records, +132/-16760 lines'],
+  ['an amount and a change', '+12 000 000 records, +132/-16760 lines, +1234567,50'],
   ['a number without its country and without a word', 'Order 030 1234567 was sent'],
   ['a serial number', 'serial 0012345678901'],
   ['bytes', '00 63 72 65 61 74 65 64'],
@@ -85,7 +91,7 @@ const NOTHING: ReadonlyArray<[why: string, text: string]> = [
   // each has the check digits of an account in one of its parts; DRD-14's transcripts of Teams have a UUID for each line
   ['a UUID', 'be82fed7-5437-4bae-a936-f815e8eb1422/6-0 ea431b85-ad73-41df-ac87-e115b376906f 5A41E9CD-53B8-4F2E-BE58-4369E0DFD5B0'],
   ['a card with a wrong check digit', '4006 7346 9252 3203'],
-  ['the places behind a decimal comma', 'a rate of 0,4006734692523202'],
+  ['the places behind a decimal comma', 'a rate of 0,4006734692523202, and -0,4006734692523202'],
   ['a long number that holds a card', '94006734692523202 40067346925232021 1.4006734692523202'],
   ['a number of a network that is none', '9006734692523201'],
   // national numbers
