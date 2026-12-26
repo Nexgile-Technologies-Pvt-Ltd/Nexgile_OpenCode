@@ -21,7 +21,7 @@ import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import { newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
-import { NO_PULL_REQUEST_RULE, type StartWorkItemThreadRequest, type WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
+import { NO_PULL_REQUEST_RULE, workItemReadOnlyDoneWhen, type StartWorkItemThreadRequest, type WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
@@ -281,6 +281,10 @@ describe('startWorkItemThread: the thread', () => {
     expect(thread.mode).toBe('chat')
     // It opens no pull request, so it names no branch
     expect(result.branch).toBeUndefined()
+    // and it is asked for an answer: the criteria are not its to meet
+    expect(thread.noPullRequest).toBe(true)
+    expect(thread.task).toContain('This run only reads')
+    expect(thread.doneWhen).toEqual(workItemReadOnlyDoneWhen(ITEM.key, input().acceptance))
   })
 
   /** Somebody else pushes a commit to `branch` of the checkout's origin; the checkout itself does not hear of it. */
@@ -457,7 +461,7 @@ describe('startWorkItemThread: a cloud task, no pull request, sources (startClou
     expect(thread.noPullRequest).toBe(true)
     expect(thread.sources).toEqual(['linear', 'github'])
     expect(thread.mode).toBe('chat')
-    expect(thread.task).toContain(NO_PULL_REQUEST_RULE)
+    expect(thread.task).toContain('This run only reads')
     const session = sessions.created.find(c => c.id === thread.sessionId)!
     expect(session.enabledSourceSlugs).toEqual(['linear', 'github'])
     // without sources the session keeps its default

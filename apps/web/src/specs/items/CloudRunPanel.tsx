@@ -112,7 +112,8 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
           {resume && <p className="text-foreground/70">{t('specs.cloudRun.panel.resumeHint')}</p>}
         </div>
       )}
-      {run.status === 'finished' && !run.prUrl && !lookingForPr && run.errorMessage && (
+      {run.status === 'finished' && run.mode === 'chat' && <p className="text-label-sm" data-run-answered="">{t('specs.cloudRun.panel.answered')}</p>}
+      {run.status === 'finished' && run.mode !== 'chat' && !run.prUrl && !lookingForPr && run.errorMessage && (
         <p className="whitespace-pre-line break-words text-label-sm" data-run-no-pr="">{t('specs.cloudRun.panel.noPullRequest', { summary: run.errorMessage })}</p>
       )}
       {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}

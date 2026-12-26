@@ -21,6 +21,8 @@
  *   the thread's report). So an open or draft pull request that arrives after Finished is the move to In review, and
  *   the comment "finished without a pull request" waits `NO_PR_GRACE_MS` for it: the change keeps the summary as the
  *   run's `error_message` and enqueues `handoff.resync` with `noPr`, which comments only when the run still has none.
+ * - a run that was asked to read only (mode `chat`) sets no status and waits for no pull request: its summary, which is
+ *   its answer, is a comment on the item as soon as it finished.
  * - a pull request whose address names the run's repository (`/<owner>/<name>/pull/<n>`) is linked by its GitHub
  *   address, `https://github.com/<owner>/<name>/pull/<n>`, the address SPC-10 keeps for a pull request link.
  * - a cloud task's run (`startCloudTask`, no item) takes the run's changes only; a finish without a pull request keeps
@@ -219,18 +221,21 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
   const pr = change.pr ? { url: prLinkUrl(run.repository, change.pr), state: change.pr.state } : undefined
   // The pull request the runner reports after Finished: In review, as if it had come with Finished
   const prAfterFinish = change.state === 'finished' && !!pr && (pr.state === 'open' || pr.state === 'draft') && !run.prUrl && (seen === 'finished' || seen === 'resolved')
+  const readOnly = run.mode === 'chat'
   const sync = workItemSyncFor(prAfterFinish ? 'working' : seen, {
     state: change.state,
     ...(pr ? { pr } : {}),
     ...(change.summary ? { summary: change.summary } : {}),
     ...(change.stopReason ? { stopReason: change.stopReason } : {}),
+    ...(readOnly ? { readOnly: true } : {}),
   })
   const final = isFinal(run.status)
   const next = final ? run.status : runStatusFor(change.state)
   const end = final ? null : runEndFor(change)
-  // "Finished without a pull request" waits for the pull request's report (`handoff.resync` with `noPr` says it)
+  // "Finished without a pull request" waits for the pull request's report (`handoff.resync` with `noPr` says it). A run
+  // that only reads has none to wait for: its answer goes to the item at once
   const finishedWithoutPr = change.state === 'finished' && !pr && sync.comment !== undefined
-  if (finishedWithoutPr) delete sync.comment
+  if (finishedWithoutPr && !readOnly) delete sync.comment
   const noPrCheck = finishedWithoutPr && !run.prUrl && (end?.status === 'finished' || run.status === 'finished')
   const nowAt = new Date(env.now())
   await tx.named('handoff.runs.thread_change')`
@@ -242,7 +247,7 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
   if (noPrCheck) {
     await tx.named('handoff.runs.no_pr_summary')`update work_item_runs set error_message = ${runText(change.summary)} where id = ${run.id} and org_id = ${tx.orgId}`
     // a cloud task's run keeps the summary (its automation reads it) but has no item to comment on
-    if (run.workItemId) await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { runId: run.id, noPr: true }, dedupeKey: `handoff-no-pr:${run.id}:${at.getTime()}`, maxAttempts: 3, runAt: new Date(nowAt.getTime() + NO_PR_GRACE_MS) }, tx)
+    if (run.workItemId && !readOnly) await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { runId: run.id, noPr: true }, dedupeKey: `handoff-no-pr:${run.id}:${at.getTime()}`, maxAttempts: 3, runAt: new Date(nowAt.getTime() + NO_PR_GRACE_MS) }, tx)
   } else if (prAfterFinish && run.status === 'finished') {
     // the summary kept for the comment that is no longer said
     await tx.named('handoff.runs.pr_after_finish')`update work_item_runs set error_message = null where id = ${run.id} and org_id = ${tx.orgId}`

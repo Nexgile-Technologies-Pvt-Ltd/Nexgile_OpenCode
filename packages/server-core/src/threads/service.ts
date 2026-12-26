@@ -106,6 +106,7 @@ import {
   cloudTaskThreadTitle,
   threadCloudRunId,
   workItemDoneWhen,
+  workItemReadOnlyDoneWhen,
   workItemThreadTask,
   workItemThreadTitle,
   type StartWorkItemThreadRequest,
@@ -1556,7 +1557,9 @@ export class ThreadsService {
     const runId = workItem?.runId ?? text(task?.runId)
     const repositoryName = text(input?.repository ?? task?.repository)
     const baseBranch = text(input?.baseBranch ?? task?.baseBranch)
-    const noPullRequest = request.openPullRequest === false
+    const readOnly = request.mode === 'chat'
+    const noPullRequest = readOnly || request.openPullRequest === false
+    const acceptance = (input?.acceptance ?? []).filter((line): line is string => typeof line === 'string')
 
     // The same run again (a retry after a lost answer): its first thread, wherever it is
     for (const project of loadWorkspaceProjects(root)) {
@@ -1621,7 +1624,7 @@ export class ThreadsService {
       if (input?.contracts?.length) keepRunContracts(root, config.slug, runId, input.contracts)
       const common = {
         ...(budget !== undefined ? { budgetUsd: budget } : {}),
-        ...(request.mode === 'chat' ? { mode: 'chat' as const } : {}),
+        ...(readOnly ? { mode: 'chat' as const } : {}),
         ...(baseBranch ? { baseBranch } : {}),
         ...(noPullRequest ? { noPullRequest: true } : {}),
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
@@ -1629,7 +1632,7 @@ export class ThreadsService {
       started = task
         ? this.coordinator.startWorkItemThread(workspaceId, project, {
           title: cloudTaskThreadTitle(task.prompt),
-          task: cloudTaskThreadTask({ ...task, noPullRequest }),
+          task: cloudTaskThreadTask({ ...task, noPullRequest, readOnly }),
           doneWhen: [],
           cloudTask: { runId },
           requestedBy: text(task.requestedBy),
@@ -1637,8 +1640,8 @@ export class ThreadsService {
         })
         : this.coordinator.startWorkItemThread(workspaceId, project, {
           title: workItemThreadTitle(workItem!.key, input!.title),
-          task: workItemThreadTask({ ...input!, item: workItem!, noPullRequest }),
-          doneWhen: workItemDoneWhen(input!.acceptance.filter((line): line is string => typeof line === 'string')),
+          task: workItemThreadTask({ ...input!, item: workItem!, noPullRequest, readOnly }),
+          doneWhen: readOnly ? workItemReadOnlyDoneWhen(workItem!.key, acceptance) : workItemDoneWhen(acceptance),
           workItem: workItem!,
           requestedBy: text(input!.requestedBy),
           ...common,

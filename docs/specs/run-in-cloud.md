@@ -31,8 +31,8 @@ back from **Create a workspace** uses it).
 | Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
 | Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
 | Budget (USD) | The thread stops when it has spent this much ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
-| Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). It reads the base branch too, in a checkout of its own, not the workspace's checkout, which may be old or hold unfinished edits. |
-| Open a pull request when done | On by default. Off: the thread commits on its branch and opens none; its task says so. |
+| Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). Its answer comes to the item [as a comment](#a-run-that-only-reads). It reads the base branch too, in a checkout of its own, not the workspace's checkout, which may be old or hold unfinished edits. |
+| Open a pull request when done | On by default. Off: the thread commits on its branch and opens none; its task says so. Not offered with **Read only**. |
 
 Choosing **Run in cloud** answers at once with the run **Queued**; the panel below shows it from then on. When the
 dialog cannot start the run it says why and offers what helps:
@@ -108,6 +108,13 @@ A run never sets Done, Canceled, Backlog or Ready. It sets no status at all wher
 the dialog says so before the run. The thread is also linked on the item. Text from the thread (a
 summary, a reason) has anything shaped like a secret masked and is cut to 2,000 characters.
 
+### A run that only reads
+
+**Read only** is for a question before the work: how much of the item the code has already, which files its work would
+change and how, and what is open. The thread is asked for that answer, not for the work, and told that it may change
+nothing. When it finished, its answer is a comment on the item. It never changes the item's status: the item is not
+being worked on. When the thread is blocked, fails or stops, a comment says why.
+
 ## What the thread is told
 
 The thread's title is `<KEY>: <title>`. Its task says who asked and from which item, then gives:
@@ -131,7 +138,9 @@ The thread's title is `<KEY>: <title>`. Its task says who asked and from which i
 - the rules: work only on this item; the pull request's title starts with `<KEY>: ` and its body links the item; never
   merge the pull request (a person reviews and merges it); ask the person through the report's question when a decision
   is needed; do not edit files under `.nexgile/specs/` (propose spec changes in the report instead). With "Open a pull
-  request when done" off, it is told to open none and to say what it changed in its report.
+  request when done" off, it is told to open none and to say what it changed in its report. With **Read only** these
+  rules and the "Done when" lines are about its answer instead: what the code has of each criterion, with the file and
+  line, the files the work would change, and what is open.
 
 The thread runs under the project's thread approvals in your workspace, as any thread there does.
 
@@ -155,7 +164,8 @@ the person the automation runs as:
 - with a work item, a run as above (its panel shows "Started by: An automation" once that person is gone);
 - without one, a **cloud task**: a thread whose task is the automation's prompt, titled with its first line, on one of
   the project's repositories. Its run has no item to change; the prompt is kept only until the thread has it.
-- `permissionMode: 'safe'` runs it read only; `ask` and `allow-all` run it in Code mode under the project's thread
-  approvals. `openPullRequest: false` opens none. The automation's allowed sources are the only ones its thread may use.
+- `permissionMode: 'safe'` runs it read only, and its task says so; `ask` and `allow-all` run it in Code mode under the
+  project's thread approvals. `openPullRequest: false` opens none. The automation's allowed sources are the only ones
+  its thread may use.
 - Without a workspace named, it runs in that person's most recently used workspace that holds a repository of the
   project. A person who cannot work in such a workspace (its owner or an editor) is refused with `run_as_no_access`.

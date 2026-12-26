@@ -1038,6 +1038,26 @@ describe('status sync', () => {
     // the log lines name the item by its key (a field the logger does not mask)
     expect(w.lines.some((l) => l.includes('handoff.run_finished') && l.includes(run.id) && l.includes(`"item":"${key}"`))).toBe(true)
   })
+
+  test('a run that only reads: the item keeps its status, and has the answer as a comment as soon as the run finished', async () => {
+    const { key } = await newItem()
+    const before = (await item(key)).status
+    const run = await running(P.dana, key, { mode: 'chat' })
+    await event(run, { state: 'working' })
+    expect((await item(key)).status).toBe(before)
+    await event(run, { state: 'blocked', summary: 'The repository is empty.' })
+    expect((await item(key)).status).toBe(before)
+    await event(run, { state: 'working' })
+    await event(run, { state: 'finished', summary: '- `app.ts:3` has the toggle.\n- **Open:** its name.' })
+    const said = async () => (await comments(key)).map((x) => x.body)
+    expect(await said()).toContain('The cloud run read the code and changed nothing.\n\n- `app.ts:3` has the toggle.\n- **Open:** its name.')
+    expect(await said()).toContain('The cloud run is blocked: The repository is empty.')
+    expect((await runRow(run.id))!).toMatchObject({ status: 'finished', errorMessage: '- `app.ts:3` has the toggle.\n- **Open:** its name.' })
+    // no pull request is waited for, so nothing says later that there is none
+    expect(await w.t.admin`select id from jobs where kind = ${RESYNC_JOB} and payload->>'runId' = ${run.id} and payload->>'noPr' = 'true'`).toHaveLength(0)
+    expect((await said()).some((x) => x.includes('without a pull request'))).toBe(false)
+    expect((await item(key)).status).toBe(before)
+  })
 })
 
 // ── stop ────────────────────────────────────────────────────────────────────

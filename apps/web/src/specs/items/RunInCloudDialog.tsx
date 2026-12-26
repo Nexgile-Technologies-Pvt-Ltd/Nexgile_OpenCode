@@ -55,7 +55,8 @@ export function createBody(fields: RunFields, budgetUsd: number, flags: { takeOv
     ...(base ? { baseBranch: base } : {}),
     budgetUsd,
     mode: fields.mode,
-    openPullRequest: fields.openPullRequest,
+    // A run that only reads has nothing to open one for
+    openPullRequest: fields.mode !== 'chat' && fields.openPullRequest,
     ...(flags.takeOver ? { takeOver: true } : {}),
     ...(flags.force ? { force: true } : {}),
   }
@@ -170,10 +171,12 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
         </label>
       </fieldset>
 
-      <label className="flex items-center gap-2 text-label-sm">
-        <input type="checkbox" checked={values.openPullRequest} onChange={event => onChange({ openPullRequest: event.target.checked })} data-run-field="openPullRequest" />
-        {t('specs.cloudRun.dialog.openPullRequest')}
-      </label>
+      {values.mode !== 'chat' && (
+        <label className="flex items-center gap-2 text-label-sm">
+          <input type="checkbox" checked={values.openPullRequest} onChange={event => onChange({ openPullRequest: event.target.checked })} data-run-field="openPullRequest" />
+          {t('specs.cloudRun.dialog.openPullRequest')}
+        </label>
+      )}
 
       {options.waitsForOpen.length > 0 && (
         <div className="flex flex-col gap-1 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-waits-for="">
@@ -344,7 +347,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
       name="run-in-cloud"
       wide
       title={t('specs.cloudRun.dialog.title', { key: itemKey })}
-      description={<p>{t(about.key, about.values)}</p>}
+      description={<p>{values?.mode === 'chat' ? t('specs.cloudRun.dialog.descriptionReadOnly') : t(about.key, about.values)}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void start()}

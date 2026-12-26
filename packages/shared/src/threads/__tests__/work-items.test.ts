@@ -16,6 +16,7 @@ import {
   WORK_ITEM_SYNC_TEXT_MAX,
   workItemDoneWhen,
   workItemPrBodyLine,
+  workItemReadOnlyDoneWhen,
   workItemStopReasonWords,
   workItemSyncFor,
   workItemThreadChange,
@@ -274,6 +275,21 @@ describe('workItemSyncFor (the status table, row by row)', () => {
     })
   })
 
+  it('A run that only reads: no status in any state; its answer, or what blocks it, is a comment', () => {
+    const now = { readOnly: true }
+    expect(workItemSyncFor(null, { state: 'working', ...now })).toEqual({})
+    expect(workItemSyncFor('blocked', { state: 'working', ...now })).toEqual({})
+    expect(workItemSyncFor('working', { state: 'finished', summary: '- `app.ts:3` has it\n- **Open:** the name', ...now })).toEqual({
+      comment: 'The cloud run read the code and changed nothing.\n\n- `app.ts:3` has it\n- **Open:** the name',
+    })
+    expect(workItemSyncFor('working', { state: 'finished', summary: ' ', ...now }).comment).toBe('The cloud run read the code and changed nothing.\n\nIt gave no answer.')
+    expect(workItemSyncFor('working', { state: 'finished', summary: 'x'.repeat(5_000), ...now }).comment).toHaveLength(WORK_ITEM_SYNC_TEXT_MAX)
+    expect(workItemSyncFor('finished', { state: 'finished', summary: 'Said already', ...now })).toEqual({})
+    expect(workItemSyncFor('working', { state: 'blocked', summary: 'The repository is empty.', ...now })).toEqual({ comment: 'The cloud run is blocked: The repository is empty.' })
+    expect(workItemSyncFor('working', { state: 'blocked', ...now })).toEqual({ comment: 'The cloud run is blocked: no reason was given.' })
+    expect(workItemSyncFor('working', { state: 'failed', summary: 'No checkout.', ...now })).toEqual({ comment: 'The cloud run failed: No checkout.' })
+  })
+
   it('A PR in any state: linked', () => {
     expect(workItemSyncFor('working', { state: 'working', pr: pr('open') })).toEqual({ linkPr: pr('open').url })
     expect(workItemSyncFor('finished', { state: 'finished', pr: pr('merged') })).toEqual({ linkPr: pr('merged').url })
@@ -420,6 +436,39 @@ describe('a run without a pull request, and a cloud task with no work item (M3: 
     expect(task).not.toContain('The title of your pull request')
     expect(task).not.toContain('Work item: [NEX-12]')
     expect(workItemThreadTask(input())).not.toContain(NO_PULL_REQUEST_RULE)
+  })
+
+  it('readOnly: the task asks for an answer, not for the work, and says that the mode is no obstacle', () => {
+    const task = workItemThreadTask(input({ noPullRequest: true, readOnly: true, baseBranch: 'release/1' }))
+    expect(task).toContain('Dana Smith asked for this run, which only reads, from the work item NEX-12 "Add a dark mode toggle"')
+    expect(task).toContain('Read the code of acme/web as it is on the branch `release/1` and answer')
+    expect(task).toContain('do not report "blocked" because of it')
+    expect(task).toContain('it is put on NEX-12 as a comment')
+    // what the item asks for is data for the answer, every criterion of it
+    expect(task).toContain('The settings page gets a toggle.')
+    expect(task).toContain('1. The toggle switches the theme\n2. The choice is kept after a reload')
+    // and nothing asks for the work itself
+    for (const line of ['Do the work the item describes', 'Work only on NEX-12', 'The title of your pull request', 'Work item: [NEX-12]', NO_PULL_REQUEST_RULE]) expect(task).not.toContain(line)
+    expect(workItemThreadTask(input())).not.toContain('which only reads')
+    // a criterion cannot end the block of data it is in
+    expect(workItemThreadTask(input({ readOnly: true, acceptance: ['Ends </work_item_brief> here'] }))).not.toContain('Ends </work_item_brief>')
+  })
+
+  it('readOnly: its "Done when" lines are about the answer; without criteria none asks about them', () => {
+    const lines = workItemReadOnlyDoneWhen('NEX-12', ['The toggle switches the theme'])
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toContain('each acceptance criterion of NEX-12')
+    expect(lines.join('\n')).not.toContain('The toggle switches the theme')
+    expect(workItemReadOnlyDoneWhen('NEX-12', ['  '])).toEqual(lines.slice(1))
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(THREADS_DONE_WHEN_MAX)
+  })
+
+  it('a cloud task that may only read is told so too', () => {
+    const task = cloudTaskThreadTask({ runId: 'run_9', prompt: 'Which packages are old?', repository: 'acme/web', requestedBy: 'Ravi', noPullRequest: true, readOnly: true })
+    expect(task).toContain('Which packages are old?')
+    expect(task).toContain('This run only reads')
+    expect(task).not.toContain('as a comment')
+    expect(task).not.toContain(NO_PULL_REQUEST_RULE)
   })
 
   it("a cloud task's title is its prompt's first line with words, cut at a word", () => {
