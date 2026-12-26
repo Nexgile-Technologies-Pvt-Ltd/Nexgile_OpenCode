@@ -3,23 +3,16 @@
  * look like Latin ones. Two different texts must never look the same to somebody who decides about them.
  */
 
-/**
- * Signs that change the direction, have no width, or have no picture: a control sign, half a character, a filler, a second alphabet of
- * tags, a place that Unicode has given to nobody. U+2800 and U+FFFC are blank, although Unicode calls them signs with a picture.
- */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\ufffc]/gu
+import * as sets from './sets.ts'
 
-/** Scripts whose letters are written with the two joiners: without them it is another word. */
-const JOINED = [
-  'Arabic', 'Syriac', 'Mongolian', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Khmer', 'Myanmar', 'Tibetan',
-].map((script) => String.raw`\p{Script=${script}}`).join('')
+const UNSEEN = new RegExp(sets.UNSEEN, 'gu')
 /** The flags of England, Scotland and Wales, the only ones that are written with tags. */
 const FLAGS = String.raw`\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}`
 /** One picture: with a tone of skin, as a coloured one, and joined to others. */
-const PICTURE = String.raw`\p{Extended_Pictographic}[\u{1f3fb}-\u{1f3ff}]?[\ufe0e\ufe0f]?`
+const PICTURE = String.raw`${sets.PICTURE}[\u{1f3fb}-\u{1f3ff}]?[\ufe0e\ufe0f]?`
 /** Where such a sign belongs to what is written. */
 const BELONGS = new RegExp(
-  [FLAGS, String.raw`${PICTURE}(?:\u200d${PICTURE})*`, String.raw`[0-9#*]\ufe0f\u20e3`, String.raw`(?<=[${JOINED}]\p{M}*)[\u200c\u200d](?=[${JOINED}])`, String.raw`(?<=\p{Script=Mongolian})[\u180b-\u180d\u180f]`].join('|'), 'gu',
+  [FLAGS, String.raw`${PICTURE}(?:\u200d${PICTURE})*`, String.raw`[0-9#*]\ufe0f\u20e3`, String.raw`(?<=${sets.JOINED}${sets.MARK}*)[\u200c\u200d](?=${sets.JOINED})`, String.raw`(?<=${sets.MONGOLIAN})[\u180b-\u180d\u180f]`].join('|'), 'gu',
 )
 
 /** The text in parts. `isUnseen`: this part is one sign that nobody sees. A line break and a tab are none. */
@@ -53,17 +46,11 @@ export function partsOf(text: string): Array<{ text: string; isUnseen: boolean }
   return parts
 }
 
-/** Where words stand without a space, U+200B says where a line may break. */
-const WITHOUT_SPACES = '[' + ['Thai', 'Lao', 'Khmer', 'Myanmar', 'Tibetan', 'Han', 'Hiragana', 'Katakana'].map((script) => String.raw`\p{Script=${script}}`).join('') + ']'
-/** Hebrew, Arabic and others that are written from right to left. There a mark of direction puts a comma or a number at its place. */
-const RIGHT = String.raw`\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}`
-const FROM_RIGHT = new RegExp(`[${RIGHT}]`, 'u')
-/** Not within a word of another alphabet. */
-const OF_A_WORD = String.raw`(?![${RIGHT}])[\p{L}\p{N}]`
-const DIRECTION = new RegExp(String.raw`(?<!${OF_A_WORD})[\u200e\u200f\u061c]|[\u200e\u200f\u061c](?!${OF_A_WORD})`, 'gu')
-const BREAK = new RegExp(String.raw`(?<=${WITHOUT_SPACES}\p{M}*)\u200b(?=${WITHOUT_SPACES})`, 'gu')
+const FROM_RIGHT = new RegExp(sets.FROM_RIGHT, 'u')
+const DIRECTION = new RegExp(String.raw`(?<!${sets.OF_A_WORD})[\u200e\u200f\u061c]|[\u200e\u200f\u061c](?!${sets.OF_A_WORD})`, 'gu')
+const BREAK = new RegExp(String.raw`(?<=${sets.WITHOUT_SPACES}${sets.MARK}*)\u200b(?=${sets.WITHOUT_SPACES})`, 'gu')
 /** The form of a Chinese or Japanese letter, as in the name of a person. */
-const FORM = /(?<=\p{Script=Han})[\ufe00-\ufe02\u{e0100}-\u{e01ef}]/gu
+const FORM = new RegExp(String.raw`(?<=${sets.HAN})[\ufe00-\ufe02\u{e0100}-\u{e01ef}]`, 'gu')
 
 /**
  * Those signs that have no reason to stand in a text that somebody wrote, with their place in it. A page marks more (`partsOf`), because

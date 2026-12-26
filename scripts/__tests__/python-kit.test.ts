@@ -7,6 +7,8 @@ import { expect, setDefaultTimeout, test } from 'bun:test'
 import { join, resolve } from 'node:path'
 import { parseExpression, type Expr } from '@nexgile/agent-spec/expr'
 import { freshBlock } from '../../packages/agent-spec/src/files/fresh.ts'
+import * as sets from '../../packages/agent-spec/src/signs/sets.ts'
+import { SIGNS_FILE, signsFile } from '../python-kit-signs.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../sdks/python')
 const VERSIONS = ['3.11', '3.12', '3.13']
@@ -82,10 +84,43 @@ test.skipIf(!uv)('it writes any value as TypeScript does', async () => {
     return Array.from({ length: next(5) }, () => value(depth + 1))
   }
   const values = Array.from({ length: 5000 }, () => ({ first: value(0), second: value(0), list: [value(1), value(1)] }))
+  await expectSameBytes(values, VERSIONS[0]!)
+})
+
+async function expectSameBytes(values: unknown[], version: string): Promise<void> {
   const script = 'import json, sys; from nexgile_adk._yaml import block; print(json.dumps([block(value) for value in json.load(sys.stdin)]))'
-  const { exit, out } = await runWith(JSON.stringify(values), VERSIONS[0]!, 'python', '-c', script)
+  const { exit, out } = await runWith(JSON.stringify(values), version, 'python', '-c', script)
   if (exit !== 0) throw new Error(out)
   const theirs = JSON.parse(out) as string[]
   expect(theirs).toHaveLength(values.length)
   for (const [at, one] of values.entries()) expect(theirs[at]).toBe(freshBlock(one, undefined, 0))
+}
+
+test('the kit for Python has the same sets of signs, or run "bun scripts/python-kit-signs.ts"', async () => {
+  expect(await Bun.file(SIGNS_FILE).text()).toBe(signsFile())
+})
+
+/** What stands beside these signs decides whether they belong to the text. Half of a character is not here: no kit saves it. */
+const JOINERS = [
+  '\u200b', '\u200c', '\u200d', '\u200e', '\u200f', '\u061c', '\u202e', '\u2069', '\u180b', '\u180d', '\u180e', '\u180f', '\ufe00', '\ufe02', '\ufe03', '\ufe0e', '\ufe0f', '\ufe0f\u20e3', '\u20e3',
+  '\u{e0100}', '\u{e01ef}', '\u{e0067}', '\u{e007f}', '\u{1f3fb}', '\u{1f3ff}', '\u2028', '\r', '\n', '\0', '\u001f', '\u3164', '\u2800', '\ufffc', 'a', '7', '#', ' ',
+]
+/** Texts as people write them, with nothing in them that is written out. */
+const RIGHT_AS_THEY_ARE = [
+  '👨\u200d👩\u200d👧', '👩🏽\u200d⚕\ufe0f', '❤\ufe0f', '1\ufe0f\u20e3', '🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}', 'می\u200cخواهم', 'क्\u200dष', 'ภาษา\u200bไทย', 'שלום\u200f, 12', '葛\u{e0100}城', 'ᠮᠣ\u180b',
+]
+
+test.skipIf(!uv)('a sign that nobody sees is written as TypeScript writes it, in every script and with every version of Python', async () => {
+  const next = numbers(1649)
+  // the ends of each range of each set, and the two signs beside it: there a set that is another one shows first
+  const edges = Object.values(sets).flatMap((set) => {
+    const isIn = new RegExp(`^${set}$`, 'u')
+    return Array.from({ length: 0x110000 }, (_, code) => code).filter((code) => code > 0 && isIn.test(String.fromCodePoint(code)) !== isIn.test(String.fromCodePoint(code - 1)))
+  }).flatMap((code) => [String.fromCodePoint(code - 1), String.fromCodePoint(code)]).filter((sign) => sign.isWellFormed())
+  const any = (from: string[]): string => from[(next(4096) * 4096 + next(4096)) % from.length]!
+  const text = (): string => Array.from({ length: 2 + next(5) }, () => any([JOINERS, JOINERS, edges, RIGHT_AS_THEY_ARE][next(4)]!)).join('')
+  const alone = edges.flatMap((edge) => [edge, `${edge}\u200d${edge}`, `${edge}\u200e${edge}`, `${edge}\u200b${edge}`, `\u05d0${edge}\u200f, ${edge}`])
+  const texts = [...RIGHT_AS_THEY_ARE, ...alone, ...Array.from({ length: 20_000 }, text)].map((one) => ({ one }))
+  expect(RIGHT_AS_THEY_ARE.map((one) => freshBlock({ one }, undefined, 0))).toEqual(RIGHT_AS_THEY_ARE.map((one) => `one: ${one}`))
+  await Promise.all(VERSIONS.map((version) => expectSameBytes(texts, version)))
 })

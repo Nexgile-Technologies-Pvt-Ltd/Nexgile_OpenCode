@@ -107,3 +107,5 @@ uv run ruff check . && uv run ruff format .
 ```
 
 `bun test ./scripts/__tests__/python-kit.test.ts` runs all of it with Python 3.11, 3.12 and 3.13, as the checks on GitHub do. `bun test ./scripts/__tests__/python-worker.test.ts` looks at the worker from outside, with the same tests as the one in TypeScript. `bun test ./scripts/__tests__/python-kit-packages.test.ts` compares the files with those that TypeScript writes; it is one of `bun run test:guards`, so a new field of the format does not reach `main` without the Python side.
+
+`_signs.py` is written by `bun scripts/python-kit-signs.ts`. It says which signs have no picture and which script a letter belongs to, as the TypeScript side sees it: each version of Python knows another version of Unicode, and the bytes of a package must not depend on that.

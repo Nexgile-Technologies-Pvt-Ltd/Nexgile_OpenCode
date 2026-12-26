@@ -12,20 +12,20 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import TypeAlias
 
+from nexgile_adk._strange import has_strange, without_strange
+
 Json: TypeAlias = "bool | int | str | Sequence[Json] | Mapping[str, Json] | None"
 
 _WIDTH = 100
 # without re.ASCII, Python takes "yeſ" for "yes" and a digit of another script for a digit
 _OTHER_WORDS = re.compile(r"(?:null|~|true|false|yes|no|on|off|y|n)", re.IGNORECASE | re.ASCII)
 _NUMBER = re.compile(r"(?:0o[0-7]+|0x[\da-f]+|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|[-+]?\.(?:inf|nan))", re.IGNORECASE | re.ASCII)
-_LATER = "\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\ufffe\uffff"
-_HIDDEN = re.compile(f"[\u0000-\u0008\u000b-\u001f{_LATER}]")
 _NOT_FIRST = re.compile(r"""[-?:,\[\]{}#&*!|>'"%@`=<]""")
 _INDEX = re.compile(r"(?:0|[1-9][0-9]{0,9})")
 
 
 def _is_plain(text: str, in_flow: bool) -> bool:
-    if text == "" or text != text.strip() or "\n" in text or "\t" in text or _HIDDEN.search(text):
+    if text == "" or text != text.strip() or "\n" in text or "\t" in text or has_strange(text):
         return False
     if _NOT_FIRST.match(text) or re.search(r":(?:\s|\Z)|\s#", text) or text.startswith("..."):
         return False
@@ -35,7 +35,17 @@ def _is_plain(text: str, in_flow: bool) -> bool:
 
 
 def _in_quotes(text: str) -> str:
-    return re.sub(f"[{_LATER}]", lambda sign: f"\\u{ord(sign[0]):04x}", json.dumps(text, ensure_ascii=False))
+    return f'"{without_strange(text, _escaped, _in_json)}"'
+
+
+def _in_json(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False)[1:-1]
+
+
+def _escaped(sign: str) -> str:
+    code = ord(sign)
+    # half of a character stays as it is, and then package.py says that it cannot be saved
+    return _in_json(sign) if code < 0x20 or 0xD800 <= code <= 0xDFFF else f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
 
 
 def _on_one_line(value: Json, in_flow: bool) -> str:
@@ -47,7 +57,7 @@ def _on_one_line(value: Json, in_flow: bool) -> str:
 
 
 def _fits_in_lines(value: Json) -> bool:
-    return isinstance(value, str) and "\n" in value and value.strip() != "" and not _HIDDEN.search(value)
+    return isinstance(value, str) and "\n" in value and value.strip() != "" and not has_strange(value)
 
 
 def _in_lines(text: str, column: int) -> str:
