@@ -3,9 +3,9 @@
  * route as everybody with it. A route without an entry fails there, and so does one whose table says something else than its entry.
  *
  * A new route: `request` makes what the route acts on in the area `finance` and returns the call. It runs before every call, so each has
- * fresh things. `status` is what somebody gets who may.
+ * fresh things, or things that the call before has not changed. `status` is what somebody gets who may.
  */
-import { activateRelease, addTrouble, beginRecoveries, getActiveRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addTrouble, beginRecoveries, getActiveRelease, getRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -66,6 +66,19 @@ async function activeRefund(program: Program): Promise<void> {
   if (await store.inArea('finance', (tx) => getActiveRelease(tx, 'refund'))) return
   const releaseId = await installedRelease(program)
   await store.inArea('finance', (tx) => activateRelease(tx, { releaseId, instead: null, by: 'test', reason: 'For a test', at: clock.now() }))
+}
+
+const untouched = new WeakMap<Program, string>()
+/**
+ * A release that nobody has retired or deleted yet: the one of the call before when that changed nothing. The check of a new one takes a
+ * process of its own, which is too long for each of the 45 kinds of callers.
+ */
+async function untouchedRelease(program: Program): Promise<string> {
+  const before = untouched.get(program)
+  if (before && (await program.runtime.store.inArea('finance', (tx) => getRelease(tx, before)))?.state === 'installed') return before
+  const releaseId = await installedRelease(program)
+  untouched.set(program, releaseId)
+  return releaseId
 }
 
 const decidesFor = new WeakMap<Program, Map<string, Promise<string>>>()
@@ -160,14 +173,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a page that says so: this browser has not begun it
   'my_connections.complete': { who: 'anyone', status: 400, request: at('/connect/callback?state=x&code=x') },
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
-  'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}` }) },
-  'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/changes` }) },
-  'releases.report': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/report` }) },
+  'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}` }) },
+  'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes` }) },
+  'releases.report': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/report` }) },
   'releases.install': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/releases', body: await newRelease() }) },
   // the area has no connection and no model for it
-  'releases.activate': { who: ['operator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/activate`, body: { reason: 'The limit is new' } }) },
-  'releases.retire': { who: ['operator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/retire`, body: { reason: 'It books twice' } }) },
-  'releases.delete': { who: ['operator'], status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/delete`, body: { reason: 'Nobody needs it' } }) },
+  'releases.activate': { who: ['operator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/activate`, body: { reason: 'The limit is new' } }) },
+  'releases.retire': { who: ['operator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/retire`, body: { reason: 'It books twice' } }) },
+  'releases.delete': { who: ['operator'], status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/delete`, body: { reason: 'Nobody needs it' } }) },
   // both are open to other roles when the start names them: open-starts.integration.ts
   'runs.start': {
     who: 'any_role',
