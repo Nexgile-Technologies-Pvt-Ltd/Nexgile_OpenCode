@@ -2,7 +2,7 @@
 name: what-is-left-to-build
 description: "Use when the person asks what is left to build of a design or a feature, or presses What is left to build in its toolbar: reads the document, the code of the connected repositories and the project's work items, lists the parts the code already builds with the files that build them, and proposes work items only for the parts that are neither in the code nor in a work item."
 category: work_items
-version: 3
+version: 4
 ---
 
 # What is left to build
@@ -48,6 +48,7 @@ Then call `propose_work_items` once, with `source` set to the document's id and 
 - `title`: a verb and an outcome, as the writing rules say;
 - `purpose`: what the part does and why, naming the document's section and the criteria it meets (`2.1`), then why the code does not build it, naming what you looked at (for example: "No file of the repository sends it; `src/notifications/email.ts` only sends the invoice.");
 - `acceptance`: the checks someone who did not do the work can make, one a line, from the passage and its criteria;
+- `criteria`: only for a spec's design, the ids of the spec's acceptance criteria the item meets (`1.2`), as the design names them, so that the plan counts them as covered;
 - `outOfScope`: what the item does not do, such as the parts the code already builds;
 - `type`: as the writing rules choose it.
 

@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their specs, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 8
+version: 9
 ---
 
 # Get started
@@ -117,7 +117,7 @@ Read the spec's tasks document first. When it has tasks, or you suggested some t
 Ask, in one card: which phases the work goes in (such as "Two phases: Build, then Launch", recommended, and "One phase"), and who takes the items of each phase: one question per phase, with `other: true`, asking for the people by name or email as the project knows them (members who may take work items: Editors, Admins and Owners). Then read the work item writing rules, and propose the items with `propose_work_items` in each spec:
 
 - one proposal for each phase, with the phase's name in `phase` (an existing phase of the project by its name, or a new one: **Create** makes it) and its summary starting with the phase's name;
-- each item a task a person can finish, with its purpose, and in `assignee` the person who takes it, by the name or email the person gave, or `me` for the person you talk to; leave `assignee` out when nobody was chosen.
+- each item a task a person can finish, with its purpose, in `criteria` the ids of the spec's acceptance criteria it meets (`1.2`; each criterion of the spec stands in at least one item, since one that no item names is reported as covered by no work), and in `assignee` the person who takes it, by the name or email the person gave, or `me` for the person you talk to; leave `assignee` out when nobody was chosen.
 
 When the tool refuses an assignee (nobody of the project who may take work items has that name, or more than one has), say so, ask for their email, and propose the items of that phase again. List who takes which items, and say that **Create** makes each proposal's items in its phase, assigned as the team chose.
 
