@@ -17,6 +17,8 @@ test('a new document begins today and ends in a year, and one that was approved 
   expect(firstWritten(TODAY, ['support-lead', 'legal'], undefined)).toEqual({ owner: 'support-lead', from: TODAY, until: '2027-12-25', cases: [], note: '' })
   expect(firstWritten(TODAY, ['support-lead', 'legal'], before())).toEqual({ owner: 'legal', from: TODAY, until: '2027-06-30', cases: [{ field: 'country', values: 'DE, AT' }], note: 'Checked.' })
   expect(firstWritten(TODAY, ['legal'], before({ from: '2027-02-01', until: '2026-12-24', note: null }))).toMatchObject({ from: '2027-02-01', until: '2027-12-25', note: '' })
+  // its last day is near: a year is offered, and not the same day again
+  expect(firstWritten(TODAY, ['legal'], before({ until: '2027-01-05', state: 'ends' }))).toMatchObject({ from: TODAY, until: '2027-12-25', note: 'Checked.' })
   // of another owner nothing is taken over
   expect(firstWritten(TODAY, ['support-lead'], before())).toMatchObject({ owner: 'support-lead', cases: [], note: '' })
 })
@@ -40,5 +42,5 @@ test('each mistake is said before anything is sent', () => {
 test('the words around it', () => {
   expect(casesIn({ country: ['DE', 'AT'], goods: ['bulky'] })).toBe('country: DE, AT; goods: bulky')
   expect([refusalOf('changed'), refusalOf('toString'), refusalOf(null)]).toEqual(['documents.refused.changed', null, null])
-  expect((['used', 'newer', 'over', 'later'] as const).map((state) => [needsOwner({ state, mayApprove: true }), needsOwner({ state, mayApprove: false })])).toEqual([[false, false], [true, false], [true, false], [false, false]])
+  expect((['used', 'ends', 'newer', 'over', 'later'] as const).map((state) => [needsOwner({ state, mayApprove: true }), needsOwner({ state, mayApprove: false })])).toEqual([[false, false], [true, false], [true, false], [true, false], [false, false]])
 })

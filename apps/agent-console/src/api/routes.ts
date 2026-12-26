@@ -1505,7 +1505,7 @@ export interface ApiRoutes {
           name: string | null
         }
         approvedAt: string
-        state: "used" | "newer" | "over" | "later"
+        state: "used" | "ends" | "newer" | "over" | "later"
         newerVersion: string | null
         newerAt: string | null
         mayApprove: boolean

@@ -4,7 +4,7 @@
  *
  * Only an email about the business map names what has changed: an entry, a column, a workflow. They are of the company's systems and of no case.
  */
-import type { FindingRow, NoticeAbout, NoticeKind, SourceLookRow } from '../../store/index.ts'
+import type { FindingRow, NoticeAbout, NoticeKind, PageNeed, SourceLookRow } from '../../store/index.ts'
 import { reasonOfFinding, usersOf } from '../../watch/words.ts'
 
 export interface Line {
@@ -15,8 +15,8 @@ export interface Line {
   link: string
   /** The entries whose source has changed. */
   entries?: ReadonlyArray<Pick<FindingRow, 'title' | 'entry' | 'state' | 'changes' | 'kind' | 'until' | 'usedBy'>>
-  /** How many approved documents have a new version. */
-  pages?: number
+  /** What each of the approved documents needs its owner for. */
+  pages?: readonly PageNeed[]
   /** The source at which nobody can look. */
   look?: Pick<SourceLookRow, 'kind' | 'source' | 'unseenSince'>
 }
@@ -29,6 +29,11 @@ const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const CHANGED = 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.'
 const LAST_DAY = 'The last day of these entries of the business map is near, or it is over. Nobody can say here that they are still right: have a new version of the package made that names a later day.'
+const PAGES: ReadonlyArray<readonly [PageNeed, string]> = [
+  ['newer', 'Approved documents have a new version. No agent decides with them until you have looked at it and approved it.'],
+  ['over', 'The last day of approved documents is over, so no agent decides with them any more. Approve them again if they still hold, or withdraw them.'],
+  ['ends', 'The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.'],
+]
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
   asked: thing => (thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
@@ -38,7 +43,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
   not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
-  changed: thing => thing === THING.page ? 'Approved documents have a new version. No agent decides with them until you have looked at it and approved it.' : CHANGED,
+  changed: () => CHANGED,
   no_look: () => 'Nobody could look at a source of the business map for days, so nobody notices when an entry that rests on it is not right any more.',
 }
 
@@ -50,6 +55,13 @@ const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   no_look: () => 'nobody can look at a source of the business map',
 }
 const SOURCES: Record<SourceLookRow['kind'], string> = { database: 'the database', service: 'the service', document: 'the document' }
+
+/** How many documents there are of each kind, and never which ones. */
+const pagesOf = (needs: readonly PageNeed[]): string[] =>
+  PAGES.flatMap(([need, words]) => {
+    const count = needs.filter((one) => one === need).length
+    return count === 0 ? [] : [words, `${count} ${count === 1 ? 'document' : 'documents'}`]
+  })
 
 /** What is not used any more comes first, then what is used for some more days. */
 function entriesOf(entries: NonNullable<Line['entries']>, when: Intl.DateTimeFormat): string[] {
@@ -74,9 +86,8 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
     return dated === line.entries!.length ? LAST_DAY : `${CHANGED} Of others, the last day is near or over: those need a new version of the package that names a later day.`
   }
   const inFull = (line: Line) => [
-    sentence(line),
+    ...(line.pages ? pagesOf(line.pages) : [sentence(line)]),
     ...(line.look ? [`${upper(SOURCES[line.look.kind])} "${line.look.source}", not seen since ${when.format(line.look.unseenSince)}`] : []),
-    ...(line.pages === undefined ? [] : [`${line.pages} ${line.pages === 1 ? 'document' : 'documents'}`]),
     ...entriesOf(line.entries ?? [], when),
   ]
   // the name of an area is one that an administrator wrote, and a subject is one line

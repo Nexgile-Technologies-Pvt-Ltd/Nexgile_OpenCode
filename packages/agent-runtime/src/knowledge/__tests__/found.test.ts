@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { FoundDocument, JsonObject, LeftOut } from '../../contracts/index.ts'
 import { isCloser, isForCase, isOnDay, isStillApproved, notesFor, pagesOf, type PageApproval, sourcesOf, usableOf, versionsOf } from '../index.ts'
+import { needOf } from '../holds.ts'
 
 const approval = (more: Partial<PageApproval> = {}): PageApproval => ({ page: 'file/a/1', version: '1.0', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, newerVersion: null, ...more })
 const document = (more: Partial<FoundDocument> = {}): FoundDocument => ({ page: 'file/a/1', title: 'Returns', address: 'https://acme.test/returns', version: '1.0', changedAt: null, why: null, parts: [], ...more })
@@ -76,6 +77,29 @@ describe('what the documents of a search are', () => {
     expect(notesFor([left('not_approved'), left('not_approved')])).toEqual(['2 more documents were found that may not be used here: nobody has approved them for decisions. You do not know what they say, so do not guess it.'])
     expect(notesFor([left('not_approved'), left('not_approved'), left('other_version')])[0]).toContain('3 more documents were found that may not be used here: nobody has approved them for decisions (2), its owner has approved another version (1).')
     expect(JSON.stringify(notesFor([left('other_case')]))).not.toContain('IGNORE')
+  })
+})
+
+describe('what a page needs its owner for', () => {
+  const need = (day: string, more: Partial<Parameters<typeof needOf>[0]> = {}, timeZone = 'Europe/Berlin') =>
+    needOf({ newerVersion: null, from: '2027-01-01', until: '2027-12-31', approvedAt: new Date('2027-01-01T08:00:00Z'), ...more }, day, timeZone)
+
+  test('from 14 days before its last day, that this day is near, and from the day after it, that it is over', () => {
+    expect(['2027-01-01', '2027-12-16', '2027-12-17', '2027-12-31', '2028-01-01', '2030-01-01'].map((day) => need(day))).toEqual([null, null, 'ends', 'ends', 'over', 'over'])
+  })
+
+  test('another version comes first, and a page whose first day is still to come needs nobody', () => {
+    expect(['2027-06-01', '2027-12-20', '2028-01-01'].map((day) => need(day, { newerVersion: '2.0' }))).toEqual(['newer', 'newer', 'newer'])
+    expect(['2027-12-24', '2027-12-25'].map((day) => need(day, { from: '2027-12-25' }))).toEqual([null, 'ends'])
+  })
+
+  test('one that was approved for 14 days or less only when it is over: by the day of the area on which that was done', () => {
+    const approved = (at: string, timeZone?: string) => ['2027-12-20', '2027-12-31', '2028-01-01'].map((day) => need(day, { approvedAt: new Date(at) }, timeZone))
+    expect(approved('2027-12-17T00:00:00Z')).toEqual([null, null, 'over'])
+    expect(approved('2027-12-16T22:59:59Z')).toEqual(['ends', 'ends', 'over'])
+    // there it is the 17th already
+    expect(approved('2027-12-16T23:00:00Z')).toEqual([null, null, 'over'])
+    expect(approved('2027-12-16T23:00:00Z', 'America/New_York')).toEqual(['ends', 'ends', 'over'])
   })
 })
 

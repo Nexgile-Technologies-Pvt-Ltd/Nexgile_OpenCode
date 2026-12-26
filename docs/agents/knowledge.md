@@ -27,7 +27,17 @@ They do it in the Console, on the page [Approved documents](console.md#approved-
 
 What is approved is what the document system has at this moment. When the document has another version than the person has read, nothing is approved. A draft, and a document without a version, cannot be approved.
 
-When somebody sees a new version, everybody with the role of the owner gets one email. It names no document. When nobody has the role, the operators have the trouble `pages.nobody`.
+Everybody with the role of the owner gets one email for all of their pages, and it names no document:
+
+| When | What the email says |
+| --- | --- |
+| Somebody sees a new version | No agent decides with the page until its owner has looked at it |
+| 14 days before its last day | Agents still decide with it. After that day none does, unless its owner approves it for longer |
+| The day after its last day | No agent decides with it any more |
+
+Each is said once, and not at all when the page was approved again or withdrawn before the email went out. A page that was approved for 14 days or less is told only when it is over. The Runtime looks at the last days once an hour. The Console shows the pages that need the reader first, and the Inbox has their number.
+
+When nobody has the role, the operators read it on the page [Problems](console.md#problems) (`pages.nobody`): how many documents have a new version, and of how many the last day is near or over. The entry goes away when somebody has the role, who then gets the email, or when the documents are withdrawn.
 
 The record of the area has `page.approved` and `page.withdrawn` with the person, the number of the page, its version, its owner and its days. The title is not in it, because nobody can delete from this record.
 
@@ -54,7 +64,7 @@ Only a read with `search` has `use`. A read with `decide` gives a list that can 
 | Its number in its system | Another name or another folder changes nothing. A copy is another page |
 | One version | A new version is not approved. From the moment on in which anybody sees it, with `explain` too, the page is not used until its owner has looked at it |
 | An owner | A role of the area |
-| A first and a last day | In the time zone of the area. Both count |
+| A first and a last day | In the time zone of the area. Both count. Its owner [hears of the last one](#who-approves-a-page) before it comes |
 | The cases for which it holds | For example `country: DE, AT`. It is compared with the input of the step, as the workflow gives it, and never with what a model writes. A case that does not have the field is none of these. Nothing: every case |
 
 A version that SharePoint does not tell cannot be approved. A draft that only its writers see does not end an approval.

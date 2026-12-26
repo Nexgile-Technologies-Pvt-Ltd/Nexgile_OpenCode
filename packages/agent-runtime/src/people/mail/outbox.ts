@@ -9,6 +9,8 @@ import {
   addTrouble, delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, hurryNotices, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
+import { needOf } from '../../knowledge/holds.ts'
+import { dayOf } from '../../ledger/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { mayDecide, namesOf } from '../who.ts'
@@ -66,7 +68,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
         needed.push(notice)
         continue
       }
-      const still = await stillWaits(tx, notice, person)
+      const still = await stillWaits(tx, notice, person, now)
       if (still === null) continue
       needed.push(notice)
       // the last word about a thing: a reminder says all that the first notice says
@@ -138,7 +140,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): Promise<Pick<Line, 'until' | 'entries' | 'look' | 'pages'> | null> {
+async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<Pick<Line, 'until' | 'entries' | 'look' | 'pages'> | null> {
   if (!person.active) return null
   if (notice.about === 'map') {
     if (person.roles.length === 0) return null
@@ -150,8 +152,9 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): 
   }
   if (notice.about === 'page') {
     const names = namesOf(person)
-    const pages = (await listApprovedPages(tx, { messageId: notice.aboutId, isNewer: true })).filter(({ owner }) => names.includes(owner))
-    return pages.length > 0 ? { until: null, pages: pages.length } : null
+    const { timeZone } = (await getArea(tx))!
+    const pages = (await listApprovedPages(tx, { messageId: notice.aboutId })).filter(({ owner }) => names.includes(owner)).flatMap((page) => needOf(page, dayOf(now, timeZone), timeZone) ?? [])
+    return pages.length > 0 ? { until: null, pages } : null
   }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)

@@ -9,7 +9,7 @@ import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import { likeness, wordsOf } from '@nexgile/agent-runtime/documents'
 import { CannotTest, type FaultOrder, type TestSystem } from '@nexgile/agent-runtime/evals'
 import type { Fetch } from '@nexgile/agent-runtime/http'
-import type { ApprovedPageRow } from '@nexgile/agent-runtime/store'
+import type { NewApprovedPage } from '@nexgile/agent-runtime/store'
 import { durationMs, type TestDocument } from '@nexgile/agent-spec/schema'
 
 /** No name below `.invalid` leads anywhere (RFC 2606): a request that comes past this file ends at once. */
@@ -31,7 +31,7 @@ export interface Shelf {
   /** The access of a person, as if they had agreed at Microsoft. */
   accountOf(account: string): GivenAccount
   /** What the owners have approved, as the table of the area has it. */
-  approved(): Array<Omit<ApprovedPageRow, 'newerVersion' | 'newerAt' | 'messageId'>>
+  approved(): Array<NewApprovedPage>
   close(): void
 }
 

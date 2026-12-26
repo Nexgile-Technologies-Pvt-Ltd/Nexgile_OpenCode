@@ -73,7 +73,7 @@ export async function company(): Promise<Company> {
     const page = seen.kind === 'done' ? seen.documents!.find((one) => one.title === title) : undefined
     if (!page) throw new Error(`Nobody finds "${title}": ${JSON.stringify(seen)}`)
     const row = {
-      connection: 'handbook', page: page.page, version: page.version, title, address: page.address, owner: 'finance-lead', from: '2026-01-01', until: '2030-12-31', holdsFor: {}, note: null, approvedBy: 'cora', approvedAt: w.people.clock.now(), newerVersion: null, newerAt: null,
+      connection: 'handbook', page: page.page, version: page.version, title, address: page.address, owner: 'finance-lead', from: '2026-01-01', until: '2030-12-31', holdsFor: {}, note: null, approvedBy: 'cora', approvedAt: w.people.clock.now(), newerVersion: null, newerAt: null, told: null,
       messageId: null, ...more,
     }
     await store.inArea('finance', (tx) => putApprovedPage(tx, row))

@@ -237,7 +237,7 @@ models:
   await step('Eddie, owner of the handbook', 'finds the new version in his Inbox, reads it and approves it', async () => {
     const { page } = eddie
     await page.goto(`${world.address}${FINANCE}/inbox`)
-    await main(page).getByRole('link', { name: '1 approved document needs you: it has a new version, or its last day is over' }).click()
+    await main(page).getByRole('link', { name: '1 approved document needs you: it has a new version, or its last day is near or over' }).click()
     await main(page).getByRole('region', { name: 'These need you' }).getByRole('link', { name: 'Rules for devices' }).click()
     await expect(main(page)).toContainText('A laptop may cost up to 1200 euros.')
     await approve(eddie, '2.0')

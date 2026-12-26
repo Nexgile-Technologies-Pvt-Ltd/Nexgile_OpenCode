@@ -12048,6 +12048,7 @@
                             "type": "string",
                             "enum": [
                               "used",
+                              "ends",
                               "newer",
                               "over",
                               "later"

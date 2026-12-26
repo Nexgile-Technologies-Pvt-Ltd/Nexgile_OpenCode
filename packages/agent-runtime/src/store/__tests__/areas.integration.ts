@@ -401,7 +401,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteSeenVersions: { call: (tx) => store.noteSeenVersions(tx, 'handbook', [{ page: PAGE.page, version: '9.0' }], at), answer: [] },
   deleteApprovedPage: { call: (tx) => store.deleteApprovedPage(tx, PAGE), answer: false },
   putApprovedPage: { call: (tx) => store.putApprovedPage(tx, { ...PAGE, title: 'mine' }), answer: undefined },
-  setPagesMessage: { call: (tx) => store.setPagesMessage(tx, [PAGE], 'mine'), answer: undefined },
+  setPagesMessage: { call: (tx) => store.setPagesMessage(tx, [{ ...PAGE, need: 'over' }], 'mine'), answer: undefined },
   // source-answers.ts: the same two sources of the same agent
   listSourceAnswers: { call: (tx) => store.listSourceAnswers(tx), answer: [] },
   forgetNotes: { call: (tx) => store.forgetNotes(tx, [ANSWER.runId]), answer: undefined },

@@ -100,7 +100,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `source_looks` | When each database, service and document that entries rest on [was looked at](map-watch.md), and why a look failed | Watch | As long as an entry rests on it |
 | `entry_facts` | What an entry needs of its source, as it was when the entry was right: columns, fields, sentences. No value of a row | Watch, owners of entries | One row for each entry and source |
 | `entry_findings` | The entries whose source has changed or whose last day is over, and who uses them | Watch, owners of entries | Until the source is right again or the owner confirms |
-| `approved_pages` | The [pages that may be used for decisions](knowledge.md): number, version, address, owner, first and last day, for which cases, and whether somebody has seen another version since. No text of the page | Owners of pages; the gateway notes other versions | Until somebody withdraws the page |
+| `approved_pages` | The [pages that may be used for decisions](knowledge.md): number, version, address, owner, first and last day, for which cases, whether somebody has seen another version since, and what its owner was told last. No text of the page | Owners of pages; the gateway notes other versions | Until somebody withdraws the page |
 | `try_worlds` | Which [business systems for tests](try-a-draft.md#a-system-for-each-try) were made for a try, and where. Names and addresses, and nothing that somebody typed | Program | With the row of the case. The systems themselves are taken away a day after the last try in them |
 | `source_answers` | What people said when two [approved sources](knowledge.md#two-that-disagree) disagreed: for which field of which agent, about which two versions, who, when and why, with both passages as they saw them. A passage of a document, and no value of a case | The step that asked | The newest one for each field and each two sources, always |
 | `workers` | The [action workers](workers.md) that ask for work: name, key, the names of the functions that they offer, and when they asked last. At most 200 for each key | Program | 7 days after they asked last, or when another one needs the place |
@@ -228,6 +228,8 @@ Two transactions that hold a row each, and then want the row of the other one, w
 3. The case (`cases`). A start is the exception: it takes the case first, and its run is new, so nobody else has it.
 4. The counters of limits (`limit_counters`), by their ids. Everybody who uses the limit waits for this row, so nothing comes after it but the end of the transaction.
 5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row.
+
+Who changes more than one approved page holds all pages of the area first, by their titles (`listApprovedPages` with `holds`). Such a transaction takes none of the rows above.
 
 On 25 December 2026 we compared this with what the program does: PostgreSQL wrote down all statements of the integration tests, and a script took from them which rows each kind of transaction holds, one after the other.
 

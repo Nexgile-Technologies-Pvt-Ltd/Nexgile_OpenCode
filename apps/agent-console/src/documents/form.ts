@@ -40,13 +40,13 @@ export function yearAfter(day: string): string {
   return `${String(year + 1).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(Math.min(date, last)).padStart(2, '0')}`
 }
 
-/** What stands in the form at first: what was approved before, as long as it is not over. */
+/** What stands in the form at first: what was approved before, as long as its last day is not near. */
 export function firstWritten(today: string, owners: readonly string[], before: ApprovedDocument | undefined): Written {
   const isOwn = before !== undefined && owners.includes(before.owner)
   return {
     owner: isOwn ? before.owner : (owners[0] ?? ''),
     from: isOwn && before.from > today ? before.from : today,
-    until: isOwn && before.until > today ? before.until : yearAfter(today),
+    until: isOwn && before.until > today && before.state !== 'ends' ? before.until : yearAfter(today),
     cases: isOwn ? Object.entries(before.holdsFor).map(([field, values]) => ({ field, values: values.join(', ') })) : [],
     note: isOwn ? (before.note ?? '') : '',
   }
@@ -84,5 +84,5 @@ const REFUSED: Record<string, TextKey> = {
 }
 export const refusalOf = (reason: string | null): TextKey | null => (reason !== null && Object.hasOwn(REFUSED, reason) ? REFUSED[reason]! : null)
 
-/** What needs its owner: a page with a new version, and one whose last day is over. */
-export const needsOwner = ({ state, mayApprove }: Pick<ApprovedDocument, 'state' | 'mayApprove'>): boolean => mayApprove && (state === 'newer' || state === 'over')
+/** What needs its owner: a page with a new version, and one whose last day is near or over. */
+export const needsOwner = ({ state, mayApprove }: Pick<ApprovedDocument, 'state' | 'mayApprove'>): boolean => mayApprove && (state === 'newer' || state === 'ends' || state === 'over')

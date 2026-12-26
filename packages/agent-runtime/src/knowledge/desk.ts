@@ -6,9 +6,9 @@
 import type { Clock, DocumentPart, FoundDocument, Stops, ToolConnector } from '../contracts/index.ts'
 import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { type ApprovedPageRow, type AreaTx, deleteApprovedPage, getArea, getPersonInArea, listApprovedPages, listConnections, listSourceAnswers, type PageName, putApprovedPage, type SourceAnswerRow, type Store } from '../store/index.ts'
+import { type ApprovedPageRow, type AreaTx, deleteApprovedPage, getArea, getPersonInArea, listApprovedPages, listConnections, listSourceAnswers, type PageName, type PageNeed, putApprovedPage, type SourceAnswerRow, type Store } from '../store/index.ts'
 import { versionsOf } from './found.ts'
-import type { HoldsFor } from './holds.ts'
+import { type HoldsFor, needOf } from './holds.ts'
 import type { ApprovedPages } from './pages.ts'
 
 export const ADMINISTRATOR_ROLE = 'administrator'
@@ -43,13 +43,14 @@ export class DeskRefused extends Error {
 
 /**
  * - `used`: agents decide with it
+ * - `ends`: they still do, and its last day is near
  * - `newer`: somebody has seen another version. It is not used until its owner has looked at that one
  * - `over`: its last day has passed
  * - `later`: its first day is still to come
  */
-export type PageState = 'used' | 'newer' | 'over' | 'later'
+export type PageState = 'used' | 'later' | PageNeed
 
-export interface PageOnDesk extends Omit<ApprovedPageRow, 'messageId'> {
+export interface PageOnDesk extends Omit<ApprovedPageRow, 'told' | 'messageId'> {
   state: PageState
   /** Whether this person may approve it again, and whether they may withdraw it. */
   mayApprove: boolean
@@ -97,10 +98,11 @@ export class PageDesk {
       async (tx) => {
         const roles = await this.rolesOf(tx, personId)
         const owners = this.parts.ownersOf(areaId).filter((role) => roles.includes(role))
-        const day = dayOf(this.parts.clock.now(), (await getArea(tx))!.timeZone)
+        const { timeZone } = (await getArea(tx))!
+        const day = dayOf(this.parts.clock.now(), timeZone)
         const seesAll = roles.some((role) => SEE_ALL_PAGES.includes(role))
         const rows = (await listApprovedPages(tx)).filter(({ owner }) => seesAll || roles.includes(owner))
-        const pages = rows.map(({ messageId: _, ...row }): PageOnDesk => ({ ...row, state: stateOf(row, day), mayApprove: owners.includes(row.owner), mayWithdraw: mayWithdraw(row, roles) }))
+        const pages = rows.map(({ messageId: _, told: __, ...row }): PageOnDesk => ({ ...row, state: needOf(row, day, timeZone) ?? (day < row.from ? 'later' : 'used'), mayApprove: owners.includes(row.owner), mayWithdraw: mayWithdraw(row, roles) }))
         return { pages, owners, names: owners.length === 0 ? [] : (await listConnections(tx)).map(({ name }) => name) }
       },
       'desk.list',
@@ -229,12 +231,6 @@ export class PageDesk {
       return { page, title, address, version, changedAt, isDraft: why === 'draft', approved: row ? { version: row.version, owner: row.owner, until: row.until } : null }
     })
   }
-}
-
-/** The day comes last: a page with a newer version stays one after its last day. */
-function stateOf({ newerVersion, from, until }: Pick<ApprovedPageRow, 'newerVersion' | 'from' | 'until'>, day: string): PageState {
-  if (newerVersion !== null) return 'newer'
-  return day > until ? 'over' : day < from ? 'later' : 'used'
 }
 
 const mayWithdraw = ({ owner }: Pick<ApprovedPageRow, 'owner'>, roles: readonly string[]): boolean => roles.includes(owner) || roles.includes(ADMINISTRATOR_ROLE)

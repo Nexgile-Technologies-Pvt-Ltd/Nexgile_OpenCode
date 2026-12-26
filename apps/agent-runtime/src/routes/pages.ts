@@ -56,8 +56,8 @@ const Approved = z.object({
   note: z.string().nullable(),
   approvedBy: ChangedBy,
   approvedAt: Time,
-  /** `used`: agents decide with it. `newer`: somebody has seen another version. `over`: its last day has passed. `later`: its first day is still to come. */
-  state: z.enum(['used', 'newer', 'over', 'later']),
+  /** `used`: agents decide with it. `ends`: they still do, and its last day is near. `newer`: somebody has seen another version. `over`: its last day has passed. `later`: its first day is still to come. */
+  state: z.enum(['used', 'ends', 'newer', 'over', 'later']),
   newerVersion: z.string().nullable(),
   newerAt: Time.nullable(),
   mayApprove: z.boolean(),

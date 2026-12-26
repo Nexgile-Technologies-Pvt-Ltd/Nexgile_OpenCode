@@ -93,6 +93,24 @@ test('a new version: the Inbox and the list say so, and the owner approves only 
   await expect(page.getByRole('region', { name: 'What holds now' })).toContainText('Agents decide with it until')
 })
 
+test('the last day is near: the Inbox and the list say so while agents still decide with it, and the owner approves it for another year', async ({ context, bench }) => {
+  const title = unique('Warranty')
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  await bench.tell('approvedPage', { owner: OWNER, title, text: 'Within 2 years.', from: '2025-01-01', until: day(5), approvedAt: '2025-06-01T08:00:00.000Z' })
+  const { page } = await open(bench, context, 'inbox')
+  await page.getByRole('link', { name: /^\d+ approved documents? needs? you: .* last day is near or over$/ }).click()
+  const row = page.getByRole('region', { name: 'These need you' }).getByRole('listitem').filter({ hasText: title })
+  await expect(row).toContainText(/Agents decide with it only until .+\. Its owner can approve it for longer\./)
+  await expectAccessible(page)
+  await row.getByRole('link', { name: title }).click()
+  await expect(page.getByRole('region', { name: 'What holds now' })).toContainText('Agents decide with it only until')
+  // a year, and not the day that is near
+  expect(await page.getByLabel('Last day').inputValue() > day(300)).toBe(true)
+  await page.getByRole('button', { name: 'Approve version 1.0' }).click()
+  await expect(saidIn(page).filter({ hasText: 'It is approved. Agents may decide with it.' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'What holds now' })).not.toContainText('only until')
+})
+
 test('without an account the owner is asked to connect one; a draft, a document that is gone and a stopped connection say why', async ({ context, bench }) => {
   const name = await bench.tell('document', { owners: [OWNER], title: unique('Warranty') })
   const { page, id } = await open(bench, context, 'pages')

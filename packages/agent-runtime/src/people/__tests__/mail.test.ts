@@ -57,9 +57,23 @@ describe('the words', () => {
   })
 
   test('approved documents with a new version: how many, and no name', () => {
-    const { subject, text } = mailText({ area, lines: [line({ about: 'page', kind: 'changed', until: null, pages: 2, link: pagesLink('https://agents.example.com/', 'finance') })], hasMore: false, inbox })
+    const { subject, text } = mailText({ area, lines: [line({ about: 'page', kind: 'changed', until: null, pages: ['newer', 'newer'], link: pagesLink('https://agents.example.com/', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: approved documents need you')
     expect(text.split('\n').slice(0, 4)).toEqual(['Approved documents have a new version. No agent decides with them until you have looked at it and approved it.', '2 documents', 'https://agents.example.com/areas/finance/pages', ''])
+  })
+
+  test('approved documents whose last day is near or over: how many of each, and no name', () => {
+    const mail = (pages: NonNullable<Line['pages']>) => mailText({ area, lines: [line({ about: 'page', kind: 'changed', until: null, pages, link: pagesLink('https://agents.example.com/', 'finance') })], hasMore: false, inbox })
+    const link = 'https://agents.example.com/areas/finance/pages'
+    const { subject, text } = mail(['ends', 'over', 'ends', 'newer'])
+    expect(subject).toBe('Finance: approved documents need you')
+    expect(text.split('\n').slice(0, 8)).toEqual([
+      'Approved documents have a new version. No agent decides with them until you have looked at it and approved it.', '1 document',
+      'The last day of approved documents is over, so no agent decides with them any more. Approve them again if they still hold, or withdraw them.', '1 document',
+      'The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.', '2 documents',
+      link, '',
+    ])
+    expect(mail(['ends']).text.split('\n').slice(0, 3)).toEqual(['The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.', '1 document', link])
   })
 
   test('entries of the business map: what is not used comes first, then what is used until a day, each with those who use it', () => {

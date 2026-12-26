@@ -216,6 +216,15 @@ describe('a new version', () => {
     expect((await desk.list('finance', 'ada')).pages).toMatchObject([{ state: 'used', newerVersion: null }])
   })
 
+  test('a page whose last day is near says so in the list, and one that was approved for a few days does not', async () => {
+    const [near] = [await w.approve('Rules.txt', { owner: 'support-lead', until: '2027-01-18', approvedAt: new Date('2026-01-18T09:00:00Z') })]
+    const state = async () => (await desk.list('finance', 'ada')).pages.map((page) => [page.state, page.mayApprove, 'told' in page])
+    expect(await state()).toEqual([['ends', true, false]])
+    expect((await decides())[0]).toContain('14 days')
+    await desk.approve('finance', 'ada', { connection: 'handbook', page: near!.page, version: '1.0', owner: 'support-lead', from: '2026-01-01', until: '2027-01-18', holdsFor: {}, note: null })
+    expect(await state()).toEqual([['used', true, false]])
+  })
+
   test('nobody gets an email about a page that was approved again or withdrawn meanwhile', async () => {
     await approve()
     w.handbook.library.change('Rules.txt', 'A lantern comes back within 20 days.')
