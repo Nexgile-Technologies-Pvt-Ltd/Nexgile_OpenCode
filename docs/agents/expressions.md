@@ -132,6 +132,8 @@ The check of a package also looks at the rows together ([Decision tables](checks
 
 - An amount has up to six digits after the point. Between `at_most: "4999.99"` and `at_least: "5000.00"` lies 4999.995, and no row fits it. Write `less: "5000.00"` for the first one, so that both rows name the same number.
 - A text without `enum` can be anything. A table that names some countries has a gap until a row takes all others, such as `country: { expr: "not one_of(${input.country}, 'DE', 'AT')" }`, or until `otherwise` says what happens then.
+- An input that may be missing is its own case as soon as one row asks for it: `amount: { expr: "is_missing(${input.amount})" }`. The other rows need the question too, `not is_missing(${input.amount}) and ${input.amount} < 100`, because a row that looks at a missing value is an error. The row that the check proposes for a gap has it already.
+- A field that its group names under `required` is missing exactly when the whole group is. So `is_missing(${input.customer.id})` says that there is no customer, and no row is needed for a customer whose required fields are missing.
 - An expression that compares one input with fixed values is judged like a cell. One that calculates is not, and its row is taken as one that may fit.
 
 ## What a step knows

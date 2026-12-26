@@ -65,17 +65,24 @@ function expressionOf(cell: Exclude<Cell, { expr: string }>, axis: Axis): string
 
 /** The parts of one axis as a cell, or as an expression when no cell can say it. Null when only an example can say it. */
 function cellOf(parts: readonly Part[], axis: Axis): Cell | null {
-  const { line } = axis
   const missing = `is_missing(${axis.reference})`
-  if (parts.some(({ kind }) => kind === 'missing')) {
-    const others = parts.filter(({ kind }) => kind !== 'missing')
-    if (others.length === 0) return { expr: missing }
-    const other = cellOf(others, axis)
-    const expr = other === null ? null : typeof other === 'object' && 'expr' in other ? other.expr : expressionOf(other as Exclude<Cell, { expr: string }>, axis)
-    return expr === null ? null : { expr: `${missing} or (${expr})` }
-  }
+  const others = parts.filter(({ kind }) => kind !== 'missing')
+  if (others.length === 0) return { expr: missing }
   const present = axis.parts.filter(({ kind }) => kind !== 'missing')
-  if (parts.length === present.length) return { expr: `not ${missing}` }
+  if (parts.length === present.length && others.length === present.length) return { expr: `not ${missing}` }
+  const cell = cellOfValues(others, present, axis)
+  if (present.length === axis.parts.length || cell === null) return cell
+  // a row that compares a field without asking first whether it is missing makes the whole table fail when it is
+  const expr = conditionOf(cell, axis)
+  if (expr === null) return null
+  return { expr: others.length < parts.length ? `${missing} or (${expr})` : `not ${missing} and ${expr.includes(' or ') ? `(${expr})` : expr}` }
+}
+
+const conditionOf = (cell: Cell, axis: Axis): string | null => (typeof cell === 'object' && !Array.isArray(cell) && 'expr' in cell ? cell.expr : expressionOf(cell as Exclude<Cell, { expr: string }>, axis))
+
+/** The same for values alone. `present`: every value that the axis has. */
+function cellOfValues(parts: readonly Part[], present: readonly Part[], axis: Axis): Cell | null {
+  const { line } = axis
   if (line && present[0]?.kind === 'range') {
     const spans = spansOf(parts)
     if (spans.length === 1) return rangeOf(spans[0]!, line)
@@ -118,6 +125,12 @@ function valueOf(parts: readonly Part[], axis: Axis): Json | undefined {
   return line.write(from)
 }
 
+/** One value as a cell. */
+function valueCell(value: Json, axis: Axis): Cell {
+  const expr = axis.parts.at(-1)?.kind === 'missing' ? anyOf([value as string], axis) : null
+  return expr === null ? (value as Cell) : { expr: `not is_missing(${axis.reference}) and ${expr}` }
+}
+
 const floor = (units: bigint, step: bigint): bigint => units - (((units % step) + step) % step)
 const ceil = (units: bigint, step: bigint): bigint => -floor(-units, step)
 
@@ -132,29 +145,36 @@ export interface Cases {
   example: Record<string, Json>
 }
 
-/** For each axis the parts that a box has, or null for all of them. */
+/**
+ * For each axis the parts that a box has, or null for all of them. In the example a field is missing only when it has to be, and then
+ * everything is that is missing with it: so it is a case that an input can have, when the box has one.
+ */
 export function casesOf(input: ObjectData, axes: readonly Axis[], box: ReadonlyArray<readonly number[] | null>): Cases {
   const cells = new Map<string, { axis: Axis; cell: Cell }[]>()
   const values = example(input, EXAMPLE_DAY) as Record<string, Json>
+  const gone: Axis[] = []
   axes.forEach((axis, index) => {
     const places = box[index]
     const isAnything = !places || places.length === axis.parts.length
     const parts = isAnything ? axis.parts : places.map((place) => axis.parts[place]!)
     const value = valueOf(parts, axis)
-    if (!isAnything || !hasValue(values, axis.path)) put(values, axis.path, value, input)
+    if (value === undefined) gone.push(axis)
+    else if (!isAnything || !hasValue(values, axis.path)) put(values, axis.path, value, input)
     if (isAnything) return
     const cell = cellOf(parts, axis)
     // what no cell can hold is said with one value: it is one of these cases too
-    const said = cell === null || isTooLong(cell) ? (value as Cell) : cell
+    const said = cell === null || isTooLong(cell) ? valueCell(value!, axis) : cell
     const field = axis.path[0]!
     cells.set(field, [...(cells.get(field) ?? []), { axis, cell: said }])
   })
   const when = [...cells].map(([field, all]): [string, Cell] => {
     const [first] = all as [{ axis: Axis; cell: Cell }]
     if (all.length === 1 && first.axis.path.length === 1) return [field, first.cell]
-    const expr = all.map(({ axis, cell }) => (typeof cell === 'object' && !Array.isArray(cell) && 'expr' in cell ? (cell.expr.includes(' or ') ? `(${cell.expr})` : cell.expr) : expressionOf(cell as Exclude<Cell, { expr: string }>, axis)))
+    const expr = all.map(({ axis, cell }) => conditionOf(cell, axis)).map((one) => (one?.includes(' or ') ? `(${one})` : one))
     return [field, { expr: expr.join(' and ') }]
   })
+  // last, so that nothing puts a group back that is missing as a whole
+  for (const { path, isOptional, group } of gone) takeOut(values, isOptional || !group ? path : group, input)
   return { when: Object.fromEntries(when), example: values }
 }
 
@@ -167,16 +187,22 @@ function hasValue(values: Record<string, Json>, path: readonly string[]): boolea
   return at !== null
 }
 
-function put(values: Record<string, Json>, path: readonly string[], value: Json | undefined, input: ObjectData): void {
+function put(values: Record<string, Json>, path: readonly string[], value: Json, input: ObjectData): void {
   let [at, schema] = [values, input as DataSchema]
   path.forEach((name, index) => {
     schema = (schema as ObjectData).properties[name]!
-    if (index < path.length - 1) {
-      const inner = Object.hasOwn(at, name) ? at[name] : null
-      if (value === undefined && (inner === null || inner === undefined)) return
-      at = (at[name] = typeof inner === 'object' && inner !== null && !Array.isArray(inner) ? inner : (example(schema, EXAMPLE_DAY) as Record<string, Json>)) as Record<string, Json>
-    } else if (value !== undefined) at[name] = value
-    else if (schema.nullable && Object.hasOwn(at, name)) at[name] = null
-    else delete at[name]
+    if (index === path.length - 1) return void (at[name] = value)
+    const inner = Object.hasOwn(at, name) ? at[name] : null
+    at = (at[name] = typeof inner === 'object' && inner !== null && !Array.isArray(inner) ? inner : (example(schema, EXAMPLE_DAY) as Record<string, Json>)) as Record<string, Json>
   })
+}
+
+/** Makes a field or a group missing: nothing stands there, or `null` where something has to stand. */
+function takeOut(values: Record<string, Json>, path: readonly string[], input: ObjectData): void {
+  if (!hasValue(values, path)) return
+  let [at, schema] = [values, input]
+  for (const name of path.slice(0, -1)) [at, schema] = [at[name] as Record<string, Json>, schema.properties[name] as ObjectData]
+  const name = path.at(-1)!
+  if (schema.required?.includes(name)) at[name] = null
+  else delete at[name]
 }

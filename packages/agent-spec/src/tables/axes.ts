@@ -41,6 +41,10 @@ export interface Axis {
   /** `${input.customer.group}` */
   reference: string
   schema: DataSchema
+  /** The field can be missing by itself, and not only together with `group`. */
+  isOptional: boolean
+  /** The nearest group around the field that can be missing, by its names. */
+  group: readonly string[] | null
   line: Line | null
   parts: readonly Part[]
   /** For each row the parts that it allows. Null when it does not ask about this input. */
@@ -52,6 +56,13 @@ export interface Boxes {
   axes: Axis[]
   /** For each row its conditions that nothing is known about: an expression that calculates, or one with a mistake. */
   unknown: ReadonlyArray<readonly string[]>
+  /**
+   * For each axis the others that are missing whenever it is: a field that has to be in its group is missing exactly when the group is, and
+   * then everything in the group is missing.
+   */
+  together: ReadonlyArray<readonly number[]>
+  /** The cases that no input can have because of that, as boxes over the axes: for each axis the parts, or null for all of them. */
+  barred: ReadonlyArray<ReadonlyArray<Bits | null>>
 }
 
 export interface ConditionOf {
@@ -77,7 +88,35 @@ export function boxesOf(input: ObjectData, rows: ReadonlyArray<readonly Conditio
     }
     return fields
   })
-  return { axes: [...drafts.values()].map((draft) => draft.axis(rows.length)), unknown }
+  const all = [...drafts.values()]
+  /** The fields that say with their absence that a group is missing which has this field in it too. */
+  const missingWith = all.map((draft) => all.filter((one) => one !== draft && one.asksWhetherMissing() && !one.isOptional && one.group !== null && isInside(draft.path, one.group)))
+  const axes = all.map((draft, index) => draft.axis(rows.length, missingWith[index]!.length > 0))
+  const together = axes.map(({ parts, isOptional, group }, index) =>
+    parts.at(-1)?.kind !== 'missing' || isOptional ? [] : axes.flatMap(({ path }, other) => (other !== index && isInside(path, group!) ? [other] : [])))
+  return { axes, unknown, together, barred: barredCases(axes, together, all.map((draft, index) => (draft.asksWhetherMissing() ? [] : missingWith[index]!.map((one) => all.indexOf(one))))) }
+}
+
+const isInside = (path: readonly string[], group: readonly string[]): boolean => group.every((name, index) => path[index] === name)
+
+/** `only`: about this field nobody asks, so only the cases count in which it is missing because one of these is. */
+function barredCases(axes: readonly Axis[], together: Boxes['together'], only: ReadonlyArray<readonly number[]>): (Bits | null)[][] {
+  const barred: (Bits | null)[][] = []
+  const bar = (missing: number, present: readonly number[]): void => {
+    barred.push(axes.map(({ parts }, index) => {
+      if (index !== missing && !present.includes(index)) return null
+      const bits = bitsFor(parts.length)
+      parts.forEach(({ kind }, part) => {
+        if ((kind === 'missing') === (index === missing)) setBit(bits, part)
+      })
+      return bits
+    }))
+  }
+  axes.forEach((_, index) => {
+    for (const other of together[index]!) bar(index, [other])
+    if (only[index]!.length > 0) bar(index, only[index]!)
+  })
+  return barred
 }
 
 const partsOfAnd = (expr: Expr): Expr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...partsOfAnd(expr.left), ...partsOfAnd(expr.right)] : [expr])
@@ -92,21 +131,24 @@ function draftFor(expr: Expr, input: ObjectData, drafts: Map<string, Draft>): Dr
   if (!draft) {
     const field = fieldAt(input, reference.path)
     if (!field) return null
-    drafts.set(name, (draft = new Draft(reference.path, name, field.schema, field.isOptional)))
+    drafts.set(name, (draft = new Draft(reference.path, name, field)))
   }
   return draft.canAsk(expr) ? draft : null
 }
 
-function fieldAt(input: ObjectData, path: readonly string[]): { schema: DataSchema; isOptional: boolean } | null {
+type Field = Pick<Axis, 'schema' | 'isOptional' | 'group'>
+
+function fieldAt(input: ObjectData, path: readonly string[]): Field | null {
   let schema: DataSchema = input
-  let isOptional = false
-  for (const name of path) {
+  let [isOptional, group]: [boolean, Field['group']] = [false, null]
+  for (const [index, name] of path.entries()) {
     if (schema.type !== 'object' || !Object.hasOwn(schema.properties, name)) return null
     const field: DataSchema = schema.properties[name]!
-    isOptional ||= !(schema.required?.includes(name) ?? false) || field.nullable === true
+    if (isOptional) group = path.slice(0, index)
+    isOptional = !(schema.required?.includes(name) ?? false) || field.nullable === true
     schema = field
   }
-  return schema.type === 'object' || schema.type === 'array' ? null : { schema, isOptional }
+  return schema.type === 'object' || schema.type === 'array' ? null : { schema, isOptional, group }
 }
 
 /** `decimal(${input.amount})` is the amount itself. */
@@ -168,16 +210,18 @@ function compared(expr: Extract<Expr, { kind: 'compare' }>): { op: CompareOp; wi
 class Draft {
   private readonly line: Line | null
   private readonly asked: { row: number; expr: Expr }[] = []
-  private readonly path: readonly string[]
+  readonly path: readonly string[]
   private readonly reference: string
   private readonly schema: DataSchema
-  private readonly isOptional: boolean
+  readonly isOptional: boolean
+  readonly group: Field['group']
 
-  constructor(path: readonly string[], reference: string, schema: DataSchema, isOptional: boolean) {
+  constructor(path: readonly string[], reference: string, { schema, isOptional, group }: Field) {
     this.path = path
     this.reference = reference
     this.schema = schema
     this.isOptional = isOptional
+    this.group = group
     this.line = lineOf(schema)
   }
 
@@ -208,10 +252,16 @@ class Draft {
     this.asked.push({ row, expr })
   }
 
-  axis(rows: number): Axis {
-    const { path, reference, schema, line, isOptional } = this
+  /** Whether a row asks if the field is missing, and it can be. */
+  asksWhetherMissing(): boolean {
+    return (this.isOptional || this.group !== null) && this.asked.some(({ expr }) => asksWhetherMissing(expr))
+  }
+
+  /** `isMissingWith`: another field of its group can say that the whole group is missing. */
+  axis(rows: number, isMissingWith: boolean): Axis {
+    const { path, reference, schema, line, isOptional, group } = this
     const parts = this.parts()
-    if (isOptional && this.asked.some(({ expr }) => asksWhetherMissing(expr))) parts.push({ kind: 'missing' })
+    if (isMissingWith || this.asksWhetherMissing()) parts.push({ kind: 'missing' })
     const look = this.reader(parts)
     const allows: (Bits | null)[] = Array.from({ length: rows }, () => null)
     for (const { row, expr } of this.asked) {
@@ -219,7 +269,7 @@ class Draft {
       const before = allows[row]
       allows[row] = before ? before.map((word, index) => word & bits[index]!) : bits
     }
-    return { path, reference, schema, line, parts, allows }
+    return { path, reference, schema, isOptional, group, line, parts, allows }
   }
 
   private parts(): Part[] {

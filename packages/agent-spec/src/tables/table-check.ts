@@ -9,7 +9,7 @@
 import { type Json, typeOfData } from '../expr/index.ts'
 import type { ObjectData } from '../schema/data.ts'
 import type { Rule } from '../schema/rules.ts'
-import { type Axis, boxesOf } from './axes.ts'
+import { type Axis, type Boxes, boxesOf } from './axes.ts'
 import { and, type Bits, bitsFor, hasBit, isEmpty, keyOf, or, placesOf, setBit, without } from './bits.ts'
 import { type Cases, casesOf } from './cases.ts'
 import { checkCell } from './cells.ts'
@@ -74,6 +74,12 @@ class Table {
   private readonly asksNothing: readonly Bits[]
   /** Rows that can fit at all. */
   private readonly possible: Bits
+  /** Cases that no input can have stand behind the rows and the gaps, as if a row decided them. */
+  private readonly barred: Bits
+  private readonly boxes: Boxes['barred']
+  private readonly together: Boxes['together']
+  /** Rows that ask for such cases alone. */
+  private readonly onlyBarred = new Set<number>()
   private readonly words: number
   private readonly count: number
   private readonly input: ObjectData
@@ -89,29 +95,43 @@ class Table {
     const { rows } = table
     this.count = rows.length
     const types = { input: typeOfData(input) }
-    const { axes, unknown } = boxesOf(input, rows.map(({ when }) => Object.entries(when).flatMap(([field, cell]) => {
+    const { axes, unknown, together, barred } = boxesOf(input, rows.map(({ when }) => Object.entries(when).flatMap(([field, cell]) => {
       const schema = Object.hasOwn(input.properties, field) ? input.properties[field] : undefined
       return schema ? [{ field, condition: checkCell(field, cell, schema, types).condition }] : []
     })))
     this.axes = axes
     this.unknown = unknown
+    this.boxes = barred
+    this.together = together
     // the gaps that are found get a place behind the rows, so that the next one is another one
-    this.words = bitsFor(rows.length + most).length
+    this.words = bitsFor(rows.length + most + barred.length).length
     this.possible = bitsFor(this.words * 32)
+    this.barred = bitsFor(this.words * 32)
+    barred.forEach((_, index) => setBit(this.barred, rows.length + most + index))
     rows.forEach((_, row) => {
       if (axes.every(({ allows }) => !allows[row] || !isEmpty(allows[row]!))) setBit(this.possible, row)
     })
-    this.search = axes.map((axis) => this.classes(axis))
+    this.search = axes.map((axis, index) => this.classes(axis, index))
+    if (barred.length > 0) rows.forEach((_, row) => {
+      if (!hasBit(this.possible, row) || this.canBe([row])) return
+      this.possible[row >>> 5]! &= ~(1 << (row & 31))
+      this.onlyBarred.add(row)
+    })
     this.asksNothing = this.search.map(({ axis }) => axis.parts.reduce(and, this.possible))
   }
 
-  private classes({ parts, allows }: Axis): { axis: CoverAxis; classOf: Uint32Array; partsOf: number[][] } {
+  private classes({ parts, allows }: Axis, index: number): { axis: CoverAxis; classOf: Uint32Array; partsOf: number[][] } {
     const asksNothing = bitsFor(this.words * 32)
     const rowsOf = parts.map(() => bitsFor(this.words * 32))
     allows.forEach((bits, row) => {
       if (!hasBit(this.possible, row)) return
       if (!bits) return setBit(asksNothing, row)
       for (const part of placesOf(bits)) setBit(rowsOf[part]!, row)
+    })
+    this.boxes.forEach((box, one) => {
+      const place = this.count + this.most + one
+      if (!box[index]) setBit(asksNothing, place)
+      else for (const part of placesOf(box[index])) setBit(rowsOf[part]!, place)
     })
     const [classOf, partsOf, places, all] = [new Uint32Array(parts.length), [] as number[][], new Map<string, number>(), [] as Bits[]]
     rowsOf.forEach((rows, part) => {
@@ -137,7 +157,7 @@ class Table {
     result.spellings = spellingsOf(this.axes)
     rows.forEach(({ id }, row) => {
       if (hasBit(this.possible, row)) return
-      const axis = this.axes.find(({ allows }) => allows[row] && isEmpty(allows[row]!))!
+      const axis = this.axes.find(({ allows }, index) => allows[row] && (this.onlyBarred.has(row) ? this.boxes.some((box) => box[index]) : isEmpty(allows[row]!)))!
       result.never.push({ row: id, why: { kind: 'impossible', field: axis.path[0]! } })
     })
     if (fits === 'one') this.overlaps(result)
@@ -155,6 +175,33 @@ class Table {
       const { classOf } = this.search[index]!
       return [...new Set([...placesOf(bits)].map((part) => classOf[part]!))]
     })
+  }
+
+  /**
+   * Whether an input can have a case that all these rows allow, which are rows that allow a common part on each axis: a field that has to
+   * be missing takes others with it. This is asked for each two rows that meet, so it makes no box.
+   */
+  private canBe(rows: readonly number[]): boolean {
+    if (this.boxes.length === 0) return true
+    const missing = new Set<number>()
+    const take = (axis: number): boolean => {
+      if (missing.has(axis)) return true
+      const { parts, allows } = this.axes[axis]!
+      if (!rows.every((row) => !allows[row] || hasBit(allows[row]!, parts.length - 1))) return false
+      missing.add(axis)
+      return this.together[axis]!.every(take)
+    }
+    return this.axes.every(({ parts, allows }, axis) => parts.at(-1)?.kind !== 'missing' || this.isThere(rows, allows, parts.length - 1) || take(axis))
+  }
+
+  /** Whether all these rows allow one of the first parts. */
+  private isThere(rows: readonly number[], allows: Axis['allows'], parts: number): boolean {
+    for (let word = 0; word * 32 < parts; word++) {
+      let common = parts - word * 32 >= 32 ? 0xffffffff : 2 ** (parts & 31) - 1
+      for (const row of rows) if (allows[row]) common &= allows[row]![word]!
+      if (common !== 0) return true
+    }
+    return false
   }
 
   /** The rows that have a case in common with a box. */
@@ -184,6 +231,7 @@ class Table {
       if (!hasBit(later, row)) continue
       later[row >>> 5]! &= ~(1 << (row & 31))
       for (const other of placesOf(this.meeting(this.boxOf(row), later))) {
+        if (!this.canBe([row, other])) continue
         if (result.overlaps.length >= this.most) {
           result.isMore.overlaps++
           continue
@@ -202,10 +250,16 @@ class Table {
     const { rows } = this.table
     const budget = new Budget(this.work)
     const axes = this.search.map(({ axis }) => axis)
-    const [known, above] = [this.known(), bitsFor(this.words * 32)]
+    const [known, above] = [this.known(), this.barred.slice()]
     const all = axes.map(() => null)
     /** One case that no row above decides: for each axis a class. Null when they decide everything, and then so many rows below it are quick. */
     let open: readonly number[] | null = axes.map(() => 0)
+    const next = (): void => {
+      const hole = findHole(axes, all, above, budget)
+      if (hole === 'covered') open = null
+      else if (hole !== 'unknown') open = axes.map((_, axis) => hole.get(axis) ?? 0)
+    }
+    if (this.boxes.length > 0) next()
     for (let row = 0; row < this.count; row++) {
       if (hasBit(this.possible, row)) {
         const box = this.boxOf(row)
@@ -216,17 +270,15 @@ class Table {
       }
       if (!hasBit(known, row)) continue
       setBit(above, row)
-      if (!open?.every((one, axis) => hasBit(axes[axis]!.parts[one]!, row))) continue
-      const hole = findHole(axes, all, above, budget)
-      if (hole === 'covered') open = null
-      else if (hole !== 'unknown') open = axes.map((_, axis) => hole.get(axis) ?? 0)
+      if (open?.every((one, axis) => hasBit(axes[axis]!.parts[one]!, row))) next()
     }
   }
 
   /** The rows without which the box would not be covered. Empty when they are too many to say. */
   private fewest(box: ReadonlyArray<readonly number[] | null>, rows: Bits, budget: Budget): number[] {
     const axes = this.search.map(({ axis }) => axis)
-    const all = [...placesOf(rows)]
+    const real = (bits: Bits) => [...placesOf(bits)].filter((one) => one < this.count)
+    const all = real(rows)
     const only = (one: number) => {
       const bits = bitsFor(this.words * 32)
       setBit(bits, one)
@@ -241,7 +293,7 @@ class Table {
       const fewer = without(needed, only(one))
       if (findHole(axes, box, fewer, budget) === 'covered') needed = fewer
     }
-    const together = [...placesOf(needed)]
+    const together = real(needed)
     return together.length > MOST_TOGETHER ? [] : together
   }
 
@@ -249,14 +301,15 @@ class Table {
     // each gap that is found becomes one more row for the search, until every case has one
     const search = this.search.map(({ axis: { parts } }) => ({ parts: [...parts] }))
     const all = this.axes.map(() => null)
-    const rows = this.possible.slice()
+    const rows = or(this.possible, this.barred)
     const budget = new Budget(this.work)
     for (;;) {
       const hole = findHole(search, all, rows, budget)
       if (hole === 'covered') return
       if (hole === 'unknown') return void (result.isFinished = false)
       if (result.gaps.length >= this.most) return void (result.isMore.gaps = true)
-      const box = this.grown(new Map([...hole].map(([axis, one]) => [axis, this.search[axis]!.partsOf[one]![0]!])), rows, search)
+      // what no input can be may be in the box: that makes it simpler to say
+      const box = this.grown(new Map([...hole].map(([axis, one]) => [axis, this.search[axis]!.partsOf[one]![0]!])), without(rows, this.barred), search)
       const place = this.count + result.gaps.length
       result.gaps.push(casesOf(this.input, this.axes, box))
       search.forEach(({ parts }, index) => {
