@@ -3,6 +3,8 @@
  * used. In the browser: apps/web/e2e/studio/runtimes.e2e.ts.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
@@ -88,11 +90,11 @@ describe('the page', () => {
     expect(viewer).toContain('data-runtime-numbers')
   })
   test('what is wrong there: the clock, the parts that do not answer, and what operators have to repair', () => {
-    const wrong = page([{ ...CONNECTED, clockBehindMs: 600_000, health: { ready: false, parts: ['database', 'objects'], troubles: [{ code: 'model.gone', count: 2 }, { code: 'model.key', count: 1 }, { code: 'release.taken_back', count: 1 }, { code: 'constructor.odd', count: 1 }] } }])
+    const wrong = page([{ ...CONNECTED, clockBehindMs: 600_000, health: { ready: false, parts: ['database', 'objects'], troubles: [{ code: 'model.model_gone', count: 3 }, { code: 'release.key_ends_soon', count: 1 }, { code: 'release.taken_back', count: 1 }, { code: 'constructor.odd', count: 1 }] } }])
     const text = textOf(wrong)
     expect(text).toContain('The clock of its server is 10 minutes behind.')
     expect(text).toContain("These parts of it don't answer: database and objects.")
-    expect(text).toContain("A model can't be used as the settings say (3 times) A release was refused or taken back constructor.odd")
+    expect(text).toContain('A model does not exist any more (3 times) The time of a release key ends soon, or is over A release was taken back in Studio Something has to be repaired (constructor.odd)')
     // a silent one is not ready because nobody knows
     expect(textOf(page([{ ...CONNECTED, state: 'silent', health: { ready: false, parts: ['database'], troubles: [] } }]))).not.toContain("don't answer")
   })
@@ -105,9 +107,12 @@ describe('the words', () => {
   test('the clock: behind, ahead, and one minute', () => {
     expect([null, 600_000, -7_200_000, 61_000, -61_000].map((ms) => clockLine(t, ms))).toEqual([null, 'The clock of its server is 10 minutes behind.', 'The clock of its server is 120 minutes ahead.', 'The clock of its server is 1 minute behind.', 'The clock of its server is 1 minute ahead.'])
   })
-  test('the kinds that a Runtime of today sends have words', () => {
-    for (const code of ['identity.ends_soon', 'model.gone', 'record.wrong', 'release.revoked', 'start.refused', 'studio.clock', 'tools.changed']) expect(troubleLines(t, [{ code, count: 1 }])[0]!.text, code).not.toContain('.')
-    expect(troubleLines(t, [{ code: 'new.thing', count: 4 }])).toEqual([{ about: 'new.thing', count: 4, text: 'new.thing' }])
+  test('every kind that the Runtime has is said in the words of its Console, and one of a newer Runtime with its code', () => {
+    const start = 'problems.about.'
+    const inConsole = Object.entries(JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../agent-console/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>).filter(([key]) => key.startsWith(start) && key !== `${start}other`)
+    expect(inConsole.length).toBeGreaterThan(30)
+    for (const [key, text] of inConsole) expect(troubleLines(t, [{ code: key.slice(start.length), count: 1 }])).toEqual([{ about: key.slice(start.length), count: 1, text }])
+    expect(troubleLines(t, [{ code: 'new.thing', count: 4 }])).toEqual([{ about: 'new.thing', count: 4, text: 'Something has to be repaired (new.thing)' }])
   })
   test('costs keep the parts of a cent below a dollar', () => {
     expect(['0', '0.00321', '0.5', '12.345', '1204.5'].map(dollars)).toEqual(['$0.00', '$0.0032', '$0.50', '$12.35', '$1,204.50'])

@@ -27,26 +27,50 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
   return behindMs > 0 ? t('studio.runtimes.clock.behind', { count }) : t('studio.runtimes.clock.ahead', { count })
 }
 
-/** The first word of a kind says what it is about. A newer Runtime may have others: they are shown as they come. */
+/** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
-  identity: 'studio.runtimes.trouble.identity',
-  model: 'studio.runtimes.trouble.model',
-  record: 'studio.runtimes.trouble.record',
-  release: 'studio.runtimes.trouble.release',
-  start: 'studio.runtimes.trouble.start',
-  studio: 'studio.runtimes.trouble.studio',
-  tools: 'studio.runtimes.trouble.tools',
+  'area.recovering': 'studio.runtimes.trouble.area.recovering',
+  'connection.refused': 'studio.runtimes.trouble.connection.refused',
+  'event.refused': 'studio.runtimes.trouble.event.refused',
+  'identity.ends_soon': 'studio.runtimes.trouble.identity.ends_soon',
+  'identity.shared_account': 'studio.runtimes.trouble.identity.shared_account',
+  'identity.sponsor_gone': 'studio.runtimes.trouble.identity.sponsor_gone',
+  'key.ends_soon': 'studio.runtimes.trouble.key.ends_soon',
+  'mail.not_sent': 'studio.runtimes.trouble.mail.not_sent',
+  'map.ends_soon': 'studio.runtimes.trouble.map.ends_soon',
+  'map.no_look': 'studio.runtimes.trouble.map.no_look',
+  'map.nobody': 'studio.runtimes.trouble.map.nobody',
+  'map.stopped': 'studio.runtimes.trouble.map.stopped',
+  'map.unclear': 'studio.runtimes.trouble.map.unclear',
+  'model.away': 'studio.runtimes.trouble.model.away',
+  'model.model_gone': 'studio.runtimes.trouble.model.model_gone',
+  'model.no_price': 'studio.runtimes.trouble.model.no_price',
+  'model.not_allowed': 'studio.runtimes.trouble.model.not_allowed',
+  'model.not_set_up': 'studio.runtimes.trouble.model.not_set_up',
+  'pages.nobody': 'studio.runtimes.trouble.pages.nobody',
+  'record.not_kept': 'studio.runtimes.trouble.record.not_kept',
+  'record.wrong': 'studio.runtimes.trouble.record.wrong',
+  'release.key_ends_soon': 'studio.runtimes.trouble.release.key_ends_soon',
+  'release.lacks': 'studio.runtimes.trouble.release.lacks',
+  'release.refused': 'studio.runtimes.trouble.release.refused',
+  'release.revoked': 'studio.runtimes.trouble.release.revoked',
+  'release.taken_back': 'studio.runtimes.trouble.release.taken_back',
+  'release.tests': 'studio.runtimes.trouble.release.tests',
+  'schedule.same_case': 'studio.runtimes.trouble.schedule.same_case',
+  'secret.line_break': 'studio.runtimes.trouble.secret.line_break',
+  'secret.unreadable': 'studio.runtimes.trouble.secret.unreadable',
+  'start.refused': 'studio.runtimes.trouble.start.refused',
+  'studio.clock': 'studio.runtimes.trouble.studio.clock',
+  'studio.refused': 'studio.runtimes.trouble.studio.refused',
+  'telemetry.away': 'studio.runtimes.trouble.telemetry.away',
+  'tools.changed': 'studio.runtimes.trouble.tools.changed',
+  'tools.no_look': 'studio.runtimes.trouble.tools.no_look',
+  'worker.missing': 'studio.runtimes.trouble.worker.missing',
 }
 
 /** What operators have to repair, with how many of each. */
 export function troubleLines(t: TFunction, troubles: readonly { code: string; count: number }[]): { about: string; count: number; text: string }[] {
-  const counts = new Map<string, number>()
-  for (const { code, count } of troubles) {
-    const word = code.split('.')[0]!
-    const about = Object.hasOwn(TROUBLES, word) ? word : code
-    counts.set(about, (counts.get(about) ?? 0) + count)
-  }
-  return [...counts].map(([about, count]) => ({ about, count, text: Object.hasOwn(TROUBLES, about) ? t(TROUBLES[about]!) : about }))
+  return troubles.map(({ code, count }) => ({ about: code, count, text: Object.hasOwn(TROUBLES, code) ? t(TROUBLES[code]!) : t('studio.runtimes.trouble.other', { code }) }))
 }
 
 const TAKES: Readonly<Record<StudioRuntime['takes'][number], string>> = {
