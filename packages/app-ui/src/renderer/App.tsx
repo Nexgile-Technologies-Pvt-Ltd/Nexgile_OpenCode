@@ -39,8 +39,8 @@ const OnboardingWizard = lazyPart(() => import('@/components/onboarding/Onboardi
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
 import { discardsWhenLeft, holdsDraft } from './lib/empty-chat'
 import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
-import { stripMarkdown } from './utils/text'
-import { classifyTurnEnd } from './utils/notification-kind'
+import { stripMarkdown } from '../shared/plain-text'
+import { classifyTurnEnd, needsInputBody, turnEndPreview } from '../shared/session-notification'
 import { appendRestoredInput, coerceInputText, holdsOnlyRestored, restoresIntoThisBox } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { usePendingInputs } from './hooks/usePendingInputs'
@@ -944,19 +944,19 @@ export default function App() {
     }
     restoreInputRef.current = (sessionId, text) => restoreToInput(sessionId, text)
 
+    // The agent waits for the user: a notification, unless the chat is one of the app's own helpers
+    const notifyNeedsInput = (event: SessionEvent) => {
+      const session = store.get(sessionAtomFamily(event.sessionId))
+      const body = needsInputBody(event, t)
+      if (session && !session.hidden && body !== null) showSessionNotification(session, body, 'needsInput')
+    }
+
     const handleEffects = (effects: Effect[], sessionId: string, eventType: string) => {
       for (const effect of effects) {
         switch (effect.type) {
           case 'permission_request': {
             // Native notification for approval-required pauses (same gating as completion notifications)
-            const notifySession = store.get(sessionAtomFamily(sessionId))
-            if (notifySession && !notifySession.hidden) {
-              const isAdminPrompt = effect.request.type === 'admin_approval'
-              const promptBody = isAdminPrompt
-                ? `Admin approval required: ${effect.request.appName || effect.request.toolName}`
-                : `Permission required: ${effect.request.toolName}`
-              showSessionNotification(notifySession, promptBody, 'needsInput')
-            }
+            notifyNeedsInput({ type: 'permission_request', sessionId, request: effect.request })
             break
           }
           case 'permission_answered': {
@@ -1011,15 +1011,7 @@ export default function App() {
             })
 
             // The agent is paused until the user enters a credential
-            const credentialSession = store.get(sessionAtomFamily(sessionId))
-            if (credentialSession && !credentialSession.hidden) {
-              const sourceName = effect.request.sourceName || effect.request.sourceSlug
-              showSessionNotification(
-                credentialSession,
-                sourceName ? t('notifications.credentialRequired', { source: sourceName }) : undefined,
-                'needsInput',
-              )
-            }
+            notifyNeedsInput({ type: 'credential_request', sessionId, request: effect.request })
             break
           }
           case 'restore_input': {
@@ -1149,19 +1141,13 @@ export default function App() {
       // An MCP server asks for input (MCP-07): a form in the session's composer until it is closed
       if (event.type === 'elicitation_request') {
         store.set(addPendingElicitationAtom, event.request)
-        const askingSession = store.get(sessionAtomFamily(sessionId))
-        if (askingSession && !askingSession.hidden) {
-          showSessionNotification(askingSession, t('notifications.mcpInputRequired', { server: event.request.serverName }), 'needsInput')
-        }
+        notifyNeedsInput(event)
         return
       }
       // The agent asks the user (ask_followup_question / ask_questions): a card in the composer until answered
       if (event.type === 'user_question_request') {
         store.set(addPendingUserQuestionAtom, event.request)
-        const askingSession = store.get(sessionAtomFamily(sessionId))
-        if (askingSession && !askingSession.hidden) {
-          showSessionNotification(askingSession, t('notifications.agentQuestion'), 'needsInput')
-        }
+        notifyNeedsInput(event)
         return
       }
       if (event.type === 'user_question_closed') {
@@ -1243,15 +1229,7 @@ export default function App() {
           if (event.type === 'complete' && !updatedSession.hidden) {
             // Success, failure (ended on an error) or needs input (ended on a plan / sign-in)
             const kind = classifyTurnEnd(updatedSession.messages)
-            // Preview: the error for a failure, else the last answer or plan
-            const lastMessage = updatedSession.messages.findLast(
-              kind === 'failure'
-                ? m => m.role === 'error'
-                : m => (m.role === 'assistant' || m.role === 'plan' || m.role === 'auth-request') && !m.isIntermediate
-            )
-            // Strip markdown so OS notifications display clean plain text
-            const rawPreview = lastMessage?.content?.substring(0, 200) || undefined
-            const preview = rawPreview ? stripMarkdown(rawPreview).substring(0, 100) || undefined : undefined
+            const preview = turnEndPreview(updatedSession.messages, kind, stripMarkdown)
             showSessionNotification(updatedSession, preview, kind)
 
             // In-app complement to the OS notification: when a *background*

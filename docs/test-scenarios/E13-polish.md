@@ -77,17 +77,20 @@ Test scenarios for issues #83 to #89. See [README.md](README.md) for how to run 
 | ID | Scenario | Expected result | Test |
 |---|---|---|---|
 | 85.1 | Separate notifications for needs input, success and failure; each can be switched off | As described | e2e notifications (CW-68, KR-39) |
-| 85.2 | Corner: an earlier error followed by a successful answer | Success (only the end of the chat counts) | unit notification-kind.test.ts › only looks at the end of the chat… |
+| 85.2 | Corner: an earlier error followed by a successful answer | Success (only the end of the chat counts) | unit session-notification.test.ts › only looks at the end of the chat… |
+| 85.3 | The window is closed (the app stays in the tray), or shows another workspace: a chat waits, finishes or fails | The same notification, sent once by the main process; a click opens a window on that chat | e2e notifications › with the window closed a chat still says… |
 
 **End-to-end tests (real app)**
 
 - notifies separately for needs input, success and failure, and each type can be switched off (CW-68, KR-39) (`e2e/notifications.e2e.ts`)
+- with the window closed a chat still says that it waits or finished, and a click opens it (`e2e/notifications.e2e.ts`)
 
 **Unit and integration tests**
 
 - `packages/shared/src/config/__tests__/notification-types.test.ts` (3 tests): turns every type on unless it was explicitly turned off; recognises only the three types; switches each type on its own, and the master switch gates all of them
-- `packages/app-ui/src/renderer/utils/__tests__/notification-kind.test.ts` (5 tests): is a success when the turn ends on an answer; is a failure when the turn ends on an error, even after tool output; needs input when the turn ends on a plan or a sign-in request; only looks at the end of the chat: an earlier error does not make a later answer a failure; treats an empty chat as a success
-- `apps/electron/src/main/__tests__/notifications-routing.isolated.ts` (2 tests): routes notification navigation to resolved client target when resolver is provided; falls back to workspace-targeted navigation when resolver is not provided
+- `packages/app-ui/src/shared/__tests__/session-notification.test.ts` (8 tests): is a success when the turn ends on an answer; is a failure when the turn ends on an error, even after tool output; needs input when the turn ends on a plan or a sign-in request; only looks at the end of the chat: an earlier error does not make a later answer a failure; treats an empty chat as a success; names the tool, the app, the source or the server that waits; shows the error of a failure, else the last answer, cut to a hundred characters; falls back to general words for a chat without a name and a turn without text
+- `apps/electron/src/main/__tests__/windowless-notifications.test.ts` (5 tests): says that the chat finished, with the answer as plain text; says that the chat failed, with the error; says that the agent waits for a permission or an answer; leaves the notification to the window that shows the workspace; is silent for a helper chat of the app, and for events that end nothing
+- `apps/electron/src/main/__tests__/notifications-routing.isolated.ts` (3 tests): routes notification navigation to resolved client target when resolver is provided; falls back to workspace-targeted navigation when resolver is not provided; opens a window on the chat when none shows its workspace, and on the page of a project
 
 ## #86 [E13-4] Export a chat to Markdown
 

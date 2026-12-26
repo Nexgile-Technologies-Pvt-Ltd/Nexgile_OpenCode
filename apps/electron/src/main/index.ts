@@ -122,6 +122,7 @@ import { captureHtmlToJpeg } from './thumbnail-capture'
 import { notifyArtifactThumbnail, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
+import { withWindowlessNotifications } from './windowless-notifications'
 import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
 import { stopAllDebugSessions } from './debug'
 import { startCodeGraphs, stopCodeGraphs } from './code-graph'
@@ -162,11 +163,12 @@ import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logg
 import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
-import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showProjectNotification, updateBadgeCount } from './notifications'
+import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, updateBadgeCount } from './notifications'
 import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, setUpdateErrorReporter, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import type { EventSink } from '@nexgile/server-core/transport'
+import { stripMarkdown } from '@nexgile/app-ui/shared/plain-text'
 import { validateGitBashPath, checkVCRedistInstalled } from '@nexgile/server-core/services'
 
 // Initialize electron-log for renderer process support
@@ -870,7 +872,14 @@ app.whenReady().then(async () => {
           }
         },
         registerAllRpcHandlers,
-        setSessionEventSink: (sm, sink) => sm.setEventSink(withTerminalCleanup(sink)),
+        setSessionEventSink: (sm, sink) => sm.setEventSink(withTerminalCleanup(withWindowlessNotifications(sink, {
+          hasWindow: workspaceId => windowManager?.getWindowByWorkspace(workspaceId) != null,
+          getSession: sessionId => sm.getSession(sessionId),
+          plainText: stripMarkdown,
+          translate: (key, values) => i18n.t(key, values) as string,
+          show: showNotification,
+          onError: err => mainLog.warn('[notifications] Could not show a notification of a chat without a window:', err instanceof Error ? err.message : err),
+        }))),
         initializeSessionManager: async (sm) => {
           startCodeGraphs()
           await sm.initialize()

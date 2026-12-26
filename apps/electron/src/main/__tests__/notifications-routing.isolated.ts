@@ -115,4 +115,24 @@ describe('notification click routing', () => {
     expect(pushed[0]?.target).toEqual({ to: 'workspace', workspaceId: 'ws-2' })
     expect(pushed[0]?.args[0]).toEqual({ workspaceId: 'ws-2', sessionId: 'sess-2' })
   })
+
+  it('opens a window on the chat when none shows its workspace, and on the page of a project', async () => {
+    const notifications = await import('../notifications')
+    const shown: string[][] = []
+    notifications.initNotificationService({
+      getWindowByWorkspace: () => null,
+      showRouteInWorkspace: (...args: string[]) => { shown.push(args) },
+    } as any)
+    const pushed: unknown[] = []
+    notifications.setNotificationEventSink(((...args: unknown[]) => { pushed.push(args) }) as any)
+
+    notifications.showNotification('Title', 'Body', 'ws-3', 'sess-3')
+    clickHandler?.()
+    notifications.showProjectNotification('Title', 'Body', 'ws-3', 'sky')
+    clickHandler?.()
+
+    expect(shown).toEqual([['ws-3', 'allSessions/session/sess-3'], ['ws-3', 'projects/project/sky']])
+    // The new window does not listen yet: an event sent now would be lost
+    expect(pushed).toEqual([])
+  })
 })

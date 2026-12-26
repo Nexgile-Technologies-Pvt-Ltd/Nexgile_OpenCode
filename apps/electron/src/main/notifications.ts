@@ -13,6 +13,7 @@ import { join } from 'path'
 import { readFileSync } from 'fs'
 import { mainLog } from './logger'
 import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
+import { routes } from '@nexgile/app-ui/shared/routes'
 import type { WindowManager } from './window-manager'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { isNotificationKindEnabled } from '@nexgile/shared/config/storage'
@@ -176,16 +177,14 @@ function handleNotificationClick(workspaceId: string, sessionId: string, project
     return
   }
 
-  // Find or create window for this workspace
-  let window = windowManager.getWindowByWorkspace(workspaceId)
-
+  const window = windowManager.getWindowByWorkspace(workspaceId)
   if (!window) {
-    // Create a new window for this workspace
-    windowManager.createWindow({ workspaceId })
-    window = windowManager.getWindowByWorkspace(workspaceId)
+    // No window shows the workspace: a new one opens on the chat (it is told once it listens)
+    windowManager.showRouteInWorkspace(workspaceId, projectSlug ? routes.view.projects(projectSlug) : routes.view.allSessions(sessionId))
+    return
   }
 
-  if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+  if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
     // Focus the window
     if (window.isMinimized()) {
       window.restore()

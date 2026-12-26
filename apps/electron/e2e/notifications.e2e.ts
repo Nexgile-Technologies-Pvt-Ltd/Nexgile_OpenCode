@@ -8,22 +8,25 @@
  */
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { agentTurnRequests, lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 
 interface NotificationRecord { title: string; body: string; kind?: string; shown: boolean; reason?: string }
 
 let llm: FakeLlmServer
+/** While set, the model's answers wait for it: a test closes the window while the agent works. */
+let held: Promise<unknown> | undefined
 
 test.beforeEach(async () => {
+  held = undefined
   llm = await startFakeLlmServer({
     reply: 'All done here.',
     respond: (body) => {
-      if (lastMessageRole(body) === 'tool') return { content: 'Cleaned.' }
+      if (lastMessageRole(body) === 'tool') return { content: 'Cleaned.', holdUntil: held }
       const text = lastUserText(body).toLowerCase()
       if (text.includes('clean the build output')) {
-        return { toolCalls: [{ name: 'bash', arguments: { command: 'rm -rf build-output' } }] }
+        return { toolCalls: [{ name: 'bash', arguments: { command: 'rm -rf build-output' } }], holdUntil: held }
       }
       if (text.includes('make it fail')) return { error: { status: 400, message: 'E2E forced failure' } }
       return undefined
@@ -118,4 +121,57 @@ test('notifies separately for needs input, success and failure, and each type ca
 
   expect(pageErrors).toEqual([])
   expect(second.pageErrors).toEqual([])
+})
+
+test('with the window closed a chat still says that it waits or finished, and a click opens it', async ({ launch }) => {
+  const { app, window } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  // The test machine has no notification service: the app gets one that only remembers what it shows
+  await app.evaluate(({ Notification }) => {
+    const shown: unknown[] = []
+    ;(globalThis as { e2eShown?: unknown[] }).e2eShown = shown
+    const service = Notification as unknown as { isSupported: () => boolean; prototype: { show(): void } }
+    service.isSupported = () => true
+    service.prototype.show = function (this: unknown) { shown.push(this) }
+  })
+  const clickNewest = async () => {
+    const reopened = app.waitForEvent('window')
+    await app.evaluate(() => {
+      const newest = (globalThis as { e2eShown?: { emit(event: string): void }[] }).e2eShown?.at(-1)
+      newest?.emit('click')
+    })
+    return reopened
+  }
+  const closeWindows = async () => {
+    await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) w.close() })
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.isVisible()).length)).toBe(0)
+  }
+
+  // The window closes while the agent works; then the agent needs a permission.
+  let goOn = () => {}
+  held = new Promise(resolve => { goOn = resolve })
+  await sendPrompt(window, 'please clean the build output, slowly')
+  await expect(transcriptMessage(window, 'please clean the build output, slowly')).toBeVisible()
+  await expect.poll(() => agentTurnRequests(llm.requests, 'slowly').length, { timeout: 60_000 }).toBeGreaterThan(0)
+  await closeWindows()
+  goOn()
+  await expect.poll(async () => (await ofKind(app, 'needsInput')).length, { timeout: 90_000 }).toBe(1)
+  expect((await ofKind(app, 'needsInput'))[0]).toMatchObject({ shown: true, title: expect.stringMatching(/^Needs your input: /), body: 'Permission required: Bash' })
+
+  // A click opens the app on the chat, where the question waits for its answer.
+  const second = await clickNewest()
+  const deny = second.getByRole('button', { name: 'No', exact: true }).last()
+  await expect(deny).toBeVisible({ timeout: 60_000 })
+
+  // Closed again right after the answer: the end of the turn is told as well.
+  held = new Promise(resolve => { goOn = resolve })
+  await deny.click()
+  await closeWindows()
+  goOn()
+  await expect.poll(async () => (await ofKind(app, 'success')).length, { timeout: 90_000 }).toBe(1)
+  expect((await ofKind(app, 'success'))[0]).toMatchObject({ shown: true, title: expect.stringMatching(/^Finished: /) })
+  const third = await clickNewest()
+  await expect(transcriptMessage(third, 'please clean the build output, slowly')).toBeVisible({ timeout: 60_000 })
+  // One notification for each: the window that opened did not send them again.
+  expect((await notifications(app)).map(n => n.kind)).toEqual(['needsInput', 'success'])
 })

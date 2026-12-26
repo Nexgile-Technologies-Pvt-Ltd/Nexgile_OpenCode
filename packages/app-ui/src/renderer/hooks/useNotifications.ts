@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import type { Session } from '../../shared/types'
+import { sessionNotificationText } from '../../shared/session-notification'
 import type { NotificationKind } from '@nexgile/shared/config/notification-types'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useTranslation } from 'react-i18next'
@@ -139,18 +140,6 @@ interface UseNotificationsResult {
   showSessionNotification: (session: Session, messagePreview: string | undefined, kind: NotificationKind) => void
 }
 
-const NOTIFICATION_TITLE_KEYS: Record<NotificationKind, string> = {
-  needsInput: 'notifications.titleNeedsInput',
-  success: 'notifications.titleSuccess',
-  failure: 'notifications.titleFailure',
-}
-
-const NOTIFICATION_FALLBACK_BODY_KEYS: Record<NotificationKind, string> = {
-  needsInput: 'notifications.bodyNeedsInput',
-  success: 'notifications.bodySuccess',
-  failure: 'notifications.bodyFailure',
-}
-
 export function useNotifications({
   workspaceId,
   onNavigateToSession,
@@ -249,16 +238,7 @@ export function useNotifications({
     // Don't show if server doesn't have GUI notification handlers
     if (!hasGuiChannels) return
 
-    // Title names the type, then the session: "Needs your input: Fix login"
-    const sessionTitle = session.name || t('session.defaultTitle')
-    const title = t(NOTIFICATION_TITLE_KEYS[kind], { title: sessionTitle })
-
-    // Get message preview (truncate if needed)
-    let body = messagePreview || t(NOTIFICATION_FALLBACK_BODY_KEYS[kind])
-    if (body.length > 100) {
-      body = body.substring(0, 97) + '...'
-    }
-
+    const { title, body } = sessionNotificationText(session, messagePreview, kind, t)
     window.electronAPI.showNotification(title, body, workspaceId, session.id, kind)
   }, [enabled, isWindowFocused, workspaceId, hasGuiChannels, t])
 
