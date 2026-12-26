@@ -70,6 +70,7 @@ import { QueuedMessages } from './QueuedMessages'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
+import { createAttachmentSync } from './attachment-sync'
 import { composerFitsNotices, getComposerMaxHeight } from './composer-height'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
 import { createPendingPlanDispatcher } from './pending-plan-dispatch'
@@ -501,36 +502,18 @@ export function FreeFormInput({
     return true
   }, [showAttachmentSizeProblem])
 
-  // Seed from parent when `attachmentsValue` changes (e.g., switching sessions).
-  // `seededRef` is the list that came from the parent: the save effect below leaves it alone,
-  // it is no change of the person's — otherwise we'd echo the seed back to the parent and risk
-  // persisting A's attachments under B's sessionId, or the empty list of the first render over a
-  // draft that is still being read (React runs the effects of a mount twice in development).
-  const attachmentsRefsKey = React.useMemo(() => {
-    if (!attachmentsValue) return ''
-    return attachmentsValue.map(a => a.path).join('|')
-  }, [attachmentsValue])
-  const prevAttachmentsRefsKey = React.useRef(attachmentsRefsKey)
-  const seededRef = React.useRef(attachments)
-  React.useEffect(() => {
-    if (attachmentsValue === undefined) return
-    if (attachmentsRefsKey === prevAttachmentsRefsKey.current) return
-    prevAttachmentsRefsKey.current = attachmentsRefsKey
-    // Our own list coming back from the parent (it keeps what we persisted): nothing to seed.
-    if (attachmentsValue === attachmentsRef.current) return
-    seededRef.current = attachmentsValue
-    setAttachments(attachmentsValue)
-  }, [attachmentsValue, attachmentsRefsKey])
-
-  // Persist user-initiated attachment changes back to the parent. The parent stores
-  // refs (path + name) and debounces the disk write, so we fire eagerly on every
-  // change — add/remove/send-clear.
+  // Takes the page's list when it changes (e.g., switching sessions) and hands the person's own changes to it, each
+  // only when it is news: the empty list of the first render never goes over a draft that is still being read, nor one
+  // chat's files into another's draft. The page stores refs (path + name) and debounces the disk write, so every
+  // add, remove and send-clear is handed over at once.
   const onAttachmentsChangeRef = React.useRef(onAttachmentsChange)
   onAttachmentsChangeRef.current = onAttachmentsChange
+  const [attachmentSync] = React.useState(() => createAttachmentSync(attachments))
   React.useEffect(() => {
-    if (attachments === seededRef.current) return
-    onAttachmentsChangeRef.current?.(attachments)
-  }, [attachments])
+    const { take, save } = attachmentSync.rendered(attachments, attachmentsValue)
+    if (take) setAttachments(take)
+    if (save) onAttachmentsChangeRef.current?.(save)
+  }, [attachmentSync, attachments, attachmentsValue])
 
   // Optimistic state for source selection - updates UI immediately before IPC round-trip completes
   const [optimisticSourceSlugs, setOptimisticSourceSlugs] = React.useState(enabledSourceSlugs)
