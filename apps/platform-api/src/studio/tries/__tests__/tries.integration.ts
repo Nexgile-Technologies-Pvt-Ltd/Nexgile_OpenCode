@@ -121,6 +121,19 @@ describe('who may do what', () => {
 })
 
 describe('a try from its start to its end', () => {
+  test('what the Runtime tells while the try ends in another request is not kept, and the cost is the one of the end', async () => {
+    const id = await running()
+    await program.progress(id, { steps: [{ key: 'read' }], costUsd: '0.001' })
+    let late: Promise<{ status: number }> | null = null
+    await w.t.admin.begin(async (tx) => {
+      await tx`update studio_runtime_orders set state = 'done', ended_at = now(), taken_until = null where id = ${id}`
+      await tx`update studio_tries set cost_usd = 0.05 where id = ${id}`
+      late = program.progress(id, { steps: [{ key: 'late' }], costUsd: '0.002' })
+      for (let waits = 0; waits === 0; await Bun.sleep(10)) [{ waits }] = await w.t.admin`select count(*)::int as waits from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'` as [{ waits: number }]
+    })
+    expect((await late!).status).toBe(200)
+    expect(await look(id)).toMatchObject({ try: { costUsd: '0.05' }, steps: [{ step: { key: 'read' } }] })
+  })
   test('the Runtime gets it, each step is on the page with the next look, and the end; in the database nothing of it can be read', async () => {
     const [made] = (await start({ version: 1 })) as [StudioTry]
     expect(made).toEqual({

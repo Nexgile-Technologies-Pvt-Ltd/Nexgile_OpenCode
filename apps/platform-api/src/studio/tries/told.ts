@@ -25,9 +25,10 @@ function withoutValues(step: TryStep): TryStep {
 }
 
 export async function storeProgress(env: { encryptForOrg: EncryptForOrg }, tx: OrgTx, runtimeId: string, tryId: string, progress: TryProgress, at: Date): Promise<void> {
+  // the order first, as `answer` and `stop` do: when the try ends in this moment, its state is read again after the wait
   const [held] = await tx.named('studio.tries.hold')<{ changes: number; storedBytes: number; isCut: boolean }>`
-    select t.changes, t.stored_bytes::float8 as "storedBytes", t.is_cut as "isCut" from studio_tries t join studio_runtime_orders o on o.org_id = t.org_id and o.id = t.id
-    where t.org_id = ${tx.orgId} and t.id = ${tryId} and o.runtime_id = ${runtimeId} and o.state = 'taken' for update of t`
+    with o as (select id from studio_runtime_orders where org_id = ${tx.orgId} and id = ${tryId} and runtime_id = ${runtimeId} and state = 'taken' for share)
+    select t.changes, t.stored_bytes::float8 as "storedBytes", t.is_cut as "isCut" from studio_tries t join o on o.id = t.id where t.org_id = ${tx.orgId} for update of t`
   if (!held) return
   let { changes, storedBytes, isCut } = held
 
