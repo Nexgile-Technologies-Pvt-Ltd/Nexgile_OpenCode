@@ -34,7 +34,7 @@ import { commentStoreFor } from '../comments/store'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { placeOf, projectOfPath, threadHref } from '../paths'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
-import { SharedLines, type SharedOutcome } from '../shared-requirements/SharedLines'
+import { DifferentAnswer, SharedLines, type SharedOutcome } from '../shared-requirements/SharedLines'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import type { SpecsProblem } from '../specs-errors'
 import { showSuggestion } from '../suggestions/SuggestionsPanel'
@@ -43,7 +43,7 @@ import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
 import { useFrameWaits } from './FrameView'
 import { changedAtOf, groupSources, groupsToCheck, isSource, placeName, placeOfSource, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
-import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
+import { SourceGroups, nameOf, type SharedSource, type SourceItemProps } from './SourceList'
 import { coverageOf, useSourceRequired, type Coverage } from './coverage'
 import { mayConfirmSources, mayEditSources } from './rights'
 import { WithoutSource } from './WithoutSource'
@@ -148,6 +148,8 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const [replacing, setReplacing] = useState<RequirementSource | null>(null)
   /** TRC-5: the source whose file's owner is asked. */
   const [asking, setAsking] = useState<RequirementSource | null>(null)
+  /** SGN-6: the place of another project's requirement that is different on purpose, while the reason is typed. */
+  const [differing, setDiffering] = useState<SharedSource | null>(null)
   const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, orgId)
   const [notice, setNotice] = useState<string | null>(null)
   const { version, shown, adding } = snapshot
@@ -202,12 +204,12 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   // a source was taken away: the button that opened the dialog went with it, so the focus goes to the tab's heading
   const asked = useRef(false)
   useEffect(() => {
-    if (removing || replacing || asking) asked.current = true
+    if (removing || replacing || asking || differing) asked.current = true
     else if (asked.current) {
       asked.current = false
       if (isFocusLost()) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
     }
-  }, [removing, replacing, asking])
+  }, [removing, replacing, asking, differing])
 
   // TRC-7: the same after a source was added from the entry of a requirement, which goes from the list with it
   const wasAdding = useRef(false)
@@ -334,7 +336,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
             answering={
               version || shared || source.state !== 'active'
                 ? null
-                : { client, orgId, documentId, maySuggest: ctx.allowed.includes('document.suggest'), mayConfirm: mayConfirmSources(ctx), onShow: showWaiting, onDone: (outcome) => answered(source, outcome), onStale: () => void store.refresh() }
+                : { client, orgId, documentId, maySuggest: ctx.allowed.includes('document.suggest'), mayConfirm: mayConfirmSources(ctx), onShow: showWaiting, onDifferent: () => setDiffering(source), onDone: (outcome) => answered(source, outcome), onStale: () => void store.refresh() }
             }
           />
         )}
@@ -396,6 +398,21 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
             setNotice(t('specs.sources.replace.done', { place: placeName(placeOfSource(replacing), t) }))
           }}
           onClose={() => setReplacing(null)}
+        />
+      )}
+      {differing && (
+        <DifferentAnswer
+          client={client}
+          orgId={orgId}
+          documentId={documentId}
+          source={differing}
+          current={snapshot.active.find((source) => source.id === differing.id)}
+          onDone={(outcome) => {
+            setDiffering(null)
+            answered(differing, outcome)
+          }}
+          onStale={() => void store.refresh()}
+          onClose={() => setDiffering(null)}
         />
       )}
       {asking && (

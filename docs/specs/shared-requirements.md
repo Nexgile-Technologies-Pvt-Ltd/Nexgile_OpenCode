@@ -64,6 +64,9 @@ An approved document gets both too. It has to be reopened before the suggestion 
 Answering needs the right to edit the document, on an approved one too: it changes no text. A suggestion that was only prepared goes
 away once somebody answers without it. Rejecting a suggestion does not answer: the place stays open.
 
+When two people answer at once, the first answer counts. The second person reads that somebody was first, and keeps the reason they
+typed until they close the window.
+
 ## Where it is used
 
 The page of a shared requirement says **8 taken over, 3 open, 1 different on purpose**, and lists the places below: the project, the

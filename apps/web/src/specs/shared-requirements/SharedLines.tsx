@@ -18,7 +18,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
 import { sharedRequirementsPath } from '../paths'
-import { sharedActions, sharedProblem, type SharedAction, type SharedProblem, type Words } from './model'
+import { answerProblem, sharedActions, type SharedAction, type SharedProblem, type Words } from './model'
 import { TextChanges, UseState } from './parts'
 import { sharedToCheck } from './to-check'
 
@@ -47,6 +47,8 @@ export interface SharedAnswering {
   mayConfirm: boolean
   /** Shows the suggestion that waits, from the button that was pressed. */
   onShow(suggestionId: string): void
+  /** Asks for the reason (`DifferentAnswer`), beside the list: what is typed stays when the entry goes meanwhile. */
+  onDifferent(): void
   onDone(outcome: SharedOutcome): void
   /** Somebody else was first, or a newer version came: what is shown is read again. */
   onStale(): void
@@ -88,30 +90,20 @@ export function SharedLines({ source, orgSlug, isOn, answering }: SharedLinesPro
   )
 }
 
-/** The buttons of a place that waits for a decision. */
-export function SharedAnswers({ source, client, orgId, documentId, maySuggest, mayConfirm, onShow, onDone, onStale }: Pick<SharedLinesProps, 'source'> & SharedAnswering) {
-  const { t } = useTranslation()
-  const { shared } = source
-  const name = source.name ?? shared.title
+/** One request at a time; which one runs, and why the last one was refused. */
+function useAnswer({ onDone, onStale }: Pick<SharedAnswering, 'onDone' | 'onStale'>) {
   const [busy, setBusy] = useState<SharedAction | null>(null)
   const [problem, setProblem] = useState<SharedProblem | null>(null)
-  const [isAsking, setIsAsking] = useState(false)
   const running = useRef(false)
-  const actions = sharedActions(shared, { suggest: maySuggest, confirm: mayConfirm })
-  const params = { orgId, documentId, sourceId: source.id }
-
-  /** One request at a time. */
   async function send(action: SharedAction, request: () => Promise<SharedOutcome>) {
     if (running.current) return
     running.current = true
     setBusy(action)
     setProblem(null)
     try {
-      const outcome = await request()
-      setIsAsking(false)
-      onDone(outcome)
+      onDone(await request())
     } catch (error) {
-      const found = sharedProblem(error)
+      const found = answerProblem(error)
       setProblem(found)
       if (found.stale) onStale()
     } finally {
@@ -119,9 +111,19 @@ export function SharedAnswers({ source, client, orgId, documentId, maySuggest, m
       setBusy(null)
     }
   }
-  const answer = async (said: SharedAnswer, reason?: string): Promise<SharedOutcome> => {
-    const { state, suggestionId } = await client.call('specs.shared.answer', { params, body: { answer: said, changedAt: shared.changedAt, ...(reason ? { reason } : {}) } })
-    if (said === 'different') return { words: { key: 'specs.shared.done.different' }, source: null, suggestionId: null, isDecided: true }
+  return { busy, problem, send }
+}
+
+/** The buttons of a place that waits for a decision. */
+export function SharedAnswers({ source, client, orgId, documentId, maySuggest, mayConfirm, onShow, onDifferent, onDone, onStale }: Pick<SharedLinesProps, 'source'> & SharedAnswering) {
+  const { t } = useTranslation()
+  const { shared } = source
+  const name = source.name ?? shared.title
+  const { busy, problem, send } = useAnswer({ onDone, onStale })
+  const actions = sharedActions(shared, { suggest: maySuggest, confirm: mayConfirm })
+  const params = { orgId, documentId, sourceId: source.id }
+  const answer = async (said: Exclude<SharedAnswer, 'different'>): Promise<SharedOutcome> => {
+    const { state, suggestionId } = await client.call('specs.shared.answer', { params, body: { answer: said, changedAt: shared.changedAt } })
     // the text had the new words already
     if (suggestionId === null) return { words: { key: 'specs.shared.done.taken' }, source: null, suggestionId: null, isDecided: state === 'same' }
     return { words: { key: said === 'remove' ? 'specs.shared.done.removal' : 'specs.shared.done.suggested' }, source: null, suggestionId, isDecided: false }
@@ -134,7 +136,7 @@ export function SharedAnswers({ source, client, orgId, documentId, maySuggest, m
   })
   const run = (action: SharedAction) => {
     if (action === 'show') return onShow(shared.suggestionId!)
-    if (action === 'different') return setIsAsking(true)
+    if (action === 'different') return onDifferent()
     void send(action, action === 'confirm' ? confirm : () => answer(action))
   }
 
@@ -149,21 +151,38 @@ export function SharedAnswers({ source, client, orgId, documentId, maySuggest, m
           </SecondaryButton>
         ))}
       </div>
-      {!isAsking && <SpecsProblemNotice problem={problem} />}
-      {isAsking && (
-        <DifferentDialog
-          name={name}
-          busy={busy !== null}
-          problem={problem}
-          onClose={() => {
-            setIsAsking(false)
-            setProblem(null)
-          }}
-          onSay={(reason) => void send('different', () => answer('different', reason))}
-        />
-      )}
+      <SpecsProblemNotice problem={problem} />
     </div>
   )
+}
+
+export interface DifferentAnswerProps extends Pick<SharedLinesProps, 'source'>, Pick<SharedAnswering, 'client' | 'orgId' | 'documentId' | 'onDone' | 'onStale'> {
+  /** The place as it is by now; undefined once it left the list. */
+  current: RequirementSource | undefined
+  onClose(): void
+}
+
+/**
+ * Why the place stays as it is. `source` is as it was when the dialog opened, so an answer to a text that is another one by
+ * now is refused, and the words stay. The next try answers to what is there then, if that still waits for an answer.
+ */
+export function DifferentAnswer({ source, current, client, orgId, documentId, onDone, onStale, onClose }: DifferentAnswerProps) {
+  const [isRefused, setIsRefused] = useState(false)
+  const { busy, problem, send } = useAnswer({
+    onDone,
+    onStale: () => {
+      setIsRefused(true)
+      onStale()
+    },
+  })
+  const { shared } = source
+  const now = current?.shared
+  const changedAt = isRefused && now?.state === 'changed' ? now.changedAt : shared.changedAt
+  const say = async (reason: string): Promise<SharedOutcome> => {
+    await client.call('specs.shared.answer', { params: { orgId, documentId, sourceId: source.id }, body: { answer: 'different', changedAt, reason } })
+    return { words: { key: 'specs.shared.done.different' }, source: null, suggestionId: null, isDecided: true }
+  }
+  return <DifferentDialog name={source.name ?? shared.title} busy={busy !== null} problem={problem} onClose={onClose} onSay={(reason) => void send('different', () => say(reason))} />
 }
 
 export function DifferentDialog({ name, busy, problem, onClose, onSay }: { name: string; busy: boolean; problem: SharedProblem | null; onClose(): void; onSay(reason: string): void }) {

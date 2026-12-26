@@ -885,6 +885,13 @@
       "outcome": "pass",
       "checked": "Six shops in groups with bad, double and 300 names, states with mouse, Shift, keyboard and by phone, a day in the future, undo beside another person's change, a transition step for two shops, Show for on features and in search, export with and without names, every role; the agent said rightly which system counts in three shops",
       "at": "2026-12-26T17:18:09.257Z"
+    },
+    "specs/areas": {
+      "outcome": "fixed",
+      "checked": "As Rita, an Editor of one feature: search, work items, board, bulk change, context, comments, suggestions, history, Word file and the agent hold their part only, and 23 outside addresses answer Page not found. Role changed to Commenter and Viewer and access removed with the document open, whole role and back, project opened to everyone and closed, feature moved and deleted dialog naming who gains and loses, a guest with everything under a feature, API token, kill switch, phone in the dark. Repaired: seven actions that were offered and refused, and the dead links of a guest of a whole project",
+      "issue": 1777,
+      "commit": "1cab859e5b",
+      "at": "2026-12-26T18:04:30.922Z"
     }
   },
   "unreachable": {
@@ -1219,7 +1226,11 @@
       "specs.approvals.updatePolicy",
       "specs.archives.project",
       "specs.archives.spec",
+      "specs.areas.list",
+      "specs.areas.put",
       "specs.areas.readers",
+      "specs.areas.remove",
+      "specs.areas.sees",
       "specs.attachments.create",
       "specs.attachments.delete",
       "specs.attachments.html",
@@ -1943,6 +1954,10 @@
       "specs.secondLook.take",
       "specs.securityContacts.get",
       "specs.securityContacts.set",
+      "specs.shared.available",
+      "specs.shared.insert",
+      "specs.shared.list",
+      "specs.shared.publish",
       "specs.shares.list",
       "specs.shares.mine",
       "specs.shares.mineGet",

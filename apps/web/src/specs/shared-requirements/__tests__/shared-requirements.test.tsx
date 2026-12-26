@@ -27,7 +27,7 @@ import { SourceRow } from '../../sources-to-check/SourcesToCheckPage'
 import { suggestionAuthorLabel } from '../../suggestions/marks-view'
 import { sourceBadge } from '../../suggestions/panel-model'
 import { AvailableList } from '../InsertDialog'
-import { countWords, isDraftBehind, mayInsertShared, maySharePlace, PROBLEM_KEYS, requirementsIn, sharedActions, sharedAt, sharedProblem, STATE_KEYS } from '../model'
+import { answerProblem, countWords, isDraftBehind, mayInsertShared, maySharePlace, PROBLEM_KEYS, requirementsIn, sharedActions, sharedAt, sharedProblem, STATE_KEYS } from '../model'
 import { DraftState, WhereUsed } from '../SharedRequirementPage'
 import { SharedList } from '../SharedRequirementsPage'
 import { SharedLines, type SharedAnswering } from '../SharedLines'
@@ -61,7 +61,7 @@ const shared = (over: Partial<RequirementSourceShared> = {}): Shared =>
     }),
   ) as Shared
 const CHANGED: Partial<RequirementSourceShared> = { state: 'changed', changedAt: AT, now: { version: 2, note: 'a new law', changes: CHANGES } }
-const answering = (over: Partial<SharedAnswering> = {}): SharedAnswering => ({ client: { call: noop as never }, orgId: ORG, documentId: DOCUMENT, maySuggest: true, mayConfirm: true, onShow: noop, onDone: noop, onStale: noop, ...over })
+const answering = (over: Partial<SharedAnswering> = {}): SharedAnswering => ({ client: { call: noop as never }, orgId: ORG, documentId: DOCUMENT, maySuggest: true, mayConfirm: true, onShow: noop, onDifferent: noop, onDone: noop, onStale: noop, ...over })
 const lines = (of: Shared, given: SharedAnswering | null = answering(), isOn = true) => render(<SharedLines source={of} orgSlug="acme" isOn={isOn} answering={given} />)
 const buttons = (markup: string) => [...markup.matchAll(/data-shared-action="(\w+)"/g)].map((m) => m[1])
 const refusal = (code: string, details: Record<string, unknown>, status = 409) => new PlatformApiError({ status, code: code as never, message: 'no', details })
@@ -78,11 +78,14 @@ describe('in words', () => {
     for (const key of keys) expect(en(key), key).not.toMatch(/specs\.shared|\{\{/)
     for (const problem of SHARING_PROBLEMS) expect(sharedProblem(refusal('requirement_not_shareable', { problem }, 422)).key).toBe(PROBLEM_KEYS[problem])
     expect(sharedProblem(refusal('requirement_not_shareable', { problem: 'a new one' }, 422)).key).toBe('specs.shared.errors.notShareable')
-    for (const reason of ['changed_again', 'no_change', 'withdrawn', 'document_changed']) expect(sharedProblem(refusal('conflict', { reason }))).toMatchObject({ key: expect.stringMatching(/^specs\.shared\.errors\./), stale: true })
+    for (const reason of ['changed_again', 'said_already', 'no_change', 'withdrawn', 'document_changed']) expect(sharedProblem(refusal('conflict', { reason }))).toMatchObject({ key: expect.stringMatching(/^specs\.shared\.errors\./), stale: true })
     expect(sharedProblem(refusal('conflict', { reason: 'suggestion_in_the_way' })).stale).toBe(false)
     expect(said(sharedProblem(refusal('limit_reached', { limit: 'shared_requirement_places', max: 500 }, 422)))).toBe('This requirement is used in 500 places already. No more can use it.')
     expect(sharedProblem(refusal('feature_disabled', {}, 403)).key).toBe('specs.shared.off')
     expect(sharedProblem(refusal('forbidden', {}, 403)).notAllowed).toBe(true)
+    // somebody accepted the new words while this person was answering: their source is another one
+    expect(answerProblem(refusal('not_found', {}, 404))).toMatchObject({ key: 'specs.shared.errors.answered', stale: true })
+    expect(answerProblem(refusal('conflict', { reason: 'said_already' })).key).toBe('specs.shared.errors.saidAlready')
   })
   test('a suggestion that the platform prepared says of which requirement it is', () => {
     const made = { source: 'automation' as const, sourceRef: { sharedRequirement: 'SEC REQ-SEC-003: Session timeout (v2)' }, authorName: 'Olivia Owner' }
