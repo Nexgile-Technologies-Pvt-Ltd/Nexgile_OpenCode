@@ -4,7 +4,8 @@
  *
  * Files with the same content are never read. The others are read at both commits, and what only looks different is taken out
  * as RUL-7 does it (`feature-rechecks/differences.ts`): another format, imports and comments, lines that stand elsewhere, in
- * another file or in one that was cut in two. A file that has nothing left after that is the same.
+ * another file or in one that was cut in two. A file that has nothing left after that is the same. Of a file that both sides
+ * changed, the lines that are left say who changed those (`changers.ts`).
  *
  * What is kept: the names of the files that are different, for the agent, and the lines of both sides for a person, never a
  * line of code.
@@ -13,6 +14,7 @@ import { FORK_LIMITS, type ForkCause, type ForkFiles, type ForkReason, type Fork
 import type { Difference, FilePair } from '../feature-rechecks/differences.ts'
 import { differencesWith, mayHaveMoved } from '../feature-rechecks/differences.ts'
 import { mostAlike } from '../feature-rechecks/feature-files.ts'
+import { causeOfLines, changersOf, type Changers, type FileBefore } from './changers.ts'
 import type { Counterparts, Files, ForkFile, Item } from './files.ts'
 
 /** Files of others that are looked at for lines that went there or came from there. */
@@ -23,6 +25,8 @@ export interface StoredPair {
   base: string | null
   fork: string | null
   cause: ForkCause | null
+  /** Of a file that both changed: the path it had when they parted. */
+  was?: string
   other?: true
 }
 
@@ -50,6 +54,8 @@ export interface ReadPair extends FilePair {
   unread: boolean
 }
 export type ReadPairs = (pairs: readonly StoredPair[]) => Promise<ReadPair[]>
+/** A file of the last commit that both have; null: it holds no text, or too much of it. */
+export type ReadBefore = (path: string) => Promise<string[] | null>
 
 export interface Seen {
   verdict: ForkVerdict
@@ -71,6 +77,8 @@ export interface Sides {
   base: { files: Files; folders: ReadonlySet<string> }
   fork: { files: Files; folders: ReadonlySet<string> }
   where: Counterparts
+  /** Without it a file that both changed is changed by both in every line. */
+  before?: ReadBefore | null
 }
 
 /** How many files a comparison may still read. */
@@ -99,16 +107,38 @@ export function sideOf(sides: Sides, which: 'base' | 'fork', file: Pick<StoredPa
 }
 
 const kindOf = (f: Pick<StoredPair, 'base' | 'fork'>) => (f.fork === null ? ('missing' as const) : f.base === null ? ('only' as const) : ('different' as const))
-const pairOf = ({ base, fork, cause }: ForkFile): StoredPair => ({ base, fork, cause })
+const pairOf = ({ base, fork, cause, was }: ForkFile): StoredPair => ({ base, fork, cause, ...(cause === 'both' && was !== undefined ? { was } : {}) })
+
+/** What is different in a file; `changers`: who changed the lines of each hunk, of a file that both changed. */
+export interface Change {
+  file: StoredPair
+  difference: Difference
+  changers: readonly Changers[] | null
+}
+
+/** The changes with who made them: a file that both changed is asked at the last commit that both have, `room` of them at most. */
+export async function changesOf(changed: ReadonlyArray<{ pair: ReadPair; difference: Difference }>, before: ReadBefore | null | undefined, room: number): Promise<Change[]> {
+  const wanted = before ? changed.filter((c) => c.pair.file.was !== undefined).slice(0, room) : []
+  const was = new Map(await Promise.all(wanted.map(async ({ pair }) => [pair, await before!(pair.file.was!)] as const)))
+  return changed.map(({ pair, difference }): Change => {
+    const lines = was.get(pair) ?? null
+    if (lines === null) return { file: pair.file, difference, changers: null }
+    const changers = changersOf(pair, { path: pair.file.was!, lines } satisfies FileBefore, difference.hunks)
+    const cause = causeOfLines(changers.flat()) ?? pair.file.cause
+    // of a file that one side changed, every line is that side's: nothing has to be asked again
+    const { was: _, ...file } = pair.file
+    return cause === 'both' ? { file: pair.file, difference, changers } : { file: { ...file, cause }, difference, changers }
+  })
+}
 
 /** The lines of each hunk of a file that both sides have. */
-function linesOf(pair: StoredPair, difference: Difference): StoredPlace[] {
-  return difference.hunks.map(({ numbers }): StoredPlace => {
+function linesOf({ file: pair, difference, changers }: Change): StoredPlace[] {
+  return difference.hunks.map(({ numbers }, i): StoredPlace => {
     const range = (path: string, side: 0 | 1): StoredLines => {
       const lines = numbers.flatMap((n) => n[side] ?? [])
       return { path, from: lines.length > 0 ? Math.min(...lines) : null, to: lines.length > 0 ? Math.max(...lines) : null }
     }
-    return { kind: 'different', cause: pair.cause, base: range(pair.base!, 0), fork: range(pair.fork!, 1) }
+    return { kind: 'different', cause: changers ? causeOfLines(changers[i]!) : pair.cause, base: range(pair.base!, 0), fork: range(pair.fork!, 1) }
   })
 }
 
@@ -181,17 +211,20 @@ export async function compareItem(item: Item, sides: Sides, differing: readonly 
     room.files -= others.length
     if (others.length > 0) found = differencesWith(readable, (await read(others.map((o) => ({ ...o.file, other: true as const })))).filter((p) => !p.unread))
   }
+  const mayAsk = Math.max(0, room.files - later)
+  const changes = await changesOf(found.changed, sides.before, mayAsk)
+  room.files -= Math.min(mayAsk, found.changed.filter((c) => c.pair.file.was !== undefined).length)
   // what is left of a file of others is that file's own matter
-  const left = found.changed.filter((c) => !c.pair.file.other)
+  const left = changes.filter((c) => !c.file.other)
   // one side has none of the files, and no line of them stands elsewhere: so it is with the empty ones among them too
   const isOneSided = oneSided !== null && found.used.length === 0
-  const different = isOneSided ? own.map(pairOf) : [...left.map((c) => c.pair.file), ...unread.map((p) => p.file)]
+  const different = isOneSided ? own.map(pairOf) : [...left.map((c) => c.file), ...unread.map((p) => p.file)]
   count(different)
   const isLeft = new Set(different.map((p) => JSON.stringify([p.base, p.fork])))
   const rewritten = own.filter((f) => !isLeft.has(JSON.stringify([f.base, f.fork])))
   if (different.length === 0) return seen('same', { ...same(), rewritten })
-  const kept = [...left.map((c) => c.pair.file), ...found.used.map((p) => p.file)]
-  const places = isOneSided ? whole(different) : [...left.flatMap(({ pair, difference }) => (kindOf(pair.file) === 'different' ? linesOf(pair.file, difference) : whole([pair.file]))), ...whole(unread.map((p) => p.file))]
+  const kept = [...left.map((c) => c.file), ...found.used.map((p) => p.file)]
+  const places = isOneSided ? whole(different) : [...left.flatMap((c) => (kindOf(c.file) === 'different' ? linesOf(c) : whole([c.file]))), ...whole(unread.map((p) => p.file))]
   // when some of its lines stand elsewhere, somebody has to read what became of the rest
   return seen(isOneSided ? oneSided : 'different', { cause: causeOf(different), pairs: kept, ...placed(places), readable: left.length > 0, digest: digestOf(sides, kept), rewritten })
 }

@@ -18,7 +18,12 @@ function prepared(base: Repo, fork: Repo, folders: string[], before?: Repo) {
   const where = counterpartsOf(files)
   const code = { base: () => true, fork: () => true }
   const { items, differing } = itemsOf(files, { base: b, fork: f }, folders.map((path) => ({ documentId: path.split('/').at(-1)!, targets: new Set([path]), evidence: new Set() })), code, [], 60, where)
-  const sides: Sides = { base: { files: b, folders: foldersOf(base) }, fork: { files: f, folders: foldersOf(fork) }, where }
+  const asked: string[] = []
+  const readBefore = async (path: string) => {
+    asked.push(path)
+    return before![path]?.split('\n') ?? null
+  }
+  const sides: Sides = { base: { files: b, folders: foldersOf(base) }, fork: { files: f, folders: foldersOf(fork) }, where, before: before ? readBefore : null }
   const reads: string[] = []
   const read = async (pairs: readonly StoredPair[]) =>
     pairs.map((file): ReadPair => {
@@ -27,14 +32,14 @@ function prepared(base: Repo, fork: Repo, folders: string[], before?: Repo) {
       const unread = (file.base !== null && before === null) || (file.fork !== null && after === null)
       return { file, unread, path: file.fork, previousPath: file.base, before: before?.split('\n') ?? null, after: after?.split('\n') ?? null }
     })
-  return { items, sides, differing, read, reads }
+  return { items, sides, differing, read, reads, asked }
 }
 
 /** Compares the folder `src/refunds` of two repositories. */
-async function compare(base: Repo, fork: Repo, opts: { before?: Repo; room?: number } = {}): Promise<Seen & { reads: number }> {
-  const { items, sides, differing, read, reads } = prepared(base, fork, ['src/refunds'], opts.before)
+async function compare(base: Repo, fork: Repo, opts: { before?: Repo; room?: number } = {}): Promise<Seen & { reads: number; asked: string[] }> {
+  const { items, sides, differing, read, reads, asked } = prepared(base, fork, ['src/refunds'], opts.before)
   const seen = await compareItem(items[0]!, sides, differing, { files: opts.room ?? 2_000 }, read)
-  return { ...seen, reads: reads.length }
+  return { ...seen, reads: reads.length, asked }
 }
 
 const REFUND = `import { db } from './db'
@@ -74,6 +79,25 @@ describe('compareItem', () => {
       places: [{ kind: 'different', base: { path: 'src/refunds/refund.ts', from: 1, to: 7 }, fork: { path: 'src/refunds/refund.ts', from: 1, to: 7 } }],
     })
     expect(seen.digest).toHaveLength(64)
+  })
+
+  test('a file that both changed: each place says who changed those lines, and a side that only formatted it changed nothing', async () => {
+    const path = 'src/refunds/refund.ts'
+    const file = `${REFUND}\n${'const line = 1\n'.repeat(20)}${REPORT}`
+    const formatted = file.replaceAll('  ', '    ').replaceAll("'", '"')
+    const newer = file.replace('> 500', '> 300')
+    // the fork ran a formatter only: what is different is what the product went on with
+    const later = await compare({ [path]: newer }, { [path]: formatted }, { before: { [path]: file } })
+    expect(later).toMatchObject({ verdict: 'different', cause: 'base', asked: [path], pairs: [{ base: path, fork: path, cause: 'base' }], places: [{ cause: 'base' }] })
+    expect(later.pairs[0]).not.toHaveProperty('was')
+    // both changed a rule: the file is both sides', and each place is one's
+    const both = await compare({ [path]: newer }, { [path]: formatted.replace('o.amount]', 'o.amount, o.currency]') }, { before: { [path]: file } })
+    expect(both).toMatchObject({ cause: 'both', pairs: [{ cause: 'both', was: path }], places: [{ cause: 'base', base: { from: 1 } }, { cause: 'fork', base: { from: 23 } }] })
+    // nobody asks when one side alone changed the file, and nobody guesses when its text of then is not known, or there is no room to ask
+    expect((await compare({ [path]: file }, { [path]: newer }, { before: { [path]: file } })).asked).toEqual([])
+    const unknown = { cause: 'both', pairs: [{ cause: 'both', was: path }], places: [{ cause: 'both' }] }
+    expect(await compare({ [path]: newer }, { [path]: formatted }, { before: { [path]: null } })).toMatchObject(unknown)
+    expect(await compare({ [path]: newer }, { [path]: formatted }, { before: { [path]: file }, room: 1 })).toMatchObject({ ...unknown, asked: [] })
   })
 
   test('what the fork took away is missing there; what came to the base later was never there', async () => {

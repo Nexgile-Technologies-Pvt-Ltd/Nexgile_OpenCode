@@ -29,7 +29,7 @@ import { errorOrWait } from '../recovery/jobs.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost, CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
 import { codeFileText } from '../rule-evidence/file-text.ts'
-import { compareItems, type ReadPair, type ReadPairs, type Room, type Seen, type Sides, type StoredPair } from './cells.ts'
+import { compareItems, type ReadBefore, type ReadPair, type ReadPairs, type Room, type Seen, type Sides, type StoredPair } from './cells.ts'
 import { said, type ForkEvents } from './events.ts'
 import { counterpartsOf, itemsOf, joined, likeness, namesakes, pairFiles, type CodeRules, type FeaturePlaces, type ForkFile, type TwoSides } from './files.ts'
 import { commonHistory, type CommonHistory } from './history.ts'
@@ -88,26 +88,31 @@ async function on<T>(side: 'base' | 'fork', work: Promise<T>): Promise<T> {
   }
 }
 
+/** The lines of a file of one side at its commit; null: it holds no text, or too much of it. */
+async function linesAt(side: 'base' | 'fork', { host, ref, commit, repo }: SideAt, path: string): Promise<string[] | null> {
+  const file = await on(side, host.readFileAt(ref, commit, path, CODE_FILE_MAX_BYTES))
+  const text = file?.bytes ? codeFileText(path, file.bytes, repo.codePage) : null
+  return text === null ? null : codeLinesOf(text)
+}
+
 /** Reads files of both repositories, each at its commit. */
 export function pairReader(base: SideAt, fork: SideAt): ReadPairs {
   const slot = atMost(READS_AT_ONCE)
-  const lines = (side: 'base' | 'fork', path: string | null): Promise<string[] | null | 'unread'> => {
-    if (path === null) return Promise.resolve(null)
-    const { host, ref, commit, repo } = side === 'base' ? base : fork
-    return slot(async () => {
-      const file = await on(side, host.readFileAt(ref, commit, path, CODE_FILE_MAX_BYTES))
-      const text = file?.bytes ? codeFileText(path, file.bytes, repo.codePage) : null
-      return text === null ? 'unread' : codeLinesOf(text)
-    })
-  }
+  const lines = (side: 'base' | 'fork', path: string | null) => (path === null ? Promise.resolve(null) : slot(() => linesAt(side, side === 'base' ? base : fork, path)))
   return (pairs) =>
     Promise.all(
       pairs.map(async (file: StoredPair): Promise<ReadPair> => {
         const [before, after] = await Promise.all([lines('base', file.base), lines('fork', file.fork)])
-        const text = (l: typeof before) => (l === 'unread' ? null : l)
-        return { file, unread: before === 'unread' || after === 'unread', path: file.fork, previousPath: file.base, before: text(before), after: text(after) }
+        return { file, unread: (file.base !== null && before === null) || (file.fork !== null && after === null), path: file.fork, previousPath: file.base, before, after }
       }),
     )
+}
+
+/** Reads files of the last commit that both have, from the base; null without one. */
+export function beforeReader(base: SideAt, ancestor: string | null): ReadBefore | null {
+  if (ancestor === null) return null
+  const slot = atMost(READS_AT_ONCE)
+  return (path) => slot(() => linesAt('base', { ...base, commit: ancestor }, path))
 }
 
 /** The files of the last commit that both have, from the repository that is nearer to it; null when neither has them any more. */
@@ -231,7 +236,7 @@ export async function compareCode(env: ForkLookEnv, orgId: string, { project, ba
   const files = await withMoved(pairFiles(trees), trees, isCode, room, readPairs)
   const where = counterpartsOf(files)
   const { items, differing } = itemsOf(files, trees, features, isCode, areas, FORK_LIMITS.areas, where)
-  const sides: Sides = { base: { files: trees.base, folders: b.tree.folders }, fork: { files: trees.fork, folders: f.tree.folders }, where }
+  const sides: Sides = { base: { files: trees.base, folders: b.tree.folders }, fork: { files: trees.fork, folders: f.tree.folders }, where, before: beforeReader(sideB, history.ancestor) }
   const seen = await compareItems(items, sides, differing, room, readPairs)
   const cells = items.map((item, i) => ({ item, seen: seen[i]! }))
   return { history, commits: { base: b.tree.commitSha, fork: f.tree.commitSha }, cells, files: countsOf(cells) }

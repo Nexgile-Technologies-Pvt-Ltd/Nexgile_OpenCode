@@ -28,8 +28,10 @@ default branch. You may leave the page.
 
 1. **The last commit that both have** is looked for in the two histories. It says for each file which side changed it, and
    how far the fork is behind: "2,000 commits behind the product". What came to the product after that was never in the fork,
-   so it is **not there yet**, and is never called taken away. A copy without the history of the product has no
-   such commit. Then the files are compared as they are, and nobody is said to have changed anything.
+   so it is **not there yet**, and is never called taken away. Of a file that both changed, each line that differs is asked
+   for: a fork that only formatted its files anew has changed nothing of what the product went on with. A copy without the
+   history of the product has no such commit. Then the files are compared as they are, and nobody is said to have changed
+   anything.
 2. **The files are put in pairs**, also those that were renamed or moved, and sorted by the feature whose document links them
    ([features.md](features.md)). Code that no feature describes is sorted by folder. Tests, settings, texts and
    [copied libraries](repository.md#folders-that-are-not-counted) are left out, unless a feature links them.

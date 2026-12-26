@@ -21,14 +21,22 @@ export const FORK_REPLY = { differences: 40, titleChars: 120, saysChars: 600 } a
 
 export type ForkSideName = 'base' | 'fork';
 
+export interface ForkHunk {
+  /** Lines with ` ` (as on both sides), `-` (of the base) or `+` (of the fork) before them. */
+  lines: readonly string[];
+  /** The number of each line on each side. */
+  numbers: ReadonlyArray<readonly [base: number | null, fork: number | null]>;
+  /** Who changed each line, in a file that both sides changed; null for a line that both have. */
+  changers?: ReadonlyArray<ForkSideName | null>;
+}
+
 /** A file that is different, or that one side does not have (null). */
 export interface ForkDifferenceFile {
   base: string | null;
   fork: string | null;
   /** The side that changed it since they parted; null when nobody can tell. */
   cause: ForkSideName | 'both' | null;
-  /** Lines with ` ` (as on both sides), `-` (of the base) or `+` (of the fork) before them, and their numbers on each side. */
-  hunks: ReadonlyArray<{ lines: readonly string[]; numbers: ReadonlyArray<readonly [base: number | null, fork: number | null]> }>;
+  hunks: readonly ForkHunk[];
 }
 
 export interface ForkDifferencesInput {
@@ -45,10 +53,10 @@ const cut = (s: string, max: number): string => {
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('')}…`;
 };
 
-function aboutFile({ base, fork, cause }: ForkDifferenceFile): string {
+function aboutFile({ base, fork, cause, hunks }: ForkDifferenceFile): string {
   if (fork === null) return `not in the fork${cause === 'fork' ? ': the fork took it away' : cause === 'base' ? ': it came to the base after they parted, and the fork never had it' : ''}`;
   if (base === null) return `only in the fork${cause === 'fork' ? ': the fork added it' : cause === 'base' ? ': the base took it away since, and the fork still has it' : ''}`;
-  return cause === 'fork' ? 'changed by the fork' : cause === 'base' ? 'changed by the base after they parted: its lines are the newer ones, and the fork still has the older' : cause === 'both' ? 'changed on both sides' : 'different on both sides';
+  return cause === 'fork' ? 'changed by the fork' : cause === 'base' ? 'changed by the base after they parted: its lines are the newer ones, and the fork still has the older' : cause === 'both' ? hunks.some((h) => h.changers) ? 'both changed it; above the lines stands who changed them' : 'changed on both sides' : 'different on both sides';
 }
 
 const headOf = (f: ForkDifferenceFile): string => `### ${oneLine(f.base ?? f.fork!)}${f.base !== null && f.fork !== null && f.fork !== f.base ? `, in the fork ${oneLine(f.fork)}` : ''} (${aboutFile(f)})`;
@@ -56,12 +64,30 @@ const number = (n: number | null): string => String(n ?? '').padStart(6);
 /** Words and no `-` and `+`: in a diff those are the old and the new text, and here the base is often the newer one. */
 const SIDE: Readonly<Record<string, string>> = { '-': 'base', '+': 'fork' };
 
+/** Who changed the lines below, said wherever it changes within a file that both sides changed. */
+const CHANGED_BY: Readonly<Record<ForkSideName, string>> = {
+  base: '[changed by the base after they parted]',
+  fork: '[changed by the fork]',
+};
+
+/** The lines of a hunk as the prompt shows them. */
+function hunkLines({ lines, numbers, changers }: ForkHunk, said: { by: ForkSideName | null }): string[] {
+  return lines.flatMap((line, i) => {
+    const by = changers?.[i] ?? null;
+    const shown = escapeUntrustedData(`${number(numbers[i]![0])} ${number(numbers[i]![1])} ${SIDE[line[0]!] ?? '    '} | ${cut(line.slice(1), FORK_PROMPT.lineChars)}`);
+    if (by === null || by === said.by) return [shown];
+    said.by = by;
+    return [CHANGED_BY[by], shown];
+  });
+}
+
 function differenceLines(files: readonly ForkDifferenceFile[]): { lines: string[]; cut: boolean } {
   const out: string[] = [];
   let room: number = FORK_PROMPT.differenceChars;
   let left = false;
   for (const file of files) {
-    const body = file.hunks.flatMap((h, at) => [...(at > 0 ? ['   …'] : []), ...h.lines.map((l, i) => escapeUntrustedData(`${number(h.numbers[i]![0])} ${number(h.numbers[i]![1])} ${SIDE[l[0]!] ?? '    '} | ${cut(l.slice(1), FORK_PROMPT.lineChars)}`))]);
+    const said = { by: null };
+    const body = file.hunks.flatMap((h, at) => [...(at > 0 ? ['   …'] : []), ...hunkLines(h, said)]);
     const kept: string[] = [];
     for (const line of body) {
       if ((room -= line.length + 1) < 0) break;
@@ -91,6 +117,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     '',
     '1. Name each difference that somebody who uses or runs the product would notice: a limit or a value, a step, who may do something, what is shown, stored, sent or exported, a connected system, a law or a tax.',
     '2. Say in one sentence what the base does and in one what the fork does, with the values as the code has them. Say what the product does for people, never how the code does it.',
+    '   - A person reads each sentence below the name of its side, and does not know what "the base" is. Leave the side out: write "Waits 5 seconds", not "The base waits 5 seconds". The title names no side either.',
     '   - The fork does nothing of the kind: `"fork": null`. The base does nothing of the kind: `"base": null`.',
     '   - What the base got after they parted is not there yet in the fork. Never say that the fork removed or dropped it.',
     `3. For each side copy one of its lines into \`line\` first, then say what that line does. Name the lines that show it on each side: the first number of a line is its number in the base, the second its number in the fork. At most ${CODE_EVIDENCE_MAX_LINES} lines.`,

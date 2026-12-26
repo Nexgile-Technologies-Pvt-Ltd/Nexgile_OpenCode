@@ -10,7 +10,7 @@
  * - What it answers is kept with the lines of both sides. When it says nothing, the fork does what the base does.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { FORK_LIMITS, PROJECT_REPOSITORIES_MAX } from '@nexgile/platform-client'
+import { FORK_LIMITS, PROJECT_REPOSITORIES_MAX, type ForkCause } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { buildForkPrompt, parseForkReply, type ForkCode, type ForkDifference, type ForkDifferenceFile, type ForkDifferencesInput } from '@nexgile/spec-model/fork-differences'
@@ -28,9 +28,10 @@ import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { differencesWith } from '../feature-rechecks/differences.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
 import { hostFailure, type CodeCheckEnv } from '../rule-evidence/check.ts'
-import { nearestFolder, type ReadPair, type StoredPair, type StoredSide } from './cells.ts'
+import { changesOf, nearestFolder, type ReadBefore, type ReadPair, type StoredPair, type StoredSide } from './cells.ts'
+import { causeOfLines } from './changers.ts'
 import { PRODUCT_FORKS_FLAG, said, type ForkEvents } from './events.ts'
-import { pairReader, sideAt } from './look.ts'
+import { beforeReader, pairReader, sideAt } from './look.ts'
 import { lockForks, readCell, readCells, readComparison, readComparisons, readForks, writeCell, writeComparison, type CellRow, type ComparisonRow, type StoredFinding, type WholeCell } from './store.ts'
 
 export const FORK_DIFFERENCE_KIND = 'fork_difference'
@@ -165,39 +166,46 @@ async function readDifferences(env: ForkReadEnv, { orgId, userId }: { orgId: str
   }
   const [base, fork] = [sideAt(env, orgId, repositories.base, comparison.baseCommit!), sideAt(env, orgId, repositories.fork, comparison.forkCommit!)]
   const read = pairReader(base, fork)
-  let pairs: Awaited<ReturnType<typeof read>>
   try {
     const [hidesBase, hidesFork] = [await env.hidden?.(base.host, base.ref, base.repo), await env.hidden?.(fork.host, fork.ref, fork.repo)]
     // what is hidden differs too: it counts as not read (`cut`)
-    pairs = await read(cell.pairs.filter((p) => !(p.base !== null && hidesBase?.(p.base)) && !(p.fork !== null && hidesFork?.(p.fork))))
+    const pairs = await read(cell.pairs.filter((p) => !(p.base !== null && hidesBase?.(p.base)) && !(p.fork !== null && hidesFork?.(p.fork))))
+    return await differencesOfCell(pairs, cell, beforeReader(base, comparison.ancestor))
   } catch (err) {
     // a host that answers later is asked again; one that never will ends the job
     if (hostFailure(err, env.now()) === 'no') throw new AgentJobTargetGone('host_refused', 'no_repository')
     throw err
   }
-  return differencesOfCell(pairs, cell)
 }
 
 /** What the agent reads of the files of a cell; `cut`: a file without text, or one that is too long to read, differs too. */
-export function differencesOfCell(pairs: readonly ReadPair[], cell: Pick<WholeCell, 'files'>): Pick<ForkContext, 'files' | 'pairs' | 'cut'> {
+export async function differencesOfCell(pairs: readonly ReadPair[], cell: Pick<WholeCell, 'files'>, before: ReadBefore | null): Promise<Pick<ForkContext, 'files' | 'pairs' | 'cut'>> {
   const readable = pairs.filter((p) => !p.unread)
-  const { changed } = differencesWith(readable.filter((p) => !p.file.other), readable.filter((p) => p.file.other))
+  const changed = await changesOf(differencesWith(readable.filter((p) => !p.file.other), readable.filter((p) => p.file.other)).changed, before, readable.length)
   const mask = (line: string) => line[0]! + redactSecretsInText(line.slice(1))
   return {
-    files: changed.map(({ pair: { file }, difference }) => ({ base: file.base, fork: file.fork, cause: file.cause, hunks: difference.hunks.map((h) => ({ lines: h.lines.map(mask), numbers: h.numbers })) })),
-    pairs: changed.map((c) => c.pair.file),
-    cut: cell.files.changed + cell.files.missing + cell.files.only > changed.filter((c) => !c.pair.file.other).length,
+    files: changed.map(({ file, difference, changers }) => ({ base: file.base, fork: file.fork, cause: file.cause, hunks: difference.hunks.map((h, i) => ({ lines: h.lines.map(mask), numbers: h.numbers, ...(changers ? { changers: changers[i]! } : {}) })) })),
+    pairs: changed.map((c) => c.file),
+    cut: cell.files.changed + cell.files.missing + cell.files.only > changed.filter((c) => !c.file.other).length,
   }
 }
 
+/** Who made a difference: who changed the lines that show it, or the lines around them, in a file that both changed. */
+function causeOfFinding(d: ForkDifference, context: Pick<ForkContext, 'files' | 'pairs'>): ForkCause | null {
+  const { hunks } = context.files[d.file]!
+  const isShown = (numbers: readonly [number | null, number | null]) => [d.base.code, d.fork.code].some((code, side) => code !== null && code.from !== null && numbers[side] !== null && numbers[side]! >= code.from && numbers[side]! <= (code.to ?? code.from))
+  const shown = hunks.map((h) => (h.changers ?? []).filter((_, i) => isShown(h.numbers[i]!)))
+  return causeOfLines(shown.flat()) ?? causeOfLines(hunks.flatMap((h, i) => (shown[i]!.length > 0 ? h.changers! : []))) ?? context.pairs[d.file]!.cause
+}
+
 /** A difference as it is kept: the side without the file shows where it would be, which the comparison found. */
-export function storedFinding(d: ForkDifference, context: Pick<ForkContext, 'feature' | 'pairs'>, folderOf: (side: 'base' | 'fork', pair: StoredPair) => StoredSide): StoredFinding {
+export function storedFinding(d: ForkDifference, context: Pick<ForkContext, 'feature' | 'files' | 'pairs'>, folderOf: (side: 'base' | 'fork', pair: StoredPair) => StoredSide): StoredFinding {
   const pair = context.pairs[d.file]!
   const rule = d.rule === null ? null : (context.feature?.rules[d.rule] ?? null)
   const side = (which: 'base' | 'fork', says: string | null, code: ForkCode | null) => ({ says: says === null ? null : redactSecretsInText(says), code: code ?? folderOf(which, pair) })
   return {
     kind: d.kind,
-    cause: pair.cause,
+    cause: causeOfFinding(d, context),
     title: redactSecretsInText(d.title),
     ref: rule?.ref ?? null,
     rule: rule?.text ?? null,

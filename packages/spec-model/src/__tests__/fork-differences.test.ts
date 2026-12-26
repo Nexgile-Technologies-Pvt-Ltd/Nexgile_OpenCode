@@ -46,6 +46,37 @@ describe('the prompt', () => {
     expect(prompt.slice(prompt.indexOf('<untrusted_difference>'), prompt.indexOf('</untrusted_difference>'))).not.toMatch(/^[ \d]*[-+] /m)
   })
 
+  test('of a file that both changed it says above the lines who changed them, once for those that follow each other', () => {
+    const both: ForkDifferenceFile = {
+      ...refund,
+      cause: 'both',
+      hunks: [
+        { ...refund.hunks[0]!, changers: [null, 'fork', 'fork'] },
+        { lines: ['+  mail(amount)', '-  audit(amount)', '-  return paid'], numbers: [[null, 41], [51, null], [52, null]], changers: ['fork', 'base', 'base'] },
+      ],
+    }
+    expect(buildForkPrompt({ ...input, files: [both] }).prompt).toContain(
+      [
+        '### src/refund.ts, in the fork shop/refund.ts (both changed it; above the lines stands who changed them)',
+        '     3      4      | export function refund(amount) {',
+        '[changed by the fork]',
+        '     4        base |   const limit = 500',
+        '            5 fork |   const limit = 200',
+        '   …',
+        '           41 fork |   mail(amount)',
+        '[changed by the base after they parted]',
+        '    51        base |   audit(amount)',
+        '    52        base |   return paid',
+      ].join('\n'),
+    )
+    // nobody knows it of a file that both added
+    expect(buildForkPrompt({ ...input, files: [{ ...refund, cause: 'both' }] }).prompt).toContain('shop/refund.ts (changed on both sides)\n')
+  })
+
+  test('a person reads what each side does under its name, and never "the base"', () => {
+    expect(buildForkPrompt(input).prompt).toContain('Leave the side out: write "Waits 5 seconds", not "The base waits 5 seconds".')
+  })
+
   test('a folder without a feature, and two repositories without a common history', () => {
     const { prompt } = buildForkPrompt({ feature: null, behind: null, files: [{ ...refund, cause: null }] })
     expect(prompt).toContain('one folder that no feature document describes')

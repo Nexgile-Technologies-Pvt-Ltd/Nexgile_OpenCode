@@ -434,6 +434,34 @@ test('the made-up product: five real differences and no other, the cost of each 
   ])
 })
 
+test('the product goes on after a fork formatted everything: each difference says who changed those lines, not who touched the file', async () => {
+  written()
+  const s = await scene({ forks: [NORDWIND] })
+  const at = (path: string) => headOf(historyOf(null, 3))[path]!
+  // Nordwind wrote every file anew: before this, all of what the product does since was said to be changed by both
+  const blocked = "  if (order.customer.isBlocked) throw new Error('No refund for a blocked customer')"
+  push(null, [
+    { 'src/refunds/refund.ts': `${at('src/refunds/refund.ts')}\nexport function mayRefund(order) {\n${blocked}\n}\n` },
+    { 'src/invoices/invoice.ts': at('src/invoices/invoice.ts').replace('0.19', '0.2'), 'src/session/session.ts': at('src/session/session.ts').replace('MINUTES = 30', 'MINUTES = 45') },
+  ])
+  // of a folder that no feature describes nobody reads what only the product went on with
+  expect(differing(await compare(s), NORDWIND)).toEqual(['refunds: different both (waiting)', 'invoices: different base (waiting)', '/src/session: different base'])
+  const before = prompts.length
+  const done = await read(s)
+  const asked = prompts.slice(before).map((p) => p.prompt)
+  expect(asked.find((p) => p.includes('name="invoices"'))).toContain('### src/invoices/invoice.ts, in the fork src/billing/invoice.ts (changed by the base after they parted')
+  const refunds = asked.find((p) => p.includes('name="refunds"'))!
+  expect(refunds).toContain('### src/refunds/refund.ts (both changed it; above the lines stands who changed them)')
+  expect(refunds.indexOf('[changed by the fork]')).toBeGreaterThan(-1)
+  expect(refunds.indexOf('[changed by the base after they parted]')).toBeGreaterThan(refunds.indexOf('[changed by the fork]'))
+  const seen = await cell(s, column(done, NORDWIND).find((c) => c.row === 'refunds')!.id)
+  // both rules stand in one piece of the file; what the agent says of each names its lines
+  expect(seen.places.map((p) => p.cause)).toEqual(['both'])
+  expect(seen.findings.map((f) => [f.title, f.cause]).filter(([title]) => /^Lower|isBlocked/.test(title!))).toEqual([['Lower limit for refunds', 'fork'], [`Unknown: ${blocked.trim()}`, 'base']])
+  // nothing is read twice as long as nobody changes anything
+  expect(differing(await compare(s), NORDWIND)).toEqual(['refunds: different both (done)', 'invoices: different base (done)', '/src/session: different base'])
+})
+
 test('a second comparison keeps what was read, and only what changed is read again', async () => {
   written()
   const s = await scene({ forks: [SUEDHAFEN] })

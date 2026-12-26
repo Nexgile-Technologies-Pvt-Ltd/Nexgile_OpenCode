@@ -24,6 +24,8 @@ export interface ForkFile {
   isSame: boolean
   /** The side that changed, added or took it away since they parted; null when it is the same, or when nobody can tell. */
   cause: ForkCause | null
+  /** The path it had when they parted, of a file that both changed, or that one side has with another content than then. */
+  was?: string
 }
 
 export interface TwoSides {
@@ -64,24 +66,26 @@ export function pairFiles({ base, fork, ancestor }: TwoSides): ForkFile[] {
     if (there !== undefined) pairs.set(path, there)
   }
 
-  const causeOf = (path: string, there: string): ForkCause | null => {
-    if (!ancestor) return null
+  const changeOf = (path: string, there: string): Pick<ForkFile, 'cause' | 'was'> => {
+    if (!ancestor) return { cause: null }
     const [from, fromThere] = [baseFrom.get(path), forkFrom.get(there)]
-    if (from === undefined || from !== fromThere) return 'both'
+    if (from === undefined || from !== fromThere) return { cause: 'both' }
     const was = ancestor.files.get(from)
     const [inBase, inFork] = [!sameBlob(was, base.get(path)), !sameBlob(was, fork.get(there))]
-    return inBase && inFork ? 'both' : inFork ? 'fork' : 'base'
+    return inBase && inFork ? { cause: 'both', was: from } : { cause: inFork ? 'fork' : 'base' }
   }
+  /** Of a file that the other side does not have: whether this side changed it, for the case that it is there under another name (`joined`). */
+  const changedOf = (file: TreeFile, from: string | undefined): Pick<ForkFile, 'was'> => (from === undefined || sameBlob(ancestor!.files.get(from), file) ? {} : { was: from })
   const taken = new Set(pairs.values())
   return [
     ...[...base.keys()].sort().map((path): ForkFile => {
       const there = pairs.get(path)
       // a file that the ancestor had was taken away by the fork, another one came to the base later
-      if (there === undefined) return { base: path, fork: null, isSame: false, cause: ancestor ? (baseFrom.has(path) ? 'fork' : 'base') : null }
+      if (there === undefined) return { base: path, fork: null, isSame: false, cause: ancestor ? (baseFrom.has(path) ? 'fork' : 'base') : null, ...changedOf(base.get(path)!, baseFrom.get(path)) }
       const isSame = sameBlob(base.get(path), fork.get(there))
-      return { base: path, fork: there, isSame, cause: isSame ? null : causeOf(path, there) }
+      return { base: path, fork: there, isSame, ...(isSame ? { cause: null } : changeOf(path, there)) }
     }),
-    ...[...fork.keys()].filter((path) => !taken.has(path)).sort().map((path): ForkFile => ({ base: null, fork: path, isSame: false, cause: ancestor ? (forkFrom.has(path) ? 'base' : 'fork') : null })),
+    ...[...fork.keys()].filter((path) => !taken.has(path)).sort().map((path): ForkFile => ({ base: null, fork: path, isSame: false, cause: ancestor ? (forkFrom.has(path) ? 'base' : 'fork') : null, ...changedOf(fork.get(path)!, forkFrom.get(path)) })),
   ]
 }
 
@@ -273,7 +277,7 @@ export function likeness(a: readonly string[], b: readonly string[]): number {
   return same / all
 }
 
-/** Puts together what is one file on both sides by its text; `alike` says how much two candidates have in common. The file of the base is as the fork changed it when it was there when they parted. */
+/** Puts together what is one file on both sides by its text; `alike` says how much two candidates have in common. One that was there when they parted was moved by one side, and changed by the other too when its content is another one since. */
 export function joined(files: readonly ForkFile[], candidates: ReadonlyArray<{ base: ForkFile; fork: ForkFile; alike: number }>): ForkFile[] {
   const pairs = new Map<ForkFile, ForkFile>()
   const taken = new Set<ForkFile>()
@@ -285,6 +289,11 @@ export function joined(files: readonly ForkFile[], candidates: ReadonlyArray<{ b
   return files.flatMap((f): ForkFile[] => {
     if (taken.has(f)) return []
     const there = pairs.get(f)
-    return there ? [{ base: f.base, fork: there.fork, isSame: false, cause: f.cause === there.cause ? f.cause : f.cause === null || there.cause === null ? null : 'both' }] : [f]
+    if (!there) return [f]
+    const file = { base: f.base, fork: there.fork, isSame: false }
+    if (f.cause === null || there.cause === null) return [{ ...file, cause: null }]
+    if (f.cause !== there.cause) return [{ ...file, cause: 'both' }]
+    const was = f.was ?? there.was
+    return [was === undefined ? { ...file, cause: f.cause } : { ...file, cause: 'both', was }]
   })
 }

@@ -13,7 +13,7 @@ import { buildForkPrompt, parseForkReply, type ForkDifference } from '@nexgile/s
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { TreeCache } from '../../src/specs/design-docs/tree-cache.ts'
 import type { ProjectRepository } from '../../src/specs/design-docs/code-rules.ts'
-import { compareCode, isRead, pairReader, sideAt, type ForkLookEnv } from '../../src/specs/product-forks/look.ts'
+import { beforeReader, compareCode, isRead, pairReader, sideAt, type ForkLookEnv } from '../../src/specs/product-forks/look.ts'
 import { differencesOfCell } from '../../src/specs/product-forks/reading.ts'
 import { InMemoryGitHostClient } from '../../src/specs/repo-sync/__tests__/memory-host.ts'
 import { ALTSTADT, BEHIND, DIFFERENCES, FEATURES, FORKS, historyOf, scriptedModel, type MadeFork } from '../fakes/product-forks.ts'
@@ -47,12 +47,14 @@ beforeAll(async () => {
     const [base, fork] = [repository('base'), repository(name)]
     const seen = await compareCode(env, 'org', { project: { repositories: [base, fork], links: [], exportPaths: [] }, base, fork, features, areas: [] })
     if ('error' in seen) throw new Error('the files are not known')
-    const read = pairReader(sideAt(env, 'org', base, seen.commits.base), sideAt(env, 'org', fork, seen.commits.fork))
+    const sideOfBase = sideAt(env, 'org', base, seen.commits.base)
+    const read = pairReader(sideOfBase, sideAt(env, 'org', fork, seen.commits.fork))
+    const before = beforeReader(sideOfBase, seen.history.ancestor)
     const cells = await Promise.all(
       seen.cells.map(async ({ item, seen: s }): Promise<Cell> => {
         const cell = { row: item.documentId ?? `/${item.area}`, verdict: s.verdict, cause: s.cause, read: isRead(item, s), found: [] as ForkDifference[], prompt: '' }
         if (!cell.read) return cell
-        const { files } = differencesOfCell(await read(s.pairs), s)
+        const { files } = await differencesOfCell(await read(s.pairs), s, before)
         const described = FEATURES.find((f) => f.name === item.documentId)
         const feature = described ? { name: described.name, title: described.title, rules: parseFeatureRules(`# ${described.title}\n\n## Requirements\n\n${described.rules.map((r) => `- ${r}`).join('\n')}\n`) } : null
         const input = { feature, behind: seen.history.behind, files }

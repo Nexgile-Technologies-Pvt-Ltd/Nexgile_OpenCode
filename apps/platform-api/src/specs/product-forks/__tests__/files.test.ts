@@ -26,6 +26,17 @@ describe('pairFiles', () => {
     ])
   })
 
+  test('of a file that both changed it keeps the path it had before, and of no other', () => {
+    const ancestor = tree({ 'src/a.ts': 'a', 'src/b.ts': 'b' })
+    const [base, fork] = [tree({ 'lib/a.ts': 'a2', 'src/b.ts': 'b2', 'src/new.ts': 'n' }), tree({ 'app/a.ts': 'a3', 'src/b.ts': 'b', 'src/new.ts': 'n9' })]
+    const files = pairFiles({ base, fork, ancestor: { files: ancestor, toBase: new Map([['lib/a.ts', 'src/a.ts']]), toFork: new Map([['app/a.ts', 'src/a.ts']]) } })
+    expect(files.map((f) => [f.base, f.cause, f.was])).toEqual([
+      ['lib/a.ts', 'both', 'src/a.ts'],
+      ['src/b.ts', 'base', undefined],
+      ['src/new.ts', 'both', undefined],
+    ])
+  })
+
   test('a file that one side or both moved is still one file', () => {
     const ancestor = tree({ 'src/a.ts': 'a', 'src/b.ts': 'b', 'src/c.ts': 'c' })
     const base = tree({ 'lib/a.ts': 'a', 'lib/b.ts': 'b2', 'src/c.ts': 'c' })
@@ -139,6 +150,20 @@ describe('files that moved and changed', () => {
     expect(said).toEqual([{ base: 'src/a/index.ts', fork: 'lib/b/index.ts', isSame: false, cause: null }, b, x])
     expect(joined([a, x], [{ base: a, fork: x, alike: 0.5 }])).toEqual([{ base: 'src/a/index.ts', fork: 'lib/a/index.ts', isSame: false, cause: 'fork' }])
     expect(joined([missing('src/a/index.ts', 'base'), x], [])).toHaveLength(2)
+  })
+
+  test('that one side moved is changed by both when the other one changed it too', () => {
+    const ancestor = { files: tree({ 'src/a.ts': 'a', 'src/b.ts': 'b' }), toBase: NONE, toFork: NONE }
+    const one = (base: Record<string, string>, fork: Record<string, string>) => {
+      const files = pairFiles({ base: tree(base), fork: tree(fork), ancestor })
+      return joined(files, [{ base: files.find((f) => f.fork === null)!, fork: files.find((f) => f.base === null)!, alike: 0.9 }])
+    }
+    // the fork moved it with changes: only the content of the base says whether the base changed it as well
+    expect(one({ 'src/a.ts': 'a' }, { 'app/a.ts': 'a2' })).toEqual([{ base: 'src/a.ts', fork: 'app/a.ts', isSame: false, cause: 'fork' }])
+    expect(one({ 'src/a.ts': 'a3' }, { 'app/a.ts': 'a2' })).toEqual([{ base: 'src/a.ts', fork: 'app/a.ts', isSame: false, cause: 'both', was: 'src/a.ts' }])
+    // the other way round
+    expect(one({ 'lib/a.ts': 'a2' }, { 'src/a.ts': 'a' })).toEqual([{ base: 'lib/a.ts', fork: 'src/a.ts', isSame: false, cause: 'base' }])
+    expect(one({ 'lib/a.ts': 'a2' }, { 'src/a.ts': 'a3' })).toEqual([{ base: 'lib/a.ts', fork: 'src/a.ts', isSame: false, cause: 'both', was: 'src/a.ts' }])
   })
 
   test('likeness counts lines that say something', () => {
