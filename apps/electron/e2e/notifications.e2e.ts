@@ -149,7 +149,7 @@ test('with the window closed a chat still says that it waits or finished, and a 
 
   // The window closes while the agent works; then the agent needs a permission.
   let goOn = () => {}
-  held = new Promise(resolve => { goOn = resolve })
+  held = new Promise<void>(resolve => { goOn = resolve })
   await sendPrompt(window, 'please clean the build output, slowly')
   await expect(transcriptMessage(window, 'please clean the build output, slowly')).toBeVisible()
   await expect.poll(() => agentTurnRequests(llm.requests, 'slowly').length, { timeout: 60_000 }).toBeGreaterThan(0)
@@ -164,7 +164,7 @@ test('with the window closed a chat still says that it waits or finished, and a 
   await expect(deny).toBeVisible({ timeout: 60_000 })
 
   // Closed again right after the answer: the end of the turn is told as well.
-  held = new Promise(resolve => { goOn = resolve })
+  held = new Promise<void>(resolve => { goOn = resolve })
   await deny.click()
   await closeWindows()
   goOn()
