@@ -1825,7 +1825,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = Number(str('cursor') ?? 0)
         const to = from + SPECS_MCP_LIMITS.demandsRead
         const counts = { listed: listed.length, waiting: 0, open: listed.length, met: 0, partly_met: 0, refused: 0, not_a_demand: 0, linked: 0, proposed: list.links.length }
-        const items = wanted.slice(from, to).map((d) => ({ id: d.id, number: d.number, text: d.body, kind: d.kind as DemandKind, state: 'open' as const, dueOn: d.clause.dueOn, clause: list.kind === 'contract' ? { ...d.clause, delivery: 'not_started' as const, work: { total: 0, done: 0 }, accepted: null } : null, requirements: requirementsOfDemand(d.id) }))
+        const items = wanted.slice(from, to).map((d) => ({ id: d.id, number: d.number, text: d.body, kind: d.kind as DemandKind, state: 'open' as const, reason: '', dueOn: d.clause.dueOn, clause: list.kind === 'contract' ? { ...d.clause, delivery: 'not_started' as const, work: { total: 0, done: 0 }, accepted: null } : null, requirements: requirementsOfDemand(d.id) }))
         return demandsAnswer({ id: list.id, name: list.name, kind: list.kind, edition: 1, counts }, { items, total: wanted.length, nextCursor: to < wanted.length ? String(to) : null }, `https://app.test/demands?list=${list.id}`, { query: str('query'), progress: { ...demandProgressOf(list), waiting: list.isAccepted ? 0 : demandProgressOf(list).waiting } }).result
       }
       case 'propose_demand_links': {

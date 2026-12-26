@@ -61,6 +61,10 @@ The agent looks for the requirements that answer a control, as for [any demand](
 requirement or a section, the page shows the sentence of it that led to the control. The sentence is looked up in the document,
 so it is never invented; a proposal without one is refused. A proposal counts for nothing until a person accepts it.
 
+Asked how far a regulation is, the agent answers with the states of this page: it is told the state of each control and the
+reasons for it, how many controls are in each state, and the reason a person typed for "not relevant". It says "covered" and
+"proved"; whether the regulation is met is the auditor's answer, not the agent's.
+
 ### Which tests count
 
 A control is linked to requirements as any demand is ([demands.md](demands.md#requirements-that-answer-a-demand)). A test

@@ -972,7 +972,12 @@ Output: `list`, `counts` (`listed`, `open`, `met`, `partly_met`, `refused`, `not
 `place`, `text`, `status`), `others` (without `list`: the project's other lists, of the `kind` that was asked for), `total`,
 `nextCursor` and `url`, the address of the list on the page Demands. In a contract (SCP-2) each demand has a `clause`:
 `deliverable`, `due`, `acceptance`, `penalty`, `delivery` (`not_started`, `in_work`, `done`, `accepted`) and the day it was
-`accepted`.
+`accepted`. In a regulation (SCP-7) `controls` has how many controls are in each state the product works out
+(`covered_proved`, `covered_no_proof`, `proof_too_old`, `not_covered`, `not_relevant`), and each demand that is a control
+has a `control`: that `state`, the `reasons` for it (such as `test_failed` or `no_requirement`) and, when a person of the
+project said that it is not relevant, the `reason` they typed. Both are null in a list of another kind, and `control` is
+null for what only explains. The text names these states instead of an answer state, which nobody types for a control, and
+tells the agent never to say that the regulation is met.
 
 - Only an Ask the agent answer lists it, for a list of the chat's project. It needs `specs.document.read`.
 - A [list for named people](demands.md#lists-for-named-people) is `not_found` for everybody else. When the project has one of the
@@ -2592,6 +2597,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   tools of an answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
   names the rules without evidence also when the call has only `states`.
+- **2026-12 (#1118):** `list_demands` answers, for a regulation, `controls` and each demand's `control`: the state the product
+  works out and why. It gave only the answer state of a demand, which nobody types for a control, so the agent said "covered and
+  proved: none" of a list with proved controls. Its description says "state" instead of "answer state".
 - **2026-12 (#1118):** `list_measurements` has `worstFrom` beside `worstOn`. The worst value of a month or of several days was
   said to be of their last day ("at worst 413 GB on 2026-11-30"); the text now names the whole period.
 - **2026-12 (#1123):** `read_demand_section` and `list_demands` take the name of a list, not only its id, and say which list they took when none was named.

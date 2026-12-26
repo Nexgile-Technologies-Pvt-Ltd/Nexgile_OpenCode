@@ -13444,7 +13444,7 @@
   "specs.demands.document.title": "Demands",
   "specs.demands.edition.button": "Start version {{edition}}",
   "specs.demands.edition.confirm": "Start",
-  "specs.demands.edition.intro": "Use this when the tender changed, or when answers to questions arrived. Sections with the same text are not read again, and what did not change keeps its answer. Choose every file that belongs to the new version.",
+  "specs.demands.edition.intro": "Use this when the source changed, or when a further file arrived, such as answers to questions or an amendment. Sections with the same text are not read again, and what did not change keeps its answer. Choose every file that belongs to the new version.",
   "specs.demands.edition.new": "New version",
   "specs.demands.edition.started": "Version {{edition}} is started. Read its new sections, then the changes are listed.",
   "specs.demands.edition.title": "Start version {{edition}} of the source",
