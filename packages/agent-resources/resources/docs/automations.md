@@ -203,7 +203,7 @@ Run a script that lives in the workspace. No session is created and no model is 
 **How a script runs:**
 - It is spawned directly with its arguments, never through a shell, so `$(...)`, pipes and redirects are not interpreted.
 - The working directory is the workspace root.
-- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the event's `NEXGILE_*` variables (see [Environment Variables](#environment-variables)), `NEXGILE_WORKSPACE_PATH`, and any `NEXGILE_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
+- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the folders of uv for Python (`UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`, where they are set), the event's `NEXGILE_*` variables (see [Environment Variables](#environment-variables)), `NEXGILE_WORKSPACE_PATH`, and any `NEXGILE_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
 - Runs of the same automation never overlap: if the previous run is still going, the new one is skipped and recorded as skipped in the history.
 - The exit code, stdout and stderr are recorded in the automation history (truncated).
 

@@ -12,7 +12,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node
 import { join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { executeScriptAction, clampScriptTimeout, createScriptHistoryEntry, DEFAULT_SCRIPT_TIMEOUT_MS, MAX_SCRIPT_TIMEOUT_MS } from './script-executor.ts';
-import { buildScriptEnv } from './utils.ts';
+import { buildBaseScriptEnv, buildScriptEnv } from './utils.ts';
 import { loadPageConfig, savePageConfig } from '../pages/storage.ts';
 import type { ScriptAction } from './types.ts';
 
@@ -260,15 +260,35 @@ describe('script-executor', () => {
         expect(env.NEXGILE_PAGE_DATA_DIR).toBe(join(workspaceDir, 'artifacts', 'dash', 'data'));
         expect(env.PATH).toBeUndefined();
         // Every key is NEXGILE_* or a documented essential
-        const essentials = new Set(IS_WINDOWS
-          ? ['USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP']
-          : ['HOME']);
+        const essentials = new Set([
+          ...(IS_WINDOWS
+            ? ['USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP']
+            : ['HOME']),
+          'UV_PYTHON_INSTALL_DIR',
+          'UV_CACHE_DIR',
+        ]);
         for (const key of Object.keys(env)) {
           expect(key.startsWith('NEXGILE_') || essentials.has(key)).toBe(true);
         }
       } finally {
         delete process.env.NEXGILE_TEST_PASSTHROUGH;
         delete process.env.NOT_CRAFT_SECRET;
+      }
+    });
+
+    it('says where uv has its Python, which a cloud workspace has in its image', () => {
+      const before = { python: process.env.UV_PYTHON_INSTALL_DIR, cache: process.env.UV_CACHE_DIR };
+      process.env.UV_PYTHON_INSTALL_DIR = '/opt/uv/python';
+      process.env.UV_CACHE_DIR = '/data/home/.cache/uv';
+      try {
+        const env = buildBaseScriptEnv({ workspaceRootPath: workspaceDir, page: 'dash' });
+        expect(env.UV_PYTHON_INSTALL_DIR).toBe('/opt/uv/python');
+        expect(env.UV_CACHE_DIR).toBe('/data/home/.cache/uv');
+      } finally {
+        if (before.python === undefined) delete process.env.UV_PYTHON_INSTALL_DIR;
+        else process.env.UV_PYTHON_INSTALL_DIR = before.python;
+        if (before.cache === undefined) delete process.env.UV_CACHE_DIR;
+        else process.env.UV_CACHE_DIR = before.cache;
       }
     });
   });
