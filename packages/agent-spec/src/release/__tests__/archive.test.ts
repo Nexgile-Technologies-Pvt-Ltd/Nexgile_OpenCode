@@ -10,6 +10,7 @@ import { example, examples } from '../../files/__tests__/helpers.ts'
 import { PACKAGE_LIMITS } from '../../schema/index.ts'
 import { bytesOf, join } from '../bytes.ts'
 import { packPackage, RELEASE_LIMITS, REPORT_PATH, STATEMENT_PATH, unpackPackage } from '../index.ts'
+import { tarOf } from '../tar.ts'
 import { hex, large, rawArchive, rawTar, small, zipped, type RawEntry } from './helpers.ts'
 
 const pack = (files: Map<string, Uint8Array>, release?: Parameters<typeof packPackage>[1]) => {
@@ -24,6 +25,9 @@ const refusal = (archive: Uint8Array) => {
   return `${result.problems[0]!.file}: ${result.problems[0]!.message}`
 }
 const head: RawEntry = { path: 'agent-package.yaml', content: small().get('agent-package.yaml')! }
+
+/** Signs that cannot be made smaller, so the packed data get as long as the test wants them. */
+const noise = (length: number) => new Uint8Array(createHash('shake256', { outputLength: length }).update('noise').digest())
 
 /** Bytes that count how many pieces of them were read. */
 class Watched extends Uint8Array {
@@ -57,6 +61,25 @@ describe('the archive', () => {
     for (const size of [0, 1, 511, 512, 513, PACKAGE_LIMITS.fileBytes]) files.set(`policies/p-${size}.cedar`, new Uint8Array(size).fill(7))
     const unpacked = unpackPackage(pack(files))
     expect(unpacked.ok && new Map(unpacked.files)).toEqual(new Map([...files].sort()))
+  })
+
+  test('holds as many files and as many bytes as a package may have, and the statement and the report beside them do not count', () => {
+    const beside = [{ path: REPORT_PATH, content: new Uint8Array(RELEASE_LIMITS.reportBytes) }, { path: STATEMENT_PATH, content: '{}' }].sort((a, b) => (a.path < b.path ? -1 : 1))
+    const many = Array.from({ length: PACKAGE_LIMITS.files }, (_, at) => ({ path: `policies/p-${String(at).padStart(5, '0')}.cedar`, content: '' }))
+    const heavy = Array.from({ length: PACKAGE_LIMITS.packageBytes / PACKAGE_LIMITS.fileBytes }, (_, at) => ({ path: `policies/p-${at + 10}.cedar`, content: new Uint8Array(PACKAGE_LIMITS.fileBytes) }))
+    for (const files of [many, heavy]) {
+      const unpacked = unpackPackage(rawArchive([...beside, ...files]))
+      expect(unpacked.ok && unpacked.files.size).toBe(files.length)
+    }
+    expect(refusal(rawArchive([...beside, ...many, { path: 'policies/q.cedar', content: '' }]))).toBe(': A package has at most 2000 files. This archive has more.')
+  }, 30_000)
+
+  test('comes back with every byte also when its files cannot be made smaller', () => {
+    for (const length of [15_000, 65_535, 66_000, 200_000, PACKAGE_LIMITS.fileBytes]) {
+      const files = small().set('policies/noise.cedar', noise(length))
+      const unpacked = unpackPackage(pack(files))
+      expect(unpacked.ok && unpacked.files.get('policies/noise.cedar')).toEqual(files.get('policies/noise.cedar'))
+    }
   })
 
   test('is a plain tar.gz: the tar of the system unpacks it, and what it packs is refused with a sentence', async () => {
@@ -122,6 +145,7 @@ describe('an archive is refused', () => {
     ['agents/Reader.yaml', 'An id has only small letters a to z, digits and hyphens'],
     ['agents/pr\u00fcfer.yaml', 'An id has only small letters a to z, digits and hyphens'],
     ['agents/pru\u0308fer.yaml', 'An id has only small letters a to z, digits and hyphens'],
+    ['\ufeffagents/a.yaml', 'This path has a character that cannot stand in the name of a file on every system.'],
     ['agents/con.yaml', '"con" cannot be an id, because Windows cannot make a file with this name.'],
     ['agents/a\nb.yaml', 'This path has a character that cannot stand in the name of a file on every system.'],
   ])('with the path %j', async (path, words) => {
@@ -148,6 +172,26 @@ describe('an archive is refused', () => {
     expect(refusal(rawArchive([{ ...head, ...change }]))).toBe('agent-package.yaml: This archive is damaged, or another program has made it. Pack the folder again with this program.')
   })
 
+  test('with a name that is empty or cannot be read, or one that takes its whole field', () => {
+    const nameless = ': This archive has an entry without a name that can be read.'
+    expect(refusal(rawArchive([{ path: '' }]))).toBe(nameless)
+    expect(refusal(rawArchive([{ path: 'x', put: { 0: '\xff\xfe' } }]))).toBe(nameless)
+    // there is no zero between the name and the rights that follow it, and they do not belong to it
+    const long = `agents/${'a'.repeat(88)}.yaml`
+    expect(long).toHaveLength(100)
+    expect(refusal(rawArchive([{ path: long }]))).toStartWith(`${long}: An id has`)
+    expect(refusal(zipped(new Uint8Array(1_024).fill(65)))).toBe(`${'A'.repeat(100)}: This is no plain file. An archive of a package holds files only. Pack the folder again with this program.`)
+    expect(tarOf([{ path: long, bytes: new Uint8Array(0) }]).length).toBe(1_536)
+    const said = (() => {
+      try {
+        return tarOf([{ path: `${long}l`, bytes: new Uint8Array(0) }]).length
+      } catch (error) {
+        return (error as Error).message
+      }
+    })()
+    expect(said).toBe('This path has more than 100 bytes.')
+  })
+
   test('with bytes in the gaps or behind the end', async () => {
     const tar = rawTar([{ path: 'models.yaml', content: 'x' }])
     const gap = tar.slice()
@@ -163,14 +207,12 @@ describe('an archive is refused', () => {
     const archive = pack(small())
     const long = new Watched(join([archive.subarray(0, -8), new Uint8Array(50_000_000), archive.subarray(-8)]))
     expect(refusal(long)).toBe(': This file is no archive of a package, or a part of it is missing or damaged.')
-    expect(long.pieces).toBeLessThan(5)
+    expect(long.pieces).toBeLessThan(10)
   })
 
   const none = ': This file is no archive of a package, or a part of it is missing or damaged.'
 
   test('with bytes behind the packed data that nobody has signed, few or many', () => {
-    /** Signs that cannot be made smaller, so the packed data get as long as the test wants them. */
-    const noise = (length: number) => new Uint8Array(createHash('shake256', { outputLength: length }).update('noise').digest())
     // the archive is read in pieces of 16 KB: its end lies before, on and behind the end of one
     const lengths = [1, ...Array.from({ length: 70 }, (_, at) => 15_700 + at * 11), 40_000]
     const archives = [pack(small()), pack(large()), ...lengths.map((length) => rawArchive([{ path: 'models.yaml', content: noise(length) }]))]
@@ -183,6 +225,28 @@ describe('an archive is refused', () => {
       expect(refusal(join([archive, archive]))).toBe(none)
       expect(refusal(join([archive, new Uint8Array(1)]))).toBe(none)
     }
+  })
+
+  /** An archive whose blocks are not packed and have `each` bytes: 5 more for the head of each one, so its length can be chosen. */
+  const stored = (tar: Uint8Array, each: number) => {
+    const blocks = Array.from({ length: Math.ceil(tar.length / each) }, (_, at) => tar.subarray(at * each, (at + 1) * each))
+    const headOf = ({ length }: Uint8Array, isLast: boolean) => new Uint8Array([isLast ? 1 : 0, length & 0xff, length >> 8, ~length & 0xff, (~length >> 8) & 0xff])
+    const plain = zipped(tar)
+    return join([plain.subarray(0, 10), ...blocks.flatMap((block, at) => [headOf(block, at === blocks.length - 1), block]), plain.subarray(-8)])
+  }
+
+  test('with a byte too many or too few, where the packed data end exactly with a piece of 16 KB', () => {
+    for (const pieces of [1, 2]) {
+      const tar = rawTar([{ path: 'models.yaml', content: noise(pieces * 16_384 - 2_560 - 1_536) }])
+      const archive = stored(tar, tar.length / 512)
+      expect(archive.length - 18).toBe(pieces * 16_384)
+      expect(unpackPackage(archive).ok).toBe(true)
+      for (const wrong of [join([archive.subarray(0, -8), new Uint8Array(1), archive.subarray(-8)]), join([archive.subarray(0, -9), archive.subarray(-8)])]) expect(refusal(wrong)).toBe(none)
+    }
+  })
+
+  test('but not for a block of the largest size, which gives nothing before its end', () => {
+    expect(unpackPackage(stored(rawTar([{ path: 'models.yaml', content: noise(150_000) }]), 65_535)).ok).toBe(true)
   })
 
   test('with another head of gzip than ours: a time, a name, a comment or a system', () => {

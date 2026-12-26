@@ -13,6 +13,8 @@ const BLOCK = 512
 const LONGEST_PATH = 100
 /** How much of the archive is unpacked in one go: at most about 16 MB can come out of it. */
 const PIECE = 16 * 1024
+/** So many pieces can give nothing: data that cannot be made smaller stand in blocks of 64 KB, and the library gives such a block as a whole. */
+const SILENT_PIECES = 4
 
 export interface Entry {
   path: string
@@ -96,6 +98,7 @@ function* unzip(archive: Uint8Array): Generator<Uint8Array> {
   const inflate = new Inflate((bytes) => made.push(bytes))
   let sum = 0xffffffff
   let size = 0
+  let silent = 0
   for (let at = GZIP_HEAD.length; at < end; at += PIECE) {
     const isLast = at + PIECE >= end
     try {
@@ -109,8 +112,9 @@ function* unzip(archive: Uint8Array): Generator<Uint8Array> {
       size += bytes.length
       yield bytes
     }
-    // Only what stands behind the end gives nothing
-    if (size === before && !isLast) throw damaged()
+    // What gives nothing for longer stands behind the end
+    silent = size === before ? silent + 1 : 0
+    if (silent > SILENT_PIECES) throw damaged()
   }
   const tail = new DataView(archive.buffer, archive.byteOffset + end, GZIP_TAIL)
   if (tail.getUint32(0, true) !== (sum ^ 0xffffffff) >>> 0 || tail.getUint32(4, true) !== size || !needsAll(archive.subarray(GZIP_HEAD.length, end))) throw damaged()

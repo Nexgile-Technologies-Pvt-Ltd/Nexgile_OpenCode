@@ -135,7 +135,7 @@ describe('the test report', () => {
   })
 
   test('that was taken out or added is refused also where none is needed', async () => {
-    expect(await reason(await changed(good, (entries) => entries.delete(REPORT_PATH)), { test_report: 'optional' })).toBe('test_report_missing')
+    expect(await verdict(await changed(good, (entries) => entries.delete(REPORT_PATH)), { test_report: 'optional' })).toBe('test_report_missing: The test report that belongs to this release is missing in the file.')
     expect(await reason(await changed(await release({ report: undefined }), (entries) => entries.set(REPORT_PATH, REPORT)), { test_report: 'optional' })).toBe('digest_differs')
   })
 })
@@ -163,6 +163,9 @@ describe('keys', () => {
     const from = (now: string) => verdict(good, { keys: [trusted(0, { valid_from: '2027-01-01T00:00:00Z' })], now: new Date(now) })
     expect(await from('2026-12-31T23:59:59Z')).toBe('key_expired: The key "Key 0" is valid from 2027-01-01 on, and not yet.')
     expect(await from('2027-01-01T00:00:00Z')).toBe('ok')
+    const later = trusted(0, { valid_from: '2027-01-01T00:00:00Z', valid_until: '2028-01-01T00:00:00Z' })
+    expect(await verdict(good, { keys: [later], now: new Date('2026-12-31T23:59:59Z') })).toBe('key_expired: The key "Key 0" is valid from 2027-01-01 on, and not yet.')
+    expect(await verdict(good, { keys: [later], now: new Date('2028-01-01T00:00:00Z') })).toStartWith('key_expired: The key "Key 0" was valid until 2028-01-01.')
   })
 
   test('without a time, the dates are compared with now', async () => {
@@ -200,7 +203,7 @@ describe('keys', () => {
         entries.set(STATEMENT_PATH, writeEnvelope(envelope))
       })
     expect(await reason(await withId(''), { keys: [trusted(1), trusted()] })).toBe('ok')
-    expect(await reason(await withId(''), { keys: [trusted(1)] })).toBe('unknown_key')
+    expect(await verdict(await withId(''), { keys: [trusted(1)] })).toStartWith('unknown_key: The key of this release is not trusted here.')
     expect(await reason(await withId((await readPublicKey(testKey(1).public_key))!.id), { keys: [trusted(1), trusted()] })).toBe('bad_signature')
   })
 
@@ -211,6 +214,7 @@ describe('keys', () => {
         entries.set(STATEMENT_PATH, writeEnvelope({ ...envelope, signatures: Array.from({ length: count }, () => envelope.signatures[0]!) }))
       })
     expect(await verdict(await withSignatures(0))).toBe('not_a_release: Nobody has signed this release.')
+    expect(await verdict(await withSignatures(10))).toBe('ok')
     expect(await verdict(await withSignatures(11))).toBe('not_a_release: A release has at most 10 signatures. This one has 11.')
   })
 
@@ -229,7 +233,8 @@ describe('keys', () => {
     expect(await wrong({ valid_until: '2027-01-31T00:00:00' })).toContain('with its zone')
     expect(await wrong({ state: 'on' })).toContain('state')
     expect(await wrong({ valid_untill: '2020-01-01T00:00:00Z' })).toContain('valid_untill')
-    expect(check(good, { now: new Date('soon') })).rejects.toThrow('"now" is no time.')
+    expect(await wrong({ name: undefined })).toStartWith('The trusted key 2 cannot be used: name: ')
+    await expect(check(good, { now: new Date('soon') })).rejects.toThrow('"now" is no time.')
   })
 })
 
