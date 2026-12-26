@@ -63,6 +63,11 @@ const MORE = {
   'strand-of-rounds': ENDS('kind: repeat, max: 2, until: "${input.isClosed}", steps: [{ id: stop, title: Stop, kind: end, result: closed, when: "${input.isClosed}" }], on_failure: stop'),
   outer: ['invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }', '{ id: inside, title: Inside, kind: workflow, workflow: short, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}" } }', '{ refund: "${steps.inside.output.refund}" }'],
   long: ['note: { type: string }', '{ id: first, title: First, kind: workflow, workflow: same, with: { note: "${input.note}" } }, { id: second, title: Second, kind: workflow, workflow: same, with: { note: "${steps.first.output.note}" } }', '{ note: "${steps.second.output.note}" }'],
+  twice: [
+    'note: { type: string }',
+    Array.from({ length: 20 }, (_, i) => `{ id: s${i}, title: S, kind: repeat, max: 1, until: "true", steps: [{ id: r${i}, title: R, kind: rule, rule: refund-allowed, with: { customerId: c, paidBy: c, amount: "1.00", total: "1.00", refunded: "0.00", currency: EUR, status: paid } }], output: { note: "${(i === 0 ? '${input.note}' : `\${steps.s${i - 1}.output.note}`).repeat(2)}" } }`).join(', '),
+    '{ note: "${steps.s19.output.note}" }',
+  ],
   same: ['note: { type: string }', '{ id: rest, title: Rest, kind: wait, for: 1s }', '{ note: "${input.note}" }'],
 }
 const more = Object.entries(MORE).map(([id, [input, steps, output]]): [string, string] => [`workflows/${id}.yaml`, `id: ${id}\ntitle: ${id}\ntime_zone: UTC\ncase: { key: "\${run.id}" }\ntriggers: [{ id: by-hand, kind: manual }]\ninput: { type: object, properties: { ${input} }, required: [${[...input!.matchAll(/(\w+): \{/g)].map(([, name]) => name).join(', ')}] }\nsteps: [${steps}]\noutput: ${output}\ndeadline: 1d\n`])
@@ -206,6 +211,13 @@ describe('one run of a draft', () => {
     expect(step(id, 'book')!.asks).toMatchObject([{ state: 'given', about: { given: 1 } }])
     // what a person says after the end changes nothing
     expect((await runsIn('try-out')).find((run) => run.id === id)).toMatchObject({ isTest: true, state: 'done', startedBy: { kind: 'api', id: 'studio' }, release: { version: expect.stringMatching(/^1\.\d+\.\d+\+draft\.[0-9a-f]{16}$/) } })
+  }, 60_000)
+
+  test('a step that would hand on too much says so, and the largest value before it is told in short', async () => {
+    const id = order({ start: { workflow: 'twice' }, input: { note: 'x'.repeat(1_000) } })
+    const problem = { code: 'value_too_large', message: expect.stringContaining('This would hold more than 20 million characters') }
+    expect(await resultOf(id)).toMatchObject({ state: 'failed', problem })
+    expect([step(id, 's13')?.state, step(id, 's14'), step(id, 's15')]).toEqual(['done', expect.objectContaining({ state: 'failed', problem: expect.objectContaining(problem) }), undefined])
   }, 60_000)
 
   test('nobody of the area is asked, nobody of them can answer, and the draft stands in no list of releases', async () => {
