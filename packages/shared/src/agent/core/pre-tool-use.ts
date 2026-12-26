@@ -209,8 +209,27 @@ function expandToolPath(path: string): string {
   return expandPath(path);
 }
 
+/** Tools that only read a file. */
+const FILE_READ_TOOLS = new Set(['Read', 'Glob', 'Grep']);
+
 /**
- * Expand ~ paths in file tool inputs.
+ * One of the app's docs under a home folder that the model made up: file tools take absolute paths, so a model writes
+ * `~/.nexgile-opencode/docs/x.md` out itself and guesses (`/root/.nexgile-opencode/docs/x.md`). Null when the path is
+ * something else or is there.
+ */
+function guessedAppDoc(path: string): string | null {
+  const marker = APP_DOCS.slice(1);
+  const slashes = path.replace(/\\/g, '/');
+  const at = slashes.lastIndexOf(marker);
+  if (at < 0) return null;
+  const rest = slashes.slice(at + marker.length);
+  if ((rest !== '' && !rest.startsWith('/')) || rest.split('/').includes('..') || existsSync(path)) return null;
+  const doc = join(resolveConfigDir(), 'docs', rest);
+  return existsSync(doc) ? doc : null;
+}
+
+/**
+ * Expand ~ paths in file tool inputs, and find the app's docs where a model guessed the home folder.
  *
  * Handles multiple path parameters:
  * - file_path: Used by Read, Write, Edit, MultiEdit
@@ -252,6 +271,16 @@ export function expandToolPaths(
     const expandedPath = expandToolPath(input.path);
     onDebug?.(`Expanding search path: ${input.path} → ${expandedPath}`);
     updatedInput = { ...(updatedInput || input), path: expandedPath };
+  }
+
+  if (FILE_READ_TOOLS.has(toolName)) {
+    for (const key of ['file_path', 'path']) {
+      const value = (updatedInput || input)[key];
+      const doc = typeof value === 'string' ? guessedAppDoc(value) : null;
+      if (!doc) continue;
+      onDebug?.(`The app's docs under a guessed home folder: ${String(value)} → ${doc}`);
+      updatedInput = { ...(updatedInput || input), [key]: doc };
+    }
   }
 
   return {
