@@ -50,7 +50,7 @@ The first start downloads two images, once, and says how long that took. The lin
 nexgile-agents dev --run broken-lamp --record ../lamp.recording.json
 ```
 
-Each run that ends goes into the file: its input, what every model and every business system answered, the events, and what people decided. Your colleague needs the folder and the file, and nothing else: no key, no settings, no business system. Nothing is changed anywhere, and nothing is paid.
+Each run that ends goes into the file: its input, what every model and every business system answered, the events, what people decided, and the files that they gave, whole. Your colleague needs the folder and the file, and nothing else: no key, no settings, no business system. Nothing is changed anywhere, and nothing is paid.
 
 ```sh
 nexgile-agents dev --replay ../lamp.recording.json
@@ -66,7 +66,7 @@ L-1: as in the recording, 1 step.
 Replayed 1 run: as in the recording.
 ```
 
-- **Look through the file before you give it to somebody.** It has the true data of your business systems, also what the Runtime hides from the model. It has no key and no address of a system. Write it beside the folder of the package, not into it: everything in the folder becomes part of a release.
+- **Look through the file before you give it to somebody.** It has the true data of your business systems, also what the Runtime hides from the model. The files that people gave are under `files`, in base64. It has no key and no address of a system. Write it beside the folder of the package, not into it: everything in the folder becomes part of a release.
 - **The newest run counts.** A run of the same workflow with the same input takes the place of the one before. A run that has not ended is not in the file, and `dev` says so at the end. Neither is one that somebody has ended with a stop. A new `--record` begins the file anew.
 - **A replay begins anew each time**, with a database of its own. Your own runs stay as they are. Save a file, and all runs of the recording are played again. So you see at once whether a change of the package changes what it does.
 - **The clock** is that of the recording, so a rule about a date decides as it did then. A step that waits for an hour waits for an hour again.

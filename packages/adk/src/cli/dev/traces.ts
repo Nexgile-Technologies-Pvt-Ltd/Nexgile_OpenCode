@@ -1,5 +1,5 @@
 /** What each run did, from its events: for a recording, and for the comparison of a replay with it. */
-import { MISFIT, stepName, tapeLines, type InnerRun, type RecordedAnswer, type RecordedStep } from '@nexgile/agent-spec/recording'
+import { MISFIT, stepName, tapeLines, type InnerRun, type RecordedAnswer, type RecordedStep, type TapeLine } from '@nexgile/agent-spec/recording'
 import { readFileSync } from 'node:fs'
 import type { Place } from './place.ts'
 import type { Event, Hear } from './runs.ts'
@@ -26,6 +26,11 @@ type Decided = { person: string; answer: 'yes' | 'no'; reason: string | null; wa
 /** The Runtime writes it into the folder of its settings. */
 export const TAPE = 'tape.jsonl'
 export const tapeOf = (place: Place) => tapeLines(readFileSync(place.path(TAPE), 'utf8'))
+
+/** What people gave in a run with their answers, by the name of the field: the last one, because it is the one that was taken. */
+export function givenIn(lines: readonly TapeLine[], run: string): Array<Extract<TapeLine, { kind: 'file' }>> {
+  return [...new Map(lines.flatMap((line) => (line.kind === 'file' && line.run === run ? [[line.name, line] as const] : []))).values()]
+}
 
 /** What the Runtime calls a run that a step of another run started. Nothing: it began before the recording, and stands in none. */
 export const innerNameIn = (place: Place, id: string): string => tapeOf(place).flatMap((line) => (line.kind === 'inner' && line.id === id ? [line.name] : []))[0] ?? ''

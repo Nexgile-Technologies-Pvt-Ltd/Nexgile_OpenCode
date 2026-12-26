@@ -4,14 +4,15 @@
  */
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { innerName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, type AskedOfModel, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import { innerName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
 import type { JsonObject, ModelClient, ModelRequest, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
 import type { Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
 import { inputDigest } from '@nexgile/agent-runtime/ledger'
+import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { getRun, NO_WORKER, type Store } from '@nexgile/agent-runtime/store'
+import { getQuestion, getQuestionFile, getRun, loadFile, NO_WORKER, type Store } from '@nexgile/agent-runtime/store'
 import { HELD_BACK } from '@nexgile/agent-runtime/workers'
 import { errorWords, type Log } from '../log.ts'
 import { SettingsError } from '../settings.ts'
@@ -75,6 +76,8 @@ export class Tape {
   private readonly places = new Map<string, Promise<PlaceOfRun>>()
   /** By their id: the runs that a step of another one started, with the run that nobody else started. */
   private readonly inner = new Map<string, { root: string; name: string }>()
+  /** What people gave with their answers, by the run that nobody else started. */
+  private readonly files = new Map<string, GivenFile[]>()
 
   constructor(private readonly options: TapeOptions) {
     this.player = options.play && new Player(options.play)
@@ -82,6 +85,7 @@ export class Tape {
     for (const line of this.lines()) {
       if (line.kind === 'start') this.player?.begins(line)
       if (line.kind === 'inner') this.inner.set(line.id, { root: line.run, name: line.name })
+      if (line.kind === 'file') this.gave(line.run, line)
     }
   }
 
@@ -129,7 +133,7 @@ export class Tape {
     }
     const { root, name, ownOfRoot, began } = await known
     const inner = [...this.inner].flatMap(([id, one]) => (one.root === root ? [{ id, name: one.name, at: began.get(id) }] : []))
-    return { root, step: stepName(name, stepOf(at.key)), own: ownValues(ownOfRoot, inner) }
+    return { root, step: stepName(name, stepOf(at.key)), own: ownValues(ownOfRoot, inner, this.files.get(root)) }
   }
 
   private async placeOf(areaId: string, runId: string): Promise<PlaceOfRun> {
@@ -215,6 +219,33 @@ export class Tape {
       },
       resultOf: (areaId, runId) => runs.resultOf(areaId, runId),
       cancelAll: (areaId, parentRunId, reason) => runs.cancelAll(areaId, parentRunId, reason),
+    }
+  }
+
+  private gave(root: string, { name, id }: GivenFile): void {
+    this.files.set(root, [...(this.files.get(root) ?? []).filter((one) => one.name !== name), { name, id }])
+  }
+
+  /** Knows of each file before its answer goes to the run. The bytes stand in the recording, because a replay has another store. */
+  questions(questions: PostgresQuestions): PostgresQuestions {
+    const answer: PostgresQuestions['answer'] = async (input) => {
+      await this.keepFiles(input)
+      return questions.answer(input)
+    }
+    return Object.create(questions, { answer: { value: answer } }) as PostgresQuestions
+  }
+
+  private async keepFiles({ areaId, questionId, answer }: Parameters<PostgresQuestions['answer']>[0]): Promise<void> {
+    const { store } = this.options
+    for (const value of Object.values(answer ?? {})) {
+      const file = typeof value === 'string' ? await store.inArea(areaId, (tx) => getQuestionFile(tx, value), 'recording.file') : null
+      const bytes = file?.questionId === questionId ? await loadFile(store.objects, areaId, file) : null
+      if (!file || !bytes) continue
+      const { requestKey } = (await store.inArea(areaId, (tx) => getQuestion(tx, { id: questionId }), 'recording.question'))!
+      const { root, name } = await this.placeOf(areaId, file.runId)
+      const line = { kind: 'file' as const, run: root, id: file.id, name: `${stepName(name, stepOf(requestKey))}/${file.field}`, file: file.name, type: file.type, base64: Buffer.from(bytes).toString('base64') }
+      this.write(line)
+      this.gave(root, line)
     }
   }
 

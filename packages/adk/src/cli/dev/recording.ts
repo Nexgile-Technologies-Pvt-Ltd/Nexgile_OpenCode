@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { isSameInput, named, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, type RecordedRun, type Recording } from '@nexgile/agent-spec/recording'
+import { isSameInput, named, nameOfFile, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, type RecordedRun, type Recording } from '@nexgile/agent-spec/recording'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Surroundings } from '../command.ts'
 import { CommandError, fileError, wrongUse } from '../exit.ts'
@@ -13,7 +13,7 @@ import { count } from '../text.ts'
 import { writeWhole } from '../whole-file.ts'
 import type { Place } from './place.ts'
 import type { DevFile } from './settings.ts'
-import { TAPE, tapeOf, type Trace } from './traces.ts'
+import { givenIn, TAPE, tapeOf, type Trace } from './traces.ts'
 
 export function readRecording(given: string, { cwd }: Surroundings): Recording {
   const path = resolve(cwd, given)
@@ -94,11 +94,17 @@ export class Recorder {
     const { workflow, input, at } = start
     const events = lines.flatMap((line) => (line.kind === 'event' && line.at >= at ? [line.event] : []))
     const own = { id: trace.id, caseId: start.case, at }
+    const given = givenIn(lines, trace.id)
+    const said = named({ people: trace.people, events }, ownValues(own, trace.inner, given))
+    // an answer that was not taken may have had one more
+    const inAnswers = JSON.stringify(said.people)
+    const files = given.filter(({ name }) => inAnswers.includes(`\${${nameOfFile(name)}}`)).map(({ name, file, type, base64 }) => ({ name, file, type, base64 }))
     const run: RecordedRun = {
       workflow, at, started_by: trace.startedBy, input,
       calls: lines.flatMap((line) => (line.kind === 'call' && line.run === trace.id ? [line.call] : [])),
-      ...named({ people: trace.people, events }, ownValues(own, trace.inner)),
-      ...outcomeOf(trace, own, trace.inner),
+      ...said,
+      ...(files.length > 0 && { files }),
+      ...outcomeOf(trace, own, trace.inner, given),
     }
     this.runs = [...this.runs.filter((one) => !isSameInput(one, run)), run]
     this.work = this.work.then(() => this.write(trace))

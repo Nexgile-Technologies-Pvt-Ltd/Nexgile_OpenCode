@@ -1,11 +1,16 @@
 import { describe, expect, test } from 'bun:test'
-import { MISFIT, type RecordedRun, type Recording } from '@nexgile/agent-spec/recording'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { MISFIT, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { settingsToRecord } from '../recording.ts'
+import type { Surroundings } from '../../command.ts'
+import type { Place } from '../place.ts'
+import { readRecording, Recorder, settingsToRecord } from '../recording.ts'
 import { difference, settingsOfReplay } from '../replay.ts'
 import type { Event } from '../runs.ts'
 import type { DevFile } from '../settings.ts'
-import { Traces, type Trace } from '../traces.ts'
+import { TAPE, Traces, type Trace } from '../traces.ts'
 
 const step = (name: string, more: Partial<RecordedRun['steps'][number]> = {}) => ({ step: name, result: 'done', problem: null, output: null, ...more })
 const file = (value: DevFile['value']): DevFile => ({ name: 'x', value, findings: [], state: '', findingFor: () => null })
@@ -114,4 +119,36 @@ test('the settings that change what a run does go into the recording and come ba
   expect(Object.keys(value.connections)).toEqual(['ledgerly', 'tools', 'orders'])
   expect(Object.keys(value.models.roles)).toEqual(['judge', 'main'])
   expect(JSON.stringify(value).match(/https?:[^"]+/g)!.every((address) => address.startsWith('http://127.0.0.1:9'))).toBe(true)
+})
+
+describe('files that people gave with their answers', () => {
+  const at = '2026-12-25T09:04:12.106Z'
+  const file = (name: string, id: string, text: string) => ({ kind: 'file' as const, run: 'r1', name, id, file: `${text}.txt`, type: 'text/plain', base64: btoa(text) })
+  const recorded = async (lines: readonly TapeLine[], answer: Record<string, string>) => {
+    const folder = mkdtempSync(join(tmpdir(), 'nexgile-recording-'))
+    try {
+      const place = { path: (name: string) => join(folder, name) } as Place
+      const path = join(folder, 'one.json')
+      const recorder = new Recorder({ path, name: 'one.json', place, settings: () => ({ time_zone: 'UTC' }), package: () => ({ pkg: { manifest: { name: 'refund' } } as AgentPackage, version: '1.0.0' }), tell: () => {} })
+      const start: TapeLine = { kind: 'start', run: 'r1', case: 'c1', workflow: 'refund', input: {}, at }
+      writeFileSync(join(folder, TAPE), [start, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''))
+      recorder.ended({ id: 'r1', name: 'INV-1', workflow: 'refund', inner: [], startedBy: 'developer@localhost', people: [{ step: 'ask', about: 'question', by: 'developer@localhost', answer }], steps: [step('ask', { output: answer })], result: 'done', output: answer, misfit: null })
+      await recorder.idle()
+      return readRecording('one.json', { cwd: folder } as Surroundings).runs[0]!
+    } finally {
+      rmSync(folder, { recursive: true })
+    }
+  }
+
+  test('each stands there whole under the name of its field, and the last one when the first was not taken', async () => {
+    const run = await recorded([file('ask/letter', 'file-1', 'old'), file('ask/photo', 'file-2', 'photo'), file('ask/letter', 'file-3', 'new'), { ...file('ask/letter', 'file-4', 'of another run'), run: 'r2' }], { letter: 'file-3', note: 'x' })
+    // the photo was only in the answer that was not taken
+    expect(run.files).toEqual([{ name: 'ask/letter', file: 'new.txt', type: 'text/plain', base64: btoa('new') }])
+    const named = { letter: '${ask/letter.file}', note: 'x' }
+    expect([run.people[0], run.steps[0]!.output, run.output]).toEqual([{ step: 'ask', about: 'question', by: 'developer@localhost', answer: named }, named, named])
+  })
+
+  test('a run without one is written as before', async () => {
+    expect(await recorded([], { note: 'x' })).not.toHaveProperty('files')
+  })
 })

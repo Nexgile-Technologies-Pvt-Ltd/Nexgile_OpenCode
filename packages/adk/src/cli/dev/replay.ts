@@ -2,7 +2,7 @@
  * `--replay`: starts the runs of a recording again, one after the other. The Runtime gives the answers of the models and of the business
  * systems. Here the people of the recording answer, and each run is compared with what it did then.
  */
-import { filledIn, MISFIT, ordered, outcomeOf, ownValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import { filledIn, MISFIT, nameOfFile, ordered, outcomeOf, ownValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { CommandError } from '../exit.ts'
 import { count } from '../text.ts'
@@ -10,7 +10,7 @@ import type { Person } from './people.ts'
 import type { Place } from './place.ts'
 import { startRun, type Event, type Hear, type Waiting } from './runs.ts'
 import { modelRoles, type DevFile } from './settings.ts'
-import { innerNameIn, tapeOf, Traces, type Trace } from './traces.ts'
+import { givenIn, innerNameIn, tapeOf, Traces, type Trace } from './traces.ts'
 
 /** Nothing listens there, and nobody goes there. */
 const NOWHERE = 'http://127.0.0.1:9'
@@ -41,6 +41,8 @@ interface Outcome {
   outcome: 'taken' | 'late' | 'refused'
   problem: { message: string } | null
 }
+/** `file` is null when it is not taken. */
+type Given = Omit<Outcome, 'outcome'> & { file: { id: string } | null }
 
 export interface ReplayOptions {
   recording: Recording
@@ -55,6 +57,8 @@ export interface ReplayOptions {
 
 /** One run that replays one of the recording. */
 interface Played {
+  /** What the people of the recording gave with their answers. */
+  files: NonNullable<RecordedRun['files']>
   /** What the people and the events of the recording have not said yet. */
   answers: RecordedAnswer[]
   events: RecordedRun['events']
@@ -106,7 +110,7 @@ export class Replay {
     const ended = Promise.withResolvers<Trace | null>()
     // what this run asks is answered once it is known which one it is
     const starting = startRun(this.starterOf(of), pkg, of.workflow, of.input).then((id) => {
-      this.played.set(id, { answers: [...of.people], events: [...of.events], isTelling: false, end: ended.resolve })
+      this.played.set(id, { files: of.files ?? [], answers: [...of.people], events: [...of.events], isTelling: false, end: ended.resolve })
       return id
     })
     this.work = Promise.allSettled([this.work, starting])
@@ -125,7 +129,7 @@ export class Replay {
     const trace = await ended.promise
     this.played.delete(id)
     if (!trace) return false
-    const other = trace.misfit ?? difference(of, outcomeOf(trace, this.startOf(trace), trace.inner))
+    const other = trace.misfit ?? difference(of, outcomeOf(trace, this.startOf(trace), trace.inner, givenIn(tapeOf(this.options.place), trace.id)))
     tell(`${trace.name}: ${other === null ? `as in the recording, ${count(of.steps.length, 'step')}.` : `not as in the recording. ${other}`}`)
     return other === null
   }
@@ -179,18 +183,32 @@ export class Replay {
     }
     const [said] = run.answers.splice(at, 1) as [RecordedAnswer]
     const own = ownValues(this.startOf(root), root.inner)
-    const say = async (by: string, route: string, body: Record<string, unknown>): Promise<boolean> => {
-      const person = people.find(({ email }) => email === by)
-      if (!person) {
-        tell(`${one.place}: ${by} of the recording is not here, so somebody else has to answer.`)
-        return false
-      }
-      const { outcome, problem } = await person.call<Outcome>(route, { method: 'POST', params: { id: one.id }, body: filledIn(body, own) })
-      if (outcome !== 'refused') return true
-      tell(`${one.place}: the answer of the recording is not taken. ${problem?.message ?? ''}`.trim())
-      return false
+    const personOf = (by: string): Person | null => {
+      const person = people.find(({ email }) => email === by) ?? null
+      if (!person) tell(`${one.place}: ${by} of the recording is not here, so somebody else has to answer.`)
+      return person
     }
-    if (said.about === 'question') return said.by === null || say(said.by, '/api/v1/areas/:area/questions/:id/answer', { answer: said.answer })
+    const isTaken = ({ problem }: Pick<Outcome, 'problem'>, taken: boolean): boolean => {
+      if (!taken) tell(`${one.place}: the answer of the recording is not taken. ${problem?.message ?? ''}`.trim())
+      return taken
+    }
+    const say = async (by: string, route: string, body: Record<string, unknown>, more = own): Promise<boolean> => {
+      const said = await personOf(by)?.call<Outcome>(route, { method: 'POST', params: { id: one.id }, body: filledIn(body, more) })
+      return said !== undefined && isTaken(said, said.outcome !== 'refused')
+    }
+    if (said.about === 'question') {
+      if (said.by === null) return true
+      // the files first: in the answer stand the numbers that they get now
+      const numbers: Record<string, string> = {}
+      for (const [field, value] of Object.entries(said.answer ?? {})) {
+        const given = run.files.find(({ name }) => value === `\${${nameOfFile(name)}}`)
+        if (!given) continue
+        const added = await personOf(said.by)?.call<Given>('/api/v1/areas/:area/questions/:id/files', { method: 'POST', params: { id: one.id }, query: { field, name: given.file, type: given.type }, body: new Uint8Array(Buffer.from(given.base64, 'base64')), contentType: 'application/octet-stream' })
+        if (!added || !isTaken(added, added.file !== null)) return false
+        numbers[nameOfFile(given.name)] = added.file!.id
+      }
+      return say(said.by, '/api/v1/areas/:area/questions/:id/answer', { answer: said.answer }, { ...own, ...numbers })
+    }
     for (const { by, answer, reason, wanted } of said.decisions) {
       if (!(await say(by, '/api/v1/areas/:area/approvals/:id/decide', { answer, ...(reason === null ? {} : { reason }), ...(wanted === null ? {} : { wanted }) }))) return false
     }

@@ -140,6 +140,29 @@ deadline: 30d
   writeFileSync(join(folder, 'tests/team.yaml'), 'id: team\ntitle: A team\nworkflow: team\ninput: { invoiceId: INV-T }\nexpect: { state: done }\n')
 }
 
+/** Somebody is asked for a letter, and an agent reads it: once in a workflow of its own, and once more behind that. The output has the numbers of the files. */
+function letters(folder: string): void {
+  change(join(folder, 'agents/letter-reader.yaml'), 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, format: file }')
+  change(join(folder, 'workflows/refund.yaml'), 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, format: file }')
+  const ask = `  - { id: which, title: Which letter?, kind: ask, to: role:finance-lead, question: Which letter came?, form: [{ id: letter, label: The letter, kind: file, required: true }, { id: photo, label: A photo, kind: file }], deadline: 48h }
+  - { id: read, title: Read it, kind: agent, agent: letter-reader, with: { invoiceId: "\${input.invoiceId}", letter: "\${steps.which.output.letter}" } }`
+  const workflow = (id: string, steps: string, output: string) =>
+    writeFileSync(join(folder, `workflows/${id}.yaml`), `id: ${id}
+title: ${id}
+time_zone: UTC
+case: { key: "\${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
+steps:
+${steps}
+output: ${output}
+deadline: 10d
+`)
+  workflow('given', ask, '{ letter: "${steps.which.output.letter}", amount: "${steps.read.output.amount}" }')
+  workflow('post', `  - { id: first, title: The first one, kind: workflow, workflow: given, with: { invoiceId: "\${input.invoiceId}" } }\n${ask}`, '{ first: "${steps.first.output.letter}", second: "${steps.which.output.letter}" }')
+  writeFileSync(join(folder, 'tests/post.yaml'), 'id: post\ntitle: The post\nworkflow: post\ninput: { invoiceId: INV-P }\nexpect: { state: done }\n')
+}
+
 describe.skipIf(process.platform === 'win32')('a run that people decided at a terminal', () => {
   let recording = ''
   let recorded = ''
@@ -224,6 +247,64 @@ describe.skipIf(process.platform === 'win32')('a run that people decided at a te
     await dev.line(/^INV-2: not as in the recording\. At the step read-letter, the model gets something else now: its instructions, which the package writes\.$/)
     await dev.line(/^Replayed 2 runs: not as in the recording\.$/)
     await stop(dev)
+  }, 60_000)
+
+  test('files that somebody gave: they stand in the recording, and the agents of the colleague read them (#1691)', async () => {
+    const folder = finance.fill(join(folders.root, 'letters'))
+    letters(folder)
+    const texts = { 'first.txt': 'The lamp arrived broken.', 'second.md': '# The sofa\n\nIt came late. ☎', 'photo.jpg': new Uint8Array([0xff, 0xd8, 0, 1, 2, 0xff]) }
+    for (const [name, text] of Object.entries(texts)) writeFileSync(join(folders.root, name), text)
+    const path = join(folders.root, 'letters.json')
+    const dev = folders.atTerminal(folder, ['--record', path])
+    await dev.line(READY)
+    await dev.line(IDLE)
+    finance.reads('10.00')
+    dev.type('run post')
+    await dev.line(/^Developer, letter\? /)
+    dev.type('first.txt')
+    await dev.line(/^Developer, photo \(can be empty\)\? /)
+    dev.type('')
+    await dev.line(/^INV-P\/1: done, after /)
+    finance.reads('20.00')
+    await dev.line(/^Developer, letter\? /)
+    dev.type('./second.md')
+    await dev.line(/^Developer, photo \(can be empty\)\? /)
+    dev.type('photo.jpg')
+    await dev.line(/^INV-P is in .*letters\.json now, which has 1 run\.$/)
+    dev.press(CTRL_C)
+    expect(await dev.ended).toBe(0)
+    const [run] = read(path).runs
+    const base64 = (name: keyof typeof texts) => Buffer.from(texts[name] as string).toString('base64')
+    expect(run.files).toEqual([
+      { name: 'first/given/which/letter', file: 'first.txt', type: 'text/plain', base64: base64('first.txt') },
+      { name: 'which/letter', file: 'second.md', type: 'text/markdown', base64: base64('second.md') },
+      { name: 'which/photo', file: 'photo.jpg', type: 'image/jpeg', base64: base64('photo.jpg') },
+    ])
+    expect(run.output).toEqual({ first: '${first/given/which/letter.file}', second: '${which/letter.file}' })
+    expect(JSON.stringify(run)).not.toContain('file-')
+    for (const words of ['The lamp arrived broken.', 'It came late. ☎']) expect(JSON.stringify(finance.vendors.seen)).toContain(words)
+
+    const seen = finance.vendors.seen.length
+    const same = colleague('letters-of-a-colleague', folder)
+    const replay = folders.start(same, ['--replay', path])
+    const link = (await replay.line(LINK))[1]!
+    await replay.line(/^INV-P: as in the recording, \d+ steps\.$/)
+    await replay.line(/^Replayed 1 run: as in the recording\.$/)
+    expect(finance.vendors.seen.length).toBe(seen)
+    // the Console has the files of the replay too, with the same bytes
+    const developer = await comeIn(link, 'developer@localhost')
+    const [, photo] = /"photo":"(file-[\da-f-]+)"/.exec(replay.read())!
+    expect((await developer.call('GET', `/files/${photo}`)).body).toMatchObject({ name: 'photo.jpg', type: 'image/jpeg', size: 6 })
+
+    // another letter in the recording is another one for the model
+    writeFileSync(path, JSON.stringify({ ...read(path), runs: [{ ...run, files: run.files.map((one: { name: string }) => (one.name === 'which/letter' ? { ...one, base64: base64('first.txt') } : one)) }] }))
+    await stop(replay)
+    const other = folders.start(same, ['--replay', path])
+    await other.line(/^INV-P: not as in the recording\. At the step read, the model gets something else now: the input of the step\.$/)
+    // one that the form does not take any more, says so
+    change(join(same, 'workflows/post.yaml'), 'kind: file, required: true }', 'kind: file, required: true, types: [application/pdf] }')
+    await other.line(/^INV-P which: the answer of the recording is not taken\. This question does not take such a file, only application\/pdf\.$/)
+    await stop(other)
   }, 60_000)
 
   test('an agent with helpers, one of which needs a yes, in a step that began once more', async () => {

@@ -27,10 +27,19 @@ export const innerName = (outer: string, step: string, workflow: string): string
 /** The step of a run in a recording, with the name of the run before it when a step of another one started that. */
 export const stepName = (run: string, step: string): string => (run === '' ? step : `${run}/${step}`)
 
-/** `at`: when it began, `2027-01-31T09:30:00.123Z`. `inner`: the runs that its steps started. */
-export const ownValues = (run: { id: string; caseId: string; at: string }, inner: readonly InnerRun[] = []): OwnValues => ({
+/** A file that somebody gave with an answer (#1691). `name`: `ask/letter`, the step that asked and the field. `id`: its number in this run. */
+export interface GivenFile {
+  name: string
+  id: string
+}
+/** What stands in a recording for the number of a file, without `${}`. */
+export const nameOfFile = (name: string): string => `${name}.file`
+
+/** `at`: when it began, `2027-01-31T09:30:00.123Z`. `inner`: the runs that its steps started. `files`: what people gave in it. */
+export const ownValues = (run: { id: string; caseId: string; at: string }, inner: readonly InnerRun[] = [], files: readonly GivenFile[] = []): OwnValues => ({
   'run.id': run.id, 'run.caseId': run.caseId, 'run.startedAt': run.at,
   ...Object.fromEntries(inner.flatMap(({ name, id, at }) => [[`${name}.id`, id], ...(at === undefined ? [] : [[`${name}.startedAt`, at]])])),
+  ...Object.fromEntries(files.map(({ name, id }) => [nameOfFile(name), id])),
 })
 
 /** The sign of a hidden value, `[card 1 kfzqt]`: the letters are drawn anew for each case (`content-checks/signs.ts` of the Runtime). */
@@ -90,6 +99,10 @@ const said = z.discriminatedUnion('about', [
 /** What people said when a step asked them. */
 export type RecordedAnswer = z.infer<typeof said>
 
+/** `name`: as `GivenFile` says it. `file`: what the person called it. */
+const recordedFile = z.strictObject({ name: z.string(), file: z.string(), type: z.string(), base64: z.base64() })
+export type RecordedFile = z.infer<typeof recordedFile>
+
 const run = z.strictObject({
   workflow: z.string(),
   /** When it began. Its replay takes this time: what `today()` is and what a rule says about it stays the same. */
@@ -98,6 +111,8 @@ const run = z.strictObject({
   input: group,
   calls: z.array(call),
   people: z.array(said),
+  /** What they gave with their answers, whole: in the answers stands the name of each. */
+  files: z.array(recordedFile).optional(),
   events: z.array(z.strictObject({ event: z.string(), key: z.string(), value: group })),
   /** What came of each step, in their order, to see where a replay goes another way. */
   steps: z.array(z.strictObject({ step: z.string(), result: z.string(), /** The code of what went wrong. */ problem: z.string().nullable(), output: json })),
@@ -112,8 +127,8 @@ type Outcome = Pick<RecordedRun, 'steps' | 'result' | 'output'>
  * What came of a run, as it is compared with another one. Runs that began beside each other may have begun in the same moment, and in the
  * replay not. So all of them have one name for it here.
  */
-export const outcomeOf = ({ steps, result, output }: Outcome, run: Parameters<typeof ownValues>[0], inner: readonly InnerRun[]): Outcome =>
-  withNames({ steps, result, output }, [...Object.entries(ownValues(run, inner.map(({ name, id }) => ({ name, id })))), ...inner.flatMap(({ at }) => (at === undefined ? [] : [['inner.startedAt', at] as const]))])
+export const outcomeOf = ({ steps, result, output }: Outcome, run: Parameters<typeof ownValues>[0], inner: readonly InnerRun[], files: readonly GivenFile[] = []): Outcome =>
+  withNames({ steps, result, output }, [...Object.entries(ownValues(run, inner.map(({ name, id }) => ({ name, id })), files)), ...inner.flatMap(({ at }) => (at === undefined ? [] : [['inner.startedAt', at] as const]))])
 
 export const RecordingSchema = z.strictObject({
   format: z.literal(RECORDING_FORMAT),
@@ -130,6 +145,8 @@ export type TapeLine =
   | { kind: 'call'; run: string; call: RecordedCall }
   /** Before a step starts another run. `id` and `name`: those of the new one. */
   | { kind: 'inner'; run: string; id: string; name: string }
+  /** Before an answer with this file goes to its run. The same field again: the one before was not taken. */
+  | ({ kind: 'file'; run: string; id: string } & RecordedFile)
   | { kind: 'event'; at: string; event: RecordedRun['events'][number] }
 
 /** Reads the lines. A last one that is cut off, because the disk was full or the program was killed, is left out. */
