@@ -102,10 +102,10 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
   }
 }
 
-/** All of them, each as a package that holds only the changed file. */
-export function* everyChange(): Generator<OneChange> {
+/** All of them, each as a package that holds only the changed file. `parts`: only those. */
+export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PARTS) as PartName[]): Generator<OneChange> {
   for (const { name, model } of models) {
-    for (const part of Object.keys(PACKAGE_PARTS) as PartName[]) {
+    for (const part of parts) {
       if (part === 'policies' || model[part] === undefined) continue
       const single = PACKAGE_PARTS[part].after === undefined
       const files: [string, unknown][] = single ? [['', model[part]]] : Object.entries(model[part] as object)

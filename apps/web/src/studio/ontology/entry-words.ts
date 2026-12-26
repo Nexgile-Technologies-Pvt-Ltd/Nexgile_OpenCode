@@ -9,6 +9,7 @@ import type { StudioMapKind } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
+import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
 
 export interface EntryRow {
   field: string
@@ -20,13 +21,8 @@ export interface EntryRow {
   technical?: true
 }
 
-/**
- * A draft can hold any text where the format has a few words, and any field. A word that is none of ours stands for itself: asking for its
- * text would load every other string of the app and report a missing one.
- */
-const known = (t: TFunction): TFunction => ((key: string, values?: Record<string, unknown>) => (i18n.exists(key, values) ? t(key, values) : key)) as unknown as TFunction
 // a reference such as `${input.amount}` in a rule or an action is what it gets
-const speaker = (t: TFunction): Speaker => ({ t: known(t), titles: 'action' })
+const speaker = (t: TFunction): Speaker => speakerOf(t, 'action')
 
 type Fields = { [name: string]: Json | undefined }
 const fieldsOf = (value: unknown): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : {})
@@ -34,19 +30,8 @@ const itemsOf = (value: unknown): Json[] => (Array.isArray(value) ? (value as Js
 type Lines = (value: Json, say: Speaker, all: Fields) => string[]
 
 const one = (phrase: Phrase): Lines => (value, say) => [phrase(value, say)]
-/** Each field of data: its name, what it is, and what somebody wrote about it. */
-const dataLines: Lines = (value, say, all) => {
-  const { properties, required } = fieldsOf(value)
-  const needed = new Set(itemsOf(required))
-  const list = properties === undefined ? fieldsOf(all.fields === value ? value : undefined) : fieldsOf(properties)
-  const lines = Object.entries(list).map(([name, field]) => {
-    const { description, personal, enum: choices } = fieldsOf(field)
-    const type = Array.isArray(choices) ? v.cell(choices, say) : v.dataType(field, say)
-    const words = say.t(properties !== undefined && !needed.has(name) ? 'studio.map.say.fieldOptional' : 'studio.map.say.field', { name, type })
-    return [words, typeof description === 'string' ? description : '', personal === true ? say.t('studio.map.say.personal') : ''].filter((part) => part !== '').join(' ')
-  })
-  return lines.length > 0 ? lines : [v.dataType(value, say)]
-}
+/** The fields of an input, an output or an object. */
+const dataLines: Lines = (value, say, all) => (all.fields === value ? objectLines(value, say) : shapeLines(value, say))
 const side = (which: 'from' | 'to'): Lines => (value, say) => {
   const { object, fields } = fieldsOf(value)
   return [say.t(which === 'from' ? 'studio.map.say.linkFrom' : 'studio.map.say.linkTo', { object: v.plain(object, say), fields: v.names(fields, say) })]
@@ -58,8 +43,13 @@ const tableLines: Lines = (value, say) => itemsOf(fieldsOf(value).rows).map((row
   return typeof note === 'string' ? `${words} ${note}` : words
 })
 const checkLines: Lines = (value, say) => {
-  const { read, expect, late } = fieldsOf(value)
-  return [say.t('studio.map.say.check', { read: v.plain(read, say), expect: v.condition(expect, say) }), ...(late === undefined ? [] : [say.t('studio.map.say.late', { time: v.duration(late, say) })])]
+  const { read, with: given, expect, late, times } = fieldsOf(value)
+  return [
+    say.t('studio.map.say.check', { read: v.plain(read, say), expect: v.condition(expect, say) }),
+    ...(given === undefined ? [] : [say.t('studio.map.say.checkWith', { fields: v.any(given, say) })]),
+    ...(late === undefined ? [] : [say.t('studio.map.say.late', { time: v.duration(late, say) })]),
+    ...(times === undefined ? [] : [say.t('studio.map.say.checkTimes', { value: v.any(times, say) })]),
+  ]
 }
 const callLines: Lines = (value, say) => [v.callKind(value, say), ...Object.entries(fieldsOf(value)).map(([name, part]) => `${name}: ${typeof part === 'string' ? part : JSON.stringify(part)}`)]
 const validLines: Lines = (value, say) => {
@@ -84,7 +74,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   decided_by: (_value, say, all) => [v.ruleKind(all as Json, say)],
   effect: one(v.word('effect')),
   undo: one(v.undo),
-  limit: one(v.limit),
+  limit: limitLines,
   approval: one(v.approval),
   check: checkLines,
   depends_on: one(v.names),

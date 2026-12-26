@@ -16,9 +16,9 @@ exports[`what an entry says one entry of each kind, in full 2`] = `
   "object: invoice",
   "effect: It cannot be taken back.",
   "undo: no other action",
-  "limit: At most EUR 5,000.00 a day for each agent.",
+  "limit: At most EUR 5,000.00 a day for each agent. It adds up “amount”.",
   "approval: finance-lead has to say yes when “amount” is more than 500. After 48 hours without a decision finance-head is asked too.",
-  "input: invoiceId: a text. / amount: a number or an amount in EUR.",
+  "input: invoiceId: a text. At least 1 character. At most 40 characters. / amount: a number or an amount in EUR. At least 0.01.",
   "check: The lookup get-refund shows whether it happened: “status” of the result is “booked”.",
   "output: refundId: a text.",
   "key: the case and “invoiceId”",
@@ -33,7 +33,7 @@ exports[`what an entry says one entry of each kind, in full 2`] = `
 exports[`what an entry says one entry of each kind, in full 3`] = `
 [
   "description: What a customer has to pay, or has paid.",
-  "fields: invoiceId: a text. / customerId: a text. / amount: a number or an amount in EUR. / status: one of open, paid, or refunded.",
+  "fields: invoiceId: a text. Its title: Number of the invoice. / customerId: a text. Its title: Number of the customer. / amount: a number or an amount in EUR. / status: one of open, paid, or refunded.",
   "key: invoiceId",
   "owner: the role finance-head",
   "valid: From Jan 1, 2027 on, without an end",
@@ -53,7 +53,7 @@ exports[`what an entry says one entry of each kind, in full 4`] = `
 exports[`what an entry says one entry of each kind, in full 5`] = `
 [
   "object: invoice",
-  "input: invoiceId: a text.",
+  "input: invoiceId: a text. At least 1 character. At most 40 characters.",
   "output: invoiceId: a text. / customerId: a text, can be left out. / amount: a number or an amount in EUR. / status: one of open, paid, or refunded.",
   "connection: ledgerly",
   "call: a request to a web service / method: GET / path: /invoices/{invoiceId}",

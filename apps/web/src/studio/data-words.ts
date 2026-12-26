@@ -1,0 +1,102 @@
+/**
+ * What a package says about data, in words that leave nothing out: an input, an output, the fields of an object, a form for a person, and
+ * the limit of an action. The page of an entry of the business map and the side page of a step show them, and a person approves by both.
+ */
+import type { TFunction } from 'i18next'
+import type { Json } from '@nexgile/agent-spec/expr'
+import { i18n } from '@nexgile/shared/i18n'
+import * as v from './changes/values'
+import type { Phrase, Speaker } from './changes/values'
+import type { StepTitles } from './words'
+
+/**
+ * A draft can hold any text where the format has a few words, and any field. A word that is none of ours stands for itself: asking for its
+ * text would load every other string of the app and report a missing one.
+ */
+export const speakerOf = (t: TFunction, titles: StepTitles): Speaker => ({
+  t: ((key: string, values?: Record<string, unknown>) => (i18n.exists(key, values) ? t(key, values) : key)) as unknown as TFunction,
+  titles,
+})
+
+type Fields = { [name: string]: Json | undefined }
+const fieldsOf = (value: Json | undefined): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {})
+const itemsOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : [])
+const textOf = (value: Json | undefined): string => (typeof value === 'string' ? value : '')
+const sentences = (parts: readonly string[]): string => parts.filter((part) => part !== '').join(' ')
+
+const ENDS = { atLeast: 'studio.words.data.atLeast', atMost: 'studio.words.data.atMost', notBefore: 'studio.words.data.notBefore', notAfter: 'studio.words.data.notAfter' } as const
+type Bound = [value: Json | undefined, phrase: Phrase, end: keyof typeof ENDS]
+const boundWords = (bounds: readonly Bound[], say: Speaker): string[] =>
+  bounds.filter(([bound]) => bound !== undefined).map(([bound, phrase, end]) => say.t(ENDS[end], { value: phrase(bound, say) }))
+
+const typeWords: Phrase = (value, say) => {
+  const { enum: choices, format } = fieldsOf(value)
+  if (!Array.isArray(choices)) return v.dataType(value, say)
+  return format === undefined ? v.cell(choices, say) : `${v.cell(choices, say)} (${v.dataType(value, say)})`
+}
+/** Everything about a value except its type and what is inside it: how small and how large it may be, and what somebody wrote about it. */
+function detailWords(value: Json | undefined, say: Speaker): string {
+  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, column, ignore_changes, personal } = fieldsOf(value)
+  return sentences([
+    ...boundWords([
+      [minimum, v.bound, 'atLeast'], [maximum, v.bound, 'atMost'],
+      [minLength, v.count('characters'), 'atLeast'], [maxLength, v.count('characters'), 'atMost'],
+      [minItems, v.count('items'), 'atLeast'], [maxItems, v.count('items'), 'atMost'],
+    ], say),
+    nullable === true ? say.t('studio.words.data.nullable') : '',
+    currency_field === undefined ? '' : say.t('studio.words.data.currencyField', { field: v.plain(currency_field, say) }),
+    textOf(title) && say.t('studio.words.data.titled', { title: textOf(title) }),
+    textOf(description),
+    personal === true ? say.t('studio.words.data.personal') : '',
+    column === undefined ? '' : say.t('studio.words.data.column', { column: v.plain(column, say) }),
+    sent_as === undefined ? '' : say.t('studio.words.data.sentAs', { form: v.word('sentAs')(sent_as, say) }),
+    ignore_changes === true ? say.t('studio.words.data.ignoreChanges') : '',
+  ])
+}
+/** One line for a value, and one for each that is inside it: "sku of each of lines: text." */
+function valueLines(name: string, value: Json | undefined, isOptional: boolean, say: Speaker): string[] {
+  return [
+    sentences([say.t(isOptional ? 'studio.words.data.fieldOptional' : 'studio.words.data.field', { name, type: typeWords(value, say) }), detailWords(value, say)]),
+    ...insideLines(value, say, say.t('studio.words.data.eachOf', { list: name }), (field) => say.t('studio.words.data.fieldOf', { field, of: name })),
+  ]
+}
+/** What is in a list, and the fields of a value that has some. A field that is not in `required` can be left out. */
+function insideLines(value: Json | undefined, say: Speaker, item: string, nameOf: (field: string) => string): string[] {
+  const { items, properties, required } = fieldsOf(value)
+  const needed = new Set(itemsOf(required))
+  return [
+    ...(items === undefined ? [] : valueLines(item, items, false, say)),
+    ...Object.entries(fieldsOf(properties)).flatMap(([name, field]) => valueLines(nameOf(name), field, !needed.has(name), say)),
+  ]
+}
+
+/** Each field of a business object. */
+export const objectLines = (fields: Json | undefined, say: Speaker): string[] => Object.entries(fieldsOf(fields)).flatMap(([name, field]) => valueLines(name, field, false, say))
+
+/** An input or an output: each field with its name, what it is, and all that holds for it. */
+export function shapeLines(value: Json | undefined, say: Speaker): string[] {
+  const inside = insideLines(value, say, say.t('studio.words.data.eachItem'), (name) => name)
+  // that an input has fields goes without saying
+  const type = inside.length === 0 || fieldsOf(value).type !== 'object' ? typeWords(value, say) : ''
+  return [type, detailWords(value, say), ...inside].filter((line) => line !== '')
+}
+
+/** One field of a form: "Which one (has to be filled in): one of these: The X (x), The Y (y). Take one." */
+export function formLine(value: Json, say: Speaker): string {
+  const { label, kind, required, help, options, min, max, max_length, max_bytes, types } = fieldsOf(value)
+  const name = required === true ? say.t('studio.canvas.required', { label: textOf(label) }) : textOf(label)
+  if (typeof kind !== 'string') return name
+  return sentences([
+    say.t('studio.words.data.field', { name, type: Array.isArray(options) ? say.t('studio.words.data.choice', { choices: v.choices(options, say) }) : v.word('form')(kind, say) }),
+    ...boundWords([[min, v.bound, kind === 'date' ? 'notBefore' : 'atLeast'], [max, v.bound, kind === 'date' ? 'notAfter' : 'atMost'], [max_length, v.count('characters'), 'atMost'], [max_bytes, v.bytes, 'atMost']], say),
+    types === undefined ? '' : say.t('studio.words.data.fileTypes', { types: v.names(types, say) }),
+    textOf(help),
+  ])
+}
+
+/** Each limit of an action, and which value it adds up. The speaker is one for an action: the value is one that the action gets. */
+export const limitLines = (value: Json | undefined, say: Speaker): string[] =>
+  (Array.isArray(value) ? value : [value]).map((one) => {
+    const { sum_of } = fieldsOf(one)
+    return sentences([v.limit(one, say), typeof sum_of === 'string' ? say.t('studio.words.limit.adds', { value: v.any(sum_of, say) }) : ''])
+  })

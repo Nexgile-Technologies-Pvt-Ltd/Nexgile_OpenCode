@@ -1,8 +1,11 @@
 /** What a card, an entry of the list and the side page say about a step, in words. */
 import type { TFunction } from 'i18next'
+import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { ApprovalSchema, filePath, LimitSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, roleWords, scheduleWords, templateWords } from '../words'
+import type { Speaker } from '../changes/values'
+import { formLine, limitLines, shapeLines, speakerOf } from '../data-words'
 import { isError, isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
 import { factsOf, type FactName } from './size'
 
@@ -163,18 +166,16 @@ function plain({ t, titles }: Context, value: unknown): string {
   return typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value)
 }
 
-/** What a step gives: the values that a loop takes out, or the names of the fields that something from outside brings. */
-function outputWords(context: Context, isMap: boolean, output: Fields): string | string[] {
-  if (isMap) return Object.entries(output).map(([name, value]) => `${name}: ${plain(context, value)}`)
-  const fields = isFields(output.properties) ? Object.keys(output.properties) : []
-  return fields.length > 0 ? fields : textOf(output.type)
-}
+/** What a step gives: the values that a loop takes out, or what something from outside brings. */
+const outputWords = (context: Context, isMap: boolean, output: Fields, saying: Speaker): string[] =>
+  isMap ? Object.entries(output).map(([name, value]) => `${name}: ${plain(context, value)}`) : shapeLines(output as Json, saying)
 
 /** Everything that a step says, for its side page. What has no words of its own comes last, so nothing is ever left out. */
 export function rowsOf(context: Context, step: PictureStep): Row[] {
   const { t, model, titles } = context
   const { value } = step
   const rows: Row[] = []
+  const saying = speakerOf(t, titles)
   const said = new Set(['id', 'title', 'description', 'kind', 'steps', 'branches', 'otherwise', 'deadline', 'stand_in', 'to'])
   const say = (field: string, label: string, text: string | string[] | null | undefined) => {
     said.add(field)
@@ -186,7 +187,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     rows.push(
       { label: t('studio.canvas.row.uses'), text: action.title },
       { label: t('studio.canvas.row.effect'), text: t(EFFECT[action.effect]) },
-      { label: t('studio.canvas.row.limit'), text: limitWords(t, action.limit) },
+      { label: t('studio.canvas.row.limit'), text: limitLines(action.limit as Json, speakerOf(t, 'action')) },
       { label: t('studio.canvas.row.approval'), text: approvalWords(t, action.approval) },
     )
     if (action.undo) rows.push({ label: t('studio.canvas.row.undo'), text: usedTitle(context, 'actions', action.undo) })
@@ -201,13 +202,15 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => usedTitle(context, 'agents', helper.agent)) })
   }
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
-  if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map(({ label, required }) => (required === true ? t('studio.canvas.required', { label: textOf(label) }) : textOf(label))))
+  if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))
   if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
   say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))
   if (Array.isArray(value.after)) say('after', t('studio.canvas.row.after'), value.after.length > 0 ? value.after.map((id) => titles.get(textOf(id)) ?? textOf(id)) : t('studio.canvas.afterNothing'))
   if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
   if (isFields(value.retry)) {
-    say('retry', t('studio.canvas.row.retry'), t('studio.canvas.retry', { count: Number(value.retry.attempts) || 1, time: durationWords(t, textOf(value.retry.wait)) }))
+    const count = Number(value.retry.attempts) || 1
+    const after = count > 1 ? t(value.retry.errors === 'any_error' ? 'studio.canvas.retryAfter.any' : 'studio.canvas.retryAfter.proven') : ''
+    say('retry', t('studio.canvas.row.retry'), [t('studio.canvas.retry', { count, time: durationWords(t, textOf(value.retry.wait)) }), after].filter(Boolean).join(' '))
   }
   if (value.timeout) say('timeout', t('studio.canvas.row.timeout'), durationWords(t, textOf(value.timeout)))
   if (step.known !== 'end') {
@@ -219,7 +222,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   if (step.known === 'parallel') say('at_once', t('studio.canvas.row.atOnce'), textOf(value.at_once))
   say('key', t('studio.canvas.row.key'), value.key === undefined ? null : plain(context, value.key))
   say('version', t('studio.canvas.row.version'), textOf(value.version))
-  if (isFields(value.output)) say('output', t('studio.canvas.row.output'), outputWords(context, step.known === 'each' || step.known === 'repeat', value.output))
+  if (isFields(value.output)) say('output', t('studio.canvas.row.output'), outputWords(context, step.known === 'each' || step.known === 'repeat', value.output, saying))
   if (value.message) say('message', t('studio.canvas.row.message'), templateWords(t, textOf(value.message), titles))
   for (const field of FACT_FIELDS[step.known ?? ''] ?? []) said.add(field)
   // For a file with mistakes too: a field without words is shown with its own name
