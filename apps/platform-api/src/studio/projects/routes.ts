@@ -14,7 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import { compareProject } from '../comparison/service.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor, type StudioEnv } from './service.ts'
 import { keepVersions, listSittings } from './sittings.ts'
-import { changesOf, filesOf, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
+import { changesOf, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Answers with all files of a package, or made of them. */
@@ -53,7 +53,7 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: async (ctx, { query }) => ({ projects: (await listProjects(orgScope(ctx).tx, query.deleted === 'true')).map(projectJson), limit: L.projects }),
+      handle: async (ctx, { query }) => ({ projects: (await listProjects(orgScope(ctx).tx, query.deleted === 'true' ? goneBefore(deps.now()) : null)).map(projectJson), limit: L.projects }),
     },
     'studio.projects.create': {
       authz: CREATE,

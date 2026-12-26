@@ -13,9 +13,11 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { registerDeletionStep, registerExportPart, type ExportPartContext } from '../privacy/index.ts'
 import { listDocuments, readDocumentTexts } from './assistant/documents.ts'
 import { listMessages, readDraft } from './assistant/store.ts'
+import { purgeStudioOf } from './projects/purge.ts'
 
 export const STUDIO_EXPORT_PART = 'studio'
 export const STUDIO_DELETION_STEP = 'studio.person'
+export const STUDIO_ORG_DELETION_STEP = 'studio.org'
 
 interface VersionRow {
   org_id: string
@@ -208,13 +210,25 @@ export function registerStudioExportPart(): void {
 
 let deletionRegistered = false
 
-/** Adds `studio.person` to the deletion of a person; once per process (main.ts, the worker role). */
+/**
+ * Adds `studio.person` to the deletion of a person, and `studio.org` to that of an organisation, whose Studio is too much for the one statement
+ * that deletes its row (projects/purge.ts); once per process (main.ts, the worker role).
+ */
 export function registerStudioDeletionStep(): void {
   if (deletionRegistered) return
   registerDeletionStep(
     STUDIO_DELETION_STEP,
     async (ctx) => (ctx.request.subjectType === 'user' ? { chats_deleted: await deleteStudioChatsOf(ctx.deps.db, ctx.request.subjectId), versions_changed: await forgetWriter(ctx.deps.db, ctx.request.subjectId) } : undefined),
     { subjects: ['user'] },
+  )
+  registerDeletionStep(
+    STUDIO_ORG_DELETION_STEP,
+    async (ctx) => {
+      const orgId = ctx.request.subjectId
+      const { projects } = await purgeStudioOf((fn) => ctx.deps.db.withOrg(orgId, fn, { name: 'studio.org.purge' }))
+      return { projects_deleted: projects }
+    },
+    { subjects: ['org'] },
   )
   deletionRegistered = true
 }

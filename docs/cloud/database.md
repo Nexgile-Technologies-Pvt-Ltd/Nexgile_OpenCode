@@ -1570,6 +1570,11 @@ The base tables:
 - `0381_idempotency_keep.sql` (#1687) adds `idempotency_keep()`: it stores the first answer of a request with an `Idempotency-Key`
   in the transaction of the change itself, so that the two are stored together or not at all. The request role calls it with the
   number of its own attempt, and still has no right on the table. Expand only.
+- `0382_studio_version_periods.sql` (#1683, [room for new versions](../agents/projects.md#room-for-new-versions)) gives
+  `studio_versions.kept_for` two more reasons: a version that stands for a time and has several authors, and the last one that has an entry of
+  the business map. Expand only.
+- `0383_studio_release_links.sql` (#1697, no transaction) gives `studio_releases` an index for the release before and one for the report, which
+  a deletion looks for. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

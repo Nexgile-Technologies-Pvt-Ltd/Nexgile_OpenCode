@@ -54,10 +54,13 @@ const projectsWith = (tx: OrgTx) => tx.fragment`
   from studio_projects p join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
     left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by`
 
-/** The organisation's projects, or the deleted ones that can still be brought back: the last changed first. */
-export function listProjects(tx: OrgTx, deleted: boolean): Promise<ProjectRow[]> {
+/** What was deleted before this goes for good (`jobs.ts`). Nobody can bring it back, because parts of it may be gone already. */
+export const goneBefore = (nowMs: number): Date => new Date(nowMs - L.deletedDays * DAY_MS)
+
+/** The organisation's projects, or with `deletedSince` the ones that somebody deleted since then: the last changed first. */
+export function listProjects(tx: OrgTx, deletedSince: Date | null): Promise<ProjectRow[]> {
   return tx.named('studio.projects.list')<ProjectRow>`
-    select ${projectsWith(tx)} where p.org_id = ${tx.orgId} and (p.deleted_at is not null) = ${deleted}
+    select ${projectsWith(tx)} where p.org_id = ${tx.orgId} and (p.deleted_at is not null) = ${deletedSince !== null} and (${deletedSince === null} or p.deleted_at >= ${deletedSince}::timestamptz)
     order by coalesce(p.deleted_at, p.updated_at) desc, p.id limit ${L.projects}`
 }
 
@@ -104,20 +107,6 @@ export async function markDeleted(tx: OrgTx, id: string, by: { userId: string | 
 /** Whether a release of the project is published (STU-8). */
 export async function isInUse(tx: OrgTx, id: string): Promise<boolean> {
   return (await tx.named('studio.projects.in_use')`select 1 from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state = 'published' limit 1`).length > 0
-}
-
-/**
- * Deletes projects for good if they were deleted before `before`, and says how many. A release that was taken back keeps its mark and loses
- * its file: a Runtime that was away for months still has to hear of it.
- */
-export async function purgeProjects(tx: OrgTx, ids: readonly string[], before: Date): Promise<number> {
-  const due = tx.fragment`(select id from studio_projects where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and deleted_at < ${before})`
-  await tx.named('studio.projects.purge_releases')`delete from studio_releases where org_id = ${tx.orgId} and project_id in ${due} and state <> 'taken_back'`
-  await tx.named('studio.projects.purge_release_files')`
-    delete from studio_release_files where org_id = ${tx.orgId} and release_id in (select id from studio_releases where org_id = ${tx.orgId} and project_id in ${due})`
-  const gone = await tx.named('studio.projects.purge')`
-    delete from studio_projects where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and deleted_at < ${before} returning id`
-  return gone.length
 }
 
 // ── versions ─────────────────────────────────────────────────────────────────

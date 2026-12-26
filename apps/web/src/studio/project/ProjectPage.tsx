@@ -82,6 +82,8 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   const [problem, setProblem] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const { by, goneAt } = (detailsOf(error).deleted ?? {}) as { by?: { name?: string | null } | null; goneAt?: string }
+  // The daily job deletes it for good some time after this moment, and from this moment on nobody can bring it back
+  const isOver = goneAt !== undefined && Date.parse(goneAt) <= Date.now()
   const failed = problem === null ? null : studioProblem(problem)
   useShellTitle('studio.project.deleted.title')
   const bringBack = async () => {
@@ -97,10 +99,10 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   return (
     <div className="flex flex-col items-start gap-3" data-project-deleted="">
       <h1 className="text-label-lg font-semibold">{t('studio.project.deleted.title')}</h1>
-      <p className="max-w-xl text-label">{by?.name ? t('studio.project.deleted.by', { name: by.name }) : t('studio.project.deleted.bySomebody')} {goneAt && t('studio.project.deleted.until', { time: formatDateTime(goneAt) })}</p>
+      <p className="max-w-xl text-label">{by?.name ? t('studio.project.deleted.by', { name: by.name }) : t('studio.project.deleted.bySomebody')} {isOver ? t('studio.project.deleted.over') : goneAt && t('studio.project.deleted.until', { time: formatDateTime(goneAt) })}</p>
       {failed && !failed.silent && <RequestError problem={failed} />}
       <div className="flex flex-wrap items-center gap-3">
-        {onBringBack && <SecondaryButton onClick={() => void bringBack()} disabled={busy}>{t('studio.project.deleted.bringBack')}</SecondaryButton>}
+        {onBringBack && !isOver && <SecondaryButton onClick={() => void bringBack()} disabled={busy}>{t('studio.project.deleted.bringBack')}</SecondaryButton>}
         <ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink>
       </div>
     </div>

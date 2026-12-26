@@ -207,9 +207,15 @@ of a project together. [Limits](../cloud/limits.md#studio) has the answers.
 ## Deleting
 
 A project with a published [release](studio-releases.md) stays until somebody takes the release back. Any other one can be deleted by anybody
-who may edit, and brought back for 30 days. Then the daily job `studio.projects.purge` deletes it with all its
-versions. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so an open page can offer to bring it
-back.
+who may edit, and brought back for 30 days. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so
+an open page can offer to bring it back.
+
+Then the daily job `studio.projects.purge` deletes it with all its versions, from an hour after the last moment at which somebody can bring it
+back. Years of work are too much for one statement, so it goes in parts, each in a transaction of its own
+(`apps/platform-api/src/studio/projects/purge.ts`). After a stop the next run goes on where it was. A project that cannot be deleted keeps no
+other one from it: the job goes on with the others and fails at the end, with a line in the log for each (`studio.projects.purge.failed`). When
+an organisation is deleted, the step `studio.org` empties its Studio in the same way. A new table that hangs on a project needs a part there:
+`purge.integration.ts` finds it.
 
 The audit log has a row for each of these changes, with numbers only: never a title, a path or a text of the package.
 

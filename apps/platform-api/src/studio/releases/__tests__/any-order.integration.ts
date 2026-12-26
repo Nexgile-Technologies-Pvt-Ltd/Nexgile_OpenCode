@@ -509,7 +509,9 @@ class Story {
   async goesOnFor(steps: number): Promise<void> {
     for (let n = 0; n < steps; n++) {
       const waiting = this.world.releases.find((one) => isOpen(one) && !one.forTests && !this.world.projects.get(one.project)!.isDeleted)
-      const later = this.random.chance(waiting?.state === 'approved' ? 0.15 : 0.04) ? this.random.one([20 * 60_000, 20 * 60_000, 10 * DAY, 40 * DAY]) : 8_000
+      // nobody can bring back a project that was deleted 30 days ago (projects/__tests__/purge.integration.ts), and this story goes on with it
+      const isGone = [...this.world.projects.values()].some(({ isDeleted }) => isDeleted)
+      const later = this.random.chance(waiting?.state === 'approved' ? 0.15 : 0.04) ? this.random.one([20 * 60_000, 20 * 60_000, 10 * DAY, isGone ? 10 * DAY : 40 * DAY]) : 8_000
       r.m.w.clock.now += later
       this.world = { ...this.world, now: r.m.w.clock.now }
       // after days nobody is signed in any more. After 20 minutes they still are, but they cannot approve anything

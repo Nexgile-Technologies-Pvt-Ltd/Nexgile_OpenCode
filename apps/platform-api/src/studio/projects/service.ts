@@ -21,7 +21,7 @@ import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS, WAYS_TO_MAKE_ROOM } from './sittings.ts'
 import {
-  advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, insertProject, insertVersion, isInUse, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
+  advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, goneBefore, insertProject, insertVersion, isInUse, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
   type NewVersion, type ProjectRow,
 } from './store.ts'
 
@@ -127,9 +127,10 @@ export async function deleteProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
 
 export async function bringBackProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string): Promise<StudioProject> {
   const project = await lockProject(tx, projectId)
-  if (!project) throw missing(null)
   // a second click finds it open already
-  if (!project.deletedAt) return projectJson(project)
+  if (project && !project.deletedAt) return projectJson(project)
+  // the daily job may have begun with it
+  if (!project?.deletedAt || project.deletedAt < goneBefore(env.now())) throw missing(null)
   if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
   await markDeleted(tx, projectId, null)
   await askGit(env.queue, tx, projectId)

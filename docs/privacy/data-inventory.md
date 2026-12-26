@@ -35,7 +35,8 @@ A row with two categories names which columns are which.
 
 - `org`: with the organisation, 7 days after its owner deleted it and within 30 days of the request: the deletion job's
   `rows` step deletes the `organizations` row and every row with its `org_id` follows (`ON DELETE CASCADE`, migration
-  0036); `apps/platform-api/test/privacy-schema.integration.ts` walks every foreign key to keep it so.
+  0036); `apps/platform-api/test/privacy-schema.integration.ts` walks every foreign key to keep it so. Studio's rows, of which there can be
+  very many, go in small parts just before it (step `studio.org`).
 - `person`: with the person's account, 7 days after `DELETE /api/v1/me`: rows that are theirs alone are deleted (by
   cascade from `users`), and author columns in an organisation's rows are set to null (the content stays with the
   organisation and shows "Deleted user").

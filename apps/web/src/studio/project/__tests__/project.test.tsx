@@ -164,18 +164,22 @@ describe('a page that looks for newer versions by itself', () => {
 })
 
 test('a deleted project: by whom, until when it can be brought back, and the button for who may', () => {
-  const error = (by: unknown) => ({ status: 404, code: 'not_found', details: { reason: 'project_deleted', deleted: { at: AT, by, goneAt: '2027-01-19T08:00:00.000Z' } } })
+  const error = (by: unknown, goneAt = '2099-01-19T08:00:00.000Z') => ({ status: 404, code: 'not_found', details: { reason: 'project_deleted', deleted: { at: AT, by, goneAt } } })
   const render = (given: unknown, may: boolean) =>
     renderToStaticMarkup(<I18nextProvider i18n={i18n}><DeletedProject error={given} orgSlug="acme-dev" onBringBack={may ? async () => {} : null} /></I18nextProvider>)
   const full = render(error({ id: IDS.user, name: 'Olivia' }), true)
   expect(full).toContain('Olivia deleted it.')
-  expect(full).toMatch(/It can be brought back until Jan 19, 2027/)
+  expect(full).toMatch(/It can be brought back until Jan 19, 2099/)
   expect(full).toContain('Bring it back</button>')
   expect(full).toContain('href="/o/acme-dev/studio"')
   const viewer = render(error({ id: IDS.user, name: null }), false)
   expect(viewer).toContain('Somebody deleted it.')
   expect(viewer).not.toContain('<button')
   expect(render({ status: 404 }, false)).toContain('Somebody deleted it.')
+  // the daily job may have begun to delete it for good
+  const over = render(error({ id: IDS.user, name: 'Olivia' }, '2026-01-19T08:00:00.000Z'), true)
+  expect(over).toContain('Olivia deleted it. The 30 days in which it could be brought back are over.')
+  expect(over).not.toContain('<button')
 })
 
 test('the findings are those of the check that a release has to pass, with their lines and how they are repaired', () => {

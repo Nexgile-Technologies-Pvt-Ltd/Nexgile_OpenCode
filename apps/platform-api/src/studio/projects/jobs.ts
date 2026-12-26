@@ -1,33 +1,47 @@
 /**
- * `studio.projects.purge` (daily, STU-2): a project that was deleted 30 days ago goes for good, with all its versions. The system task
- * `retention.sweep` finds them across organisations (ids only); each organisation's projects are then deleted in a transaction of its
- * own, where the date is read again, because somebody may have brought one back.
+ * `studio.projects.purge` (daily, STU-2): a project that was deleted 30 days ago goes for good, with all its versions (`purge.ts`). The system
+ * task `retention.sweep` finds them across organisations (ids only). Each goes by itself: one that cannot be deleted keeps no other from it.
  */
-import type { Db } from '@nexgile/db'
-import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
+import { isDbUnavailable, type Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import { purgeProjects } from './store.ts'
+import { purgeProject } from './purge.ts'
+import { goneBefore } from './store.ts'
 
 export const STUDIO_PURGE_JOB = 'studio.projects.purge'
-/** Few at a time: one project can have 500 MB of versions. */
-const BATCH = 20
+const PAGE = 100
+const HOUR = 3_600_000
 
-export async function purgeDeletedProjects(db: Db, nowMs: number): Promise<number> {
-  const before = new Date(nowMs - L.deletedDays * 86_400_000)
-  let gone = 0
+export interface Purged {
+  gone: number
+  /** The projects that could not be deleted. The next run tries again. */
+  failed: Array<{ orgId: string; id: string; error: unknown }>
+}
+
+export async function purgeDeletedProjects(db: Db, nowMs: number, stop?: AbortSignal): Promise<Purged> {
+  const before = goneBefore(nowMs)
+  const purged: Purged = { gone: 0, failed: [] }
+  let last: { at: string; id: string } | null = null
   for (;;) {
-    const due = await db.system(
+    const due: Array<{ orgId: string; id: string; at: string }> = await db.system(
       'retention.sweep',
-      (tx) => tx.named('studio.projects.purge_due')<{ orgId: string; id: string }>`
-        select org_id as "orgId", id from studio_projects where deleted_at < ${before} order by deleted_at limit ${BATCH}`,
+      (tx) => tx.named('studio.projects.purge_due')<{ orgId: string; id: string; at: string }>`
+        select org_id as "orgId", id, deleted_at::text as at from studio_projects
+        where deleted_at < ${before} and (${last === null} or (deleted_at, id) > (${last?.at ?? null}::timestamptz, ${last?.id ?? null}::uuid)) order by deleted_at, id limit ${PAGE}`,
       { name: 'studio.projects.purge_due' },
     )
-    let round = 0
-    for (const [orgId, projects] of Map.groupBy(due, (project) => project.orgId)) {
-      round += await db.withOrg(orgId, (tx) => purgeProjects(tx, projects.map((project) => project.id), before), { name: 'studio.projects.purge' })
+    for (const { orgId, id } of due) {
+      if (stop?.aborted) return purged
+      try {
+        const gone = await purgeProject((fn) => db.withOrg(orgId, fn, { name: 'studio.projects.purge' }), id, (_tx, deletedAt) => deletedAt !== null && deletedAt < before)
+        if (gone) purged.gone++
+      } catch (error) {
+        // Without a database the others fail as well, each after a long wait
+        if (isDbUnavailable(error) && error.reason !== 'statement_timeout') throw error
+        purged.failed.push({ orgId, id, error })
+      }
     }
-    gone += round
-    if (due.length < BATCH || round === 0) return gone
+    if (due.length < PAGE) return purged
+    last = due.at(-1)!
   }
 }
 
@@ -38,8 +52,11 @@ export function registerStudioJobs(registry: JobRegistry): void {
     schedule: { everySeconds: 86_400 },
     maxAttempts: 3,
     async handler(_payload, ctx) {
-      const deleted = await purgeDeletedProjects(ctx.db, ctx.now().getTime())
-      ctx.log.info('Deleted projects of Studio are gone', { event: STUDIO_PURGE_JOB, deleted })
+      // An hour later than anybody can bring one back, because the clocks of two servers are never quite the same
+      const { gone, failed } = await purgeDeletedProjects(ctx.db, ctx.now().getTime() - HOUR, ctx.signal)
+      ctx.log.info('Deleted projects of Studio are gone', { event: STUDIO_PURGE_JOB, deleted: gone, failed: failed.length })
+      for (const { orgId, id, error } of failed) ctx.log.warn('A deleted project of Studio could not be deleted for good', { event: `${STUDIO_PURGE_JOB}.failed`, org_id: orgId, project_id: id, err: error })
+      if (failed.length > 0) throw new Error(`${failed.length} deleted projects of Studio could not be deleted for good`, { cause: failed[0]!.error })
     },
   })
 }

@@ -32120,6 +32120,7 @@
   "studio.project.deleted.bringBack": "Bring it back",
   "studio.project.deleted.by": "{{name}} deleted it.",
   "studio.project.deleted.bySomebody": "Somebody deleted it.",
+  "studio.project.deleted.over": "The 30 days in which it could be brought back are over.",
   "studio.project.deleted.title": "This project was deleted",
   "studio.project.deleted.until": "It can be brought back until {{time}}.",
   "studio.project.loading": "Loading the project…",

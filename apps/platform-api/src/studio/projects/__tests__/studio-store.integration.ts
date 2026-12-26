@@ -288,7 +288,7 @@ describe('what is refused', () => {
     // deleting costs nothing
     expect(await save(other.id, 2, [], ['policies/a.cedar'])).toMatchObject({ saved: true })
 
-    const free = L.projects - (await inA((tx) => listProjects(tx, false))).length
+    const free = L.projects - (await inA((tx) => listProjects(tx, null))).length
     await w.t.admin`insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes) select gen_random_uuid(), ${A}, 'full', 1, 0, 0, 0 from generate_series(1, ${free - 1})`
     // two people at the same moment, and one place
     const both = await Promise.allSettled([project([], 'one'), project([], 'two')])
@@ -310,17 +310,17 @@ describe('a project', () => {
     const error = await refused(save(id, 1, [{ path: 'policies/a.cedar', content: 'y' }]))
     expect([error.code, error.details]).toEqual(['not_found', { reason: 'project_deleted', deleted: { at: new Date(w.clock.now).toISOString(), by: { id: c.members.A.editor.userId, name: expect.any(String) }, goneAt: new Date(w.clock.now + 30 * DAY).toISOString() } }])
     expect((await refused(inA((tx) => openProject(tx, id)))).code).toBe('not_found')
-    expect((await inA((tx) => listProjects(tx, false))).some((p) => p.id === id)).toBe(false)
-    expect((await inA((tx) => listProjects(tx, true))).map((p) => p.id)).toEqual([id])
+    expect((await inA((tx) => listProjects(tx, null))).some((p) => p.id === id)).toBe(false)
+    expect((await inA((tx) => listProjects(tx, new Date(w.clock.now)))).map((p) => p.id)).toEqual([id])
 
-    expect(await purgeDeletedProjects(w.t.db, w.clock.now + 30 * DAY - 1)).toBe(0)
+    expect(await purgeDeletedProjects(w.t.db, w.clock.now + 30 * DAY - 1)).toEqual({ gone: 0, failed: [] })
     expect(await inA((tx) => bringBackProject(env, tx, as(c.members.A.owner), id))).toMatchObject({ id, deleted: null, version: 1 })
     expect(await inA((tx) => bringBackProject(env, tx, as(c.members.A.owner), id))).toMatchObject({ deleted: null })
     expect((await auditRows(w.t.admin, A, 'studio.project.brought_back')).length).toBe(1)
     expect(await save(id, 1, [{ path: 'policies/a.cedar', content: 'y' }])).toMatchObject({ saved: true })
 
     await inA((tx) => deleteProject(env, tx, as(c.members.A.editor), id))
-    expect(await purgeDeletedProjects(w.t.db, w.clock.now + 30 * DAY + 1)).toBe(1)
+    expect(await purgeDeletedProjects(w.t.db, w.clock.now + 30 * DAY + 1)).toEqual({ gone: 1, failed: [] })
     expect(await inA((tx) => findProject(tx, id))).toBeNull()
     expect([await rows('studio_projects', id), await rows('studio_versions', id), await rows('studio_files', id)]).toEqual([0, 0, 0])
     expect((await refused(inA((tx) => bringBackProject(env, tx, as(c.members.A.owner), id)))).details).toBeUndefined()
@@ -329,7 +329,7 @@ describe('a project', () => {
   test('the daily job takes more projects than one page, of several organisations', async () => {
     const before = new Date(w.clock.now - 31 * DAY)
     for (const org of [A, B]) await w.t.admin`insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes, deleted_at) select gen_random_uuid(), ${org}, 'old', 1, 0, 0, 0, ${before} from generate_series(1, 25)`
-    expect(await purgeDeletedProjects(w.t.db, w.clock.now)).toBe(50)
+    expect(await purgeDeletedProjects(w.t.db, w.clock.now)).toEqual({ gone: 50, failed: [] })
     expect(((await w.t.admin`select count(*)::int as n from studio_projects where title = 'old'`) as Array<{ n: number }>)[0]!.n).toBe(0)
   })
 

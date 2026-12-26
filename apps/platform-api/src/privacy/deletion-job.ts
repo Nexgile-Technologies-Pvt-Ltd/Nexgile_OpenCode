@@ -24,7 +24,9 @@
  *   7 tombstone                            7 tombstone
  *
  * Other issues add their steps with `registerDeletionStep(name, fn)` (HND-06 `oauth.person`, SAG-09
- * `agent_chat.person`, SAG-04 `automations.run_as`); they run after `credentials`, before the person's rows go.
+ * `agent_chat.person`, SAG-04 `automations.run_as`, #1697 `studio.org`); they run after `credentials`, before the rows of the
+ * subject go. The step `rows` of an organisation is one statement with everything that hangs on it, and a statement has 15
+ * seconds: an area that can have a lot for one organisation empties it in a step of its own.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'

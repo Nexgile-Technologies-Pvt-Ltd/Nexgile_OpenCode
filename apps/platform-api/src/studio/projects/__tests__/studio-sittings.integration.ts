@@ -570,6 +570,18 @@ describe('room for new versions', () => {
     expect(await numbers(id)).toHaveLength(count)
   })
 
+  test('the bytes of what two people changed in turns make room too, one way after the other, until the change fits', async () => {
+    const id = await large(300)
+    await w.t.admin`update studio_versions set created_by = ${c.members.A.admin.userId} where project_id = ${id} and version % 2 = 0`
+    expect(await room(id)).toEqual({ versions: 0, bytes: 0 })
+    await w.t.admin`update studio_projects set stored_bytes = ${L.storedBytes - 2} where id = ${id}`
+    expect(await save(id, { files: [file(NOTE, 'abc')] })).toBe(301)
+    // the last one of each of the three days is left, the first one and the new one
+    expect(await numbers(id)).toHaveLength(5)
+    const [row] = (await w.t.admin`select stored_bytes::int as bytes from studio_projects where id = ${id}`) as Array<{ bytes: number }>
+    expect(row!.bytes).toBeLessThan(L.storedBytes - 250)
+  })
+
   test('two saves at the same moment make the room once', async () => {
     const id = await large(L.versions)
     const both = await Promise.all([file('policies/one.cedar', '1'), file('policies/two.cedar', '2')].map((one) => save(id, { files: [one], base: L.versions, after: 0 })))

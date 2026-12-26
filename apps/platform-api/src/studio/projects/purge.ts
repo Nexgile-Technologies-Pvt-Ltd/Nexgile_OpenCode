@@ -1,0 +1,205 @@
+/**
+ * Deletes what Studio has of a project for good, in parts (#1697). Years of work are hundreds of megabytes and a hundred thousand cases, and in
+ * one statement that takes longer than a statement may: then it is cancelled, and the next day again.
+ *
+ * Each part is a transaction of its own that begins by asking whether the project is still to go, so a stop in the middle goes on where it
+ * was. The database deletes what hangs on a row in the same statement. That is why what names something goes before what it names: then no
+ * statement takes more along than its own rows.
+ */
+import type { OrgTx } from '@nexgile/db'
+
+export type InOrg = <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>
+
+export interface Part {
+  table: string
+  /** So many rows in one statement: few of what can have several megabytes. */
+  rows: number
+  /** Deletes up to `rows` of them and answers with those that it found. */
+  go: (tx: OrgTx, projectId: string, rows: number) => Promise<readonly unknown[]>
+}
+
+/** What a project has, in the order in which it goes. A table that hangs on a project and is not here has few rows for each: `purge.integration.ts` knows them. */
+export const PARTS: readonly Part[] = [
+  {
+    table: 'studio_chat_documents', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_chat_documents')`
+      delete from studio_chat_documents where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_chat_documents where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_chat_messages', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_chat_messages')`
+      delete from studio_chat_messages where org_id = ${tx.orgId} and ctid = any(array(
+        select m.ctid from studio_chats c join studio_chat_messages m on m.org_id = c.org_id and m.chat_id = c.id
+        where c.org_id = ${tx.orgId} and c.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_chat_readings', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_chat_readings')`
+      delete from studio_chat_readings where org_id = ${tx.orgId} and ctid = any(array(
+        select r.ctid from studio_chats c join studio_chat_readings r on r.org_id = c.org_id and r.chat_id = c.id
+        where c.org_id = ${tx.orgId} and c.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_drafts', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_drafts')`
+      delete from studio_drafts where org_id = ${tx.orgId} and ctid = any(array(
+        select d.ctid from studio_chats c join studio_drafts d on d.org_id = c.org_id and d.chat_id = c.id
+        where c.org_id = ${tx.orgId} and c.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_chats', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_chats')`
+      delete from studio_chats where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_chats where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_try_steps', rows: 100,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_try_steps')`
+      delete from studio_try_steps where org_id = ${tx.orgId} and ctid = any(array(
+        select s.ctid from studio_tries t join studio_try_steps s on s.org_id = t.org_id and s.try_id = t.id
+        where t.org_id = ${tx.orgId} and t.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_try_said', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_try_said')`
+      delete from studio_try_said where org_id = ${tx.orgId} and ctid = any(array(
+        select s.ctid from studio_tries t join studio_try_said s on s.org_id = t.org_id and s.try_id = t.id
+        where t.org_id = ${tx.orgId} and t.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_tries', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_tries')`
+      delete from studio_tries where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_runtime_orders', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_orders')`
+      delete from studio_runtime_orders where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_runtime_orders where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_test_cases', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_cases')`
+      delete from studio_test_cases where org_id = ${tx.orgId} and ctid = any(array(
+        select c.ctid from studio_test_sets s join studio_test_cases c on c.org_id = s.org_id and c.set_id = s.id
+        where s.org_id = ${tx.orgId} and s.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_map_decisions', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_decisions')`
+      delete from studio_map_decisions where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_map_decisions where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_map_entries', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_entries')`
+      delete from studio_map_entries where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_map_entries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_release_files', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_release_files')`
+      delete from studio_release_files where org_id = ${tx.orgId} and ctid = any(array(
+        select f.ctid from studio_releases r join studio_release_files f on f.org_id = r.org_id and f.release_id = r.id
+        where r.org_id = ${tx.orgId} and r.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_releases', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_releases')`
+      delete from studio_releases where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state <> 'taken_back' limit ${rows})) returning 1`,
+  },
+  {
+    // A release that was taken back keeps its mark in the organisation: a Runtime that was away for months still has to hear of it
+    table: 'studio_releases', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_leave_taken_back')`
+      update studio_releases set project_id = null where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state = 'taken_back' limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_test_reports', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_reports')`
+      delete from studio_test_reports where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_test_reports where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_git_commits', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_commits')`
+      delete from studio_git_commits where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_git_commits where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_files', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_files')`
+      delete from studio_files where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_files where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_versions', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_versions')`
+      delete from studio_versions where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_versions where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+]
+
+/**
+ * Deletes the project and all that hangs on it, and says whether it is gone. `mayGo` is asked at the beginning of each transaction, with the day
+ * on which somebody deleted the project. The project is held until the end of it, so nobody can bring it back meanwhile.
+ */
+export async function purgeProject(inOrg: InOrg, projectId: string, mayGo: (tx: OrgTx, deletedAt: Date | null) => Promise<boolean> | boolean): Promise<boolean> {
+  for (;;) {
+    const done = await inOrg(async (tx) => {
+      const [project] = await tx.named('studio.projects.purge_lock')<{ deletedAt: Date | null }>`
+        select deleted_at as "deletedAt" from studio_projects where org_id = ${tx.orgId} and id = ${projectId} for no key update`
+      if (!project || !(await mayGo(tx, project.deletedAt))) return 'stays' as const
+      // A part that was full may have more. The next transaction looks at the ones before it again, which are empty
+      for (const part of PARTS) if ((await part.go(tx, projectId, part.rows)).length >= part.rows) return null
+      await tx.named('studio.projects.purge')`delete from studio_projects where org_id = ${tx.orgId} and id = ${projectId}`
+      return 'gone' as const
+    })
+    if (done) return done === 'gone'
+  }
+}
+
+/** What an organisation has of Studio beside its projects, and of which there can be much. */
+const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx, rows: number) => Promise<readonly unknown[]> }> = [
+  {
+    table: 'studio_release_files', rows: 20,
+    go: (tx, rows) => tx.named('studio.org.purge_release_files')`
+      delete from studio_release_files where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_release_files where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_releases', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_releases')`
+      delete from studio_releases where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_releases where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_runtime_numbers', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_runtime_numbers')`
+      delete from studio_runtime_numbers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_numbers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_runtime_nonces', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_runtime_nonces')`
+      delete from studio_runtime_nonces where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_nonces where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+]
+
+/**
+ * Empties Studio of an organisation that is deleted for good, before its row goes and takes the few rows that are left along. Throws when the
+ * organisation is no longer deleted.
+ */
+export async function purgeStudioOf(inOrg: InOrg): Promise<{ projects: number }> {
+  const goes = async (tx: OrgTx): Promise<true> => {
+    const [org] = await tx.named('studio.org.purge_lock')<{ deleted: boolean }>`select deleted_at is not null as deleted from organizations where id = ${tx.orgId} for no key update`
+    if (org && !org.deleted) throw new Error('the organisation is not deleted (restored without cancelling its request)')
+    return true
+  }
+  const projects = await inOrg(async (tx) => (await goes(tx)) && tx.named('studio.org.purge_projects')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} order by id`)
+  let gone = 0
+  for (const { id } of projects) if (await purgeProject(inOrg, id, goes)) gone++
+  for (const part of PARTS_OF_ORG) while (await inOrg(async (tx) => (await goes(tx)) && (await part.go(tx, part.rows)).length >= part.rows)) continue
+  return { projects: gone }
+}
