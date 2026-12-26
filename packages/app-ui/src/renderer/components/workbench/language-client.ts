@@ -6,6 +6,8 @@
  * - in the problems list (lib/editor-status.ts) for every file a server reports on, open or not,
  *   which the status bar, the Problems view and `#problems` read
  *
+ * What the editor asks the servers (definition, uses, rename, format, hover) is in language-features.ts.
+ *
  * The servers run per folder: the focused chat's working directory (use-workbench-root.ts).
  * Switching folders closes the files in the old folder's servers and opens them in the new one's.
  * A cloud workspace's own folder is above its repositories: there `lsp:didOpen` answers which
@@ -143,14 +145,17 @@ function applyStatus(status: LspServerStatus): void {
   publishStatuses()
 }
 
+export function languageServerStatuses(): LspServerStatus[] {
+  return statusSnapshot
+}
+
+export function subscribeLanguageServerStatuses(listener: () => void): () => void {
+  statusListeners.add(listener)
+  return () => { statusListeners.delete(listener) }
+}
+
 export function useLanguageServerStatuses(): LspServerStatus[] {
-  return React.useSyncExternalStore(
-    (listener) => {
-      statusListeners.add(listener)
-      return () => { statusListeners.delete(listener) }
-    },
-    () => statusSnapshot,
-  )
+  return React.useSyncExternalStore(subscribeLanguageServerStatuses, languageServerStatuses)
 }
 
 /**
@@ -171,6 +176,24 @@ function updateBuiltInDiagnostics(): void {
 }
 
 // ── Documents
+
+/** Where an open file is known to its servers; null when it is not. */
+export function languageDocumentOf(model: monaco.editor.ITextModel): { root: string; path: string } | null {
+  for (const entry of tracked.values()) if (entry.model === model) return entry.openIn ? { root: entry.openIn, path: entry.path } : null
+  return null
+}
+
+/** Files that the editor wrote: servers check some things only then (Rust), and learn of closed files only so (Go). */
+export function reportSavedFiles(paths: string[]): void {
+  if (!root || paths.length === 0) return
+  // The files of one repository are one report: their servers run there
+  const byFolder = new Map<string, string[]>()
+  for (const path of paths) {
+    const folder = [...repositories].find(repository => path.startsWith(`${repository}/`)) ?? root
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), path])
+  }
+  for (const [folder, own] of byFolder) void api()?.didSave(folder, own).catch(() => {})
+}
 
 function sendOpen(entry: TrackedModel): void {
   const lsp = api()

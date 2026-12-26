@@ -56,6 +56,16 @@ describe('extractOverlayCards', () => {
     expect(cards[cards.length - 1]?.label).toBe('Output')
   })
 
+  it('names the folder a search looked in, also when the model calls it file_path', () => {
+    const command = (toolName: string, toolInput: Record<string, unknown>) =>
+      JSON.stringify(extractOverlayCards(makeActivity({ toolName, toolInput: { pattern: 'shipOrder', ...toolInput }, content: 'No matches found' })))
+    for (const tool of ['Grep', 'Glob']) {
+      expect(command(tool, { path: 'src/checkoutservice' })).toContain('src/checkoutservice')
+      expect(command(tool, { file_path: 'src/checkoutservice' })).toContain('src/checkoutservice')
+      expect(command(tool, {})).not.toContain('src/checkoutservice')
+    }
+  })
+
   it('marks Write markdown output as document card data', () => {
     const activity = makeActivity({
       toolName: 'Write',

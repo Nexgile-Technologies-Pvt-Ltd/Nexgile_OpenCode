@@ -68,6 +68,10 @@ export function parseBashResult(rawContent: string): BashResult {
   return { output: rawContent }
 }
 
+/** The folder a search looked in: some models name it `file_path`, which the tools take too. */
+const searchedPath = (input: Record<string, unknown> | undefined): string =>
+  (input?.path as string) || (input?.file_path as string) || '.'
+
 export interface GrepResult {
   output: string
   description: string
@@ -312,7 +316,7 @@ export function extractOverlayData(activity: ActivityItem): OverlayData | null {
   // Grep tool → Terminal overlay
   if (toolName === 'grep') {
     const pattern = (input?.pattern as string) || ''
-    const searchPath = (input?.path as string) || '.'
+    const searchPath = searchedPath(input)
     const outputMode = (input?.output_mode as string) || 'files_with_matches'
     const parsed = parseGrepResult(rawContent, pattern, searchPath, outputMode)
     return {
@@ -328,7 +332,7 @@ export function extractOverlayData(activity: ActivityItem): OverlayData | null {
   // Glob tool → Terminal overlay
   if (toolName === 'glob') {
     const pattern = (input?.pattern as string) || '*'
-    const searchPath = (input?.path as string) || '.'
+    const searchPath = searchedPath(input)
     const parsed = parseGlobResult(rawContent, pattern, searchPath)
     return {
       type: 'terminal',

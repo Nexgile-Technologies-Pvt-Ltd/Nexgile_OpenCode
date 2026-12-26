@@ -993,11 +993,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'debug:state': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients that started, restarted or asked for the session: its state.' },
   'debug:output': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients that started, restarted or asked for the session: the program\'s output, at most 1 MiB a second (then one [output truncated] line).' },
 
-  // lsp (6): Language servers (RUN-13).
+  // lsp (8): Language servers (RUN-13).
   'lsp:didOpen': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Opens a document and starts the folder\'s language server in the sandbox (the image\'s TypeScript and Python servers; a repository\'s own TypeScript only once trusted). Root and file must be inside the workspace; at most 5 MiB.' },
   'lsp:didChange': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'An open document\'s new text (at most 5 MiB; root and file inside the workspace).' },
   'lsp:didClose': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Closes a document; a server stops 10 minutes after its folder\'s last document closes.' },
   'lsp:getState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A folder\'s language servers and diagnostics (the folder must be inside the workspace).' },
+  'lsp:ask': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Asks the servers of an open document for a definition, the uses, a rename, the formatted text or a hover. Places outside the workspace are left out; a rename that would change a file there is refused. It changes no file.' },
+  'lsp:didSave': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Tells a folder\'s servers which files the editor wrote (inside the workspace).' },
   'lsp:diagnostics': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its files\' diagnostics.' },
   'lsp:status': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its servers\' states.' },
 

@@ -17,6 +17,7 @@ const SCREEN_CHANNELS: ReadonlySet<string> = new Set<string>([
   RPC_CHANNELS.lsp.DID_OPEN,
   RPC_CHANNELS.lsp.DID_CHANGE,
   RPC_CHANNELS.lsp.DID_CLOSE,
+  RPC_CHANNELS.lsp.DID_SAVE,
   RPC_CHANNELS.threads.MARK_READ,
 ])
 

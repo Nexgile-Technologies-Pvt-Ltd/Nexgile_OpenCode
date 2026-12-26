@@ -11,5 +11,5 @@ import { getLspManager } from '../lsp'
 export { HANDLED_CHANNELS } from '@nexgile/server-core/handlers/rpc/lsp'
 
 export function registerLspHandlers(server: RpcServer, _deps: HandlerDeps): void {
-  registerSharedLspHandlers(server, { manager: getLspManager(), push: 'all' })
+  registerSharedLspHandlers(server, { manager: getLspManager(), push: 'all', readNamedFiles: true })
 }

@@ -86,7 +86,12 @@ function typescriptServer(ctx: ServerResolveContext): LanguageServerSpec {
  */
 export function typescriptOptions(ownLib: string | null, trusted: boolean, maxTsServerMemory?: number): Record<string, unknown> {
   return {
-    ...(ownLib ? { tsserver: trusted ? { fallbackPath: ownLib } : { path: ownLib } } : {}),
+    tsserver: {
+      ...(ownLib ? (trusted ? { fallbackPath: ownLib } : { path: ownLib }) : {}),
+      // Its second process knows single files only and answers while the project loads: a definition in another file
+      // would lead to the import above, and a second Node.js process would run for each folder
+      useSyntaxServer: 'never',
+    },
     // Never download type definitions in the background
     disableAutomaticTypingAcquisition: true,
     ...(maxTsServerMemory !== undefined ? { maxTsServerMemory } : {}),

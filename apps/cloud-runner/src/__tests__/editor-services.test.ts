@@ -17,7 +17,7 @@ import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
-import { CodedError, RPC_CHANNELS, type DebugLaunchConfig, type DebugLaunchConfigsResult, type DebugOutput, type DebugSessionState, type LspFileDiagnostics, type LspOpenResult, type LspServerStatus, type PushTarget } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS, type DebugLaunchConfig, type DebugLaunchConfigsResult, type DebugOutput, type DebugSessionState, type LspAnswer, type LspFileDiagnostics, type LspOpenResult, type LspServerStatus, type PushTarget } from '@nexgile/shared/protocol'
 import { getCommandEnvRule, setCommandEnvRule } from '@nexgile/shared/sandbox/command-env'
 import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import type { AdapterFactory } from '@nexgile/server-core/debug/adapters'
@@ -59,6 +59,7 @@ const send = (message) => {
   const text = JSON.stringify({ jsonrpc: '2.0', ...message })
   process.stdout.write('Content-Length: ' + Buffer.byteLength(text) + '\\r\\n\\r\\n' + text)
 }
+const RANGE = { start: { line: 0, character: 6 }, end: { line: 0, character: 7 } }
 const diagnose = (uri, text, changed) => {
   if (changed && text.includes('CRASH')) process.exit(3)
   send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 1, message: 'Fake error' }] } })
@@ -72,7 +73,15 @@ process.stdin.on('data', (chunk) => {
     if (buffer.length < end + 4 + length) return
     const message = JSON.parse(buffer.subarray(end + 4, end + 4 + length).toString())
     buffer = buffer.subarray(end + 4 + length)
-    if (message.method === 'initialize') send({ id: message.id, result: { capabilities: { textDocumentSync: 1 } } })
+    if (message.method === 'initialize') send({ id: message.id, result: { capabilities: { textDocumentSync: 1, definitionProvider: true, renameProvider: true } } })
+    else if (message.method === 'textDocument/definition') {
+      const { uri } = message.params.textDocument
+      send({ id: message.id, result: [{ uri, range: RANGE }, { uri: 'file:///usr/local/lib/lib.d.ts', range: RANGE }] })
+    }
+    else if (message.method === 'textDocument/rename') {
+      const { newName, textDocument: { uri } } = message.params
+      send({ id: message.id, result: { changes: { [newName === 'everywhere' ? 'file:///usr/local/lib/lib.d.ts' : uri]: [{ range: RANGE, newText: newName }] } } })
+    }
     else if (message.method === 'textDocument/didOpen') diagnose(message.params.textDocument.uri, message.params.textDocument.text, false)
     else if (message.method === 'textDocument/didChange') diagnose(message.params.textDocument.uri, message.params.contentChanges.at(-1).text, true)
     else if (message.method === 'shutdown') send({ id: message.id, result: null })
@@ -345,10 +354,13 @@ describe('the channels refuse a path outside the workspace before anything start
     await refused(RPC_CHANNELS.lsp.GET_STATE, '/data')
     await refused(RPC_CHANNELS.lsp.DID_CHANGE, outside, join(outside, 'secret.ts'), 2, [{ text: 'y' }])
     await refused(RPC_CHANNELS.lsp.DID_CLOSE, outside, join(outside, 'secret.ts'))
+    await refused(RPC_CHANNELS.lsp.ASK, { root: repo, path: join(outside, 'secret.ts'), feature: 'definition', line: 1, column: 1 })
+    await refused(RPC_CHANNELS.lsp.DID_SAVE, repo, [join(repo, 'a.ts'), join(outside, 'secret.ts')])
+    await refused(RPC_CHANNELS.lsp.DID_SAVE, repo, undefined)
     // Nothing started, nothing pushed
     expect(t.services.languageServers()).toEqual({ typescript: 0, python: 0, other: 0 })
     expect(t.pushed).toEqual([])
-    expect(t.logs.filter(l => l.event === 'rpc.path_refused')).toHaveLength(10)
+    expect(t.logs.filter(l => l.event === 'rpc.path_refused')).toHaveLength(13)
     expect(t.logs[0]).toEqual({ event: 'rpc.path_refused', fields: { channel: RPC_CHANNELS.lsp.DID_OPEN, sub: 'sub-c1' }, level: 'warn' })
     // Inside, the same channels answer
     expect(await t.call<unknown>('c1', RPC_CHANNELS.lsp.GET_STATE, repo)).toEqual({ servers: [], diagnostics: [] })
@@ -639,6 +651,22 @@ describe('a chat in the workspace\'s own folder', () => {
     await t.call('c1', RPC_CHANNELS.lsp.DID_CLOSE, ws, join(web, 'src', 'a.ts'))
     expect(t.registered.lsp.attachedClients(web)).toEqual([])
     expect(t.registered.lsp.attachedClients(api)).toEqual(['c1'])
+    expect(t.logs.filter(l => l.event === 'rpc.path_refused')).toEqual([])
+  })
+
+  it('what the editor asks is answered by the servers of the file\'s repository, without the places nobody can open', async () => {
+    const t = setup()
+    const [web] = repositories()
+    const file = join(web, 'src', 'a.ts')
+    await t.call('c1', RPC_CHANNELS.lsp.DID_OPEN, document(file, undefined, ws))
+    const ask = (root: string, feature: 'definition' | 'rename', newName?: string) =>
+      t.call<LspAnswer>('c1', RPC_CHANNELS.lsp.ASK, { root, path: file, feature, line: 1, column: 7, ...(newName ? { newName } : {}) })
+    const range = { line: 1, column: 7, endLine: 1, endColumn: 8 }
+    for (const root of [ws, web]) expect([root, await ask(root, 'definition')]).toEqual([root, { places: [{ path: file, ...range }] }])
+    expect(await ask(ws, 'rename', 'price')).toEqual({ files: [{ path: file, edits: [{ ...range, text: 'price' }] }] })
+    // The image's libraries are nobody's to change
+    expect(await ask(ws, 'rename', 'everywhere')).toEqual({ error: PATH_OUTSIDE_WORKSPACE })
+    await t.call('c1', RPC_CHANNELS.lsp.DID_SAVE, ws, [file])
     expect(t.logs.filter(l => l.event === 'rpc.path_refused')).toEqual([])
   })
 

@@ -33,6 +33,20 @@ test.describe('first launch', () => {
     expect(pageErrors).toEqual([])
   })
 
+  test('a key typed for one provider is not in the form of the next one chosen', async ({ launch }) => {
+    const { window, pageErrors } = await launch()
+    const choose = async (name: string) => {
+      await window.getByTestId('api-provider').click()
+      await window.getByRole('menuitem', { name, exact: true }).click()
+    }
+    const key = window.locator('#api-key')
+    await choose('OpenAI')
+    await key.fill('a key of OpenAI')
+    await choose('Anthropic')
+    await expect(key).toHaveValue('')
+    expect(pageErrors).toEqual([])
+  })
+
   test('there is no "Setup later": the app needs a connection, even after an earlier version put setup off', async ({ launch, profile }) => {
     const first = await launch()
     await expect(first.window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeVisible()

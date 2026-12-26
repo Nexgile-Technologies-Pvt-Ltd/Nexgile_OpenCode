@@ -796,6 +796,8 @@ export const CHANNEL_MAP = {
   'lsp.didChange': invoke(RPC_CHANNELS.lsp.DID_CHANGE),
   'lsp.didClose': invoke(RPC_CHANNELS.lsp.DID_CLOSE),
   'lsp.getState': invoke(RPC_CHANNELS.lsp.GET_STATE),
+  'lsp.ask': invoke(RPC_CHANNELS.lsp.ASK),
+  'lsp.didSave': invoke(RPC_CHANNELS.lsp.DID_SAVE),
   'lsp.onDiagnostics': listener(RPC_CHANNELS.lsp.DIAGNOSTICS),
   'lsp.onStatus': listener(RPC_CHANNELS.lsp.STATUS),
 

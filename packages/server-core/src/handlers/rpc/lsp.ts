@@ -9,15 +9,18 @@
  *   disconnecting ({@link detachLspClient}), detaches it, and a disconnect closes its files in the manager.
  */
 
-import { RPC_CHANNELS, type LspContentChange, type LspOpenResult, type LspRootState, type LspTextDocument } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type LspAnswer, type LspAskRequest, type LspContentChange, type LspOpenResult, type LspRootState, type LspTextDocument } from '@nexgile/shared/protocol'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { LspManager } from '../../lsp/lsp-manager'
+import { rememberNamedFiles } from './named-files'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.lsp.DID_OPEN,
   RPC_CHANNELS.lsp.DID_CHANGE,
   RPC_CHANNELS.lsp.DID_CLOSE,
   RPC_CHANNELS.lsp.GET_STATE,
+  RPC_CHANNELS.lsp.ASK,
+  RPC_CHANNELS.lsp.DID_SAVE,
 ] as const
 
 /** Where diagnostics and server states go: every client (desktop) or the clients with files open in the folder (cloud) */
@@ -30,12 +33,16 @@ export interface LspHandlerManager {
   didChange(root: string, path: string, version: number, changes: LspContentChange[]): void | Promise<void>
   didClose(clientId: string, root: string, path: string): void | Promise<void>
   getState(root: string): LspRootState | Promise<LspRootState>
+  ask(request: LspAskRequest): Promise<LspAnswer>
+  didSave(root: string, paths: readonly string[]): void
   releaseClient(clientId: string): void
 }
 
 export interface LspHandlerOptions {
   manager: LspHandlerManager
   push: LspPushMode
+  /** The editor may read a file that a server names, wherever it is: the source of a library (desktop) */
+  readNamedFiles?: boolean
 }
 
 export interface LspHandlers {
@@ -130,6 +137,14 @@ export function registerLspHandlers(server: RpcServer, options: LspHandlerOption
   })
 
   server.handle(RPC_CHANNELS.lsp.GET_STATE, (_ctx, root: string) => manager.getState(root))
+
+  server.handle(RPC_CHANNELS.lsp.ASK, async (_ctx, request: LspAskRequest) => {
+    const answer = await manager.ask(request)
+    if (options.readNamedFiles) rememberNamedFiles((answer.places ?? []).map(place => place.path))
+    return answer
+  })
+
+  server.handle(RPC_CHANNELS.lsp.DID_SAVE, (_ctx, root: string, paths: string[]) => manager.didSave(root, paths))
 
   return {
     detachClient,

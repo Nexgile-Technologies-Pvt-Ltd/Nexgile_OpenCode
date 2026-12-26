@@ -150,6 +150,9 @@ function CheckpointRestoreDialog({ open, onOpenChange, sessionId, messageId, tit
         ) : (
           <CheckpointChangeList changes={preview.changes} />
         )}
+        {/* A checkpoint holds what the edit tools changed (E4-3): without a word, "No files will change" reads as if the
+            files that a command wrote were not there */}
+        {preview && !error && <p className="m-0 text-caption text-tertiary">{t("chat.checkpoint.commandChanges")}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
             {t("common.cancel")}

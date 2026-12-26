@@ -29,6 +29,7 @@ import { Check, ChevronDown, Eye, EyeOff, Loader2 } from "lucide-react"
 import { catalogTierDefaults, resolveTierModels, type PiModelInfo } from "./tier-models"
 import {
   getPresetForUrl,
+  keyForNextPreset,
   resolveCustomEndpointPayload,
   resolvePiAuthProviderForSubmit,
   resolvePresetStateForBaseUrlChange,
@@ -589,6 +590,7 @@ export function ApiKeyInput({
       refreshRequestRef.current++
       setRefreshState({ status: 'idle' })
       hydratedTierProviderRef.current = null
+      setApiKey(typed => keyForNextPreset(typed, preset.key))
     }
     setActivePreset(preset.key)
     if (preset.key !== 'custom') {

@@ -52,6 +52,8 @@ import {
   type DebugOutput,
   type DebugSessionState,
   type DebugStartRequest,
+  type LspAnswer,
+  type LspAskRequest,
   type LspOpenResult,
   type LspRootState,
   type LspServerStatus,
@@ -210,7 +212,7 @@ export async function isWorkspacePath(value: unknown, workspaceRoot: string): Pr
 }
 
 /** What a client says about its open documents: these calls are taken in the order they came. */
-const DOCUMENT_CHANNELS: ReadonlySet<string> = new Set([RPC_CHANNELS.lsp.DID_OPEN, RPC_CHANNELS.lsp.DID_CHANGE, RPC_CHANNELS.lsp.DID_CLOSE])
+const DOCUMENT_CHANNELS: ReadonlySet<string> = new Set([RPC_CHANNELS.lsp.DID_OPEN, RPC_CHANNELS.lsp.DID_CHANGE, RPC_CHANNELS.lsp.DID_CLOSE, RPC_CHANNELS.lsp.DID_SAVE])
 
 /** Whether `value` names the workspace's own folder. */
 async function isWorkspaceRoot(value: unknown, workspaceRoot: string): Promise<boolean> {
@@ -246,6 +248,12 @@ export function pathsOfCall(channel: string, args: unknown[]): unknown[] | null 
     case RPC_CHANNELS.lsp.DID_CHANGE:
     case RPC_CHANNELS.lsp.DID_CLOSE:
       return [args[0], args[1]]
+    case RPC_CHANNELS.lsp.ASK: {
+      const request = record(args[0]) as Partial<LspAskRequest>
+      return [request.root, request.path]
+    }
+    case RPC_CHANNELS.lsp.DID_SAVE:
+      return [args[0], ...(Array.isArray(args[1]) ? args[1] as unknown[] : [args[1]])]
     case RPC_CHANNELS.lsp.GET_STATE:
     case RPC_CHANNELS.debug.LAUNCH_CONFIGS:
       return [args[0]]
@@ -360,6 +368,8 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
     didChange: (root, path, version, changes) => lsp.didChange(root, path, version, changes),
     didClose: (clientId, root, path) => lsp.didClose(clientId, root, path),
     getState: root => lsp.getState(root),
+    ask: request => lsp.ask(request),
+    didSave: (root, paths) => lsp.didSave(root, paths),
     releaseClient: clientId => lsp.releaseClient(clientId),
   }
 
@@ -541,14 +551,15 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
 
   /** An `lsp` call that names the workspace's own folder, with the file's repository in its place. */
   const atRepository = async (channel: string, args: unknown[]): Promise<{ args: unknown[]; repository: string | null }> => {
-    if (channel === RPC_CHANNELS.lsp.DID_OPEN) {
-      const document = args[0] as Partial<LspTextDocument> | null | undefined
+    if (channel === RPC_CHANNELS.lsp.DID_OPEN || channel === RPC_CHANNELS.lsp.ASK) {
+      const document = args[0] as Partial<LspTextDocument | LspAskRequest> | null | undefined
       if (!(await isWorkspaceRoot(document?.root, workspaceRoot))) return { args, repository: null }
       const repository = await repositoryOf(document?.path, workspaceRoot)
       return repository ? { args: [{ ...document, root: repository }, ...args.slice(1)], repository } : { args, repository }
     }
-    if (channel === RPC_CHANNELS.lsp.DID_CHANGE || channel === RPC_CHANNELS.lsp.DID_CLOSE) {
-      const repository = await isWorkspaceRoot(args[0], workspaceRoot) ? await repositoryOf(args[1], workspaceRoot) : null
+    if (channel === RPC_CHANNELS.lsp.DID_CHANGE || channel === RPC_CHANNELS.lsp.DID_CLOSE || channel === RPC_CHANNELS.lsp.DID_SAVE) {
+      const path = channel === RPC_CHANNELS.lsp.DID_SAVE && Array.isArray(args[1]) ? (args[1] as unknown[])[0] : args[1]
+      const repository = await isWorkspaceRoot(args[0], workspaceRoot) ? await repositoryOf(path, workspaceRoot) : null
       return { args: repository ? [repository, ...args.slice(1)] : args, repository }
     }
     return { args, repository: null }
@@ -563,6 +574,16 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
     })
     lastDocumentCall.set(clientId, done)
     return answer
+  }
+
+  /** A server's answer without the places nobody can open here (the image's own libraries); it changes files of the workspace only. */
+  const insideWorkspace = async (answer: LspAnswer): Promise<LspAnswer> => {
+    const inside = new Map<string, boolean>()
+    for (const { path } of [...(answer.places ?? []), ...(answer.files ?? [])]) {
+      if (!inside.has(path)) inside.set(path, await isWorkspacePath(path, workspaceRoot))
+    }
+    if (answer.files?.some(file => !inside.get(file.path))) return { error: PATH_OUTSIDE_WORKSPACE }
+    return answer.places ? { ...answer, places: answer.places.filter(place => inside.get(place.path)) } : answer
   }
 
   /** The path check of step 7 in front of each channel that names a path. */
@@ -580,6 +601,7 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
           throw new Error(PATH_OUTSIDE_WORKSPACE)
         }
       }
+      if (channel === RPC_CHANNELS.lsp.ASK) return insideWorkspace(await handler(ctx, ...args) as LspAnswer)
       if (channel !== RPC_CHANNELS.lsp.DID_OPEN || !repository) return handler(ctx, ...args)
       return { ...(await handler(ctx, ...args) as LspOpenResult), root: repository }
     }

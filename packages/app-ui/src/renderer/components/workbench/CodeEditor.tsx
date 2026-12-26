@@ -24,6 +24,7 @@ import { startExtensionRuntime } from './extension-runtime'
 import { fileModels, useFileModelsVersion } from './file-models'
 import { applyEditorKeybindings } from './monaco-keybindings'
 import { trackEditorProblems } from './editor-problems'
+import { startLanguageFeatures } from './language-features'
 import { useDebugGutter } from './debug-editor'
 
 const NO_KEYBINDINGS: KeybindingEntry[] = []
@@ -145,6 +146,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
     })
     editorRef.current = editor
     trackEditorProblems()
+    startLanguageFeatures()
     // Languages, grammars, themes, commands and language features from extensions (#67)
     void startExtensionRuntime()
     // An editor action with VS Code's id, so a keybindings.json entry (or one imported from VS Code)

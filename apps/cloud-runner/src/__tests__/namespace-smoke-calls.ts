@@ -307,6 +307,8 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   lsp: [
     { channel: 'lsp:getState', args: fx => [fx.repo] },
     { channel: 'lsp:didOpen', args: fx => [{ root: fx.repo, path: `${fx.repo}/README.md`, languageId: 'markdown', version: 1, text: '# Smoke\n' }] },
+    { channel: 'lsp:ask', args: fx => [{ root: fx.repo, path: `${fx.repo}/README.md`, feature: 'definition', line: 1, column: 3 }] },
+    { channel: 'lsp:didSave', args: fx => [fx.repo, [`${fx.repo}/README.md`]] },
     { channel: 'lsp:didClose', args: fx => [fx.repo, `${fx.repo}/README.md`] },
   ],
   // RUN-13: the debugger (every channel needs editor); breakpoints set with no session running start nothing

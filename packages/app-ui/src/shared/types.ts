@@ -350,6 +350,8 @@ import type {
   DebugVariable,
   LspContentChange,
   LspFileDiagnostics,
+  LspAnswer,
+  LspAskRequest,
   LspOpenResult,
   LspRootState,
   LspServerStatus,
@@ -1673,6 +1675,10 @@ export interface ElectronAPI {
     didClose(root: string, path: string): Promise<void>
     /** The folder's servers and the diagnostics they reported */
     getState(root: string): Promise<LspRootState>
+    /** Definition, uses, rename, format or hover of an open file */
+    ask(request: LspAskRequest): Promise<LspAnswer>
+    /** The editor wrote files of the folder, open or not */
+    didSave(root: string, paths: string[]): Promise<void>
     onDiagnostics(callback: (diagnostics: LspFileDiagnostics) => void): () => void
     onStatus(callback: (status: LspServerStatus) => void): () => void
   }

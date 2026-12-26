@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-950 channels.
+952 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 740 | 0 |
+| Served by runner | 742 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1608,7 +1608,7 @@ Works in the cloud:
 
 ### lsp
 
-6 channels: 6 work.
+8 channels: 8 work.
 
 Works in the cloud:
 
@@ -1618,6 +1618,8 @@ Works in the cloud:
 | `lsp:didChange` | Served by runner | editor and up | An open document's new text (at most 5 MiB; root and file inside the workspace). |
 | `lsp:didClose` | Served by runner | editor and up | Closes a document; a server stops 10 minutes after its folder's last document closes. |
 | `lsp:getState` | Served by runner | viewer and up | A folder's language servers and diagnostics (the folder must be inside the workspace). |
+| `lsp:ask` | Served by runner | editor and up | Asks the servers of an open document for a definition, the uses, a rename, the formatted text or a hover. Places outside the workspace are left out; a rename that would change a file there is refused. It changes no file. |
+| `lsp:didSave` | Served by runner | editor and up | Tells a folder's servers which files the editor wrote (inside the workspace). |
 | `lsp:diagnostics` | Served by runner | sent to clients | Only to the clients with a document of the folder open: its files' diagnostics. |
 | `lsp:status` | Served by runner | sent to clients | Only to the clients with a document of the folder open: its servers' states. |
 

@@ -4,13 +4,14 @@
  * what it needs is missing.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { LspFileDiagnostics, LspServerStatus } from '@nexgile/shared/protocol'
 import { findOnPath } from '../../debug/runtimes'
 import { LspManager } from '../lsp-manager'
 import { findPackageDir, resolveServerSpecs, type LanguageServerSpec } from '../servers'
+import { fileUri } from '../uri'
 
 const node = findOnPath('node')
 const hasTypeScriptServer = !!node && !!findPackageDir('typescript-language-server', [__dirname])
@@ -144,6 +145,111 @@ describe.skipIf(!hasTypeScriptServer)('TypeScript (typescript-language-server)',
     expect(manager.serverCount).toBe(0)
     expect(recorder.latest(file, 'typescript')?.diagnostics).toEqual([])
   }, 120_000)
+})
+
+describe.skipIf(!hasTypeScriptServer)('what the editor asks (typescript-language-server)', () => {
+  it('finds a definition and the uses in other files, and renames in all of them', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-ask-'))
+    writeFileSync(join(dir, 'tsconfig.json'), '{ "compilerOptions": { "strict": true, "module": "esnext", "moduleResolution": "bundler", "noEmit": true } }\n')
+    const price = join(dir, 'price.ts')
+    const card = join(dir, 'card.ts')
+    const page = join(dir, 'page.ts')
+    const priceText = '/** The price with tax. */\nexport function gross(net: number): number {\n  return net * 1.2\n}\n'
+    writeFileSync(price, priceText)
+    const cardText = "import { gross } from './price'\nexport const card = gross(10)\n"
+    writeFileSync(card, cardText)
+    writeFileSync(page, "import { gross } from './price'\nexport const page = gross(1) + gross(2)\n")
+    recorder = new Recorder()
+    const { manager } = recorder
+    manager.didOpen('client-1', { root: dir, path: card, languageId: 'typescript', version: 1, text: cardText })
+
+    // Asked before the server runs: the answer waits for it
+    const asked = { root: dir, path: card, line: 2, column: 22 }
+    expect(await manager.ask({ ...asked, feature: 'definition' })).toEqual({ places: [{ path: price, line: 2, column: 17, endLine: 2, endColumn: 22 }] })
+    expect(manager.getState(dir).servers[0]!.features).toEqual(['definition', 'references', 'rename', 'format', 'hover'])
+
+    const uses = (await manager.ask({ ...asked, feature: 'references' })).places!
+    expect(uses.map(use => `${use.path.slice(dir.length + 1)}:${use.line}:${use.column}`).sort()).toEqual(['card.ts:1:10', 'card.ts:2:21', 'page.ts:1:10', 'page.ts:2:21', 'page.ts:2:32', 'price.ts:2:17'])
+
+    const hover = (await manager.ask({ ...asked, feature: 'hover' })).contents!.join('\n')
+    expect(hover).toContain('gross(net: number): number')
+    expect(hover).toContain('The price with tax.')
+
+    // Where it is only imported, it gets another name there and keeps its own elsewhere, as in VS Code
+    const alias = await manager.ask({ ...asked, feature: 'rename', newName: 'withTax' })
+    expect(alias.files!.map(file => [file.path, file.edits.map(edit => edit.text)])).toEqual([[card, ['gross as withTax', 'withTax']]])
+
+    manager.didOpen('client-1', { root: dir, path: price, languageId: 'typescript', version: 1, text: priceText })
+    const renamed = await manager.ask({ root: dir, path: price, line: 2, column: 17, feature: 'rename', newName: 'withTax' })
+    expect(renamed.files!.map(file => [file.path.slice(dir.length + 1), file.edits.length]).sort()).toEqual([['card.ts', 2], ['page.ts', 3], ['price.ts', 1]])
+    expect(renamed.files!.flatMap(file => file.edits).every(edit => edit.text === 'withTax')).toBe(true)
+
+    // Nothing there, a place that has no name, a file that is not open
+    expect(await manager.ask({ ...asked, column: 27, feature: 'rename', newName: 'x' })).toEqual({ files: [] })
+    expect(await manager.ask({ root: dir, path: page, line: 1, column: 10, feature: 'definition' })).toEqual({})
+  }, 120_000)
+
+  it('formats the text the editor holds, not the one on disk', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-format-'))
+    const file = join(dir, 'a.ts')
+    writeFileSync(file, 'export const a = 1\n')
+    recorder = new Recorder()
+    recorder.manager.didOpen('client-1', { root: dir, path: file, languageId: 'typescript', version: 1, text: 'export function a( ) {\nreturn 1\n}\n' })
+    const { files } = await recorder.manager.ask({ root: dir, path: file, feature: 'format', tabSize: 2, insertSpaces: true })
+    expect(files).toHaveLength(1)
+    expect(files![0]!.path).toBe(file)
+    expect(files![0]!.edits).toContainEqual({ line: 2, column: 1, endLine: 2, endColumn: 1, text: '  ' })
+  }, 120_000)
+})
+
+/** A server that writes down what it is told, and knows one place for every question. */
+const TELLTALE = `
+const { appendFileSync } = require('node:fs')
+let rest = Buffer.alloc(0)
+const send = (message) => { const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...message })); process.stdout.write('Content-Length: ' + body.length + '\\r\\n\\r\\n'); process.stdout.write(body) }
+process.stdin.on('data', (chunk) => {
+  rest = Buffer.concat([rest, chunk])
+  for (;;) {
+    const head = rest.indexOf('\\r\\n\\r\\n')
+    if (head < 0) return
+    const length = Number(/Content-Length: (\\d+)/.exec(rest.subarray(0, head).toString())[1])
+    if (rest.length < head + 4 + length) return
+    const message = JSON.parse(rest.subarray(head + 4, head + 4 + length).toString())
+    rest = rest.subarray(head + 4 + length)
+    if (message.method === 'exit') process.exit(0)
+    if (/didSave|didChangeWatchedFiles/.test(message.method)) appendFileSync(process.argv[2], message.method + ' ' + JSON.stringify(message.params) + '\\n')
+    if (message.id === undefined) continue
+    if (message.method === 'initialize') send({ id: message.id, result: { capabilities: { textDocumentSync: { openClose: true, change: 1, save: true }, definitionProvider: true } } })
+    else send({ id: message.id, result: null })
+  }
+})
+`
+
+describe.skipIf(!node)('files that the editor writes', () => {
+  it('every server of the folder hears of them, and which of its open files were saved', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-saved-'))
+    const script = join(dir, 'server.cjs')
+    const told = join(dir, 'told.log')
+    writeFileSync(script, TELLTALE)
+    writeFileSync(told, '')
+    const open = join(dir, 'main.go')
+    const closed = join(dir, 'quote.go')
+    recorder = new Recorder(() => servers([{ id: 'go', name: 'Go', command: node!, args: [script, told], languages: ['go'], extensions: ['.go'] }]))
+    const { manager } = recorder
+    manager.didOpen('client-1', { root: dir, path: open, languageId: 'go', version: 1, text: 'package main\n' })
+    await recorder.waitFor(() => recorder!.statuses.at(-1)?.state === 'running', 'the server to run')
+    expect(recorder.statuses.at(-1)!.features).toEqual(['definition'])
+
+    manager.didSave('/elsewhere', ['/elsewhere/main.go'])
+    manager.didSave(dir, [open, closed])
+    await recorder.waitFor(() => readFileSync(told, 'utf8').includes('didSave'), 'the report')
+    expect(readFileSync(told, 'utf8').trim().split('\n')).toEqual([
+      `workspace/didChangeWatchedFiles ${JSON.stringify({ changes: [{ uri: fileUri(open), type: 2 }, { uri: fileUri(closed), type: 2 }] })}`,
+      `textDocument/didSave ${JSON.stringify({ textDocument: { uri: fileUri(open) } })}`,
+    ])
+    // It cannot rename, and says nothing about it
+    expect(await manager.ask({ root: dir, path: open, feature: 'rename', line: 1, column: 9, newName: 'x' })).toEqual({})
+  }, 60_000)
 })
 
 describe.skipIf(!hasPyright)('Python (Pyright)', () => {

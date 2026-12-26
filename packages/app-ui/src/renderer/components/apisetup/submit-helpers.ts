@@ -41,6 +41,14 @@ export function getPresetForUrl(url: string, presets: ReadonlyArray<{ key: Prese
   return match?.key ?? 'custom'
 }
 
+/**
+ * What stands in the key field after another provider was chosen. A key belongs to one provider, so it is not sent to
+ * the next one. A custom endpoint keeps it, because it is often that provider under an address of its own.
+ */
+export function keyForNextPreset(typed: string, next: PresetKey): string {
+  return next === 'custom' ? typed : ''
+}
+
 export function resolvePresetStateForBaseUrlChange(params: {
   matchedPreset: PresetKey
   activePreset: PresetKey

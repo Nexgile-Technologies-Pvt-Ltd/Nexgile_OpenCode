@@ -33,7 +33,9 @@ it find the repositories by themselves:
 
 - **Source Control** shows the repository at once when the workspace has one, and asks which when it has several. The
   picker at its top changes to another.
-- **The editor** checks each file with the language server of the repository the file is in.
+- **The editor** checks each file with the language server of the repository the file is in. In TypeScript, JavaScript and
+  Python, F12 goes to a definition in another file, Shift+F12 lists the uses in the repository, and F2 renames in all
+  of its files: open files keep the change unsaved, the others are saved.
 - **Run and Debug** lists the configurations of every repository's `.vscode/launch.json`, with the repository's name when
   more than one has some. It debugs JavaScript, TypeScript and Python without anything to install: a Python program
   runs with the virtual environment (`.venv` or `venv`) of its folder or one above, which needs no `debugpy`. It names

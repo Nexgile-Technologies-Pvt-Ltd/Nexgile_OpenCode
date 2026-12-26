@@ -31,6 +31,7 @@ import { getWorkspaceAllowedDirs, validateFilePath } from '../utils'
 import { carryProjectMcpApproval, projectRootOfMcpFile, readProjectMcpState } from '@nexgile/shared/mcp-config/project-files'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { globalEditorDirs, readOnlyEditorDirs } from './editor-own-dirs'
+import { isNamedFile } from './named-files'
 import { getExplorerStatus, readExplorerDirectory } from '../../services/explorer'
 import { formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
 import type { HandlerDeps } from '../handler-deps'
@@ -230,7 +231,8 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
   const log = deps.platform.logger
 
   server.handle(RPC_CHANNELS.workbench.READ_TEXT_FILE, async (ctx, path: string): Promise<WorkbenchTextFile> => {
-    const safePath = await validateFilePath(path, getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'read'))
+    const dirs = getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'read')
+    const safePath = await validateFilePath(path, isNamedFile(path) ? [...dirs, dirname(path)] : dirs)
     const info = await stat(safePath)
     if (!info.isFile()) throw new Error(`Not a file: ${path}`)
     if (info.size > WORKBENCH_MAX_TEXT_BYTES) {

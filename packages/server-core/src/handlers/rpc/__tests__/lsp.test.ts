@@ -8,6 +8,8 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import {
   RPC_CHANNELS,
+  type LspAnswer,
+  type LspAskRequest,
   type LspContentChange,
   type LspFileDiagnostics,
   type LspOpenResult,
@@ -18,6 +20,7 @@ import {
 } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { LspManagerEvents } from '../../../lsp/lsp-manager'
+import { isNamedFile } from '../named-files'
 import { detachLspClient, HANDLED_CHANNELS, registerLspHandlers, type LspHandlerManager, type LspHandlers, type LspPushMode } from '../lsp'
 
 interface Pushed { channel: string; target: PushTarget; args: unknown[] }
@@ -55,6 +58,9 @@ class FakeManager implements LspHandlerManager {
   didChange(root: string, path: string, version: number, changes: LspContentChange[]) { this.calls.push(`change ${root} ${path} ${version} ${changes.length}`) }
   didClose(clientId: string, root: string, path: string) { this.calls.push(`close ${clientId} ${root} ${path}`) }
   getState(root: string): LspRootState { this.calls.push(`state ${root}`); return { servers: [], diagnostics: [] } }
+  answer: LspAnswer = {}
+  async ask(request: LspAskRequest): Promise<LspAnswer> { this.calls.push(`ask ${request.feature} ${request.path}`); return this.answer }
+  didSave(root: string, paths: readonly string[]) { this.calls.push(`save ${root} ${paths.join(' ')}`) }
   releaseClient(clientId: string) { this.released.push(clientId) }
   diagnostics(root: string, path: string) {
     const d: LspFileDiagnostics = { root, serverId: 'typescript', path, diagnostics: [{ line: 1, column: 1, endLine: 1, endColumn: 2, severity: 'error', message: 'x' }] }
@@ -71,10 +77,10 @@ afterEach(() => {
   for (const handlers of registered.splice(0)) handlers.dispose()
 })
 
-function setup(push: LspPushMode) {
+function setup(push: LspPushMode, readNamedFiles?: boolean) {
   const { server, handlers, pushed, call } = fakeServer()
   const manager = new FakeManager()
-  const lsp = registerLspHandlers(server, { manager, push })
+  const lsp = registerLspHandlers(server, { manager, push, readNamedFiles })
   registered.push(lsp)
   const to = (channel: string) => pushed.filter(p => p.channel === channel).map(p => (p.target.to === 'client' ? p.target.clientId : p.target.to))
   return { handlers, pushed, call, manager, lsp, to }
@@ -83,10 +89,10 @@ function setup(push: LspPushMode) {
 const doc = (root: string, path: string): LspTextDocument => ({ root, path, languageId: 'typescript', version: 1, text: 'const a: number = "x"' })
 
 describe('the lsp handlers', () => {
-  it('handle the four lsp channels', () => {
+  it('handle the six lsp channels', () => {
     const { handlers } = setup('all')
     expect([...handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
-    expect(HANDLED_CHANNELS).toHaveLength(4)
+    expect(HANDLED_CHANNELS).toHaveLength(6)
   })
 
   it('pass each call to the manager with the calling client', async () => {
@@ -96,6 +102,23 @@ describe('the lsp handlers', () => {
     await call('c1', RPC_CHANNELS.lsp.GET_STATE, '/w/repo')
     await call('c1', RPC_CHANNELS.lsp.DID_CLOSE, '/w/repo', '/w/repo/a.ts')
     expect(manager.calls).toEqual(['open c1 /w/repo/a.ts', 'change /w/repo /w/repo/a.ts 2 1', 'state /w/repo', 'close c1 /w/repo /w/repo/a.ts'])
+    await call('c1', RPC_CHANNELS.lsp.ASK, { root: '/w/repo', path: '/w/repo/a.ts', feature: 'definition', line: 1, column: 1 })
+    await call('c1', RPC_CHANNELS.lsp.DID_SAVE, '/w/repo', ['/w/repo/a.ts', '/w/repo/b.ts'])
+    expect(manager.calls.slice(4)).toEqual(['ask definition /w/repo/a.ts', 'save /w/repo /w/repo/a.ts /w/repo/b.ts'])
+  })
+
+  it('let the editor read a file outside the folder once a server named it, on the desktop only', async () => {
+    const ask = (feature: string) => ({ root: '/w/repo', path: '/w/repo/a.go', feature, line: 1, column: 1 })
+    const place = (path: string) => ({ path, line: 1, column: 1, endLine: 1, endColumn: 2 })
+    const cloud = setup('attached')
+    cloud.manager.answer = { places: [place('/usr/lib/go/src/fmt/print.go')] }
+    await cloud.call('c1', RPC_CHANNELS.lsp.ASK, ask('definition'))
+    expect(isNamedFile('/usr/lib/go/src/fmt/print.go')).toBe(false)
+    const desktop = setup('all', true)
+    desktop.manager.answer = { places: [place('/usr/lib/go/src/fmt/print.go')], files: [{ path: '/etc/hosts', edits: [] }] }
+    await desktop.call('c1', RPC_CHANNELS.lsp.ASK, ask('definition'))
+    expect(isNamedFile('/usr/lib/go/src/fmt/print.go')).toBe(true)
+    expect(isNamedFile('/etc/hosts')).toBe(false)
   })
 })
 

@@ -1,19 +1,21 @@
 /**
  * One language server process for one folder: starts it, runs the LSP initialize handshake,
- * keeps the documents the editor has open in sync with it and turns its published diagnostics
- * into the app's shape. Requests the server makes of the client (configuration, capability
- * registration, progress) get the minimal answers a diagnostics-only client gives.
+ * keeps the documents the editor has open in sync with it, turns its published diagnostics
+ * into the app's shape and asks it what the editor wants to know (features.ts). Requests the
+ * server makes of the client (configuration, capability registration, progress) get minimal
+ * answers.
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { basename } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import type { LspContentChange, LspDiagnostic, LspDiagnosticSeverity, LspServerState } from '@nexgile/shared/protocol'
+import type { LspAnswer, LspAskRequest, LspContentChange, LspDiagnostic, LspDiagnosticSeverity, LspFeature, LspServerState } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { StreamMessageTransport, type MessageTransport } from '../debug/dap-protocol'
+import { FEATURE_CAPABILITIES, featuresOf, toAnswer, toWireRequest } from './features'
 import { JsonRpcConnection, METHOD_NOT_FOUND, type JsonRpcMessage } from './jsonrpc'
 import { lspLanguageId, type LanguageServerSpec } from './servers'
 import type { OpenDocument } from './text-document'
+import { fileUri, uriToPath } from './uri'
 
 // ── LSP wire shapes (the parts this client uses)
 
@@ -37,21 +39,10 @@ const SYNC_INCREMENTAL = 2
 const SEVERITIES: Record<number, LspDiagnosticSeverity> = { 1: 'error', 2: 'warning', 3: 'info', 4: 'hint' }
 const MAX_DIAGNOSTICS_PER_FILE = 500
 const STDERR_TAIL = 2000
-
-export function fileUri(path: string): string {
-  return pathToFileURL(path).href
-}
-
-/** The file path of a `file:` URI (null for other schemes); Windows drive letters upper-cased. */
-export function uriToPath(uri: string): string | null {
-  if (!uri.startsWith('file:')) return null
-  try {
-    const path = fileURLToPath(uri)
-    return /^[a-z]:\\/.test(path) ? path[0]!.toUpperCase() + path.slice(1) : path
-  } catch {
-    return null
-  }
-}
+/** A rename or a search for uses in a large folder takes longer than the other questions */
+const ASK_TIMEOUT_MS = 60_000
+/** FileChangeType: the file's text is another one */
+const FILE_CHANGED = 2
 
 /** A published diagnostic in the editor's 1-based terms. Exported for tests. */
 export function toDiagnostic(wire: LspWireDiagnostic): LspDiagnostic {
@@ -85,15 +76,15 @@ export function settingsSection(settings: Record<string, unknown> | undefined, s
   return value
 }
 
-/** The change sync kind from the server's capabilities. */
-function syncKindOf(capabilities: Record<string, unknown> | undefined): { kind: number; openClose: boolean } {
+/** What the server wants to hear about open documents, from its capabilities. */
+function syncKindOf(capabilities: Record<string, unknown> | undefined): { kind: number; openClose: boolean; save: boolean } {
   const sync = capabilities?.textDocumentSync
-  if (typeof sync === 'number') return { kind: sync, openClose: sync !== SYNC_NONE }
+  if (typeof sync === 'number') return { kind: sync, openClose: sync !== SYNC_NONE, save: sync !== SYNC_NONE }
   if (sync && typeof sync === 'object') {
-    const options = sync as { change?: number; openClose?: boolean }
-    return { kind: options.change ?? SYNC_NONE, openClose: options.openClose ?? false }
+    const options = sync as { change?: number; openClose?: boolean; save?: unknown }
+    return { kind: options.change ?? SYNC_NONE, openClose: options.openClose ?? false, save: !!options.save }
   }
-  return { kind: SYNC_NONE, openClose: false }
+  return { kind: SYNC_NONE, openClose: false, save: false }
 }
 
 export interface LanguageServerEvents {
@@ -130,9 +121,11 @@ function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 export class LanguageServer {
   state: LspServerState = 'stopped'
   error: string | undefined
+  /** What it can be asked for, once it runs */
+  features: LspFeature[] = []
   private connection: JsonRpcConnection | null = null
   private child: ChildProcess | null = null
-  private sync = { kind: SYNC_NONE, openClose: false }
+  private sync = { kind: SYNC_NONE, openClose: false, save: false }
   /** Documents the server has been told about (uri → version sent) */
   private readonly opened = new Map<string, number>()
   /** Files with diagnostics, so they can be cleared when the server stops */
@@ -227,15 +220,21 @@ export class LanguageServer {
       capabilities: {
         general: { positionEncodings: ['utf-16'] },
         textDocument: {
-          synchronization: { dynamicRegistration: false, didSave: false, willSave: false, willSaveWaitUntil: false },
+          synchronization: { dynamicRegistration: false, didSave: true, willSave: false, willSaveWaitUntil: false },
           publishDiagnostics: { relatedInformation: false, versionSupport: true, tagSupport: { valueSet: [1, 2] }, codeDescriptionSupport: false, dataSupport: false },
+          ...FEATURE_CAPABILITIES,
         },
-        workspace: { configuration: true, workspaceFolders: true, didChangeConfiguration: { dynamicRegistration: false } },
+        workspace: {
+          configuration: true, workspaceFolders: true,
+          didChangeConfiguration: { dynamicRegistration: false },
+          workspaceEdit: { documentChanges: true, resourceOperations: [] },
+        },
         window: { workDoneProgress: true, showMessage: {} },
       },
     }, this.options.initializeTimeoutMs ?? 60_000)
     if (this.stopping) return
     this.sync = syncKindOf(result?.capabilities)
+    this.features = featuresOf(result?.capabilities)
     connection.notify('initialized', {})
     if (this.spec.settings) connection.notify('workspace/didChangeConfiguration', { settings: this.spec.settings })
     this.setState('running')
@@ -273,6 +272,29 @@ export class LanguageServer {
     if (this.state !== 'running' || !this.connection) return
     if (!this.sync.openClose && this.sync.kind === SYNC_NONE) return
     this.connection.notify('textDocument/didClose', { textDocument: { uri: document.uri } })
+  }
+
+  /** Files that the editor wrote: servers check some things only then, and see other text in closed files only so. */
+  saved(documents: readonly OpenDocument[], paths: readonly string[]): void {
+    if (this.state !== 'running' || !this.connection) return
+    this.connection.notify('workspace/didChangeWatchedFiles', { changes: paths.map(path => ({ uri: fileUri(path), type: FILE_CHANGED })) })
+    if (!this.sync.save) return
+    for (const document of documents) {
+      if (this.opened.has(document.uri)) this.connection.notify('textDocument/didSave', { textDocument: { uri: document.uri } })
+    }
+  }
+
+  /** Asks about an open document, once the server runs. Null: it does not, or cannot be asked for this. */
+  async ask(document: OpenDocument, request: LspAskRequest): Promise<LspAnswer | null> {
+    await this.starting
+    if (this.state !== 'running' || !this.connection || !this.opened.has(document.uri) || !this.features.includes(request.feature)) return null
+    const wire = toWireRequest(request, document.uri)
+    if (!wire) return null
+    try {
+      return toAnswer(request.feature, document.path, await this.connection.request(wire.method, wire.params, ASK_TIMEOUT_MS))
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) }
+    }
   }
 
   get openCount(): number {

@@ -223,7 +223,11 @@ test('reviews a thread\'s changes, applies them to the folder, and moves a chat 
   await move.getByTestId('move-to-thread-confirm').click()
   await expect(move).toHaveCount(0)
   // The project opens on the new thread's pane, its chat carrying on there.
-  await expect(window.getByTestId('thread-pane')).toContainText('You work in a worktree of your own from now on', { timeout: 30_000 })
+  const pane = window.getByTestId('thread-pane')
+  await expect(pane).toContainText('hello', { timeout: 30_000 })
+  // What the app tells it about its new place is not drawn as the person's words; the model gets it (below).
+  await expect.poll(() => llm.requests.some(r => JSON.stringify(r.body).includes('You work in a worktree of your own from now on')), { timeout: 30_000 }).toBe(true)
+  await expect(pane).not.toContainText('You work in a worktree of your own from now on')
   await screenshot(window, 'thr11-6-moved-pane')
   await closeProjectPanel(window)
   await expect(window.locator('[data-chat-kind="moved-to-thread"]')).toBeVisible({ timeout: 30_000 })

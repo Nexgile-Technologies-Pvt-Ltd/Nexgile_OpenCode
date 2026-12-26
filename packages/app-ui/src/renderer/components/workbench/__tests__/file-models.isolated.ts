@@ -22,7 +22,7 @@ mock.module('../monaco', () => ({
   languageForPath: () => 'plaintext',
   monaco: { editor: { createModel: textModel, EndOfLineSequence: { LF: 0 } }, Uri: { file: (path: string) => path } },
 }))
-mock.module('../language-client', () => ({ trackModel: () => {}, untrackModel: () => {} }))
+mock.module('../language-client', () => ({ reportSavedFiles: () => {}, trackModel: () => {}, untrackModel: () => {} }))
 ;(globalThis as { window?: unknown }).window = { electronAPI: {} }
 
 const { FileModelStore } = await import('../file-models')

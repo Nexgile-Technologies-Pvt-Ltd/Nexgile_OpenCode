@@ -9,7 +9,8 @@ import { monaco, languageForPath } from './monaco'
 import { setFileProblems } from '@/lib/editor-status'
 import { isConnectionLoss } from '@/lib/file-error'
 import { setUnsavedPathsProvider } from '@/lib/workbench-bridge'
-import { trackModel, untrackModel } from './language-client'
+import { reportSavedFiles, trackModel, untrackModel } from './language-client'
+import { releasePreview } from './preview-models'
 
 export type FileEntryStatus = 'loading' | 'ready' | 'error' | 'binary' | 'tooLarge'
 
@@ -127,6 +128,8 @@ export class FileModelStore {
     if (!entry.model || entry.model.isDisposed()) {
       // Languages from extensions may have been registered since the tab opened
       if (entry.languageId === 'plaintext') entry.languageId = languageForPath(entry.path)
+      // The list of uses may show the file already: there can be one text of it only
+      releasePreview(entry.path)
       entry.model = monaco.editor.createModel(content, entry.languageId, monaco.Uri.file(entry.path))
       entry.model.setEOL(monaco.editor.EndOfLineSequence.LF)
       entry.model.onDidChangeContent(() => this.emit())
@@ -218,6 +221,7 @@ export class FileModelStore {
       entry.savedVersionId = versionAtSave
       entry.changedOnDisk = false
       this.emit()
+      reportSavedFiles([path])
       return { status: 'saved' }
     } catch (error) {
       return { status: 'error', message: error instanceof Error ? error.message : String(error) }

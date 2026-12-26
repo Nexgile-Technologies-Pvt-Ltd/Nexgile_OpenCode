@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { FramedMessageReader, StreamMessageTransport, encodeFramedMessage } from '../../debug/dap-protocol'
 import { JsonRpcConnection, type JsonRpcMessage } from '../jsonrpc'
-import { settingsSection, toDiagnostic, uriToPath, fileUri } from '../language-server'
+import { featuresOf, joinAnswers, toAnswer, toFileEdits, toWireRequest } from '../features'
+import { settingsSection, toDiagnostic } from '../language-server'
+import { fileUri, uriToPath } from '../uri'
 import { DOCUMENT_TOO_LARGE, exceedsBytes, LspManager } from '../lsp-manager'
 import { customServer, lspLanguageId, resolveServerSpecs, serverHandles, typescriptOptions } from '../servers'
 import { applyContentChanges, offsetAt } from '../text-document'
@@ -145,22 +147,22 @@ describe('server definitions', () => {
   })
 
   it('runs a folder\'s own TypeScript only when the folder is trusted', () => {
-    expect(typescriptOptions('/app/typescript/lib', true)).toEqual({ tsserver: { fallbackPath: '/app/typescript/lib' }, disableAutomaticTypingAcquisition: true })
-    expect(typescriptOptions('/app/typescript/lib', false)).toEqual({ tsserver: { path: '/app/typescript/lib' }, disableAutomaticTypingAcquisition: true })
+    expect(typescriptOptions('/app/typescript/lib', true)).toEqual({ tsserver: { fallbackPath: '/app/typescript/lib', useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true })
+    expect(typescriptOptions('/app/typescript/lib', false)).toEqual({ tsserver: { path: '/app/typescript/lib', useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true })
   })
 
   it('caps the TypeScript server\'s heap when asked (the cloud runner\'s 2048 MiB), and only then', () => {
-    expect(typescriptOptions('/app/typescript/lib', false, 2048)).toEqual({ tsserver: { path: '/app/typescript/lib' }, disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
-    expect(typescriptOptions(null, true, 2048)).toEqual({ disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
+    expect(typescriptOptions('/app/typescript/lib', false, 2048)).toEqual({ tsserver: { path: '/app/typescript/lib', useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
+    expect(typescriptOptions(null, true, 2048)).toEqual({ tsserver: { useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
     const dir = mkdtempSync(join(tmpdir(), 'nx-tsls-'))
     try {
       mkdirSync(join(dir, 'typescript-language-server', 'lib'), { recursive: true })
       writeFileSync(join(dir, 'typescript-language-server', 'lib', 'cli.mjs'), '')
       const findPackage = (name: string) => (name === 'typescript-language-server' ? join(dir, 'typescript-language-server') : null)
       const [capped] = resolveServerSpecs({ ...context, findPackage, maxTsServerMemory: 2048 })
-      expect(capped!.initializationOptionsFor!('/w')).toEqual({ disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
+      expect(capped!.initializationOptionsFor!('/w')).toEqual({ tsserver: { useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
       const [desktop] = resolveServerSpecs({ ...context, findPackage })
-      expect(desktop!.initializationOptionsFor!('/w')).toEqual({ disableAutomaticTypingAcquisition: true })
+      expect(desktop!.initializationOptionsFor!('/w')).toEqual({ tsserver: { useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -238,5 +240,76 @@ describe('the document size limit (RUN-13: the runner\'s 5 MiB)', () => {
   it('has no limit on the desktop', () => {
     const m = manager()
     m.didOpen('c1', doc('x'.repeat(6 * 1024 * 1024)))
+  })
+})
+
+describe('what the editor asks a server', () => {
+  const wire = (line: number, from: number, to: number) => ({ start: { line, character: from }, end: { line, character: to } })
+  const main = join(tmpdir(), 'main.go')
+  const other = join(tmpdir(), 'other file.go')
+
+  it('knows what a server can do from its capabilities, also when they are options', () => {
+    expect(featuresOf({ definitionProvider: true, referencesProvider: false, renameProvider: { prepareProvider: true }, hoverProvider: {} })).toEqual(['definition', 'rename', 'hover'])
+    expect(featuresOf(undefined)).toEqual([])
+  })
+
+  it('counts places from 0 and asks for the declaration among the uses', () => {
+    expect(toWireRequest({ root: '/r', path: main, feature: 'references', line: 3, column: 5 }, 'file:///m')).toEqual({
+      method: 'textDocument/references',
+      params: { textDocument: { uri: 'file:///m' }, position: { line: 2, character: 4 }, context: { includeDeclaration: true } },
+    })
+    expect(toWireRequest({ root: '/r', path: main, feature: 'format', tabSize: 2, insertSpaces: false }, 'file:///m')).toEqual({
+      method: 'textDocument/formatting',
+      params: { textDocument: { uri: 'file:///m' }, options: { tabSize: 2, insertSpaces: false } },
+    })
+  })
+
+  it('asks nothing without a place, without a new name, or for something else', () => {
+    expect(toWireRequest({ root: '/r', path: main, feature: 'definition' }, 'file:///m')).toBeNull()
+    expect(toWireRequest({ root: '/r', path: main, feature: 'rename', line: 1, column: 1, newName: '' }, 'file:///m')).toBeNull()
+    expect(toWireRequest({ root: '/r', path: main, feature: 'delete' as never, line: 1, column: 1 }, 'file:///m')).toBeNull()
+  })
+
+  it('reads one place, a list and links, and leaves out what is no file', () => {
+    const place = { path: main, line: 1, column: 1, endLine: 1, endColumn: 5 }
+    expect(toAnswer('definition', main, { uri: fileUri(main), range: wire(0, 0, 4) })).toEqual({ places: [place] })
+    expect(toAnswer('definition', main, [{ targetUri: fileUri(main), targetRange: wire(0, 0, 90), targetSelectionRange: wire(0, 0, 4) }])).toEqual({ places: [place] })
+    expect(toAnswer('references', main, [{ uri: 'jdt://contents/rt.jar/String.class', range: wire(0, 0, 4) }, { uri: fileUri(main), range: wire(0, 0, 4) }])).toEqual({ places: [place] })
+    expect(toAnswer('definition', main, null)).toEqual({ places: [] })
+  })
+
+  it('reads a rename in both of its forms, the edits of one file together', () => {
+    const files = [
+      { path: main, edits: [{ line: 1, column: 1, endLine: 1, endColumn: 5, text: 'ship' }, { line: 3, column: 1, endLine: 3, endColumn: 5, text: 'ship' }] },
+      { path: other, edits: [{ line: 2, column: 1, endLine: 2, endColumn: 5, text: 'ship' }] },
+    ]
+    const edits = [{ range: wire(0, 0, 4), newText: 'ship' }, { range: wire(2, 0, 4), newText: 'ship' }]
+    const one = [{ range: wire(1, 0, 4), newText: 'ship' }]
+    expect(toFileEdits({ changes: { [fileUri(main)]: edits, [fileUri(other)]: one } })).toEqual(files)
+    expect(toFileEdits({ documentChanges: [
+      { textDocument: { uri: fileUri(main) }, edits: [edits[0]!] },
+      { textDocument: { uri: fileUri(other) }, edits: one },
+      { textDocument: { uri: fileUri(main) }, edits: [edits[1]!] },
+    ] })).toEqual(files)
+    expect(toFileEdits(null)).toEqual([])
+  })
+
+  it('refuses a rename that wants to move a file, or to change what is no file', () => {
+    expect(() => toFileEdits({ documentChanges: [{ kind: 'rename' }] })).toThrow('wants to rename files')
+    expect(() => toFileEdits({ changes: { 'jdt://contents/rt.jar/String.class': [{ range: wire(0, 0, 4), newText: 'x' }] } })).toThrow('which is not a file')
+  })
+
+  it('writes a hover as Markdown, plain text and code as they are', () => {
+    expect(toAnswer('hover', main, { contents: { kind: 'markdown', value: '**quote**' }, range: wire(0, 0, 4) })).toEqual({ contents: ['**quote**'], range: { line: 1, column: 1, endLine: 1, endColumn: 5 } })
+    expect(toAnswer('hover', main, { contents: ['note', { language: 'go', value: 'func quote()' }, ''] })).toEqual({ contents: ['note', '```go\nfunc quote()\n```'] })
+    expect(toAnswer('hover', main, { contents: { kind: 'plaintext', value: 'a_b_c' } })).toEqual({ contents: ['```\na_b_c\n```'] })
+    expect(toAnswer('hover', main, null)).toEqual({})
+  })
+
+  it('joins the answers of two servers: each place once, an error only when none knew anything', () => {
+    const place = { path: main, line: 1, column: 1, endLine: 1, endColumn: 5 }
+    expect(joinAnswers([{ places: [place] }, { places: [place, { ...place, line: 2 }] }, { error: 'busy' }])).toEqual({ places: [place, { ...place, line: 2 }] })
+    expect(joinAnswers([{ error: 'busy' }, {}])).toEqual({ error: 'busy' })
+    expect(joinAnswers([])).toEqual({})
   })
 })

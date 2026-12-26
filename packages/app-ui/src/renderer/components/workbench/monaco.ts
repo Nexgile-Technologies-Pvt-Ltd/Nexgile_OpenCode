@@ -59,6 +59,9 @@ for (const defaults of [monaco.languages.typescript.typescriptDefaults, monaco.l
     allowNonTsExtensions: true,
     target: monaco.languages.typescript.ScriptTarget.ESNext,
   })
+  // Definitions, uses, renames and hovers come from the TypeScript server, which knows the whole folder; without one
+  // language-features.ts registers Monaco's own. Monaco reads this once, when it loads the language.
+  defaults.setModeConfiguration({ ...defaults.modeConfiguration, definitions: false, references: false, rename: false, hovers: false })
 }
 
 // JSONC files (hooks.json, hooks finding 12): the app reads them with comments and trailing

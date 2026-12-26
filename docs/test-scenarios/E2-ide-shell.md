@@ -333,11 +333,17 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 | 28.1 | TypeScript error: squiggle, status bar count, Problems view, jump, fix, #problems | All update | e2e problems |
 | 28.2 | Python with Pyright, errors in files that are not open | Listed | e2e problems |
 | 28.3 | Corner: language server missing or crashes | Editor keeps working; restart | unit lsp-units / lsp-manager.integration |
+| 28.4 | F12 on a name of another file, Shift+F12, hover | The other file opens with the name selected; the list has the uses in files that are not open, with their text | e2e language-features |
+| 28.5 | F2: rename used in open and closed files | Open files change and stay unsaved; closed ones are changed and saved with their line ends, and a message says how many | e2e language-features |
+| 28.6 | Corner: F2 where nothing can be renamed; one of the files cannot be read or changed | The reason is shown, no file changes | e2e language-features, unit language-features |
+| 28.7 | Format Document, and format on save, in a language whose server formats | Formatted with the file's tab size | e2e language-features |
+| 28.8 | Cloud workspace: a definition in the image's own libraries | Not offered: the editor could not open it | unit editor-services |
 
 **End-to-end tests (real app)**
 
 - a TypeScript error: squiggle, status bar, Problems view, jump to it, fix it, and #problems (`e2e/problems.e2e.ts`)
 - Python with Pyright: errors in files that are not open are listed too (`e2e/problems.e2e.ts`)
+- definition, uses, rename and format reach files that are not open (`e2e/language-features.e2e.ts`)
 
 **Unit and integration tests**
 

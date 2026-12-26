@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { API_KEY_PRESETS, CATALOG_PRESETS } from '@config/provider-presets'
 import {
   getPresetForUrl,
+  keyForNextPreset,
   resolveCustomEndpointPayload,
   resolvePiAuthProviderForSubmit,
   resolvePresetStateForBaseUrlChange,
@@ -201,5 +202,12 @@ describe('resolveCustomEndpointPayload', () => {
       customEndpoint: undefined,
       piAuthProvider: undefined,
     })
+  })
+})
+
+describe('the key when another provider is chosen', () => {
+  it('is not sent to the next provider, but stays for a custom endpoint', () => {
+    expect(keyForNextPreset('a key of DeepSeek', 'openai')).toBe('')
+    expect(keyForNextPreset('a key of DeepSeek', 'custom')).toBe('a key of DeepSeek')
   })
 })

@@ -66,6 +66,8 @@ export interface LspServerStatus {
   error?: string
   /** Editor languages it serves */
   languages: string[]
+  /** What a running server can be asked for */
+  features?: LspFeature[]
 }
 
 /** The servers that took a document (none when no server handles its language). */
@@ -82,4 +84,54 @@ export interface LspOpenResult {
 export interface LspRootState {
   servers: LspServerStatus[]
   diagnostics: LspFileDiagnostics[]
+}
+
+/** What the editor asks a language server for a place in a file, or for the file. */
+export type LspFeature = 'definition' | 'references' | 'rename' | 'format' | 'hover'
+
+export interface LspAskRequest {
+  /** The folder the file is open in, as in {@link LspTextDocument} */
+  root: string
+  path: string
+  feature: LspFeature
+  /** 1-based; every feature but `format` needs the place */
+  line?: number
+  column?: number
+  /** `rename` */
+  newName?: string
+  /** `format` */
+  tabSize?: number
+  insertSpaces?: boolean
+}
+
+export interface LspTextRange {
+  /** 1-based, the end after the last character */
+  line: number
+  column: number
+  endLine: number
+  endColumn: number
+}
+
+/** A place in a file, open or not. */
+export interface LspPlace extends LspTextRange {
+  path: string
+}
+
+export interface LspFileEdits {
+  path: string
+  edits: Array<LspTextRange & { text: string }>
+}
+
+/** The answer of the file's servers. Without `error` and with nothing else in it, they know nothing there. */
+export interface LspAnswer {
+  /** `definition` and `references` */
+  places?: LspPlace[]
+  /** `rename` (each file of the folder it changes) and `format` (this file) */
+  files?: LspFileEdits[]
+  /** `hover`: Markdown */
+  contents?: string[]
+  /** `hover`: what the text is about */
+  range?: LspTextRange
+  /** Why it could not be done, in the server's words ("You cannot rename this element.") */
+  error?: string
 }

@@ -1175,6 +1175,10 @@ export const RPC_CHANNELS = {
     DID_CLOSE: 'lsp:didClose',
     /** A folder's servers and diagnostics: (root) → LspRootState */
     GET_STATE: 'lsp:getState',
+    /** Definition, uses, rename, format or hover of an open file: (LspAskRequest) → LspAnswer */
+    ASK: 'lsp:ask',
+    /** The editor wrote files, open or not: (root, paths[]) */
+    DID_SAVE: 'lsp:didSave',
     /** Server → client push: (LspFileDiagnostics) */
     DIAGNOSTICS: 'lsp:diagnostics',
     /** Server → client push: (LspServerStatus) */

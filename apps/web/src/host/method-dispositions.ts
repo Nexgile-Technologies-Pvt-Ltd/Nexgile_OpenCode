@@ -308,11 +308,13 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   resetAllKeybindings: DESKTOP_ONLY,
   openKeybindingsFile: DESKTOP_ONLY,
   onKeybindingsChanged: BROWSER,
-  // lsp (6)
+  // lsp (8)
   'lsp.didOpen': RUNNER,
   'lsp.didChange': RUNNER,
   'lsp.didClose': RUNNER,
   'lsp.getState': RUNNER,
+  'lsp.ask': RUNNER,
+  'lsp.didSave': RUNNER,
   'lsp.onDiagnostics': RUNNER,
   'lsp.onStatus': RUNNER,
   // managedSettings (3)

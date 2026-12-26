@@ -1912,7 +1912,7 @@ only: not by the runner, the gateway, another workspace or the host, and not aft
 
 The editor's diagnostics (the Problems view and `#problems` in prompts) and Run and Debug come from the runner: the
 desktop's `LspManager` and `DebugManager`, moved to `@nexgile/server-core/lsp` and `@nexgile/server-core/debug`,
-served by `src/editor-services.ts` on the 6 `lsp` and 12 `debug` runner channels of RUN-10's table (`lsp:getState`
+served by `src/editor-services.ts` on the 8 `lsp` and 12 `debug` runner channels of RUN-10's table (`lsp:getState`
 needs `viewer`; the other `lsp` channels need `editor`, because opening a document starts a server, and every `debug`
 channel needs `editor`, because it runs code). Pushes go only to the clients that use them (`push: 'attached'`): a
 folder's `lsp:diagnostics` and `lsp:status` to the clients with a document of it open, a debug session's `debug:state`
@@ -1944,6 +1944,9 @@ closes the client's documents and detaches it from its debug sessions, which run
   and resolve (after `realpath`, or the nearest folder that exists for a file not saved yet) below
   `NEXGILE_WORKSPACE_ROOT`, never the root itself. Anything else is refused with "This path is outside the
   workspace." before a server or program starts, and logged as `rpc.path_refused` (`channel`, `sub`).
+- **Questions (`lsp:ask`).** Definition, uses, rename, format and hover come from the servers of the open document. Places
+  outside the workspace (the image's own libraries) are left out of the answer, because the editor could not open them,
+  and a rename that would change a file there is refused. The runner writes nothing: the editor changes the files.
 - **launch.json.** `${env:NAME}` reads the runner's environment without the names RUN-16 keeps from commands (no
   `NEXGILE_RUNNER_*` variable, AI connection key or GitHub token), and the workspace's secrets are not expanded.
 - **Limits.** At most 2 debug sessions at once (a third `debug:start` is refused with "Two debug sessions are already

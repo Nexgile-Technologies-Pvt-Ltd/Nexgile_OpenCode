@@ -8,6 +8,8 @@
  */
 
 import type {
+  LspAnswer,
+  LspAskRequest,
   LspContentChange,
   LspDiagnostic,
   LspFileDiagnostics,
@@ -16,9 +18,11 @@ import type {
   LspServerStatus,
   LspTextDocument,
 } from '@nexgile/shared/protocol'
-import { LanguageServer, fileUri, type LanguageServerOptions } from './language-server'
+import { joinAnswers } from './features'
+import { LanguageServer, type LanguageServerOptions } from './language-server'
 import { serverHandles, type LanguageServerSpec } from './servers'
 import { applyContentChanges, type OpenDocument } from './text-document'
+import { fileUri } from './uri'
 
 /** What a document larger than `maxDocumentBytes` is refused with (RUN-13). */
 export const DOCUMENT_TOO_LARGE = 'This file is too large for diagnostics.'
@@ -152,7 +156,7 @@ export class LspManager {
     entry.server = new LanguageServer(spec, root, {
       onState: (state, error) => {
         if (this.servers.get(serverKey) !== entry) return
-        entry.status = { root, serverId: spec.id, name: spec.name, state, languages: spec.languages, ...(error ? { error } : {}) }
+        entry.status = { root, serverId: spec.id, name: spec.name, state, languages: spec.languages, ...(error ? { error } : {}), ...(state === 'running' ? { features: entry.server.features } : {}) }
         if (state === 'error') this.options.log?.(`[lsp] ${spec.name} (${root}): ${error}`)
         this.events.onStatus(entry.status)
       },
@@ -181,6 +185,29 @@ export class LspManager {
     document.text = text
     document.version = Math.max(version, document.version + 1)
     for (const serverKey of document.servers) this.servers.get(serverKey)?.server.change(document, changes)
+  }
+
+  /** The editor wrote files of a folder, open or not: each server of the folder hears of all of them. */
+  didSave(root: string, paths: readonly string[]): void {
+    if (!Array.isArray(paths) || paths.length === 0) return
+    for (const [serverKey, entry] of this.servers) {
+      if (entry.status.root === root) entry.server.saved(this.documentsFor(serverKey).filter(document => paths.includes(document.path)), paths)
+    }
+  }
+
+  /** Asks the servers of an open file. A rename and a format come from the first that can do it, the rest from all. */
+  async ask(request: LspAskRequest): Promise<LspAnswer> {
+    const document = this.documents.get(key(request?.root, request?.path))
+    if (!document) return {}
+    const servers = [...document.servers].flatMap(serverKey => this.servers.get(serverKey)?.server ?? [])
+    if (request.feature === 'rename' || request.feature === 'format') {
+      for (const server of servers) {
+        const answer = await server.ask(document, request)
+        if (answer) return answer
+      }
+      return {}
+    }
+    return joinAnswers((await Promise.all(servers.map(server => server.ask(document, request)))).filter(answer => answer !== null))
   }
 
   didClose(clientId: string, root: string, path: string): void {

@@ -91,6 +91,7 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
   const dialog = window.getByRole('dialog')
   await expect(dialog.getByText('Restore checkpoint?')).toBeVisible()
   await expect(dialog.getByText('No files will change.')).toBeVisible()
+  await expect(dialog.getByText('Files that a command changed are not part of a checkpoint. They stay as they are.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(transcriptMessage(window, UPDATE_PROMPT)).toBeHidden()
