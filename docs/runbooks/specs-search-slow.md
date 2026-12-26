@@ -11,8 +11,9 @@ Status: Proposed with SPC-14 (#458). Alert: `SpecsSearchSlow` (ticket), in `infr
 
 The search box and page of Specs, and the MCP tool `search_specs`, run one search
 ([docs/specs/search.md](../specs/search.md), code in `apps/platform-api/src/specs/search/query.ts`): the projects the
-person can view are read first, then the `spec_search` function (migration `0076_specs_search_query.sql`) reads their
-chunks through the GIN index `spec_search_chunks_tsv`, ranks them and makes the page's snippets. Its target is 300 ms
+person can view are read first, then the `spec_search_languages` function (first migration `0076_specs_search_query.sql`,
+its newest one is the highest number that names it) reads the organisation's chunks with the words through the GIN index
+`spec_search_chunks_org_tsv`, ranks them and makes the page's snippets. What other organisations wrote is not read (#1629). Its target is 300 ms
 at the 95th percentile with 200,000 chunks in one organisation. `SpecsSearchSlow` fires when PLT-01's
 `http_request_duration_seconds{route="specs.search.query"}` has had a p95 over 1 s for 15 minutes. People wait for
 results as they type; a search that passes 3 s is stopped and answers 503 `unavailable` (`details.reason`
@@ -41,7 +42,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 1. One organisation or many? Group the `specs.search.timeout` lines by `org_id`. One organisation again and again is
    its size (how many chunks: the reindex script prints it, see below); many at once are the database or the platform.
 2. Is the index there and valid? `select indexrelid::regclass, indisvalid from pg_index where indrelid = 'spec_search_chunks'::regclass`.
-   `spec_search_chunks_tsv` (English texts) and `spec_search_chunks_search_words` (the other languages, LNG-2) must be
+   `spec_search_chunks_org_tsv` (English texts) and `spec_search_chunks_org_search_words` (the other languages, LNG-2) must be
    valid.
 3. Is the function the one of migration 0160? `select prosecdef, proconfig from pg_proc where proname = 'spec_search_languages'`
    must say `t` and `{search_path=pg_catalog, public}`. Without `security definer`, row-level security keeps `@@` from
@@ -53,8 +54,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
    select set_config('app.org_id', '<org id>', false);`, then
    `select count(*) from spec_search_languages(websearch_to_tsquery('english', 'lockout') || websearch_to_tsquery('simple', 'lockout'), '{english,german}', array[websearch_to_tsquery('english', 'lockout') || websearch_to_tsquery('simple', 'lockout'), websearch_to_tsquery('german', 'lockout') || websearch_to_tsquery('simple', 'lockout')], false, array(select id from spec_projects where org_id = '<org id>'), null, null, null, null, null, null, null, null, 21, 0)`,
    with the organisation's own languages (`select search_configs from organizations where id = '<org id>'`) after `english`.
-   psql prints the plans as `LOG` lines. Expect a `Bitmap Index Scan on spec_search_chunks_tsv`, another on
-   `spec_search_chunks_search_words`, and no scan of
+   psql prints the plans as `LOG` lines. Expect a `Bitmap Index Scan on spec_search_chunks_org_tsv`, another on
+   `spec_search_chunks_org_search_words`, each with the words and `ARRAY[org_id]` in its `Index Cond`, and no scan of
    `spec_search_chunks_org_id_project_id_idx`. `search.integration.ts` prints the same plan with 200,000 chunks.
 5. Did a deploy happen in the last hour (platform-api, a migration touching `spec_search_chunks` or `spec_search_languages`)?
 6. Is the job `search.languages` reading passages from before LNG-2 again (log event `search.languages_read` with `finished`

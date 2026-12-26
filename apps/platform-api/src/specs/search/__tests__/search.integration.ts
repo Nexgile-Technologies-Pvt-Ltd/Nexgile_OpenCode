@@ -851,24 +851,55 @@ describe('timings (200,000 chunks)', () => {
     const word = words(queries.slice(10).find((q) => !q.includes(':'))!)[0]!
     expect(word).toMatch(/^[a-z]+$/)
     const asked = (config: string) => `websearch_to_tsquery('${config}', '${word}') || websearch_to_tsquery('simple', '${word}')`
-    const ids = projects.map((m) => m.projectId)
-    for (const id of [org.id, ...ids]) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
-    const plan = await w.t.admin.begin(async (tx) => {
-      await tx`select set_config('app.org_id', ${org.id}, true)`
-      await tx`set local plan_cache_mode = force_generic_plan`
-      await tx.unsafe(`prepare spc14_plan (tsquery, text[], tsquery[], boolean, uuid[], text[], uuid[], text[], text[], uuid, boolean, text, uuid[], integer, integer) as ${body}`)
-      // EXECUTE takes no subquery: the word (letters only) and the ids (checked above) are written into the statement
-      const rows = (await tx.unsafe(
-        `explain (analyze, buffers) execute spc14_plan(${asked('english')}, '{english,german}'::text[], array[${asked('english')}, ${asked('german')}], false, '{${ids.join(',')}}'::uuid[], null, null, null, null, null, null, null, null, 21, 0)`,
-      )) as Array<Record<string, string>>
-      await tx.unsafe('deallocate spc14_plan')
-      return rows.map((r) => Object.values(r)[0]).join('\n')
-    })
+    const planOf = async (orgId: string, ids: string[]) => {
+      for (const id of [orgId, ...ids]) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+      return await w.t.admin.begin(async (tx) => {
+        await tx`select set_config('app.org_id', ${orgId}, true)`
+        await tx`set local plan_cache_mode = force_generic_plan`
+        await tx.unsafe(`prepare spc14_plan (tsquery, text[], tsquery[], boolean, uuid[], text[], uuid[], text[], text[], uuid, boolean, text, uuid[], integer, integer) as ${body}`)
+        // EXECUTE takes no subquery: the word (letters only) and the ids (checked above) are written into the statement
+        const rows = (await tx.unsafe(
+          `explain (analyze, buffers) execute spc14_plan(${asked('english')}, '{english,german}'::text[], array[${asked('english')}, ${asked('german')}], false, '{${ids.join(',')}}'::uuid[], null, null, null, null, null, null, null, null, 21, 0)`,
+        )) as Array<Record<string, string>>
+        await tx.unsafe('deallocate spc14_plan')
+        return rows.map((r) => Object.values(r)[0]).join('\n')
+      })
+    }
+    const plan = await planOf(org.id, projects.map((m) => m.projectId))
     console.log(`[spc-14] plan of spec_search_languages for "${word}":\n${plan}`)
-    expect(plan).toContain('Bitmap Index Scan on spec_search_chunks_tsv')
-    expect(plan).toContain('Bitmap Index Scan on spec_search_chunks_search_words')
+    expect(plan).toContain('Bitmap Index Scan on spec_search_chunks_org_tsv')
+    expect(plan).toContain('Bitmap Index Scan on spec_search_chunks_org_search_words')
     expect(plan).not.toContain('spec_search_chunks_org_id_project_id_idx')
     expect(p(0.95)).toBeLessThan(300)
+
+    // #1629: an organisation of a hundred passages beside it reads its own alone, whatever the others wrote
+    const smallOwner = await app.signIn(`srq-small-${Date.now().toString(36)}@a.test`)
+    const small = await createOrg(app, smallOwner, 'Small beside large', `srq-small-${Date.now().toString(36)}`)
+    const own = await aProject({ orgId: small.id, by: smallOwner, spec: 'Small' })
+    await w.t.admin`
+      insert into spec_search_chunks (org_id, project_id, object_type, object_id, document_id, spec_id, chunk_index, heading_path, anchor, text, text_hash)
+      select d.org_id, d.project_id, 'document', d.id, d.id, d.spec_id, 1000 + c.chunk_index, c.heading_path, c.anchor, c.text, c.text_hash
+      from (select * from spec_search_chunks where org_id = ${org.id} and object_type = 'document' and tsv @@ websearch_to_tsquery('english', ${word}) order by id limit 100) c
+      cross join (select * from spec_documents where org_id = ${small.id} and project_id = ${own.projectId} and spec_id is not null order by id limit 1) d`
+    const [holds] = (await w.t.admin`
+      select count(*) filter (where org_id = ${small.id})::integer as own, count(*)::integer as everybody
+      from spec_search_chunks where tsv @@ websearch_to_tsquery('english', ${word})`) as Array<{ own: number; everybody: number }>
+    expect(holds!.own).toBeGreaterThanOrEqual(100)
+    expect(holds!.everybody).toBeGreaterThan(holds!.own * 3)
+    const smallPlan = await planOf(small.id, [own.projectId])
+    // what a scan of the table read: the rows it gave and those it left out
+    const read = [...smallPlan.matchAll(/Bitmap Heap Scan on spec_search_chunks[^\n]*rows=(\d+) loops=1\)((?:\n(?!\s*->)[^\n]*)*)/g)].map((m) => Number(m[1]) + [...m[2]!.matchAll(/Rows Removed by (?:Filter|Index Recheck): (\d+)/g)].reduce((sum, r) => sum + Number(r[1]), 0))
+    console.log(`[spc-14] "${word}" in ${holds!.everybody} passages, ${holds!.own} of the small organisation, which reads ${read.join(' + ')}`)
+    expect(read.length).toBeGreaterThan(0)
+    expect(Math.max(...read)).toBeLessThanOrEqual(holds!.own)
+    const found = await search(smallOwner, word, {}, { orgId: small.id })
+    expect(found.status).toBe(200)
+    expect(found.body.items.length).toBeGreaterThan(0)
+    expect(found.body.items.every((item: { projectId: string }) => item.projectId === own.projectId)).toBe(true)
+    // and an organisation without the word finds nothing of theirs
+    const other = await createOrg(app, smallOwner, 'Without a passage', `srq-none-${Date.now().toString(36)}`)
+    await aProject({ orgId: other.id, by: smallOwner, spec: 'Empty' })
+    expect((await search(smallOwner, `"${word}"`, {}, { orgId: other.id })).body.items).toEqual([])
     await w.t.admin`drop table search_perf_corpus`
   }, 600_000)
 })
