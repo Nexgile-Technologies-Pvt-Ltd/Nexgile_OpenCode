@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { HOOK_TRIGGERS } from '@nexgile/shared/hooks/types'
-import { confirmOptionValue, confirmOptionsText, hookActionTypeName, hookEventLabel, hookFileOpens, hookMatcherRest, hookTriggerHint, loadedHookMatcherText, parseConfirmOptionsField, triggerTakesMatcher } from '../hook-format'
+import { confirmOptionValue, confirmOptionsText, hookActionTypeName, hookEventLabel, hookFileOpens, hookMatcherRest, hookCommandHint, hookTriggerHint, loadedHookMatcherText, parseConfirmOptionsField, triggerTakesMatcher } from '../hook-format'
 
 describe('confirm options field (E7-5)', () => {
   it('parses labels, Label=value pairs and drops duplicates', () => {
@@ -32,6 +32,16 @@ describe('spec task triggers (E7-4)', () => {
     expect(hookTriggerHint(t, 'postTaskExecution', false)).toBe('hooks.form.postTaskHint')
     expect(hookTriggerHint(t, 'preToolUse', true)).toBe('hooks.form.blockingHint')
     expect(hookTriggerHint(t, 'agentStop', false)).toBeUndefined()
+  })
+})
+
+describe('the command field', () => {
+  it('says how a command hands the agent text, on the events that do', () => {
+    const t = ((key: string, values?: { answer: string }) => `${key} ${values?.answer}`) as never
+    expect(hookCommandHint(t, 'promptSubmit')).toBe('hooks.form.commandOutputHint {"agentContext": "…"}')
+    expect(hookCommandHint(t, 'postToolUse')).toContain('agentContext')
+    expect(hookCommandHint(t, 'fileSave')).toBeUndefined()
+    expect(hookCommandHint(t, 'manual')).toBeUndefined()
   })
 })
 

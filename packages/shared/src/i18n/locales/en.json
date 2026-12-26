@@ -2930,6 +2930,7 @@
   "hooks.form.action": "Action",
   "hooks.form.blockingHint": "A non-zero exit code of the command blocks what triggered it.",
   "hooks.form.command": "Command",
+  "hooks.form.commandOutputHint": "What the command prints is kept in the hook's run history. For text that the agent should read, print {{answer}}.",
   "hooks.form.confirm": "Ask before running",
   "hooks.form.confirmHint": "When the agent stops, the chat asks this question. The hook runs only after you pick an option, and gets your choice as NEXGILE_CONFIRM_VALUE, or {{placeholder}} in an agent prompt.",
   "hooks.form.confirmMessage": "Question",

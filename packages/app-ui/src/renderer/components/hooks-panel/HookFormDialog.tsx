@@ -35,7 +35,7 @@ import {
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 import type { LoadedHook } from '../../../shared/types'
-import { confirmOptionsText, hookMatcherRest, hookMatcherText, hookActionTypeName, hookEventLabel, hookTriggerHint, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
+import { confirmOptionsText, hookMatcherRest, hookMatcherText, hookActionTypeName, hookEventLabel, hookCommandHint, hookTriggerHint, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
 
 export interface HookFormDialogProps {
   open: boolean
@@ -227,7 +227,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           </Field>
           {actionType === 'shell' ? (
             <>
-              <Field id="hook-command" label={t('hooks.form.command')}>
+              <Field id="hook-command" label={t('hooks.form.command')} hint={hookCommandHint(t, trigger)}>
                 <Input id="hook-command" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="bun run lint" className="font-mono" />
               </Field>
               <Field id="hook-cwd" label={t('hooks.form.cwd')}>

@@ -81,6 +81,14 @@ export function hookTriggerHint(t: TFunction, trigger: HookTrigger, canBlock: bo
   return canBlock ? t('hooks.form.blockingHint') : undefined
 }
 
+/** The events whose command can hand the agent text, which plain output does not do. */
+const CONTEXT_TRIGGERS: readonly HookTrigger[] = ['promptSubmit', 'sessionStart', 'preToolUse', 'postToolUse']
+
+/** How a command hands the agent text on this event, for the form's hint: people expect that what it prints is enough. */
+export function hookCommandHint(t: TFunction, trigger: HookTrigger): string | undefined {
+  return CONTEXT_TRIGGERS.includes(trigger) ? t('hooks.form.commandOutputHint', { answer: '{"agentContext": "…"}' }) : undefined
+}
+
 /**
  * The action's type as hooks.json names it (NAM-03): `command` for a command
  * (the form's older `shell` action), `agent` for asking the agent.
