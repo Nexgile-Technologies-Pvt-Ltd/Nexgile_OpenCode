@@ -132,7 +132,7 @@ The first one says what the account may do. The others read the way an agent rea
 - A list of PostgreSQL is a list, also of choices (an enum) and of other types that somebody made. If it can hold empty places, say `nullable: true` for its items.
 - Times have a zone. The database keeps some without one: then the zone of the connection is taken, and an hour that comes twice in a year is said in a note.
 - What JSON cannot hold, such as `NaN`, `infinity` or a file, is left out with a note, and so is 24:00 where the output wants a time. It never becomes a zero.
-- No rows is an answer ("nothing was found") and no mistake. A read of one row then gives no value, and a workflow asks for that with [`is_missing`](expressions.md): `is_missing(${steps.order.output.orderId})`.
+- No rows is an answer ("nothing was found") and no mistake. A read of one row then gives no value, and a workflow asks for that with [`is_missing`](expressions.md#a-value-that-is-missing): `is_missing(${steps.order.output})`. The check of the package warns where nobody asked.
 - A database that is a copy says how far it is behind, when it knows it. For other copies the package says it with `behind: 10m`.
 
 A mistake never holds a value from the database or a password. A table that has a new name is `no_table` with the name that was asked for.

@@ -39,6 +39,8 @@ export interface ExprCheck {
   warnings: ExprProblem[]
   /** Null when there is an error. */
   expression: CheckedExpression | null
+  /** For an expression that is one reference and nothing else: the warning that it may have no value. */
+  mayBeMissing?: ExprProblem
   /** The values that are surely there where this condition was true, and where it was false. */
   known: { whenTrue: ReadonlySet<string>; whenFalse: ReadonlySet<string> }
 }
@@ -61,6 +63,13 @@ interface Part {
   known: Known
 }
 
+/** `optional`: the parts of a reference that may be missing. `holder`: the group in which its last field stands. */
+interface Found {
+  type: ExprType
+  optional: string[]
+  holder?: ExprType
+}
+
 const NOTHING: ReadonlySet<string> = new Set()
 const NOTHING_KNOWN: Known = { whenTrue: NOTHING, whenFalse: NOTHING }
 
@@ -72,7 +81,8 @@ class Checker {
   readonly errors: ExprProblem[] = []
   readonly warnings: ExprProblem[] = []
   readonly found = new Map<string, ExprType>()
-  private readonly warned = new Set<string>()
+  /** The first warning about each reference that may have no value. */
+  readonly missing = new Map<string, ExprProblem>()
   private guesses = 0
 
   private readonly types: ExprTypes
@@ -118,7 +128,7 @@ class Checker {
       case 'compare': {
         const [left, right] = [this.check(expr.left, there).type, this.check(expr.right, there).type]
         if (left && right) this.comparison(expr, left, right)
-        return this.plain(BOOLEAN)
+        return { type: BOOLEAN, known: knownOfLength(expr) }
       }
       case 'math': {
         const [left, right] = [this.check(expr.left, there).type, this.check(expr.right, there).type]
@@ -210,8 +220,34 @@ class Checker {
       return this.plain(null)
     }
     const type = known.check(args, (code, message, arg) => this.complain(code, message, arg?.expr ?? expr))
+    if (expr.name === 'min' || expr.name === 'max') this.extreme(expr.name, args, there)
+    // a list that holds something is not empty
+    if (expr.name === 'contains' && args[0]?.type?.kind === 'list') return { type, known: { whenTrue: filled(args[0].expr), whenFalse: NOTHING } }
     if (!asked) return this.plain(type)
     return { type, known: { whenTrue: NOTHING, whenFalse: new Set(prefixesOf(asked.reference)) } }
+  }
+
+  /** The smallest or the largest of a list: there is none in an empty one, and none that is sure when a place in it is empty. */
+  private extreme(name: 'min' | 'max', args: readonly CheckedArg[], there: ReadonlySet<string>): void {
+    const [only] = args
+    if (args.length !== 1 || only?.type?.kind !== 'list' || only.expr.kind !== 'reference') return
+    const { type, expr } = only
+    const text = writeReference(only.expr.reference)
+    if (type.gaps) this.mayBeMissing(expr, `An item of ${text} may be null, and then this stops the run. Take "nullable" out of its items where the list comes from, or look at one item after the other in "each".`)
+    if ((type.least ?? 0) > 0 || [...filled(expr)].some((one) => there.has(one))) return
+    const none = `${text} may be empty, and then it has no ${name === 'min' ? 'smallest' : 'largest'} value and this stops the run.`
+    this.mayBeMissing(expr, this.canAsk ? `${none} Ask first: "len(${text}) > 0 and …".` : `${none} Write "minItems: 1" where the list comes from.`)
+  }
+
+  private mayBeMissing(at: Spot, message: string): ExprProblem {
+    const problem: ExprProblem = { code: 'may_be_missing', message, from: at.from, to: at.to }
+    this.warnings.push(problem)
+    return problem
+  }
+
+  /** How to make sure that this value is there. */
+  private howToAsk(text: string): string {
+    return this.canAsk ? `Ask first: "not is_missing(${text}) and …" or "is_missing(${text}) or …".` : `Come here only when it is there: "when: not is_missing(${text})".`
   }
 
   /** `there` holds what is known to be there. Null: the expression only asks whether it is. */
@@ -221,20 +257,23 @@ class Checker {
     this.references.push({ text, reference, type: found?.type ?? null, from: at.from, to: at.to })
     if (!found) return null
     this.found.set(text, found.type)
-    const open = there && !this.warned.has(text) ? found.optional.find((one) => !there.has(one)) : undefined
-    if (open !== undefined) {
-      this.warned.add(text)
-      this.warnings.push({
-        code: 'may_be_missing',
-        message: `${open} may be missing, and then this stops the run. ${this.canAsk ? `Ask first: "not is_missing(${open}) and …" or "is_missing(${open}) or …".` : `Come here only when it is there: "when: not is_missing(${open})".`}`,
-        from: at.from,
-        to: at.to,
-      })
-    }
+    if (!there) return found.type
+    const open = this.missing.has(text) ? undefined : found.optional.find((one) => !there.has(one))
+    if (open !== undefined) this.missing.set(text, this.mayBeMissing(at, `${open} may be missing, and then this stops the run. ${this.howToAsk(open)}`))
+    this.currency(text, reference, found, at, there)
     return found.type
   }
 
-  private find(reference: Reference, at: Spot): { type: ExprType; optional: string[] } | null {
+  /** An amount whose currency stands in the field beside it cannot be read without that field. */
+  private currency(text: string, reference: Reference, { type, holder }: Found, at: Spot, there: ReadonlySet<string>): void {
+    if (type.kind !== 'money' || type.currency !== null || type.currencyField === undefined || !holder || !('path' in reference)) return
+    if (!fieldIn(holder, type.currencyField)?.optional) return
+    const name = writeReference({ ...reference, path: [...reference.path.slice(0, -1), type.currencyField] })
+    if (there.has(name) || this.missing.has(name)) return
+    this.missing.set(name, this.mayBeMissing(at, `${name} may be missing, and without it ${text} is no amount: then this stops the run. ${this.howToAsk(name)}`))
+  }
+
+  private find(reference: Reference, at: Spot): Found | null {
     const unknown = (message: string): null => {
       this.complain('unknown_reference', message, at)
       return null
@@ -242,9 +281,9 @@ class Checker {
     switch (reference.root) {
       case 'run': return this.types.hasNoRun ? unknown('What the run is called is not known in the call of a business system. Only the input is.') : { type: reference.field === 'startedAt' ? TIME : TEXT, optional: [] }
       case 'index': return this.types.item ? { type: WHOLE, optional: [] } : unknown('"${index}" is only known inside "each".')
-      case 'item': return this.types.item ? this.inside({ type: this.types.item }, '${item', reference.path, at) : unknown('"${item}" is only known inside "each".')
+      case 'item': return this.types.item ? this.inside({ type: this.types.item, optional: this.types.optional?.item }, '${item', reference.path, at) : unknown('"${item}" is only known inside "each".')
       case 'input': return this.types.input ? this.inside({ type: this.types.input }, '${input', reference.path, at) : unknown('There is no input here, because no input schema is written.')
-      case 'output': return this.types.output ? this.inside({ type: this.types.output }, '${output', reference.path, at) : unknown('"${output}" is only known where a result is checked, such as in the "check" of an action. The result of a step is ${steps.<id>.output}.')
+      case 'output': return this.types.output ? this.inside({ type: this.types.output, optional: this.types.optional?.output }, '${output', reference.path, at) : unknown('"${output}" is only known where a result is checked, such as in the "check" of an action. The result of a step is ${steps.<id>.output}.')
       case 'steps': {
         const steps = this.types.steps ?? {}
         const step = Object.hasOwn(steps, reference.step) ? steps[reference.step] : undefined
@@ -262,8 +301,9 @@ class Checker {
     }
   }
 
-  private inside(root: ExprField, start: string, path: readonly string[], at: Spot): { type: ExprType; optional: string[] } | null {
+  private inside(root: ExprField, start: string, path: readonly string[], at: Spot): Found | null {
     let { type } = root
+    let holder: ExprType | undefined
     let written = start
     const optional = root.optional ? [`${start}}`] : []
     for (const name of path) {
@@ -283,15 +323,29 @@ class Checker {
         )
         return null
       }
+      holder = type
       type = field.type
       written += `.${name}`
       if (field.optional) optional.push(`${written}}`)
     }
-    return { type, optional }
+    return { type, optional, ...(holder && { holder }) }
   }
 }
 
 const fieldIn = (type: ExprType, name: string): ExprField | null => (type.kind === 'object' && Object.hasOwn(type.fields, name) ? type.fields[name]! : null)
+
+/** How a list that is not empty stands among the values that are there. */
+const filled = (list: Expr): ReadonlySet<string> => (list.kind === 'reference' ? new Set([`len(${writeReference(list.reference)})`]) : NOTHING)
+
+/** What `len(${input.lines}) > 0` and every other comparison of a length with a number says about an empty list. */
+function knownOfLength({ op, left, right }: Extract<Expr, { kind: 'compare' }>): Known {
+  const isLeft = left.kind === 'call'
+  const [call, number] = isLeft ? [left, right] : [right, left]
+  if (call.kind !== 'call' || call.name !== 'len' || call.args.length !== 1 || number.kind !== 'literal' || (number.type !== 'whole' && number.type !== 'decimal')) return NOTHING_KNOWN
+  const [a, b] = isLeft ? [0, Number(number.value)] : [Number(number.value), 0]
+  const isTrueForNone = { '==': a === b, '!=': a !== b, '<': a < b, '<=': a <= b, '>': a > b, '>=': a >= b }[op]
+  return isTrueForNone ? { whenTrue: NOTHING, whenFalse: filled(call.args[0]!) } : { whenTrue: filled(call.args[0]!), whenFalse: NOTHING }
+}
 
 /** `${input.a.b}` is there only when `${input.a}` and `${input}` are. */
 function prefixesOf(reference: Reference): string[] {
@@ -319,6 +373,7 @@ export function checkTree(expr: Expr, text: string, types: ExprTypes, options: E
     checker.complain('wrong_type', `The result has to be ${names.join(' or ')}, and it is ${sayType(type)}.${wanted.includes('boolean') ? ' Compare it with something.' : ''}`, expr)
   }
   const { errors, warnings, references } = checker
+  const mayBeMissing = expr.kind === 'reference' ? checker.missing.get(writeReference(expr.reference)) : undefined
   errors.sort((a, b) => a.from - b.from || a.to - b.to)
-  return { type, references, errors, warnings, expression: type && errors.length === 0 ? { text, expr, type, types: checker.found } : null, known }
+  return { type, references, errors, warnings, expression: type && errors.length === 0 ? { text, expr, type, types: checker.found } : null, known, ...(mayBeMissing && { mayBeMissing }) }
 }

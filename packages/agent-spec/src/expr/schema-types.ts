@@ -9,7 +9,13 @@ export function typeOfData(schema: DataSchema): ExprType {
   switch (schema.type) {
     case 'integer': return { kind: 'whole' }
     case 'boolean': return { kind: 'boolean' }
-    case 'array': return { kind: 'list', of: typeOfData(schema.items), ...(schema.maxItems !== undefined && { most: schema.maxItems }) }
+    case 'array': return {
+      kind: 'list',
+      of: typeOfData(schema.items),
+      ...(schema.maxItems !== undefined && { most: schema.maxItems }),
+      ...(schema.minItems !== undefined && { least: schema.minItems }),
+      ...(schema.items.nullable && { gaps: true }),
+    }
     case 'object': return {
       kind: 'object',
       fields: Object.fromEntries(Object.entries(schema.properties).map(([name, field]) => [name, fieldOfData(field, schema.required?.includes(name) ?? false)])),
@@ -45,7 +51,10 @@ export function commonType(types: readonly ExprType[]): ExprType {
   const texts = every('text')
   if (texts) return texts.every(({ oneOf }) => oneOf) ? { kind: 'text', oneOf: [...new Set(texts.flatMap(({ oneOf }) => oneOf!))] } : { kind: 'text', ...largest(texts) }
   const lists = every('list')
-  if (lists) return { kind: 'list', of: commonType(lists.map((list) => list.of)), ...largest(lists) }
+  if (lists) {
+    const least = Math.min(...lists.map((list) => list.least ?? 0))
+    return { kind: 'list', of: commonType(lists.map((list) => list.of)), ...largest(lists), ...(least > 0 && { least }), ...(lists.some(({ gaps }) => gaps) && { gaps: true }) }
+  }
   const objects = every('object')
   if (objects) {
     const names = new Set(objects.flatMap(({ fields }) => Object.keys(fields)))
@@ -107,6 +116,28 @@ export function whyTooLong(type: ExprType, schema: DataSchema): string | null {
   if (type.kind !== 'object' || schema.type !== 'object') return null
   for (const [name, field] of Object.entries(type.fields)) {
     const why = Object.hasOwn(schema.properties, name) ? whyTooLong(field.type, schema.properties[name]!) : null
+    if (why) return within(`In its field "${name}"`, why)
+  }
+  return null
+}
+
+/**
+ * What a list or a group of fields may lack that the schema needs, or null: `writeInto` leaves out a field without a value, and here it is
+ * inside something that is handed on as a whole, so nobody can ask about it.
+ */
+export function whatMayLack(type: ExprType, schema: DataSchema): string | null {
+  if (type.kind === 'list' && schema.type === 'array') {
+    if (type.gaps && !schema.items.nullable) return 'An item of this list may be null, and a value is needed here: then this stops the run. Take "nullable" out of the items where the list comes from, or write it into the items here.'
+    return within('In its items', whatMayLack(type.of, schema.items))
+  }
+  if (type.kind !== 'object' || schema.type !== 'object') return null
+  for (const [name, field] of Object.entries(type.fields)) {
+    if (!Object.hasOwn(schema.properties, name)) continue
+    const taken = schema.properties[name]!
+    if (field.optional && !taken.nullable && schema.required?.includes(name)) {
+      return `The field "${name}" may be missing, and it is needed here: then this stops the run. Name "${name}" under "required" where it comes from, or take it out of "required" here.`
+    }
+    const why = whatMayLack(field.type, taken)
     if (why) return within(`In its field "${name}"`, why)
   }
   return null

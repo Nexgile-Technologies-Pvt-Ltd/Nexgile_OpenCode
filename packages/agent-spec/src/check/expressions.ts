@@ -116,16 +116,30 @@ function textAt({ pkg }: Known, file: string, path: readonly (string | number)[]
   return value === undefined ? null : typeof value === 'string' ? value : JSON.stringify(value)
 }
 
+/** For a list, and for a field inside something that is handed on as a whole: what repairs it, or null for every other value. */
+function whatIsAlways(message: string): string | null {
+  const list = /^(\$\{[^}]*\}) may be empty/.exec(message)?.[1]
+  if (list !== undefined) return `begin the expression with "len(${list}) > 0 and", or write "minItems: 1" in the schema that the list comes from`
+  if (/^An item of|: an item of/.test(message)) return 'take "nullable" out of the items in the schema that the list comes from, when no item of it is ever null'
+  const field = /[Tt]he field "([^"]+)" may be missing/.exec(message)?.[1]
+  return field === undefined ? null : `name "${field}" under "required" in the schema that it comes from, or take it out of "required" in the schema that takes it`
+}
+
 /** One sentence about the place, and what to write there. */
 export function fixOf({ code, file, path, message }: PackageExprProblem): string {
   const at = path.length === 0 ? `In ${file}` : `At "${pathText(path)}" in ${file}`
   if (code === 'may_be_missing') {
+    const always = whatIsAlways(message)
+    if (always !== null) return `${at}: ${always}.`
     // the part of an address says no "is_missing": it is the whole call that needs it
     const value = (/is_missing\((\$\{[^}]*\})\)/.exec(message) ?? /^(\$\{[^}]*\})/.exec(message))![1]!
     const step = /^\$\{steps\.([^.]+)\.output\}$/.exec(value)?.[1]
-    const always = step === undefined ? `name ${value} under "required" in the schema that it comes from` : `make sure that the step "${step}" always has a result`
-    if (message.includes('Ask first')) return `${at}: begin the expression with "not is_missing(${value}) and", or ${always}.`
-    return file.startsWith('workflows/') ? `${at}: add "when: not is_missing(${value})" to this step or to the branch around it, or ${always}.` : `${at}: ${always}.`
+    const sure = step !== undefined ? `make sure that the step "${step}" always has a result`
+      : value === '${item}' ? 'take "nullable" out of the items in the schema that the list comes from'
+      : value === '${output}' ? 'let the read always give a value'
+      : `name ${value} under "required" in the schema that it comes from`
+    if (message.includes('Ask first')) return `${at}: begin the expression with "not is_missing(${value}) and", or ${sure}.`
+    return file.startsWith('workflows/') ? `${at}: add "when: not is_missing(${value})" to this step or to the branch around it, or ${sure}.` : `${at}: ${sure}.`
   }
   const needed = /^The field "([^"]+)" is needed here/.exec(message)?.[1]
   return `${at}: ${needed === undefined ? (askedIn(message) ?? FIXES[code]) : `add the field "${needed}"`}.`

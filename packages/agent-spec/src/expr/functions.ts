@@ -7,7 +7,7 @@ import { MAX_MATCHED_LENGTH, Pattern, PatternError } from './pattern.ts'
 import { DATE, DECIMAL, BOOLEAN, TEXT, WHOLE, isNumber, sayType } from './types.ts'
 import type { ExprType } from './types.ts'
 import type { ExprCode } from './problem.ts'
-import { isSame, normal, order, readValue } from './values.ts'
+import { isMissing, isSame, normal, order, readValue } from './values.ts'
 import type { Value } from './values.ts'
 import type { Expr } from './tree.ts'
 
@@ -220,12 +220,15 @@ const FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
         const wanted = normal(what.text)
         for (const item of items) {
           if (item === wanted) return boolean(true)
+          if (isMissing(item)) continue
           if (typeof item !== 'string') return itemOf(item, of, tools)
           if (normal(item) === wanted) return boolean(true)
         }
         return boolean(false)
       }
       for (const item of items) {
+        // an empty place holds no value, so it is not this one
+        if (isMissing(item)) continue
         const same = isSame(itemOf(item, of, tools), what!)
         if (same === null) return tools.fail('wrong_currency', 'Amounts in two currencies cannot be compared.')
         if (same) return boolean(true)

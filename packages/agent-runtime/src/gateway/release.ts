@@ -6,7 +6,7 @@
 import type { CheckedExpression, CheckedTemplate, CheckedValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import {
-  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
+  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
   type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { Counts, JsonObject, ToolRef } from '../contracts/index.ts'
@@ -69,12 +69,6 @@ export interface Holder {
   /** The rules that it decides with. */
   rules: Entry[]
 }
-
-/**
- * A read of a table or with a query, of a database or of ServiceNow. Its connector gives a list, or one row, or `null` for none. A call over
- * HTTP has a "query" of its own, and no "limit".
- */
-const findsRows = (call: Read['call']): boolean => 'columns' in call || ('query' in call && 'limit' in call)
 
 /** The package says something that nobody can use. Its check (PKG-4) finds this before it is signed. */
 export class BrokenPackage extends Error {
@@ -191,7 +185,7 @@ export class PreparedRelease {
       title: read.title,
       object: read.object ?? null,
       input: read.input,
-      output: findsRows(read.call) ? { ...read.output, nullable: true } : read.output,
+      output: mayFindNothing(read) ? { ...read.output, nullable: true } : read.output,
       use: useOf(read),
       connection: this.connection(read.connection),
       operation: read.call as Read['call'] & JsonObject,

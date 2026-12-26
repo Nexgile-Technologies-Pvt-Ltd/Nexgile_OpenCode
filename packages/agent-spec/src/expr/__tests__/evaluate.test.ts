@@ -183,7 +183,12 @@ describe('large values', () => {
   })
   test('one item of another type is an error, also behind items that fit', () => {
     expect(run('contains(${input.a}, "z")', list, { input: { a: ['a', 5, 'z'] } })).toMatchObject({ ok: false, problem: { code: 'wrong_value' } })
-    expect(run('contains(${input.a}, "z")', list, { input: { a: ['a', null, 'z'] } })).toMatchObject({ ok: false, problem: { code: 'missing' } })
+  })
+  test('an empty place holds no value, wherever it stands', () => {
+    for (const a of [['a', null, 'z'], ['z', null], [null, 'z']]) expect(run('contains(${input.a}, "z")', list, { input: { a } })).toMatchObject({ value: true })
+    for (const a of [['a', null], [null], []]) expect(run('contains(${input.a}, "z")', list, { input: { a } })).toMatchObject({ value: false })
+    const numbers: ExprTypes = { input: object({ a: { kind: 'list', of: { kind: 'decimal' } } }) }
+    expect(run('contains(${input.a}, 1)', numbers, { input: { a: [null, '1.00'] } })).toMatchObject({ value: true })
   })
   test('a text above 10,000 characters is refused by matches and not read in part', () => {
     expect(input(text, 'a'.repeat(9_999) + 'b', 'matches(${input.a}, "b$")')).toMatchObject({ value: true })

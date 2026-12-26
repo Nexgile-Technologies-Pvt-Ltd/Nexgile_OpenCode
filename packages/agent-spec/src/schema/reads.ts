@@ -31,5 +31,11 @@ export const ReadSchema = z
   .meta({ id: 'Read', title: 'Read' })
 export type Read = z.infer<typeof ReadSchema>
 
+/**
+ * True when nothing found is an answer without a value (`null`): one row of a database, by its table or with a query, and one record of
+ * ServiceNow. A list is empty then. A call over HTTP has a "query" of its own, and no "limit".
+ */
+export const mayFindNothing = ({ call, output }: Pick<Read, 'call' | 'output'>): boolean => output.type !== 'array' && ('columns' in call || ('query' in call && 'limit' in call))
+
 /** What the documents of a read are for, or null when it reads no documents. */
 export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : null)

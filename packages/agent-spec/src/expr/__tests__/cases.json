@@ -162,6 +162,15 @@
             }
           }
         },
+        "places": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "text"
+            },
+            "gaps": true
+          }
+        },
         "nothing": {
           "type": {
             "kind": "list",
@@ -365,6 +374,11 @@
       "days": [
         "2027-05-01",
         "2026-12-31"
+      ],
+      "places": [
+        "a",
+        null,
+        "b"
       ],
       "nothing": [],
       "lines": [
@@ -599,6 +613,9 @@
     {"id": "list-17", "text": "max(1, 2.5)", "gives": "2.5"},
     {"id": "list-18", "text": "max(1)", "refused": "wrong_arguments", "at": "1"},
     {"id": "list-19", "text": "min(1, \"2\")", "refused": "wrong_type", "at": "\"2\""},
+    {"id": "list-20", "text": "contains(${input.places}, \"b\")", "gives": true},
+    {"id": "list-21", "text": "contains(${input.places}, \"c\")", "gives": false},
+    {"id": "list-22", "text": "len(${input.places})", "gives": 3},
     {"id": "one-of-1", "text": "one_of(${input.country}, \"DE\", \"AT\")", "gives": true},
     {"id": "one-of-2", "text": "one_of(${input.country}, \"AT\", \"CH\")", "gives": false},
     {"id": "one-of-3", "text": "one_of(${input.country}, \"DE\", \"XX\")", "refused": "never_equal", "at": "\"XX\""},

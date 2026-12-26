@@ -92,7 +92,16 @@ A field that is not there, a field that is `null` and the result of a step that 
 not is_missing(${input.limit}) and ${input.limit} > 500
 ```
 
-The check warns about a value that may be missing and that nobody asked about. A question in a `when` counts for the whole step or branch behind it: with `when: not is_missing(${steps.look.output.address})`, the step may use the address in its `with`. An empty text is not missing.
+The check warns about a value that may be missing and that nobody asked about. What may be missing:
+
+- A field that its schema does not name under `required`, or that has `nullable: true`.
+- The result of a step that may be skipped or may fail, and the result of a read that finds nothing: one row of a database, one record of ServiceNow, or an `output` with `nullable: true`. Ask `is_missing(${steps.look.output})`. In the `check` of an action, ask `not is_missing(${output}) and …`: without it nobody can say that the action did not happen.
+- An item of a list whose items have `nullable: true`: `is_missing(${item})` inside `each`. `contains` passes over such an item. `min` and `max` have no result then.
+- The smallest and the largest of an empty list. Ask `len(${input.prices}) > 0 and max(${input.prices}) > 500`, or write `minItems: 1` into the schema.
+- The currency of an amount with `currency_field`. The amount cannot be read without it.
+- A field inside a group or a list that a step hands on as a whole, when the one who gets it needs that field.
+
+A question in a `when` counts for the whole step or branch behind it: with `when: not is_missing(${steps.look.output.address})`, the step may use the address in its `with`. When the run ends where the value is missing, the steps behind need no question: a branch with `is_missing(${steps.look.output})` and a step `end` in it, or a step `end` with this `when`. An empty text is not missing.
 
 ## Days
 
@@ -108,7 +117,7 @@ A `question`, a `message`, the `key` of an action and the values of `with` are n
 
 - `"Refund for ${input.invoiceId}"` is a text with the value in it. A list or an object cannot stand in a text.
 - A text that is only one reference is that value, with its type: `amount: ${steps.read-letter.output.amount}` is an amount.
-- A field that is only one reference is left out when the value is missing. It is `null` where the field is needed and may be null (`nullable: true`). In a longer text, in a list, and where the field is needed and may not be null, a missing value stops the run.
+- A field that is only one reference is left out when the value is missing, and so is a `null` inside a group that is handed on as a whole. It is `null` where the field is needed and may be null (`nullable: true`). In a longer text, in a list, and where the field is needed and may not be null, a missing value stops the run.
 - When the schema of a value says a larger `maxLength` or `maxItems` than the schema of the one who takes it, the check warns (`may_be_too_long`): short values fit, and the first long one stops the run. It says so too for a list with more items than the `max` of its `each`. When the value comes from an agent, write the smaller number into the `output` of the agent, because then its model has to keep to it.
 - What stands in a value is never read as a reference again, so a letter of a customer with `${input.amount}` in it changes nothing.
 - Only `${…}` is a reference. `{{input.letter}}`, `{input.letter}`, `$input.letter` and a bare `input.letter`, as other tools write it, stay in the text as they are. The check warns about them and shows the reference (`other_notation`).

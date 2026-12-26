@@ -11,8 +11,8 @@ export type ExprType =
   | { kind: 'boolean' }
   | { kind: 'date' }
   | { kind: 'time' }
-  /** `most`: how many items it can have, when the schema says it. */
-  | { kind: 'list'; of: ExprType; most?: number }
+  /** `most` and `least`: how many items it can have, when the schema says it. `gaps`: an item may be null. */
+  | { kind: 'list'; of: ExprType; most?: number; least?: number; gaps?: boolean }
   | { kind: 'object'; fields: Readonly<Record<string, ExprField>> }
   /** A value that no schema describes. It can only be passed on, or asked about with `is_missing`. */
   | { kind: 'unknown' }
@@ -38,7 +38,12 @@ export interface ExprTypes {
   hasNoRun?: boolean
   /** Only inside `each`. `${index}` is known when this is. */
   item?: ExprType
-  /** Values that a condition before this place has asked about: `${steps.look.output}`. They are there, although they may be missing elsewhere. */
+  /** What may have no value as a whole: the result of a read that found nothing, an item of a list that is null. */
+  optional?: { readonly output?: boolean; readonly item?: boolean }
+  /**
+   * Values that a condition before this place has asked about: `${steps.look.output}`. They are there, although they may be missing elsewhere.
+   * `len(${input.lines})` is a list that has at least one item.
+   */
   there?: ReadonlySet<string>
 }
 

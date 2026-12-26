@@ -241,7 +241,7 @@ describe('the type of a written list', () => {
     expect(list(['a', 1])).toEqual({ kind: 'unknown' })
     expect(list([true, false])).toEqual({ kind: 'boolean' })
     expect(list([])).toEqual({ kind: 'unknown' })
-    expect(list([['a'], ['b']])).toEqual({ kind: 'list', of: { kind: 'text', oneOf: ['a', 'b'] } })
+    expect(list([['a'], ['b', 'c']])).toEqual({ kind: 'list', of: { kind: 'text', oneOf: ['a', 'b', 'c'] }, least: 1 })
   })
 
   test('objects: a field that one of them does not have may be missing', () => {

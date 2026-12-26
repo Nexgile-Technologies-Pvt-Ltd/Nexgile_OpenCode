@@ -16,7 +16,7 @@ export { MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_LENGTH, parseExpression } from './
 export type { Parsed } from './parse.ts'
 export { closest } from './problem.ts'
 export type { ExprCode, ExprProblem } from './problem.ts'
-export { typeOfData, whyNotInto, whyTooLong } from './schema-types.ts'
+export { fieldOfData, typeOfData, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
 export { decide } from './table.ts'
 export type { Decision, DecisionRow, DecisionTable } from './table.ts'
 export { checkTemplate, checkValue, evaluateTemplate, evaluateValue, writeInto } from './template.ts'

@@ -4,9 +4,10 @@
  * disagree about which step is finished where.
  *
  * What is known in a step: the input of the workflow, and the steps that are always finished before. A step may be missing when it has a
- * `when`, when the run goes on after it failed, or when it stands in a branch that is not always taken.
+ * `when`, when the run goes on after it failed, or when it stands in a branch that is not always taken. Who asks `is_missing` answers this for
+ * the steps inside, and for the steps behind when the run ends where the value is missing.
  */
-import { checkExpression, checkTemplate, checkValue, typeOfData } from '../expr/index.ts'
+import { checkExpression, checkTemplate, checkValue, fieldOfData, typeOfData } from '../expr/index.ts'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf } from '../schema/actions.ts'
@@ -15,6 +16,7 @@ import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import type { AgentPackage, PartName } from '../schema/package.ts'
+import { mayFindNothing } from '../schema/reads.ts'
 import type { Read } from '../schema/reads.ts'
 import type { Rule } from '../schema/rules.ts'
 import { testedBy } from '../schema/tests.ts'
@@ -60,24 +62,33 @@ export type Known = Partial<Pick<AgentPackage, 'agents' | 'workflows' | 'reads' 
 
 const own = <T>(all: Readonly<Record<string, T>> | undefined, id: string): T | undefined => (all && Object.hasOwn(all, id) ? all[id] : undefined)
 const UNKNOWN: ExprType = { kind: 'unknown' }
+const surely = (type: ExprType): ExprField => ({ type })
+
+/** What a read gives, and whether it can give nothing at all. */
+const outputOf = (read: Read | undefined): ExprField => (read ? fieldOfData(read.output, !mayFindNothing(read)) : surely(UNKNOWN))
+/** What `${output}` is where a result is looked at. */
+const asOutput = ({ type, optional }: ExprField): Pick<ExprTypes, 'output' | 'optional'> => ({ output: type, ...(optional && { optional: { output: true } }) })
 
 // --- Workflows --------------------------------------------------------------------------------------------------------------------------
 
 /** What an expression inside a list of steps sees from outside the list. */
 interface Around {
   steps: Readonly<Record<string, ExprField>>
-  item?: ExprType
+  item?: ExprField
   /** What the conditions on the way to here have asked about: `when: not is_missing(${steps.look.output})`. */
   there?: ReadonlySet<string>
 }
 
-const join = (there: ReadonlySet<string> | undefined, more: ReadonlySet<string>): ReadonlySet<string> => (there === undefined || there.size === 0 ? more : new Set([...there, ...more]))
+const NOTHING: ReadonlySet<string> = new Set()
+const join = (there: ReadonlySet<string> | undefined, more: ReadonlySet<string>): ReadonlySet<string> => (there === undefined || there.size === 0 ? more : more.size === 0 ? there : new Set([...there, ...more]))
 
 class WorkflowPlaces {
   readonly places: Place[] = []
   private readonly ids: string[] = []
   private readonly withoutResult: Record<string, 'choose' | 'parallel' | 'end'> = {}
-  private readonly outputs = new Map<string, ExprType>()
+  private readonly outputs = new Map<string, ExprField>()
+  /** What is there when the run has come past a step: `is_missing(${steps.look.output})` was asked, and the run ends where it was true. */
+  private readonly learnt = new Map<string, ReadonlySet<string>>()
   private readonly input: ExprType
   /** The steps after all are finished, for the output of the workflow. */
   private readonly atEnd: Record<string, ExprField>
@@ -112,21 +123,27 @@ class WorkflowPlaces {
   }
 
   end(): void {
-    if (this.workflow.output) this.places.push({ form: 'value', path: ['output'], value: this.workflow.output, types: this.types({ steps: this.atEnd }) })
+    if (this.workflow.output) this.places.push({ form: 'value', path: ['output'], value: this.workflow.output, types: this.typesAtEnd() })
   }
 
   outputType(): ExprType {
-    return this.workflow.output ? checkValue(this.workflow.output, this.types({ steps: this.atEnd })).type : { kind: 'object', fields: {} }
+    return this.workflow.output ? checkValue(this.workflow.output, this.typesAtEnd()).type : { kind: 'object', fields: {} }
+  }
+
+  private typesAtEnd(): ExprTypes {
+    const { steps } = this.workflow
+    // a run that ended in the middle has not come past the steps behind
+    return this.types({ steps: this.atEnd, ...(!steps.some(canEnd) && { there: this.learntIn(steps) }) })
   }
 
   private types({ steps, item, there }: Around): ExprTypes {
-    return { input: this.input, steps, otherSteps: this.ids, withoutResult: this.withoutResult, ...(item && { item }), ...(there && { there }) }
+    return { input: this.input, steps, otherSteps: this.ids, withoutResult: this.withoutResult, ...(item && { item: item.type, ...(item.optional && { optional: { item: true } }) }), ...(there && { there }) }
   }
 
   /** Where this condition was true, or where it was false. */
   private when(condition: string | undefined, is: 'whenTrue' | 'whenFalse', around: Around): Around {
-    // most conditions ask nothing of this kind
-    if (condition === undefined || !condition.includes('is_missing')) return around
+    // most conditions ask nothing of this kind: whether a value is there, or whether a list holds something
+    if (condition === undefined || !/is_missing|len|contains/.test(condition)) return around
     const more = checkExpression(condition, this.types(around)).known[is]
     return more.size === 0 ? around : { ...around, there: join(around.there, more) }
   }
@@ -142,12 +159,9 @@ class WorkflowPlaces {
       if (!found || done.has(id)) return
       done.add(id)
       for (const other of before.get(id) ?? []) visit(other)
-      const steps = { ...around.steps }
-      for (const other of allBefore(id, before)) {
-        const earlier = byId.get(other)
-        if (earlier && other !== id) Object.assign(steps, this.given([earlier.step], false))
-      }
-      this.step(found.step, [...path, found.index], { ...around, steps })
+      const earlier = [...allBefore(id, before)].flatMap((other) => (other === id ? [] : (byId.get(other)?.step ?? [])))
+      const there = join(around.there, this.learntIn(earlier))
+      this.step(found.step, [...path, found.index], { ...around, steps: { ...around.steps, ...this.given(earlier, false) }, ...(there.size > 0 && { there }) })
     }
     for (const step of list) visit(step.id)
   }
@@ -168,65 +182,73 @@ class WorkflowPlaces {
       case 'agent': {
         const agent = own(this.known.agents, step.agent)
         input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
-        this.outputs.set(step.id, agent ? typeOfData(agent.output) : UNKNOWN)
+        this.outputs.set(step.id, agent ? fieldOfData(agent.output, true) : surely(UNKNOWN))
         return
       }
       case 'read': {
         const read = own(this.known.reads, step.read)
         input(step.with, read?.input)
-        this.outputs.set(step.id, read ? typeOfData(read.output) : UNKNOWN)
+        this.outputs.set(step.id, outputOf(read))
         return
       }
       case 'rule': {
         const rule = own(this.known.rules, step.rule)
         input(step.with, rule?.input)
-        this.outputs.set(step.id, rule ? typeOfData(rule.output) : UNKNOWN)
+        this.outputs.set(step.id, rule ? fieldOfData(rule.output, true) : surely(UNKNOWN))
         return
       }
       case 'action': {
         const action = own(this.known.actions, step.action)
         input(step.with, action?.input)
-        this.outputs.set(step.id, action?.output ? typeOfData(action.output) : UNKNOWN)
+        this.outputs.set(step.id, action?.output ? fieldOfData(action.output, true) : surely(UNKNOWN))
         return
       }
       case 'code':
         input(step.with, undefined)
-        this.outputs.set(step.id, typeOfData(step.output))
+        this.outputs.set(step.id, fieldOfData(step.output, true))
         return
       case 'workflow': {
         const workflow = own(this.known.workflows, step.workflow)
         input(step.with, workflow?.input)
-        this.outputs.set(step.id, workflow ? workflowOutput(workflow, this.known, this.inWorkflows) : UNKNOWN)
+        this.outputs.set(step.id, surely(workflow ? workflowOutput(workflow, this.known, this.inWorkflows) : UNKNOWN))
         return
       }
       case 'ask':
         this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE })
-        this.outputs.set(step.id, typeOfData(formShape(step.form)))
+        this.outputs.set(step.id, surely(typeOfData(formShape(step.form))))
         return
       case 'choose': {
         // the first branch that fits is taken, so at each one those before it were false
         let here = around
+        const ways: Array<ReadonlySet<string>> = []
+        const way = (steps: readonly Step[], at: PlacePath, inside: Around) => {
+          this.list(steps, [...path, ...at, 'steps'], inside)
+          if (!endsRun(steps)) ways.push(join(inside.there, this.learntIn(steps)))
+        }
         step.branches.forEach((branch, index) => {
           condition(branch.when, ['branches', index, 'when'], this.types(here))
-          this.list(branch.steps, [...path, 'branches', index, 'steps'], this.when(branch.when, 'whenTrue', here))
+          way(branch.steps, ['branches', index], this.when(branch.when, 'whenTrue', here))
           here = this.when(branch.when, 'whenFalse', here)
         })
-        if (step.otherwise) this.list(step.otherwise.steps, [...path, 'otherwise', 'steps'], here)
+        if (step.otherwise) way(step.otherwise.steps, ['otherwise'], here)
+        // one of them was taken, and nobody knows which one
+        if (isSure(step)) this.learnt.set(step.id, new Set([...(ways[0] ?? NOTHING)].filter((name) => ways.every((one) => one.has(name)))))
         return
       }
       case 'parallel':
         step.branches.forEach((branch, index) => this.list(branch.steps, [...path, 'branches', index, 'steps'], around))
+        if (isSure(step)) this.learnt.set(step.id, this.learntIn(step.branches.flatMap((branch) => branch.steps)))
         return
       case 'each': {
         this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'], most: step.max })
         const { type } = checkExpression(step.items, types)
         // what is known about an item of a loop around this one says nothing about the items here
-        const there = around.there && new Set([...around.there].filter((name) => !/^\$\{item\b/.test(name)))
-        const inside: Around = { ...around, item: type?.kind === 'list' ? type.of : UNKNOWN, ...(there && { there }) }
+        const there = around.there && new Set([...around.there].filter((name) => !/\$\{item\b/.test(name)))
+        const inside: Around = { ...around, item: type?.kind === 'list' ? { type: type.of, ...(type.gaps && { optional: true }) } : surely(UNKNOWN), ...(there && { there }) }
         this.list(step.steps, [...path, 'steps'], inside)
         const after = this.types({ ...inside, steps: { ...around.steps, ...this.given(step.steps, false) } })
         if (step.output) this.places.push({ form: 'value', path: [...path, 'output'], value: step.output, types: after })
-        this.outputs.set(step.id, { kind: 'list', of: step.output ? checkValue(step.output, after).type : { kind: 'object', fields: {} } })
+        this.outputs.set(step.id, surely({ kind: 'list', of: step.output ? checkValue(step.output, after).type : { kind: 'object', fields: {} } }))
         return
       }
       case 'repeat': {
@@ -234,17 +256,24 @@ class WorkflowPlaces {
         const after = this.types({ ...around, steps: { ...around.steps, ...this.given(step.steps, false) } })
         condition(step.until, ['until'], after)
         if (step.output) this.places.push({ form: 'value', path: [...path, 'output'], value: step.output, types: after })
-        this.outputs.set(step.id, step.output ? checkValue(step.output, after).type : { kind: 'object', fields: {} })
+        this.outputs.set(step.id, surely(step.output ? checkValue(step.output, after).type : { kind: 'object', fields: {} }))
         return
       }
       case 'wait':
         if (step.until !== undefined) this.places.push({ form: 'expression', path: [...path, 'until'], text: step.until, types, result: ['time', 'date'] })
         if (step.key !== undefined) this.places.push({ form: 'expression', path: [...path, 'key'], text: step.key, types, result: ONE_VALUE })
-        this.outputs.set(step.id, step.output ? typeOfData(step.output) : { kind: 'object', fields: {} })
+        this.outputs.set(step.id, step.output ? fieldOfData(step.output, true) : surely({ kind: 'object', fields: {} }))
         return
       case 'end':
         if (step.message !== undefined) this.places.push({ form: 'template', path: [...path, 'message'], text: step.message, types, result: ONE_VALUE })
+        // behind it, its condition was false
+        this.learnt.set(step.id, this.when(step.when, 'whenFalse', { steps: outside.steps, ...(outside.item && { item: outside.item }) }).there ?? NOTHING)
     }
+  }
+
+  /** What is there when all these steps are done. */
+  private learntIn(steps: readonly Step[]): ReadonlySet<string> {
+    return steps.reduce((there, { id }) => join(there, this.learnt.get(id) ?? NOTHING), NOTHING)
   }
 
   /**
@@ -267,21 +296,26 @@ class WorkflowPlaces {
     const given: Record<string, ExprField> = {}
     for (const step of list) {
       if (step.kind === 'end') continue
-      const goesOn = typeof step.on_failure === 'object' ? step.on_failure.then === 'continue' : step.on_failure === 'continue'
-      const optional = isMaybe || step.when !== undefined || goesOn
+      const optional = isMaybe || !isSure(step)
       const output = this.outputs.get(step.id)
-      if (output) given[step.id] = { type: output, ...(optional && { optional }) }
+      if (output) given[step.id] = { type: output.type, ...((optional || output.optional) && { optional: true }) }
       // what is inside "each" and "repeat" is there many times, and is used through the output of that step
       if (step.kind === 'parallel') for (const branch of step.branches) Object.assign(given, this.given(branch.steps, optional))
       if (step.kind === 'choose') {
         const ways = [...step.branches.map((branch) => branch.steps), ...(step.otherwise ? [step.otherwise.steps] : [])].filter((steps) => !endsRun(steps))
         for (const steps of ways) Object.assign(given, this.given(steps, optional || ways.length > 1))
       }
-      if (goesOn && typeof step.on_failure === 'object') Object.assign(given, this.given(step.on_failure.steps, true))
+      if (goesOn(step) && typeof step.on_failure === 'object') Object.assign(given, this.given(step.on_failure.steps, true))
     }
     return given
   }
 }
+
+/** True when the run goes on after this step has failed. */
+const goesOn = (step: Exclude<Step, { kind: 'end' }>): boolean => (typeof step.on_failure === 'object' ? step.on_failure.then : step.on_failure) === 'continue'
+
+/** True when this step was done if the run has come past it. */
+const isSure = (step: Exclude<Step, { kind: 'end' }>): boolean => step.when === undefined && !goesOn(step)
 
 /** True when the run can end inside this step. */
 const canEnd = (step: Step): boolean => step.kind === 'end' || listsInside(step).some(({ steps }) => steps.some(canEnd))
@@ -332,7 +366,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   })
   if (approval.when !== 'always' && approval.when !== 'never') places.push({ form: 'expression', path: ['approval', 'when'], text: approval.when, types, result: CONDITION })
   if (check.with) places.push({ form: 'value', path: ['check', 'with'], value: check.with, types, ...(read && { into: read.input }) })
-  const seen: ExprTypes = { input, output: read ? typeOfData(read.output) : UNKNOWN }
+  const seen: ExprTypes = { input, ...asOutput(outputOf(read)) }
   places.push({ form: 'expression', path: ['check', 'expect'], text: check.expect, types: seen, result: CONDITION })
   if (check.times !== undefined) places.push({ form: 'expression', path: ['check', 'times'], text: check.times, types: seen, result: HOW_OFTEN })
   const inCall = { ...types, hasNoRun: true }
@@ -350,7 +384,7 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
     ...(call.query === undefined ? [] : [{ form: 'value' as const, path: ['call', 'query'], value: call.query, types, kinds: IN_ADDRESS }]),
     ...(call.body === undefined ? [] : [{ form: 'value' as const, path: ['call', 'body'], value: call.body, types }]),
     // it is decided with the answer alone: who calls the system does not know the shape of the input any more
-    ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { hasNoRun: true, output: output ? typeOfData(output) : UNKNOWN }, result: CONDITION }]),
+    ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { hasNoRun: true, ...asOutput(output ? fieldOfData(output, true) : surely(UNKNOWN)) }, result: CONDITION }]),
   ]
 }
 
@@ -364,13 +398,13 @@ export function placesOfRead(read: Read): Place[] {
 }
 
 /** What a test hands to the part that it tests, and what comes back from it. */
-function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | undefined; output: ExprType } {
+function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | undefined; output: ExprField } {
   const { kind, id } = testedBy(test)
-  const typeOf = (schema: DataSchema | undefined) => (schema ? typeOfData(schema) : UNKNOWN)
+  const typeOf = (schema: DataSchema | undefined) => (schema ? fieldOfData(schema, true) : surely(UNKNOWN))
   switch (kind) {
     case 'workflow': {
       const workflow = own(known.workflows, id)
-      return { schema: workflow?.input, output: workflow ? workflowOutput(workflow, known, []) : UNKNOWN }
+      return { schema: workflow?.input, output: surely(workflow ? workflowOutput(workflow, known, []) : UNKNOWN) }
     }
     case 'agent': return { schema: own(known.agents, id)?.input, output: typeOf(own(known.agents, id)?.output) }
     // it is tested with a wrong input too, and then the step has to refuse it
@@ -415,7 +449,7 @@ export function placesOfTest(test: PackageTest, known: Known): Place[] {
       const path = ['expect', 'systems', index]
       return [
         ...(system.with ? [{ form: 'value' as const, path: [...path, 'with'], value: system.with, types: { input }, ...(read && { into: read.input }) }] : []),
-        { form: 'expression', path: [...path, 'expect'], text: system.expect, types: { input, output: read ? typeOfData(read.output) : UNKNOWN }, result: CONDITION },
+        { form: 'expression', path: [...path, 'expect'], text: system.expect, types: { input, ...asOutput(outputOf(read)) }, result: CONDITION },
       ]
     }),
     // compared with what the ledger holds as it is written: every field counts that is named, and nothing has to be named
@@ -423,7 +457,7 @@ export function placesOfTest(test: PackageTest, known: Known): Place[] {
       const entry = own(known.actions, action)
       return entry && only ? [{ form: 'value', path: ['expect', 'actions', index, 'with'], value: only, types: {}, into: withoutLimits(entry.input) }] : []
     }),
-    ...(test.expect.output ?? []).map((text, index): Place => ({ form: 'expression', path: ['expect', 'output', index], text, types: { input, output }, result: CONDITION })),
+    ...(test.expect.output ?? []).map((text, index): Place => ({ form: 'expression', path: ['expect', 'output', index], text, types: { input, ...asOutput(output) }, result: CONDITION })),
   ]
 }
 

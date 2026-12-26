@@ -70,7 +70,7 @@ call:
 - **Journals.** `comments` and `work_notes` give no text of their own. Read `comments.display_value` for all entries in one text, or the table `sys_journal_field` for each entry with its time. Nothing can be searched in them; the connector refuses a condition that ServiceNow would ignore.
 - **Times.** A time in the answer is in UTC, such as `2026-12-01T01:15:00Z`, whatever the time zone of the account is. A time in a condition needs its zone. ServiceNow does not say in whose zone it reads a time in a query, so the connector asks for 15 hours more on both sides and compares what is stored. The shown form of a time is refused.
 - **`person`** of the call belongs to databases. In ServiceNow a person gets their own records with `access: person` and their own account.
-- **One record.** When `output` is an object, the first record is the answer, and nothing (`null`) when there is none. Write `nullable: true` into this `output`, or take a list; otherwise a record that is not there is an answer of the wrong form.
+- **One record.** When `output` is an object, the first record is the answer, and nothing (`null`) when there is none. Ask for that before you use it: `not is_missing(${steps.look.output})`. The [check of the package](expressions.md#a-value-that-is-missing) warns where nobody asked.
 - **`behind`** is for a copy of an instance, such as one that is filled every night. Every answer then says how old it can be.
 
 ## What an agent hears
