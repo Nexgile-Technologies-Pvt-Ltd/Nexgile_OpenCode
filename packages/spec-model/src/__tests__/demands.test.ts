@@ -106,6 +106,35 @@ describe('the places that look like a demand', () => {
     expect(short(table)).toEqual([['F-1', 'must', '支持导出为 Excel 文件'], ['F-2', 'should', '支持按地区统计报表'], ['F-3', 'information', '联系方式见附件四']]);
   });
 
+  test('numbered clauses typed line under line are one demand each', () => {
+    const contract = ['2.1 The contractor shall deliver a board by 15 January 2027. The customer accepts it', 'with a signed record.', '2.2 The contractor shall deliver a trial mode.', '2.3 Der Auftragnehmer muss die Alarme aufbewahren.'];
+    expect(short(contract.join('\n'))).toEqual([
+      ['2.1', 'must', 'The contractor shall deliver a board by 15 January 2027. The customer accepts it with a signed record.'],
+      ['2.2', 'must', 'The contractor shall deliver a trial mode.'],
+      ['2.3', 'must', 'Der Auftragnehmer muss die Alarme aufbewahren.'],
+    ]);
+    // a clause that is left out for the agent does not hide the next one in the one before
+    expect(short('3.1 The customer shall name a person.\n[left out 1: speaks to an AI]\n3.3 Every change must be recorded.')).toEqual([
+      ['3.1', 'must', 'The customer shall name a person.'],
+      ['3.3', 'must', 'Every change must be recorded.'],
+    ]);
+    // without a mark at the end of a line, the count says it
+    expect(short('REQ-012 Show all open alerts\nREQ-013 Send a summary each morning').map(([n]) => n)).toEqual(['REQ-012', 'REQ-013']);
+    expect(short('2.9 The board must work\n2.10 The board must be fast.\n3 Safety\n3.1 It must have a sign-in')).toEqual([
+      ['2.9', 'must', 'The board must work'],
+      ['2.10', 'must', 'The board must be fast.'],
+      ['3.1', 'must', 'It must have a sign-in'],
+    ]);
+  });
+
+  test('a line that goes on with a sentence stays with it, also when a number stands at its start', () => {
+    expect(short('3.2.3 The supplier shall follow the rules of\n3.2.1 and 3.2.2 at every site.')).toEqual([['3.2.3', 'must', 'The supplier shall follow the rules of 3.2.1 and 3.2.2 at every site.']]);
+    expect(short('1.1 Die Last darf höchstens\n2.5 Tonnen betragen und muss angezeigt werden.')).toHaveLength(1);
+    expect(short('1.1 The load must be at most\n2 tonnes.\n1.2 as agreed')).toHaveLength(1);
+    expect(short('The report must be ready on\n15.01.2027 at the latest.')).toHaveLength(1);
+    expect(short('The system must answer.\n2.5 seconds are enough.')).toHaveLength(1);
+  });
+
   test('the only demand under a numbered heading has the number of the heading; two have none', () => {
     expect(short('The system shall answer in 2 seconds.', ['3 Speed', '3.4 Answer time'])).toEqual([['3.4', 'must', 'The system shall answer in 2 seconds.']]);
     expect(short('It shall be fast.\n\nIt shall be safe.', ['3.4 Answer time']).map(([n]) => n)).toEqual([null, null]);

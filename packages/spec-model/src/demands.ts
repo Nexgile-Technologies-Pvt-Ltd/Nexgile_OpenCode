@@ -203,6 +203,38 @@ export const NOT_DEMAND_HEADINGS: readonly string[] = ['Formulas on this sheet',
 /** How many words a text has; in Chinese two characters count as one. */
 const wordsIn = (text: string): number => text.replace(/\p{Script=Han}{1,2}/gu, ' x ').trim().split(/\s+/).length;
 
+const SENTENCE_END = /[.;:!?\u3002\uff1b\uff1a\uff01\uff1f]["'\u201d\u2019\u00bb)\]]*$/;
+
+/** What stands in the place of words that the agent does not get (`knowledge/left-out/leave-out.ts` of platform-api). */
+const LEFT_OUT_END = /\[left out \d+: [^\]]*\]$/;
+const LEFT_OUT_LINE = /^\s*\[left out \d+: [^\]]*\]\s*$/;
+
+/** Whether `after` is the number a count goes on with: 2.2, 3 or 2.1.1 after 2.1, REQ-013 after REQ-012. */
+function goesOn(before: string, after: string): boolean {
+  const letters = (number: string) => number.replace(/[^\p{L}]/gu, '');
+  if (letters(before) !== letters(after)) return false;
+  const [a, b] = [before, after].map((number) => (number.match(/\d+/g) ?? []).map(Number)) as [number[], number[]];
+  if (b.length > a.length) return b.length === a.length + 1 && b.at(-1) === 1 && a.every((part, i) => part === b[i]);
+  const last = b.length - 1;
+  return last >= 0 && b[last] === a[last]! + 1 && b.slice(0, last).every((part, i) => part === a[i]);
+}
+
+/**
+ * Whether a line inside a paragraph is a numbered clause or chapter of its own, as in a contract that is typed line under line,
+ * or stands for one that was left out. A line that only goes on with a sentence ("the rules of" / "3.2.1 and 3.2.2") is none:
+ * what stands before it has to be whole, or its number the next one.
+ */
+function isOwnClause(line: string, before: readonly string[]): boolean {
+  const above = before.at(-1)!.trim();
+  const isWhole = SENTENCE_END.test(above) || LEFT_OUT_END.test(above);
+  if (LEFT_OUT_LINE.test(line)) return isWhole;
+  const { number, text } = splitDemandNumber(line);
+  if (number === null || YEAR_NUMBER.test(number)) return false;
+  const first = splitDemandNumber(before[0]!).number;
+  const isNext = first !== null && goesOn(first, number);
+  return OWN_NUMBER.test(number) ? isWhole || (isNext && !/^\p{Ll}/u.test(text)) : isWhole && isNext;
+}
+
 /** The places of a section's text that look like a demand, in its order. */
 export function demandPlaces(text: string, headingPath: readonly string[] = []): DemandPlace[] {
   const out: DemandPlace[] = [];
@@ -254,7 +286,7 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
     }
     // a paragraph or a list item with the lines that go on with it
     const parts = [line];
-    for (i++; i < lines.length && lines[i]!.trim() && !ITEM.test(lines[i]!) && !HEADING.test(lines[i]!) && !FENCE.test(lines[i]!); i++) parts.push(lines[i]!.trim());
+    for (i++; i < lines.length && lines[i]!.trim() && !ITEM.test(lines[i]!) && !HEADING.test(lines[i]!) && !FENCE.test(lines[i]!) && !isOwnClause(lines[i]!, parts); i++) parts.push(lines[i]!.trim());
     add(parts.join(' '));
   }
   closeHeading();
