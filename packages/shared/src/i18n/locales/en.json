@@ -30660,6 +30660,7 @@
   "studio.changes.schedule.everyMinutes": "every {{minutes}} minutes",
   "studio.changes.schedule.hourly": "every hour, at minute {{minute}}",
   "studio.changes.schedule.monthly": "every month on day {{day}} at {{time}}",
+  "studio.changes.schedule.monthlyLate": "in each month that has a day {{day}}, at {{time}}",
   "studio.changes.schedule.other": "by the schedule {{cron}}",
   "studio.changes.schedule.weekdays": "from Monday to Friday at {{time}}",
   "studio.changes.schedule.weekly": "every {{days}} at {{time}}",

@@ -281,15 +281,18 @@ export const schedule: Phrase = (value, say) => {
   // 2023-01-01 was a Sunday
   const weekday = (one: number) => dateTimeFormat(activeLanguage(), { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + one)))
   const said = describeSchedule(value)
+  const asWritten = () => say.t('studio.changes.schedule.other', { cron: value })
   switch (said.kind) {
     case 'everyMinute': return say.t('studio.changes.schedule.everyMinute')
-    case 'everyMinutes': return say.t('studio.changes.schedule.everyMinutes', { minutes: numberWords(said.minutes) })
+    // "*/45" is at 0 and at 45, and then at 0 again after a quarter of an hour
+    case 'everyMinutes': return 60 % said.minutes === 0 ? say.t('studio.changes.schedule.everyMinutes', { minutes: numberWords(said.minutes) }) : asWritten()
     case 'hourly': return say.t('studio.changes.schedule.hourly', { minute: numberWords(said.minute) })
     case 'daily': return say.t('studio.changes.schedule.daily', { time: clock(said.time) })
     case 'weekdays': return say.t('studio.changes.schedule.weekdays', { time: clock(said.time) })
     case 'weekly': return say.t('studio.changes.schedule.weekly', { days: formatList(said.days.map(weekday)), time: clock(said.time) })
-    case 'monthly': return say.t('studio.changes.schedule.monthly', { day: numberWords(said.day), time: clock(said.time) })
-    default: return say.t('studio.changes.schedule.other', { cron: value })
+    // not every month has a 31st
+    case 'monthly': return say.t(said.day > 28 ? 'studio.changes.schedule.monthlyLate' : 'studio.changes.schedule.monthly', { day: numberWords(said.day), time: clock(said.time) })
+    default: return asWritten()
   }
 }
 export const trigger: Phrase = (value, say) => {

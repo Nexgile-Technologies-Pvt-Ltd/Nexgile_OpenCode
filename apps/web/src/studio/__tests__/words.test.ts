@@ -1,5 +1,8 @@
 /** Conditions, limits, approvals and times as a person reads them. */
 import { describe, expect, test } from 'bun:test'
+import { checkExpression, evaluate, typeOfData, type ExprValues } from '@nexgile/agent-spec/expr'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { randomFrom, type Random } from '@nexgile/agent-spec/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { amountWords, approvalWords, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords } from '../words'
 
@@ -25,11 +28,56 @@ describe('a condition in words', () => {
     ['(${input.a} + ${input.b}) * 2 > 10 - (4 - 3)', '(“a” from the start + “b” from the start) × 2 is more than 10 − (4 − 3)'],
     ['${input.a} + ${input.b} * 2 > 8 / (4 / 2) - 1', '“a” from the start + “b” from the start × 2 is more than 8 ÷ (4 ÷ 2) − 1'],
     ['${item.price} * 2 > ${output.sum} - 1', '“price” of the item × 2 is more than “sum” of the result − 1'],
+    ['-(${item.a} + ${item.b}) < -${item.c}', '−(“a” of the item + “b” of the item) is less than −“c” of the item'],
+    ['decimal(${item.a} + ${item.b}) * 2 > 10 - decimal(${item.a} - 1)', '(“a” of the item + “b” of the item) × 2 is more than 10 − (“a” of the item − 1)'],
+    ['${item.a} == (${item.b} and ${item.c})', '“a” of the item is (“b” of the item is yes and “c” of the item is yes)'],
+    ['contains(${item.list}, 2) != is_missing(${item.note})', '(“list” of the item contains 2) is not (“note” of the item is missing)'],
   ]
   for (const [source, words] of cases) test(source, () => expect(conditionWords(t, source, titles)).toBe(words))
   test('what cannot be read stands there as it is written', () => {
     for (const broken of ['${steps.', 'maybe', '', '${input.a} === 1', '1 + ']) expect(conditionWords(t, broken)).toBe(broken)
   })
+})
+
+/** Expressions with brackets around every part, so that what they mean is certain. */
+function madeUp(random: Random, isNumber: boolean, depth: number): string {
+  const { pick } = random
+  const number = () => madeUp(random, true, depth - 1)
+  const condition = () => madeUp(random, false, depth - 1)
+  const plain = isNumber ? ['${input.a}', '${input.b}', '2'] : ['${input.p}', '${input.q}', '(${input.s} == "x")', 'contains(${input.list}, 2)', 'one_of(${input.a}, 1, 2)', 'starts_with(${input.s}, "x")', 'is_missing(${input.s})']
+  if (depth === 0) return pick(plain)
+  const ways = isNumber
+    ? [() => `(${number()} ${pick(['+', '-', '*', '/'])} ${number()})`, () => `(${number()} ${pick(['+', '-'])} ${number()})`, () => `(-${number()})`, () => `decimal(${number()})`, () => 'days_between(${input.day}, 2027-02-01)']
+    : [() => `(${number()} ${pick(['<', '<=', '==', '!='])} ${number()})`, () => `(${condition()} ${pick(['and', 'or', '==', '!='])} ${condition()})`, () => `(${condition()} ${pick(['and', 'or'])} ${condition()})`, () => `(not ${condition()})`]
+  return pick([() => pick(plain), ...ways])()
+}
+
+test('two conditions with the same words mean the same', () => {
+  const input: ObjectData = {
+    type: 'object',
+    properties: { a: { type: 'integer' }, b: { type: 'integer' }, p: { type: 'boolean' }, q: { type: 'boolean' }, s: { type: 'string' }, day: { type: 'string', format: 'date' }, list: { type: 'array', items: { type: 'integer' } } },
+    required: ['a', 'b', 'p', 'q', 's', 'day', 'list'],
+  }
+  const { below, pick } = randomFrom(1)
+  const run = { id: 'run-1', caseId: 'case-1', startedAt: '2027-03-27T23:30:00Z', timeZone: 'Europe/Berlin' }
+  const cases = Array.from({ length: 16 }, (): ExprValues => ({ input: { a: below(9) - 4, b: below(9) - 4, p: below(2) === 0, q: below(2) === 0, s: pick(['x', 'xy', 'y', '']), day: pick(['2027-01-01', '2027-03-01']), list: pick([[], [1], [2]]) }, run }))
+  const meant = new Map<string, { source: string; gives: unknown[] }>()
+  for (let seed = 0; seed < 12_000; seed++) {
+    const isNumber = seed % 2 === 0
+    const source = madeUp(randomFrom(seed), isNumber, isNumber ? 3 : 2)
+    const { expression } = checkExpression(source, { input: typeOfData(input) })
+    if (!expression) continue
+    const words = isNumber ? expressionWords(t, source) : conditionWords(t, source)
+    const gives = cases.map((one): unknown => {
+      const result = evaluate(expression, one)
+      // the last digits of a division depend on the order
+      return !result.ok ? null : typeof result.value === 'string' ? Number(result.value).toFixed(4) : typeof result.value === 'number' ? result.value.toFixed(4) : result.value
+    })
+    const before = meant.get(words)
+    if (before) expect({ words, sources: [before.source, source], gives }).toEqual({ words, sources: [before.source, source], gives: before.gives })
+    else meant.set(words, { source, gives })
+  }
+  expect(meant.size).toBeGreaterThan(2_000)
 })
 
 test('the words of a value, and of a text with values in it', () => {

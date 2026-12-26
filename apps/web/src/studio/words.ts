@@ -17,6 +17,11 @@ const COMPARE = {
 } as const
 /** Functions that only change how a value is written: the words leave them out. */
 const SILENT = new Set(['number', 'decimal', 'lower', 'trim'])
+/** Of a sum in such a function the words are the sum, so what stands around it has to know that it is one. */
+const withoutSilent = (expr: Expr): Expr => (expr.kind === 'call' && SILENT.has(expr.name) && expr.args[0] ? withoutSilent(expr.args[0]) : expr)
+const isSum = (expr: Expr): boolean => expr.kind === 'math' && (expr.op === '+' || expr.op === '-')
+/** A condition of its own, such as "a is b". Beside another "is" it needs brackets. */
+const isCondition = (expr: Expr): boolean => ['logic', 'not', 'compare'].includes(expr.kind) || (expr.kind === 'call' && ['contains', 'starts_with', 'ends_with', 'is_missing', 'one_of'].includes(expr.name))
 const CALLS: Readonly<Record<string, string>> = {
   contains: 'studio.words.call.contains', starts_with: 'studio.words.call.startsWith', ends_with: 'studio.words.call.endsWith',
   len: 'studio.words.call.length', days_between: 'studio.words.call.daysBetween', is_missing: 'studio.words.call.isMissing', today: 'studio.words.call.today',
@@ -70,13 +75,14 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
       }
     case 'minus': {
       const of = words(expr.of)
-      return of && `−${of}`
+      return of && (isSum(withoutSilent(expr.of)) ? `−(${of})` : `−${of}`)
     }
     case 'math': {
-      const side = (inner: Expr, isRight: boolean) => {
+      const side = (one: Expr, isRight: boolean) => {
+        const inner = withoutSilent(one)
         const text = words(inner)
         // "a + b × 2" is not "(a + b) × 2", and "a − (b − c)" is not "a − b − c"
-        const isLoose = inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && (inner.op === '+' || inner.op === '-') || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
+        const isLoose = inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && isSum(inner) || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
         return text && (isLoose ? `(${text})` : text)
       }
       const [left, right] = [side(expr.left, false), side(expr.right, true)]
@@ -114,7 +120,11 @@ function conditionOf(t: TFunction, expr: Expr, titles: StepTitles): string | nul
       return of && t('studio.words.not', { of })
     }
     case 'compare': {
-      const [left, right] = [value(expr.left), value(expr.right)]
+      const side = (inner: Expr) => {
+        const words = value(inner)
+        return words && (isCondition(inner) ? `(${words})` : words)
+      }
+      const [left, right] = [side(expr.left), side(expr.right)]
       return left && right && t(COMPARE[expr.op], { left, right })
     }
     case 'literal': return expr.type === 'boolean' ? (expr.value ? t('studio.words.always') : t('studio.words.never')) : value(expr)

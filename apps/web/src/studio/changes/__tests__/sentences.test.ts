@@ -200,6 +200,13 @@ describe('values in the format of the person', () => {
     expect(said(budget)).toContain('EUR\u00a01,250.50')
   })
 
+  test('a schedule has words only when they say when it is', () => {
+    const plan = (cron: string) => (said(change('trigger.cron', 'changed', { part: 'workflows', before: '0 6 * * *', after: cron })))
+    for (const [cron, words] of [
+      ['*/15 * * * *', 'every 15 minutes'], ['*/45 * * * *', 'by the schedule */45 * * * *'], ['*/7 * * * *', 'by the schedule */7 * * * *'], ['5 * * * *', 'every hour, at minute 5'],
+      ['0 9 28 * *', 'every month on day 28 at 9:00'], ['0 9 31 * *', 'in each month that has a day 31, at 9:00'], ['0 9 * * 1-5', 'from Monday to Friday at 9:00'],
+    ] as const) expect(plan(cron).replaceAll('\u202f', ' ')).toContain(words)
+  })
   test('one and many', () => {
     const items = (before: number, after: number) => said(change('data.maxItems', 'changed', { before, after }))
     expect(items(1, 12_000)).toBe('The list now has at most 12,000 items. It was 1 item.')
