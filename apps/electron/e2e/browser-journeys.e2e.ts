@@ -10,14 +10,13 @@
  * sign-in passing on staging with its page health, and the visual one "not checked", not failed.
  * Record workflow keeps its own button.
  */
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'
 import { openSettingsPage, closeSettings } from './support/settings-dialog'
+import { linkPlaywrightTest, playwrightBrowsers } from './support/playwright-project'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
 import { SITE_ACCOUNT, startSiteServer, type SiteServer } from './support/site-server'
 import { trustFolder } from './support/trust'
@@ -43,27 +42,10 @@ async function browserPage(app: ElectronApplication, url: string): Promise<Page>
   return found!
 }
 
-/**
- * Where this machine keeps Playwright's browsers. The app runs with the test's home as HOME, where
- * Playwright would look for them (~/.cache/ms-playwright on Linux), so run_journeys is told the real
- * place, as a person's own HOME would give it (on the CI runners they are in the runner's home).
- */
-function playwrightBrowsers(): string {
-  if (process.env.PLAYWRIGHT_BROWSERS_PATH) return process.env.PLAYWRIGHT_BROWSERS_PATH
-  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'ms-playwright')
-  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Caches', 'ms-playwright')
-  return join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'ms-playwright')
-}
-
 /** A project folder that has Playwright Test installed (the app's own copy, linked in). */
 function makeProject(home: string): string {
   const project = join(home, 'projects', 'shop')
-  const require = createRequire(join(process.cwd(), 'package.json'))
-  const testPackage = dirname(require.resolve('@playwright/test/package.json'))
-  const modules = dirname(dirname(testPackage))
-  mkdirSync(join(project, 'node_modules', '@playwright'), { recursive: true })
-  symlinkSync(testPackage, join(project, 'node_modules', '@playwright', 'test'))
-  for (const dep of ['playwright', 'playwright-core']) symlinkSync(join(modules, dep), join(project, 'node_modules', dep))
+  linkPlaywrightTest(project)
   mkdirSync(join(project, '.nexgile'), { recursive: true })
   mkdirSync(join(project, 'e2e'), { recursive: true })
   writeFileSync(join(project, 'e2e', 'visual.spec.ts'), `import { test, expect } from '@playwright/test'
