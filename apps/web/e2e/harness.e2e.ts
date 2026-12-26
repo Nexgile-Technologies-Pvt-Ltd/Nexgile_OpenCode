@@ -51,7 +51,8 @@ test.describe('the web suite harness @smoke', () => {
   })
 
   test('axe reads what a person has to scroll to: a text too pale below the first screen, and a button named otherwise than it reads', async ({ page, signInAs }) => {
-    await signInAs(page, 'owner@acme.test')
+    // not the owner: a notice from the test of another worker would change what is counted
+    await signInAs(page, 'viewer@acme.test')
     await page.goto('/account')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     // Both ways in which the frame of a page hides from axe what is below the first screen: what cuts it off, and a fixed place
