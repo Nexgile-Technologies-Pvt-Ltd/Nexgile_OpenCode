@@ -7,8 +7,8 @@
  * trust the repository when that was missing), and the history of earlier runs.
  *
  * `useCloudRuns` reads the item's runs (`specs.cloudRuns.list`), again every 5 s while one is active, or finished a
- * moment ago with its pull request still to come (`awaitsPullRequest`), and the tab is visible, and when the page's
- * project events say something changed.
+ * moment ago with its pull request still to come (`awaitsPullRequest`), or finished and its thread goes on
+ * (`threadGoesOn`), and the tab is visible, and when the page's project events say something changed.
  */
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +19,7 @@ import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, trustHref, waitsForTurn } from './cloud-run-model'
+import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, threadGoesOn, trustHref, waitsForTurn } from './cloud-run-model'
 
 /** Who started a run, in words. */
 function requesterWords(run: CloudRun, t: (key: string) => string): string {
@@ -71,7 +71,8 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
   const started = run.startedAt ?? run.createdAt
   const lookingForPr = awaitsPullRequest(run, now)
   // nothing moves until someone answers: the way to the question is the one thing to press
-  const asks = run.status === 'needs_you' && thread !== null
+  const goesOn = threadGoesOn(run)
+  const asks = (run.status === 'needs_you' || goesOn === 'asks') && thread !== null
   const review = props.inReview && run.status === 'finished' ? run.prUrl : null
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-3 rounded-lg border border-border p-4" data-cloud-run={run.id} data-run-status={run.status}>
@@ -126,11 +127,12 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
         <p className="whitespace-pre-line break-words text-label-sm" data-run-no-pr="">{t('specs.cloudRun.panel.noPullRequest', { summary: run.errorMessage })}</p>
       )}
       {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
+      {goesOn === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}
       {asks && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}
       {(thread || stop || trust || resume || review) && (
         <div className="flex flex-wrap gap-2">
           {review && (
-            <a href={review} target="_blank" rel="noopener noreferrer" className={`${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm`} data-run-review="">
+            <a href={review} target="_blank" rel="noopener noreferrer" className={asks ? 'inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5' : `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm`} data-run-review="">
               {t('specs.cloudRun.panel.reviewPullRequest')}
             </a>
           )}
@@ -178,7 +180,7 @@ export interface CloudRunsState {
   stop(run: CloudRun): Promise<void>
 }
 
-/** The item's runs: read when the page opens, every 5 s while one is active or its pull request is on its way (tab visible), and on `reload()`. */
+/** The item's runs: read when the page opens, every 5 s while one is active, its pull request is on its way or its thread goes on (tab visible), and on `reload()`. */
 export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string, on = true): CloudRunsState {
   const [runs, setRuns] = useState<CloudRun[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -212,7 +214,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
     void reload()
   }, [reload])
 
-  const active = activeRunOf(runs) !== null || (runs[0] !== undefined && awaitsPullRequest(runs[0], Date.now()))
+  const active = activeRunOf(runs) !== null || (runs[0] !== undefined && (awaitsPullRequest(runs[0], Date.now()) || threadGoesOn(runs[0]) !== null))
   useEffect(() => {
     if (!active) return
     const timer = setInterval(() => {

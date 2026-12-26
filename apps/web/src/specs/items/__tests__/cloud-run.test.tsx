@@ -30,6 +30,7 @@ import {
   usd,
   workspaceAfterRepository,
   workspacesFor,
+  threadGoesOn,
 } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
 import { RunInCloudButton } from '../RunInCloudButton'
@@ -396,6 +397,30 @@ describe('the run panel', () => {
     expect(running).not.toMatch(/bg-accent-solid[^>]*data-run-open-thread/)
     // no thread to answer in: nothing to press for
     expect(panel([run({ status: 'needs_you', threadId: null })])).not.toContain('data-run-asks')
+  })
+
+  test('a finished run whose thread got more to do says that it works again, and asks when it waits for the person', () => {
+    const finished = (threadState: string, over: object = {}) => run({ status: 'finished', threadState, prUrl: 'https://github.com/acme/app/pull/12', finishedAt: '2026-12-03T10:00:00.000Z', ...over })
+    const view = (r: CloudRun) => render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={[r]} me={ME} inReview allowed={[]} now={now} onStop={noop} />)
+    for (const state of ['working', 'queued']) {
+      const html = view(finished(state))
+      expect(textOf(html)).toContain(en('specs.cloudRun.panel.worksAgain'))
+      expect(html).toMatch(/data-run-status-text="">Finished<\/span>/)
+      expect(html).toMatch(/<a[^>]*bg-accent-solid[^>]*data-run-review=""/)
+    }
+    // the question comes first, before the pull request
+    const asking = view(finished('needs_you'))
+    expect(textOf(asking)).toContain(en('specs.cloudRun.panel.needsYou'))
+    expect(asking).toMatch(/<a[^>]*bg-accent-solid[^>]*data-run-open-thread=""/)
+    expect(asking).not.toMatch(/<a[^>]*bg-accent-solid[^>]*data-run-review=""/)
+    // who cannot open the workspace is not asked
+    expect(view(finished('needs_you', { mayOpen: false }))).not.toContain('data-run-asks')
+    for (const state of ['finished', 'resolved', 'stopped', 'failed']) {
+      const html = view(finished(state))
+      expect([state, html.includes('data-run-works-again'), html.includes('data-run-asks')]).toEqual([state, false, false])
+    }
+    // pressed Stop: the thread's own word comes a moment later
+    expect(threadGoesOn({ status: 'stopped', threadState: 'working' })).toBeNull()
   })
 
   test('a run refused for an untrusted repository leads to the workspace that trusts it, and back to the dialog', () => {

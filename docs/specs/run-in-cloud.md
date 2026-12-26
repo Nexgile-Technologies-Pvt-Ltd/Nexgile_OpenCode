@@ -72,6 +72,9 @@ workspace reports the cost every 15 seconds.
 - **Open thread**, **Trust the repository** and **Open the workspace** show only to people who can open the run's workspace: its
   owner, the people it is shared with, and the organisation's Owners and Admins. Everybody else sees the run's status, cost,
   branch and pull request.
+- After **Finished** the thread can get more to do in the workspace, from its coordinator or from a person. The run stays
+  Finished; the panel says that its thread works again, its cost goes on, and **Open thread** stands out while it asks
+  something.
 - **Review the pull request** shows while the item is In review and leads to the run's pull request.
 - The agent may push its own branch without asking, as a command of its own. A push chained to other commands on one line
   is sent back to the agent with that advice; any other push, and git commands that lose history, wait for you.

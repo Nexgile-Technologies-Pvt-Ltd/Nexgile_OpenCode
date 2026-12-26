@@ -30,6 +30,16 @@ export function waitsForTurn(run: Pick<CloudRun, 'status' | 'threadState'>): boo
   return run.status === 'running' && run.threadState === 'queued'
 }
 
+/**
+ * What the thread of a finished run does now: the workspace's agent, or a person there, may give it more to do. The run
+ * stays Finished; its cost goes on.
+ */
+export function threadGoesOn(run: Pick<CloudRun, 'status' | 'threadState'>): 'works' | 'asks' | null {
+  if (run.status !== 'finished') return null
+  if (run.threadState === 'working' || run.threadState === 'queued') return 'works'
+  return run.threadState === 'needs_you' || run.threadState === 'blocked' ? 'asks' : null
+}
+
 /** The words of a run's status: a run is running for the server from its thread's first word, also when that is "queued". */
 export function runStatusKey(run: Pick<CloudRun, 'status' | 'threadState'>): string {
   return RUN_STATUS_KEYS[waitsForTurn(run) ? 'queued' : run.status]
