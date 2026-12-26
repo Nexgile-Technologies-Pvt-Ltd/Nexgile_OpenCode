@@ -107,7 +107,9 @@ describe('every route', () => {
       expect(answer.headers.get('cache-control')).toBe('no-store')
     }
     expect(found).toEqual(right)
-  })
+    // A route is asked by about 45 kinds of callers, each with a request made for it. Alone that takes up to 2.5 seconds, and beside
+    // other tests on the same machine more than the 5 seconds that a test has when nothing is said.
+  }, 30_000)
 
   test('an area that does not exist is not told apart from one without a role', async () => {
     const admin = kinds.get('administrator of the area')!.caller
