@@ -1,4 +1,5 @@
 /** The inbox of the Console with the real Runtime (CNS-2): approvals, questions and results that nobody knows. */
+import { readFile } from 'node:fs/promises'
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
@@ -747,8 +748,80 @@ test('a question: every kind of field, what does not fit beside its field, a fil
   await expect(main(page).getByText('Mia answered this.')).toBeVisible()
   const answer = page.getByRole('figure', { name: 'Written by Mia' })
   // with the words of the form, in its order
-  await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?EUR\s1,250\.50.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice, and paid with \[card 1 \w{5}\]\./s)
+  await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?EUR\s1,250\.50.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt \(8 B, given by Mia\).*They called twice, and paid with \[card 1 \w{5}\]\./s)
   await expect(send).toHaveCount(0)
+})
+
+test('a file that a person gave with an answer: whoever sees the answer or approves what is done with it saves it from the page, and nobody runs it', async ({ context, browser, bench }) => {
+  const [asked, approves] = [newRole(), newRole()]
+  const { id, run } = await bench.tell('question', { role: asked, form: { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' } }, required: ['letter'] } })
+  const { page } = await open(bench, context, asked, id)
+  const name = '<b>Notice \u202egpj.html'
+  const content = '<script>document.title = "it ran"</script>'
+  await settled(page)
+  await page.getByLabel('The letter').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(content) })
+  await expect(page.getByText(/Notice.* \(42 B\) is here\./)).toBeVisible()
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+
+  const saves = async (on: Page, box: Locator) => {
+    const link = box.getByRole('link', { name: /Notice/ })
+    // what nobody sees in a name is shown, and nothing of it is a format
+    await expect(link).toHaveText('<b>Notice [U+202E]gpj.html')
+    await settled(on)
+    const before = on.url()
+    // it comes in the tab that the link opens
+    const [download] = await Promise.all([on.context().waitForEvent('download'), link.click()])
+    expect(await readFile(await download.path(), 'utf8')).toBe(content)
+    // a browser puts something else for a sign that a name of a file cannot have
+    expect(download.suggestedFilename()).toMatch(/Notice.*\.html$/)
+    expect(on.url()).toBe(before)
+  }
+  await page.goto(place(bench, id))
+  const answer = page.getByRole('figure', { name: 'Written by Mia' })
+  await expect(answer).toHaveText(/^Written by Mia.*The letter.*\(42 B, given by Mia\)file-[\da-f-]{36}$/s)
+  await saves(page, answer)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(main(page)).toContainText('(42 B, von Mia)')
+  const file = /file-[\da-f-]{36}/.exec(await main(page).innerText())![0]
+
+  // the next step: somebody else approves what is done with it, and somebody answers a question whose text has its number
+  const other = await browser.newContext({ locale: 'en-GB' })
+  const { id: approval } = await bench.tell('ask', { run, role: approves, input: { invoice_id: 'INV-1', amount: '800.00', letter: file, unknown: file.replace(/.{12}$/, '000000000000') } })
+  const { id: about } = await bench.tell('question', { run, role: approves, requestKey: 'about', text: `Does it say the same as the call? ${file}.` })
+  const { page: theirs } = await open(bench, other, approves, approval, 'Ada', [])
+  await expect(theirs.getByRole('link', { name: /Notice/ })).toHaveCount(1)
+  // a number that belongs to no file is a text as any other
+  await expect(main(theirs)).toContainText(/unknownfile-[\da-f-]{24}000000000000/)
+  await saves(theirs, main(theirs))
+  await fits(theirs)
+  await expectAccessible(theirs)
+  await theirs.goto(place(bench, about))
+  await saves(theirs, theirs.getByRole('figure', { name: /^The question/ }))
+  await other.close()
+})
+
+test('a file that is lost: its page says so in a tab of its own, and what somebody writes stays', async ({ context, bench }) => {
+  const role = newRole()
+  const { id, run } = await bench.tell('question', { role, form: { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' } } } })
+  const { page } = await open(bench, context, role, id)
+  await settled(page)
+  await page.getByLabel('The letter').setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('the letter') })
+  await expect(page.getByText('letter.pdf (10 B) is here.')).toBeVisible()
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+  await page.goto(place(bench, id))
+  const answer = page.getByRole('figure', { name: 'Written by Mia' })
+  await expect(answer).toHaveText(/letter\.pdf.*file-/s)
+  const file = /file-[\da-f-]{36}/.exec(await answer.innerText())![0]
+  const { id: next } = await bench.tell('question', { run, role, requestKey: 'next', text: `What does it say? ${file}`, form: { type: 'object', properties: { says: { type: 'string', title: 'It says' } }, required: ['says'] } })
+  await bench.tell('loseFiles', { run })
+  await page.goto(place(bench, next))
+  await page.getByLabel('It says').fill('Half of a')
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'letter.pdf' }).click()])
+  await expect(tab.locator('body')).toContainText('This file is not there any more as it was given.')
+  await expect(page.getByLabel('It says')).toHaveValue('Half of a')
 })
 
 test('a question for the account of a person has a button that leads to the page where they agree, and back', async ({ context, bench }) => {

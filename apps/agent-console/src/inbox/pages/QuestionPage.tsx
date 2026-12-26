@@ -96,10 +96,12 @@ function Standing({ view, times }: { view: Question; times: Times }) {
 function Answered({ view, times }: { view: Question; times: Times }) {
   const { t } = useTexts()
   const fields = fieldsOf(view.form, view.details)
+  // without its files: where the number of one stands, `Values` has the file
+  const answer = readAnswer(fields, view.answer, [], (at) => times.moment(at))
   return (
     <Section title={t('inbox.question.answer')}>
       <OutsideBox source={t('inbox.question.from', { who: visible(view.answeredBy ?? '') || t('inbox.somebody') })}>
-        <Values value={readAnswer(fields, view.answer, view.files, (at) => times.moment(at))} fields={{ titles: Object.fromEntries(fields.map(({ name, title }) => [name, title])), forms: Object.fromEntries(fields.flatMap(({ name, kind, currency }) => (kind === 'decimal' ? [[name, { format: kind, currency, currencyField: null }]] : []))) }} times={times} />
+        <Values value={answer} fields={{ titles: Object.fromEntries(fields.map(({ name, title }) => [name, title])), forms: Object.fromEntries(fields.flatMap(({ name, kind, currency }) => (kind === 'decimal' ? [[name, { format: kind, currency, currencyField: null }]] : []))) }} times={times} />
       </OutsideBox>
     </Section>
   )

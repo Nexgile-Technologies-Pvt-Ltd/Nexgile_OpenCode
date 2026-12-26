@@ -883,6 +883,7 @@
   "inbox.field.until": "Bis zum {{most}}.",
   "inbox.field.wrong_kind": "Das hat nicht die richtige Form, zum Beispiel eine ganze Zahl.",
   "inbox.field.zone": "In Ihrer Zeitzone, {{zone}}.",
+  "inbox.file.about": "({{size}}, von {{who}})",
   "inbox.file.arrived": "Die Datei ist angekommen.",
   "inbox.fromOutside": "Von außen, als Text gezeigt",
   "inbox.hand.more": "Dann wird {{role}} jetzt gefragt und nicht erst nach der Frist. Sie können weiterhin selbst entscheiden. In jedem Fall endet es am {{at}}.",

@@ -1,6 +1,7 @@
 /**
  * Values of a case and texts that somebody wrote outside of the Runtime. They stand in a box that says where they come from. Inside of it
- * everything is text: no link, no format, no sign that nobody sees, and nothing that reaches out of the box over a part of our page.
+ * everything is text: no link, no format, no sign that nobody sees, and nothing that reaches out of the box over a part of our page. The one
+ * link that can stand there is ours: to a file that a person gave with an answer.
  */
 import { useId, useState, type ReactNode } from 'react'
 import { lookAlikes, nameOfSign, partsOf } from '@nexgile/agent-spec/signs'
@@ -10,6 +11,7 @@ import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { decimalIn, moneyIn } from '../money.ts'
 import { rowsOf, type Fields, type Row } from '../rows.ts'
+import { filesIn, GivenFiles } from './GivenFiles.tsx'
 
 /** So many lines at first, and so many more with each click. */
 const FIRST_ROWS = 12
@@ -140,8 +142,11 @@ export function LongText({ text, label = '' }: { text: string; label?: string })
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
   const isLong = text.length > FIRST_SIGNS * 1.5
+  // where nothing but the number of a file stands, people look for the file
+  const isFile = filesIn(text)[0] === text
   return (
     <>
+      {isFile && <GivenFiles text={text} />}
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
         <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto break-words whitespace-pre-wrap">
@@ -154,6 +159,7 @@ export function LongText({ text, label = '' }: { text: string; label?: string })
         </p>
       )}
       <LookAlikes text={text} />
+      {!isFile && <GivenFiles text={text} />}
       {isLong && (
         <Button className="mt-1" aria-expanded={isWhole} onClick={() => setWhole(!isWhole)}>
           {isWhole ? t('inbox.values.less') : t('inbox.values.whole', { count: text.length })}

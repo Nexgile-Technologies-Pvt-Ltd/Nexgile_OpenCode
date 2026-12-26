@@ -186,7 +186,7 @@ What has no mark: another kind of space inside a text, such as one that does not
 
 ### A question
 
-The page makes the form from the `form` of the step, in the order and with the words of the package: labels, help, the words of each choice, the possible days, and which files. What does not fit is said beside the field. A number that can be read in two ways, such as "1.250", is not sent. A file goes to the Runtime when it is chosen, and becomes a part of the answer when the answer is sent.
+The page makes the form from the `form` of the step, in the order and with the words of the package: labels, help, the words of each choice, the possible days, and which files. What does not fit is said beside the field. A number that can be read in two ways, such as "1.250", is not sent. A file goes to the Runtime when it is chosen, and becomes a part of the answer when the answer is sent. From then on [whoever may see it](approvals.md) saves it with a click on its name, here and wherever else its number stands: in the values of an approval, in the text of a later question, and on the page of an action.
 
 When a run waits for the [own account of a person](person-access.md), the question has the button **Connect your account**. It leads to the page where they agree, and back to the question. Nobody has to write an answer: with the account, the run goes on by itself.
 

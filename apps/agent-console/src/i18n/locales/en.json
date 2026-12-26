@@ -883,6 +883,7 @@
   "inbox.field.until": "{{most}} or earlier.",
   "inbox.field.wrong_kind": "This is not of the right kind, such as a whole number.",
   "inbox.field.zone": "In your time zone, {{zone}}.",
+  "inbox.file.about": "({{size}}, given by {{who}})",
   "inbox.file.arrived": "The file arrived.",
   "inbox.fromOutside": "From outside, shown as text",
   "inbox.hand.more": "Then {{role}} is asked now and not only after the deadline. You can still decide too. It ends on {{at}} in any case.",
