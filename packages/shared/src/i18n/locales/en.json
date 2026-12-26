@@ -15354,7 +15354,7 @@
   "specs.forks.refused.active": "This fork is being compared already. The page shows where it stands.",
   "specs.forks.refused.noForks": "Say first which repository is the product and which ones are its forks.",
   "specs.forks.refused.state": "Something changed meanwhile. The page shows how it is now.",
-  "specs.forks.rewritten": "The code is written differently and does the same.",
+  "specs.forks.rewritten": "The code is different, but nobody who uses the product would notice.",
   "specs.forks.run.lookStopped": "The comparison was stopped before it was done.",
   "specs.forks.run.looking": "The code is being compared. You can leave this page: the result stays here.",
   "specs.forks.run.never": "Not compared yet.",

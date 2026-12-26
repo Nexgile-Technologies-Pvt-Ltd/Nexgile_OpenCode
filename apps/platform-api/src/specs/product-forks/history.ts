@@ -7,8 +7,9 @@
  * always the one that is behind in time, until a commit is in both lists and both were read as far back as it. A fork that
  * took over the base's newer commits by a merge has them in its history, so the common commit is the last one it took.
  *
- * `none`: both were read to their first commit and have none in common, such as a copy without its history. `unknown`: nothing
- * was found in the newest `FORK_LIMITS.commits` commits of either, or a host does not tell a history.
+ * `none`: both have no commit in common, such as a copy without its history. That is known once both were read to their first
+ * commit, or once one was and the other well past its first one: a copy of yesterday need not read the 27,000 commits of a
+ * product. `unknown`: nothing was found in the newest `FORK_LIMITS.commits` commits of either, or a host does not tell a history.
  */
 import { FORK_LIMITS, type ForkHistory } from '@nexgile/platform-client'
 import type { GitHostClient, HistoryPage, RepoRef } from '../repo-sync/git-host.ts'
@@ -25,6 +26,9 @@ export type CommonHistory =
 
 const without = (state: Exclude<ForkHistory, 'common'>): CommonHistory => ({ state, ancestor: null, ancestorAt: null, behind: null, ahead: null })
 
+/** Pages in a row with older commits only, after which nothing in common can follow: a wrong clock makes one commit old, not hundreds in a row. */
+const PAGES_PAST = 3
+
 /** One side's commits as far as they were read. */
 class Read {
   /** Each commit with its place in the list. */
@@ -32,6 +36,8 @@ class Read {
   /** The time of each; a commit counts as no newer than the one before it, whatever its clock said. */
   readonly times: number[] = []
   private cursor: string | null = null
+  /** The newest commit of each of the last pages, by its own clock. */
+  private readonly newestOfPages: number[] = []
   isWhole = false
 
   constructor(private readonly side: HistorySide) {}
@@ -39,6 +45,12 @@ class Read {
   /** How far back it was read. */
   get until(): number {
     return this.isWhole ? Number.NEGATIVE_INFINITY : (this.times.at(-1) ?? Number.POSITIVE_INFINITY)
+  }
+
+  /** Whether all of the last pages are older than the first commit of the other, which was read to its end. */
+  isPast(whole: Read): boolean {
+    const last = this.newestOfPages.slice(-PAGES_PAST)
+    return whole.isWhole && last.length === PAGES_PAST && last.every((t) => t < whole.times.at(-1)!)
   }
 
   /** Reads the next page and answers its commits; null when the host does not tell. */
@@ -50,6 +62,7 @@ class Read {
       this.places.set(sha, this.times.length)
       this.times.push(Math.min(at.getTime(), this.times.at(-1) ?? Number.POSITIVE_INFINITY))
     }
+    this.newestOfPages.push(page.commits.reduce((t, c) => Math.max(t, c.at.getTime()), Number.NEGATIVE_INFINITY))
     this.cursor = page.next
     this.isWhole = page.next === null
     return page.commits.map((c) => c.sha)
@@ -68,6 +81,7 @@ export async function commonHistory(base: HistorySide, fork: HistorySide, max: n
   const [a, b] = [new Read(base), new Read(fork)]
   let common: string | null = null
   while (!a.isWhole || !b.isWhole) {
+    if (common === null && (a.isPast(b) || b.isPast(a))) break
     if (common !== null && Math.max(a.until, b.until) <= a.times[a.places.get(common)!]!) break
     const [read, other] = !a.isWhole && a.until >= b.until ? [a, b] : [b, a]
     if (read.times.length >= max) return without('unknown')

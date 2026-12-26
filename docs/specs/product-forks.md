@@ -30,7 +30,7 @@ default branch. You may leave the page.
    how far the fork is behind: "2,000 commits behind the product". What came to the product after that was never in the fork,
    so it is **not there yet**, and is never called taken away. Of a file that both changed, each line that differs is asked
    for: a fork that only formatted its files anew has changed nothing of what the product went on with. A copy without the
-   history of the product has no such commit. Then the files are compared as they are, and nobody is said to have changed
+   history of the product has no such commit, which is known as soon as the product's history is older than the copy. Then the files are compared as they are, and nobody is said to have changed
    anything.
 2. **The files are put in pairs**, also those that were renamed or moved, and sorted by the feature whose document links them
    ([features.md](features.md)). Code that no feature describes is sorted by folder. Tests, settings, texts and
@@ -66,7 +66,8 @@ the product does and what the fork does, with the lines of both. Its answers sta
 
 - **Different**, "Refunds from 100 euros instead of 50": a rule of the feature with its number, when it is about one.
 - Where both sides changed something, each difference says who made it: the fork, or the product since.
-- **The code is written differently and does the same** counts as **Same**.
+- **The code is different, but nobody who uses the product would notice** counts as **Same**: it is written differently, or it
+  lacks code that nothing calls. Its evidence still lists the files.
 - When it could not read a feature, the cell says why, and the next start reads it again.
 - Text that looks like a password or a key is taken out before the agent sees the code. No line of code is kept with the result.
 

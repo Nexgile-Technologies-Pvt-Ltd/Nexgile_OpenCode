@@ -146,6 +146,14 @@ describe('the answer', () => {
     expect(none!.base).toEqual({ says: null, code: { path: 'src/refund.ts', from: null, to: null } })
   })
 
+  test('a number that is one off is put right by the line that the agent copied', () => {
+    const codeAt = (base: object) => parseForkReply(answer([{ ...both, base: { ...both.base, ...base } }]), input)![0]!.base.code
+    expect(codeAt({ line: 'const limit = 500', from: 3, to: 3 })).toEqual({ path: 'src/refund.ts', from: 4, to: 4 })
+    // the line is among those it names, or stands nowhere, or was not copied: its numbers count
+    expect(codeAt({ line: 'const limit = 500', from: 3, to: 4 })).toEqual({ path: 'src/refund.ts', from: 3, to: 4 })
+    for (const line of ['const other = 1', '  ', undefined]) expect(codeAt({ line, from: 3, to: 3 })).toEqual({ path: 'src/refund.ts', from: 3, to: 3 })
+  })
+
   test('takes the rule as it is for the fork, of a rule that it was given and that the fork has in some way', () => {
     const own = (d: object) => parseForkReply(answer([{ ...both, rule_in_fork: 'Refunds above\n200 EUR wait.', ...d }]), input)![0]!.ruleText
     expect(own({})).toBe('Refunds above 200 EUR wait.')

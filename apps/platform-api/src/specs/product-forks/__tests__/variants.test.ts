@@ -4,7 +4,7 @@ import { compareCopies } from '@nexgile/spec-model/variant-copies'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { ApiError } from '../../../http/errors.ts'
 import type { StoredFinding } from '../store.ts'
-import { canBeSaid, forkText, isWithout, variantOf, whatToSay } from '../variants.ts'
+import { canBeSaid, forkText, isWithout, reworded, variantOf, whatToSay } from '../variants.ts'
 
 const VARIANTS: ProjectVariants = [
   { name: 'Customer', variants: [{ code: 'NORD', name: 'Nordwind' }, { code: 'SUED', name: 'Südhafen' }] },
@@ -50,7 +50,27 @@ describe('the variant that a fork is for', () => {
   })
 })
 
+describe('a rule with other words', () => {
+  test('keeps what is not changed as it is written: code, bold words, links and line breaks', () => {
+    const rule = 'A caller waits up to the `connection_timeout`\n  of **the queue** (3600 when unset), see [the table](t.md).'
+    const plain = 'A caller waits up to the connection_timeout of the queue (3600 when unset), see the table.'
+    expect(reworded(rule, plain, plain.replace('3600', '900'))).toBe(rule.replace('3600', '900'))
+    expect(reworded(rule, plain, plain.replace('A caller', 'Each caller of a shop').replace('3600', '900'))).toBe(rule.replace('A caller', 'Each caller of a shop').replace('3600', '900'))
+    expect(reworded(rule, plain, plain.replace('the queue', 'the old queue'))).toBe(rule.replace('**the queue**', '**the old queue**'))
+    expect(reworded(rule, plain, plain.replace(', see the table.', '.'))).toBeNull()
+    expect(reworded('It waits **60** days', 'It waits 60 days', 'It waits 30 days at most')).toBe('It waits **30** days at most')
+    expect(reworded('It waits 60 days, or more', 'It waits 60 days, or more', 'It waits 60 days,')).toBe('It waits 60 days,')
+    expect(reworded('It waits', 'Something else', 'It goes')).toBeNull()
+  })
+})
+
 describe('one difference in the text of the feature', () => {
+  test('another number in a rule with code in it is a value, and the rule keeps its code', () => {
+    const doc = DOC.replace('A refund over 500 EUR waits for a manager.', 'A refund over `refund_limit` (500 when unset; 0 means no limit) waits for a manager.')
+    const f = finding({ ref: 'REQ-REF-001', rule: 'A refund over refund_limit (500 when unset; 0 means no limit) waits for a manager.', fork: 'It waits from 200.', ruleText: 'A refund over refund_limit (200 when unset; 0 means no limit) waits for a manager.', valueName: 'Limit when unset' })
+    expect(marks(doc, 'NORD', f)).toEqual([{ kind: 'value', rule: 'REQ-REF-001', values: [{ name: 'Limit when unset', base: '500', copy: '200' }], marks: [null], addition: null }])
+  })
+
   test('a rule with another value: the value, and nothing else', () => {
     const named = (name: string) => marks(DOC, 'NORD', { ...LIMIT, valueName: name })
     expect(named('Refund limit')).toEqual([{ kind: 'value', rule: 'REQ-REF-001', values: [{ name: 'Refund limit', base: '500 EUR', copy: '200 EUR' }], marks: [null], addition: null }])

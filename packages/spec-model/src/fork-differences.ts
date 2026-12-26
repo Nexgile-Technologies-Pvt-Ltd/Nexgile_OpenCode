@@ -214,6 +214,15 @@ function isOfOther(files: readonly ForkDifferenceFile[], side: ForkSideName, lin
   return key(line) !== '' && only(other) && !only(own);
 }
 
+/** The number the line that the agent copied for a side has, the next one to `from`, when none of the lines it names is that line: a number that is one off shows a place that says nothing. */
+function lineOf(file: ForkDifferenceFile, side: ForkSideName, copied: string, from: number, to: number | null): number | null {
+  const key = (s: string) => s.replace(/\s+/g, ' ').trim();
+  if (key(copied) === '') return null;
+  const at = file.hunks.flatMap((h) => h.lines.flatMap((l, i) => (key(l.slice(1)) === key(copied) ? (h.numbers[i]![side === 'base' ? 0 : 1] ?? []) : [])));
+  if (at.length === 0 || at.some((n) => n >= from && n <= (to ?? from))) return null;
+  return at.reduce((best, n) => (Math.abs(n - from) < Math.abs(best - from) ? n : best));
+}
+
 /** The lines an answer names, as far as they were shown; the whole file when they were not. */
 function codeOf(file: ForkDifferenceFile, side: ForkSideName, from: number | null, to: number | null): ForkCode | null {
   const path = file[side];
@@ -258,7 +267,14 @@ export function parseForkReply(reply: string, input: Pick<ForkDifferencesInput, 
     if (known.has(id)) continue;
     known.add(id);
     // a side that names no file of its own is shown where the other one's file is
-    const says = (s: typeof base, which: ForkSideName): ForkSays => ({ says: s?.says ?? null, code: codeOf(files[s && s.file >= 0 ? s.file : at]!, which, s && s.file >= 0 ? s.from : null, s?.to ?? null) });
+    const says = (s: typeof base, which: ForkSideName): ForkSays => {
+      const named = s !== null && s.file >= 0;
+      const file = files[named ? s.file : at]!;
+      const from = named ? s.from : null;
+      const copied = !named || from === null || mixedUp ? null : lineOf(file, which, s.line, from, s.to);
+      const to = s?.to ?? null;
+      return { says: s?.says ?? null, code: codeOf(file, which, copied ?? from, copied === null || to === null ? to : copied + to - from!) };
+    };
     const rule = feature ? ruleNamed(names, d.rule) : null;
     const ruleText = rule === null || !fork || mixedUp ? null : words(d.rule_in_fork, FEATURE_RULE_MAX_CHARS) || null;
     const valueName = ruleText === null ? null : words(d.value_name, FORK_REPLY.titleChars) || null;

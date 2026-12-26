@@ -6,12 +6,13 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ForkCellDetail, ForkSuggestRefusal, SuggestionStatus } from '@nexgile/platform-client'
-import { featureRuleSectionOf, parseFeatureRules, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { featureRuleSectionOf, parseFeatureRules, plainRuleText, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { isValueName } from '@nexgile/spec-model/variant-copies'
 import { variantKey, type ProjectVariants, type Variant } from '@nexgile/spec-model/variant-marks'
 import { variantUnits, wordsFor } from '@nexgile/spec-model/variant-view'
 import { ApiError } from '../../http/errors.ts'
 import type { Principal } from '../../http/context.ts'
+import { alignKeys } from '../agent-jobs/block-diff.ts'
 import { documentActionsOf } from '../authz.ts'
 import { rightWords } from '../rule-checks/correction.ts'
 import type { SpecsChangeActor } from '../store.ts'
@@ -37,6 +38,44 @@ export const isWithout = (cell: Pick<CellRow, 'verdict' | 'findings'>): boolean 
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[^\]]\][ \t]+)?/
 const LINE_START = /^\s*(?:#{1,6}[ \t]+|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[^\]]\][ \t]+)?)?/
+
+const isSpace = (sign: string | undefined): boolean => sign !== undefined && /\s/.test(sign)
+
+/**
+ * A rule as it stands in the document, with other words: only the words that differ are replaced. Code, bold words and links stay,
+ * or the difference is more than the one number that a value can hold. Null when the words cannot be found in the text.
+ */
+export function reworded(source: string, before: string, after: string): string | null {
+  /** Where each sign of the plain words stands in the source; what lies between are marks of Markdown. */
+  const at: number[] = []
+  let next = 0
+  for (const sign of before.split('')) {
+    while (next < source.length && source[next] !== sign && !(isSpace(sign) && isSpace(source[next]))) next++
+    if (next === source.length) return null
+    at.push(next++)
+    if (isSpace(sign)) while (isSpace(source[next])) next++
+  }
+  const old = [...before.matchAll(/\S+/g)].map((m) => ({ word: m[0], from: at[m.index]!, to: at[m.index + m[0].length - 1]! + 1 }))
+  const now = after.match(/\S+/g) ?? []
+  const shared = [...alignKeys(old.map((w) => w.word), now), [old.length, now.length] as const]
+  let out = ''
+  let [taken, i, j] = [0, 0, 0]
+  for (const [a, b] of shared) {
+    const words = now.slice(j, b).join(' ')
+    if (a > i) {
+      // what goes without another in its place takes the space after it along
+      out += source.slice(taken, old[i]!.from) + words
+      taken = words === '' && a < old.length ? old[a]!.from : old[a - 1]!.to
+    } else if (words !== '') {
+      const place = a < old.length ? old[a]!.from : source.length
+      out += `${source.slice(taken, place)}${a < old.length ? `${words} ` : ` ${words}`}`
+      taken = place
+    }
+    ;[i, j] = [a + 1, b + 1]
+  }
+  out = (out + source.slice(taken)).trimEnd()
+  return ruleKey(plainRuleText(out)) === ruleKey(after) ? out : null
+}
 
 type Said = Pick<StoredFinding, 'kind' | 'ref' | 'rule' | 'ruleText' | 'fork'>
 
@@ -76,7 +115,8 @@ export function forkText(now: string, finding: Said): { text: string } | 'said' 
   else {
     const line = lines[rule.line]!
     const { rest } = splitRuleRef(line.replace(LINE_START, ''))
-    lines.splice(rule.line, rule.endLine - rule.line, `${line.slice(0, line.length - rest.length)}${words}`)
+    const source = [rest, ...lines.slice(rule.line + 1, rule.endLine)].join('\n')
+    lines.splice(rule.line, rule.endLine - rule.line, `${line.slice(0, line.length - rest.length)}${reworded(source, rule.text, words) ?? words}`)
   }
   return { text: lines.join('\n') }
 }

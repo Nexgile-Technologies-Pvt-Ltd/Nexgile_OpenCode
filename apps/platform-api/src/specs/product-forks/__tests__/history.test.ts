@@ -60,6 +60,15 @@ describe('commonHistory', () => {
     expect((await commonHistory({ ...side(run('b', 5, 0)), host: {} }, side(run('f', 5, 0)))).state).toBe('unknown')
   })
 
+  test('of a product with a long history, a copy without one is known after a few pages', async () => {
+    const [base, copy] = [side(run('b', 27_000, 3_000)), side([{ sha: 'copy', at: 2_990 }])]
+    expect((await commonHistory(base, copy)).state).toBe('none')
+    expect(base.calls + copy.calls).toBeLessThan(7)
+    // one page of commits with a wrong clock above what both have does not end it
+    const shared = run('s', 80, 0)
+    expect(await commonHistory(side([...run('w', 100, -90_000), ...shared]), side(shared))).toMatchObject({ state: 'common', ancestor: 's0', behind: 100, ahead: 0 })
+  })
+
   test('clocks that were wrong do not hide the common commit', async () => {
     const shared = run('s', 300, 0)
     // a commit of the fork that says it is from years ago, right on top of the shared ones
