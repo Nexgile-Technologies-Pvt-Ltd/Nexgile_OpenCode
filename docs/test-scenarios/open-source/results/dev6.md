@@ -5,7 +5,7 @@
 The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/train-ticket) at `313886e99bef` (Java (over 40 services), JavaScript, Python, Go), which replaces
 [cicsdev/cics-genapp](https://github.com/cicsdev/cics-genapp) (COBOL for CICS, JCL). How it is done: [README](../README.md).
 
-73 pages pass, 45 were repaired, 0 are blocked, 56 are not checked yet.
+74 pages pass, 47 were repaired, 0 are blocked, 53 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,11 +13,11 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 12 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 252 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 56 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 123 of 140 | 1 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 124 of 140 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 119 of 124 | 132 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 92 of 96 | 0 of 0 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 3 of 15 | 62 of 110 | 2 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 6 of 15 | 96 of 110 | 2 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 79 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 4 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 7 of 86 | 0 of 0 |
@@ -170,6 +170,9 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 
 | Page | Result | What was checked |
 | --- | --- | --- |
+| [specs/work-item-views](../../../../docs/specs/work-item-views.md) | fixed (`a5a6d30f4`) | Project QUEUE with 2,000 work items as Priya, Emil and Vera: table, board, roadmap and My work with filters, own and shared views, bulk changes of 200 items, phases, own statuses and the removal of a status that 354 items had, by mouse, by keyboard alone and on a phone of 390 px; repaired: My work shows a status by the name its project gave it |
+| [specs/releases](../../../../docs/specs/releases.md) | fixed (`26b6378f5`) | Project RAIL and QUEUE as Priya, Rolf, Emil and Vera: made, planned, froze, compared and deleted releases on the screen, a release that does not fit before its date, a fix on the older branch release/5, a frozen one for the auditor, the compare page in both directions, downloads and a refused download, names with markup and Chinese; repaired: the older release is the state before, and a refused download no longer squeezes its row |
+| [specs/release-fixes](../../../../docs/specs/release-fixes.md) | pass | RAIL with ticket-shop, release 5 on branch release/5: a fix pushed only there was listed about 40 seconds later as missing on main; Rolf said Not needed and opened it again; Priya and Rolf made its work item at once and got one, RAIL-32; a revert on the branch closed the line by itself; changes of tests and the readme were not listed |
 | [specs/urgent-fixes](../../../../docs/specs/urgent-fixes.md) | pass | RAIL with ticket-shop: pull request 4 with the label recorded RAIL-29, Priya owes the spec until 30 Dec 2026 (3 working days, right). After the merge the agent drafted 2 rules in about 70 s, both right against the diff; finished with the test file. Settings: empty label, 0 and 31 days refused, 2 days and "stop at 1 open" saved and in force. By hand: same pull request and a foreign address refused, double click made one (RAIL-30, Ben), withdrawn, opened again, CSV of Q4 read, Vera without buttons. Not tried: reminders by date, another date by an Admin, a labelled pull request while the stop is in force. |
 | [specs/scope](../../../../docs/specs/scope.md) | pass | Compensation spec of RAIL, 7 requirements with values and efforts: with 20 days the cut was as worked out by hand (4 fit, 15 days), with 25 days 6 fit with 24 days. Negative days refused, cut taken into the document and taken back, a field changed at the same time from two sides said "Meanwhile somebody else chose: 4.", Vera reads it without buttons. Not tried: guest, phone, hundreds of requirements. |
 | [specs/impact](../../../../docs/specs/impact.md) | pass | Compensation spec of RAIL: report in 1 to 3 s with 133 files, 82 modules, 121 routes, 11 rules and 1 other open spec; 24 of 24 entries picked at random hold against the code. A database column added (134 files), a name that does not exist said Not found and was removed, 50 marked as looked at (494 of 545 open left, right), Vera without buttons. Not tried: guest, phone, a spec without a repository. |
