@@ -18,7 +18,7 @@ words, and the export hands them to your coding agents.
 | Phrases that are fine | One per line, at most 20: they hold a word not to use and are right as they are, such as `HTTP client` |
 | Other words for it | One per line or with commas, at most 20: they mean the same and may be used |
 | Name in the code | Such as `Customer`, `KUNDNR` or `crm_customers`, several with commas, at most 200 characters. The agent's search of the code looks for it |
-| Whom to ask | A member of the organisation |
+| Whom to ask | One of the project's members, whom the form offers |
 | Agreed | Ticked: documents, readers, the agent and the export use it. Not ticked: a proposal, which nothing uses |
 
 There are two lists. **The whole organisation** is the base of every project; the organisation's owners and admins
@@ -27,7 +27,8 @@ the project's own. **Define for this project** copies a term of the organisation
 project then uses its own and the organisation's row says "Not used here". A list holds at most 500 terms, and a word
 once per language, in any case. When somebody changed a term while you edited it, your text stays in the form and the
 next Save replaces their change; when somebody deleted it, the next Save adds it again. The project's list shows what the
-agent and other people add, change and delete without a reload, except while you are editing a term.
+agent and other people add, change and delete in the project without a reload, except while you are editing a term. A
+change of the organisation's list shows when the page is opened again.
 
 ## Collecting terms
 

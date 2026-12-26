@@ -9,6 +9,7 @@ import {
   MAX_TERM_USES,
   replacementFor,
   TERM_LIMITS,
+  TERMINOLOGY_HEADING_NAMES,
   terminologyEntries,
   termKey,
   termMeaningDifferences,
@@ -387,6 +388,24 @@ describe('a language without spaces between its words', () => {
     expect(termPlaces([guke])('每位顾客限领一张')).toEqual([{ termId: 'guke', from: 2, to: 4 }]);
     expect(termsUsedIn(['每位会员限领一张优惠券'], [guke])).toEqual([guke]);
     expect(withCodeNames('哪里检查用户的手机号', [guke], 200)).toEqual({ query: '哪里检查用户的手机号 ums_member', names: [{ term: '顾客', codeName: 'ums_member' }] });
+  });
+
+  test('a link, a picture or an embedded file in the section is no word', () => {
+    const doc = ['## Terminology', '', '[another site](https://example.test/demo.html){embed}', '', '![a picture](https://example.test/a.png)', '', 'See [the list](https://example.test/list) for more.', '', '- **[customer](customer.md)**: Somebody who pays.', '- fee: See https://example.test/fees', ''].join('\n');
+    expect(terminologyEntries(doc).map((e) => [e.term, e.meaning])).toEqual([
+      ['[customer](customer.md)', 'Somebody who pays.'],
+      ['fee', 'See https://example.test/fees'],
+    ]);
+  });
+
+  test('every name of a Terminology section heads one, in any case, and a longer word that begins like it does not', () => {
+    expect(TERMINOLOGY_HEADING_NAMES.length).toBeGreaterThan(10);
+    for (const name of TERMINOLOGY_HEADING_NAMES) {
+      expect(name).toMatch(/^\p{L}+$/u);
+      expect([name, terminologyEntries(`## ${name}\n\n- **word**: its meaning\n`).map((e) => e.term)]).toEqual([name, ['word']]);
+      expect([name, terminologyEntries(`## ${name.toUpperCase()} of the feature\n\n- **word**: its meaning\n`).length]).toEqual([name, 1]);
+      expect([name, terminologyEntries(`## ${name}x\n\n- **word**: its meaning\n`).length]).toEqual([name, 0]);
+    }
   });
 
   test('a document\'s own words stand under 术语, with the colon of Chinese', () => {

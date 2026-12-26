@@ -541,7 +541,14 @@ export function withCodeNames(query: string, terms: readonly Term[], maxChars: n
 
 // ── a document's own Terminology section ────────────────────────────────────
 
-const TERMINOLOGY_HEADING = /^(?:terminology|glossary|terms|begriffe|begrifflichkeiten|glossar|terminologie|glossaire|termes|术语表?|词汇表?|名词解释|術語表?|用語集?)(?![\p{L}\p{N}])/iu;
+/**
+ * How the heading of a document's own Terminology section begins, in lower case: English, German, French, Chinese and
+ * Japanese. One list for {@link terminologyEntries} and for whoever asks a database for the documents with such a
+ * section before it reads them, so the two cannot know different sections. Letters only: it is put into patterns as it is.
+ */
+export const TERMINOLOGY_HEADING_NAMES: readonly string[] = ['terminology', 'glossary', 'terms', 'begriffe', 'begrifflichkeiten', 'glossar', 'terminologie', 'glossaire', 'termes', '术语表', '术语', '词汇表', '词汇', '名词解释', '術語表', '術語', '用語集', '用語'];
+
+const TERMINOLOGY_HEADING = new RegExp(`^(?:${TERMINOLOGY_HEADING_NAMES.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 
 /** A word a document defines itself. */
 export interface TerminologyEntry {
@@ -595,6 +602,8 @@ export function terminologyEntries(markdown: string): TerminologyEntry[] {
       if (!entry) continue;
       word = entry[1]!;
       meaning = entry[2]!;
+      // the colon of a link's or a picture's address (`[a site](https://…)`) divides no word from its meaning
+      if (/\]\([^)]*$/.test(word)) continue;
     }
     word = word.replace(/^(?:\*\*|__|`)|(?:\*\*|__|`)$/g, '').trim();
     meaning = meaning.replace(/^(?:\*\*|__)\s*/, '').trim();

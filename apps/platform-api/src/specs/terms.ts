@@ -28,7 +28,7 @@ import {
   type SpecTermState,
   type UpdateSpecTermBody,
 } from '@nexgile/platform-client'
-import { compareWords, effectiveTerms, meaningKey, terminologyEntries, termKey, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
+import { compareWords, effectiveTerms, meaningKey, TERMINOLOGY_HEADING_NAMES, terminologyEntries, termKey, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -426,8 +426,12 @@ export async function proposeTerms(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
 
 // ---- the words the documents define ----
 
-/** What `terminologyEntries` reads as the heading of such a section, for PostgreSQL to leave the other documents out. */
-const TERMINOLOGY_SECTION = String.raw`(?in)^ {0,3}#{1,6}[ \t]+[*_]*(terminology|glossary|terms|begriff|glossar|terminologie|glossaire|termes)`
+/**
+ * What `terminologyEntries` reads as the heading of such a section, for PostgreSQL to leave the other documents out. It is
+ * made from the reader's own names: a list of its own once lacked the Chinese and Japanese ones, so a document whose
+ * section is called 术语 was never read.
+ */
+const TERMINOLOGY_SECTION = String.raw`(?in)^ {0,3}#{1,6}[ \t]+[*_]*(` + TERMINOLOGY_HEADING_NAMES.join('|') + ')'
 
 interface MeaningDocument {
   id: string

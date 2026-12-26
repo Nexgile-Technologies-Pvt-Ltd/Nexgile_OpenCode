@@ -298,6 +298,24 @@ describe('what the documents say', () => {
     ])
     expect((await w.call(P.outsider, 'GET', `${org()}/spec-projects/${projectId}/term-meanings`)).status).toBe(404)
   })
+
+  test('a section called 术语 or 用語集 is read like one called Terminology', async () => {
+    await clearOrg()
+    const projectId = await aProject()
+    const chinese = await newSpec(projectId, 'Orders', '# 订单\n\n## 术语\n\n- **顾客**：在商城下单的人。\n')
+    const japanese = await newSpec(projectId, 'Stock', '# 在庫\n\n## 用語集\n\n| 用語 | 意味 |\n| --- | --- |\n| 顾客 | 付过款的人 |\n')
+    // a heading that only begins like one is none, as for the reader
+    await newSpec(projectId, 'Other', '# Other\n\n## 术语和缩写的来源\n\n- **缩写**：不是术语。\n')
+    const meanings = SpecTermMeanings.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/term-meanings`)).body)
+    expect(meanings).toMatchObject({ omitted: 0, moreDocuments: false })
+    expect(meanings.items.map((i) => [i.word, i.differs, i.termId])).toEqual([['顾客', true, null]])
+    expect(new Map(meanings.items[0]!.meanings.map((m) => [m.meaning, m.documents.map((d) => d.documentId)]))).toEqual(
+      new Map([
+        ['在商城下单的人。', [chinese.documentId]],
+        ['付过款的人', [japanese.documentId]],
+      ]),
+    )
+  })
 })
 
 test("the agent's proposals wait for a person, and leave the words of both lists alone", async () => {
