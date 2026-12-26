@@ -36,6 +36,11 @@ export interface RenderOptions {
    * `<style>`: an SVG drawn as an <img> loads nothing, so its fonts must travel inside it.
    */
   fontFaceCss?: string
+  /**
+   * Draw "fi" and "fl" as two letters. For a PDF: Chromium prints the text of an <img> without saying which letters a
+   * ligature stands for, so searching for "first" or copying it found "rst".
+   */
+  noLigatures?: boolean
 }
 
 const SAFE_DATA_URL = /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/
@@ -247,9 +252,9 @@ function fontStyle(css: string | undefined): string {
   return css && !/[<>&]/.test(css) ? `<style>${css}</style>` : ''
 }
 
-function wrapSvg(width: number, height: number, background: string | undefined, defs: string[], body: string, fontFaceCss?: string): string {
+function wrapSvg(width: number, height: number, background: string | undefined, defs: string[], body: string, opts: RenderOptions): string {
   const bg = background ? `<rect width="${n(width)}" height="${n(height)}" fill="${background}"/>` : ''
-  const style = fontStyle(fontFaceCss)
+  const style = fontStyle(opts.fontFaceCss) + (opts.noLigatures ? '<style>svg{font-variant-ligatures:none}</style>' : '')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="0 0 ${n(width)} ${n(height)}">${defs.length || style ? `<defs>${style}${defs.join('')}</defs>` : ''}${bg}${body}</svg>`
 }
 
@@ -257,7 +262,7 @@ function wrapSvg(width: number, height: number, background: string | undefined, 
 export function renderFrameSvg(frame: CanvasFrame, opts: RenderOptions): string {
   const defs: string[] = []
   const body = frame.elements.map(el => renderElement(el, opts, defs)).join('')
-  return wrapSvg(frame.width, frame.height, frame.background, defs, body, opts.fontFaceCss)
+  return wrapSvg(frame.width, frame.height, frame.background, defs, body, opts)
 }
 
 /**
@@ -268,7 +273,7 @@ export function renderElementSvg(el: CanvasElement, opts: RenderOptions): string
   const moved = { ...el, x: 0, y: 0, rotate: 0, opacity: 1 } as CanvasElement
   const defs: string[] = []
   const body = renderElement(moved, opts, defs)
-  return wrapSvg(Math.max(1, Math.abs(el.w)), Math.max(1, Math.abs(el.h)), undefined, defs, body, opts.fontFaceCss)
+  return wrapSvg(Math.max(1, Math.abs(el.w)), Math.max(1, Math.abs(el.h)), undefined, defs, body, opts)
 }
 
 /** SVG markup → data URL usable as an <img> src. */

@@ -142,6 +142,17 @@ describeChromium('drawn exports and prints on sealed pages (RUN-15)', () => {
     }
   })
 
+  test('a deck\'s and a design\'s PDF hold their words, also those with "fi" and "fl", which a font draws as one sign', async () => {
+    const words = 'The first office is confirmed, its flow finished'
+    const text = { type: 'text', x: 80, y: 80, w: 1000, h: 200, text: words }
+    const deck = { theme: 'executive', slides: [{ layout: 'title', title: words }, { elements: [text] }] }
+    const design = { theme: 'executive', frames: [{ id: 'poster', width: 1200, height: 800, elements: [text] }] }
+    for (const [type, content, times] of [['slides', deck, 2], ['design', design, 1]] as const) {
+      const [pdf] = await buildArtifactExportFiles({ type, name: 'Words', content: JSON.stringify(content) }, 'pdf', { visual, kit })
+      expect((await pdfText(pdf!.bytes)).replace(/\s+/g, ' ').split(words)).toHaveLength(times + 1)
+    }
+  }, 60_000)
+
   test('a doc\'s PDF holds its words; an SVG\'s PNG is drawn at twice the drawing\'s size', async () => {
     const [pdf] = await exportOf('doc', 'doc.md', 'pdf')
     const title = fixture('doc.md').split('\n').find(line => /^#\s/.test(line))!.replace(/^#\s+/, '').trim()

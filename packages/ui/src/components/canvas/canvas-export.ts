@@ -111,7 +111,7 @@ export function buildCanvasPrintHtml(canvas: CompiledCanvas, images?: ImageDataM
   const first = canvas.frames[0]
   if (!first) throw new Error('Nothing to export: the canvas has no frames')
   const inches = (px: number) => `${(px / PX_PER_INCH).toFixed(3)}in`
-  const opts = renderOptions(canvas, images)
+  const opts: RenderOptions = { ...renderOptions(canvas, images), noLigatures: true }
   // Each frame prints on a page its own size (a design's A4 poster beside its square social image):
   // a named page per frame size, so a deck's slides share one
   const sizes: string[] = []
