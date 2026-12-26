@@ -7,9 +7,9 @@
  *   is offered Suggesting and Viewing only, with the approved banner.
  * - AC7: an Editor demoted to Viewer while typing is read-only within 2 s with the reason shown, and nothing typed
  *   after the switch is stored.
- * - AC15: with `specs.coediting` off for the organisation (OPS-16), the page opens read-only with "This feature is
- *   turned off for now." and no Editing (Suggesting stays, through SPC-04's API); turned on again, a reload offers
- *   Editing.
+ * - AC15: with `specs.coediting` off for the organisation (OPS-16), the page opens read-only with "Editing is turned
+ *   off for now, so this document is read-only." and no Editing (Suggesting stays, through SPC-04's API); turned on
+ *   again, a reload offers Editing.
  * - OPS-16 AC3: with it off, a second editor opening a document the first has open gets it read-only with that
  *   sentence, the first editor's open connection turns read-only too, and nothing sent to the live document is stored.
  * - AC9: axe finds no serious or critical issue in Editing, Suggesting and Viewing; the modes, the task boxes, the
@@ -173,7 +173,7 @@ test('AC15: with specs.coediting off for the organisation the page is read-only 
   try {
     await expect(async () => {
       await openDocument(page, team, target, 'requirements')
-      await expect(page.locator('[data-collab-status]')).toHaveText(en('web.flags.disabled'), { timeout: 5_000 })
+      await expect(page.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
     // no Editing; Suggesting stays (SPC-04 suggests through its API while the live document is read-only)
     expect(await modes(page)).toEqual(['suggesting', 'viewing'])
@@ -206,15 +206,15 @@ test('OPS-16 AC3: with specs.coediting off, a second editor opening a document t
   expect(await mode(page)).toBe('editing')
   await setFlag('specs.coediting', '--deny-org', team.orgSlug)
   try {
-    // the second editor opens it: read-only, with "This feature is turned off for now."
+    // the second editor opens it: read-only, with "Editing is turned off for now, so this document is read-only."
     await expect(async () => {
       await openDocument(second, team, target, 'requirements')
-      await expect(second.locator('[data-collab-status]')).toHaveText(en('web.flags.disabled'), { timeout: 5_000 })
+      await expect(second.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
     expect(await modes(second)).toEqual(['suggesting', 'viewing'])
     await expect(second.locator('[data-read-only-reason]')).toHaveCount(0)
     // the first editor's open connection turns read-only as well: rooms read the flag every 10 s
-    await expect(page.locator('[data-collab-status]')).toHaveText(en('web.flags.disabled'), { timeout: 30_000 })
+    await expect(page.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 30_000 })
     expect(await modes(page)).toEqual(['suggesting', 'viewing'])
     // nothing either editor sends to the live document is stored while it is off
     const before = await storedMarkdown(team, documentId)

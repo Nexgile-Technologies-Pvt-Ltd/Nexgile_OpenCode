@@ -214,6 +214,17 @@ function starterSentences(starter: string): string[] {
   return [...new Set(words.flatMap(s => s.split(/\$?\{[^}]*\}|\n/)).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length >= 28 && !/[(){}=;<>[\]]/.test(s) && !STARTER_STATE_NOTICES.some(n => s.startsWith(n))))]
 }
 
+/** The starter an app was made from: of those the model read, the one with the most lines of code in the app. */
+function followedStarter(source: string, read: string[]): string | undefined {
+  const codeLines = (code: string) => new Set(code.split('\n').map(line => line.trim()).filter(line => line.length >= 12 && !line.startsWith('import ')))
+  const app = codeLines(source)
+  const shared = (starter: string) => {
+    const file = join(TEMPLATES, `${starter}.tsx`)
+    return existsSync(file) ? [...codeLines(readFileSync(file, 'utf8'))].filter(line => app.has(line)).length : 0
+  }
+  return [...new Set(read)].map(starter => ({ starter, lines: shared(starter) })).sort((a, b) => b.lines - a.lines)[0]?.starter
+}
+
 /** The page's text, for the facts and the leak check. */
 function pageText(html: string): string {
   // A form's starting values are on the page too
@@ -399,15 +410,16 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       // An app's version is its TSX module: its words and figures are in the source
       const app = artifact.type === 'app'
       const text = (app ? version.content : pageText(version.content)) + ' ' + rows
-      // The page follows the last template read before it was written
-      const chosen = read.at(-1)
+      // A page follows the last template read before it was written. An app's model reads a second starter to see
+      // how it does one thing, so the app's own code says which one it was made from
+      const chosen = app ? followedStarter(version.content, read) : read.at(-1)
       const leaked = [...new Set(read)].flatMap(t => app ? starterSentences(t) : getDesignTemplate(t) ? exampleSentences(t) : []).filter(s => text.includes(s))
       // A figure may be written 84300 (32_000 in code), or stored as a number with its unit apart (a dashboard's "value": 41, "unit": "%")
       const plain = text.replace(/(\d)[,_](\d)/g, '$1$2')
       const bare = (f: string) => f.replace(/(\d),(\d)/g, '$1$2').replace(/^[$£€]|%$/g, '')
       const missing = item.facts.filter(f => !text.includes(f) && !plain.includes(bare(f)))
       const dataStyle = artifact.type === 'data' ? (() => { try { return JSON.parse(version.content).style as string | undefined } catch { return undefined } })() : undefined
-      const line = { id: item.id, best: item.fits[0], read, type: artifact.type, dataStyle, count: artifacts.length, missing, leaked, allowed, askedToSave, versions: artifact.currentVersion, calls: calls.map(c => c.name) }
+      const line = { id: item.id, best: item.fits[0], read, chosen, type: artifact.type, dataStyle, count: artifacts.length, missing, leaked, allowed, askedToSave, versions: artifact.currentVersion, calls: calls.map(c => c.name) }
       console.log(`[template-choice] ${JSON.stringify(line)}`)
       if (process.env.TEMPLATE_DUMP) console.log(`[template-choice-args] ${JSON.stringify(calls.map(c => ({ name: c.name, args: Object.fromEntries(Object.entries(c.args).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 160) : v])) })))}`)
       if (SHOTS) {

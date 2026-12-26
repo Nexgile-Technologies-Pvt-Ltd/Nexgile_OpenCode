@@ -8,7 +8,7 @@ import { documentByteLimit, kindHasLanguageOnly, SPECS_MAX_DOCUMENT_BYTES, utf8L
 export type StatusTone = 'neutral' | 'busy' | 'warning' | 'danger'
 
 export interface StatusLine {
-  /** `specs.editor.status.*`, or OPS-16's `web.flags.disabled` for the kill switch. */
+  /** `specs.editor.status.*` (`off` for OPS-16's kill switch). */
   key: string
   tone: StatusTone
   /** `data-collab-status` on the page: the provider's own status word (tests wait on it). */
