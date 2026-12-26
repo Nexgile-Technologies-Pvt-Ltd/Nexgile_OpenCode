@@ -160,8 +160,19 @@ function walk(dir: string, out: string[] = []): string[] {
   }
   return out
 }
-/** The files under `dir` whose bytes contain `text` (`grep -rl`). */
-const filesHolding = (dir: string, text: string) => walk(dir).filter(f => readFileSync(f).includes(Buffer.from(text))).map(f => relative(dir, f))
+/**
+ * The files under `dir` whose bytes contain `text` (`grep -rl`). The runner goes on writing meanwhile (a `.tmp` that is
+ * renamed into its place): when a file is gone before it was read, the whole search begins again.
+ */
+function filesHolding(dir: string, text: string): string[] {
+  for (let left = 20; ; left--) {
+    try {
+      return walk(dir).filter(f => readFileSync(f).includes(Buffer.from(text))).map(f => relative(dir, f))
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || left === 0) throw err
+    }
+  }
+}
 
 /** Every piece of `secret` longer than 4 characters that `text` contains. */
 function piecesOf(secret: string, text: string): string[] {
