@@ -299,6 +299,46 @@ describe('setTaskMeta', () => {
   })
 })
 
+describe('a meta line that a person typed', () => {
+  /** What the editor makes of `_Depends: 2_` typed below a step: a list line whose words are in italics. */
+  const italics = (words: string, marker = '-') => ({ type: N.specListLine, attrs: { marker, indent: '  ' }, content: [{ type: N.text, text: words, marks: [{ type: N.italic }] }] })
+  const plan = (...typed: JSONContent[]): JSONContent => {
+    const { doc } = parseSpecMarkdown('- [ ] 1. First\n  - A step\n  - _Requirements: 1.1_\n- [ ] 2. Second\n', 'tasks')
+    const list = doc.content![0]!
+    return { ...doc, content: [{ ...list, content: [list.content![0]!, list.content![1]!, ...typed, ...list.content!.slice(2)] }] }
+  }
+
+  it('is read as the file is: what a task waits for, and not one of its steps', () => {
+    const doc = plan(italics('Depends: 2'))
+    expect(serializeSpecDoc(doc)).toBe('- [ ] 1. First\n  - A step\n  - _Depends: 2_\n  - _Requirements: 1.1_\n- [ ] 2. Second\n')
+    const [first] = readSpecTasks(doc)
+    expect(first).toMatchObject({ depends: ['2'], requirements: ['1.1'], details: ['A step'], meta: { depends: ['2'] } })
+    expect(first).toMatchObject({ depends: tasksOf(serializeSpecDoc(doc))[0]!.depends })
+  })
+
+  it('stays a step when the file does not say more: other words beside it, a numbered line, other italics', () => {
+    const beside = { ...italics('Depends: 2'), content: [{ type: N.text, text: 'See ' }, ...italics('Depends: 2').content] }
+    for (const line of [beside, italics('Depends: 2', '1.'), italics('really')]) {
+      const [first] = readSpecTasks(plan(line))
+      expect(first!.depends).toEqual([])
+      expect(first!.details).toHaveLength(2)
+      expect(tasksOf(serializeSpecDoc(plan(line)))[0]!.depends).toEqual([])
+    }
+  })
+
+  it('gets a new value in its place, is left alone with the same one, and goes when the value goes', () => {
+    const edit = (value: string | null) => {
+      const state = EditorState.create({ doc: specSchema('tasks').nodeFromJSON(plan(italics('Depends: 2'))) })
+      const tr = state.tr
+      expect(setTaskMeta(tr, '1', 'Depends on', value)).toBe(true)
+      return serializeSpecDoc(tr.doc)
+    }
+    expect(edit('2, 3')).toBe('- [ ] 1. First\n  - A step\n  - _Depends: 2, 3_\n  - _Requirements: 1.1_\n- [ ] 2. Second\n')
+    expect(edit('2')).toBe(serializeSpecDoc(plan(italics('Depends: 2'))))
+    expect(edit(null)).toBe('- [ ] 1. First\n  - A step\n  - _Requirements: 1.1_\n- [ ] 2. Second\n')
+  })
+})
+
 describe('insertTask', () => {
   it('adds a task at the end of its parent with the next free id, and both readers see it there', () => {
     const out = editMarkdown(PLAN, 'tasks', (tr) => insertTask(tr, { parentId: '2', title: 'Add the Order model', meta: { Item: 'NEX-9', Requirements: '1.3' } }))

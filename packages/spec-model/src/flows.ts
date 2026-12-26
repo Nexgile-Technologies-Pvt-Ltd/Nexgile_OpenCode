@@ -243,6 +243,7 @@ export const TASKS_PROMPT_GUIDE = [
   '- One "- [ ] N. <title>" per task, with sub-tasks "- [ ] N.M <title>" indented under it only when the task is too large for one pull request. Every task without sub-tasks, and every sub-task, is built on its own by one agent in one pull request.',
   '- A title is one line of at most 80 characters that starts with a verb and names the outcome. How to do it goes into the bullets under it.',
   '- Under each task, bullets with what to do, then "_Requirements: 1.1, 2.3_" naming the acceptance criteria it covers. When a task has sub-tasks, each sub-task has its own "_Requirements:_" line with the criteria it meets, and the task itself has none: whoever builds a sub-task sees only that sub-task\'s line.',
+  '- A task that no criterion asks for (it creates the project, or checks each pull request) has "_Requirements: none_".',
   '- Add "_Depends: N_" to every task that needs another task first. Tasks without a dependency between them can run in parallel, so only declare real ones.',
   '- Write the "_Requirements: …_" and "_Depends: …_" lines exactly like that, as a bullet of their own without backticks, quotes or bold: anything else is read as plain text and the link is lost.',
   '- Mark tasks that are nice-to-have (extra tests, docs) as optional with "- [ ]*".',

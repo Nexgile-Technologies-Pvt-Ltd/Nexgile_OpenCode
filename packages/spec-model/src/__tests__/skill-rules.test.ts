@@ -100,8 +100,8 @@ describe('the rules a skill holds', () => {
       expect(fm.rules).toEqual([WRITING_RULES_DEFAULT_RULES[s.source]!]);
       expect(skillIssues(fm)).toEqual([]);
     }
-    // requirements 5 since German and French (LNG-3), work items 6 since a task creates the project of an empty repository
-    expect(WRITING_RULES.map((s) => s.version)).toEqual([5, 2, 6]);
+    // requirements 5 since German and French (LNG-3), work items 7 since a task creates the project of an empty repository and names no criterion
+    expect(WRITING_RULES.map((s) => s.version)).toEqual([5, 2, 7]);
   });
 
   it('asks of a task list, in the guide of the writer and in the rules of the project, for the task that starts what the others build', () => {

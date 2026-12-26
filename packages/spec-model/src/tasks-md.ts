@@ -28,6 +28,8 @@
  * means. Pure: no filesystem access.
  */
 
+import { saysNone } from './grammar/spec/tasks.ts';
+
 export type SpecTaskStatus = 'not_started' | 'queued' | 'in_progress' | 'done';
 
 const STATUS_TO_MARK: Record<SpecTaskStatus, string> = {
@@ -152,6 +154,7 @@ export function parseTasksMd(markdown: string): ParsedTasksMd {
   const lines = markdown.split(/\r?\n/);
   const tasks: SpecTask[] = [];
   const byId = new Map<string, SpecTask>();
+  let hasExplicitDeps = false;
   const stack: SpecTask[] = [];
   let current: SpecTask | undefined;
   let inFence = false;
@@ -223,16 +226,18 @@ export function parseTasksMd(markdown: string): ParsedTasksMd {
     const meta = META_RE.exec(raw);
     if (meta) {
       const key = meta[1]!.toLowerCase();
-      const values = splitList(meta[2] ?? '');
+      const values = saysNone(meta[2] ?? '') ? [] : splitList(meta[2] ?? '');
       if (key.startsWith('req')) owner.requirements.push(...values);
-      else if (key.startsWith('dep')) owner.dependsOn.push(...values.map(normalizeRef));
-      else owner.files.push(...values);
+      else if (key.startsWith('dep')) {
+        hasExplicitDeps ||= values.length > 0 || saysNone(meta[2] ?? '');
+        owner.dependsOn.push(...values.map(normalizeRef));
+      } else owner.files.push(...values);
       continue;
     }
     owner.details.push(raw.trim().replace(/^[-*+]\s+/, ''));
   }
 
-  return { tasks, byId, hasExplicitDeps: tasks.some((t) => t.dependsOn.length > 0) };
+  return { tasks, byId, hasExplicitDeps };
 }
 
 /** Tasks with no sub-tasks: the units the Conductor runs. */

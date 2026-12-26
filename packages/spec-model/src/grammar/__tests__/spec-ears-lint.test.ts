@@ -293,6 +293,16 @@ describe("SPEC checks", () => {
 		expect(codesOf({ tasks: TASKS_HEADER + task(1, "Write tests of the discount") + task(2, "Hold the release") })).toEqual(["SPEC106", "SPEC106"])
 	})
 
+	// OSS test (#1111): the task that creates the project said "none of its own", and each word was a criterion nobody had written
+	it("a task may say that it has no criterion and waits for nothing, with its reason, and only so", () => {
+		const says = (value: string) => leaf("1", [`_Requirements: ${value}_`, "_Depends: none_"])
+		for (const value of ["none", "None.", "none of its own — it starts the service of task 9.", "n/a", "—", "`none`"]) {
+			expect(codesOf({ requirements: REQ, tasks: TASKS_HEADER + says(value) + leaf("2", ["_Requirements: 1.1, 1.2_"]) })).toEqual([])
+		}
+		expect(codesOf({ requirements: REQ, tasks: TASKS_HEADER + leaf("1", ["_Requirements: nonesuch, 1.1, 1.2_"]) })).toEqual(["SPEC102"])
+		expect(codesOf({ requirements: REQ, tasks: TASKS_HEADER + leaf("1", ["_Requirements: _"]) + leaf("2", ["_Requirements: 1.1, 1.2_"]) })).toContain("SPEC106")
+	})
+
 	// #366 QA: "_Files: src/**" with no closing underscore made every leaf
 	// SPEC106, and nothing said why.
 	it("SPEC106 names a meta line that has no closing underscore", () => {

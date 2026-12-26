@@ -50,8 +50,17 @@ function knownKey(key: string): KnownKey | undefined {
 	return KNOWN_KEYS[key.trim().toLowerCase().replace(/\s+/g, " ")]
 }
 
-/** Values that are IDs: commas, semicolons or spaces separate them; a trailing dot is dropped. */
+/** A value that says there are none, with or without the reason after it: `none`, `none of its own: it sets up the project`, `n/a`, `—`. */
+export function saysNone(value: string): boolean {
+	return /^[\s`"'(]*(?:none|n\/a|[-–—])(?![\w:/-])/i.test(value)
+}
+
+/**
+ * Values that are IDs: commas, semicolons or spaces separate them; a trailing dot is dropped. None for a value that says
+ * so: a task that creates the project covers no criterion, and each word of that sentence was read as one.
+ */
 export function specIdList(value: string): string[] {
+	if (saysNone(value)) return []
 	return value
 		.split(/[,;\s]+/)
 		.map((part) => part.replace(/^`|`$/g, "").replace(/\.$/, "").trim())

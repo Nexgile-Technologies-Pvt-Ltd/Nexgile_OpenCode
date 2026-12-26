@@ -20,6 +20,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import { specIdList } from '@nexgile/spec-model/grammar/spec/tasks'
 import { specDocMetaOf } from './codec.ts'
 import { nodeHash } from './fingerprint.ts'
+import { type InlineJSON, writeInline } from './inline.ts'
 import { indentOf, metaLine, splitLines, taskLine } from './lines.ts'
 import { END_OF_DOCUMENT, N, TASK_STATES, type TaskStateChar } from './nodes.ts'
 import { specSchema } from './schema.ts'
@@ -123,6 +124,8 @@ interface MetaEntry extends LineRef {
   key: string
   value: string
   pos: number
+  /** A person typed it: the document holds it as a list line in italics (`typedMeta`). */
+  typed?: true
 }
 
 interface TaskEntry {
@@ -169,6 +172,16 @@ function isCheckboxLike(line: ProseMirrorNode): boolean {
   const first = line.firstChild
   if (!first?.isText || first.marks.length) return false
   return /^\[[^\]\n]{0,3}\](?!\()/.test(first.text ?? '')
+}
+
+/**
+ * A meta line as a person types it, or undefined: the editor makes `_Depends: 9_` a list line whose words are in italics,
+ * and the Markdown of that line is the meta line that every other reader of the file takes it for.
+ */
+function typedMeta(line: ProseMirrorNode): { key: string; value: string } | undefined {
+  if (!/^[-*+]?$/.test(String(line.attrs.marker ?? '')) || !line.firstChild?.marks.some((mark) => mark.type.name === N.italic)) return undefined
+  const content = (line.toJSON() as { content: InlineJSON[] }).content
+  return metaLine(writeInline(content, { singleLine: true, eol: '\n' }).trim())
 }
 
 function walkTasks(doc: ProseMirrorNode): TaskWalk {
@@ -250,7 +263,9 @@ function walkLists(doc: ProseMirrorNode, waiting: boolean, seen: Set<string>): T
         const owner = stack[stack.length - 1]
         if (!owner) return
         reach()
+        const typed = lineType === N.specListLine ? typedMeta(line) : undefined
         if (lineType === N.specMetaLine) owner.meta.push({ key: String(line.attrs.key ?? ''), value: String(line.attrs.value ?? ''), pos, ...ref })
+        else if (typed) owner.meta.push({ key: typed.key, value: typed.value, pos, typed: true, ...ref })
         else owner.details.push(ref)
       })
       // Tasks still open own the rest of their list.
@@ -447,11 +462,16 @@ export function setTaskMeta(tr: Transaction, taskId: string, key: string, value:
   const clean = cleanMetaValue(value)
   const first = own[0]
   if (first) {
-    if (first.value !== clean) tr.setNodeAttribute(first.pos, 'value', clean)
+    if (first.value === clean) return true
+    if (first.typed) {
+      const line = tr.doc.nodeAt(first.pos)!
+      const { marker, indent, gap } = line.attrs
+      tr.replaceWith(first.pos, first.pos + line.nodeSize, tr.doc.type.schema.nodes[N.specMetaLine]!.create({ key: first.key, value: clean, bullet: marker, indent, gap }))
+    } else tr.setNodeAttribute(first.pos, 'value', clean)
     return true
   }
   const last = task.ownLast
-  const metaIndent = task.meta[0] ? taskLineIndent(N.specMetaLine, tr.doc.nodeAt(task.meta[0].pos)!.attrs) : undefined
+  const metaIndent = task.meta[0] ? leadingWhitespaceOf(tr.doc.nodeAt(task.meta[0].pos)!) : undefined
   const indent = metaIndent ?? leadingWhitespaceOf(task.node) + '  '
   const line = tr.doc.type.schema.nodes[N.specMetaLine]!.create({ key: name, value: clean, bullet: '-', indent })
   if ('listPos' in last) insertLines(tr, last.listPos, tr.doc.nodeAt(last.listPos)!, last.index, [line])

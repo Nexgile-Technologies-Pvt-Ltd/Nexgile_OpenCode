@@ -196,7 +196,7 @@ describe('the shipped rubrics', () => {
 
   it("Import from Jira's rubric as written (BRN-6): 9 criteria, 20 points, 15 to pass, five Musts, one for the judge", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'import-from-jira.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 4, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 5, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8]);
     expect(RUBRIC_CHECKS['builtin/import-from-jira']!.judged).toEqual([9]);

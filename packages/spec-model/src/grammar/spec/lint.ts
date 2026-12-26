@@ -14,7 +14,7 @@ import { criterionLanguage, mixedLanguageMessage, mixedLanguages } from "../../e
 import { isHoldItemTitle } from "../../hold-behavior.ts"
 import { specDependencyCycles, specLeafDependencies } from "./graph.ts"
 import { lintPbt } from "./pbt/lint.ts"
-import { nodeTestFolder, nodeTestFolderFix, specIdList, specVerifyCommand } from "./tasks.ts"
+import { nodeTestFolder, nodeTestFolderFix, saysNone, specIdList, specTaskMeta, specVerifyCommand } from "./tasks.ts"
 
 export { specCriteria, specOwnCriterionId } from "./criteria.ts"
 
@@ -356,7 +356,7 @@ function lintTasks(
 		if (!task.leaf) continue
 		const open = (key: string) => task.details.some((detail) => new RegExp(`^_${key}[ \\t]*:`, "i").test(detail) && !detail.endsWith("_"))
 		const missing = [
-			task.requirements.length ? undefined : "_Requirements:_",
+			task.requirements.length || specTaskMeta(task, "requirements").some(saysNone) ? undefined : "_Requirements:_",
 			task.files.length || !(usesFiles || open("files")) ? undefined : "_Files:_",
 			task.verify.length || !(usesVerify || open("verify")) ? undefined : "_Verify:_",
 		].filter((part): part is string => !!part)

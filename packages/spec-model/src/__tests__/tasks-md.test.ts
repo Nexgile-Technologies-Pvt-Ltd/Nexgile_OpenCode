@@ -216,6 +216,16 @@ describe('status rewrite', () => {
   });
 });
 
+describe('a line that says there are none', () => {
+  it('names no criterion and no task, and a plan that says so of its tasks is no list in order', () => {
+    const none = parseTasksMd('- [ ] 1. Project\n  - _Requirements: none of its own: it starts task 2_\n  - _Depends: none_\n- [ ] 2. Page\n  - _Requirements: 1.1_\n  - _Depends: none_\n');
+    expect(none.tasks.map((task) => [task.requirements, task.dependsOn])).toEqual([[[], []], [['1.1'], []]]);
+    expect(none.hasExplicitDeps).toBe(true);
+    expect(computeWaves(none)).toEqual([['1', '2']]);
+    expect(parseTasksMd('- [ ] 1. A\n- [ ] 2. B\n').hasExplicitDeps).toBe(false);
+  });
+});
+
 describe('selection', () => {
   it('runs all unfinished required leaves, or one task', () => {
     const p = parseTasksMd(PLAN);
