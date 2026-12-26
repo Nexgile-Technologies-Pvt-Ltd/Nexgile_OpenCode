@@ -4,7 +4,8 @@
  * requests read), GitLab, Azure DevOps and Bitbucket with the connection's credential, whatever it may write. Titles,
  * descriptions and differences go into the agent's prompt and are never stored or logged.
  */
-import type { UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
+import { URGENT_FIX_PROMPT, wholeFilesOf, type UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
 import type { AppDeps } from '../../http/deps.ts'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError, type GitHubClient } from '../../modules/git/github/client.ts'
@@ -14,7 +15,8 @@ import type { BitbucketHostClient } from '../repo-sync/bitbucket-host-client.ts'
 import type { GitLabHostClient } from '../repo-sync/gitlab-host-client.ts'
 import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError } from '../repo-sync/host-error-types.ts'
 import type { HostProvider } from '../repo-sync/host-errors.ts'
-import { azureHost, bitbucketHost, gitlabHost } from '../repo-sync/hosts.ts'
+import type { GitHostClient } from '../repo-sync/git-host.ts'
+import { azureHost, bitbucketHost, gitlabHost, repoSyncHost, type RepositoryPlace } from '../repo-sync/hosts.ts'
 import type { PullRequestState } from './store.ts'
 
 /** Files read of one pull request: three pages of 100, as the drift check reads. */
@@ -25,9 +27,11 @@ export interface UrgentFixHost {
   gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<GitLabHostClient, 'driftMergeRequest' | 'listMergeRequestFiles'>) | null
   azure?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<AzureDevOpsHostClient, 'pullRequest' | 'listPullRequestFiles'>) | null
   bitbucket?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<BitbucketHostClient, 'pullRequest' | 'headOf' | 'listPullRequestFiles'>) | null
+  /** Reads a changed file whole; without it the draft has the difference only. */
+  files?: (orgId: string, repo: RepositoryPlace) => Pick<GitHostClient, 'readFileAt'>
 }
 
-export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps), azure: azureHost(deps), bitbucket: bitbucketHost(deps) })
+export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps), azure: azureHost(deps), bitbucket: bitbucketHost(deps), files: repoSyncHost(deps, 'repository_read') })
 
 /** The repository as a read needs it (`repositories`). */
 export interface HostRepository {
@@ -152,4 +156,28 @@ export function readChangedFiles(host: UrgentFixHost, orgId: string, repo: HostR
     }
     return { files, more: true }
   })
+}
+
+/** UTF-8 takes at most four bytes for a character. */
+const WHOLE_FILE_BYTES = URGENT_FIX_PROMPT.wholeFileChars * 4
+
+/**
+ * `files` with the text of those worth reading whole (`wholeFilesOf`) as they are at `commitSha`, the pull request's head.
+ * One that cannot be read goes on without it: the draft then has its difference.
+ */
+export async function withWholeFiles(host: UrgentFixHost, orgId: string, repo: HostRepository, commitSha: string, files: UrgentFixFile[], failed: (err: unknown) => void): Promise<UrgentFixFile[]> {
+  if (!host.files || !commitSha) return files
+  const slash = repo.fullName.lastIndexOf('/')
+  const ref = { orgId, repositoryId: repo.id, owner: repo.fullName.slice(0, slash), name: repo.fullName.slice(slash + 1) }
+  const after = new Map<string, string>()
+  try {
+    const client = host.files(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id, provider: repo.provider })
+    for (const f of wholeFilesOf(files, isTestPath)) {
+      const read = await client.readFileAt(ref, commitSha, f.path, WHOLE_FILE_BYTES)
+      if (read?.bytes && !read.bytes.includes(0)) after.set(f.path, new TextDecoder().decode(read.bytes))
+    }
+  } catch (err) {
+    failed(err)
+  }
+  return files.map((f) => (after.has(f.path) ? { ...f, after: after.get(f.path)! } : f))
 }

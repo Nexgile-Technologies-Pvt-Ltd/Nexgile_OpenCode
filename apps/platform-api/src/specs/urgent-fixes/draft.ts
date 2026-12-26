@@ -8,8 +8,8 @@
  *   project's responsible person of drift checks) while they may suggest, and marks the fix `started`; a refusal marks
  *   it `failed` with its reason. The organisation's daily cost and job limits hold; the daily look
  *   (`pull-request.ts`) tries again what one of them stopped.
- * - The agent reads its prompt only (`noFiles`): the merged pull request's title, description and differences, read from
- *   the host while the prompt is made and never stored, and the numbered rules of the project's features, those whose
+ * - The agent reads its prompt only (`noFiles`): the merged pull request's title, description and differences, the changed
+ *   files whole (at most ten, tests and new files left out), read from the host while the prompt is made and never stored, and the numbered rules of the project's features, those whose
  *   code links name a changed file first. A checkout would let a folder that cannot be fetched keep the draft away.
  * - The answer may name only rules the prompt listed and files the pull request changed (`parseUrgentFixReply`). An
  *   approved feature takes no suggestion: its changes are named in the report alone. The report is kept with the fix
@@ -34,7 +34,7 @@ import { authorizeSpecs, type SpecsCheck } from '../authz.ts'
 import { readProject } from '../design-docs/coverage.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
 import { isConnectedHost } from '../repo-sync/host-error-types.ts'
-import { readChangedFiles, readPullRequest, type HostRepository, type UrgentFixHost } from './host.ts'
+import { readChangedFiles, readPullRequest, withWholeFiles, type HostRepository, type UrgentFixHost } from './host.ts'
 import { namesOf, type UrgentFixWrites } from './service.ts'
 import { lockFix, readFix, URGENT_FIXES_FLAG, type UrgentFixRow } from './store.ts'
 
@@ -256,7 +256,8 @@ export function urgentFixKind(envOf: () => UrgentFixesEnv | null): AgentJobKind 
           if (typeof changed === 'string') throw new AgentJobTargetGone(changed)
           context.files = changed.files
           context.features = nearestFirst(context.features, changed.files)
-          return buildUrgentFixPrompt({ text: row.text, pullRequest: { repository: repo.fullName, number, title: pr.title, body: pr.body }, files: changed.files, moreFiles: changed.more, features: context.features })
+          const files = await withWholeFiles(env.host, job.orgId, repo, pr.headSha, changed.files, (err) => env.logger.warn('The changed files of an urgent fix were not read whole', { event: 'specs.urgent_fix.files_unread', org_id: job.orgId, urgent_fix_id: row.id, err }))
+          return buildUrgentFixPrompt({ text: row.text, pullRequest: { repository: repo.fullName, number, title: pr.title, body: pr.body }, files, moreFiles: changed.more, features: context.features })
         },
       }
     },

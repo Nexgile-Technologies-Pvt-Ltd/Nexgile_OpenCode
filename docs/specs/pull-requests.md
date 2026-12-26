@@ -59,6 +59,9 @@ and the task's checkbox in `tasks.md` follows as for any status change.
 | every linked pull request is merged (at least one), and **Done when merged** is on | Blocked by an agent, an automation or another program | Done: who merged the work has settled what the program could not do |
 | anything | Blocked by a person, or Canceled | unchanged; the pull request's state still shows |
 
+A linked pull request that closed without a merge does not count for "every linked pull request is merged": an item with
+one merged and one closed pull request is Done.
+
 With **Done when merged** off, merged pull requests leave the item In review, for teams that close items themselves. An item
 that was not In review yet, because its pull request was merged before its opening arrived here, moves there.
 An agent, an automation or an MCP client can set Done only once a linked pull request is merged.
@@ -83,8 +86,8 @@ Project settings, **Pull requests** (people who can manage the project change th
 repositories can re-scan):
 
 - **Move items with their pull requests**, **Done when merged** and **Comment on pull requests**, as above.
-- **Last delivery**: when the last GitHub webhook for one of the project's repositories arrived (deliveries are kept 7
-  days).
+- **Last delivery**: when the last GitHub webhook about a pull request of one of the project's repositories arrived
+  (pushes do not count; deliveries are kept 7 days).
 - **Re-scan**, for each connected repository: reads its 500 most recently updated open pull requests and those merged
   in the last 30 days again, links what they name, and applies the status rules to open ones, so an old merge never
   closes an item. A pull request that was linked while it was open and is merged now moves its items as its webhook

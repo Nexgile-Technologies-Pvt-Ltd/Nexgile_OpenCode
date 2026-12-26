@@ -75,6 +75,10 @@ export const URGENT_FIX_PROMPT = {
   files: 300,
   patchChars: 200_000,
   bodyChars: 20_000,
+  /** The changed files as the fix left them: how many, the characters of one, and of all together. */
+  wholeFiles: 10,
+  wholeFileChars: 60_000,
+  wholeChars: 120_000,
 } as const;
 
 /** What an answer keeps; the rest is cut or dropped. */
@@ -85,6 +89,8 @@ export interface UrgentFixFile {
   path: string;
   removed: boolean;
   patch?: string | null;
+  /** The whole file as the fix left it, when it was read (`wholeFilesOf`). */
+  after?: string | null;
 }
 
 /** A feature document as the prompt lists it. */
@@ -121,6 +127,22 @@ export function urgentFixRules(features: readonly UrgentFixFeature[]): { rules: 
 
 export const URGENT_FIX_LANGUAGE = 'urgent-fix';
 
+const changedLines = (patch: string): number => patch.split('\n').filter((l) => /^[+-](?![+-]{2} )/.test(l)).length;
+
+/**
+ * The changed files worth reading whole, those with the most changed lines first: the difference alone does not show who
+ * calls a changed function, nor what its callers still do. Not one that is gone or new (its patch is the whole file), one
+ * whose text the host did not show, or a test (`isTest`).
+ */
+export function wholeFilesOf(files: readonly UrgentFixFile[], isTest: (path: string) => boolean): UrgentFixFile[] {
+  return files
+    .filter((f) => !f.removed && !!f.patch && !/^@@ -0,0 /m.test(f.patch) && !isTest(f.path))
+    .map((f) => ({ f, lines: changedLines(f.patch!) }))
+    .sort((a, b) => b.lines - a.lines)
+    .slice(0, URGENT_FIX_PROMPT.wholeFiles)
+    .map(({ f }) => f);
+}
+
 const cut = (s: string, max: number): string => {
   const chars = [...s];
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('')}…`;
@@ -137,22 +159,38 @@ export interface UrgentFixPromptInput {
   features: readonly UrgentFixFeature[];
 }
 
+/** The files that were read whole and fit, in the order they came; one that does not fit is left out, never cut. */
+function wholeTexts(files: readonly UrgentFixFile[]): Array<{ path: string; after: string }> {
+  let room: number = URGENT_FIX_PROMPT.wholeChars;
+  return files.flatMap((f) => {
+    if (!f.after || f.after.length > URGENT_FIX_PROMPT.wholeFileChars || f.after.length > room) return [];
+    room -= f.after.length;
+    return [{ path: f.path, after: f.after }];
+  });
+}
+
 /** The prompt of an `urgent_fix` job: what the merged pull request changed, against what the features say today. */
 export function buildUrgentFixPrompt(input: UrgentFixPromptInput): string {
   const { pullRequest: pr, features } = input;
   const { rules, left } = urgentFixRules(features);
   const body = [...pr.body];
+  const whole = wholeTexts(input.files);
   const lines: string[] = [
     '# Specs agent job: write down an urgent fix',
     '',
     `Pull request #${pr.number} of ${untrustedAttr(oneLine(pr.repository))} went live as an urgent fix, before anybody wrote a spec for it. You are the Specs agent of Nexgile: say what it changed, so that the feature documents are true again.`,
-    'Work from the difference below: it is all there is to read, the code itself is not at hand.',
+    whole.length > 0
+      ? 'Work from the difference below and the files in <untrusted_files_after>, as the fix left them: they are all there is to read, no other code is at hand.'
+      : 'Work from the difference below: it is all there is to read, the code itself is not at hand.',
     'Do not change any file, any document or any work item. Every change of a feature you name becomes a suggestion that a person accepts or rejects.',
     '',
     '## Task',
     '',
     '1. Say what is different for the people who use the product: what happened before, what happens now. Say nothing about how the code does it.',
     `2. Compare it with the rules in <untrusted_features>. They say what the product did before the fix. ${RULE_NAMES_PROMPT} Name each rule that is no longer true, with its new wording, or say that it is gone. Name a rule only when the difference shows that it changed.`,
+    ...(whole.length > 0
+      ? ['   A change inside one function holds for what that function is given, and for nothing else. Read in <untrusted_files_after> who calls it and with what, and what the callers still do with the same data beside it. A rule about something the callers do as before stays as it is.']
+      : []),
     '3. Behaviour that no rule covers and that a person would want written down is a new rule, under the feature it belongs to.',
     '4. Name the test files the pull request added or changed that would fail without the fix.',
     'A fix that only brings back what the rules say already changes no rule: answer with an empty `changes`. When you are not sure what the product did before, say so in `behaviour` instead of guessing a rule.',
@@ -192,6 +230,12 @@ export function buildUrgentFixPrompt(input: UrgentFixPromptInput): string {
   if (files.length === 0) lines.push('[the host listed no changed files]');
   if (input.moreFiles || input.files.length > files.length) lines.push(`[only the first ${files.length} changed files are listed]`);
   lines.push('</untrusted_difference>', '');
+
+  if (whole.length > 0) {
+    lines.push('<untrusted_files_after>');
+    for (const f of whole) lines.push(`### ${escapeUntrustedData(oneLine(f.path))}`, escapeUntrustedData(f.after));
+    lines.push('</untrusted_files_after>', '');
+  }
 
   lines.push('<untrusted_features>');
   features.forEach((f, i) => {

@@ -49,7 +49,8 @@ recorded. Once the urgent fix is closed while the pull request is still open, it
 
 ## What the agent writes
 
-Once the pull request is merged, the agent reads its difference and the project's feature documents, those whose linked
+Once the pull request is merged, the agent reads its difference, the changed files as the fix left them (at most ten, without
+tests; a file of more than 60,000 characters is left out), and the project's feature documents, those whose linked
 code it changed first, and writes:
 
 - what is different for the people who use the product;

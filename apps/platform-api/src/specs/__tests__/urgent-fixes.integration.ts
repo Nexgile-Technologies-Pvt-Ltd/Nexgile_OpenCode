@@ -54,7 +54,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../agent-jobs/dispatche
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
-import { azureHost, bitbucketHost, gitlabHost, wholeCommitOf } from '../repo-sync/hosts.ts'
+import { azureHost, bitbucketHost, gitlabHost, repoSyncHost, wholeCommitOf } from '../repo-sync/hosts.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { DRAFT_FINISHED_SUBSCRIBER, DRAFT_JOB, type UrgentFixesEnv } from '../urgent-fixes/draft.ts'
 import { registerUrgentFixJobs, startUrgentFixes, urgentFixesEnv } from '../urgent-fixes/index.ts'
@@ -180,7 +180,7 @@ beforeAll(async () => {
     logger: log.logger,
     now: () => w.clock.now,
     flagEnabled: (key) => key !== 'specs.urgent_fixes' || flags.urgent,
-    host: { github: { client: w.deps.git.client, tokens: w.deps.git.tokens }, gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }), bitbucket: bitbucketHost({ db: w.t.db, gitTokens }) },
+    host: { github: { client: w.deps.git.client, tokens: w.deps.git.tokens }, gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }), bitbucket: bitbucketHost({ db: w.t.db, gitTokens }), files: repoSyncHost(w.deps, 'repository_read') },
   }
   drift = { ...driftEnv(w.deps), gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }), bitbucket: bitbucketHost({ db: w.t.db, gitTokens }), logger: log.logger, enabled: () => true, agentDrafting: () => true, urgentFixes: () => flags.urgent, queue }
   registerAgentJobJobs(registry)
@@ -804,6 +804,34 @@ describe('after the merge the agent writes the draft', () => {
     // the agent reads the prompt only: no checkout, no tools of its own
     expect(requests.find((r) => r.prompt === prompt)!.checkout ?? null).toBeNull()
     expect(promptsOf(number)).toHaveLength(1)
+  })
+
+  test('the changed file is read whole: who calls the changed function is in the prompt, and a file that cannot be read keeps no draft away', async () => {
+    const project = await aLabelledProject()
+    await aFeature(project.id)
+    const file = (rule: string) => ['export function make(all: Bill[]) {', `  ${rule}`, '}', ...Array.from({ length: 12 }, (_, i) => `// ${i}`), 'export function night(all: Bill[]) {', '  make(all.filter(isNew))', '  all.forEach(tell)', '}', ''].join('\n')
+    const first = await open('Bills', { files: { 'src/bill.ts': file('return all') } })
+    await dev(`/${first}/merge`)
+    const fixed = async () => {
+      const number = await open('No empty bill', { labels: [project.label], files: { 'src/bill.ts': file(`return all.filter(hasPrice) // ${crypto.randomUUID()}`) } })
+      script = () => answer(NEW_LIMIT)
+      await dev(`/${number}/merge`)
+      await settle()
+      return promptsOf(number)[0]!
+    }
+    const [difference, after] = (await fixed()).split('\n<untrusted_files_after>\n') as [string, string]
+    expect(difference).toContain('return all.filter(hasPrice)')
+    expect(difference).not.toContain('all.forEach(tell)')
+    expect(after).toContain('all.forEach(tell)')
+
+    const { files } = env.host
+    env.host.files = () => ({ readFileAt: () => Promise.reject(new Error('the host is away')) })
+    try {
+      expect(await fixed()).not.toContain('untrusted_files_after')
+      expect(log.lines.some((l) => l.includes('specs.urgent_fix.files_unread'))).toBe(true)
+    } finally {
+      env.host.files = files
+    }
   })
 
   test('an approved feature takes no suggestion: the report names the rule, and the debt can be closed', async () => {
