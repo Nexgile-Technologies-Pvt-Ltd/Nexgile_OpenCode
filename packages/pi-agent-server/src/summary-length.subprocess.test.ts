@@ -151,6 +151,8 @@ it('each request for a summary names a length: a share of the window, or of wher
   await large.round(2);
   expect(new Set(large.asked.map(allowed))).toEqual(new Set([3_750]));
   expect(large.asked.some(asked => asked.includes('<previous-summary>'))).toBe(true);
+  // and how much can be read after it, so the next steps are parts that fit
+  for (const asked of large.asked) expect(asked).toContain('can read about 18700 words');
   child?.kill();
   endpoint?.stop(true);
   const early = await chat(() => 'Short.', { autoCompactWindow: 40_000 });

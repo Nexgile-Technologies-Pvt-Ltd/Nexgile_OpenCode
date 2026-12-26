@@ -26,6 +26,15 @@ The whole summary has at most ${words} words. This comes before the instruction 
 - Finished steps: one line for each result, never one for each file that was read or command that was run.
 - Leave out what can be read again from a file or asked again from a tool. Name the file and the place, do not repeat its content.`
 
+/**
+ * What the summary has to know about the work after it. An agent that reads all files of a change before it writes the
+ * first one is summarized before it writes anything, reads them all again, and so on: seen for an hour with a window of
+ * 128,000 tokens, of which the instructions, the tools and the summary take half (#1729).
+ */
+const roomRule = (words: number): string => `# Room
+After this summary the assistant can read about ${words} words, code included, until its history is summarized again. What it has read is gone then; what it has written to files stays.
+So "Next Steps" is made of parts that each fit into that room: for each part the few files to read again, and the change to write right after reading them. When this conversation read files and changed none, the first next step is the first change to write, not more reading: say so in these words.`
+
 const shortenPrompt = (summary: string, words: number): string => `<summary>
 ${summary}
 </summary>
@@ -69,8 +78,8 @@ const usageOfBoth = (a: AssistantMessage['usage'], b: AssistantMessage['usage'])
 })
 
 /**
- * Lets each request for a summary (automatic, or by /compact) say how long the summary may be, and has a summary that is
- * much longer all the same written again, once. The runtime is the only place that sees these requests: Pi sends them
+ * Lets each request for a summary (automatic, or by /compact) say how long the summary may be and how much the agent can
+ * read after it, and has a summary that is much longer all the same written again, once. The runtime is the only place that sees these requests: Pi sends them
  * past its extensions.
  */
 export function keepSummariesShort(
@@ -83,9 +92,10 @@ export function keepSummariesShort(
     if (!asksForSummary(context)) return streamSimple(model, context, options)
     const tokens = summaryTokensFor(windowOf(model))
     const words = wordsFor(tokens)
+    const room = wordsFor(windowOf(model) / 4)
     const answer = createAssistantMessageEventStream()
     void (async () => {
-      let message = await streamSimple(model, withPrompt(context, prompt => `${prompt}\n\n${lengthRule(words)}`), options).result()
+      let message = await streamSimple(model, withPrompt(context, prompt => `${prompt}\n\n${lengthRule(words)}\n\n${roomRule(room)}`), options).result()
       const summary = textOf(message)
       if (message.stopReason === 'stop' && summary.length > tokens * CHARACTERS_PER_TOKEN * TOLERANCE) {
         const shorter = await streamSimple(model, withPrompt(context, () => shortenPrompt(summary, words)), options).result()
