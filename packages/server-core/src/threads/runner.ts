@@ -501,6 +501,8 @@ export class ThreadRunner {
   private readonly linkedPrs = new Set<string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** THR-24: the sessions whose failed request was sent again and has no answer yet. */
+  private readonly sentAgain = new Set<string>()
   /** THR-24: projects whose chat already says the cost limit holds new threads back. */
   private readonly costLimitSaid = new Set<string>()
   /** Why the coordinator stopped a thread (`stop_thread`), until its stop is recorded. */
@@ -2855,12 +2857,32 @@ export class ThreadRunner {
   private activity(sessionId: string, event?: { type: string; parentToolUseId?: string }): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
-    if (event?.type === 'tool_start' && !event.parentToolUseId) this.countStep(sessionId, live)
+    if (event?.type === 'tool_start' && !event.parentToolUseId) {
+      this.countStep(sessionId, live)
+      if (this.sentAgain.delete(sessionId)) this.requestAnswered(live)
+    }
     if (live.activityCheck) return
     live.activityCheck = setTimeout(() => {
       live.activityCheck = undefined
       this.checkWaiting(sessionId)
     }, ACTIVITY_CHECK_MS)
+  }
+
+  /**
+   * THR-24: a request that was tried again got its answer: the thread works again, so its card no longer says that
+   * it tries again, and the next request that fails has its three tries. Only a call of a tool counts: words may
+   * be the beginning of an answer that breaks off again.
+   */
+  private requestAnswered(live: ThreadSession): void {
+    let project: LoadedProject
+    try {
+      project = this.resolve(live.workspaceId, live.projectId)
+      if (!this.threadOf(project, live.threadId).retry) return
+    } catch {
+      return
+    }
+    this.patch(project, live.threadId, th => { th.retry = undefined })
+    this.host.changed(live.workspaceId, live.projectId)
   }
 
   /**
@@ -3677,6 +3699,7 @@ export class ThreadRunner {
       this.retryTimers.delete(key)
       const now = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
       if (!now || now.resolvedAt || !now.running || now.sessionId !== sessionId || !this.bySession.has(sessionId)) return
+      this.sentAgain.add(sessionId)
       void this.sendToThread(root, config.slug, threadId, sessionId, retryMessage(retry), { hidden: true }).catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -4143,6 +4166,7 @@ export class ThreadRunner {
     const live = this.bySession.get(sessionId)
     live?.offActivity?.()
     this.bySession.delete(sessionId)
+    this.sentAgain.delete(sessionId)
     this.setAwake(sessionId, false)
     this.host.setSessionTools?.(sessionId, undefined)
   }

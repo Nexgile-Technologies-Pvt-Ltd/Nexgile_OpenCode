@@ -41,6 +41,7 @@ class FakeSessions {
   contextTokens = 0
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private readonly turns = new Map<string, () => void>()
+  private readonly activity = new Map<string, (event?: { type: string; parentToolUseId?: string }) => void>()
 
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions) => {
@@ -56,7 +57,10 @@ class FakeSessions {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
     },
-    onSessionActivity: () => () => {},
+    onSessionActivity: (sessionId: string, listener: (event?: { type: string; parentToolUseId?: string }) => void) => {
+      this.activity.set(sessionId, listener)
+      return () => { this.activity.delete(sessionId) }
+    },
     cancelProcessing: async (sessionId: string) => {
       this.cancelled.push(sessionId)
       this.end(sessionId, 'interrupted')
@@ -83,6 +87,9 @@ class FakeSessions {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
     this.turns.get(sessionId)?.()
   }
+
+  /** The session's agent did something: it wrote (`text_delta`) or called a tool. */
+  step(sessionId: string, type = 'tool_start') { this.activity.get(sessionId)?.({ type }) }
 
   sentTo(sessionId: string): Sent[] { return this.sent.filter(s => s.sessionId === sessionId) }
 }
@@ -207,6 +214,35 @@ describe('Trying again', () => {
     const failed = record(project.slug, th.id)
     expect(threadState(failed)).toBe('failed')
     expect(failed.retry).toBeUndefined()
+  })
+
+  it('a request that got its answer ends the tries: the card says nothing of them, and the next failure has three again', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const th = addThread(root, project.slug)
+    ;(service.runner as unknown as { host: { retryDelays: typeof fast } }).host.retryDelays = fast
+    await service.runner.schedule('ws', project.id)
+    const sessionId = record(project.slug, th.id).sessionId!
+    const triedAgain = () => sessions.sentTo(sessionId).filter(s => s.text.includes('tries it again by itself')).length
+    const failsAndIsSentAgain = async () => {
+      const before = triedAgain()
+      sessions.end(sessionId, 'error', 'socket hang up')
+      await until(() => triedAgain() === before + 1)
+    }
+    // Five lost connections of one long turn, with work between them.
+    for (let lost = 1; lost <= 5; lost++) {
+      await failsAndIsSentAgain()
+      expect(record(project.slug, th.id).retry).toMatchObject({ kind: 'failed', attempt: 1 })
+      // The beginning of an answer is no answer yet: it may break off again.
+      sessions.step(sessionId, 'text_delta')
+      expect(record(project.slug, th.id).retry?.attempt).toBe(1)
+      sessions.step(sessionId)
+      expect(record(project.slug, th.id).retry).toBeUndefined()
+      expect(threadState(record(project.slug, th.id))).toBe('working')
+    }
+    // Without an answer between them, the third try is the last.
+    for (let lost = 1; lost <= 3; lost++) await failsAndIsSentAgain()
+    sessions.end(sessionId, 'error', 'socket hang up')
+    expect(threadState(record(project.slug, th.id))).toBe('failed')
   })
 
   it('waits for a provider limit to reset, and a turn that then works clears the wait', async () => {
