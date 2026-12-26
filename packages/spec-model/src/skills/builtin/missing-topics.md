@@ -2,7 +2,7 @@
 name: missing-topics
 description: "Use when the person asks what is missing altogether, what nobody thought of, whether the requirements are complete, or for a check before an offer or an approval: goes through the topics a product of this kind needs (accounts, wrong input, undo, export, support and others), proves the covered ones with the document's words and lists the missing ones. Never fills one in."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Missing topics
@@ -15,7 +15,7 @@ This skill is the project's own copy: edit it to say what your team wants to hea
 
 1. `list_topics` without arguments. When a person chose the kind of system, or an earlier check named it, the topics come at once.
 2. When it asks for `systems`: take them from the project's documents (`web_shop`, `internal_tool`, `api`, `batch`, `mobile_app`, `data_platform`, `machine_control`). Several can fit, such as a shop with an app. Say which you took and why. When the documents do not say it, ask with one card and stop.
-3. When the project has no document yet that says something about the product, say that. An empty project is not missing 23 topics, it is missing its first text: offer to write the vision or the first requirements instead, and record nothing.
+3. When the project has no document yet that says something about the product, say that. An empty project is not missing 24 topics, it is missing its first text: offer to write the vision or the first requirements instead, and record nothing.
 
 When `list_topics` is not offered or says that the check is turned off, say so and answer from the documents without recording.
 

@@ -1178,7 +1178,7 @@ chooses it. The agent:
    that are not in the document;
 4. says how many are missing, which ones and with which question, and leaves out what a person called not relevant.
 
-It answers no question and writes no text before a person did. An empty project is not missing 23 topics: it says so and
+It answers no question and writes no text before a person did. An empty project is not missing 24 topics: it says so and
 offers to begin with the vision. An answer that runs it has the higher limits of a guided workflow.
 
 - Its rubric is [`missing-topics.rubric.md`](../../packages/spec-model/src/skills/rubrics/missing-topics.rubric.md); the checks

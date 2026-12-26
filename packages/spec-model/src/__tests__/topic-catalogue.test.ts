@@ -4,7 +4,7 @@ import { QUALITY_SYSTEMS } from '../quality-catalogue.ts';
 import { PROJECT_TOPICS, topicsFor } from '../topic-catalogue.ts';
 import { TOPIC_PASSAGE_CHARS, hasText, topicBlocks, topicPassages, topicPlaces } from '../topic-passages.ts';
 
-/** What the issue names, in its order, and the group that SCP-5 answers. An id is stored in projects: it stays. */
+/** What the issue names, in its order, the group that SCP-5 answers, and `counting_figures` (#1111). An id is stored in projects: it stays. */
 const NAMED = [
   'accounts_rights',
   'admin_screens',
@@ -25,6 +25,7 @@ const NAMED = [
   'outages_of_others',
   'support',
   'reports',
+  'counting_figures',
   'audit',
   'moving_data',
   'switching_off',

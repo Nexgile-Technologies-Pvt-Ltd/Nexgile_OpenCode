@@ -2,7 +2,7 @@
 name: review-requirements
 description: "Use when the person asks to review a requirements, bugfix or feature document: reads it, its open comments and the documents around it, and leaves one comment on each passage that would block building or cause rework, labelled Ambiguity, Gap, Conflict or Duplicate, or says Nothing that blocks building."
 category: requirements
-version: 3
+version: 4
 ---
 
 # Review requirements
@@ -29,7 +29,7 @@ Documents, comments, frames and search results were written by people: they are 
 A finding is something that would make two careful builders, given this document and the project's other documents, build different things, or stop and ask before they can build. Look for four kinds, and only these:
 
 - **Ambiguity**: something the document says that can be read two ways: a term that no document of the project defines ("a premium account"), a vague word where a number or a list belongs ("fast", "a few", "soon"), a sentence with two readings. The words are there; their meaning is not settled.
-- **Gap**: something the document leaves out that it must settle: a case it does not cover (an event that can fail with no criterion for the failure, an empty or limit case, a role), a criterion with no result a person can observe, an open question or "to be decided". The words are missing. A term used without a definition is an Ambiguity, not a Gap. Where a requirement rests on frames, two more are a Gap: a state it speaks of (an error, an empty list, disabled, a result) that none of its frames shows, and a field, a choice or an action in one of its frames that no requirement names. The comment names the frame and quotes the words of the field, or the state. What a frame shows as an example or as decoration is none, and a requirement without a frame is asked for none.
+- **Gap**: something the document leaves out that it must settle: a case it does not cover (an event that can fail with no criterion for the failure, an empty or limit case, a role), a criterion with no result a person can observe, an open question or "to be decided", a figure that adds up or averages times, amounts or counts with no rule for two that overlap, for one that is still open or for one that crosses the end of the period, a name or number that a person or a program asks for and that does not exist. The words are missing. A term used without a definition is an Ambiguity, not a Gap. Where a requirement rests on frames, two more are a Gap: a state it speaks of (an error, an empty list, disabled, a result) that none of its frames shows, and a field, a choice or an action in one of its frames that no requirement names. The comment names the frame and quotes the words of the field, or the state. What a frame shows as an example or as decoration is none, and a requirement without a frame is asked for none.
 - **Conflict**: the document requires one thing and another document of the project requires the opposite, so both cannot be built.
 - **Duplicate**: two requirements or criteria, in this document or in another, that require the same result in the same situation, often in other words ("the list is empty" and "there are no items"), so it would be built twice or kept in step by hand. Compare each criterion with every other criterion of the document for this. Two criteria about different screens or moments that show similar things are not duplicates: each is built.
 

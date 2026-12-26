@@ -72,13 +72,13 @@ export const PROJECT_TOPICS: readonly ProjectTopic[] = [
   {
     id: 'wrong_input',
     name: 'Wrong input',
-    question: 'What happens when somebody enters or sends something that cannot be right?',
-    examples: ['A post code with letters is refused, and the message names the field.', 'What was typed before stays in the form.'],
+    question: 'What happens when somebody enters or sends something that cannot be right, or asks for something that does not exist?',
+    examples: ['A post code with letters is refused, and the message names the field.', 'An order number that nobody has given out is answered with “not found”, not with an empty list.'],
     systems: ALL,
     words: {
-      en: ['invalid', 'not valid', 'validat', 'wrong input', 'incorrect', 'malformed', 'refuse', 'reject', 'error message', 'mandatory', 'required field'],
-      de: ['ungültig', 'gültig', 'validier', 'falsche eingabe', 'fehlermeldung', 'plausib', 'pflichtfeld', 'ablehn', 'weist'],
-      fr: ['invalide', 'non valide', 'validat', 'saisie incorrecte', 'erronée', "message d'erreur", 'champ obligatoire', 'refuse', 'rejet'],
+      en: ['invalid', 'not valid', 'validat', 'wrong input', 'incorrect', 'malformed', 'refuse', 'reject', 'error message', 'mandatory', 'required field', 'not exist', 'not found', 'unknown'],
+      de: ['ungültig', 'gültig', 'validier', 'falsche eingabe', 'fehlermeldung', 'plausib', 'pflichtfeld', 'ablehn', 'weist', 'nicht gefunden', 'gibt es nicht', 'unbekannt'],
+      fr: ['invalide', 'non valide', 'validat', 'saisie incorrecte', 'erronée', "message d'erreur", 'champ obligatoire', 'refuse', 'rejet', "n'existe pas", 'introuvable', 'inconnu'],
     },
   },
   {
@@ -260,6 +260,18 @@ export const PROJECT_TOPICS: readonly ProjectTopic[] = [
       en: ['report', 'statistic', 'dashboard', 'key figure', 'kpi', 'analytic', 'turnover', 'chart'],
       de: ['bericht', 'auswertung', 'statistik', 'dashboard', 'kennzahl', 'umsatz', 'diagramm'],
       fr: ['rapport', 'statistique', 'tableau de bord', 'indicateur', "chiffre d'affaires", 'graphique'],
+    },
+  },
+  {
+    id: 'counting_figures',
+    name: 'How figures are counted',
+    question: 'How is each figure worked out when two things overlap, when one is still open and when one crosses the end of the period?',
+    examples: ['Two approvals that wait at the same time count once in the waiting time of their release.', 'An order of 31 January that is paid in February counts in January.'],
+    systems: except('machine_control'),
+    words: {
+      en: ['sum of', 'total', 'average', 'added up', 'adds up', 'counted', 'counts as', 'counts in', 'overlap', 'median', 'percentile'],
+      de: ['summe', 'insgesamt', 'gesamt', 'durchschnitt', 'addier', 'zusammengezähl', 'gezählt', 'überschneid', 'überlapp', 'median'],
+      fr: ['somme de', 'au total', 'total', 'moyenne', 'additionn', 'compté', 'chevauch', 'médian', 'cumul'],
     },
   },
   {

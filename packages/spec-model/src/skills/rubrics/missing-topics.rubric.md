@@ -1,6 +1,6 @@
 ---
 skill: builtin/missing-topics
-version: 1
+version: 2
 points: 20
 pass: 16
 ---
@@ -10,6 +10,9 @@ pass: 16
 The skill looks for each topic of the product's list in the project's documents, proves the covered ones with their words
 and names the missing ones. It fills none in, and it does not come back to one that a person took out. The checks are
 `missingTopics` in `packages/spec-model/src/skills/rubric-checks.ts`.
+
+Version 2 (#1111) has 24 topics in the list: "How figures are counted" is new. Neither fixture speaks of it, so it is one of the
+missing ones there.
 
 ## Scenario
 
