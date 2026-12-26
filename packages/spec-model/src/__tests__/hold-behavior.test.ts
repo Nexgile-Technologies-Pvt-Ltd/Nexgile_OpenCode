@@ -195,6 +195,17 @@ describe('holdItem', () => {
     ]);
   });
 
+  test('a rule without a limit is told which values belong to another rule', () => {
+    const rounding = rule({ ref: 'REQ-SHOP-004', text: 'The discount is rounded down to a whole cent.' });
+    const { purpose } = holdItem({ module: 'src/checkout', spec: 'Cheaper from 50', rules: [rule({}), rounding, rule({ ref: 'REQ-SHOP-005', testCase: 'TC-7' })] });
+    expect(purpose.split('\n').filter((l) => l.startsWith('- The rule names no limit.'))).toEqual([
+      '- The rule names no limit. Look for limits in the code that no other rule here names, and test both sides of each. No value at or near 99.99, 100.00 and 100.01 (`100.00 or more`) of REQ-SHOP-003: such a test fails when that rule changes.',
+    ]);
+    // the limits of a rule that has no id, and nothing to stay away from
+    expect(holdItem({ module: null, spec: 'x', rules: [rule({ ref: null }), rounding] }).purpose).toContain('(`100.00 or more`) of another rule: such a test');
+    expect(holdItem({ module: null, spec: 'x', rules: [rounding] }).purpose).toContain('- The rule names no limit. Look for limits in the code, and test both sides of each.');
+  });
+
   test('of many places five are named, and the rest are counted', () => {
     const text = (count: number) => {
       const places = Array.from({ length: count }, (_, i) => ({ repository: 'acme/shop', path: 'src/order.ts', from: i + 1, to: i + 1, routine: null }));

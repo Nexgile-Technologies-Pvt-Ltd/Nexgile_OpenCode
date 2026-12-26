@@ -253,6 +253,8 @@ export const HOLD_ITEM_LIMITS = { rules: 20, bytes: 16_384 } as const;
 const RULE_CHARS = 400;
 const NAME_CHARS = 60;
 const PLACES = 5;
+/** The other rules whose limits a rule without one is told to stay away from. */
+const OTHERS = 3;
 
 const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
 const cut = (text: string, max: number) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('').trimEnd()}…` : text);
@@ -314,7 +316,14 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
     if (rule.places.length > PLACES) out.push(`- And ${rule.places.length - PLACES} more ${rule.places.length - PLACES === 1 ? 'place' : 'places'}.`);
     if (rule.places.length === 0) out.push('- No code is named for this rule. Find it first, and name it as the source of the rule.');
     const values = valuesOf(rule);
-    out.push(values.length > 0 ? `- Values to test: ${values.join('; ')}` : '- The rule names no limit. Look for limits in the code, and test both sides of each.');
+    if (values.length > 0) out.push(`- Values to test: ${values.join('; ')}`);
+    else {
+      // a model took the limit in the code, which is another rule's, for this rule's own: the change of that rule broke both tests
+      const others = automated.filter((o) => o !== rule && limitsOfRule(o.text).length > 0);
+      out.push(others.length === 0
+        ? '- The rule names no limit. Look for limits in the code, and test both sides of each.'
+        : `- The rule names no limit. Look for limits in the code that no other rule here names, and test both sides of each. No value at or near ${others.slice(0, OTHERS).map((o) => `${valuesOf(o).join(' or ')} of ${o.ref ?? 'another rule'}`).join(', nor ')}: such a test fails when that rule changes.`);
+    }
     if (rule.testCase) out.push(`- By hand: carry out ${rule.testCase} on the system as it is, and write into it what the system does.`);
   };
   if (automated.length > 0) out.push('', '## Rules to hold with automated tests');
