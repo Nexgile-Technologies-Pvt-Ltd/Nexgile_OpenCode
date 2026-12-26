@@ -78,6 +78,28 @@ export function modifiersOf(event: { altKey: boolean; ctrlKey: boolean; metaKey:
 }
 
 /** A pointer event's button as RUN-14 names it; undefined for the back and forward buttons. */
+/** A second press within this time and distance belongs to the first: a double click, then a triple one. */
+const CLICKS_TOGETHER_MS = 500
+const CLICKS_TOGETHER_PX = 4
+
+/**
+ * Counts the presses that make a double or a triple click, which the page selects a word or a paragraph by. The
+ * pointer event does not say it: its `detail` is always 0. A fourth press starts again, and the release has the count of
+ * its press.
+ */
+export function createClickCounter() {
+  let last: { at: number; x: number; y: number; button: string; count: number } | null = null
+  return {
+    down(at: number, point: Point, button: string): number {
+      const together = last !== null && last.button === button && at - last.at <= CLICKS_TOGETHER_MS
+        && Math.abs(point.x - last.x) <= CLICKS_TOGETHER_PX && Math.abs(point.y - last.y) <= CLICKS_TOGETHER_PX
+      last = { at, x: point.x, y: point.y, button, count: together ? (last!.count % 3) + 1 : 1 }
+      return last.count
+    },
+    up: (): number => last?.count ?? 1,
+  }
+}
+
 export function buttonOf(button: number): 'left' | 'middle' | 'right' | undefined {
   return button === 0 ? 'left' : button === 1 ? 'middle' : button === 2 ? 'right' : undefined
 }

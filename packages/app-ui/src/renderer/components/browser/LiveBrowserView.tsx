@@ -24,7 +24,7 @@ import { toast } from 'sonner'
 import type { BrowserPanelFrame, BrowserPanelInput } from '@nexgile/shared/protocol'
 import { cn } from '@/lib/utils'
 import { workspaceBreadcrumb } from '../../../shared/workspace-breadcrumbs'
-import { buttonOf, createLiveInput, createLiveKeys, fitFrameInArea, modifiersOf, refusalText, toFramePoint, watchBox, type LiveInput, type LiveInputRefusal, type LiveKeys } from './live-input'
+import { buttonOf, createClickCounter, createLiveInput, createLiveKeys, fitFrameInArea, modifiersOf, refusalText, toFramePoint, watchBox, type LiveInput, type LiveInputRefusal, type LiveKeys } from './live-input'
 import { createLiveStream, type LiveStream, type LiveStreamState } from './live-stream'
 
 /** A resize settles this long before the frame size is asked again. */
@@ -213,6 +213,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
 
+  const clicksRef = React.useRef(createClickCounter())
   const pointer = (event: React.PointerEvent, action: 'move' | 'down' | 'up') => {
     if (!pointerRef.current || !areaRef.current) return
     const point = toFramePoint(localPoint(event), frameSizeRef.current, areaSize(), action === 'up')
@@ -225,7 +226,8 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       x: point.x,
       y: point.y,
       ...(held ? { button: held } : {}),
-      ...(action !== 'move' ? { clickCount: Math.min(3, Math.max(1, event.detail || 1)) } : {}),
+      ...(action === 'down' ? { clickCount: clicksRef.current.down(event.timeStamp, localPoint(event), held!) } : {}),
+      ...(action === 'up' ? { clickCount: clicksRef.current.up() } : {}),
       modifiers: modifiersOf(event),
     })
   }

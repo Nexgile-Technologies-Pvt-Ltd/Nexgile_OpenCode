@@ -22,6 +22,7 @@ import {
   pasteFits,
   refusalText,
   toFramePoint,
+  createClickCounter,
   watchBox,
   type LiveInputRefusal,
   type LiveKeyEvent,
@@ -489,5 +490,27 @@ describe('the clipboard', () => {
   test('the live view reads the clipboard nowhere but through these keys', () => {
     const view = readFileSync(join(import.meta.dir, '..', 'LiveBrowserView.tsx'), 'utf8')
     expect(view).not.toMatch(/navigator\.clipboard|readText/)
+  })
+})
+
+// dev172, #1120: each press of a double click was sent as a single one, so no word could be selected in the page
+describe('createClickCounter', () => {
+  const at = { x: 100, y: 50 }
+
+  test('counts a double and a triple click, and the release has the count of its press', () => {
+    const clicks = createClickCounter()
+    expect(clicks.up()).toBe(1)
+    expect([clicks.down(0, at, 'left'), clicks.up()]).toEqual([1, 1])
+    expect([clicks.down(180, { x: 102, y: 49 }, 'left'), clicks.up()]).toEqual([2, 2])
+    expect([clicks.down(360, at, 'left'), clicks.up()]).toEqual([3, 3])
+    expect(clicks.down(540, at, 'left')).toBe(1)
+  })
+
+  test('a slow second press, another place and another button start again', () => {
+    const slow = createClickCounter()
+    slow.down(0, at, 'left')
+    expect(slow.down(501, at, 'left')).toBe(1)
+    expect(slow.down(600, { x: 105, y: 50 }, 'left')).toBe(1)
+    expect(slow.down(700, { x: 105, y: 50 }, 'right')).toBe(1)
   })
 })
