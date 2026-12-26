@@ -19,14 +19,14 @@ import type { ChangesClient } from './parts'
 
 const L = CHANGE_REQUEST_LIMITS
 
-/** Who decides by the project's rule: "Legal: Ada, Bo (1 approval)", or the names without steps. */
+/** Who decides by the project's rule: "Legal: Ada, Bo (1 approval)", or the names without steps. One of them is "Ada or Bo", two are "2 of Ada and Bo". */
 export function Deciders({ steps }: { steps: NonNullable<ChangeRequestDetail['deciders']>['steps'] }) {
   const { t, i18n } = useTranslation()
   return (
     <ul className="flex min-w-0 flex-col gap-1 text-label-sm text-foreground/70" data-change-deciders={steps.length}>
       {steps.map((step, i) => {
         const names = step.people.map((name) => name ?? t('specs.members.unnamed'))
-        const who = names.length === 0 ? t('specs.changes.send.nobody') : formatList(step.more > 0 ? [...names, t('specs.changes.send.more', { count: step.more })] : names, { locale: i18n.language || 'en', type: 'disjunction' })
+        const who = names.length === 0 ? t('specs.changes.send.nobody') : formatList(step.more > 0 ? [...names, t('specs.changes.send.more', { count: step.more })] : names, { locale: i18n.language || 'en', type: step.required > 1 ? 'conjunction' : 'disjunction' })
         return (
           <li key={i} className="min-w-0 wrap-anywhere" dir="auto">
             {step.name && <span className="font-medium">{step.name}: </span>}

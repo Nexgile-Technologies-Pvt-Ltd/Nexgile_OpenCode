@@ -106,6 +106,10 @@ describe('the workflow bar', () => {
     expect(textOf(starter)).toContain('requirements.md is not written yet')
     expect(textOf(starter)).toContain('Not written yet')
     expect(textOf(starter)).not.toContain('Waiting for approval')
+    expect(textOf(starter)).not.toContain('approvals')
+    // one of two skipped it: whoever comes next sees that somebody did
+    const skippedOnce = current({ starter: true, revision: 1, approvals: [approval(1, 'requirements')] })
+    expect(textOf(bar({ ...skippedOnce, policy: { ...skippedOnce.policy, required: 2 } }))).toContain('Not written yet · 1 of 2 approvals')
     const waiting = bar(current({ pendingSuggestions: 3 }))
     expect(primary(waiting)).toBe(false)
     expect(textOf(waiting)).toContain('3 suggestions to review before approval')

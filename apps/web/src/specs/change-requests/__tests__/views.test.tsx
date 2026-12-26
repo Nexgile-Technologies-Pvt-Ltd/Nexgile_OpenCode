@@ -153,7 +153,7 @@ test('a suggestion reads as what it takes away and puts in', () => {
 test('who would decide: the names, how many of them, and a step nobody can decide in', () => {
   const steps = (people: Array<string | null>, required = 1, more = 0) => textOf(render(<Deciders steps={[{ name: 'Sponsor', required, people, more }]} />))
   expect(steps(['Ann', 'Ben'])).toContain('Ann or Ben')
-  expect(steps(['Ann', 'Ben', 'Cho'], 2, 3)).toContain('2 of Ann, Ben, Cho, or 3 more')
+  expect(steps(['Ann', 'Ben', 'Cho'], 2, 3)).toContain('2 of Ann, Ben, Cho, and 3 more')
   expect(steps([])).toContain(en('specs.changes.send.nobody'))
 })
 

@@ -244,11 +244,14 @@ export function stepWords(step: StepView, formatDate: (iso: string) => string): 
     return { key: 'specs.approvals.step.approved' }
   }
   if (step.state === 'waiting') return { key: 'specs.approvals.step.waiting' }
-  if (step.state === 'current' && unwritten(step)) return { key: 'specs.approvals.step.starter' }
-  if (step.sentBack) return { key: 'specs.approvals.step.sentBack', values: { name: step.sentBack.name, date: formatDate(step.sentBack.at) } }
-  if (step.state === 'current' && step.pendingSuggestions > 0) return { key: 'specs.approvals.step.suggestions', values: { count: step.pendingSuggestions } }
   // "1 of 2" while more than one approval is needed; the steps, where there are, say their own numbers
   const counted = step.required > 1 && step.steps.length === 0
+  if (step.state === 'current' && unwritten(step)) {
+    // somebody can have skipped it already, while others still have to
+    return counted && step.count > 0 ? { key: 'specs.approvals.step.starterCounted', values: { done: step.count, required: step.required } } : { key: 'specs.approvals.step.starter' }
+  }
+  if (step.sentBack) return { key: 'specs.approvals.step.sentBack', values: { name: step.sentBack.name, date: formatDate(step.sentBack.at) } }
+  if (step.state === 'current' && step.pendingSuggestions > 0) return { key: 'specs.approvals.step.suggestions', values: { count: step.pendingSuggestions } }
   if (step.state === 'inReview') {
     const names = step.reviewers.join(', ')
     return counted ? { key: 'specs.approvals.step.inReviewCounted', values: { names, done: step.count, required: step.required } } : { key: 'specs.approvals.step.inReview', values: { names } }
