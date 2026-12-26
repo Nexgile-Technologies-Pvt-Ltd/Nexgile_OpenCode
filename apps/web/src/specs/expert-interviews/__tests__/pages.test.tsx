@@ -140,7 +140,9 @@ describe('for who asks', () => {
     expect(state({ state: 'preparing', sentAt: null })).toBe(`${w('states.preparing')} ${w('page.preparing')}`)
     expect(state({ state: 'draft', sentAt: null, gaps: { found: 9, answered: 4 } })).toBe(`Not sent yet ${w('page.draft', { name: 'Mia Member' })} The agent looked at 9 gaps in what is known; files answer 4 of them.`)
     expect(state({ state: 'failed', sentAt: null, error: 'agent_not_ready' })).toBe(`${w('states.failed')} ${w('errors.agentNotReady')}`)
-    expect(state({ statements: [statement(1)], leftOut: 1 })).toBe(`Sent · Sent on ${ON} 1 question waits for Mia Member. Mia Member has not read yet whether we understood one answer. ${w('page.leftOut_one', { count: 1 })}`)
+    expect(state({ statements: [statement(1)], leftOut: 1 })).toBe(`Sent · Sent on ${ON} 1 question waits for Mia Member. Mia Member has not read yet the sentence we made from the answers. ${w('page.leftOut_one', { count: 1 })}`)
+    // one answer can become several sentences: they are counted, not the answers
+    expect(state({ statements: [statement(1), statement(2), statement(3)] })).toContain('Mia Member has not read yet the 3 sentences we made from the answers.')
     expect(state({ unread: 2, error: 'quota_exceeded' })).toContain(`The agent could not read 2 answers. ${w('errors.agentLimit')}`)
     // while it reads, an older failure is not one
     expect(state({ unread: 2, error: 'quota_exceeded', reading: true })).not.toContain('could not read')
