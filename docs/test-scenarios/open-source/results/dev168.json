@@ -693,6 +693,28 @@
       "issue": 1723,
       "commit": "bd28e69b65",
       "at": "2026-12-26T09:03:36.117Z"
+    },
+    "specs/release-fixes": {
+      "outcome": "pass",
+      "checked": "Detect code drift with release branches on alpine-shop/eshop: wrong and empty branch names refused, fixes on release/1.0 and hotfix/till/9 listed within 25 s, one entry for two branches, a revert and the same fix in another form close it, work item once for two people at once, Not needed with a reason and Open again, Viewer and other organisation refused, phone width. The agent's comment for a page size of 12 names release/1.0 and exactly the two rules it breaks. Not seen: the daily notice at 06:00 UTC, a deleted release branch.",
+      "at": "2026-12-26T09:28:43.849Z"
+    },
+    "specs/urgent-fixes": {
+      "outcome": "fixed",
+      "checked": "Recorded by the label, by hand and from a work item; wrong and taken pull requests, double click, dates, who may do what, overdue on the home page, the email and the notice, finishing with a test file, a reason and a note, withdrawing, opening again, the limit of open ones, the CSV, phone width. The agent named exactly the two changed rules of the merged fix and all five changes of ALP-25. Repaired: test files the agent does not name (#1725), a second draft erased the first one's rules (#1727). Not seen: the reminders sent from 06:00 UTC.",
+      "issue": 1727,
+      "commit": "28ccb8ebbf",
+      "at": "2026-12-26T09:28:44.579Z"
+    },
+    "specs/scope": {
+      "outcome": "pass",
+      "checked": "Boards of three specs and a planned release: wrong efforts, days, shares and 201 characters refused with clear words, 1,5 read as 1.5, circles of needs refused, two people on one field and two cuts at once, move by mouse and keyboard, cut taken and taken back, the warning on too much must, roles, other organisation, guest, phone width. Not now kept 3 of 4 task lines out of Create work items, refused a new item with 409, silenced the check for criterion 1.3 and the agent named it. Frozen release, its download and the old board link right. Not seen: a change request's view of it.",
+      "at": "2026-12-26T09:36:14.947Z"
+    },
+    "specs/overlaps": {
+      "outcome": "pass",
+      "checked": "Two specs with 24 and 5 items for REQ-CBF-003 were called contradicting at once on both pages, both authors told by app and mail; what they share named the right criteria, feature and file. Agreement: empty and 1,001 characters refused, changed by the other person, quiet, back within seconds after a word changed with one notice, valid again when the word was put back, taken back. The approve dialog names the other spec. A spec of a private project stays unnamed for people outside, on the page and in the API; they cannot agree. A deleted spec leaves the line. Not seen: finishing a spec, turning the notices off.",
+      "at": "2026-12-26T09:41:24.628Z"
     }
   },
   "unreachable": {
@@ -1413,7 +1435,9 @@
       "specs.orgTerms.delete",
       "specs.orgTerms.list",
       "specs.orgTerms.update",
+      "specs.overlaps.agree",
       "specs.overlaps.list",
+      "specs.overlaps.withdraw",
       "specs.ownTopics.create",
       "specs.ownTopics.delete",
       "specs.ownTopics.list",
@@ -1505,7 +1529,10 @@
       "specs.recovery.stop",
       "specs.recovery.updateArea",
       "specs.rehearsals.list",
+      "specs.releaseFixes.close",
       "specs.releaseFixes.list",
+      "specs.releaseFixes.makeItem",
+      "specs.releaseFixes.open",
       "specs.releases.check",
       "specs.releases.compare",
       "specs.releases.compareDocument",
@@ -1559,7 +1586,12 @@
       "specs.ruleWhy.ask",
       "specs.ruleWhy.get",
       "specs.ruleWhy.keep",
+      "specs.scope.cut",
       "specs.scope.document",
+      "specs.scope.get",
+      "specs.scope.set",
+      "specs.scope.setPlan",
+      "specs.scope.setSettings",
       "specs.search.query",
       "specs.secondLook.get",
       "specs.secondLook.start",
@@ -1706,6 +1738,15 @@
       "specs.unusedCode.keep",
       "specs.unusedCode.look",
       "specs.unusedCode.removeList",
+      "specs.urgentFixes.close",
+      "specs.urgentFixes.create",
+      "specs.urgentFixes.draft",
+      "specs.urgentFixes.export",
+      "specs.urgentFixes.get",
+      "specs.urgentFixes.list",
+      "specs.urgentFixes.reopen",
+      "specs.urgentFixes.settings",
+      "specs.urgentFixes.update",
       "specs.variants.get",
       "specs.versions.compare",
       "specs.versions.create",
