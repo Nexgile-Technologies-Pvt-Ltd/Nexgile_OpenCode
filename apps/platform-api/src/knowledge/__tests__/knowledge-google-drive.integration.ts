@@ -389,7 +389,8 @@ describe('what is copied', () => {
     // a list of everything finds the same versions, and reads nothing either
     expect(await again(source, { full: true })).toMatchObject({ kind: 'full', listed: 1_250, added: 0, updated: 0 })
     expect(read()).toEqual([])
-  })
+    // 40 s alone on 4 cores, 57 beside three other files
+  }, 180_000)
 
   test('what changes while the list is read is not missed', async () => {
     handbook.fill({ files: 600, perFolder: 600 })

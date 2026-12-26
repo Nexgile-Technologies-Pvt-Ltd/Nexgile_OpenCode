@@ -1581,6 +1581,8 @@ The base tables:
 - `0385_rows_that_go.sql` (#1717) adds `tables_with_more_rows()` and `delete_rows_in_part()`: an organisation or a project that has more than one
   statement can delete goes in parts of 1,000 rows, with the rights of the caller. The names of the tables come from the catalogue
   (`apps/platform-api/src/privacy/in-parts.ts`), so a new table needs nothing. Expand only.
+- `0386_shared_requirement_places.sql` (#1710) writes `shared_requirement_places()` of 0312 anew: it reads each table once, so it answers in time
+  also right after many rows were written.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
