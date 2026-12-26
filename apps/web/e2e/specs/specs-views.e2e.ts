@@ -838,7 +838,7 @@ test('board drag timing: 20 drags from the drop to the move answer, p95 under 30
   expect(result.p95).toBeLessThan(300)
 })
 
-test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unscheduled item dropped on the chart, Alt+arrows, phases and a 503', async ({ browser, page, specsTeam, consoleGuard }) => {
+test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unscheduled item dropped on the chart, Alt+arrows, phases and a 503', async ({ browser, browserName, page, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Roadmap', key: 'RM' })
@@ -938,7 +938,9 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   const start = phases.locator('[data-phase-start]').last()
   await start.focus()
   const typed = plusDays(t, 16)
-  await page.keyboard.type(`${typed.slice(5, 7)}${typed.slice(8)}${typed.slice(0, 4)}`)
+  // Playwright's WebKit on Linux takes no digits in a field for a day: there the field gets the day at once
+  if (browserName === 'webkit' && process.platform === 'linux') await start.fill(typed)
+  else await page.keyboard.type(`${typed.slice(5, 7)}${typed.slice(8)}${typed.slice(0, 4)}`)
   await page.keyboard.press('Enter')
   await expect.poll(async () => (await client.call('specs.phases.list', { params: { orgId: team.orgId, projectId: project.id } })).items.map((p) => p.startDate)).toContain(typed)
   await expect(start).toHaveValue(typed)

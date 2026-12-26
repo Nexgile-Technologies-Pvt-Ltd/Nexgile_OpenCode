@@ -483,6 +483,8 @@ test('a dragged column width: the other person sees it, a reload keeps it, and t
   expect(await width(other)).toBe(before)
 
   await caretAtEndOf(page, 'Part')
+  // what came in above the text can have pushed it below the window
+  await firstHeader(page).scrollIntoViewIfNeeded()
   const box = (await firstHeader(page).boundingBox())!
   await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2)
   await expect(editorContent(page)).toHaveClass(/resize-cursor/)
