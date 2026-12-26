@@ -4,10 +4,10 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FlaskConical, Redo2, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FileDown, FlaskConical, Redo2, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { addColumn, changeColumn, clarified, paste, readSheet, removeColumn, renameRow, sheetOf, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Writing } from '@nexgile/agent-spec/tables'
+import { addColumn, changeColumn, clarified, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Writing } from '@nexgile/agent-spec/tables'
 import { formatDateTime, formatList } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -23,6 +23,7 @@ import { isKey } from '../code/keys'
 import type { StudioClient } from '../home-store'
 import { notNow } from '../not-now'
 import { studioProjectPath } from '../paths'
+import { saveAs } from '../save-as'
 import { studioProblem } from '../studio-errors'
 import type { TableQuestion } from './checking'
 import { ColumnDialog } from './ColumnDialog'
@@ -178,6 +179,17 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
     } catch {
       setTold(t('studio.tables.told.notCopied'))
     }
+  }
+  /** The table as it stands on the page. With a mistake in it, it would decide something else than what the person sees. */
+  const saveDmn = async () => {
+    grid.current?.flush()
+    const { base, draft: shown } = store.getSnapshot()
+    const { table: whole } = readDraft(base.rule, shown, { work: 0 })
+    if (!whole) return setTold(t('studio.tables.dmn.told.mistakes'))
+    const { writeDmn } = await import('@nexgile/agent-spec/dmn')
+    const { text, formulas } = writeDmn({ ...base.rule, ...sidesOf(base.rule, shown), table: whole })
+    saveAs(new Blob([text], { type: 'application/xml' }), `${base.rule.id}.dmn`)
+    setTold(formulas.length === 0 ? t('studio.tables.dmn.told.saved') : t('studio.tables.dmn.told.formulas', { count: formulas.length }))
   }
   /** Without Ctrl+V. The browser may ask the person first. */
   const pasteHere = async () => {
@@ -403,6 +415,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
             )}
             <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1">
               <Tool icon={Copy} label={t('studio.tables.tools.copy')} onPress={() => void copyAll()} name="copy-all" withWords />
+              <Tool icon={FileDown} label={t('studio.tables.dmn.save')} onPress={() => void saveDmn()} name="save-dmn" withWords />
               {mayEdit && <Tool icon={ClipboardPaste} label={t('studio.tables.tools.paste')} onPress={() => void pasteHere()} name="paste" withWords />}
             </span>
           </div>

@@ -5,6 +5,7 @@ import type { StudioRelease, StudioReleaseState } from '@nexgile/platform-client
 import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { ShellLink } from '../../shell/ShellLink'
+import { saveAs } from '../save-as'
 import { LINK, Problem, Reading } from '../changes/parts'
 import { useOnce } from '../once'
 import { useKept } from '../tests/use-kept'
@@ -25,12 +26,7 @@ function Elsewhere({ client, params, release, keyName, signature, onSignature, d
   const { value, error, again } = useKept(read)
   if (!value) return error === null ? <Reading text={t('studio.releases.sign.readingStatement')} /> : <Problem error={error} onRetry={again} />
   const load = () => {
-    const address = URL.createObjectURL(new Blob([bytesOf(value.toSign)], { type: 'application/octet-stream' }))
-    const link = document.createElement('a')
-    link.href = address
-    link.download = 'to-sign.bin'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(address), 1_000)
+    saveAs(new Blob([bytesOf(value.toSign)], { type: 'application/octet-stream' }), 'to-sign.bin')
   }
   return (
     <div className="flex min-w-0 flex-col gap-3" data-sign-elsewhere="">

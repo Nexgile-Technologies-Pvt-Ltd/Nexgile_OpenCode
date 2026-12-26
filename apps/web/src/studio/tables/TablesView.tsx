@@ -1,9 +1,9 @@
 /** The decision tables of a project (STU-9): a list of the rules that decide with one, and the table that the address names. */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '../EmptyState'
 import { PAGE_STACK } from '../layout'
-import { ArrowLeft, Plus, Table2, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, FileInput, Plus, Table2, TriangleAlert } from 'lucide-react'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -24,6 +24,9 @@ import { newTable, pathOfRule, ruleIn, tablesOf, type RuleFile } from './rule-fi
 import { TableEditor } from './TableEditor'
 import type { KeptTable } from './table-store'
 
+/** Few projects have such a file, so its reader is loaded when somebody asks for it. */
+const DmnDialog = lazy(() => import('./DmnDialog').then(({ DmnDialog: dialog }) => ({ default: dialog })))
+
 export default function TablesView({ project, version, files, read, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
@@ -37,6 +40,7 @@ export default function TablesView({ project, version, files, read, findings, ma
   const shown = file ?? (mayEdit && fresh?.file.rule.id === open ? fresh.file : null)
   useNameInTitle(shown?.rule.title ?? null)
   const [isMaking, setMaking] = useState(false)
+  const [isReading, setReading] = useState(false)
   const [saidBy, setSaidBy] = useState('')
   const openNew = (next: NonNullable<typeof fresh>, options?: { replace: boolean }) => {
     setFresh(next)
@@ -53,7 +57,12 @@ export default function TablesView({ project, version, files, read, findings, ma
       />
     )
   }
-  const createButton = mayEdit && <PrimaryButton onClick={() => setMaking(true)} className="gap-1.5" data-new-table=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.new.open')}</PrimaryButton>
+  const createButton = mayEdit && (
+    <div className="flex min-w-0 flex-wrap gap-2">
+      <PrimaryButton onClick={() => setMaking(true)} className="gap-1.5" data-new-table=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.new.open')}</PrimaryButton>
+      <SecondaryButton onClick={() => setReading(true)} className="gap-1.5" data-open-dmn=""><FileInput aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.dmn.from')}</SecondaryButton>
+    </div>
+  )
   /** Rules that nobody can read are not in the package, and one of them may have the table that is looked for. */
   const broken = [...read.package.broken].filter((path) => path.startsWith(pathOfRule('').replace(/\.yaml$/, '')))
   return (
@@ -97,6 +106,17 @@ export default function TablesView({ project, version, files, read, findings, ma
           </div>
         )}
       </div>
+      {isReading && (
+        <Suspense fallback={null}>
+          <DmnDialog
+            files={files} version={version} day={today()} onClose={() => setReading(false)}
+            onOpen={(next) => {
+              setReading(false)
+              openNew(next)
+            }}
+          />
+        </Suspense>
+      )}
       {isMaking && (
         <NewThingDialog
           part="rules" files={files} problem={null} heading={t('studio.tables.new.title')} onClose={() => setMaking(false)}

@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { DataSchemaSchema, PACKAGE_LIMITS, type DataSchema } from '@nexgile/agent-spec/schema'
 import { columnsOf, type TableColumn } from '@nexgile/agent-spec/tables'
-import { amountsWith, COLUMN_TYPES, formOf, hasRoom, nameFrom, newForm, readForm, typeOf } from '../column-form'
+import { amountsWith, COLUMN_TYPES, formOf, hasRoom, newForm, readForm, typeOf } from '../column-form'
+import { fieldNameFrom } from '@nexgile/agent-spec/edit'
 import { madeUp } from './made-up'
 
 const columns = columnsOf(madeUp().rule)
@@ -11,9 +12,9 @@ const column = (schema: DataSchema, name = 'field'): TableColumn => ({ kind: 'in
 describe('the name of a column', () => {
   test('follows from what people call it', () => {
     const none = new Set<string>()
-    expect(['Invoice amount', 'amount', 'Größe des Kunden', '  2nd reason ', 'customerId', 'VAT-ID', '金额', '🙂', 'constructor'].map((title) => nameFrom(title, none)))
+    expect(['Invoice amount', 'amount', 'Größe des Kunden', '  2nd reason ', 'customerId', 'VAT-ID', '金额', '🙂', 'constructor'].map((title) => fieldNameFrom(title, none)))
       .toEqual(['invoiceAmount', 'amount', 'grosseDesKunden', 'field', 'customerId', 'vatId', 'field', 'field', 'field'])
-    expect(nameFrom('Country', new Set(['country', 'country2']))).toBe('country3')
+    expect(fieldNameFrom('Country', new Set(['country', 'country2']))).toBe('country3')
   })
 
   test('is taken by another column of the same kind only, and has to be one that an expression can use', () => {

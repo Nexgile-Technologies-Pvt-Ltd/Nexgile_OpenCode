@@ -1704,6 +1704,147 @@
    "title": "Content of a file: numbers that YAML would change",
    "steps": "Save an agent with this content, and read the file again.",
    "expected": "It is saved as a draft and comes back byte for byte."
+  },
+  {
+   "id": "TAB-101",
+   "area": "tables",
+   "kind": "Boundary",
+   "priority": "P0",
+   "title": "An amount exactly at the edge of a row",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Rows: at most 5000.00, more than 5000.00. Cases: 4999.99, 5000.00, 5000.01, 0.00, -0.01.",
+   "expected": "Each amount is decided by exactly one row, and 5000.00 belongs to the first."
+  },
+  {
+   "id": "TAB-102",
+   "area": "tables",
+   "kind": "Boundary",
+   "priority": "P0",
+   "title": "Amounts that a floating-point number cannot hold",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. The edge is 90071992547409.93. Cases: one cent below, the edge, one cent above.",
+   "expected": "All three are decided exactly. No cent is lost."
+  },
+  {
+   "id": "TAB-103",
+   "area": "tables",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "A moment is compared with its parts of a second and its time zone",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. The edge is 2027-06-01T12:30:00.5Z. Cases: 12:30:00.4Z, 12:30:00.5Z, and 14:30:00.6+02:00.",
+   "expected": "The parts of a second and the time zone count.",
+   "issue": 1781
+  },
+  {
+   "id": "TAB-104",
+   "area": "tables",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "The last day of February in a leap year",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Rows: until 2028-02-28, from 2028-02-29. Cases: both days, 1 March, and 2027-02-29, which is no day.",
+   "expected": "Each day has its row. The day that does not exist is refused before the rule is asked."
+  },
+  {
+   "id": "TAB-105",
+   "area": "tables",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "The first row that fits decides, although a later one fits too",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Rows in this order: country DE, amount above 100, everything. Cases that fit one, two and three rows.",
+   "expected": "The order of the rows decides."
+  },
+  {
+   "id": "TAB-106",
+   "area": "tables",
+   "kind": "Negative",
+   "priority": "P0",
+   "title": "No row fits",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Rows for DE and AT only. Case: CH.",
+   "expected": "The run stops and says that no row fits. It does not go on with an empty answer."
+  },
+  {
+   "id": "TAB-107",
+   "area": "tables",
+   "kind": "Negative",
+   "priority": "P0",
+   "title": "Two rows fit although exactly one may",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Rows: at least 100, at most 100. Case: 100.",
+   "expected": "The run stops. Neither row is taken by chance."
+  },
+  {
+   "id": "TAB-108",
+   "area": "tables",
+   "kind": "Data integrity",
+   "priority": "P1",
+   "title": "Texts that look the same and are not",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Row for \"Straße\". Cases: \"Straße\", \"STRASSE\", \"straße\", \"Straße \" with a blank.",
+   "expected": "Only the text itself fits. Capital letters and blanks count."
+  },
+  {
+   "id": "TAB-109",
+   "area": "tables",
+   "kind": "Boundary",
+   "priority": "P2",
+   "title": "A table with 500 rows",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. One row for each number from 1 to 500. Cases: 1, 250, 500, and 501, which has no row.",
+   "expected": "The right row decides, and 501 stops the run."
+  },
+  {
+   "id": "TAB-110",
+   "area": "tables",
+   "kind": "Security",
+   "priority": "P1",
+   "title": "A value that looks like an expression",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Case: the text ${input.secret} and the text \" or true.",
+   "expected": "The text is a text. Nothing in it is calculated."
+  },
+  {
+   "id": "TAB-201",
+   "area": "tables",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Filter a list and add it up",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. sum(where(lines, \"customerId\", \"==\", \"C-7\"), \"amount\") for four lines, for an empty list, and for lines of others.",
+   "expected": "420.30 exactly, and 0 for the two others.",
+   "issue": 1769
+  },
+  {
+   "id": "TAB-202",
+   "area": "tables",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Sort a list and take the first ones",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. The two largest lines. F-3 and F-4 have the same amount.",
+   "expected": "F-3 and then F-4: those that are equal keep their order.",
+   "issue": 1769
+  },
+  {
+   "id": "TAB-203",
+   "area": "tables",
+   "kind": "Function",
+   "priority": "P1",
+   "title": "Each customer once",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. unique(lines, \"customerId\") of four lines of two customers.",
+   "expected": "C-7, C-9.",
+   "issue": 1769
+  },
+  {
+   "id": "TAB-204",
+   "area": "tables",
+   "kind": "Performance",
+   "priority": "P1",
+   "title": "A list with 1,000 items",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Filter, sort and add up 1,000 lines of 0.01 each.",
+   "expected": "The sum is 10.00 exactly, within the time of a normal try.",
+   "issue": 1769
+  },
+  {
+   "id": "TAB-301",
+   "area": "tables",
+   "kind": "Compatibility",
+   "priority": "P0",
+   "title": "A table that went into a DMN file and back decides the same",
+   "steps": "Save a workflow that asks one rule, and try it on the connected Runtime. Write the table as DMN, read the file, save what came back, and ask it five cases at the edges of its rows.",
+   "expected": "All five decisions are those of the first table.",
+   "issue": 1768
   }
  ],
  "results": [
@@ -3015,6 +3156,111 @@
    "actual": "saved, and the same bytes come back",
    "ms": 88,
    "at": "2026-12-26T16:44:47.004Z"
+  },
+  {
+   "id": "TAB-101",
+   "status": "pass",
+   "actual": "{\"amount\":\"4999.99\"}: {\"who\":\"team\"} | {\"amount\":\"5000.00\"}: {\"who\":\"team\"} | {\"amount\":\"5000.01\"}: {\"who\":\"finance\"} | {\"amount\":\"0.00\"}: {\"who\":\"team\"} | {\"amount\":\"-0.01\"}: {\"who\":\"team\"}",
+   "ms": 1567,
+   "at": "2026-12-26T18:13:23.412Z"
+  },
+  {
+   "id": "TAB-102",
+   "status": "pass",
+   "actual": "{\"amount\":\"90071992547409.92\"}: {\"who\":\"below\"} | {\"amount\":\"90071992547409.93\"}: {\"who\":\"edge\"} | {\"amount\":\"90071992547409.94\"}: {\"who\":\"above\"}",
+   "ms": 2213,
+   "at": "2026-12-26T18:13:24.058Z"
+  },
+  {
+   "id": "TAB-103",
+   "status": "pass",
+   "actual": "{\"at\":\"2027-06-01T12:30:00.4Z\"}: {\"who\":\"before\"} | {\"at\":\"2027-06-01T12:30:00.5Z\"}: {\"who\":\"after\"} | {\"at\":\"2027-06-01T14:30:00.6+02:00\"}: {\"who\":\"after\"}",
+   "ms": 2852,
+   "at": "2026-12-26T18:13:24.698Z"
+  },
+  {
+   "id": "TAB-104",
+   "status": "pass",
+   "actual": "{\"on\":\"2028-02-28\"}: {\"who\":\"before\"} | {\"on\":\"2028-02-29\"}: {\"who\":\"after\"} | {\"on\":\"2028-03-01\"}: {\"who\":\"after\"} | 2027-02-29: {\"state\":\"not_run\",\"failure\":{\"reason\":\"input_refused\",\"message\":\"The input does not fit: There is no day 2027-02-29 in the calendar.\"}}",
+   "ms": 2838,
+   "at": "2026-12-26T18:13:24.684Z"
+  },
+  {
+   "id": "TAB-105",
+   "status": "pass",
+   "actual": "{\"country\":\"DE\",\"amount\":\"500\"}: {\"who\":\"de\"} | {\"country\":\"FR\",\"amount\":\"500\"}: {\"who\":\"large\"} | {\"country\":\"FR\",\"amount\":\"100\"}: {\"who\":\"rest\"}",
+   "ms": 1814,
+   "at": "2026-12-26T18:13:25.227Z"
+  },
+  {
+   "id": "TAB-106",
+   "status": "pass",
+   "actual": "{\"country\":\"AT\"}: {\"who\":\"b\"} | {\"country\":\"CH\"}: stopped",
+   "ms": 1734,
+   "at": "2026-12-26T18:13:25.792Z"
+  },
+  {
+   "id": "TAB-107",
+   "status": "pass",
+   "actual": "{\"amount\":\"101\"}: {\"who\":\"a\"} | {\"amount\":\"100\"}: stopped",
+   "ms": 1324,
+   "at": "2026-12-26T18:13:26.008Z"
+  },
+  {
+   "id": "TAB-108",
+   "status": "pass",
+   "actual": "{\"word\":\"Straße\"}: {\"who\":\"same\"} | {\"word\":\"STRASSE\"}: {\"who\":\"other\"} | {\"word\":\"straße\"}: {\"who\":\"other\"} | {\"word\":\"Straße \"}: {\"who\":\"other\"}",
+   "ms": 1815,
+   "at": "2026-12-26T18:13:26.513Z"
+  },
+  {
+   "id": "TAB-109",
+   "status": "pass",
+   "actual": "{\"number\":1}: {\"who\":\"n1\"} | {\"number\":250}: {\"who\":\"n250\"} | {\"number\":500}: {\"who\":\"n500\"} | {\"number\":501}: stopped",
+   "ms": 1888,
+   "at": "2026-12-26T18:13:27.115Z"
+  },
+  {
+   "id": "TAB-110",
+   "status": "pass",
+   "actual": "{\"word\":\"${input.secret}\"}: {\"who\":\"other\",\"echo\":\"${input.secret}\"} | {\"word\":\"\\\" or true\"}: {\"who\":\"other\",\"echo\":\"\\\" or true\"} | {\"word\":\"' == '\"}: {\"who\":\"other\",\"echo\":\"' == '\"}",
+   "ms": 1750,
+   "at": "2026-12-26T18:13:27.542Z"
+  },
+  {
+   "id": "TAB-201",
+   "status": "pass",
+   "actual": "{\"lines\":[{\"invoiceId\":\"F-1\",\"customerId\":\"C-7\",\"amount\":\"12…: {\"total\":\"420.30\"} | {\"lines\":[{\"invoiceId\":\"F-2\",\"customerId\":\"C-9\",\"amount\":\"80…: {\"total\":\"0\"}",
+   "ms": 2144,
+   "at": "2026-12-26T18:13:28.152Z"
+  },
+  {
+   "id": "TAB-202",
+   "status": "pass",
+   "actual": "{\"lines\":[{\"invoiceId\":\"F-1\",\"customerId\":\"C-7\",\"amount\":\"12…: {\"ids\":\"F-3, F-4\"} | {\"lines\":[{\"invoiceId\":\"F-1\",\"customerId\":\"C-7\",\"amount\":\"12…: {\"ids\":\"F-1\"} | {\"lines\":[]}: {\"ids\":\"\"}",
+   "ms": 2179,
+   "at": "2026-12-26T18:13:28.692Z"
+  },
+  {
+   "id": "TAB-203",
+   "status": "pass",
+   "actual": "{\"lines\":[{\"invoiceId\":\"F-1\",\"customerId\":\"C-7\",\"amount\":\"12…: {\"ids\":\"C-7, C-9\"}",
+   "ms": 1700,
+   "at": "2026-12-26T18:13:28.815Z"
+  },
+  {
+   "id": "TAB-204",
+   "status": "pass",
+   "actual": "{\"lines\":[{\"invoiceId\":\"F-0\",\"customerId\":\"C-1\",\"amount\":\"0.…: {\"total\":\"10.00\"}",
+   "ms": 1711,
+   "at": "2026-12-26T18:13:29.253Z"
+  },
+  {
+   "id": "TAB-301",
+   "status": "pass",
+   "actual": "{\"amount\":\"999.99\",\"country\":\"FR\",\"new_customer\":false}: {\"who\":\"team\",\"days\":1} | {\"amount\":\"999.99\",\"country\":\"DE\",\"new_customer\":true}: {\"who\":\"board\",\"days\":10} | {\"amount\":\"1000.00\",\"country\":\"AT\",\"new_customer\":true}: {\"who\":\"finance\",\"days\":3} | {\"amount\":\"4999.99\",\"country\":\"FR\",\"new_customer\":false}: {\"who\":\"board\",\"days\":10} | {\"amount\":\"5000.00\",\"country\":\"DE\",\"new_customer\":false}: {\"who\":\"board\",\"days\":10}",
+   "ms": 1967,
+   "at": "2026-12-26T18:13:48.565Z"
   }
  ]
 }

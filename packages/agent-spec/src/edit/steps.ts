@@ -1,7 +1,7 @@
 /** The commands on the steps of one workflow. Each one changes the copy that it gets, or throws and leaves the file as it is. */
 import type { PackageFiles } from '../files/read.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
-import { ID_PATTERN, idProblem } from '../schema/text.ts'
+import { fieldNameProblem, ID_PATTERN, idProblem } from '../schema/text.ts'
 import { STEP_KINDS, type StepPath } from '../schema/workflows.ts'
 import { putIn, takeOut } from './order.ts'
 import { EditError } from './problem.ts'
@@ -95,6 +95,17 @@ export function freeId(wish: string, taken: ReadonlySet<string>): string {
 export function idFrom(title: string, instead: string, taken: ReadonlySet<string>): string {
   const words = title.normalize('NFKD').replace(/\p{M}/gu, '').replaceAll('ß', 'ss').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')
   return freeId(ID_PATTERN.test(words) && idProblem(words) === null ? words : instead, taken)
+}
+
+/** The name of a field: `Invoice amount` is `invoiceAmount`. A title without a letter from a to z gives `field`, `field2` and so on. */
+export function fieldNameFrom(title: string, taken: ReadonlySet<string>): string {
+  const camel = (id: string) => id.replaceAll(/-+([a-z0-9])/g, (_, first: string) => first.toUpperCase())
+  const plain = camel(idFrom(title.replaceAll(/(\p{Ll})(\p{Lu})/gu, '$1 $2'), 'field', new Set()))
+  const base = fieldNameProblem(plain) === null ? plain : 'field'
+  for (let count = 1; ; count++) {
+    const name = count === 1 ? base : `${base}${count}`
+    if (!taken.has(name)) return name
+  }
 }
 
 function checkId(id: string, taken: ReadonlySet<string>): void {

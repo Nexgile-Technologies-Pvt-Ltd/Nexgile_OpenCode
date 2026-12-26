@@ -37,7 +37,7 @@ export type { EditCode, EditProblem, PlaceOfUse } from './problem.ts'
 export type { StepAt } from './raw.ts'
 export { usesOfRule, type PartOfRule } from './rule-names.ts'
 export { usesOfThing } from './things.ts'
-export { idFrom, type ListAt, type Where } from './steps.ts'
+export { fieldNameFrom, idFrom, type ListAt, type Where } from './steps.ts'
 
 export interface NewStep {
   /** Without it, the step gets one from its title. */
