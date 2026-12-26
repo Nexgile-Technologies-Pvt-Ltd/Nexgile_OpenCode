@@ -4,6 +4,8 @@
  */
 
 import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   approvedAllows,
   browserProjectCommands,
@@ -102,6 +104,27 @@ describe('parseBrowserProjectFile', () => {
   it('warns that ready-made groups are not available', () => {
     const parsed = parseBrowserProjectFile(JSON.stringify({ groups: ['google'] }))
     expect(parsed.warnings.some(w => w.includes('google'))).toBe(true)
+  })
+
+  it('warns when the passwords of an environment may be typed on any address', () => {
+    const of = (sites: string[], accounts: Record<string, unknown> = { admin: { password: 'secret:shop-admin' } }) =>
+      parseBrowserProjectFile(JSON.stringify({ environments: { staging: { kind: 'staging', url: 'https://staging.example.com', sites, accounts } } }))
+    const open = of(['login.example.com', ' * '])
+    expect(open.warnings).toEqual([expect.stringMatching(/^environments\.staging\.sites: "\*" is every address/)])
+    expect(open.environments).toHaveLength(1)
+    expect(of(['login.example.com', '*.example.com']).warnings).toEqual([])
+    // without an account nothing is typed there
+    expect(of(['*'], {}).warnings).toEqual([])
+  })
+
+  it('reads the examples of the guide on the file as they stand there', () => {
+    const guide = readFileSync(join(import.meta.dir, '../../../../../docs/specs/test-accounts-file.md'), 'utf8')
+    const examples = [...guide.matchAll(/^```\n(\{\n[\s\S]*?\n\})\n```$/gm)].map(m => parseBrowserProjectFile(m[1]))
+    expect(examples).toHaveLength(2)
+    for (const parsed of examples) {
+      expect(parsed).toMatchObject({ valid: true, errors: [], warnings: [] })
+      expect(parsed.environments.map(e => [e.name, e.kind, Object.keys(e.accounts)[0]])).toEqual([['staging', 'staging', 'customer']])
+    }
   })
 })
 

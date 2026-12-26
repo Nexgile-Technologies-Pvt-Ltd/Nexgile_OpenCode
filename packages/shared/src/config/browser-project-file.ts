@@ -401,6 +401,9 @@ function toEnvironment(name: string, config: BrowserEnvironmentConfig, errors: s
     return undefined
   }
   checkSites(config.sites ?? [], `${label}.sites`, errors)
+  if ((config.sites ?? []).some((site) => site.trim() === '*') && Object.keys(config.accounts ?? {}).length > 0) {
+    warnings.push(`${label}.sites: "*" is every address, so the browser may type the passwords of this environment's accounts on any page. List the addresses that it needs.`)
+  }
   checkSites(config.block ?? [], `${label}.block`, errors)
   return {
     name,
