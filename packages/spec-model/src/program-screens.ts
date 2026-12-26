@@ -46,7 +46,7 @@ export interface ProgramButton {
 
 export interface ProgramMessage {
   text: string;
-  /** What was done before it, as the end of a sentence that begins with "when"; null when nobody knows. */
+  /** What was done before it, in a few words; null when nobody knows. A rule says it behind "Trigger:", so any words fit. */
   when: string | null;
 }
 
@@ -273,7 +273,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     options: (l) => ` of ${l}`,
     button: (n) => `The screen has the button ${n}.`,
     leadsTo: (n, to) => `${n} leads to ${to}.`,
-    message: (t, w) => (w ? `The program shows ${t} when ${w}.` : `The program shows ${t} on this screen.`),
+    message: (t, w) => (w ? `The program shows ${t}. Trigger: ${w}.` : `The program shows ${t} on this screen.`),
     cannotBeEmpty: (f, a) => `${f} cannot be left empty${a ? `: the program answers ${a}` : ''}.`,
     canBeEmpty: (f) => `${f} can be left empty.`,
     sides: (f, t, r, a) => `${f} takes ${t} and refuses ${r}${a ? ` with ${a}` : ''}.`,

@@ -413,12 +413,12 @@ export const SeenProgramScreen = {
     .array(z.strictObject({ name: line(L.nameChars), leadsTo: line(L.nameChars).optional().describe('The name of the screen it opened, once you pressed it') }))
     .max(L.buttons)
     .default([])
-    .describe('Buttons, links and entries of menus'),
+    .describe('Buttons, links and entries of menus. Of a button that a list has for each of its records, only the first'),
   messages: z
-    .array(z.strictObject({ text: line(L.textChars).describe('Word for word'), when: line(L.textChars).optional().describe('What you did before it') }))
+    .array(z.strictObject({ text: line(L.textChars).describe('Word for word'), when: line(L.textChars).optional().describe('What you did just before it, such as: Save pressed without a customer. Leave it out when you did nothing') }))
     .max(L.messages)
     .default([])
-    .describe('Errors, warnings and confirmations that you saw'),
+    .describe('Errors, warnings and confirmations that you saw. No labels or headings, and no data of a record'),
 }
 export const SeenProgramTry = {
   screen: line(L.nameChars).describe('The name of a screen that is recorded'),

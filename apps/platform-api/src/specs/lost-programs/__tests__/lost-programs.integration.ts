@@ -245,7 +245,7 @@ describe('the document', () => {
       `“Amount” takes 9999.99 and refuses 10000 with “${MESSAGE}”.`,
       'The screen has the field “Terms”: a choice of “14 days”, “30 days”.',
       '“Save” leads to “Invoice”.',
-      'The program shows “Customer is missing.” when Save is pressed without a customer.',
+      'The program shows “Customer is missing.”. Trigger: Save is pressed without a customer.',
       'The screen has the button “Print”.',
     ])
     expect(rules.items.map((r) => r.certainty!.state)).toEqual(rules.items.map(() => 'observed'))

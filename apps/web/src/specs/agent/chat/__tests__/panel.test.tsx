@@ -737,7 +737,7 @@ describe('AGT-4.3: the box’s chips and files', () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
   })
 
-  test('a file uploads with its percent and a progress bar; Ask waits; a refused one says why', () => {
+  test('a file uploads with its percent and a progress bar; Ask waits; a refused one says why and is removed before the question goes', () => {
     const uploading = view({ draft: 'Draft requirements', files: [fileOf({ status: 'uploading', percent: 42, attachmentId: ID(5) })] }, box)
     expect(textOf(uploading)).toContain('Uploading 42%')
     expect(uploading).toMatch(/<progress[^>]*max="100"[^>]*value="42"/)
@@ -747,8 +747,13 @@ describe('AGT-4.3: the box’s chips and files', () => {
     const refused = view({ draft: 'Q', files: [fileOf({ status: 'refused', reason: 'secret_in_attachment' })] }, box)
     expect(textOf(refused)).toContain(en('specs.agent.chat.files.reason.secret_in_attachment'))
     expect(refused).toContain('data-chat-file="refused"')
-    // a refused file does not hold the question back
-    expect(refused).not.toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
+    // #1111: a question about "the attached file" went to the agent without it: the file is taken out first
+    for (const status of ['refused', 'failed', 'interrupted'] as const) {
+      const html = view({ draft: 'Q', files: [fileOf({ status, reason: status === 'interrupted' ? null : 'upload' })] }, box)
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
+      expect(textOf(html)).toContain(en('specs.agent.chat.files.removeFailed'))
+    }
+    expect(view({ draft: 'Q', files: [] }, box)).not.toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
     expect(refused).toContain(`aria-label="${en('specs.agent.chat.files.remove', { name: 'brief.pdf' })}"`)
   })
 

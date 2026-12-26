@@ -8025,6 +8025,7 @@
   "specs.agent.chat.files.refused.tooMany": "“{{name}}” was not added: a question takes at most {{max}} files.",
   "specs.agent.chat.files.refused.type": "“{{name}}” was not added: attach a PDF, Word, PowerPoint, Excel, OpenDocument, RTF, Visio, draw.io, CSV, Markdown, text or HTML file, a meeting's transcript (.vtt or .srt), a saved email (.msg or .eml), or an image (PNG, JPEG, GIF or WebP).",
   "specs.agent.chat.files.remove": "Remove {{name}}",
+  "specs.agent.chat.files.removeFailed": "A file is not attached. Remove it, or remove it and attach it again, to ask.",
   "specs.agent.chat.files.status.hashing": "Preparing…",
   "specs.agent.chat.files.status.interrupted": "The upload was interrupted. Remove it and attach the file again.",
   "specs.agent.chat.files.status.processing": "Reading the file…",

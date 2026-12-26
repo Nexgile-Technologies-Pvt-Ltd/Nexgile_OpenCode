@@ -79,7 +79,7 @@ import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, item
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfSent, refOfTarget } from './references'
-import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import { filesBusy, filesFailed, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { KnowledgeRead } from './KnowledgeRead'
@@ -1047,13 +1047,14 @@ export function AskAgentView(props: AskAgentViewProps) {
   const streaming = streamingAnswer(state.messages)
   const chars = [...state.draft].length
   const tooLong = chars > AGENT_CHAT_LIMITS.messageChars
-  // AGT-4.3: the files go once they are ready; an item the platform said is gone is removed first
+  // AGT-4.3: the files go once they are ready; one that did not arrive and an item that is gone are removed first
   const waiting = filesBusy(state.files)
+  const failed = filesFailed(state.files)
   const gone = state.references.some((r) => r.gone)
   // AGT-9: while an answer streams, Queue (the default) and Steer, while they are on and fewer than 3 wait
   const queuing = !!streaming && props.queueOn === true
   const queueFull = queuing && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat
-  const canSend = !state.busy && (!streaming || (queuing && !queueFull)) && state.draft.trim().length > 0 && !tooLong && !waiting && !gone
+  const canSend = !state.busy && (!streaming || (queuing && !queueFull)) && state.draft.trim().length > 0 && !tooLong && !waiting && !failed && !gone
   const canSteer = canSend && queuing && steerable(state)
   // AGT-4.3: files dropped anywhere on the chat (not only on the box): a drop beside it would open the file instead
   const [dropping, setDropping] = useState(false)
@@ -1099,6 +1100,7 @@ export function AskAgentView(props: AskAgentViewProps) {
       chars={chars}
       tooLong={tooLong}
       waiting={waiting}
+      failed={failed}
       gone={gone}
       dropping={dropping}
       submit={submit}
@@ -1152,7 +1154,7 @@ export function AskAgentView(props: AskAgentViewProps) {
 }
 
 /** The open chat: its setup card or problem, its title and Delete, its messages, Cancel, the chip and the question box. */
-function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, waiting, gone, dropping, submit, ids }: {
+function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, waiting, failed, gone, dropping, submit, ids }: {
   props: AskAgentViewProps
   streaming: AgentChatMessage | null
   open: AgentChat | null
@@ -1162,6 +1164,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   chars: number
   tooLong: boolean
   waiting: boolean
+  failed: boolean
   gone: boolean
   dropping: boolean
   submit(e: SyntheticEvent): void
@@ -1309,6 +1312,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`} data-chat-hint="">
             {t(tooLong ? 'specs.agent.chat.tooLong' : props.layout === 'split' ? 'specs.agent.chat.hint' : 'specs.agent.drawer.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
             {waiting && <> {t('specs.agent.chat.files.wait')}</>}
+            {failed && <span data-chat-files-failed=""> {t('specs.agent.chat.files.removeFailed')}</span>}
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
             {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
           </p>

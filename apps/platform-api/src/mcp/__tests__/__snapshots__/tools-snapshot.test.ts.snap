@@ -29928,7 +29928,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "buttons": {
           "default": [],
-          "description": "Buttons, links and entries of menus",
+          "description": "Buttons, links and entries of menus. Of a button that a list has for each of its records, only the first",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -29998,7 +29998,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "messages": {
           "default": [],
-          "description": "Errors, warnings and confirmations that you saw",
+          "description": "Errors, warnings and confirmations that you saw. No labels or headings, and no data of a record",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -30008,7 +30008,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "when": {
-                "description": "What you did before it",
+                "description": "What you did just before it, such as: Save pressed without a customer. Leave it out when you did nothing",
                 "maxLength": 500,
                 "type": "string",
               },

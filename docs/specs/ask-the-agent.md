@@ -275,7 +275,8 @@ the question box, with × to remove it, and goes with the next question only:
   stays text). PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, Markdown, text and HTML files, old Office files and saved emails
   ([where the server reads them](knowledge.md#how-an-old-office-file-is-read)) and images (PNG, JPEG, GIF, WebP), each
   at most 25 MB, at most 20 per question. A file's chip shows its progress while it uploads ("Uploading 42%"), then
-  "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. The files attached to a saved email are only named: attach them
+  "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. A file whose
+  upload or reading failed holds the question back until you remove it, so that no question about a file goes without it. The files attached to a saved email are only named: attach them
   too when the agent should read them. The box
   refuses at once, with a sentence, a file of another type, an empty file, one over 25 MB and a 21st file, and the
   platform refuses the same. A file whose text looks like it holds a secret (a key, a password) is refused and

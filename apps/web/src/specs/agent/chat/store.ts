@@ -129,6 +129,11 @@ export function filesBusy(files: readonly DraftFile[]): boolean {
   return files.some((f) => f.status === 'waiting' || f.status === 'hashing' || f.status === 'uploading' || f.status === 'processing')
 }
 
+/** A file that did not arrive (its upload or its reading failed, or it was refused): the question waits until it is taken out. */
+export function filesFailed(files: readonly DraftFile[]): boolean {
+  return files.some((f) => f.status === 'refused' || f.status === 'failed' || f.status === 'interrupted')
+}
+
 /** DRD-1: a file's reading notes, when it has any. */
 const readingOf = (a: AgentChatAttachment): Pick<DraftFile, 'readingReport'> => (a.readingReport?.length > 0 ? { readingReport: a.readingReport } : {})
 
@@ -902,8 +907,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (streaming && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat) return false
       const steer = streaming && delivery === 'steer'
       if (steer && !steerable(state)) return false
-      // AGT-4.3: the files go when they are ready, and an item the platform said is gone is removed first
-      if (filesBusy(state.files) || state.references.some((r) => r.gone)) return false
+      // AGT-4.3: the files go when they are ready, and one that did not arrive or an item that is gone is removed first:
+      // a question about "the attached file" must not reach the agent without it
+      if (filesBusy(state.files) || filesFailed(state.files) || state.references.some((r) => r.gone)) return false
       set({ busy: true, problem: null })
       let chatId = state.chatId
       const refs = state.references
@@ -927,11 +933,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
             }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
-        // the chips went with the question (a refused or failed file goes too: it can no longer be sent)
+        // the chips went with the question
         const taken = new Set(ready.map((f) => f.key))
         setFiles(
           chatId,
-          filesOf(chatId).filter((f) => !taken.has(f.key) && f.status !== 'refused' && f.status !== 'failed'),
+          filesOf(chatId).filter((f) => !taken.has(f.key)),
         )
         // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next
         set({ draft: '', references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })

@@ -294,6 +294,10 @@ describe('files', () => {
     expect(routes(calls)).not.toContain('specs.agentChats.send')
     listed = [attachment(1, { status: 'ready' }), attachment(2, { status: 'failed', reason: 'timeout' })]
     await runTimers()
+    // #1111: b.pdf did not arrive: the question does not go without it until the person takes it out
+    expect(await store.send()).toBe(false)
+    expect(routes(calls)).not.toContain('specs.agentChats.send')
+    await store.removeFile(store.snapshot().files.find((f) => f.status === 'failed')!.key)
     expect(await store.send()).toBe(true)
     expect(calls.find((c) => c.route === 'specs.agentChats.send')!.input.body).toEqual({ text: 'Draft requirements from these', attachmentIds: [ID(1)] })
     expect(store.snapshot().files).toEqual([])

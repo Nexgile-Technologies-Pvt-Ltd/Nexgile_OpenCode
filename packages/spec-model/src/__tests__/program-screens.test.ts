@@ -157,7 +157,7 @@ describe('the rules', () => {
       '“Save” leads to “Invoice”.',
       'The screen has the button “Print”.',
       // the message that answered a value is told with the value, once
-      'The program shows “Saved.” when Save is pressed.',
+      'The program shows “Saved.”. Trigger: Save is pressed.',
       'The program shows “Welcome” on this screen.',
     ]);
   });
@@ -173,7 +173,7 @@ describe('the rules', () => {
   test('words of the program stay words, whatever they look like', () => {
     const [f, m] = texts(screen('S', { fields: [field('**Total** [x](https://evil.example)')], messages: [{ text: '<img src=x> `R-1`\n# Head', when: '*wrong*' }] }));
     expect(f).toBe('The screen has the field “\\*\\*Total\\*\\* \\[x\\](https://evil.example)”: text.');
-    expect(m).toBe('The program shows “\\<img src=x\\> \\`R-1\\` # Head” when \\*wrong\\*.');
+    expect(m).toBe('The program shows “\\<img src=x\\> \\`R-1\\` # Head”. Trigger: \\*wrong\\*.');
   });
 
   test('the document says at its head that the source is lost, and its rules are found as rules', () => {
