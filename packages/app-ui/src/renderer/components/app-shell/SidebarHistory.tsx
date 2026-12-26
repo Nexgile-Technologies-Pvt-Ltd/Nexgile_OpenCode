@@ -156,6 +156,22 @@ export interface HistoryBuildOptions {
 
 const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path
 
+/** Whether one of a session's sub-sessions, at any depth, waits for the person, or works: what its row says while they are folded away. */
+export function subSessionsState(
+  id: string,
+  children: ReadonlyMap<string, readonly SessionMeta[]>,
+  waits: (id: string) => boolean,
+): { waiting: boolean; working: boolean } {
+  let working = false
+  for (const child of children.get(id) ?? []) {
+    if (waits(child.id)) return { waiting: true, working: true }
+    const below = subSessionsState(child.id, children, waits)
+    if (below.waiting) return below
+    working ||= child.isProcessing === true || below.working
+  }
+  return { waiting: false, working }
+}
+
 /**
  * Split sessions into pinned and grouped rows (by project, folder or status); sub-sessions hang off
  * their parent. Sorting and the unread filter apply to the grouped rows; Pinned always lists all.
@@ -292,6 +308,7 @@ export function SidebarHistory({
   const renderSession = (s: SessionMeta, opts: { depth?: number; leadingIcon?: boolean } = {}) => {
     const family = children.get(s.id)
     const familyOpen = openFamilies.has(s.id)
+    const folded = family && !familyOpen ? subSessionsState(s.id, children, hasPendingPrompt) : null
     return (
       <React.Fragment key={s.id}>
         <HistorySessionRow
@@ -299,7 +316,8 @@ export function SidebarHistory({
           depth={opts.depth ?? 0}
           leadingIcon={opts.leadingIcon}
           isSelected={selectedSessionId === s.id}
-          needsYou={hasPendingPrompt(s.id)}
+          needsYou={hasPendingPrompt(s.id) || folded?.waiting === true}
+          isWorking={s.isProcessing === true || folded?.working === true}
           subSessionCount={family?.length ?? 0}
           subSessionsOpen={familyOpen}
           onToggleSubSessions={() => toggleFamily(s.id)}
@@ -543,6 +561,7 @@ function HistorySessionRow({
   leadingIcon,
   isSelected,
   needsYou,
+  isWorking,
   subSessionCount,
   subSessionsOpen,
   onToggleSubSessions,
@@ -555,6 +574,7 @@ function HistorySessionRow({
   leadingIcon?: boolean
   isSelected: boolean
   needsYou: boolean
+  isWorking: boolean
   subSessionCount: number
   subSessionsOpen: boolean
   onToggleSubSessions: () => void
@@ -654,7 +674,7 @@ function HistorySessionRow({
               {needsYou ? (
                 // Before the working mark: a chat that waits for an answer is still in its turn
                 <span role="img" className="size-2 rounded-full bg-info-solid" aria-label={t("session.runState.needsYou")} title={t("session.runState.needsYou")} />
-              ) : item.isProcessing ? (
+              ) : isWorking ? (
                 <StarSpinner className="text-[0.9375rem] text-accent" label={t("session.runState.working")} />
               ) : failed ? (
                 <span className="size-2 rounded-full bg-destructive-solid" aria-label={t("session.runState.failed")} />

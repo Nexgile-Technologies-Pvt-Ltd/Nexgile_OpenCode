@@ -57,6 +57,15 @@ test('deletion and protected-path writes ask even in Execute mode, and are never
   mkdirSync(join(folder, 'build-output'))
   await sendMessage(window, 'please delete the build output again')
   await expect(visible(window.getByText(/Always asks \(permanent deletion\)/))).toBeVisible({ timeout: 60_000 })
+
+  // From another chat, the status bar says that one waits, and opens it
+  await window.locator('[data-tutorial="new-chat-button"]').first().click()
+  await expect(visible(window.getByText(/Always asks \(permanent deletion\)/))).toHaveCount(0)
+  const waiting = window.getByTestId('status-bar-others-waiting')
+  await expect(waiting).toHaveText('+1 waiting for you')
+  await waiting.click()
+  await expect(visible(window.getByText(/Always asks \(permanent deletion\)/))).toBeVisible()
+  await expect(waiting).toHaveCount(0)
   await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
   expect(existsSync(join(folder, 'build-output'))).toBe(true)

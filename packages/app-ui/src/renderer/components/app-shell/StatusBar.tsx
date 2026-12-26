@@ -21,11 +21,13 @@ import {
 import type { SourceControlStatus } from '@nexgile/shared/protocol'
 import { StarSpinner } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
-import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
 import { workbenchOpenAtom, openFileInWorkbench, showWorkbenchSideView } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useWaitingFor } from '@/hooks/useWaitingFor'
 import { useEditorStatus } from '@/lib/editor-status'
+import { navigate, routes } from '@/lib/navigate'
+import { getSessionTitle } from '@/utils/session'
 import { useExtensionWorkspaceFolder } from '@/lib/extensions'
 import { useOptionalActionRegistry } from '@/actions'
 import { agentStateOf, displayPath, languageName } from './status-bar-state'
@@ -133,12 +135,13 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
   const agent = sessionId ? agentStateOf(meta, waitingFor(sessionId)) : null
   // Other sessions the agent is working in, and those of them that wait for the person
   let othersWorking = 0
-  let othersWaiting = 0
+  const othersWaiting: SessionMeta[] = []
   for (const [id, other] of metaMap) {
     if (id === sessionId || !other.isProcessing) continue
-    if (waitingFor(id)) othersWaiting += 1
+    if (waitingFor(id)) othersWaiting.push(other)
     else othersWorking += 1
   }
+  const nextWaiting = othersWaiting[0]
 
   // The agent may have changed the branch or files: refresh when a turn ends
   const git = useGitStatus(workingDirectory, meta?.isProcessing)
@@ -187,8 +190,19 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
             {agent === 'idle' && <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             <span className="truncate">{t(`statusBar.agent.${agent}`)}</span>
             {othersWorking > 0 && <span className="text-muted-foreground">{t('statusBar.othersWorking', { count: othersWorking })}</span>}
-            {othersWaiting > 0 && <span className="text-accent">{t('statusBar.othersWaiting', { count: othersWaiting })}</span>}
           </span>
+        )}
+        {/* It may be a task's chat that no list shows (folded under its run): the bar opens it */}
+        {agent && nextWaiting && (
+          <button
+            type="button"
+            onClick={() => navigate(routes.view.allSessions(nextWaiting.id))}
+            className={cn(ITEM, BUTTON, 'text-accent')}
+            title={t('statusBar.openWaiting', { title: getSessionTitle(nextWaiting) })}
+            data-testid="status-bar-others-waiting"
+          >
+            {t('statusBar.othersWaiting', { count: othersWaiting.length })}
+          </button>
         )}
       </div>
       <div className="flex items-center gap-1 h-full min-w-0">

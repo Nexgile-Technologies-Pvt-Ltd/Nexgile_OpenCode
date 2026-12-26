@@ -195,6 +195,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 | 42.2 | Corner: dependency cycle or unknown task reference in _Depends_ | Reported, nothing runs | unit tasks-md › reports unknown refs and cycles |
 | 42.3 | Corner: checkboxes inside code fences; CRLF files | Ignored / line endings kept | unit tasks-md.test.ts |
 | 42.4 | Corner: optional tasks | Skipped unless asked | unit run-plan › runs one task, and optional ones on request |
+| 42.5 | Corner: a task of the run waits for an answer while another chat is open | The run's row in the chat list shows that something waits, the status bar's "+1 waiting for you" opens that chat, and the run's own chat says how far it is instead of offering Run again | e2e always-ask; unit sidebar-history-workstreams › a session whose sub-sessions are folded away, subtask-run-state |
 
 **End-to-end tests (real app)**
 

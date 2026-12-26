@@ -29640,6 +29640,7 @@
   "statusBar.cursor": "Ln {{line}}, Col {{column}}",
   "statusBar.detached": "detached at {{head}}",
   "statusBar.label": "Status bar",
+  "statusBar.openWaiting": "Open {{title}}",
   "statusBar.othersWaiting": "+{{count}} waiting for you",
   "statusBar.othersWorking": "+{{count}} more working",
   "statusBar.problems": "Problems: {{errors}}, {{warnings}}",

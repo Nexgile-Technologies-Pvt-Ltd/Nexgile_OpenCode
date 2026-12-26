@@ -5,7 +5,7 @@ import type { SessionMeta } from '@/atoms/sessions'
 // The theme context reads bundled themes with Vite's import.meta.glob, which bun test lacks
 // mock-module-hygiene: so the real module cannot load here, and there is nothing to spread
 mock.module('@/context/ThemeContext', () => ({ ThemeProvider: () => null, useTheme: () => ({}) }))
-const { buildHistory, historyProjectGroupId, HISTORY_RECENTS_GROUP } = await import('../SidebarHistory')
+const { buildHistory, historyProjectGroupId, HISTORY_RECENTS_GROUP, subSessionsState } = await import('../SidebarHistory')
 
 // The sidebar's Recents with Threads on: a workstream's sessions live in it, archived or not
 // (PRJ-04); with Threads off, a workstream is a plain project and its sessions are grouped under it.
@@ -57,5 +57,28 @@ describe('sidebar Recents and workstreams', () => {
     const result = buildHistory([session('pinned-thread', { projectId: 'active', isFlagged: true })], projects, opts(true))
     expect(result.pinnedSessions.map(s => s.id)).toEqual(['pinned-thread'])
     expect(result.groups).toEqual([])
+  })
+})
+
+describe('a session whose sub-sessions are folded away', () => {
+  const run = [
+    session('run'),
+    session('task-1', { parentSessionId: 'run' }),
+    session('task-2', { parentSessionId: 'run', isProcessing: true }),
+    session('helper', { parentSessionId: 'task-1', isProcessing: true }),
+    session('quiet'),
+    session('done', { parentSessionId: 'quiet' }),
+  ]
+  const { children } = buildHistory(run, [], opts(true))
+
+  it('says that one of them waits for the person, at any depth, before that others work', () => {
+    expect(subSessionsState('run', children, id => id === 'task-2').waiting).toBe(true)
+    expect(subSessionsState('run', children, id => id === 'helper').waiting).toBe(true)
+  })
+
+  it('says that they work, and nothing when all are done or there are none', () => {
+    expect(subSessionsState('run', children, () => false)).toEqual({ waiting: false, working: true })
+    expect(subSessionsState('quiet', children, () => false)).toEqual({ waiting: false, working: false })
+    expect(subSessionsState('done', children, () => true)).toEqual({ waiting: false, working: false })
   })
 })

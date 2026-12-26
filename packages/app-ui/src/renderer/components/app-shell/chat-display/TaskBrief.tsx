@@ -1,12 +1,16 @@
 import * as React from 'react'
+import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Play } from 'lucide-react'
 import { toast } from 'sonner'
-import { Spinner, type FileOpenHandler } from '@nexgile/ui'
+import { Spinner, StarSpinner, type FileOpenHandler } from '@nexgile/ui'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { useOpenTaskEditor } from '@/hooks/useOpenTaskEditor'
+import { runProgress } from '../kanban/subtask-run-state'
 import { taskBriefFromSpec, type TaskBriefContent } from './task-brief'
 
 function BriefSection({ label, children }: { label: string; children: React.ReactNode }) {
@@ -24,6 +28,8 @@ interface TaskBriefProps {
   compact?: boolean
   /** The run call is in flight */
   starting?: boolean
+  /** The task's run goes on: how far it is takes the place of Run (the server refuses a second run) */
+  progress?: ReturnType<typeof runProgress>
   onRun?: () => void
   onEdit?: () => void
   onOpenUrl?: (url: string) => void
@@ -31,7 +37,7 @@ interface TaskBriefProps {
 }
 
 /** An unrun task's goal, acceptance criteria and subtasks, with Run and Edit. */
-export function TaskBrief({ brief, compact = false, starting = false, onRun, onEdit, onOpenUrl, onOpenFile }: TaskBriefProps) {
+export function TaskBrief({ brief, compact = false, starting = false, progress, onRun, onEdit, onOpenUrl, onOpenFile }: TaskBriefProps) {
   const { t } = useTranslation()
   return (
     // The top padding clears the scroll area's 32px top fade together with the column's own,
@@ -50,7 +56,7 @@ export function TaskBrief({ brief, compact = false, starting = false, onRun, onE
           <ol className="flex flex-col gap-1">
             {brief.subtasks.map((title, index) => (
               <li key={index} className="flex gap-2.5">
-                <span className="w-4 shrink-0 text-right tabular-nums text-tertiary">{index + 1}</span>
+                <span className="min-w-5 shrink-0 whitespace-nowrap text-right tabular-nums text-tertiary">{index + 1}</span>
                 <span className="min-w-0">{title}</span>
               </li>
             ))}
@@ -59,7 +65,12 @@ export function TaskBrief({ brief, compact = false, starting = false, onRun, onE
       )}
       {(onRun || onEdit) && (
         <div className="flex flex-wrap items-center gap-2">
-          {onRun && (
+          {progress ? (
+            <span role="status" className="flex items-center gap-2 text-label text-secondary" data-testid="task-brief-progress">
+              <StarSpinner className="text-label text-accent" />
+              {t('specs.tasks.running', { ...progress })}
+            </span>
+          ) : onRun && (
             <Button variant="primary" onClick={onRun} disabled={starting}>
               {starting ? <Spinner className="text-label" /> : <Play />}
               {starting ? t('tasks.starting') : t('tasks.runTask')}
@@ -117,6 +128,14 @@ export function TaskBriefState({ workspaceId, sessionId, taskSlug, title, compac
     }
   }, [workspaceId, taskSlug, taskKey])
 
+  const sessions = useAtomValue(sessionMetaMapAtom)
+  const { sessionStatuses } = useAppShellContext()
+  const steps = loaded?.brief?.subtasks.length ?? 0
+  const progress = React.useMemo(() => {
+    const children = [...sessions.values()].filter(meta => meta.parentSessionId === sessionId)
+    return runProgress(children, new Map((sessionStatuses ?? []).map(status => [status.id, status])), steps)
+  }, [sessions, sessionStatuses, sessionId, steps])
+
   // Same call as the board tile's Run: the runner refuses a second run of the same task, and
   // its reason is the toast's description.
   const handleRun = React.useCallback(() => {
@@ -139,6 +158,7 @@ export function TaskBriefState({ workspaceId, sessionId, taskSlug, title, compac
       brief={loaded.brief}
       compact={compact}
       starting={starting}
+      progress={progress}
       onRun={handleRun}
       onEdit={handleEdit}
       onOpenUrl={onOpenUrl}
