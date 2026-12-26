@@ -52,6 +52,7 @@ import { MarkdownReviewTab, markdownReviewPathsAtom } from './MarkdownReviewTab'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { focusEditorWhenReady, getActiveEditor } from '@/lib/workbench-bridge'
 import { SIDE_VIEWS, getSideView } from './side-views'
+import { focusSearchView } from './search-view-events'
 import { useDebugCommands } from './debug-commands'
 import { debugKeyFor, useBreakpointPersistence } from './debug-store'
 import { useWorkbenchRoot } from './use-workbench-root'
@@ -330,7 +331,11 @@ function ActivityStrip({ current }: { current: string | null }) {
               'relative flex size-8 items-center justify-center rounded hover:bg-fill-hover',
               active ? 'text-foreground bg-fill-hover' : 'text-muted-foreground',
             )}
-            onClick={() => update(s => showSideView(s, view.id, true))}
+            onClick={() => {
+              update(s => showSideView(s, view.id, true))
+              // Whoever opens Search types next, as after Cmd/Ctrl+Shift+F
+              if (view.id === 'search' && !active) focusSearchView()
+            }}
           >
             {active && <span aria-hidden className="absolute -left-1 top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent" />}
             <Icon className="h-4 w-4" />
