@@ -15,6 +15,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { readOnlyRow } from '../authz.ts'
 import { deputiesNow, type DeputiesAt } from '../deputies/store.ts'
 import { adminsOf } from '../urgent-fixes/pull-request.ts'
 import { registerPointChangesKind } from './changes.ts'
@@ -108,7 +109,7 @@ async function remindOne(tx: OrgTx, env: OpenPointRemindersEnv, id: string, days
   const [due] = await tx.named('specs.open_points.remind_lock')<{ projectId: string; number: number; owner: boolean; admins: boolean }>`
     select o.project_id as "projectId", o.number, o.due_soon_for is distinct from o.due_on and o.due_on <= (case o.kind when 'assumption' then ${days.today}::date else ${days.soon}::date end) as owner,
       o.kind = 'assumption' and o.due_on <= ${days.over}::date and o.overdue_for is distinct from o.due_on as admins
-    from open_points o join spec_projects p on p.org_id = o.org_id and p.id = o.project_id and p.archived_at is null
+    from open_points o join spec_projects p on p.org_id = o.org_id and p.id = o.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
     where o.org_id = ${tx.orgId} and o.id = ${id} and o.state = 'open' and o.due_on is not null for update of o`
   const point = due && (due.owner || due.admins) ? await readPoint(tx, due.projectId, due.number) : null
   if (!due || !point?.dueOn) return nobody

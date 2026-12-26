@@ -11,6 +11,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { readOnlyRow } from '../authz.ts'
 import { tellAskers } from './people.ts'
 import { dayOf, PROJECT_REQUESTS_FLAG, requestsOf, unansweredFrom } from './store.ts'
 
@@ -41,7 +42,7 @@ function waiting(env: RequestRemindersEnv, now: Date, after: Found | null): Prom
     'specs.project_requests',
     (tx) => tx.named('specs.project_requests.remind_due')<Found>`
       select r.org_id as "orgId", r.id from project_requests r
-      join spec_projects a on a.org_id = r.org_id and a.id = r.project_id and a.archived_at is null
+      join spec_projects a on a.org_id = r.org_id and a.id = r.project_id and a.archived_at is null and not ${readOnlyRow(tx, tx.fragment`a`)}
       join spec_projects t on t.org_id = r.org_id and t.id = r.to_project_id and t.archived_at is null
       where r.state = 'sent' and r.unanswered_noticed_at is null and r.sent_at < ${now}::timestamptz - make_interval(days => ${SENT_DAYS_AGO})
         and (${after?.orgId ?? null}::uuid is null or (r.org_id, r.id) > (${after?.orgId ?? null}::uuid, ${after?.id ?? null}::uuid))

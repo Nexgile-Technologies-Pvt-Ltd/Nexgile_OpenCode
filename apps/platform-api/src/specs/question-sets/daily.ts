@@ -10,7 +10,7 @@
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { ApiError } from '../../http/errors.ts'
-import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, readOnlyRow } from '../authz.ts'
 import { dayOf } from '../guests/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { QuestionSetsEnv } from './env.ts'
@@ -54,7 +54,8 @@ export async function runQuestionSets(env: QuestionSetsEnv, opts: { batch?: numb
     const rows: Array<{ id: string; orgId: string }> = await env.db.system(
       'specs.question_sets',
       (tx) => tx.named('specs.question_sets.due')<{ id: string; orgId: string }>`
-        select id::text as id, org_id::text as "orgId" from question_sets where state = 'open' and due_on <= ${until}::date and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${batch}`,
+        select s.id::text as id, s.org_id::text as "orgId" from question_sets s join spec_projects p on p.org_id = s.org_id and p.id = s.project_id
+        where s.state = 'open' and s.due_on <= ${until}::date and not ${readOnlyRow(tx)} and (${after}::uuid is null or s.id > ${after}::uuid) order by s.id limit ${batch}`,
       { name: 'specs.question_sets.due' },
     )
     for (const { id, orgId } of rows) {

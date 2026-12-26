@@ -586,6 +586,33 @@ describe("GitHub's label records it", () => {
     expect((await list(first.id)).items.map((f) => f.text)).toEqual(['Names none'])
   })
 
+  test('a project whose system was switched off records nothing more: the next one does, until it is open again', async () => {
+    const old = await aLabelledProject()
+    const live = await aProject({ repositories: [repoId.alpha], settings: { label: old.label } })
+    expect(old.key < live.key).toBe(true)
+    // the old project's system is replaced by a third one, and its closing list is closed
+    const next = await aProject()
+    const base = `${org()}/spec-projects/${next.id}/parity`
+    const plan = await app.call(P.editor, 'POST', base, { name: 'Shop', old: { projectId: old.id, folderId: null }, new: { folderId: null } })
+    expect(plan.status).toBe(201)
+    const closing = `${base}/${plan.body.id}/closing`
+    const started = await app.call(P.editor, 'POST', closing)
+    expect(started.status).toBe(200)
+    const closed = await app.call(P.owner, 'POST', `${closing}/close`, { version: started.body.list.version, on: today(), reason: 'It runs no more' })
+    expect(closed.status).toBe(200)
+
+    await open('In the night', { labels: [old.label] })
+    await settle()
+    expect((await list(old.id)).items).toEqual([])
+    expect((await list(live.id)).items.map((f) => f.text)).toEqual(['In the night'])
+
+    expect((await app.call(P.owner, 'POST', `${closing}/reopen`, { version: closed.body.list.version })).status).toBe(200)
+    await open('In the morning', { labels: [old.label] })
+    await settle()
+    expect((await list(old.id)).items.map((f) => f.text)).toEqual(['In the morning'])
+    expect((await list(live.id)).items).toHaveLength(1)
+  })
+
   test('past the limit it is not recorded, and its check says so as the project decided for a difference', async () => {
     const project = await aLabelledProject({ settings: { blockAt: 1 } })
     const owed = await recorded(project.id, { text: 'Owed' })

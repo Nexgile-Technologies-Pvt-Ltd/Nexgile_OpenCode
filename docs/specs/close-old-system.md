@@ -53,7 +53,11 @@ From then on
   searched and exported. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running
   job of theirs;
 - **nothing comes in from outside**: it takes no feedback and its public form answers like one that is off, tickets of [Jira](jira.md) are neither read nor
-  written, and pull requests move no work item. Files of a connected folder are still kept up to date, until you disconnect it;
+  written, and pull requests move no work item. A pull request with the label for [urgent fixes](urgent-fixes.md) is recorded in the next project that is
+  connected to the same repository. Files of a connected folder are still kept up to date, until you disconnect it;
+- **nobody is reminded of what waits there**, because nobody can do it there: no notice about an approval step, an open point, an urgent fix, new code,
+  a fix on a release branch, an idea put off until a day or a request to another project. Rounds of questions stay open, and the regulations it was
+  measured against are not looked at again. What waits is still there, and the notices go on when the system is opened again;
 - the later dates are planned.
 
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same

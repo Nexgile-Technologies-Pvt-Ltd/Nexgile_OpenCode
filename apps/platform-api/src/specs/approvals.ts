@@ -135,7 +135,7 @@ import {
 } from './approval-policy.ts'
 import { forgetPersonInTemplates, newSpecPolicy } from './approval-templates.ts'
 import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
-import { combineRoles, effectiveAccess, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
+import { combineRoles, effectiveAccess, effectiveRole, findLiveProject, readOnlyRow, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
@@ -1719,7 +1719,7 @@ export async function remindOpenSteps(env: ApprovalsEnv, orgId: string, specId: 
     async (tx) => {
       const [live] = await tx.named('specs.approvals.remind_spec')<{ id: string }>`
         select s.id from specs s join spec_projects p on p.id = s.project_id and p.org_id = s.org_id
-        where s.id = ${specId} and s.org_id = ${tx.orgId} and s.deleted_at is null and p.archived_at is null`
+        where s.id = ${specId} and s.org_id = ${tx.orgId} and s.deleted_at is null and p.archived_at is null and not ${readOnlyRow(tx)}`
       if (!live) return 0
       const spec = await lockSpec(tx, specId)
       const days = spec.approvalPolicy.remindAfterDays
