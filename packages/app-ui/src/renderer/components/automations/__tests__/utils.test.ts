@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { computeNextRuns, cronProblem, describeCron, upcomingRuns, weekdayNames } from '../utils'
+import { computeNextRuns, cronProblem, describeCron, editedAutomationNote, upcomingRuns, weekdayNames } from '../utils'
 
 // `/schedule mon and wed at 14:30 …` showed "At 14:30 (weekday: 1,3)" and a Sunday task
 // "At 08:00 (weekday: 0)": the days are now named.
@@ -82,5 +82,14 @@ describe('upcomingRuns: when an automation runs next', () => {
     const once = { enabled: true, cron: '30 14 24 12 *', runAt: '2026-12-24T14:30:00Z' }
     expect(upcomingRuns(once, 3, now)).toEqual([new Date('2026-12-24T14:30:00Z')])
     expect(upcomingRuns(once, 3, Date.parse('2026-12-24T15:00:00Z'))).toEqual([])
+  })
+})
+
+// Two automations at the same time: the agent asked which one was meant, although Edit was pressed on the page of one
+describe('editedAutomationNote', () => {
+  it('names the entry of automations.json that the person looks at', () => {
+    const note = editedAutomationNote({ id: 'f5fbef', name: 'Count "services" Copy', event: 'SchedulerTick', matcherIndex: 2 })
+    expect(note).toContain('"Count \\"services\\" Copy"')
+    expect(note).toContain('id "f5fbef", entry 3 under "SchedulerTick"')
   })
 })

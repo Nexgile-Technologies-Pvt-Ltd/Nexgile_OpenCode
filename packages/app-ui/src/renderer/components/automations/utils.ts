@@ -144,3 +144,12 @@ export function upcomingRuns(
   if (!Number.isNaN(once)) return once > now ? [new Date(once)] : []
   return automation.cron ? computeNextRuns(automation.cron, count, automation.timezone) : []
 }
+
+/**
+ * What **Edit** on an automation's page adds for the agent: which entry of automations.json the person looks at.
+ * Two automations often have the same schedule, and the agent asked which of them was meant.
+ */
+export function editedAutomationNote(automation: { id: string; name: string; event: string; matcherIndex: number }): string {
+  return `The person opened Edit on the page of the automation ${JSON.stringify(automation.name)} (id ${JSON.stringify(automation.id)}, ` +
+    `entry ${automation.matcherIndex + 1} under "${automation.event}"). They mean this one: change no other, unless they name it.`
+}

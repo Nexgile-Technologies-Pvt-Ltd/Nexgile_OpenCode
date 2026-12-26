@@ -29,7 +29,7 @@ import { AutomationTestPanel } from './AutomationTestPanel'
 import { AutomationEventTimeline } from './AutomationEventTimeline'
 import { PhaseBadge } from './PhaseBadge'
 import { getEventDisplayName, getPermissionDisplayName, flattenConditions, type AutomationListItem, type ExecutionEntry, type TestResult } from './types'
-import { describeCron, upcomingRuns } from './utils'
+import { describeCron, editedAutomationNote, upcomingRuns } from './utils'
 
 // ============================================================================
 // Component
@@ -65,10 +65,12 @@ export function AutomationInfoPage({
   const runAt = automation.runAt && !Number.isNaN(Date.parse(automation.runAt)) ? new Date(automation.runAt) : null
   const nextRuns = upcomingRuns(automation)
 
-  const editActions = workspace?.rootPath ? (
+  const editConfig = workspace?.rootPath ? getEditConfig('automation-config', workspace.rootPath) : undefined
+  const editActions = workspace?.rootPath && editConfig ? (
     <EditPopover
       trigger={<EditButton />}
-      {...getEditConfig('automation-config', workspace.rootPath)}
+      {...editConfig}
+      context={{ ...editConfig.context, context: `${editConfig.context.context ?? ''} ${editedAutomationNote(automation)}`.trim() }}
       secondaryAction={{ label: t('automations.editFile'), filePath: `${workspace.rootPath}/automations.json` }}
     />
   ) : undefined
