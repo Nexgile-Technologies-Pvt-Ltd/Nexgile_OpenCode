@@ -2212,8 +2212,8 @@ tools below. The session's token lists exactly these four, and they work on its 
 
 It takes no input. The answer has the `program` (`name`, `about`, `address`), its `screens` (`name`, `address`, `fields`
 with the values that were `tried` in each, `buttons` and `messages`), what is still `wanted`, one sentence each, what
-people wrote down to look at (`wishes`), and the `questions` with their answers. Past 60,000 characters, screens come
-with their name only, and `cut` is true.
+people wrote down to look at (`wishes`), what they set `aside` with their reasons, which the agent does not press or try,
+and the `questions` with their answers. Past 60,000 characters, screens come with their name only, and `cut` is true.
 A call after the session was stopped or has ended is `forbidden`, and so is one of a person who may no longer edit the
 project. While the kill switch `specs.lost_programs` or `specs.tests_agent` is off a call answers `feature_disabled`.
 
@@ -2540,6 +2540,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1750):** `read_program` answers `aside`: what people set aside, with their reasons, which a session leaves alone.
 - **2026-12 (#1723):** `list_work_items` takes `release`: the items a frozen release recorded, each with the status it had then.
 - **2026-12 (#1121):** the old rules in `list_live_features` say for whom they are too, by the variants of the old project: each entry of
   `old` has its `variant`.

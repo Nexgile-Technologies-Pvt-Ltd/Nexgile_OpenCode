@@ -62,9 +62,10 @@ export async function readForAgent(tx: OrgTx, turn: ProgramTurnRef): Promise<Spe
   const screens = await store.screensOf(tx, program.id)
   const tries = await store.triesOf(tx, program.id)
   const notes = await store.notesOf(tx, program.id)
-  const aside = new Set(notes.flatMap((n) => (n.kind === 'aside' ? [n.key] : [])))
+  const why = new Map(notes.flatMap((n) => (n.kind === 'aside' && n.key ? [[n.key, n.text] as const] : [])))
   // a picture belongs to every screen that is recorded, so it is asked for only where the session made none
-  const wanted = wantedThings(screens.map((s) => ({ ...store.seenScreen(s, s.entry, tries.get(s.id) ?? [], []), hasPicture: true }))).filter((w) => !aside.has(w.key))
+  const open = wantedThings(screens.map((s) => ({ ...store.seenScreen(s, s.entry, tries.get(s.id) ?? [], []), hasPicture: true })))
+  const wanted = open.filter((w) => !why.has(w.key))
   const names = new Map(screens.map((s) => [s.id, s.name]))
   let room: number = READ_PROGRAM_LIMITS.chars
   let cut = false
@@ -89,6 +90,11 @@ export async function readForAgent(tx: OrgTx, turn: ProgramTurnRef): Promise<Spe
     cut,
     wanted: wanted.slice(0, READ_PROGRAM_LIMITS.wanted).map((w) => inWords(w, names)),
     wishes: notes.filter((n) => n.kind === 'wish' && !n.doneAt).map((n) => n.text),
+    // told, not only left out of `wanted`: the button is still on the screen, and the agent would press it again
+    aside: open
+      .filter((w) => why.has(w.key))
+      .slice(0, READ_PROGRAM_LIMITS.wanted)
+      .map((w) => `${inWords(w, names)} Set aside: ${why.get(w.key)}`),
     questions: notes.filter((n) => n.kind === 'question').map((n) => ({ question: n.text, answer: n.answer })),
   }
 }

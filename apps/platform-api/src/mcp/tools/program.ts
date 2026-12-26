@@ -36,7 +36,8 @@ const list = (items: readonly string[]): string => items.map((i) => `- ${i}`).jo
 export const readProgramTool = defineSpecsTool('read_program', async (deps, _input, ctx) => {
   const result = await inSession(deps, ctx, 'read_program', readForAgent)
   const known = result.screens.length === 0 ? 'No screen is recorded yet.' : `Recorded screens: ${result.screens.map((s) => s.name).join(', ')}.`
-  return { result, text: `${known}\n\nStill to look at:\n${list([...result.wanted, ...result.wishes]) || '- Nothing is left on the list.'}` }
+  const aside = result.aside.length > 0 ? `\n\nSet aside by people, do not press or try it:\n${list(result.aside)}` : ''
+  return { result, text: `${known}\n\nStill to look at:\n${list([...result.wanted, ...result.wishes]) || '- Nothing is left on the list.'}${aside}` }
 })
 
 export const recordScreenTool = defineSpecsTool('record_screen', async (deps, input, ctx) => {

@@ -18121,7 +18121,7 @@
   "specs.lostPrograms.session.off": "The agent was stopped, because this was turned off. What it had found is kept.",
   "specs.lostPrograms.session.old": "The machine of the agent is too old for this. Restart the workspace, and start the agent again.",
   "specs.lostPrograms.session.planLimit": "The agent could not start, because a limit of the plan is reached. Usage and plan in the settings has the limits.",
-  "specs.lostPrograms.session.production": "The agent stopped: it was given an address of the real system.",
+  "specs.lostPrograms.session.production": "The agent stopped: it was given an address of the real system. If a button leads there, set it aside below, and the agent leaves it alone next time.",
   "specs.lostPrograms.session.queued": "The agent starts soon.",
   "specs.lostPrograms.session.runnerTimeLimit": "The workspaces have used the time that the plan allows in a month. The agent can go on next month, or when the plan allows more time.",
   "specs.lostPrograms.session.running": "The agent goes through the program. What it finds appears below.",

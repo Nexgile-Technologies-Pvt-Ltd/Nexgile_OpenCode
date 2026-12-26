@@ -5232,6 +5232,8 @@ const ReadProgramOutput = z.strictObject({
   /** What nobody looked at yet, in words. */
   wanted: z.array(z.string()),
   wishes: z.array(z.string()),
+  /** What people set aside, each with their reason: nothing to press or to try. */
+  aside: z.array(z.string()),
   questions: z.array(z.strictObject({ question: z.string(), answer: z.string().nullable() })),
 })
 
@@ -6108,7 +6110,7 @@ export const SPECS_MCP_TOOLS = {
     programOnly: true,
     title: 'Read what is known of the program',
     description:
-      'What is known of the program this session goes through: its screens with their fields, buttons and messages, how many values were tried in each field, what is still to be looked at, and the questions and wishes of the team. Read it first, and again when you do not know what to look at next.',
+      'What is known of the program this session goes through: its screens with their fields, buttons and messages, how many values were tried in each field, what is still to be looked at, what people set aside, and the questions and wishes of the team. Read it first, and again when you do not know what to look at next.',
     input: NoInput,
     output: ReadProgramOutput,
   }),

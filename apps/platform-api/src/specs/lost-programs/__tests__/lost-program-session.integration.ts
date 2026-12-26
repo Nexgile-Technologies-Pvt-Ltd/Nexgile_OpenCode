@@ -713,6 +713,24 @@ describe('how a session ends', () => {
 
 // ── the turn's token ────────────────────────────────────────────────────────
 
+test('what people set aside is told to the agent with the reason, as something to leave alone', async () => {
+  const at = await here()
+  await addScreen(at, 'Menu', { buttons: [{ name: 'Live terminal', leadsTo: null }, { name: 'Labels', leadsTo: null }] })
+  const live = (await get(main.id, at.programId)).wanted.find((x) => x.kind === 'leads' && x.name === 'Live terminal')!
+  good(await call(P.editor, 'addNote', at, { kind: 'aside', key: live.key, text: 'It leads to the real system.' }), 201)
+  let read: ToolAnswer | null = null
+  await session(at, {
+    run: async ({ client }) => {
+      read = await use(client, 'read_program', {})
+    },
+  })
+  const known = read!.structuredContent as { wanted: string[]; aside: string[] }
+  expect(known.aside).toEqual(['Where the button "Live terminal" on the screen "Menu" leads to. Set aside: It leads to the real system.'])
+  expect(known.wanted.some((w) => w.includes('Live terminal'))).toBe(false)
+  expect(known.wanted.some((w) => w.includes('Labels'))).toBe(true)
+  expect(wordsOf(read!)).toContain('Set aside by people, do not press or try it:\n- Where the button "Live terminal"')
+})
+
 test('the token of a session has its four tools for its own program, and ends with it', async () => {
   const [at, other] = [await here(), await here()]
   await addScreen(other, 'Of another program', { fields: [field('Hidden')] })

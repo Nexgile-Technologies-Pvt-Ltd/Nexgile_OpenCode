@@ -30419,7 +30419,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Read what is known of the program",
     },
-    "description": "What is known of the program this session goes through: its screens with their fields, buttons and messages, how many values were tried in each field, what is still to be looked at, and the questions and wishes of the team. Read it first, and again when you do not know what to look at next.",
+    "description": "What is known of the program this session goes through: its screens with their fields, buttons and messages, how many values were tried in each field, what is still to be looked at, what people set aside, and the questions and wishes of the team. Read it first, and again when you do not know what to look at next.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -30435,6 +30435,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "aside": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
             "cut": {
               "type": "boolean",
             },
@@ -30611,6 +30617,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "cut",
             "wanted",
             "wishes",
+            "aside",
             "questions",
           ],
           "type": "object",
