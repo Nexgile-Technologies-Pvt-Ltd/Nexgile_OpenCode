@@ -10,7 +10,7 @@ import { ChangeList } from '../../../guest/GuestHomePage'
 import { guestSlugOfPath } from '../../../guest/paths'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { RequestView, type EffectState } from '../ChangeRequestPage'
-import { ChangeRow, QuarterTable, UrgentFixesBeside } from '../ChangeRequestsPage'
+import { ChangeRow, QuarterTable, RequiredNote, UrgentFixesBeside } from '../ChangeRequestsPage'
 import { Deciders } from '../dialogs'
 import { EffectView, SHOWN, VerdictList, SuggestionWords } from '../parts'
 import { AT, CHECKOUT, detail, effect, FULL, id, PLACE, request, sent } from './fixtures'
@@ -29,6 +29,15 @@ describe('the list', () => {
     for (const words of ['CR-4', en('specs.changes.state.in_review'), en('specs.changes.list.myTurn'), '4.5 person days', '€3,000.00', 'Sales']) expect(text).toContain(words)
     expect(textOf(row(sent({ state: 'decided', decision: 'postponed', decidedAt: AT })))).toContain(en('specs.changes.state.postponed'))
     expect(textOf(row(request({ effortDays: 1 })))).toContain('1 person day')
+  })
+  test('#1118: the page says what holds for reopening now; with the switch off that is not the setting', () => {
+    const note = (required: boolean, hasFrozen: boolean, on: boolean) => textOf(render(<RequiredNote required={required} hasFrozen={hasFrozen} on={on} />))
+    expect(note(true, true, true)).toBe(en('specs.changes.requiredOn'))
+    expect(note(true, false, true)).toBe(en('specs.changes.requiredLater'))
+    expect(note(false, true, true)).toBe('')
+    // switched off, reopening asks for no request: the setting would be an untruth
+    expect(note(true, true, false)).toBe(en('specs.changes.offNote'))
+    expect(note(false, false, false)).toBe(en('specs.changes.offNote'))
   })
   test('the quarters add up by currency; none, no table', () => {
     const quarter = { quarter: '2027-Q1', requests: 7, effortDays: 40, accepted: 3, acceptedEffortDays: 12.5, refused: 2, postponed: 1, acceptedCost: [{ amount: 9000, currency: 'EUR' }, { amount: 500, currency: 'USD' }], urgentFixes: 6 }

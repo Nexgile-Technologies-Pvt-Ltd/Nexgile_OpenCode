@@ -47,9 +47,12 @@ export interface DecisionRule {
   allowSamePerson: boolean
 }
 
-/** An approval template as the rule of requests: the one of its Requirements phase, not one for each phase. */
+/**
+ * An approval template as the rule of requests: the one of its Requirements phase, not one for each phase. That is the
+ * phase's own rule where the template has one, and else the rule it has for every phase.
+ */
 export function ruleOfTemplate(template: { policy: unknown; steps: unknown }): DecisionRule {
-  const { phases: _, ...policy } = policyOf(template.policy, template.steps)
+  const policy = policyOf(template.policy, template.steps)
   return { steps: stepsOfPhase(policy, 'requirements'), allowSamePerson: policy.allowSamePerson === true }
 }
 

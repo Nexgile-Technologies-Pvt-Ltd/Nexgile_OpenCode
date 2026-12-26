@@ -10736,6 +10736,7 @@
   "specs.changes.new": "New change request",
   "specs.changes.newDate": "New date: {{day}}",
   "specs.changes.notSaid": "Not said",
+  "specs.changes.offNote": "Change requests are switched off at the moment. What exists can be read, and reopening a phase asks for no request meanwhile.",
   "specs.changes.places.about": "What changes in {{name}}?",
   "specs.changes.places.addNew": "Something new in it",
   "specs.changes.places.addWaiting_one": "The suggestion that waits in it",

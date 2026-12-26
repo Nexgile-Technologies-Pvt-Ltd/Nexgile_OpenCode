@@ -35,7 +35,7 @@ does its effect or its decision: the server refuses it, and the database does to
 shows it before the request is sent:
 
 - **Requirements**, each changed, new or dropped, with the criteria that change and their words. For suggestions the text with them accepted is
-  compared with the text as it is. Each says whether it is as it was in the frozen version, changed since, or not in it, and
+  compared with the text as it is. One that changed since the frozen version, or is not in it, says so, and each says
   [how important it is and what it takes](scope.md), when somebody said so.
 - **Specs** of those documents, with the approved phases that have to be opened again: the document's own and every later
   one. Specs that are linked to a touched [feature](features.md) are named too, and nothing of them is reopened.
@@ -128,8 +128,9 @@ Under `/api/v1/orgs/:orgId`; each route is described in the [REST API](../cloud/
 
 A change sends the `version` it saw (409 `version_conflict`). Other refusals: 422 `change_request_incomplete`
 (`details.missing`), 409 `change_request_required` (reopening without one; `details.release`), 409 `conflict`
-(`details.reason`: `not_draft`, `not_sent`, `already_decided`, `not_accepted`), 422 `not_enough_approvers` and 422
-`limit_reached` (2,000 requests a project).
+(`details.reason`: `not_draft`, `not_sent`, `already_decided`, `already_given`, `not_accepted`), 409 `step_not_open`
+(a decision before its step; `details.waitingFor`), 422 `not_enough_approvers` and 422 `limit_reached` (2,000 requests a
+project).
 
 ## Turning it off
 
