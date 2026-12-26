@@ -62,6 +62,12 @@ describe('what a shared document shows', () => {
     expect(shareActionShown(ctx({ allowed: ['members.manage', 'document.read'], shared: true }))).toBe(false)
   })
 
+  test('the sentences say what a share gives, not what the person cannot see: a project that the whole organisation reads stays open to them', () => {
+    const said = ['specs.shares.dialog.description', 'specs.shares.page.notice', 'specs.shares.page.noticeSomeone'].map(key => en(key, { name: 'Ada', role: 'Viewer', project: 'Orders' }))
+    for (const sentence of said) expect(sentence).not.toMatch(/can(no|')t (see|open|read)|you can open/i)
+    expect(said).toHaveLength(3)
+  })
+
   test('the file beside its title', () => {
     expect(sharedFileName({ kind: 'requirements', name: null })).toBe('requirements.md')
     expect(sharedFileName({ kind: 'tasks', name: null })).toBe('tasks.md')
