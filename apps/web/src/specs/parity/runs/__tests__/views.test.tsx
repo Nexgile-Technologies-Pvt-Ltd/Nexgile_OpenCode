@@ -45,7 +45,7 @@ describe('the kinds of differences', () => {
     expect(html).toContain('href="/o/acme/specs/SHOP/tests/bugs/12"')
     expect(html).toContain('data-runs-reopen')
     expect(html).not.toContain('type="checkbox"')
-    expect(textOf(list([group({ again: 'rule_over' })]))).toContain('The expected difference has ended')
+    expect(textOf(list([group({ again: 'rule_over' })]))).toContain('No expected difference covers all of it any more')
     expect(textOf(list([group({ again: 'bug_resolved' })]))).toContain('The bug is closed, but the difference is still there')
     expect(textOf(list([group({ again: 'rule_stays' })]))).toContain("The old system's rule stays as it is")
     const named = [group({ state: 'old_wrong', point: { id: G.note, number: 4, stays: false }, by, at: '2026-12-21T05:00:00.000Z' })]

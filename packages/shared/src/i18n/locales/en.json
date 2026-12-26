@@ -19657,7 +19657,7 @@
   "specs.parity.withFeature": "with its feature",
   "specs.parityRuns.actions": "Actions",
   "specs.parityRuns.again.bugResolved": "The bug is closed, but the difference is still there",
-  "specs.parityRuns.again.ruleOver": "The expected difference has ended",
+  "specs.parityRuns.again.ruleOver": "No expected difference covers all of it any more",
   "specs.parityRuns.again.ruleStays": "The old system's rule stays as it is",
   "specs.parityRuns.agent.ask": "Ask the agent for reasons",
   "specs.parityRuns.agent.request": "Suggest a reason for each undecided difference between the old and the new system in the parity plan “{{name}}”. Look for the evidence in the rules of both systems.",
