@@ -141,10 +141,16 @@ interface FileResult {
   ms: number
 }
 
+/**
+ * How one file is run. A test or a hook without a time of its own may take half a minute and not Bun's five seconds: the first file after a new
+ * migration makes the database that the others copy, and that alone takes longer than five seconds on a busy machine.
+ */
+export const testCommand = (file: string): string[] => [process.execPath, 'test', '--timeout', '30000', `./${file}`]
+
 /** Runs one file. Its output goes to this process's as it comes, or with `whole` in one piece once the file is done. */
 async function runFile(file: string, sink: string[], env: Record<string, string | undefined>, whole = false): Promise<FileResult> {
   const started = performance.now()
-  const proc = Bun.spawn([process.execPath, 'test', `./${file}`], { cwd: ROOT, env, stdout: 'pipe', stderr: 'pipe' })
+  const proc = Bun.spawn(testCommand(file), { cwd: ROOT, env, stdout: 'pipe', stderr: 'pipe' })
   let output = ''
   const pump = async (stream: ReadableStream<Uint8Array>, out: NodeJS.WriteStream) => {
     const decoder = new TextDecoder()

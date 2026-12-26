@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
+import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, testCommand, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
 import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
 import { LOG_CAPTURE_FILE_VAR as LOGGER_VAR } from '../../apps/platform-api/src/observability/logger.ts'
 import { TRACE_CAPTURE_FILE_VAR as TRACER_VAR } from '../../apps/platform-api/src/observability/tracing.ts'
@@ -29,6 +29,17 @@ describe('test:platform runner', () => {
     expect(files.some((f) => f.includes('node_modules'))).toBe(false)
     expect([...files].sort()).toEqual(files)
   })
+
+  test('a hook and a test without a time of their own may take longer than five seconds', async () => {
+    const dir = mkdtempSync(join(ROOT, 'scripts/__tests__/.slow-'))
+    try {
+      writeFileSync(join(dir, 'slow.test.ts'), `import { beforeAll, expect, test } from 'bun:test'\nbeforeAll(() => Bun.sleep(5_200))\ntest('slow', () => expect(1).toBe(1))\n`)
+      const proc = Bun.spawn(testCommand(relative(ROOT, join(dir, 'slow.test.ts'))), { cwd: ROOT, stdout: 'ignore', stderr: 'ignore' })
+      expect(await proc.exited).toBe(0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
 
   test('without TEST_DATABASE_URL it exits 1 with the message', async () => {
     const r = await run({})

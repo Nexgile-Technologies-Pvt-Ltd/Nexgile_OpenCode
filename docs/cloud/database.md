@@ -1960,7 +1960,8 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   ```
 
   The runner exits 1 with `TEST_DATABASE_URL is not set or not reachable; start PostgreSQL (docs/cloud/database.md)`
-  when there is no server. It runs each file with `bun test ./<file>`, one at a time. The leading `./` matters: on Bun
+  when there is no server. It runs each file with `bun test --timeout 30000 ./<file>`, one at a time: the first file after a new
+  migration makes the template database, which takes longer than Bun's five seconds on a busy machine. The leading `./` matters: on Bun
   1.3.10 a bare path is read as a name filter. It fails when the captured output holds `nexgile-dev` or the password
   of any database URL in its environment.
 - In a test, `createTestDatabase()` from `@nexgile/db/src/testing.ts` copies a fresh `nexgile_test_<random>` database
