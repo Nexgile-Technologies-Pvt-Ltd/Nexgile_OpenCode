@@ -350,7 +350,6 @@ class Development {
     const stays = this.active === null ? 'Nothing is active yet' : `New runs still take ${this.active}`
     if (!source.package) return this.tellFindings(source.findings, stays, sayHidden(source.hidden), countFindings(source.findings, source.hidden))
     const { name } = source.package.manifest
-    const after = since === null ? '' : `, after ${seconds(since)}`
     try {
       if (await deployer.isActive(source)) {
         this.active = `${name} ${this.place.state.active!.version}`
@@ -362,7 +361,7 @@ class Development {
       this.inUse = source
       this.changes++
       for (const finding of source.findings) for (const line of sayFinding(finding)) this.tell(line)
-      this.tell(`${this.active} is active${after}: ${count(source.files.size, 'file')}, ${countFindings(source.findings, source.hidden)}.`)
+      this.tell(`${this.active} is active${since === null ? '' : `, after ${seconds(since)}`}: ${count(source.files.size, 'file')}, ${countFindings(source.findings, source.hidden)}.`)
     } catch (err) {
       if (!(err instanceof NotDeployed) && !(err instanceof CommandError)) throw err
       for (const line of err instanceof NotDeployed ? err.lines : [err.message]) this.tell(line)

@@ -115,3 +115,38 @@ test('a mistake in the rule itself stops the command, and nothing is written', a
   expect([made.exit, tests()]).toEqual([1, before])
   expect(made.out + made.error).toContain(`${RULE}:20:`)
 })
+
+test('more tests than a package can have: nothing is written, and it says which number fits', async () => {
+  const { make, tests, path, check } = example()
+  const table = (id: string, rows: number) => `id: ${id}
+title: Who decides
+description: Each country has its own office.
+input: { type: object, properties: { country: { type: string } }, required: [country] }
+output: { type: object, properties: { office: { type: string } }, required: [office] }
+table:
+  fits: first
+  rows:
+${Array.from({ length: rows }, (_, row) => `    - { id: row-${row}, when: { country: C${row} }, then: { office: O${row} } }`).join('\n')}
+    - { id: others, when: {}, then: { office: none } }
+source: { kind: person, ref: "person:mia@acme.test" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+state: approved
+`
+  const sizes = [450, 450, 100]
+  sizes.forEach((rows, index) => writeFileSync(path(`ontology/rules/office-${index}.yaml`), table(`office-${index}`, rows)))
+  const before = tests()
+  const all = await make('--most', '1000')
+  expect(all.out).toBe('')
+  const [, would, room, most] = /The package would have (\d+) tests, and there is room for (\d+)\. Nothing was written\. They fit with --most (\d+)\. Or name the most important rules and actions with --only\.\n$/.exec(all.error) ?? []
+  expect([all.exit, Number(would) > 1_000, room]).toEqual([1, true, '1000'])
+  expect(tests()).toEqual(before)
+  expect((await make('--most', '1000', '--json')).json.error.code).toBe('too_many_tests')
+  expect((await make('--most', '1000', '--check')).exit).toBe(1)
+  // one more is too many, and what it says fits
+  expect((await make('--most', String(Number(most) + 1))).exit).toBe(1)
+  expect((await make('--most', most!)).exit).toBe(0)
+  expect(Object.keys(tests()).length).toBeGreaterThan(900)
+  expect(Object.keys(tests()).length).toBeLessThanOrEqual(1_000)
+  expect((await check()).error).not.toContain('At most')
+}, 60_000)

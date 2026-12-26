@@ -63,7 +63,9 @@ function readFiles(word: string | undefined, { cwd }: Surroundings): PackageFold
   const files = new Map<string, Uint8Array>()
   const findings: Finding[] = []
   const say = (file: string, code: string, message: string) => findings.push({ file: show(file), code, severity: 'error', place: '', message })
-  let seen = 0
+  const seen = { files: 0, folders: 0 }
+  // a folder such as node_modules or a whole disk: enough is seen to say that this is no package
+  const isTooMuch = () => seen.files > PACKAGE_LIMITS.files || seen.folders > PACKAGE_LIMITS.files
 
   const read = (before: string): void => {
     let entries: Dirent[]
@@ -75,11 +77,11 @@ function readFiles(word: string | undefined, { cwd }: Surroundings): PackageFold
     }
     for (const { name } of entries) {
       if (name.startsWith('.')) continue
-      // a folder such as node_modules or a whole disk: enough is seen to say that this is no package
-      if (++seen > PACKAGE_LIMITS.files) return
       const file = `${before}${name}`
       try {
         const entry = lstatSync(join(folder, file))
+        seen[entry.isDirectory() ? 'folders' : 'files']++
+        if (isTooMuch()) return
         if (entry.isDirectory()) read(`${file}/`)
         else if (!entry.isFile()) say(file, 'not_a_file', entry.isSymbolicLink() ? 'This is a link. Put the file itself here: a link would lead nowhere in the release.' : 'This is no file. A package holds files only.')
         else if (entry.size > PACKAGE_LIMITS.fileBytes) say(file, 'too_large', `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one has ${entry.size}.`)
@@ -87,9 +89,10 @@ function readFiles(word: string | undefined, { cwd }: Surroundings): PackageFold
       } catch (err) {
         say(file, 'cannot_read', fileError(err, show(file), 'read').message)
       }
+      if (isTooMuch()) return
     }
   }
   read('')
-  if (seen > PACKAGE_LIMITS.files) throw new CommandError(EXIT.problem, 'too_large', `${show('')} holds more than ${PACKAGE_LIMITS.files} files and folders, and a package cannot. Is this the folder of the package?`)
+  if (isTooMuch()) throw new CommandError(EXIT.problem, 'too_large', `${show('')} holds more than ${PACKAGE_LIMITS.files} ${seen.files > PACKAGE_LIMITS.files ? 'files' : 'folders'}, and a package cannot. Is this the folder of the package?`)
   return { folder, files, findings, show }
 }

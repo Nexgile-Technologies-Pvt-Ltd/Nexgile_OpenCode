@@ -43,7 +43,7 @@ Only rules and actions in the state `approved` give cases, because nobody has sa
 | An approval | | A person says yes, a person says no, nobody answers |
 | Several fields together | All combinations up to 40, otherwise every two values together at least once | The same |
 
-One rule or action gives at most 200 cases (`--most`). When cases are left out, the command says so.
+One rule or action gives at most 200 cases (`--most`). When cases are left out, the command says so. A package has room for 1,000 tests. When the new ones do not fit, nothing is written, and the command names the number for `--most` that fits.
 
 **An action needs something to change.** What the business system holds at the start cannot be made up, so it comes from a test by hand
 in which the action happens: one with `action:` and `start`, or one of a workflow that uses the action. Without such a test, only the

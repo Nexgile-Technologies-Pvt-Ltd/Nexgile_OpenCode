@@ -102,8 +102,10 @@ describe('one folder', () => {
     const agent = join(folder, 'agents/reader.yaml')
     const saved = performance.now()
     change(agent, 'amount: "0.05"', 'amount: "0.0001"')
-    const [, second] = await dev.line(ACTIVE)
+    const [, second, told] = await dev.line(ACTIVE)
     const active = performance.now() - saved
+    // until it is in use, and not until its files were read
+    expect(Number(told) * 1_000).toBeGreaterThan(active / 2)
     expect(second).not.toBe(version)
     const poor = await run(developer, 'L-2')
     expect({ state: poor.state, version: `letters ${poor.release.version}` }).toEqual({ state: 'failed', version: second! })

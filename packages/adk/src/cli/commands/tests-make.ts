@@ -2,9 +2,9 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readPackage, writePackage } from '@nexgile/agent-spec/files'
 import { MOST_FOR_ONE, remakeTests, type Remade, withRemade } from '@nexgile/agent-spec/make-tests'
-import { filePath, type AgentPackage, type PackageTest } from '@nexgile/agent-spec/schema'
+import { filePath, PACKAGE_LIMITS, type AgentPackage, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { Command } from '../command.ts'
-import { EXIT, wrongUse } from '../exit.ts'
+import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { checkFiles, type Checked } from '../findings.ts'
 import { openFiles } from '../folder.ts'
 import { difference } from '../text.ts'
@@ -28,6 +28,20 @@ const newsOf = ({ change, remove, add }: Remade): News[] => [
   ...remove.map(({ test, now }) => ({ file: filePath('tests', test.id), kind: 'removed' as const, title: test.title, before: test.expect, ...(now ? { after: now } : {}) })),
   ...add.map((test) => ({ file: filePath('tests', test.id), kind: 'new' as const, title: test.title, after: test.expect })),
 ]
+
+/** Not more than a package can hold: then nothing is written, and it says which number fits. */
+function assertRoom(files: number, before: number, after: number, { add, change, same, made: all }: Remade): void {
+  const most = Math.min(PACKAGE_LIMITS.tests, PACKAGE_LIMITS.files - (files - before))
+  if (after <= most) return
+  // all but these stay as they are
+  const room = most - (after - add.length - change.length - same.length)
+  const counts = all.map(({ tests }) => tests.length)
+  const madeWith = (number: number) => counts.reduce((sum, count) => sum + Math.min(count, number), 0)
+  let fits = 0
+  while (madeWith(fits + 1) <= room) fits++
+  const fewer = fits > 0 ? `They fit with --most ${fits}. Or name the most important rules and actions with --only.` : 'Name the most important rules and actions with --only.'
+  throw new CommandError(EXIT.problem, 'too_many_tests', `The package would have ${after} tests, and there is room for ${most}. Nothing was written. ${fewer}`)
+}
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
@@ -68,7 +82,9 @@ export const testsMake: Command = {
     if (mistakes.length > 0) return { exit: EXIT.problem, json: {}, findings: mistakes }
 
     const remade = await remakeTests(pkg, { most, ...(lists.only ? { only: lists.only } : {}) })
-    const written = writePackage(withRemade(pkg, remade), read.package)
+    const now = withRemade(pkg, remade)
+    assertRoom(files.size, Object.keys(pkg.tests).length, Object.keys(now.tests).length, remade)
+    const written = writePackage(now, read.package)
     if (!written.ok) throw new Error('The made tests could not be written as files')
     const after = checkFiles(written.files, show)
     const wrong = after.findings.filter(({ file, severity }) => severity === 'error' && (file === show('') || written.changed.some((path) => show(path) === file)))

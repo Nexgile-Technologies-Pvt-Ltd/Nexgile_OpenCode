@@ -240,8 +240,29 @@ describe('check', () => {
     for (let i = 0; i <= PACKAGE_LIMITS.files; i++) writeFileSync(join(other, 'node_modules', `${i}`), '')
     const { exit, error } = await call('check', other)
     expect(exit).toBe(1)
-    expect(error).toContain('Is this the folder of the package?')
+    expect(error).toContain('holds more than 2000 files, and a package cannot. Is this the folder of the package?')
+    const deep = join(cwd, '..', `deep ${n}`)
+    for (let i = 0; i <= PACKAGE_LIMITS.files; i++) mkdirSync(join(deep, `${i % 50}`, `${i}`), { recursive: true })
+    expect((await call('check', deep)).error).toContain('holds more than 2000 folders, and a package cannot. Is this the folder of the package?')
     expect((await call('check', join(cwd, 'models.yaml'))).error).toContain('models.yaml is no folder')
+  })
+
+  test('a package may have 2,000 files, however many folders they stand in', async () => {
+    refund(cwd)
+    const { json: before } = await call('check', '--json')
+    const room = PACKAGE_LIMITS.files - before.files
+    const [folders, inEach] = [80, Math.floor(room / 80)]
+    for (let skill = 0; skill < folders; skill++) {
+      const path = join(cwd, 'skills', `skill-${skill}`)
+      mkdirSync(path, { recursive: true })
+      const names = Array.from({ length: inEach + (skill < room % folders ? 1 : 0) }, (_, file) => (file === 0 ? 'SKILL.md' : `more-${file}.md`))
+      for (const name of names) writeFileSync(join(path, name), name === 'SKILL.md' ? `---\nname: skill-${skill}\ndescription: More about letters.\n---\nMore.\n` : 'More.\n')
+    }
+    const { json } = await call('check', '--json')
+    expect(json.error).toBeUndefined()
+    expect(json.files).toBe(PACKAGE_LIMITS.files)
+    writeFileSync(join(cwd, 'skills', 'skill-0', 'one-more.md'), 'More.\n')
+    expect((await call('check')).error).toContain('holds more than 2000 files')
   })
 
   test('the example package is checked in under a second, the start of the program included', async () => {
