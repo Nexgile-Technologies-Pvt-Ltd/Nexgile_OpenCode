@@ -26190,7 +26190,7 @@
   "specs.tests.accounts.noAccounts": "No test accounts.",
   "specs.tests.accounts.noApproval": "No file is approved yet, so the test agent types only values that are not secret.",
   "specs.tests.accounts.notNamed": "The file no longer names this key.",
-  "specs.tests.accounts.production": "This file has a production environment. Approving it lets the test agent sign in to production with its accounts.",
+  "specs.tests.accounts.production": "This file has a production environment. The test agent never opens it, so it does not use the accounts written there. Accounts of production do not need to be in this file.",
   "specs.tests.accounts.replace": "Replace",
   "specs.tests.accounts.replaceNamed": "Replace the value of secret:{{key}}",
   "specs.tests.accounts.revoke": "Revoke approval",

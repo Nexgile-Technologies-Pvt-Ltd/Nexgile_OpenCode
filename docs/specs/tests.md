@@ -793,7 +793,8 @@ test accounts are not approved ([ADR 0016](../adr/0016-test-accounts-for-the-tes
   repositories, no repository, or no agent workspace yet (it starts with the first agent job or Run with agent). It
   lists the environments, each account's fields with the name the agent types and where the value comes from (an entry
   that is not a valid ref is never shown: it may be a password written by mistake), the sites, and the commands the file
-  names (a test run in the cloud runs none of them). A production environment is called out before the approval.
+  names (a test run in the cloud runs none of them). A production environment is
+  called out: the test agent never opens it ([Never on production](#never-on-production)), so its accounts are not used.
 - **Approve this file** approves the content the admin read: if the file changed meanwhile it is refused and read again.
   A later change to the file shows as **changed** and needs approving again. **Revoke approval** (after a confirmation)
   goes back to values that are not secret.
