@@ -30,6 +30,7 @@ import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCa
 import { AREA_TOOLS } from '../area-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
+import { withRealLineBreaks } from '../line-breaks.ts'
 import { withRequestId } from '../idempotency.ts'
 import { keptByLabel, noteGiven } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
@@ -297,7 +298,8 @@ export async function runTool(
     call.scope = automationRefusalScope(ctx.agentTurn ?? null)
     return finish('forbidden', toolError('forbidden', refusal))
   }
-  const parsed = def.input.safeParse(args ?? {})
+  // #1112: a line break that the model wrote as two signs is read as one, before a person is shown the text or it is written
+  const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(args ?? {}) : (args ?? {}))
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
     return finish('invalid_input', toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues }))

@@ -44,6 +44,22 @@ describe('a text with lines of its own', () => {
     expect(await markdownOf(doc)).toContain(`3. ${LAST}\n\n4. WHEN a case is closed THE SYSTEM SHALL keep it for ever.\n\n   _Quality target: Keeping times_`)
   })
 
+  // Found in #1112: a model began the text with the two signs \n and gave no number, and the document said "…14 days.\nIF the case …" in one criterion
+  test('criteria without their numbers, after a line break that the model wrote as two signs, are criteria of their own', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const made = await suggest(turn, doc, '\\nIF the case is locked THEN THE SYSTEM SHALL say who holds it\\nTHE SYSTEM SHALL count the open cases')
+    expect(textOf(made)).toContain('Suggested new lines after the quoted passage')
+    const next = await suggest(turn, doc, '\nWHEN a case is closed THE SYSTEM SHALL keep it for ever.')
+    good(await accept(made))
+    good(await accept(next))
+    expect(await criteriaOf(doc)).toEqual(['1.1', '1.2', '1.3', '1.4', '1.5', '1.6'])
+    expect(await markdownOf(doc)).not.toContain('\\n')
+    const section = await suggest(turn, doc, '\\n\\n### Requirement 2: Reports\n\nText.', { quote: undefined, at: 'end' })
+    good(await accept(section))
+    expect(await markdownOf(doc)).toEndWith('\n\n### Requirement 2: Reports\n\nText.')
+  })
+
   test('a section written under an empty heading after one line break is a section, and its heading stays one', async () => {
     const doc = await newDoc(3)
     const turn = await writer()

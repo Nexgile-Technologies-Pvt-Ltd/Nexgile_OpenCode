@@ -138,6 +138,25 @@ describe('a text with lines of its own beside a quote', () => {
     expect(accepted(tasks, [['insert', 'Build the bell', '\n- [ ] 3. Paint it']], 'tasks')).toContain('- [ ] 3. Paint it')
   })
 
+  test('#1112: criteria after a line break without their numbers get the next free ones, and are no words of the quoted criterion', () => {
+    const rest = '2. WHEN nobody rings THE SYSTEM SHALL wait\n'
+    expect(accepted(REQUIREMENTS, [['insert', 'THE SYSTEM SHALL open the door', '\nIF the door is stuck THEN THE SYSTEM SHALL call the porter']])).toBe(
+      REQUIREMENTS.replace(rest, `${rest}\n3. IF the door is stuck THEN THE SYSTEM SHALL call the porter\n`),
+    )
+    // several in one call, and one of the next call that waits beside them
+    expect(
+      accepted(REQUIREMENTS, [
+        ['insert', 'THE SYSTEM SHALL wait', '\nIF the door is stuck THEN THE SYSTEM SHALL call the porter\n\nTHE SYSTEM SHALL lock the door at night'],
+        ['insert', 'THE SYSTEM SHALL open the door', '\nWENN niemand läutet, MUSS das System warten'],
+      ]),
+    ).toBe(REQUIREMENTS.replace(rest, `${rest}\n3. IF the door is stuck THEN THE SYSTEM SHALL call the porter\n4. THE SYSTEM SHALL lock the door at night\n\n5. WENN niemand läutet, MUSS das System warten\n`))
+    // a note on a line of its own stays with its criterion
+    expect(place(REQUIREMENTS, 'insert', 'THE SYSTEM SHALL wait', '\n(Source: Doors.pdf)')).toBe('inline')
+    const bullets = '# X\n\n### Requirement 1: Door\n\n#### Acceptance Criteria\n\n- AC-DOR-001.1: WHEN a guest rings THE SYSTEM SHALL open the door\n'
+    expect(place(bullets, 'insert', 'open the door', '\nIF the door is stuck THEN THE SYSTEM SHALL call the porter')).toEqual({ refused: 'no_number' })
+    expect(place(REQUIREMENTS, 'replace', 'WHEN nobody rings THE SYSTEM SHALL wait', 'WHEN nobody rings THE SYSTEM SHALL sleep\nIF the door is stuck THEN THE SYSTEM SHALL call the porter')).toEqual({ refused: 'part_replaced' })
+  })
+
   test('a heading or a paragraph after an empty line goes after the whole block of the quote', () => {
     expect(accepted(REQUIREMENTS, [['insert', 'What the bell does.', '\n\nIt rings.\n\n### Requirement 3: Lamp']])).toEndWith('_What the bell does._\n\nIt rings.\n\n### Requirement 3: Lamp\n')
   })

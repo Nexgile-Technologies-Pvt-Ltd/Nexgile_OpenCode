@@ -5,7 +5,8 @@
  * one), so it is suggested as whole blocks beside the quoted one (`proposeBlockSuggestion`).
  *
  * A list is one block, and its items cannot be suggested one by one: a new item goes after the last one, with a number
- * the list does not have yet, since the ID of a criterion or a task never changes.
+ * the list does not have yet, since the ID of a criterion or a task never changes. Criteria that a program writes after a
+ * line break without their numbers get the next free ones: as a soft line break they would become a part of the quoted one.
  *
  * A quote of several lines (two items of a list) gets its new words line by line, each in the line it belongs to. In a
  * table the text is read as the Markdown it was written for: it takes the place of the quote in the table's Markdown, so
@@ -13,6 +14,8 @@
  */
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import { Transform } from '@tiptap/pm/transform'
+import { isStrictEars } from '@nexgile/spec-model/ears'
+import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { serializeSpecDoc } from './codec.ts'
 import { atxHeading, FENCE_OPEN, indentOf, isBlank, isQuoteLine, listMarker, taskLine } from './lines.ts'
 import { N } from './nodes.ts'
@@ -30,6 +33,8 @@ export type NewLinesPlace =
   | { refused: 'under_item' }
   /** The list has an item of this number; `next` is free. */
   | { refused: 'number_taken'; number: number; next: number }
+  /** Criteria without a number, for a list whose items have none that could be counted on. */
+  | { refused: 'no_number' }
   /** A replacement adds lines, and the quote is only a part of its block. */
   | { refused: 'part_replaced' }
   /** An insert goes on in the quoted line, and has further blocks below it. */
@@ -58,6 +63,18 @@ function newLinesOf(text: string, heading = false): { markdown: string; first: s
   // one line break before plain words is a soft one, as in the Markdown
   if (!heading && at < 2 && !startsBlock(lines[at]!)) return null
   return { markdown: `${lines.slice(at).join('\n').trimEnd()}\n`, first: lines[at]! }
+}
+
+const isCriterion = (line: string): boolean => {
+  const language = criterionLanguage(line)
+  return language !== null && isStrictEars(line, language)
+}
+
+/** The criteria of a text that is nothing else, each on a line of its own after a line break and without its number; null for any other text. */
+function criteriaOf(text: string): string[] | null {
+  const [before, ...rest] = text.replace(/\r\n?/g, '\n').split('\n')
+  const lines = rest.map((line) => line.trim()).filter((line) => line !== '')
+  return isBlank(before!) && lines.length > 0 && lines.every((line) => !startsBlock(line) && isCriterion(line)) ? lines : null
 }
 
 /** Whether a text has a further line that begins a block. */
@@ -221,7 +238,11 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   if (!isList && !TEXTS.includes(block.type.name)) return 'inline'
 
   if (input.kind === 'replace') {
-    if (!hasMoreBlocks(input.text)) return 'inline'
+    if (!hasMoreBlocks(input.text)) {
+      const [, ...more] = input.text.trim().split('\n')
+      // two criteria in the place of one would be one criterion with two rules
+      return isList && more.some((line) => isCriterion(line.trim())) && !doc.textBetween(input.from, input.to, '\n', '\n').includes('\n') ? { refused: 'part_replaced' } : 'inline'
+    }
     // the lines of one paragraph are replaced by what the program wrote for all of them; an item of a list stays one
     const items = input.text.trim().split('\n').slice(1).some((line) => indentOf(line) < 2 && listMarker(line) !== undefined)
     if (doc.textBetween(input.from, input.to, '\n', '\n').includes('\n') && !(isList && items)) return 'inline'
@@ -231,16 +252,19 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
     return { from: start, to: start + block.nodeSize, markdown: `${marks}${input.text.trim()}\n` }
   }
 
-  const lines = newLinesOf(input.text, block.type.name === N.heading)
+  const criteria = isList ? criteriaOf(input.text) : null
+  const lines = criteria ? { markdown: '', first: criteria[0]! } : newLinesOf(input.text, block.type.name === N.heading)
   // its first line would go on in the quoted one, and a diagram or a list below it would become words of that line
   if (!lines) return hasMoreBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
   if (isList && indentOf(lines.first) >= 2) return { refused: 'under_item' }
   const { next, to } = afterBlock(doc, index, start + block.nodeSize, lines.first)
   const number = numberOf(lines.first)
-  if (number !== null) {
+  if (number !== null || criteria) {
     const taken: number[] = []
     for (let i = index; i <= next && i < doc.childCount; i++) if (LISTS.includes(doc.child(i).type.name)) taken.push(...numbersOf(doc.child(i)))
-    if (taken.includes(number)) return { refused: 'number_taken', number, next: Math.max(...taken) + 1 }
+    const free = Math.max(0, ...taken) + 1
+    if (criteria) return taken.length === 0 ? { refused: 'no_number' } : { from: to, to, markdown: criteria.map((line, i) => `${free + i}. ${line}\n`).join('') }
+    if (taken.includes(number!)) return { refused: 'number_taken', number: number!, next: free }
   }
   return { from: to, to, markdown: lines.markdown }
 }

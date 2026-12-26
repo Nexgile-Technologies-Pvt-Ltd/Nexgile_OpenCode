@@ -19,6 +19,8 @@ function noPlace(out: Refused): string {
       return 'a line indented under a list item cannot be added on its own: it would become part of the line of the item. Write it into the item with kind replace, or add an item of its own.'
     case 'number_taken':
       return `the list has an item ${out.number} already, or one waits in another suggestion, and an item keeps its number. Number the new one ${out.next}: it goes after the last item.`
+    case 'no_number':
+      return 'the new criterion would become a second line of the quoted one. Begin it as the other items of the list begin, with its mark and its ID.'
     case 'part_inserted':
       return 'its first line would go on in the quoted line, and the lines below it would become words of that line. Begin the text with an empty line to add it as lines of its own after the quoted passage, or insert the words of the line alone.'
     case 'part_replaced':
