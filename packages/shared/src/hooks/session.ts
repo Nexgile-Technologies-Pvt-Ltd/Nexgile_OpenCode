@@ -452,9 +452,10 @@ export class HookSession {
    * The snapshot stays what the session started with, with one exception: a
    * project hook the person approves while the chat is open (Review hooks →
    * Approve) runs in that chat from then on. Only hooks of the folder's
-   * hooks.json that are approved as they are now are added; a hook that was
-   * not approved, or changed since, is still left out, so an edit to the file
-   * alone never reaches a running session.
+   * hooks.json that are approved as they are now are added, and one that was
+   * changed and approved again takes the place of its earlier version; a hook
+   * that was not approved, or changed since, is still left out, so an edit to
+   * the file alone never reaches a running session.
    */
   private pickUpNewlyApprovedProjectHooks(): void {
     if (!this.snapshot || this.options.loadSnapshot || this.disposed) return;
@@ -466,10 +467,15 @@ export class HookSession {
     try {
       const projectPath = getProjectHooksJsonPath(this.options.projectRoot);
       if (resolve(projectPath) === resolve(getGlobalHooksJsonPath())) return;
-      const present = new Set(this.snapshot.hooks.map(h => `${h.scope}/${h.hook.id}`));
-      const added = loadHooksJsonFile(projectPath, 'project').hooks.filter(h => !present.has(`${h.scope}/${h.hook.id}`) && this.isApproved(h));
-      if (added.length === 0) return;
-      this.snapshot = { ...this.snapshot, hooks: [...this.snapshot.hooks, ...added] };
+      const key = (h: LoadedHooksJsonHook) => `${h.scope}/${h.hook.id}`;
+      const approved = new Map(loadHooksJsonFile(projectPath, 'project').hooks.filter(h => this.isApproved(h)).map(h => [key(h), h]));
+      const kept = this.snapshot.hooks.map((h) => {
+        const now = approved.get(key(h));
+        approved.delete(key(h));
+        // The version this chat started with is no longer the approved one: it would never run again
+        return now && !this.isApproved(h) ? now : h;
+      });
+      this.snapshot = { ...this.snapshot, hooks: [...kept, ...approved.values()] };
       this.syncFileWatches();
     } catch {
       // Keep the snapshot as it was

@@ -58,6 +58,7 @@ Test scenarios for issues #49 to #54. See [README.md](README.md) for how to run 
 | 50.2 | Corner: shell action exits non-zero | Blocks the step | e2e agent-event-hooks + unit agent-hooks/runtime |
 | 50.3 | Corner: action exceeds its timeout | Killed and reported | unit hooks/runner.test.ts |
 | 50.4 | Corner: tool category matching (read, write, shell, web, spec, @mcp) | Matches the right tools only | unit hooks/matcher.test.ts |
+| 50.5 | Corner: a project hook is changed while a chat is open, then approved again | The edit alone changes nothing for the chat; once approved, the chat runs the new version, in the old one's place | unit hooks/hooks-approved-mid-session.test.ts |
 
 **End-to-end tests (real app)**
 

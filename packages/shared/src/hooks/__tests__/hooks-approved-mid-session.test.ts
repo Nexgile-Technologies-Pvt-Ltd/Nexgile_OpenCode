@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approveListedProjectHooks } from '../../agent-hooks/sources.ts';
@@ -163,6 +163,35 @@ describe('project hooks approved while a chat is open', () => {
     approveListedProjectHooks(root, [hooksJsonApprovalId('approved')]);
     expect(session.hasHooksForEvent('PreToolUse')).toBe(true);
     expect(session.hasHooksForEvent('PostToolUse')).toBe(false);
+    session.dispose();
+  });
+
+  // Found in the app: a hook was changed and approved again, and the open chat ran neither the old nor the new version
+  it.skipIf(process.platform === 'win32')('runs a changed hook once it is approved again, in its new version and its old place', async () => {
+    writeHooks([
+      { id: 'first', event: 'UserPromptSubmit', command: 'sh', args: ['-c', 'echo old >> ran.txt'] },
+      { id: 'second', event: 'UserPromptSubmit', command: 'true' },
+    ]);
+    approveListedProjectHooks(root);
+    const session = new HookSession({ sessionId: 'mid-session-4', projectRoot: root, onRun: () => {} });
+    const ran = async () => {
+      rmSync(join(root, 'ran.txt'), { force: true });
+      const { runs } = await session.emit('UserPromptSubmit', { fields: {} });
+      return { runs: runs.length, wrote: existsSync(join(root, 'ran.txt')) ? readFileSync(join(root, 'ran.txt'), 'utf-8').trim() : null };
+    };
+    expect(await ran()).toEqual({ runs: 2, wrote: 'old' });
+
+    writeHooks([
+      { id: 'first', event: 'UserPromptSubmit', command: 'sh', args: ['-c', 'echo new >> ran.txt'] },
+      { id: 'second', event: 'UserPromptSubmit', command: 'true' },
+    ]);
+    // The edit alone changes nothing for this chat
+    expect(await ran()).toEqual({ runs: 2, wrote: 'old' });
+
+    await Bun.sleep(5);
+    approveListedProjectHooks(root);
+    expect(await ran()).toEqual({ runs: 2, wrote: 'new' });
+    expect(session.getSnapshot().hooks.filter(h => h.scope === 'project').map(h => h.hook.id)).toEqual(['first', 'second']);
     session.dispose();
   });
 });
