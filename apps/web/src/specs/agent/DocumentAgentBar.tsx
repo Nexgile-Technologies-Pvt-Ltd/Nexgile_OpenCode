@@ -20,6 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { statusLine } from './AgentJobPanel'
 import { isActive } from './model'
 import { agentJobStoreFor } from './store'
+import { useJobEvents } from './useJobEvents'
 
 /** While someone writes a document that was still empty, its approval step is read again this often until it says so. */
 const WRITTEN_POLL_MS = 5_000
@@ -77,6 +78,7 @@ export function DocumentAgentBar({ ctx, client, onDraft, onShowJob }: { ctx: Spe
   const { state: approvals, reload } = useSpecApprovals(client, orgId, ctx.specId)
   const store = useMemo(() => agentJobStoreFor(client, { orgId, projectId, documentId }), [client, documentId, orgId, projectId])
   const { job, composing } = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useJobEvents(ctx, store)
   const starter = approvals?.status === 'ready' && notWritten(approvals.value, { documentId, kind: ctx.kind })
 
   // typing makes the document a written one, but no project event says so: hide at once, and read the step again

@@ -22,6 +22,7 @@ import { showSuggestion } from '../suggestions/SuggestionsPanel'
 import { analyzeActionShown, analyzeSummary, findingGroups, findingLine, GROUP_KEYS, hasPlace, isAnalyzeReport, SEVERITY_KEYS, type ShownFinding } from './checks-model'
 import { isActive, jobErrorKey, STATUS_KEYS, type AgentProblem } from './model'
 import { agentJobStoreFor, type AgentJobStore } from './store'
+import { useJobEvents } from './useJobEvents'
 
 export const ANALYZE_KINDS = ['analyze_requirements'] as const
 
@@ -188,6 +189,7 @@ export function AnalyzePanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: An
     if (snap.job !== undefined) void store.load()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the tab opens
   }, [store])
+  useJobEvents(ctx, store)
   return (
     <AnalyzePanelView
       job={snap.job}

@@ -30,6 +30,7 @@ import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds,
 import { AgentSetupCard } from './AgentSetupCard'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady } from './readiness'
 import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
+import { useJobEvents } from './useJobEvents'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { showSpecSidePanel } from '../editor/registries'
@@ -342,6 +343,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   useEffect(() => {
     void store.load()
   }, [store])
+  useJobEvents(ctx, store)
 
   const job = state.job ?? null
   const active = isActive(job)

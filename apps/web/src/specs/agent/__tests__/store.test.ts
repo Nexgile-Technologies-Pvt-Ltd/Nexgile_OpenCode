@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentJob } from '@nexgile/platform-client'
 import { createAgentJobStore, POLL_MAX_MS, POLL_MS } from '../store'
+import { isJobEventOf } from '../useJobEvents'
 
 const ORG = '01a2273d-97a2-7000-9e62-0000000000f1'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -180,6 +181,40 @@ describe('the agent job store', () => {
     expect(store.snapshot().composing).toEqual({ selection: { exact: 'End idle sessions' } })
     expect(await store.start({ kind: 'refine', target: 'requirements', specId: SPEC })).toBe(false)
     expect(store.snapshot().problem).toBeNull()
+  })
+
+  test("somebody else's job: a quiet read shows it and follows it; a quiet read that fails changes nothing on the page", async () => {
+    const theirs = job(8, { status: 'running', requestedByName: 'Ben Editor' })
+    const { store, clock } = storeWith({ 'specs.agentJobs.list': [{ jobs: [job(7, { status: 'succeeded' })], next: null }, { jobs: [theirs], next: null }, refused('internal', 500)] })
+    await store.load()
+    expect(store.snapshot().job?.status).toBe('succeeded')
+    expect(clock.timers).toHaveLength(0)
+    store.compose({ selection: null })
+    await store.load(true)
+    expect(store.snapshot()).toMatchObject({ job: { id: theirs.id, status: 'running' }, composing: { selection: null }, problem: null })
+    expect(clock.timers).toHaveLength(1)
+    await store.load(true)
+    expect(store.snapshot()).toMatchObject({ job: { id: theirs.id }, problem: null })
+  })
+
+  test("a start refused because somebody else's job runs shows that job under the sentence", async () => {
+    const theirs = job(8, { status: 'running', requestedByName: 'Ben Editor' })
+    const { store } = storeWith({
+      'specs.agentJobs.create': [refused('job_running', 409, { requestedByName: 'Ben Editor' })],
+      'specs.agentJobs.list': [{ jobs: [theirs], next: null }],
+    })
+    expect(await store.start({ kind: 'refine', target: 'requirements', specId: SPEC })).toBe(false)
+    await flush()
+    expect(store.snapshot().job?.id).toBe(theirs.id)
+    expect(store.snapshot().problem).toEqual({ key: 'specs.agent.errors.jobRunningBy', values: { name: 'Ben Editor' } })
+  })
+
+  test('the page reads again for an event of a job of its document, or of a job without one, and for no other event', () => {
+    const other = '01a2273d-97a2-7000-9e62-0000000000d2'
+    expect(isJobEventOf({ type: 'agent_job.changed', documentId: DOC }, DOC)).toBe(true)
+    expect(isJobEventOf({ type: 'agent_job.changed' }, DOC)).toBe(true)
+    expect(isJobEventOf({ type: 'agent_job.changed', documentId: other }, DOC)).toBe(false)
+    expect(isJobEventOf({ type: 'comment.changed', documentId: DOC }, DOC)).toBe(false)
   })
 
   test('cancel: the answer shows at once, the reads stop; a refused cancel says why', async () => {

@@ -442,6 +442,10 @@ test.describe('agent drafting with runner containers', () => {
     await holds(async () => oneLine(await status(editor).innerText()), oneLine(statusLine('Draft', en('specs.agent.status.queued'))), 11_000, 'the status line')
     expect((await jobsOf(team, target.project.id, documentId))[0]?.status).toBe('queued')
     await expectNoSeriousViolations(editor)
+    // the owner's page was open before the job was started: it shows the same job, with Cancel for an Admin
+    await agentTab(owner).click()
+    await expect(status(owner)).toHaveText(statusLine('Draft', en('specs.agent.status.queued')))
+    await expect(panel(owner).locator('[data-agent-cancel]')).toHaveText(en('specs.agent.panel.cancel'))
 
     // the others end; the job starts and runs (the model holds its answer)
     const releasedAt = Date.now()
@@ -460,6 +464,7 @@ test.describe('agent drafting with runner containers', () => {
     expect(job).toMatchObject({ kind: 'draft', status: 'succeeded', requestedBy: team.people[EDITOR]!.userId, skippedCount: 0 })
     expect(job!.suggestionCount).toBeGreaterThan(0)
     await expect(status(editor)).toHaveText(statusLine('Draft', en('specs.agent.status.succeeded'), job!.suggestionCount))
+    await expect(status(owner)).toHaveText(statusLine('Draft', en('specs.agent.status.succeeded'), job!.suggestionCount))
     await expect(inserted(editor).first()).toBeVisible({ timeout: 10_000 })
     await expect(inserted(owner).first()).toBeVisible({ timeout: 10_000 })
     const firstSuggestionMs = Date.now() - doneAt

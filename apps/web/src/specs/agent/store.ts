@@ -3,7 +3,8 @@
  * of the document, the instruction box of Refine with agent and Ask agent, and the sentence of a refused request.
  *
  * - `load()` reads the document's newest job (`GET …/agent-jobs?documentId=…&limit=1`), so a job started in another
- *   tab, or before the page was opened, shows here too.
+ *   tab, or before the page was opened, shows here too. The page calls it quietly when the project says that a job of
+ *   the document changed (`useJobEvents`): somebody else or an automation may start one while the page is open.
  * - `start(body)` sends `POST …/agent-jobs` with an `Idempotency-Key` made for that press (the client sends it again
  *   on a retry, and the server answers the same job). One press at a time.
  * - While the job is not final it is read again every 2 seconds (`GET …/agent-jobs/:id`), slower after failed reads
@@ -13,6 +14,7 @@
  * The store never changes the document: the agent's answer arrives as SPC-04 suggestions through SPC-02's sync.
  */
 import { createIdempotencyKey, type AgentJob, type AgentJobKindName, type AgentJobSelection, type CreateAgentJobBody, type PlatformClient } from '@nexgile/platform-client'
+import { codeOf } from '../../shell/errors'
 import { agentProblem, isActive, type AgentProblem } from './model'
 import { noteAgentRefusal } from './readiness'
 
@@ -60,7 +62,8 @@ export interface AgentJobStoreOptions {
 export interface AgentJobStore {
   snapshot(): AgentJobState
   subscribe(listener: () => void): () => void
-  load(): Promise<void>
+  /** `quiet`: a read that nobody asked for; when it fails, what is shown stays and nothing is said. */
+  load(quiet?: boolean): Promise<void>
   start(body: Omit<CreateAgentJobBody, 'selection'> & { selection?: AgentJobSelection | undefined }): Promise<boolean>
   compose(c: Composing): void
   closeComposer(): void
@@ -134,6 +137,27 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
     schedule()
   }
 
+  const load = async (quiet = false) => {
+    const gen = ++generation
+    try {
+      const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, limit: o.kinds ? KINDS_LOOKBACK : 1 } })
+      if (stopped || gen !== generation) return
+      let job = (o.kinds ? page.jobs.find((j) => (o.kinds as readonly string[]).includes(j.kind)) : page.jobs[0]) ?? null
+      if (job && o.kinds && job.result === undefined) {
+        job = (await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: job.id } })).job
+        if (stopped || gen !== generation) return
+      }
+      accept(job)
+    } catch (error) {
+      if (stopped || gen !== generation) return
+      if (state.job === undefined) set({ job: null })
+      const problem = agentProblem(error)
+      if (!quiet && !problem.silent) set({ problem })
+    }
+    delay = pollMs
+    schedule()
+  }
+
   return {
     snapshot: () => state,
     subscribe(listener) {
@@ -141,26 +165,7 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
       return () => listeners.delete(listener)
     },
 
-    async load() {
-      const gen = ++generation
-      try {
-        const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, limit: o.kinds ? KINDS_LOOKBACK : 1 } })
-        if (stopped || gen !== generation) return
-        let job = (o.kinds ? page.jobs.find((j) => (o.kinds as readonly string[]).includes(j.kind)) : page.jobs[0]) ?? null
-        if (job && o.kinds && job.result === undefined) {
-          job = (await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: job.id } })).job
-          if (stopped || gen !== generation) return
-        }
-        accept(job)
-      } catch (error) {
-        if (stopped || gen !== generation) return
-        if (state.job === undefined) set({ job: null })
-        const problem = agentProblem(error)
-        if (!problem.silent) set({ problem })
-      }
-      delay = pollMs
-      schedule()
-    },
+    load,
 
     async start(body) {
       if (state.busy || stopped) return false
@@ -180,6 +185,8 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         const problem = agentProblem(error)
         set({ busy: false, problem: problem.silent ? null : problem })
+        // somebody else's job works on the document: show it below the sentence that says so
+        if (codeOf(error) === 'job_running') void load(true)
         return false
       }
     },
