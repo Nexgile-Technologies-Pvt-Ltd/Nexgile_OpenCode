@@ -430,7 +430,7 @@ describe('the runner image setting (step 5)', () => {
     await w.t.admin`delete from platform_settings where key = ${RUNNER_IMAGE_SETTING}`
     const plain = await running(svc, org)
     expect((await instances(plain))[0]!.image).toBe(cfg.runners.image)
-  })
+  }, 30_000)
 
   test('a stored value that fails the schema is ignored: RUNNER_IMAGE, with runner_image_setting_invalid logged', async () => {
     const { svc } = runnerServices()

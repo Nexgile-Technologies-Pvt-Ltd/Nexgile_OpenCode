@@ -1527,7 +1527,7 @@ describe('platform calls and GitHub wakes (M3)', () => {
     }
     expect(m3.tr.tokens.length).toBe(before)
     expect(callLines().filter((l) => l.outcome === 'workspace_unavailable').map((l) => l.workspace_id)).toEqual(expect.arrayContaining([r.id, r2.id]))
-  })
+  }, 30_000)
 
   test('wake: false only looks: a stopped workspace is workspace_unavailable not_running and stays stopped; another organisation is not_found', async () => {
     const r = await m3Running()

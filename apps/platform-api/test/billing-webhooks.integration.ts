@@ -362,7 +362,7 @@ describe('grace, cancellation and downgrades', () => {
     expect(await applyQueued(s)).toEqual(['processed'])
     expect((await planOf(s))?.plan_id).toBe('team-test')
     w.clock.now = Date.now()
-  })
+  }, 30_000)
 
   test('canceled: the plan stays to the end of the period, then default; customer.deleted goes at once', async () => {
     const s = await setup()

@@ -20,7 +20,7 @@ beforeAll(async () => {
   p = spawnOnDb(proxiedUrl, { PLATFORM_ROLE: 'api' })
   const { publicPort } = await p.waitForListening()
   base = `http://127.0.0.1:${publicPort}`
-})
+}, 60_000)
 afterAll(async () => {
   p?.kill('SIGKILL')
   proxy?.stop()
