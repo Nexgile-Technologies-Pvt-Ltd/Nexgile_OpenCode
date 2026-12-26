@@ -54,6 +54,32 @@ describe('FINAL_NOT_LAST', () => {
     expect(codes('complaints', before(unmark('later')), swap(SEND, '      then: stop', '      then: continue'))).toEqual([FINAL])
   })
 
+  test('in a workflow that several steps start, each step has what was done before it', () => {
+    const start = (id: string, workflow: string) => `  - { id: ${id}, title: ${id}, kind: workflow, workflow: ${workflow}, with: { complaintId: "\${input.complaintId}" } }\n`
+    const inner = (id: string, steps: string) => write(`workflows/${id}.yaml`, `id: ${id}
+title: ${id}
+time_zone: Europe/Berlin
+case: { key: "\${input.complaintId}" }
+triggers: []
+input: { type: object, properties: { complaintId: { type: string } }, required: [complaintId] }
+steps:
+${steps}deadline: 1d
+`)
+    const letter = (id: string) => `  - { id: ${id}, title: A letter, kind: action, action: send-letter, with: { letterId: "\${input.complaintId}-${id}", customerId: "1", text: Hello }, on_failure: continue }\n`
+    const allowed = swap(POLICY, 'principal == Workflow::"send-answer", action == Action::"send-letter"', 'principal, action in [Action::"send-letter", Action::"unmark-invoice"]')
+    const about = (outer: string, ...others: Array<[id: string, steps: string]>) => found('complaints', inner('outer', outer), ...others.map(([id, steps]) => inner(id, steps)), allowed)
+      .filter(({ code }) => code === 'FINAL_NOT_LAST').map(({ file, path, message }) => `${file.slice(10, -5)} ${path.join('.')} ${/after it the steps? (.*) do/.exec(message)![1]}`)
+
+    // two steps deep: the letter of each start is open for all that comes after it, and one that is asked about is not
+    expect(about(start('one', 'middle') + start('two', 'middle') + unmark('last'), ['middle', start('send', 'letter') + unmark('note')], ['letter', letter('hello')])).toEqual([
+      'middle steps.0 "note"', 'outer steps.0 "hello", "note" and "last"', 'outer steps.1 "last"',
+    ])
+    expect(about(start('one', 'letter') + start('two', 'asks') + unmark('last'), ['asks', ask('sure')], ['letter', letter('hello')])).toEqual([])
+    expect(about(start('one', 'letter') + start('two', 'asks') + unmark('last'), ['asks', unmark('note') + ask('sure')], ['letter', letter('hello')])).toEqual(['outer steps.0 "note"'])
+    // it asks only sometimes
+    expect(about(start('one', 'letter') + start('two', 'asks') + unmark('last'), ['asks', ask('sure', ', when: "${input.complaintId} == \'x\'"')], ['letter', letter('hello')])).toEqual(['outer steps.0 "last"'])
+  })
+
   test('one mistake is said once, with all steps that follow', () => {
     const [finding, ...others] = found('complaints', before(unmark('one') + unmark('two') + unmark('three')))
     expect(others).toEqual([])

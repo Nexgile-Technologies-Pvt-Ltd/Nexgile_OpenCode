@@ -36,11 +36,23 @@ export function decode(bytes: Uint8Array): { ok: true; file: TextFile } | { ok: 
 export function placesOf(text: string): (offset: number) => { line: number; column: number } {
   const starts = [0]
   for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1)
+  // a file can be one line of 1 MB with thousands of mistakes, so nothing is counted from the beginning of the line
+  const pairs = Array.from(text.matchAll(/[\ud800-\udbff][\udc00-\udfff]/g), ({ index }) => index + 2)
   return (offset) => {
-    let line = 0
-    for (let step = starts.length; step > 0; step = Math.floor(step / 2)) while (line + step < starts.length && starts[line + step]! <= offset) line += step
-    return { line: line + 1, column: [...text.slice(starts[line], offset)].length + 1 }
+    const line = upTo(starts, offset) - 1
+    return { line: line + 1, column: offset - starts[line]! - (upTo(pairs, offset) - upTo(pairs, starts[line]!)) + 1 }
   }
+}
+
+/** How many of these numbers, from the smallest on, are not larger than `most`. */
+function upTo(numbers: readonly number[], most: number): number {
+  let [from, to] = [0, numbers.length]
+  while (from < to) {
+    const middle = (from + to) >> 1
+    if (numbers[middle]! <= most) from = middle + 1
+    else to = middle
+  }
+  return from
 }
 
 /** The bytes of a changed text, with the line ends that `before` has. */

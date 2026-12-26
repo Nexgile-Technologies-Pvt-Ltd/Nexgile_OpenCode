@@ -23,6 +23,8 @@ import { Writes } from './writes.ts'
 
 /** The most findings in one answer, unless somebody asks for more. Nobody reads more, and most of them come from a few mistakes. */
 export const MOST_FINDINGS = 200
+/** More than these are only counted: one mistake can show in millions of places, and nobody looks for the first of them. */
+const MOST_KEPT = 50_000
 
 export interface PackageCheck {
   /** True when nothing is an error. Only then can a package become a release. */
@@ -47,10 +49,14 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const { files } = read.package
   const { findings, pkg, broken } = readingOf(read.package, read.problems)
   const at = placeFinder(files)
+  const left = { error: 0, warning: 0 }
+  const isLeftOut = (severity: Finding['severity']): boolean => findings.length >= MOST_KEPT && ++left[severity] > 0
   const add = ({ spot, ...found }: Found) => {
+    const { severity } = CODES[found.code]
+    if (isLeftOut(severity)) return
     const place = spot ?? at({ ...found, code: 'wrong_value' })
     const here = place ? `in line ${place.line} of ${found.file}` : `in ${found.file}`
-    findings.push({ severity: CODES[found.code].severity, ...found, fix: found.fix.replaceAll(HERE, here), ...place })
+    findings.push({ severity, ...found, fix: found.fix.replaceAll(HERE, here), ...place })
   }
 
   const known = new Known(pkg, broken)
@@ -72,6 +78,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   for (const problem of inExpressions) {
     if (consequences.follows(problem)) continue
     const { code, severity, file, path, message } = problem
+    if (isLeftOut(severity)) continue
     findings.push({ code, severity, file, path, message, fix: fixOf(problem), ...at({ file, path, code: 'wrong_value' }) })
   }
   writes.check()
@@ -89,7 +96,8 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
 
   const sorted = inOrder(findings)
   const errors = sorted.filter(({ severity }) => severity === 'error').length
-  return { ok: errors === 0, findings: sorted.slice(0, most), rest: Math.max(0, sorted.length - most), errors, warnings: sorted.length - errors }
+  const shown = sorted.slice(0, most)
+  return { ok: errors + left.error === 0, findings: shown, rest: sorted.length - shown.length + left.error + left.warning, errors: errors + left.error, warnings: sorted.length - errors + left.warning }
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)

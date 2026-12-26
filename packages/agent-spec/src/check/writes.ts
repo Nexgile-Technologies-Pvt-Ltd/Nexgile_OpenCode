@@ -146,10 +146,11 @@ export class Writes {
   private collide(file: string, all: { name: string; path: StepPath; changes: readonly Change[] }[], word: 'branch' | 'step', isTogether: (a: string, b: string) => boolean): void {
     all.forEach(({ name, path, changes }, index) => {
       const said = new Set<string>()
+      const together = changes.length === 0 ? [] : all.slice(0, index).filter((other) => other.changes.length > 0 && isTogether(name, other.name))
       for (const change of changes) {
-        for (const other of all.slice(0, index)) {
-          const twin = other.changes.find(({ object }) => object === change.object)
-          if (said.has(change.object) || !twin || !isTogether(name, other.name)) continue
+        for (const other of together) {
+          const twin = said.has(change.object) ? undefined : other.changes.find(({ object }) => object === change.object)
+          if (!twin) continue
           said.add(change.object)
           // Of several changes of one object, two agents are the worse news.
           const mine = changes.find(({ object, agent }) => object === change.object && agent !== undefined)
@@ -181,57 +182,78 @@ export class Writes {
    * them can fail, and then the case is half done. What is done after a failure is no part of this: it is the reaction to it.
    */
   private finalNotLast(workflow: Workflow): void {
-    const finals = new Map<string, FinalAction>()
-    const walk = (list: readonly Step[], path: StepPath, before: Pending, outer: Outer | null, open: readonly string[]): Pending => {
+    const finals = new Finals()
+    this.follow(workflow.steps, ['steps'], NOTHING, finals, (final, by) => final.met(by))
+
+    const file = filePath('workflows', workflow.id)
+    for (const { path, step, actions, followers, isBeforeFinal } of finals.all) {
+      if (followers.size === 0) continue
+      const names = [...followers]
+      const after = names.length === 1 ? `the step ${listed(names)} does` : `the steps ${listed(names, 5)} do`
+      const fix = `${isBeforeFinal ? 'Put' : `Put "${step}" after ${listed(names, 5)}, or put`} a step of the kind "ask" between them, so that a person decides whether to go on.`
+      for (const [action, agent] of actions) {
+        const who = agent === undefined ? `"${action}"` : `"${action}" of the agent "${agent}"`
+        this.add({ code: 'FINAL_NOT_LAST', file, path, message: `The action ${who} cannot be taken back, and after it ${after} another action that can still fail.`, fix })
+      }
+    }
+  }
+
+  private readonly started = new Map<string, Started>()
+
+  /** What a workflow does when a step of another one starts it. The same one can be started in many places, and it is gone through once. */
+  private startedBy(id: string): Started | null {
+    const workflow = this.known.workflow(id)
+    if (!workflow) return null
+    let started = this.started.get(id)
+    if (!started) {
+      const before = new FinalStep([], '')
+      started = { before, isPassed: true, left: [] }
+      // a circle ends here
+      this.started.set(id, started)
+      const finals = new Finals()
+      // an action that follows another one of the same workflow is said there
+      const after = this.follow(workflow.steps, [], new Set([before]), finals, (final, by) => { if (final === before) final.met(by) })
+      started.isPassed = after.has(before)
+      started.left = finals.all.filter((final) => after.has(final))
+    }
+    return started
+  }
+
+  /** `met`: what the first step did still stands open, and what follows it can fail. Gives what stands open at the end. */
+  private follow(steps: readonly Step[], at: StepPath, start: Pending, finals: Finals, met: (final: FinalStep, by: Follower) => void): Pending {
+    const walk = (list: readonly Step[], path: StepPath, before: Pending): Pending => {
       const order = stepsBefore(list)
+      const places = new Map(list.map((step, index) => [step.id, index]))
       const after = new Map<string, Pending>()
-      const done = (id: string, step: Step, index: number): Pending => {
+      const done = (id: string): Pending => {
         const known = after.get(id)
         if (known) return known
         // a circle ends here
         after.set(id, before)
         const waits = (order.get(id) ?? []).filter((other) => order.has(other))
-        const incoming = waits.length === 0 ? before : join(waits.map((other) => done(other, ...find(other))))
-        const result = one(step, [...path, index], incoming, outer, open)
+        const incoming = waits.length === 0 ? before : join(waits.map(done))
+        const index = places.get(id)!
+        const result = one(list[index]!, [...path, index], incoming)
         after.set(id, result)
         return result
       }
-      const find = (id: string): [Step, number] => {
-        const index = list.findIndex((step) => step.id === id)
-        return [list[index]!, index]
-      }
-      const all = list.map((step, index) => done(step.id, step, index))
+      const all = list.map((step) => done(step.id))
       const followed = new Set([...order.values()].flat())
       return join(all.filter((_, index) => !followed.has(list[index]!.id)))
     }
 
-    const one = (step: Step, path: StepPath, before: Pending, outer: Outer | null, open: readonly string[]): Pending => {
-      const at = outer?.path ?? path
-      const call = outer?.call ?? workflow
-      const meets = (pending: Pending, isFinal: boolean) => {
-        for (const final of pending) {
-          if (final.call === call && outer !== null) continue
-          final.followers.add(step.id)
-          final.isBeforeFinal ||= isFinal
-        }
-      }
-      const final = (action: string, agent?: string): FinalAction => {
-        const key = JSON.stringify([at, action, call === workflow ? 0 : path])
-        let known = finals.get(key)
-        if (!known) finals.set(key, (known = { path: at, step: outer?.step ?? step.id, action, agent, call, followers: new Set(), isBeforeFinal: false }))
-        return known
-      }
+    const one = (step: Step, path: StepPath, before: Pending): Pending => {
       const acts = (ids: readonly string[], agent?: string): Pending => {
         let pending = before
-        const added = new Set<FinalAction>()
+        const added = new Set<FinalStep>()
         for (const id of ids) {
           const action = this.known.action(id)
           if (!action) continue
           // A person who always has to say yes sees what was done before.
           if (action.approval.when === 'always') {
             if (agent === undefined) pending = NOTHING
-          } else meets(pending, action.effect === 'final')
-          if (action.effect === 'final') added.add(final(id, agent))
+          } else for (const final of pending) met(final, { steps: [step.id], isFinal: action.effect === 'final' })
+          if (action.effect === 'final') added.add(finals.of(path, step.id).doing(id, agent))
         }
         return join([pending, added])
       }
@@ -244,36 +266,27 @@ export class Writes {
         }
         case 'ask': return skipped(isAnswered(step) ? NOTHING : before)
         case 'choose': {
-          const ways = step.branches.map((branch, index) => walk(branch.steps, [...path, 'branches', index, 'steps'], before, outer, open))
-          return skipped(join([...ways, step.otherwise && step.otherwise.steps.length > 0 ? walk(step.otherwise.steps, [...path, 'otherwise', 'steps'], before, outer, open) : before]))
+          const ways = step.branches.map((branch, index) => walk(branch.steps, [...path, 'branches', index, 'steps'], before))
+          return skipped(join([...ways, step.otherwise && step.otherwise.steps.length > 0 ? walk(step.otherwise.steps, [...path, 'otherwise', 'steps'], before) : before]))
         }
-        case 'parallel': return skipped(join(step.branches.map((branch, index) => walk(branch.steps, [...path, 'branches', index, 'steps'], before, outer, open))))
+        case 'parallel': return skipped(join(step.branches.map((branch, index) => walk(branch.steps, [...path, 'branches', index, 'steps'], before))))
         // the list can be empty
-        case 'each': return join([before, walk(step.steps, [...path, 'steps'], before, outer, open)])
-        case 'repeat': return skipped(walk(step.steps, [...path, 'steps'], before, outer, open))
+        case 'each': return join([before, walk(step.steps, [...path, 'steps'], before)])
+        case 'repeat': return skipped(walk(step.steps, [...path, 'steps'], before))
         case 'workflow': {
-          const inner = open.includes(step.workflow) ? undefined : this.known.workflow(step.workflow)
-          return skipped(inner ? walk(inner.steps, [], before, outer ?? { path, step: step.id, call: step }, [...open, step.workflow]) : before)
+          const inner = this.startedBy(step.workflow)
+          if (!inner) return before
+          const { followers, isBeforeFinal } = inner.before
+          if (followers.size > 0) for (const final of before) met(final, { steps: followers, isFinal: isBeforeFinal })
+          const left = new Set<FinalStep>()
+          for (const { actions } of inner.left) for (const [action, agent] of actions) left.add(finals.of(path, step.id).doing(action, agent))
+          return skipped(join([inner.isPassed ? before : NOTHING, left]))
         }
         case 'end': return NOTHING
         default: return before
       }
     }
-    walk(workflow.steps, ['steps'], NOTHING, null, [workflow.id])
-
-    const file = filePath('workflows', workflow.id)
-    const said = new Set<string>()
-    for (const { path, step, action, agent, followers, isBeforeFinal } of finals.values()) {
-      if (followers.size === 0 || said.has(JSON.stringify([path, action]))) continue
-      said.add(JSON.stringify([path, action]))
-      const who = agent === undefined ? `"${action}"` : `"${action}" of the agent "${agent}"`
-      const names = [...followers]
-      this.add({
-        code: 'FINAL_NOT_LAST', file, path,
-        message: `The action ${who} cannot be taken back, and after it ${names.length === 1 ? `the step ${listed(names)} does` : `the steps ${listed(names, 5)} do`} another action that can still fail.`,
-        fix: `${isBeforeFinal ? 'Put' : `Put "${step}" after ${listed(names, 5)}, or put`} a step of the kind "ask" between them, so that a person decides whether to go on.`,
-      })
-    }
+    return walk(steps, at, start)
   }
 
   // --- KEY_NOT_UNIQUE ---------------------------------------------------------------------------------------------------------------------
@@ -394,25 +407,62 @@ const STATE_WORDS: Record<EntryState, string> = {
   outdated: 'is outdated, and its owner has to confirm it',
 }
 
-interface FinalAction {
-  path: ProblemPath
-  /** The step of this workflow: the one that does it, or the one that starts the workflow in which it is done. */
-  step: string
-  action: string
-  agent: string | undefined
-  /** The run in which it happens: this workflow, or the step that starts another one. */
-  call: object
-  followers: Set<string>
+/** Steps that do another action after a final one. */
+interface Follower {
+  steps: Iterable<string>
+  isFinal: boolean
+}
+
+/** A step that does final actions, or that starts a workflow in which they are done. They stand open together, and what follows one follows all. */
+class FinalStep {
+  /** Each action with the agent that does it. When several do, the first one. */
+  readonly actions = new Map<string, string | undefined>()
+  readonly followers = new Set<string>()
   /** True when one of those that follow cannot be taken back either, so that another order would not help. */
-  isBeforeFinal: boolean
+  isBeforeFinal = false
+
+  readonly path: ProblemPath
+  readonly step: string
+
+  constructor(path: ProblemPath, step: string) {
+    this.path = path
+    this.step = step
+  }
+
+  doing(action: string, agent: string | undefined): this {
+    if (!this.actions.has(action)) this.actions.set(action, agent)
+    return this
+  }
+
+  met({ steps, isFinal }: Follower): void {
+    for (const step of steps) this.followers.add(step)
+    this.isBeforeFinal ||= isFinal
+  }
 }
-/** The step of the workflow that is looked at, from which all others were started. */
-interface Outer {
-  path: StepPath
-  step: string
-  call: object
+
+/** The steps of a workflow that do final actions, by their places. */
+class Finals {
+  private readonly found = new Map<string, FinalStep>()
+
+  get all(): FinalStep[] {
+    return [...this.found.values()]
+  }
+
+  of(path: ProblemPath, step: string): FinalStep {
+    const key = JSON.stringify(path)
+    let final = this.found.get(key)
+    if (!final) this.found.set(key, (final = new FinalStep(path, step)))
+    return final
+  }
 }
-type Pending = ReadonlySet<FinalAction>
+
+/** What a workflow does with what stood open `before` it: whether it goes on standing open, and what the workflow leaves open itself. */
+interface Started {
+  before: FinalStep
+  isPassed: boolean
+  left: readonly FinalStep[]
+}
+type Pending = ReadonlySet<FinalStep>
 const NOTHING: Pending = new Set()
 
 function join(all: readonly Pending[]): Pending {

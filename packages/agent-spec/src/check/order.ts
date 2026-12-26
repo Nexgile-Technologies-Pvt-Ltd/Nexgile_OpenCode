@@ -132,12 +132,13 @@ export function checkOrder(known: Known, truths: Truths, add: Add): ReadonlyMap<
 
     /** The first step after an end of the run. Those behind it follow from it. */
     function notReached(list: readonly Step[], path: StepPath, before: ReadonlyMap<string, readonly string[]>): void {
-      const ends = new Map(list.map((step, index) => [step.id, alwaysEnds(step, [...path, index], file, truths)]))
+      const ends = new Set(list.filter((step, index) => alwaysEnds(step, [...path, index], file, truths)).map(({ id }) => id))
+      if (ends.size === 0) return
       const isDead = (id: string): string | undefined => {
         const open = [...before.get(id)!]
         const seen = new Set<string>()
         for (let other = open.pop(); other !== undefined; other = open.pop()) {
-          if (ends.get(other)) return other
+          if (ends.has(other)) return other
           if (seen.has(other)) continue
           seen.add(other)
           open.push(...before.get(other)!)

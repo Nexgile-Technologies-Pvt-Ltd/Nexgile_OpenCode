@@ -4,8 +4,17 @@ import { wider } from './functions.ts'
 import { isNumber, sayType } from './types.ts'
 import type { ExprField, ExprType } from './types.ts'
 
+/** A schema is made once and never changed, and many steps ask for the type of the same one. */
+const typesOfData = new WeakMap<DataSchema, ExprType>()
+
 /** The type of a value of this shape. `nullable` and `required` belong to the field: `fieldOfData`. */
 export function typeOfData(schema: DataSchema): ExprType {
+  let type = typesOfData.get(schema)
+  if (!type) typesOfData.set(schema, (type = madeOf(schema)))
+  return type
+}
+
+function madeOf(schema: DataSchema): ExprType {
   switch (schema.type) {
     case 'integer': return { kind: 'whole' }
     case 'boolean': return { kind: 'boolean' }
@@ -40,28 +49,62 @@ export function fieldOfData(schema: DataSchema, isRequired: boolean): ExprField 
 /** Exact numbers, amounts, dates and times are texts in JSON. */
 const IS_TEXT_IN_JSON = new Set<ExprType['kind']>(['text', 'decimal', 'money', 'date', 'time'])
 
+/**
+ * How many values a type describes, with those inside it. The same type can stand in many places of another one, and then it counts each time:
+ * whoever goes through the type meets it there each time too.
+ */
+export function valuesIn(type: ExprType): number {
+  if (type.kind !== 'list' && type.kind !== 'object') return 1
+  let count = counted.get(type)
+  if (count === undefined) {
+    count = type.kind === 'list' ? 1 + valuesIn(type.of) : Object.values(type.fields).reduce((all, field) => all + valuesIn(field.type), 1)
+    counted.set(type, count)
+  }
+  return count
+}
+const counted = new WeakMap<ExprType, number>()
+
+/** What two results have in common, for the steps that hand on both of them again and again. */
+const pairs = new WeakMap<ExprType, WeakMap<ExprType, ExprType>>()
+
 /** One type for several values, such as the items of a written list: what holds for each of them. `unknown` when nothing does. */
 export function commonType(types: readonly ExprType[]): ExprType {
-  const [first] = types
+  const [first, second] = types
   if (!first) return { kind: 'unknown' }
-  if (types.length === 1) return first
+  // the same value several times says nothing more than once
+  if (!second || types.every((type) => type === first)) return first
+  if (types.length > 2) return commonOf(types)
+  let withFirst = pairs.get(first)
+  if (!withFirst) pairs.set(first, (withFirst = new WeakMap()))
+  let common = withFirst.get(second)
+  if (!common) withFirst.set(second, (common = commonOf(types)))
+  return common
+}
+
+function commonOf(types: readonly ExprType[]): ExprType {
   const every = <K extends ExprType['kind']>(kind: K): Extract<ExprType, { kind: K }>[] | null => (types.every((type) => type.kind === kind) ? (types as Extract<ExprType, { kind: K }>[]) : null)
-  const largest = (all: readonly { most?: number }[]) => (all.every(({ most }) => most !== undefined) ? { most: Math.max(...all.map(({ most }) => most!)) } : {})
+  const largest = (all: readonly { most?: number }[]) => (all.every(({ most }) => most !== undefined) ? { most: all.reduce((so, { most }) => Math.max(so, most!), 0) } : {})
 
   const texts = every('text')
   if (texts) return texts.every(({ oneOf }) => oneOf) ? { kind: 'text', oneOf: [...new Set(texts.flatMap(({ oneOf }) => oneOf!))] } : { kind: 'text', ...largest(texts) }
   const lists = every('list')
   if (lists) {
-    const least = Math.min(...lists.map((list) => list.least ?? 0))
+    const least = lists.reduce((so, list) => Math.min(so, list.least ?? 0), Infinity)
     return { kind: 'list', of: commonType(lists.map((list) => list.of)), ...largest(lists), ...(least > 0 && { least }), ...(lists.some(({ gaps }) => gaps) && { gaps: true }) }
   }
   const objects = every('object')
   if (objects) {
     const names = new Set(objects.flatMap(({ fields }) => Object.keys(fields)))
     const field = (name: string): ExprField => {
-      const there = objects.flatMap(({ fields }) => (Object.hasOwn(fields, name) ? [fields[name]!] : []))
-      const type = commonType(there.map((one) => one.type))
-      return there.length < objects.length || there.some(({ optional }) => optional) ? { type, optional: true } : { type }
+      const there: ExprType[] = []
+      let isSure = true
+      for (const { fields } of objects) {
+        const one = Object.hasOwn(fields, name) ? fields[name]! : undefined
+        if (one) there.push(one.type)
+        if (!one || one.optional) isSure = false
+      }
+      const type = commonType(there)
+      return isSure ? { type } : { type, optional: true }
     }
     return { kind: 'object', fields: Object.fromEntries([...names].map((name) => [name, field(name)])) }
   }
@@ -70,7 +113,7 @@ export function commonType(types: readonly ExprType[]): ExprType {
     const lost = types.find((type) => type.kind === 'money' && type.lost !== undefined)
     return currencies.size > 1 ? { kind: 'unknown' } : (lost ?? types.reduce(wider))
   }
-  if (types.every(({ kind }) => kind === first.kind)) return first
+  if (types.every(({ kind }) => kind === types[0]!.kind)) return types[0]!
   return { kind: types.every(({ kind }) => IS_TEXT_IN_JSON.has(kind)) ? 'text' : 'unknown' }
 }
 
@@ -92,7 +135,11 @@ export function whyNotInto(type: ExprType, schema: DataSchema): string | null {
     case 'money':
       if (type.kind === 'money') return wanted.currency !== null && type.currency !== null && wanted.currency !== type.currency ? wrong(' Nothing is converted.') : null
       return type.kind === 'decimal' || type.kind === 'whole' ? null : wrong(type.kind === 'text' ? ' Write "format: decimal" in the schema where it comes from.' : '')
-    case 'list': return type.kind === 'list' && schema.type === 'array' ? whyNotInto(type.of, schema.items) && wrong(` Its items do not fit: ${whyNotInto(type.of, schema.items)}`) : wrong()
+    case 'list': {
+      if (type.kind !== 'list' || schema.type !== 'array') return wrong()
+      const why = whyNotInto(type.of, schema.items)
+      return why && wrong(` Its items do not fit: ${why}`)
+    }
     case 'object': {
       if (type.kind !== 'object' || schema.type !== 'object') return wrong()
       for (const name of schema.required ?? []) if (!Object.hasOwn(type.fields, name)) return `The field "${name}" is needed here, and this object does not have it.`

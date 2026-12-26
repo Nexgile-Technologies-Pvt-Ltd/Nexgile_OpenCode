@@ -32,6 +32,7 @@ const FIXES: Record<ExprCode, string> = {
   may_be_missing: 'make sure that the value is always there',
   may_be_too_long: 'write the same length in both schemas',
   never_filled: 'name the column that the field comes from, or take the field out of the output',
+  too_many_values: 'hand on only the fields that a later step uses',
   missing: 'add the missing value',
   wrong_value: 'write another value',
   division_by_zero: 'divide by something else than zero',
@@ -105,6 +106,7 @@ export class Consequences {
 
 /** Whether a text uses the output of one of these steps. */
 function names(text: string, steps: ReadonlySet<string>): boolean {
+  if (steps.size === 0) return false
   for (const [, id] of text.matchAll(/\$\{\s*steps\s*\.\s*([a-z0-9-]+)/g)) if (steps.has(id!)) return true
   return false
 }

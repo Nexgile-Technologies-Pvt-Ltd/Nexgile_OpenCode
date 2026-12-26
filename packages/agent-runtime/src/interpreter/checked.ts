@@ -5,7 +5,7 @@
 import type { CheckedExpression } from '@nexgile/agent-spec/expr'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
-import { type AgentPackage, durationMs, listsInside, type Step, type Workflow, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, listsInside, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
 import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
 import { agentProblem } from '../agent-step/index.ts'
 import { type Order, orderOf, orderProblem } from './next.ts'
@@ -163,12 +163,13 @@ export class CheckedWorkflow {
   }
 
   /** Whether a run of this workflow can change something outside. */
-  canAct(id: string, seen: ReadonlySet<string> = new Set()): boolean {
-    if (seen.has(id)) return false
+  canAct(id: string): boolean {
     let can = false
-    walkSteps(this.pkg.workflows[id]!, step => {
-      can ||= step.kind === 'action' || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act') || (step.kind === 'workflow' && this.canAct(step.workflow, new Set([...seen, id])))
-    })
+    for (const workflow of workflowsOf(this.pkg.workflows, id).values()) {
+      walkSteps(workflow, step => {
+        can ||= step.kind === 'action' || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act')
+      })
+    }
     return can
   }
 
@@ -186,14 +187,16 @@ export class CheckedWorkflow {
     return step.kind !== 'end' && typeof step.on_failure === 'object' && step.on_failure.steps.some(one => this.canStop(one))
   }
 
-  private canFail(step: Step, seen: ReadonlySet<string> = new Set()): boolean {
+  /** `seen`: the workflows that were looked at. Many steps can start the same one, and it says the same each time. */
+  private canFail(step: Step, seen: Set<string> = new Set()): boolean {
     if (step.kind === 'end' || step.on_failure === 'continue') return false
     // the first failure counts when these steps fail too
     if (typeof step.on_failure === 'object' && step.on_failure.then === 'continue') return step.on_failure.steps.some(one => this.canFail(one, seen))
     if (step.kind === 'repeat' || (step.kind === 'choose' && !step.otherwise)) return true
     if (step.kind === 'workflow') {
-      const { steps } = this.pkg.workflows[step.workflow]!
-      return !seen.has(step.workflow) && steps.some(one => hasStop(one, 'failed') || this.canFail(one, new Set([...seen, step.workflow])))
+      if (seen.has(step.workflow)) return false
+      seen.add(step.workflow)
+      return this.pkg.workflows[step.workflow]!.steps.some(one => hasStop(one, 'failed') || this.canFail(one, seen))
     }
     return listsInside(step).some(inside => inside.steps.some(one => this.canFail(one, seen)))
   }

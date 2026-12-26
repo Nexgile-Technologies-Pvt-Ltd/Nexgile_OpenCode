@@ -26,6 +26,17 @@ source: { kind: service, ref: crm }
 valid: { from: 2027-01-01, until: null }
 `
 
+/** Each of these steps hands on the result of the one before twice. */
+const ROUNDS = 16
+const round = (number: number, before = number === 1 ? 'input' : `steps.round-${number - 1}.output`) => `  - output: { last: "\${${before}}", all: "\${${before}}" }
+    id: round-${number}
+    title: Once more
+    kind: repeat
+    max: 3
+    until: "true"
+    steps: [{ id: pause-${number}, title: Wait a minute, kind: wait, for: 1m }]
+`
+
 const one = (code: string, name: string, change: Change, at: Example['at']): Example => ({ code, name, base: 'refund', changes: [change], at })
 
 export const EXPRESSION_EXAMPLES: readonly Example[] = [
@@ -63,6 +74,13 @@ export const EXPRESSION_EXAMPLES: readonly Example[] = [
       write(CUSTOMER, customer('{ customerId: CUSTOMER_NO }')),
     ],
     repair: [write(CUSTOMER, customer('{ customerId: CUSTOMER_NO, isBlocked: BLOCKED }'))],
+  },
+  {
+    code: 'too_many_values', name: 'the-result-before-twice', base: 'refund', at: { file: REFUND, path: `steps[${ROUNDS - 1}].output` },
+    changes: [
+      swap(REFUND, 'steps:\n  - id: read-letter\n', `steps:\n${round(ROUNDS)}  - id: read-letter\n`),
+      swap(REFUND, `steps:\n${round(ROUNDS)}`, `steps:\n${Array.from({ length: ROUNDS }, (_, index) => round(index + 1)).join('')}`),
+    ],
   },
   one('missing', 'a-value-that-is-needed', swap(REFUND, `      amount: \${steps.read-letter.output.amount}
       status: \${steps.invoice.output.status}

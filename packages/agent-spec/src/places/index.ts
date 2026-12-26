@@ -95,12 +95,13 @@ class WorkflowPlaces {
 
   private readonly workflow: Workflow
   private readonly known: Known
-  private readonly inWorkflows: readonly string[]
+  private readonly levels: number
 
-  constructor(workflow: Workflow, known: Known, inWorkflows: readonly string[]) {
+  /** `levels`: how many levels of other workflows may lie inside this one. */
+  constructor(workflow: Workflow, known: Known, levels: number) {
     this.workflow = workflow
     this.known = known
-    this.inWorkflows = inWorkflows
+    this.levels = levels
     this.input = typeOfData(workflow.input)
     walkSteps(workflow, (step) => {
       this.ids.push(step.id)
@@ -153,13 +154,14 @@ class WorkflowPlaces {
     const before = stepsBefore(list)
     const byId = new Map(list.map((step, index) => [step.id, { step, index }]))
     const done = new Set<string>()
+    const behind = new Map<string, ReadonlySet<string>>()
     const visit = (id: string): void => {
       const found = byId.get(id)
       // a circle ends here; PKG-4 says it to the person
       if (!found || done.has(id)) return
       done.add(id)
       for (const other of before.get(id) ?? []) visit(other)
-      const earlier = [...allBefore(id, before)].flatMap((other) => (other === id ? [] : (byId.get(other)?.step ?? [])))
+      const earlier = [...allBefore(id, before, behind)].flatMap((other) => (other === id ? [] : (byId.get(other)?.step ?? [])))
       const there = join(around.there, this.learntIn(earlier))
       this.step(found.step, [...path, found.index], { ...around, steps: { ...around.steps, ...this.given(earlier, false) }, ...(there.size > 0 && { there }) })
     }
@@ -210,7 +212,7 @@ class WorkflowPlaces {
       case 'workflow': {
         const workflow = own(this.known.workflows, step.workflow)
         input(step.with, workflow?.input)
-        this.outputs.set(step.id, surely(workflow ? workflowOutput(workflow, this.known, this.inWorkflows) : UNKNOWN))
+        this.outputs.set(step.id, surely(workflow ? workflowOutput(workflow, this.known, this.levels) : UNKNOWN))
         return
       }
       case 'ask':
@@ -282,7 +284,8 @@ class WorkflowPlaces {
    */
   private givenAtEnd(list: readonly Step[], isMaybe: boolean): Record<string, ExprField> {
     const before = stepsBefore(list)
-    const ending = list.filter(canEnd).map(({ id }) => allBefore(id, before))
+    const behind = new Map<string, ReadonlySet<string>>()
+    const ending = list.filter(canEnd).map(({ id }) => allBefore(id, before, behind))
     const given: Record<string, ExprField> = {}
     for (const step of list) {
       Object.assign(given, this.given([step], isMaybe || !ending.every((done) => done.has(step.id))))
@@ -325,29 +328,43 @@ const maybe = (steps: Readonly<Record<string, ExprField>>): Record<string, ExprF
 /** True when nothing comes after this list, because the run ends in it. */
 const endsRun = (list: readonly Step[]): boolean => list.some((step) => step.kind === 'end' && step.when === undefined)
 
-/** The steps that are finished before this one: those in `after`, and those before them. */
-function allBefore(id: string, before: ReadonlyMap<string, readonly string[]>): Set<string> {
+/** The steps that are finished before this one: those in `after`, and those before them. `behind` holds what was found for the others of the list. */
+function allBefore(id: string, before: ReadonlyMap<string, readonly string[]>, behind: Map<string, ReadonlySet<string>>): ReadonlySet<string> {
   const found = new Set<string>()
   const open = [...(before.get(id) ?? [])]
   for (let next = open.pop(); next !== undefined; next = open.pop()) {
     if (found.has(next)) continue
     found.add(next)
-    open.push(...(before.get(next) ?? []))
+    const known = behind.get(next)
+    if (known) for (const other of known) found.add(other)
+    else open.push(...(before.get(next) ?? []))
   }
+  behind.set(id, found)
   return found
 }
 
 /** A workflow may start another one 5 levels deep (RTM-3), so a deeper one or a circle has no type. */
 export const MAX_WORKFLOWS = 5
 
-function workflowOutput(workflow: Workflow, known: Known, inWorkflows: readonly string[]): ExprType {
+/**
+ * What the workflows of a package give. Many steps can start the same one, with many steps in it that start another one, and each is worked
+ * out once for each number of levels that may lie inside it.
+ */
+const outputs = new WeakMap<Known, Map<Workflow, ExprType[]>>()
+
+/** `levels`: how many levels there may be, with this workflow. */
+function workflowOutput(workflow: Workflow, known: Known, levels: number): ExprType {
   if (!workflow.output) return { kind: 'object', fields: {} }
-  if (inWorkflows.includes(workflow.id) || inWorkflows.length >= MAX_WORKFLOWS) return UNKNOWN
-  return new WorkflowPlaces(workflow, known, [...inWorkflows, workflow.id]).outputType()
+  if (levels <= 0) return UNKNOWN
+  let all = outputs.get(known)
+  if (!all) outputs.set(known, (all = new Map()))
+  let ofThis = all.get(workflow)
+  if (!ofThis) all.set(workflow, (ofThis = []))
+  return (ofThis[levels] ??= new WorkflowPlaces(workflow, known, levels - 1).outputType())
 }
 
 export function placesOfWorkflow(workflow: Workflow, known: Known): Place[] {
-  const all = new WorkflowPlaces(workflow, known, [workflow.id])
+  const all = new WorkflowPlaces(workflow, known, MAX_WORKFLOWS - 1)
   all.head()
   all.end()
   return all.places
@@ -404,7 +421,7 @@ function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | un
   switch (kind) {
     case 'workflow': {
       const workflow = own(known.workflows, id)
-      return { schema: workflow?.input, output: surely(workflow ? workflowOutput(workflow, known, []) : UNKNOWN) }
+      return { schema: workflow?.input, output: surely(workflow ? workflowOutput(workflow, known, MAX_WORKFLOWS) : UNKNOWN) }
     }
     case 'agent': return { schema: own(known.agents, id)?.input, output: typeOf(own(known.agents, id)?.output) }
     // it is tested with a wrong input too, and then the step has to refuse it

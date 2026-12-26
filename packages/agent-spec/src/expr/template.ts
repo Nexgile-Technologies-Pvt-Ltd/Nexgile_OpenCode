@@ -4,6 +4,7 @@
  */
 import type { DataSchema } from '../schema/data.ts'
 import { checkData } from '../schema/data-check.ts'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { checkExpression } from './check.ts'
 import type { CheckedExpression, ExprReference } from './check.ts'
 import { evaluate } from './evaluate.ts'
@@ -11,10 +12,10 @@ import type { ExprResult, ExprValues } from './evaluate.ts'
 import { notationWarnings } from './notation.ts'
 import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
-import { commonType, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
+import { commonType, valuesIn, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
 import { writeReference } from './tree.ts'
 import type { Reference } from './tree.ts'
-import { sayType } from './types.ts'
+import { BOOLEAN, WHOLE, sayType } from './types.ts'
 import type { ExprType, ExprTypes } from './types.ts'
 import type { Json } from './values.ts'
 
@@ -37,6 +38,12 @@ export interface TemplateCheck {
 
 /** The most texts that are written out to see whether they fit. Beyond, only the fixed parts of a text are looked at. */
 const MOST_TEXTS = 200
+const UNKNOWN: ExprType = { kind: 'unknown' }
+/**
+ * The most values that one written value can hold, with everything inside the results that it hands on: as many as a whole file. A step that
+ * hands on the result of the one before twice has reached this after 17 of them.
+ */
+const MOST_VALUES = PACKAGE_LIMITS.values
 
 const moved = <T extends { from: number; to: number }>(at: number, items: readonly T[]): T[] => items.map((item) => ({ ...item, from: item.from + at, to: item.to + at }))
 
@@ -160,7 +167,12 @@ export interface ValueCheck {
 
 /** Checks a value and, with `into`, whether each part of it fits the shape that receives it. */
 export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): ValueCheck {
-  const found: ValueCheck = { type: { kind: 'unknown' }, references: [], errors: [], warnings: [], value: null }
+  const found: ValueCheck = { type: UNKNOWN, references: [], errors: [], warnings: [], value: null }
+  const isTooMuch = (inside: readonly ExprType[], path: (string | number)[]): boolean => {
+    if (inside.reduce((all, type) => all + valuesIn(type), 1) <= MOST_VALUES) return false
+    found.errors.push({ code: 'too_many_values', message: `This holds more than ${MOST_VALUES} values, with those inside the results that it hands on. A step that hands on the same result twice makes it twice as large.`, from: 0, to: 0, path })
+    return true
+  }
   const look = (value: Json, schema: DataSchema | undefined, path: (string | number)[], isField: boolean): { checked: CheckedValue; type: ExprType; mayBeMissing?: ExprProblem } => {
     const complain = (code: ExprProblem['code'], message: string, at = path, to = 0) => found.errors.push({ code, message, from: 0, to, path: at })
     if (typeof value === 'string' && value.includes('${')) {
@@ -178,12 +190,13 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       const leftOut = isField && template ? mayBeMissing : undefined
       found.warnings.push(...warnings.filter((warning) => warning !== leftOut).map((warning) => ({ ...warning, path })))
       if (leftOut) return { checked, type: template!.type, mayBeMissing: leftOut }
-      return { checked, type: type ?? { kind: 'unknown' } }
+      return { checked, type: type ?? UNKNOWN }
     }
     if (Array.isArray(value)) {
       if (schema && schema.type !== 'array') complain('wrong_type', checkData(schema, [])[0]?.message ?? 'A list does not fit here.')
       const items = value.map((item, index) => look(item, schema?.type === 'array' ? schema.items : undefined, [...path, index], false))
-      const of = commonType(items.map((item) => handedOn(item, [])))
+      const inside = [...new Set(items.map((item) => handedOn(item, [])))]
+      const of = isTooMuch(inside, path) ? UNKNOWN : commonType(inside)
       return { checked: { kind: 'list', items: items.map(({ checked }) => checked), of }, type: { kind: 'list', of, ...(items.length > 0 && { least: items.length }) } }
     }
     if (typeof value === 'object' && value !== null) {
@@ -202,12 +215,12 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       })
       return {
         checked: { kind: 'object', fields: fields.map(([name, { checked }]) => [name, checked] as const) },
-        type: { kind: 'object', fields: Object.fromEntries(fields.map(([name, { type, checked, mayBeMissing }]) => [name, { type: handedOn({ type, checked }, fields), ...((mayBeMissing || value[name] === null) && { optional: true }) }])) },
+        type: isTooMuch(fields.map(([, { type }]) => type), path) ? UNKNOWN : { kind: 'object', fields: Object.fromEntries(fields.map(([name, { type, checked, mayBeMissing }]) => [name, { type: handedOn({ type, checked }, fields), ...((mayBeMissing || value[name] === null) && { optional: true }) }])) },
       }
     }
     if (schema) for (const problem of checkData(schema, value)) complain(problem.code === 'wrong_value' ? 'wrong_value' : 'wrong_type', problem.message, [...path, ...problem.path])
     if (typeof value === 'string') found.warnings.push(...notationWarnings(value, types).map((warning) => ({ ...warning, path })))
-    const type: ExprType = typeof value === 'string' ? { kind: 'text', oneOf: [value] } : typeof value === 'number' ? { kind: 'whole' } : typeof value === 'boolean' ? { kind: 'boolean' } : { kind: 'unknown' }
+    const type: ExprType = typeof value === 'string' ? { kind: 'text', oneOf: [value] } : typeof value === 'number' ? WHOLE : typeof value === 'boolean' ? BOOLEAN : UNKNOWN
     return { checked: { kind: 'fixed', json: value }, type }
   }
   const { checked, type } = look(json, into, [], false)

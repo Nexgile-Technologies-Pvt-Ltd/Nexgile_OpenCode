@@ -150,6 +150,8 @@ A step knows the input of the workflow and the results of the steps that are alw
 
 An expression has at most 2,000 characters and brackets nested 50 deep.
 
+A step can hand on what the step before it gave. When it does so twice, `{ last: "${steps.a.output}", all: "${steps.a.output}" }`, its own result is twice as large, and after 17 such steps it can be larger than a whole file can be. The check refuses this (`too_many_values`). Hand on the fields that a later step uses.
+
 ## For developers
 
 ```ts

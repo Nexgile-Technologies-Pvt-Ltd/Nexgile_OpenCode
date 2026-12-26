@@ -30,13 +30,13 @@ export function orderProblem(list: readonly Step[]): string | null {
     const unknown = before.find(other => !order.has(other))
     if (unknown !== undefined) return `The step "${id}" comes after "${unknown}", which is not in the same list.`
   }
-  const standing = new Map<string, Standing>()
-  for (;;) {
-    const { begin } = nextSteps(order, standing)
-    if (begin.length === 0) break
-    for (const id of begin) standing.set(id, 'finished')
+  const finished = new Set<string>()
+  // most steps stand in the file behind those that they come after, and then one time is enough
+  for (let size = -1; size < finished.size; ) {
+    size = finished.size
+    for (const [id, before] of order) if (!finished.has(id) && before.every(other => finished.has(other))) finished.add(id)
   }
-  const left = [...order.keys()].filter(id => !standing.has(id))
+  const left = [...order.keys()].filter(id => !finished.has(id))
   return left.length === 0 ? null : `Each of these steps waits for another one of them: ${left.map(id => `"${id}"`).join(', ')}.`
 }
 

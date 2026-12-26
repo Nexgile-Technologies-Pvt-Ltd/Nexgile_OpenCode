@@ -27,6 +27,7 @@ export type ExprCode =
   | 'may_be_missing'
   | 'may_be_too_long'
   | 'never_filled'
+  | 'too_many_values'
   // while it is evaluated
   | 'missing'
   | 'wrong_value'
@@ -73,19 +74,31 @@ export function shown(text: string): string {
 
 /** The name that was probably meant: at most two letters away, and never more than a third of the word. */
 export function closest(name: string, names: Iterable<string>): string | null {
+  const wanted = name.toLowerCase()
   let best: string | null = null
   let bestDistance = Math.min(2, Math.floor(name.length / 3)) + 1
   for (const candidate of names) {
-    if (candidate.toLowerCase() === name.toLowerCase()) return candidate
-    if (Math.abs(candidate.length - name.length) >= bestDistance || candidate.length > 100) continue
-    const distance = editDistance(name.toLowerCase(), candidate.toLowerCase())
+    if (Math.abs(candidate.length - name.length) >= bestDistance) continue
+    const here = candidate.toLowerCase()
+    if (here === wanted) return candidate
+    if (candidate.length > 100) continue
+    const distance = editDistance(wanted, here, bestDistance)
     if (distance < bestDistance) [best, bestDistance] = [candidate, distance]
   }
   return best
 }
 
-/** Letters to add, take away or change, and two neighbours that changed places count as one. */
-function editDistance(a: string, b: string): number {
+/** Letters to add, take away or change, and two neighbours that changed places count as one. From `enough` on nobody needs the number. */
+function editDistance(a: string, b: string, enough: number): number {
+  // most names of a package begin and end alike
+  let from = 0
+  while (from < a.length && from < b.length && a[from] === b[from]) from++
+  let behind = 0
+  while (behind < a.length - from && behind < b.length - from && a[a.length - 1 - behind] === b[b.length - 1 - behind]) behind++
+  return distanceOf(a.slice(from, a.length - behind), b.slice(from, b.length - behind), enough)
+}
+
+function distanceOf(a: string, b: string, enough: number): number {
   let before: number[] = []
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
@@ -94,6 +107,7 @@ function editDistance(a: string, b: string): number {
       const isSwapped = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]
       next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1), isSwapped ? before[j - 2]! + 1 : Infinity))
     }
+    if (Math.min(...next, ...row) >= enough) return enough
     before = row
     row = next
   }
