@@ -11,6 +11,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { TextSave } from '../components/TextSave'
+import { useSaveTurns } from '../hooks/save-turns'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { TableClient } from './model/table-store'
 
@@ -19,7 +20,7 @@ export interface PhasesDialogProps {
   orgId: string
   projectId: string
   phases: readonly WorkItemPhase[]
-  /** Reads the phases again: the fields stay locked until they show what is stored. */
+  /** Reads the phases again: the next save waits until the fields show what is stored. */
   onChanged(): void | Promise<void>
   onClose(): void
 }
@@ -32,24 +33,26 @@ export function PhasesDialog(props: PhasesDialogProps) {
   const { client, orgId, projectId } = props
   const phases = [...props.phases].sort((a, b) => a.position - b.position)
   const [busy, setBusy] = useState(false)
+  const turns = useSaveTurns()
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [draft, setDraft] = useState({ name: '', startDate: '', targetDate: '' })
 
   const run = async (call: () => Promise<unknown>): Promise<boolean> => {
+    if (!turns.busy) setProblem(null)
     setBusy(true)
-    setProblem(null)
-    try {
-      await call()
-      // a field that is unlocked with its old text would send the new one a second time when it is left
-      await props.onChanged()
-      return true
-    } catch (error) {
-      setProblem(specsProblem(error))
-      return false
-    } finally {
-      setBusy(false)
-    }
+    const isStored = await turns.take(async () => {
+      try {
+        await call()
+        await props.onChanged()
+        return true
+      } catch (error) {
+        setProblem(specsProblem(error))
+        return false
+      }
+    })
+    if (!turns.busy) setBusy(false)
+    return isStored
   }
   const update = (phaseId: string, body: { name?: string; position?: number; startDate?: string | null; targetDate?: string | null }) =>
     run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body }))
@@ -89,17 +92,17 @@ export function PhasesDialog(props: PhasesDialogProps) {
             <li key={p.id} className="flex flex-col gap-2 rounded-md border border-border p-2" data-phase-row={p.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor={`${id}-${p.id}-name`}>{t('specs.views.phases.name')}</label>
-                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} disabled={busy} required onSave={(name) => void update(p.id, { name })} data-phase-name={p.id} />
+                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} required onSave={(name) => void update(p.id, { name })} data-phase-name={p.id} />
                 <span className="text-caption text-foreground/70">{t('specs.views.phases.items', { count: p.itemCount })}</span>
               </div>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1 text-caption">
                   <label htmlFor={`${id}-${p.id}-start`}>{t('specs.views.phases.start')}</label>
-                  <TextSave id={`${id}-${p.id}-start`} type="date" className={field} value={p.startDate ?? ''} disabled={busy} onSave={(day) => setDay(p, { startDate: day || null })} data-phase-start={p.id} />
+                  <TextSave id={`${id}-${p.id}-start`} type="date" className={field} value={p.startDate ?? ''} onSave={(day) => setDay(p, { startDate: day || null })} data-phase-start={p.id} />
                 </div>
                 <div className="flex flex-col gap-1 text-caption">
                   <label htmlFor={`${id}-${p.id}-target`}>{t('specs.views.phases.target')}</label>
-                  <TextSave id={`${id}-${p.id}-target`} type="date" className={field} value={p.targetDate ?? ''} disabled={busy} onSave={(day) => setDay(p, { targetDate: day || null })} data-phase-target={p.id} />
+                  <TextSave id={`${id}-${p.id}-target`} type="date" className={field} value={p.targetDate ?? ''} onSave={(day) => setDay(p, { targetDate: day || null })} data-phase-target={p.id} />
                 </div>
                 <div className="ml-auto flex items-center gap-1">
                   <SecondaryButton onClick={() => void update(p.id, { position: i - 1 })} disabled={busy || i === 0} aria-label={t('specs.views.phases.upLabel', { name: p.name })} data-phase-up={p.id}>

@@ -50,6 +50,7 @@ import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComm
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
@@ -122,7 +123,7 @@ export interface TestBugViewProps {
  * The title: saved when it is left or Enter is pressed, and back with Escape. It is checked as the API checks it first,
  * so an over-long title is refused here, with nothing sent.
  */
-function TitleInput({ id, value, version, placeholder, disabled, invalid, describedBy, onFaults, onSave }: { id: string; value: string; version: number; placeholder: string; disabled: boolean; invalid?: boolean; describedBy?: string; onFaults(faults: CaseFault[]): void; onSave(next: string, version: number): void }) {
+function TitleInput({ id, value, version, placeholder, invalid, describedBy, onFaults, onSave }: { id: string; value: string; version: number; placeholder: string; invalid?: boolean; describedBy?: string; onFaults(faults: CaseFault[]): void; onSave(next: string, version: number): void }) {
   const field = useFieldDraft(value, version)
   const back = () => {
     field.back()
@@ -145,7 +146,6 @@ function TitleInput({ id, value, version, placeholder, disabled, invalid, descri
       className={`${FIELD} ${invalid ? 'border-destructive' : ''}`}
       value={field.draft}
       placeholder={placeholder}
-      disabled={disabled}
       maxLength={fieldMax(TEST_BUG_LIMITS.titleChars)}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
@@ -330,7 +330,7 @@ export function TestBugView(props: TestBugViewProps) {
           <label htmlFor={id('title')} className={label}>{t('specs.tests.bugs.titleLabel')}</label>
           <div className="min-w-0">
             {edit ? (
-              <TitleInput id={id('title')} value={bug.title} version={bug.version} placeholder={bug.displayTitle} disabled={saving} invalid={Boolean(titleFault)} describedBy={[id('title-hint'), titleFault ? id('title-fault') : null].filter(Boolean).join(' ')} onFaults={setTitleFaults} onSave={(title, version) => void props.onChange({ title }, version)} />
+              <TitleInput id={id('title')} value={bug.title} version={bug.version} placeholder={bug.displayTitle} invalid={Boolean(titleFault)} describedBy={[id('title-hint'), titleFault ? id('title-fault') : null].filter(Boolean).join(' ')} onFaults={setTitleFaults} onSave={(title, version) => void props.onChange({ title }, version)} />
             ) : (
               <span id={id('title')} className="break-words" {...nameProps(bug.displayTitle || bug.key, 300)} />
             )}
@@ -345,7 +345,6 @@ export function TestBugView(props: TestBugViewProps) {
                 id={id('status')}
                 className={`${FIELD} max-w-56`}
                 value={declining ? 'declined' : bug.status}
-                disabled={saving}
                 onChange={(event) => {
                   const next = event.target.value as TestBugStatus
                   if (next === 'declined') setDeclining(true)
@@ -371,7 +370,6 @@ export function TestBugView(props: TestBugViewProps) {
                 id={id('assignee')}
                 className={`${FIELD} max-w-64 ${assigneeFault ? 'border-destructive' : ''}`}
                 value={assigneeId}
-                disabled={saving}
                 aria-invalid={assigneeFault ? true : undefined}
                 aria-describedby={assigneeFault ? id('assignee-fault') : undefined}
                 onChange={(event) => void props.onChange({ assigneeId: event.target.value || null })}
@@ -668,6 +666,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const { t } = useTranslation()
   const [state, setState] = useState<BugState>({ status: 'loading', answer: null, error: null })
   const [saving, setSaving] = useState(false)
+  const turns = useSaveTurns()
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const [pending, setPending] = useState<BugChange | null>(null)
   const [linkBusy, setLinkBusy] = useState(false)
@@ -767,23 +766,30 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   /** False when the API does not take the words (422): their form stays open. Any other failure keeps the change for Retry. */
   const send = async (change: BugChange, version: number): Promise<boolean> => {
     if (!bugId) return false
+    if (!turns.busy) setProblem(null)
     setSaving(true)
-    setProblem(null)
     setFlash(null)
-    try {
-      const answer = await client.call('specs.testBugs.update', { params: { orgId: org.orgId, bugId }, body: { ...change, version } })
-      if (!alive.current) return true
-      settled(answer)
-      setPending(null)
-      return true
-    } catch (error) {
-      if (!alive.current) return true
-      failed(error, setProblem)
-      setPending(change)
-      return statusOf(error) !== 422
-    } finally {
-      if (alive.current) setSaving(false)
-    }
+    let isTaken = true
+    await turns.take(async () => {
+      try {
+        const named = turns.version(version)
+        const answer = await client.call('specs.testBugs.update', { params: { orgId: org.orgId, bugId }, body: { ...change, version: named } })
+        turns.stored(named, answer.bug.version)
+        if (!alive.current) return true
+        settled(answer)
+        if (!turns.failed) setPending(null)
+        return true
+      } catch (error) {
+        if (!alive.current) return false
+        const isSecond = turns.failed
+        failed(error, setProblem)
+        setPending((before) => (isSecond ? { ...before, ...change } : change))
+        isTaken = statusOf(error) !== 422
+        return false
+      }
+    })
+    if (alive.current && !turns.busy) setSaving(false)
+    return isTaken
   }
 
   const link = async (body: { workItem: string } | { create: true }): Promise<boolean> => {

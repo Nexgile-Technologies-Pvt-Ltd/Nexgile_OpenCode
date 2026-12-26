@@ -52,6 +52,7 @@ import { useFlag } from '../../shell/flags'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useSaveTurns } from '../hooks/save-turns'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -84,6 +85,7 @@ import { useProjectStatuses } from './use-statuses'
 import { usePhases } from '../views/use-phases'
 import {
   assigneeWords,
+  bothChanges,
   historyWords,
   shownEvents,
   ITEM_TYPE_KEYS,
@@ -380,7 +382,7 @@ export function WorkItemView(props: WorkItemViewProps) {
               {owned && tasksHref && <> <ShellLink href={tasksHref} className="text-label-sm text-foreground/70 underline underline-offset-2" data-item-task-link="">{t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })}</ShellLink></>}
             </p>
           ) : (
-            <TextSave id={id('title')} className={field} value={item.title} disabled={saving} required version={item.version} onSave={(title, version) => props.onChange({ title }, version)} data-item-field="title" />
+            <TextSave id={id('title')} className={field} value={item.title} required version={item.version} onSave={(title, version) => props.onChange({ title }, version)} data-item-field="title" />
           )}
           {inJira('title')}
         </Row>
@@ -392,7 +394,7 @@ export function WorkItemView(props: WorkItemViewProps) {
               id={id('status')}
               className={`${field} max-w-xs`}
               value={blocking ? (blockingId ?? statusOptions.find(c => c.category === 'blocked')?.value ?? 'blocked') : statusValue(item, statusOptions)}
-              disabled={!edit || saving || (statusInJira && statusOptions.length < 2)}
+              disabled={!edit || (statusInJira && statusOptions.length < 2)}
               onChange={event => setStatus(event.target.value)}
               data-item-field="status"
               {...described('status')}
@@ -423,7 +425,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         )}
         <Row id={id('assignee')} name={t('specs.workItems.field.assignee')}>
           <div className="flex flex-wrap items-center gap-2">
-            <select id={id('assignee')} className={`${field} max-w-xs`} value={item.assigneeId ?? ''} disabled={!edit || saving || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
+            <select id={id('assignee')} className={`${field} max-w-xs`} value={item.assigneeId ?? ''} disabled={!edit || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
               <option value="">{t('specs.workItems.unassigned')}</option>
               {item.assigneeId && !assignees.some(p => p.userId === item.assigneeId) && <option value={item.assigneeId}>{assigneeName}</option>}
               {assignees.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.members.unnamed')}</option>)}
@@ -433,22 +435,22 @@ export function WorkItemView(props: WorkItemViewProps) {
           {inJira('assignee')}
         </Row>
         <Row id={id('priority')} name={t('specs.workItems.field.priority')}>
-          <select id={id('priority')} className={`${field} max-w-xs`} value={item.priority} disabled={!edit || saving || setInJira(item, 'priority')} onChange={event => props.onChange({ priority: event.target.value as WorkItemDetail['priority'] })} data-item-field="priority" {...described('priority')}>
+          <select id={id('priority')} className={`${field} max-w-xs`} value={item.priority} disabled={!edit || setInJira(item, 'priority')} onChange={event => props.onChange({ priority: event.target.value as WorkItemDetail['priority'] })} data-item-field="priority" {...described('priority')}>
             {(Object.keys(PRIORITY_KEYS) as Array<WorkItemDetail['priority']>).map(p => <option key={p} value={p}>{t(PRIORITY_KEYS[p])}</option>)}
           </select>
           {inJira('priority')}
         </Row>
         <Row id={id('type')} name={t('specs.workItems.field.type')}>
-          <select id={id('type')} className={`${field} max-w-xs`} value={item.type} disabled={!edit || saving} onChange={event => props.onChange({ type: event.target.value as WorkItemDetail['type'] })} data-item-field="type">
+          <select id={id('type')} className={`${field} max-w-xs`} value={item.type} disabled={!edit} onChange={event => props.onChange({ type: event.target.value as WorkItemDetail['type'] })} data-item-field="type">
             {(Object.keys(ITEM_TYPE_KEYS) as Array<WorkItemDetail['type']>).map(ty => <option key={ty} value={ty}>{t(ITEM_TYPE_KEYS[ty])}</option>)}
           </select>
         </Row>
         <Row id={id('labels')} name={t('specs.workItems.field.labels')}>
-          <TextSave id={id('labels')} className={field} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving || setInJira(item, 'labels')} version={item.version} onSave={(value, version) => props.onChange({ labels: parseLabels(value) }, version)} data-item-field="labels" {...described('labels')} />
+          <TextSave id={id('labels')} className={field} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || setInJira(item, 'labels')} version={item.version} onSave={(value, version) => props.onChange({ labels: parseLabels(value) }, version)} data-item-field="labels" {...described('labels')} />
           {inJira('labels')}
         </Row>
         <Row id={id('phase')} name={t('specs.workItems.field.phase')}>
-          <select id={id('phase')} className={`${field} max-w-xs`} value={item.phaseId ?? ''} disabled={!edit || saving || setInJira(item, 'phase')} onChange={event => props.onChange({ phaseId: event.target.value || null })} data-item-field="phase" {...described('phase')}>
+          <select id={id('phase')} className={`${field} max-w-xs`} value={item.phaseId ?? ''} disabled={!edit || setInJira(item, 'phase')} onChange={event => props.onChange({ phaseId: event.target.value || null })} data-item-field="phase" {...described('phase')}>
             <option value="">{t('specs.views.groups.noPhase')}</option>
             {item.phaseId && !props.phases?.some(p => p.id === item.phaseId) && <option value={item.phaseId}>{t('specs.workItems.page.phaseSet')}</option>}
             {props.phases?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -456,10 +458,10 @@ export function WorkItemView(props: WorkItemViewProps) {
           {inJira('phase')}
         </Row>
         <Row id={id('start')} name={t('specs.workItems.field.startDate')}>
-          <TextSave id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit || saving} version={item.version} onSave={(value, version) => props.onChange({ startDate: value || null }, version)} data-item-field="startDate" />
+          <TextSave id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit} version={item.version} onSave={(value, version) => props.onChange({ startDate: value || null }, version)} data-item-field="startDate" />
         </Row>
         <Row id={id('due')} name={t('specs.workItems.field.dueDate')}>
-          <TextSave id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving || setInJira(item, 'dueDate')} version={item.version} onSave={(value, version) => props.onChange({ dueDate: value || null }, version)} data-item-field="dueDate" {...described('dueDate')} />
+          <TextSave id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || setInJira(item, 'dueDate')} version={item.version} onSave={(value, version) => props.onChange({ dueDate: value || null }, version)} data-item-field="dueDate" {...described('dueDate')} />
           {inJira('dueDate')}
         </Row>
         <Row id={id('parent')} name={t('specs.workItems.field.parent')}>
@@ -468,14 +470,14 @@ export function WorkItemView(props: WorkItemViewProps) {
               {item.parentKey ? <ShellLink href={workItemPath(orgSlug, project.key, item.parentKey)} className="font-mono underline-offset-2 hover:underline">{item.parentKey}</ShellLink> : t('specs.workItems.page.none')}
             </p>
           ) : (
-            <TextSave id={id('parent')} className={field} value={item.parentKey ?? ''} disabled={saving} version={item.version} onSave={(value, version) => props.onChange({ parent: value ? value.toUpperCase() : null }, version)} data-item-field="parent" />
+            <TextSave id={id('parent')} className={field} value={item.parentKey ?? ''} version={item.version} onSave={(value, version) => props.onChange({ parent: value ? value.toUpperCase() : null }, version)} data-item-field="parent" />
           )}
         </Row>
         <Row id={id('requirements')} name={t('specs.workItems.field.requirementIds')}>
           {owned || !edit ? (
             <p id={id('requirements')} className="font-mono text-label-sm" data-item-requirements="">{item.requirementIds.length > 0 ? item.requirementIds.join(', ') : t('specs.workItems.page.none')}</p>
           ) : (
-            <TextSave id={id('requirements')} className={field} value={item.requirementIds.join(', ')} disabled={saving} version={item.version} onSave={(value, version) => props.onChange({ requirementIds: parseLabels(value) }, version)} data-item-field="requirementIds" />
+            <TextSave id={id('requirements')} className={field} value={item.requirementIds.join(', ')} version={item.version} onSave={(value, version) => props.onChange({ requirementIds: parseLabels(value) }, version)} data-item-field="requirementIds" />
           )}
         </Row>
         <div className="flex flex-wrap gap-2">
@@ -691,6 +693,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const { session } = useSession()
   const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
   const [saving, setSaving] = useState(false)
+  const turns = useSaveTurns()
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   const [failed, setFailed] = useState<(() => Promise<unknown>) | null>(null)
   const [pending, setPending] = useState<ItemChange | null>(null)
@@ -764,31 +767,38 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     return () => clearInterval(timer)
   }, [following, load])
 
+  /** Each `op` in its turn. What failed before it, and is not stored yet, is still asked about when it succeeds. */
   const run = async (op: () => Promise<WorkItemDetail | unknown>, change: ItemChange | null = null, saved: (() => void) | null = null) => {
+    if (!turns.busy) setProblem(null)
     setSaving(true)
-    setProblem(null)
-    try {
-      const out = await op()
-      if (out && typeof out === 'object' && 'key' in out && 'version' in out) {
-        // IMP-10: a change's answer does not name the finding; the read did
-        setState(s => ({ status: 'ready', item: { ...(s.item?.securityFinding ? { securityFinding: s.item.securityFinding } : {}), ...(out as WorkItemDetail) }, error: null }))
+    await turns.take(async () => {
+      try {
+        const out = await op()
+        if (out && typeof out === 'object' && 'key' in out && 'version' in out) {
+          // IMP-10: a change's answer does not name the finding; the read did
+          setState(s => ({ status: 'ready', item: { ...(s.item?.securityFinding ? { securityFinding: s.item.securityFinding } : {}), ...(out as WorkItemDetail) }, error: null }))
+        }
+        if (!turns.failed) {
+          setPending(null)
+          setFailed(null)
+          setTold(null)
+        }
+        saved?.()
+        void eventList.refresh()
+        return true
+      } catch (error) {
+        const refused = workItemProblem(error)
+        const isSecond = turns.failed
+        setProblem(refused)
+        // what somebody else wrote is shown beside the person's own words, before they decide
+        if (refused.conflict) void load()
+        setPending(before => (isSecond ? bothChanges(before, change) : change))
+        setTold((before: (() => void) | null) => (isSecond && before ? () => { before(); saved?.() } : saved))
+        setFailed((before: (() => Promise<unknown>) | null) => (isSecond && before ? async () => { await before(); return op() } : op))
+        return false
       }
-      setPending(null)
-      setFailed(null)
-      setTold(null)
-      saved?.()
-      void eventList.refresh()
-    } catch (error) {
-      const refused = workItemProblem(error)
-      setProblem(refused)
-      // what somebody else wrote is shown beside the person's own words, before they decide
-      if (refused.conflict) void load()
-      setPending(change)
-      setTold(() => saved)
-      setFailed(() => op)
-    } finally {
-      setSaving(false)
-    }
+    })
+    if (!turns.busy) setSaving(false)
   }
 
   const item = state.item
@@ -801,10 +811,15 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
       setSaving(true)
       const openRequests = now.requests?.asked.filter(r => r.state === 'sent' || r.state === 'accepted').length ?? 0
       const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], AbortSignal.timeout(10_000))
-      setSaving(false)
+      if (!turns.busy) setSaving(false)
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
-    await run(() => client.call('specs.workItems.update', { params, body: { ...fields, version } }), fields, saved)
+    await run(async () => {
+      const named = turns.version(version)
+      const stored = await client.call('specs.workItems.update', { params, body: { ...fields, version: named } })
+      turns.stored(named, stored.version)
+      return stored
+    }, fields, saved)
   }
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)

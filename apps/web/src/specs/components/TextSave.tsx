@@ -14,7 +14,7 @@ export function textToSave(draft: string, value: string, required: boolean): str
  * What the person is typing stays when somebody else changes the same field. `onSave` names the `version` that they
  * began from, so that the API refuses it and the page asks.
  */
-export function TextSave({ id, type = 'text', className, value, disabled, required = false, version, onSave, ...rest }: { id: string; type?: 'text' | 'date'; className: string; value: string; /** The version of what the page shows. */ version?: number; /** A field that can't be empty: emptied, it goes back to its text. */ required?: boolean; disabled: boolean; onSave(next: string, version: number): void; 'aria-describedby'?: string | undefined } & Record<`data-${string}`, string>) {
+export function TextSave({ id, type = 'text', className, value, disabled = false, required = false, version, onSave, ...rest }: { id: string; type?: 'text' | 'date'; className: string; value: string; /** The version of what the page shows. */ version?: number; /** A field that can't be empty: emptied, it goes back to its text. */ required?: boolean; /** Nobody may change it. A save that is on its way is no reason: the person would lose the focus (`SaveTurns`). */ disabled?: boolean; onSave(next: string, version: number): void; 'aria-describedby'?: string | undefined } & Record<`data-${string}`, string>) {
   const field = useFieldDraft(value, version)
   const commit = () => {
     const next = textToSave(field.draft, value, required)

@@ -227,6 +227,11 @@ describe('the bug list', () => {
 })
 
 describe('the bug page', () => {
+  test('while one field is saved the others stay usable', () => {
+    const html = bugPage({}, { saving: true })
+    for (const field of ['title', 'status', 'assignee']) expect(html.match(new RegExp(`<(?:input|select)[^>]*data-bug-field="${field}"[^>]*>`))?.[0]).not.toContain(' disabled=""')
+  })
+
   test('a writer edits title, status and assignee; viewers (only editors and up are assignees) are not offered', () => {
     const html = bugPage()
     expect(html).toContain('data-bug-field="title"')

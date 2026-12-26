@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemTicket } from '@nexgile/platform-client'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
-import { historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, runWords, sourceWords, taskOwned } from '../model'
+import { bothChanges, historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, runWords, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
 import { ticketMakeProblem, ticketProblemWords } from '../ticket'
 import { event, ME, OTHER, workItem } from './fixtures'
@@ -60,6 +60,22 @@ describe('the item page', () => {
     expect(textOf(html)).toContain('Build')
     // not read yet, or a phase that somebody just added: it still says that there is one
     expect(textOf(page({ item: workItem({ phaseId: 'ph-9' }), phases }))).toContain(en('specs.workItems.page.phaseSet'))
+  })
+
+  test('while one field is saved the others stay usable: a field turned off loses the focus, and what is typed next goes nowhere', () => {
+    const html = page({ item: workItem({ specId: null, taskRef: null }), saving: true })
+    const fields = [...html.matchAll(/<(?:input|select)[^>]*data-item-field="([^"]+)"[^>]*>/g)]
+    expect(fields.map(([, name]) => name!).sort()).toEqual(['assignee', 'dueDate', 'labels', 'parent', 'phase', 'priority', 'requirementIds', 'startDate', 'status', 'title', 'type'])
+    expect(fields.filter(([tag]) => tag.includes(' disabled=""')).map(([, name]) => name)).toEqual([])
+    // one press is one action
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-item-cancel=""/)
+  })
+
+  test('two changes that were both refused are sent again together', () => {
+    expect(bothChanges({ title: 'Mine', description: { purpose: 'Why' } }, { priority: 'high', description: { outOfScope: 'Not this' } })).toEqual({ title: 'Mine', priority: 'high', description: { purpose: 'Why', outOfScope: 'Not this' } })
+    expect(bothChanges({ title: 'Mine' }, { title: 'Mine, later' })).toEqual({ title: 'Mine, later' })
+    expect(bothChanges(null, { title: 'Mine' })).toEqual({ title: 'Mine' })
+    expect(bothChanges({ title: 'Mine' }, null)).toEqual({ title: 'Mine' })
   })
 
   test('a canceled item speaks of tasks.md only when a line there is its own', () => {

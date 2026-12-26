@@ -190,6 +190,25 @@ test('AC19: a purpose with HTML and a javascript: link renders as text; the page
   await expect(workItem(editor)).toHaveAttribute('data-item-version', String(made.version + 1))
   expect(dialogs).toEqual([])
 
+  // the next field, while the one before it is still on its way: what is typed there is stored too
+  const typed = Promise.withResolvers<void>()
+  await editor.route(`**/work-items/${made.key}`, async (route) => {
+    if (route.request().method() !== 'GET') await typed.promise
+    await route.continue()
+  })
+  await editor.locator('[data-item-field="dueDate"]').fill('2027-03-01')
+  await editor.locator('[data-item-field="labels"]').click()
+  await editor.keyboard.type('late, fee')
+  await editor.keyboard.press('Enter')
+  typed.resolve()
+  const dueAndLabels = async () => {
+    const item = await itemOf(team, made.key)
+    return [item.dueDate, item.labels.map((l) => l.name).sort()]
+  }
+  await expect.poll(dueAndLabels).toEqual(['2027-03-01', ['fee', 'late']])
+  await expect(workItem(editor)).toHaveAttribute('data-item-version', String(made.version + 3))
+  await expect(editor.locator('[data-item-problem]')).toHaveCount(0)
+
   await editor.goto(itemsPath(team, target.project.key))
   await expect(editor.locator(`[data-work-item-row="${made.key}"]`)).toBeVisible()
   await expectNoSeriousViolations(editor)

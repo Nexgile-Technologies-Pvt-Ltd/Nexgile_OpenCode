@@ -255,6 +255,11 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
 }
 
 describe('the case page', () => {
+  test('while one field is saved the others stay usable', () => {
+    const html = casePage({ saving: true })
+    for (const field of ['title', 'status', 'assignee']) expect(html.match(new RegExp(`<(?:input|select)[^>]*data-case-field="${field}"[^>]*>`))?.[0]).not.toContain(' disabled=""')
+  })
+
   test('an editor: every control labelled; status, assignee (writers only), labels, links and the picker', () => {
     const html = casePage()
     expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })

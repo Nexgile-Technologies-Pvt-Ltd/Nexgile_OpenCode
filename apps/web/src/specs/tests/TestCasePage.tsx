@@ -57,6 +57,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments } from '../items/ItemAttachments'
@@ -154,7 +155,7 @@ function Row({ id, name, children }: { id: string; name: string; children: React
 }
 
 /** A one-line text that saves when it is left or Enter is pressed, and goes back with Escape. */
-function TextSave({ id, value, version, disabled, invalid, describedBy, onSave, onBack }: { id: string; value: string; version: number; disabled: boolean; invalid?: boolean; describedBy?: string; onSave(next: string, version: number): void; /** It is what it was again, after a text that was refused. */ onBack(): void }) {
+function TextSave({ id, value, version, invalid, describedBy, onSave, onBack }: { id: string; value: string; version: number; invalid?: boolean; describedBy?: string; onSave(next: string, version: number): void; /** It is what it was again, after a text that was refused. */ onBack(): void }) {
   const field = useFieldDraft(value, version)
   const back = () => {
     field.back()
@@ -172,7 +173,6 @@ function TextSave({ id, value, version, disabled, invalid, describedBy, onSave, 
       id={id}
       className={`${FIELD} ${invalid ? 'border-destructive' : ''}`}
       value={field.draft}
-      disabled={disabled}
       maxLength={TEST_LIMITS.titleChars + 50}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
@@ -415,7 +415,7 @@ export function TestCaseView(props: TestCaseViewProps) {
           </div>
           {edit ? (
             <>
-              <TextSave id={id('title')} value={tc.title} version={tc.version} disabled={saving} invalid={Boolean(titleFault)} describedBy={titleFault ? id('title-fault') : undefined} onSave={(title, version) => props.onChange({ title }, version)} onBack={props.onTitleBack} />
+              <TextSave id={id('title')} value={tc.title} version={tc.version} invalid={Boolean(titleFault)} describedBy={titleFault ? id('title-fault') : undefined} onSave={(title, version) => props.onChange({ title }, version)} onBack={props.onTitleBack} />
               <FieldFault id={id('title-fault')} fault={titleFault} />
             </>
           ) : (
@@ -424,7 +424,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         </div>
         <Row id={id('status')} name={t('specs.tests.field.status')}>
           {edit ? (
-            <select id={id('status')} className={FIELD} value={tc.status} disabled={saving} onChange={(event) => props.onChange({ status: event.target.value as TestCaseStatus })} data-case-field="status">
+            <select id={id('status')} className={FIELD} value={tc.status} onChange={(event) => props.onChange({ status: event.target.value as TestCaseStatus })} data-case-field="status">
               {TEST_CASE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
             </select>
           ) : (
@@ -433,7 +433,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         </Row>
         <Row id={id('assignee')} name={t('specs.tests.field.assignee')}>
           {edit ? (
-            <select id={id('assignee')} className={FIELD} value={assigneeId} disabled={saving} onChange={(event) => props.onChange({ defaultAssigneeId: event.target.value || null })} data-case-field="assignee">
+            <select id={id('assignee')} className={FIELD} value={assigneeId} onChange={(event) => props.onChange({ defaultAssigneeId: event.target.value || null })} data-case-field="assignee">
               <option value="">{t('specs.tests.assignee.none')}</option>
               {writers.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
               {!assigneeKnown && <option value={assigneeId}>{tc.defaultAssignee?.name ?? t('specs.tests.assignee.former')}</option>}
@@ -781,6 +781,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const { session } = useSession()
   const [state, setState] = useState<CaseState>({ status: 'loading', testCase: null, allowed: [], error: null })
   const [saving, setSaving] = useState(false)
+  const turns = useSaveTurns()
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const [pending, setPending] = useState<CaseChange | null>(null)
   const [criteria, setCriteria] = useState<TestCaseViewProps['criteria']>(null)
@@ -854,26 +855,32 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
 
   const send = async (change: CaseChange, version: number) => {
     if (!caseId) return
+    if (!turns.busy) setProblem(null)
     setSaving(true)
-    setProblem(null)
-    try {
-      const answer = await client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version } })
-      if (!alive.current) return
-      setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
-      setPending(null)
-      void eventList.refresh()
-    } catch (error) {
-      if (!alive.current) return
-      const p = testsProblem(error)
-      if (p.gone) {
-        setState((s) => ({ ...s, status: 'notFound' }))
-        return
+    await turns.take(async () => {
+      try {
+        const named = turns.version(version)
+        const answer = await client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version: named } })
+        turns.stored(named, answer.testCase.version)
+        if (!alive.current) return true
+        setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
+        if (!turns.failed) setPending(null)
+        void eventList.refresh()
+        return true
+      } catch (error) {
+        if (!alive.current) return false
+        const p = testsProblem(error)
+        if (p.gone) {
+          setState((s) => ({ ...s, status: 'notFound' }))
+          return false
+        }
+        const isSecond = turns.failed
+        setProblem(p)
+        setPending((before) => (isSecond ? { ...before, ...change } : change))
+        return false
       }
-      setProblem(p)
-      setPending(change)
-    } finally {
-      if (alive.current) setSaving(false)
-    }
+    })
+    if (alive.current && !turns.busy) setSaving(false)
   }
 
   const loadCriteria = (specId: string | null) => {
