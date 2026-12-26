@@ -253,7 +253,7 @@ export async function folderChanges(folder: string, base = 'HEAD'): Promise<{ fi
   for (const path of newFiles) {
     try {
       const text = readFileSync(join(folder, path), 'utf-8')
-      diff += `\n--- /dev/null\n+++ b/${path}\n${text.split('\n').map(l => `+${l}`).join('\n')}`
+      diff += `\ndiff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n${text.split('\n').map(l => `+${l}`).join('\n')}`
     } catch {
       // skipped
     }

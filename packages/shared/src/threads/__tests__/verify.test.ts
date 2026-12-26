@@ -148,6 +148,18 @@ describe('Verify threads', () => {
 })
 
 describe('Second opinion', () => {
+  it('leaves the largest files for the end of a diff that is cut: a lock file must not take the place of the code', () => {
+    const file = (path: string, lines: number) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,${lines} @@\n${'+    "resolved": "x",\n'.repeat(lines)}`
+    const diff = `${file('package-lock.json', 13_000)}${file('src/server.ts', 40)}${file('test/server.test.ts', 20)}`
+    const q = secondOpinionQuestion({ asked: 'Add /health', doneWhen: [], files: [], diff })
+    const at = ['+++ b/test/server.test.ts', '+++ b/src/server.ts', '+++ b/package-lock.json', '(the diff is cut here)'].map(text => q.indexOf(text))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual(at.toSorted((a, b) => a - b))
+    // One that fits stays as Git gives it
+    const short = `${file('b.ts', 9)}${file('a.ts', 2)}`
+    expect(secondOpinionQuestion({ asked: 'Add /health', doneWhen: [], files: [], diff: short })).toContain(short)
+  })
+
   it('reviews the diff, cut at its limit, never the conversation', () => {
     const q = secondOpinionQuestion({ asked: 'Add /health', doneWhen: [], personMessage: 'please', files: [{ path: 'a.ts', added: 1, removed: 0 }], diff: 'x'.repeat(SECOND_OPINION_DIFF_MAX + 5) })
     expect(q).toContain('<person_message>\nplease\n</person_message>')
