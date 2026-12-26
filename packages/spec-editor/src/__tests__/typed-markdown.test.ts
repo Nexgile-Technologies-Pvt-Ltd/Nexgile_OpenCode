@@ -3,7 +3,7 @@
  * through the editor's input rules, as the browser hands them over (the character is not in the document yet).
  */
 import { describe, expect, it } from 'bun:test'
-import { Editor, type JSONContent } from '@tiptap/core'
+import { type AnyExtension, Editor, Extension, type JSONContent } from '@tiptap/core'
 import { EditorState } from '@tiptap/pm/state'
 import { serializeSpecDoc } from '../codec.ts'
 import { N } from '../nodes.ts'
@@ -12,11 +12,13 @@ import { specEditorExtensions } from '../schema.ts'
 const paragraph = (words = ''): JSONContent => ({ type: N.paragraph, ...(words ? { content: [{ type: N.text, text: words }] } : {}) })
 
 /** What the document reads as after `keys` were typed at the end of `content`'s first block (`\n` is Enter). */
-function typed(keys: string, content: JSONContent[] = [paragraph()]): { markdown: string; editor: Editor } {
-  const editor = new Editor({ extensions: specEditorExtensions('design'), content: { type: N.doc, content } })
-  editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize - 1)
+function typed(keys: string, content: JSONContent[] = [paragraph()], remembers = false, pageExtensions: AnyExtension[] = []): { markdown: string; editor: Editor } {
+  const editor = new Editor({ extensions: [...specEditorExtensions('design'), ...pageExtensions], content: { type: N.doc, content } })
   // no page, so no view: the plugins that a view would ask
   const plugins = editor.extensionManager.plugins
+  // without a page the editor's own state runs no plugins; with them it remembers what was typed a moment ago, as in a browser
+  if (remembers) editor.view.updateState(EditorState.create({ doc: editor.state.doc, plugins }))
+  editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize - 1)
   const view = editor.view as never
   for (const key of keys) {
     const { from, to } = editor.state.selection
@@ -89,6 +91,48 @@ describe('typed bold, italic and struck out words', () => {
       expect(marksOf(text)).toEqual([])
       expect(editor.state.doc.textContent).toBe(text)
     }
+  })
+})
+
+describe('Ctrl+Z right after typed Markdown became what it stands for', () => {
+  const mac = typeof navigator !== 'undefined' && /Mac|iP(hone|[oa]d)/.test(navigator.platform)
+  /** The key as the browser hands it over; whether one of the editor's own shortcuts took it. */
+  const undoKey = (editor: Editor): boolean => {
+    const event = { key: 'z', keyCode: 90, ctrlKey: !mac, metaKey: mac, altKey: false, shiftKey: false }
+    return editor.state.plugins.some((plugin) => plugin.props.handleKeyDown?.call(plugin, editor.view as never, event as never) === true)
+  }
+
+  /** The undo of the shared document as the page adds it: after the schema's extensions, with the priority Collaboration has. It takes the whole run of typing away. */
+  const sharedUndo = (calls: string[]) =>
+    Extension.create({
+      name: 'collaboration',
+      priority: 1000,
+      addKeyboardShortcuts() {
+        return { 'Mod-z': () => calls.push('undo of the document') > 0 }
+      },
+    })
+
+  it('takes it back to the characters that were typed, and the words before them stay', () => {
+    for (const keys of ['Plain words **bold**', 'see `code`', 'a ==marked==', 'See [the rules](https://coral.test/a)', '## ', '- ', '1. ', '> ']) {
+      const calls: string[] = []
+      const { editor } = typed(keys, [paragraph()], true, [sharedUndo(calls)])
+      expect(editor.state.doc.textContent).not.toBe(keys)
+      expect(undoKey(editor)).toBe(true)
+      expect(calls).toEqual([])
+      expect(editor.state.doc.childCount).toBe(1)
+      expect(editor.state.doc.firstChild!.type.name).toBe(N.paragraph)
+      expect(editor.state.doc.textContent).toBe(keys)
+      // the second press is the document's own undo
+      expect(undoKey(editor)).toBe(true)
+      expect(calls).toEqual(['undo of the document'])
+    }
+  })
+
+  it('is left to the undo of the document once something else was typed, and where nothing was converted', () => {
+    const more = typed('a **bold** and more', [paragraph()], true).editor
+    expect(undoKey(more)).toBe(false)
+    expect(more.state.doc.textContent).toBe('a bold and more')
+    expect(undoKey(typed('5 * 3 and 4 * 2', [paragraph()], true).editor)).toBe(false)
   })
 })
 

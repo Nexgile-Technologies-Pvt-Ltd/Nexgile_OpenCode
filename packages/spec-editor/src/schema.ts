@@ -500,6 +500,21 @@ function suggestionMark(name: string, tag: 'ins' | 'del') {
   })
 }
 
+/**
+ * Ctrl+Z right after typed Markdown became what it stands for takes it back to the characters that were typed, as
+ * Backspace does. The undo of the shared document knows nothing of an input rule: it took the whole run of typing away,
+ * the words before the marks too.
+ */
+const SpecTypedMarkdownUndo = Extension.create({
+  name: 'specTypedMarkdownUndo',
+  // before the undo of the shared document, which is the key's own: Collaboration has 1000, and of two extensions with one
+  // priority the one the page adds later is asked first
+  priority: 1100,
+  addKeyboardShortcuts() {
+    return { 'Mod-z': () => this.editor.isEditable && this.editor.commands.undoInputRule() }
+  },
+})
+
 /** The extensions of a spec document's editor: the same list on the server and in the browser. */
 export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
   if (kindIsSource(kind)) return [documentNode(kind), PlainText, SpecSource, suggestionMark(N.suggestionInsert, 'ins'), suggestionMark(N.suggestionDelete, 'del')]
@@ -537,6 +552,7 @@ export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
     // last of the marks, so the ranks of the marks before it (and the order ProseMirror keeps them in) do not change
     SpecHighlight,
     SpecAttributes,
+    SpecTypedMarkdownUndo,
   ]
   if (kindHasFrontMatter(kind)) extensions.splice(1, 0, FrontMatter)
   return extensions
