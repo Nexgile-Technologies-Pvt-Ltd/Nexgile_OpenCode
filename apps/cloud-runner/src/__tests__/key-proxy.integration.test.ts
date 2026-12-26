@@ -730,14 +730,16 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       await conn.invoke('sessions:sendMessage', session.id, 'Run the probe again.')
       const refusedBefore = runnerEvents(runner.output(), 'key_proxy.refused').length
       await until('the turn after the secret expired ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
-      // The CLI is not asked to retry: no "Retrying" line, and the proxy refused only the turn's own requests
-      const refusals = runnerEvents(runner.output(), 'key_proxy.refused').length - refusedBefore
+      // The CLI is not asked to retry: no "Retrying" line. It sends the turn's request again two or three times within a moment,
+      // each answered from memory (Entra ID is asked once); the runner's log lines can come a little after the turn ends
+      const refusals = (await settled(() => runnerEvents(runner.output(), 'key_proxy.refused').length)) - refusedBefore
       expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'retry')).toEqual([])
       ;({ messages } = await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string; errorCanRetry?: boolean }> }>('sessions:getMessages', session.id))
       const failed = messages.at(-1)!
       console.log(`key-proxy foundry (expired): ${JSON.stringify({ role: failed.role, content: failed.content, errorCode: failed.errorCode, errorCanRetry: failed.errorCanRetry })}, token requests after ${entra.tokenRequests.length - tokenRequests}, refusals ${refusals}`)
       expect(refusals).toBeGreaterThan(0)
-      expect(refusals).toBeLessThanOrEqual(3)
+      expect(refusals).toBeLessThanOrEqual(5)
+      expect(entra.tokenRequests.length - tokenRequests).toBe(1)
       expect(failed).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
       expect(failed.content).toContain(`AADSTS7000222: The provided client secret keys for app '${principal.clientId}' are expired.`)
       // A new session with the expired secret is refused when it starts, with the same reason
