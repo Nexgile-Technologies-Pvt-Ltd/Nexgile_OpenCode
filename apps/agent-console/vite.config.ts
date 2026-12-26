@@ -31,6 +31,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: DEV_PORT,
     strictPort: true,
+    // The same with every developer: Vite turns this on by itself when a coding agent starts it
+    forwardConsole: false,
     // What the Runtime answers itself. The address in its settings is that of this server (docs/agents/local-stack.md)
     proxy: Object.fromEntries(OF_THE_RUNTIME.map((path) => [path, RUNTIME])),
   },
