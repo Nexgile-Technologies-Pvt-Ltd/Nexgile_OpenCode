@@ -22,7 +22,7 @@ import {
   VariantIndex,
   type ProjectVariants,
 } from '../variant-marks.ts';
-import { hasVariantMarks, variantUnits, variantView } from '../variant-view.ts';
+import { hasVariantMarks, variantUnits, variantView, wordsFor } from '../variant-view.ts';
 
 const COUNTRIES: ProjectVariants = [
   { name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: 'AT', name: 'Austria' }, { code: 'FR', name: 'France' }, { code: 'CH', name: 'Switzerland' }] },
@@ -430,4 +430,17 @@ describe('how a document stands for each variant', () => {
     expect(variantDocumentState(markdown, 'requirements', []).rules).toBe(0);
     expect(variantDocumentState('1. THE shop SHALL wait\n', 'requirements', variants)).toMatchObject({ rules: 0, errors: 0 });
   });
+});
+
+test('words about a rule read as the rule does in the text of the variant', () => {
+  const markdown = '# Returns\n\n## Requirements\n\n- A parcel comes back within {Days to return} days for {Fee}\n  _Value: Days to return: 30; AT: 14_\n  _Value: Fee: DE: 5 EUR_\n- A label is printed\n';
+  const words = '{days to return} days, {Fee}, {Color}';
+  const read = (codes: string[], line = 4) => wordsFor(words, markdown, line, 'feature', BOTH, codes);
+  expect(read(['DE'])).toBe('30 days, 5 EUR, {Color}');
+  expect(read(['AT', 'PRO'])).toBe('14 days, [Fee: no value for AT · PRO], {Color}');
+  // each of them as the document itself says it
+  for (const codes of [['DE'], ['AT'], ['AT', 'PRO']]) expect(text(markdown, codes, BOTH, 'feature')).toContain(`within ${read(codes).replace(', ', ' for ').replace(', {Color}', '')}\n`);
+  // the only value of this name in the document holds at every rule; where no rule begins, and for nobody's code, nothing changes
+  expect(read(['DE'], 7)).toBe('30 days, 5 EUR, {Color}');
+  expect([read(['DE'], 1), read(['XX']), read(['DE', 'AT'])]).toEqual([words, words, words]);
 });

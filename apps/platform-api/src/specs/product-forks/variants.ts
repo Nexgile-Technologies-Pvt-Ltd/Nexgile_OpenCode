@@ -9,7 +9,7 @@ import type { ForkCellDetail, ForkSuggestRefusal, SuggestionStatus } from '@nexg
 import { featureRuleSectionOf, parseFeatureRules, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { isValueName } from '@nexgile/spec-model/variant-copies'
 import { variantKey, type ProjectVariants, type Variant } from '@nexgile/spec-model/variant-marks'
-import { variantUnits } from '@nexgile/spec-model/variant-view'
+import { variantUnits, wordsFor } from '@nexgile/spec-model/variant-view'
 import { ApiError } from '../../http/errors.ts'
 import type { Principal } from '../../http/context.ts'
 import { documentActionsOf } from '../authz.ts'
@@ -81,6 +81,14 @@ export function forkText(now: string, finding: Said): { text: string } | 'said' 
   return { text: lines.join('\n') }
 }
 
+/** What the agent read is the rule for everybody, which names its values (`{Refund limit}`): what it says of it as the variant reads it. */
+function asRead(markdown: string, variants: ProjectVariants, code: string, f: StoredFinding): StoredFinding {
+  const rule = f.rule === null ? undefined : parseFeatureRules(markdown).find((r) => r.ref === f.ref && ruleKey(r.text) === ruleKey(f.rule!))
+  if (!rule) return f
+  const words = (text: string) => wordsFor(text, markdown, rule.line, KIND, variants, [code])
+  return { ...f, rule: words(f.rule!), ruleText: f.ruleText === null ? null : words(f.ruleText) }
+}
+
 const refused = (reason: ForkSuggestRefusal, message: string) => new ApiError('conflict', message, { details: { reason } })
 const WHY: Record<NotSuggested, () => ApiError> = {
   gone: () => refused('rule_changed', 'The feature has changed since the agent read it: write the difference into it yourself.'),
@@ -93,7 +101,7 @@ const WHY: Record<NotSuggested, () => ApiError> = {
 /** What the feature has to say for the fork, as its text for that variant and the differences of the two; `f` null: the fork does not have it. */
 export function whatToSay(markdown: string, variants: ProjectVariants, code: string, f: StoredFinding | null): { copy: CopyOfVariant; wanted: string[] } {
   const now = chooseVariant(variants, [code], 'variant').text(markdown, KIND).markdown
-  const said = f === null ? { text: '' } : forkText(now, f)
+  const said = f === null ? { text: '' } : forkText(now, asRead(markdown, variants, code, f))
   const is = said === 'gone' && f!.fork.says === null && forkText(markdown, f!) !== 'gone' ? 'said' : said
   if (is === 'gone') throw WHY.gone()
   const as = (copy: string): CopyOfVariant => ({ variants, code, kind: KIND, copy })

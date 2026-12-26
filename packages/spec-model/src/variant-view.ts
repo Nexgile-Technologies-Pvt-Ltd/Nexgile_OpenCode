@@ -295,6 +295,26 @@ export interface VariantViewOptions {
 const missingText = (name: string, selection: readonly string[], language: SpecLanguage): string => `[${name}${language === 'fr' ? ' :' : ':'} ${VARIANT_WORDS[language].noValue} ${selection.join(' · ')}]`;
 
 /**
+ * Words that name the values of a rule (`{Days to return}`), as `variantView` writes them for one variant. `line`: the first
+ * line of the rule in the document; words stay as they are where it says nothing of a value, or no rule begins.
+ */
+export function wordsFor(words: string, markdown: string, line: number, kind: string, variants: ProjectVariants, selection: VariantSelection, language: SpecLanguage = 'en'): string {
+  const index = new VariantIndex(variants);
+  const chosen = index.chosen(selection);
+  const units = variantUnits(markdown, kind);
+  const at = units.findIndex((u) => u.line === line);
+  if (!chosen || at < 0) return words;
+  const finder = new ValueFinder(units);
+  return words.replace(PLACEHOLDER, (whole, name: string) => {
+    const found = finder.find(name, at);
+    if (!found) return whole;
+    const value = valueFor(found.value, index, chosen);
+    if (value === 'missing') return missingText(found.value.name, index.inOrder(selection), language);
+    return 'text' in value ? value.text : whole;
+  });
+}
+
+/**
  * The document as it reads for one variant: `selection` names one code of a dimension, or of both. What does not hold
  * for it is gone, `{Days to return}` is its value, and a value no text asks for stands under its rule
  * (`Days to return: 30`). Where a dimension is not chosen, its marks stay. Null when the selection names no variant, or

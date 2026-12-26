@@ -108,6 +108,22 @@ describe('one difference in the text of the feature', () => {
     expect(refusal(() => whatToSay(valued, VARIANTS, 'NORD', LIMIT))).toBe('said')
   })
 
+  test('a rule that names a value of its own already: the other number of it, for each customer', () => {
+    // read by the agent as it stands for everybody: "waits {Days to answer} days"
+    const rule = 'REQ-REF-001: A refund over 500 EUR waits {Days} days for a manager.'
+    const words = rule.slice('REQ-REF-001: '.length)
+    const valued = DOC.replace('REQ-REF-001: A refund over 500 EUR waits for a manager.', `${rule}\n  _Value: Days: 2; SUED: 10_`)
+    const limit = (ruleText: string) => finding({ ref: 'REQ-REF-001', rule: words, fork: 'It waits from 200 EUR.', ruleText, valueName: 'Refund limit' })
+    for (const customer of ['NORD', 'SUED']) {
+      expect(marks(valued, customer, limit(words.replace('500', '200')))).toMatchObject([{ kind: 'value', rule: 'REQ-REF-001', values: [{ name: 'Refund limit', base: '500 EUR', copy: '200 EUR' }], addition: null }])
+    }
+    // the value itself is another one in the fork: said for the one without it, and already said for the one with it
+    expect(marks(valued, 'NORD', limit(words.replace('{Days}', '10')))).toMatchObject([{ kind: 'value', values: [{ name: 'Days', base: '2', copy: '10' }] }])
+    expect(refusal(() => whatToSay(valued, VARIANTS, 'SUED', limit(words.replace('{Days}', '10'))))).toBe('said')
+    // a rule that the fork does not have
+    expect(marks(valued, 'SUED', finding({ ref: 'REQ-REF-001', rule: words, fork: null }))).toMatchObject([{ kind: 'missing', rule: 'REQ-REF-001', marks: [{ kind: 'not', codes: ['SUED'] }] }])
+  })
+
   test('what the feature says already, and a rule that somebody changed since', () => {
     const missing = finding({ ref: 'REQ-REF-001', rule: 'A refund over 500 EUR waits for a manager.', fork: null })
     const marked = DOC.replace('waits for a manager.', 'waits for a manager.\n\n  _Variants: not NORD_\n')
