@@ -8735,6 +8735,7 @@
   "specs.ai.sets.deleteHelpTargets_other": "Its versions and its runs are deleted for good. {{count}} targets name it: their results go too, and the checks ask for the test set again.",
   "specs.ai.sets.deleteTitle": "Delete {{name}}?",
   "specs.ai.sets.download": "Download CSV",
+  "specs.ai.sets.downloadVersion": "Download CSV of version {{version}}",
   "specs.ai.sets.empty": "A test set is a list of questions with the answers that you expect. You run it with your own program, and import here what came out. The targets in your specs then say whether the AI is good enough.",
   "specs.ai.sets.emptyTitle": "No test sets yet",
   "specs.ai.sets.example": "Download an example",

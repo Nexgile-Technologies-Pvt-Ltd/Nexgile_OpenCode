@@ -131,20 +131,23 @@ export function OtherModel({ set, at }: { set: AiTestSetDetail; at: Place }) {
   )
 }
 
-export function VersionList({ set }: { set: AiTestSetDetail }) {
+export function VersionList({ set, isBusy = false, onDownload }: { set: AiTestSetDetail; isBusy?: boolean; onDownload: (version: number) => void }) {
   const { t } = useTranslation()
   return (
     <ol className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border text-label-sm" data-ai-versions={set.versions.length}>
       {set.versions.map((v) => (
-        <li key={v.version} className="flex min-w-0 flex-col gap-0.5 px-3 py-2" data-ai-version-row={v.version}>
-          <p>
-            <span className="font-medium">{t('specs.ai.sets.versionCases', { version: v.version, count: v.cases, cases: formatNumber(v.cases) })}</span>
-            {v.changes && <>: <Changes changes={v.changes} /></>}
-          </p>
-          <p className={HINT}>
-            {v.importedBy ? t('specs.ai.sets.importedBy', { date: formatDate(v.importedAt), name: v.importedBy.name ?? t('specs.tests.assignee.former') }) : formatDate(v.importedAt)}
-            {v.hidden > 0 && <> {t('specs.ai.sets.hidden', { count: v.hidden, cells: formatNumber(v.hidden) })}</>}
-          </p>
+        <li key={v.version} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2" data-ai-version-row={v.version}>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p>
+              <span className="font-medium">{t('specs.ai.sets.versionCases', { version: v.version, count: v.cases, cases: formatNumber(v.cases) })}</span>
+              {v.changes && <>: <Changes changes={v.changes} /></>}
+            </p>
+            <p className={HINT}>
+              {v.importedBy ? t('specs.ai.sets.importedBy', { date: formatDate(v.importedAt), name: v.importedBy.name ?? t('specs.tests.assignee.former') }) : formatDate(v.importedAt)}
+              {v.hidden > 0 && <> {t('specs.ai.sets.hidden', { count: v.hidden, cells: formatNumber(v.hidden) })}</>}
+            </p>
+          </div>
+          <SecondaryButton className={`h-7 ${SMALL}`} onClick={() => onDownload(v.version)} disabled={isBusy} aria-label={t('specs.ai.sets.downloadVersion', { version: v.version })} data-ai-version-download={v.version}>{t('specs.ai.sets.download')}</SecondaryButton>
         </li>
       ))}
     </ol>
@@ -193,9 +196,9 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
   const behind = uncounted(set.targets)
   const close = () => setDialog(null)
 
-  const download = () =>
+  const download = (version: number) =>
     void action.run(async () => {
-      const res = await client.download('specs.aiTestSets.export', { params, query: { version: run?.version ?? set.version } })
+      const res = await client.download('specs.aiTestSets.export', { params, query: { version } })
       saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'test-set.csv'))
     })
   const countAgain = () =>
@@ -219,7 +222,8 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           <div className="flex min-w-0 flex-wrap gap-2">
             {mayWrite && isOn && <PrimaryButton className={SMALL} onClick={() => setDialog({ kind: 'run' })} data-ai-import-run="">{t('specs.ai.sets.importRun')}</PrimaryButton>}
             {mayWrite && isOn && <SecondaryButton className={SMALL} onClick={() => setDialog({ kind: 'version' })} data-ai-new-version="">{t('specs.ai.sets.newVersion')}</SecondaryButton>}
-            <SecondaryButton className={`gap-1.5 ${SMALL}`} onClick={download} disabled={action.busy} data-ai-download=""><Download aria-hidden="true" className="size-4 shrink-0" />{t('specs.ai.sets.download')}</SecondaryButton>
+            {/* the newest version, which the line above names: a run that is looked at may be of an older one */}
+            <SecondaryButton className={`gap-1.5 ${SMALL}`} onClick={() => download(set.version)} disabled={action.busy} data-ai-download=""><Download aria-hidden="true" className="size-4 shrink-0" />{t('specs.ai.sets.download')}</SecondaryButton>
             {mayWrite && isOn && <SecondaryButton className={SMALL} onClick={() => setDialog({ kind: 'rename' })} data-ai-rename="">{t('specs.ai.sets.rename')}</SecondaryButton>}
             {set.allowed.includes('tests.manage') && <SecondaryButton className={SMALL} onClick={() => setDialog({ kind: 'delete' })} data-ai-delete="">{t('specs.ai.sets.delete')}</SecondaryButton>}
           </div>
@@ -279,7 +283,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
 
       <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-versions`}>
         <h3 id={`${id}-versions`} className={HEADING}>{t('specs.ai.sets.versions')}</h3>
-        <VersionList set={set} />
+        <VersionList set={set} isBusy={action.busy} onDownload={download} />
       </section>
 
       {dialog?.kind === 'run' && (

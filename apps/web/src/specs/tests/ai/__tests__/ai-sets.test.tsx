@@ -266,10 +266,13 @@ describe('one test set', () => {
     for (const isOfLatest of [true, null]) expect(render(<OtherModel set={detail({ models: [model(isOfLatest)] })} at={at} />)).toBe('')
   })
   test('its versions say what each changed and who imported it', () => {
-    const said = words(render(<VersionList set={detail()} />))
+    const html = render(<VersionList set={detail()} onDownload={noop} />)
+    const said = words(html)
     expect(said).toContain('Version 2, 120 cases: 20 added and 1 changed')
     expect(said).toContain('by Eddie Editor. In 1 cell, a secret or personal data is hidden.')
     expect(said).toContain('Version 1, 100 cases')
+    // each one can be had back, also the ones before the newest
+    expect([...html.matchAll(/aria-label="(Download [^"]*)"/g)].map((m) => m[1])).toEqual(['Download CSV of version 2', 'Download CSV of version 1'])
   })
   test('its cases say what the run said, and a case is never markup', () => {
     const c = (position: number, over: Partial<AiTestCase> = {}): AiTestCase => ({ position, group: 'Orders', input: '<script>alert(1)</script>', expected: 'No', rules: '', outcome: 'right', handedOver: false, ...over })

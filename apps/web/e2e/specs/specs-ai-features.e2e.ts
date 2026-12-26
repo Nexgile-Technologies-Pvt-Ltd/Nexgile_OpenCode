@@ -9,6 +9,7 @@
  * - The section in a German document, and as a suggestion.
  * - Who may do what, a request that fails, the switch, 320 px and axe.
  */
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -238,7 +239,12 @@ test('a run under its target fails the criterion, and the group that got worse i
   await test.step('a Viewer reads and downloads; an Admin deletes', async () => {
     const { page: vic } = team.people[VIC]!
     await openShown(vic, team, page, vic.locator('[data-ai-set-page]'))
-    await expect(vic.locator('[data-ai-download]')).toBeVisible()
+    // the run shown is of version 1; the button beside the newest version's name gives the newest, each version its own
+    await expect(vic.locator('[data-ai-older-version]')).toBeVisible()
+    for (const [button, holdsNew] of [['[data-ai-download]', true], ['[data-ai-version-download="1"]', false]] as const) {
+      const [saved] = await Promise.all([vic.waitForEvent('download'), vic.locator(button).click()])
+      expect((await readFile(await saved.path(), 'utf8')).includes('A new question?')).toBe(holdsNew)
+    }
     for (const name of ['import-run', 'new-version', 'rename', 'delete', 'run-remove', 'count']) await expect(vic.locator(`[data-ai-${name}]`)).toHaveCount(0)
     await expect(eddie.locator('[data-ai-delete]')).toHaveCount(0)
     const { page: ada } = team.people[ADA]!

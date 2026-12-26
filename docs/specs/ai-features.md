@@ -77,7 +77,8 @@ of them, and the rows that are left out, each with its reason.
   stored: hidden, or the row is left out, or you are asked. Write made-up cases, or take the names out of real ones.
 - With fewer than 50 cases, one answer more or less moves the result by more than two of 100. The page says so.
 
-**Search in the cases** and the filters find a case. **Download CSV** gives a version back, for your program.
+**Search in the cases** and the filters find a case. **Download CSV** at the top gives the newest version, for your program; each
+version in the list **Versions** has its own.
 
 ## Runs
 
