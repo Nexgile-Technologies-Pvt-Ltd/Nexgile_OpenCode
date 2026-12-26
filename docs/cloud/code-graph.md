@@ -246,7 +246,9 @@ needs. The next message of such a chat starts it again and goes on with the conv
 A build that failed is tried again after 10 minutes, then after twice as long each time, a day at most; one that found no room, also as
 soon as there is some. One that ran out
 of memory waits for a week, or for a quarter more memory. One with too many files is tried again as soon as the machine has memory for
-that many: a machine that has just started has less to give. The graph people read stays as it was.
+that many: a machine that has just started has less to give. One that the system killed while it held less than four fifths of the
+memory it was allowed did not fail for its size (another program had taken the memory), and is tried again after 10 minutes, too. The
+graph people read stays as it was.
 
 ### Memory and time
 

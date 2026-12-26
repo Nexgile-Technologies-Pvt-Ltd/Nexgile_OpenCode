@@ -212,7 +212,8 @@ async function build(request) {
   let files = 0
   let stop = new AbortController()
   const progress = step => {
-    peakRssMb = Math.max(peakRssMb, Math.round(process.memoryUsage.rss() / 1024 / 1024))
+    const rssMb = Math.round(process.memoryUsage.rss() / 1024 / 1024)
+    peakRssMb = Math.max(peakRssMb, rssMb)
     const phase = String(step.phase)
     if (phase === 'parsing' && !update) files = Number(step.total) || 0
     // Known before the expensive part starts: a repository this memory limit cannot hold is not tried
@@ -223,7 +224,7 @@ async function build(request) {
     if (phase === lastPhase && now - lastProgress < 500) return
     lastPhase = phase
     lastProgress = now
-    send({ type: 'progress', phase, current: Number(step.current) || 0, total: Number(step.total) || 0 })
+    send({ type: 'progress', phase, current: Number(step.current) || 0, total: Number(step.total) || 0, rssMb })
   }
 
   let graph = null

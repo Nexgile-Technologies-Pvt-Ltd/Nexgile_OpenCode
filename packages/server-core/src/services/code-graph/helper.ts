@@ -59,7 +59,10 @@ function keepTail(child: ChildProcess): () => string {
 }
 
 export type BuildDone = Extract<BuildMessage, { type: 'done' }>
-export type BuildOutcome = { ok: true; done: BuildDone } | { ok: false; code: BuildFailure | 'cancelled' | 'not_started'; detail: string; files?: number }
+export type BuildOutcome = { ok: true; done: BuildDone } | { ok: false; code: BuildFailure | 'cancelled' | 'not_started' | 'interrupted'; detail: string; files?: number }
+
+/** Killed below this share of what it was allowed: others took the machine's memory, and the repository may well fit. */
+const KILLED_EARLY = 0.8
 
 export interface BuildHandle {
   result: Promise<BuildOutcome>
@@ -80,10 +83,12 @@ export function runBuild(options: HelperOptions, request: BuildRequest, heapMb: 
     if (cancelled) started.kill('SIGKILL')
     const tail = keepTail(started)
     let last: Extract<BuildMessage, { type: 'done' | 'failed' }> | null = null
+    let rssMb: number | null = null
     onLines(started, line => {
       const message = parseHostLine<BuildMessage>(line)
       if (!message) return
       if (message.type === 'done' || message.type === 'failed') last = message
+      if (message.type === 'progress' && message.rssMb) rssMb = message.rssMb
       onMessage?.(message)
     })
     // The helper's own time limit ends it; this is for a process that cannot even do that
@@ -100,6 +105,8 @@ export function runBuild(options: HelperOptions, request: BuildRequest, heapMb: 
         if (cancelled) return resolve({ ok: false, code: 'cancelled', detail: '' })
         if (last?.type === 'failed') return resolve({ ok: false, code: last.code, detail: tail(), ...(last.files ? { files: last.files } : {}) })
         // Ended without a word: Linux's out-of-memory killer (SIGKILL, 137) or V8 at its heap limit (SIGABRT; 134 on Windows)
+        const killed = signal === 'SIGKILL' || code === 137
+        if (killed && rssMb !== null && request.maxRssMb && rssMb < request.maxRssMb * KILLED_EARLY) return resolve({ ok: false, code: 'interrupted', detail: `killed at ${rssMb} of ${request.maxRssMb} MB` })
         const memory = signal === 'SIGKILL' || signal === 'SIGABRT' || code === 137 || code === 134 || /heap out of memory|allocation failed/i.test(tail())
         resolve({ ok: false, code: memory ? 'memory' : 'engine_error', detail: `ended with ${signal ?? `code ${code}`}\n${tail()}` })
       })

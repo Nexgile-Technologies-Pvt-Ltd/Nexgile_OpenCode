@@ -182,6 +182,17 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
   it.skipIf(process.platform === 'win32')('takes a process the system killed for one that ran out of memory', async () => {
     const path = project('killed', { kill: true })
     expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'memory' })
+    const full = project('full', { kill: true, rssMb: Math.ceil(memoryMb * 0.9) })
+    expect(await graphs.ask({ path: full }, full, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'memory' })
+  })
+
+  it.skipIf(process.platform === 'win32')('tries again soon when the system killed a build that used little of what it was allowed', async () => {
+    const path = project('unlucky', { kill: true, rssMb: Math.ceil(memoryMb / 2) })
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'interrupted' })
+    expect(graphs.status({ path }).failure).toEqual({ code: 'interrupted', at: clock, retryAt: clock + 10 * 60_000 })
+    rmSync(join(path, 'plan.json'))
+    clock += 10 * 60_000
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toMatchObject({ state: 'answered' })
   })
 
   it('refuses without starting anything when the machine has too little memory', async () => {

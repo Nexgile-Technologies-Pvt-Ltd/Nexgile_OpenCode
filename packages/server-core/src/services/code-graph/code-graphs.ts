@@ -13,7 +13,8 @@
  * - **Failures** are remembered beside the graph, also over a restart: a repository too large for the machine is not
  *   tried again until the machine can give a quarter more memory or a week has passed. One with too many files is tried
  *   as soon as the machine has memory for that many: it may have been busy, as it is when it starts. Any other failure
- *   waits longer each time (10 minutes, doubled, a day at most).
+ *   waits longer each time (10 minutes, doubled, a day at most), also a build the system killed long before it used what
+ *   it was allowed: another program took the memory, which says nothing about the repository.
  * - **Memory.** A build that has no room asks the host for it (`makeRoom`): in the cloud, chats that nobody works in
  *   hold most of a small machine's memory, and a graph would never follow a push there.
  * - **Logs** say what a build did, never a path, a question or code (`log`; the host adds the repository's name).

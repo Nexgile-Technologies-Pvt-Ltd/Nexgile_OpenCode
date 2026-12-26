@@ -1,6 +1,7 @@
 /**
  * Stands in for the CodeGraph helper in tests: the same protocol, no engine. What it does comes from `plan.json` in the
- * indexed folder: `{ "code": "memory" }` fails, `{ "files": 1000 }` has so many, `{ "hang": true }` never ends, `{ "slowMs": 200 }` takes its time.
+ * indexed folder: `{ "code": "memory" }` fails, `{ "files": 1000 }` has so many, `{ "hang": true }` never ends, `{ "slowMs": 200 }` takes its time,
+ * `{ "kill": true, "rssMb": 300 }` is killed by the system while it holds 300 MB.
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -14,7 +15,7 @@ if (mode === 'build') {
   const plan = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : {}
   fs.appendFileSync(path.join(request.root, 'builds.log'), `${JSON.stringify({ force: request.force, commit: request.commit, maxRssMb: request.maxRssMb, env: request.env, endings: request.endings, secret: process.env.ANTHROPIC_API_KEY ?? null, gitHooks: process.env.GIT_CONFIG_VALUE_0 })}\n`)
   send({ type: 'started', mode: 'full' })
-  send({ type: 'progress', phase: 'parsing', current: 3, total: 10 })
+  send({ type: 'progress', phase: 'parsing', current: 3, total: 10, ...(plan.rssMb ? { rssMb: plan.rssMb } : {}) })
   if (plan.hang) setInterval(() => {}, 1000)
   else if (plan.kill) process.kill(process.pid, 'SIGKILL')
   else if (plan.abort) process.abort()

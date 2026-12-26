@@ -74,7 +74,8 @@ export type BuildFailure = (typeof BUILD_FAILURES)[number]
 
 export type BuildMessage =
   | { type: 'started'; mode: 'full' | 'update' }
-  | { type: 'progress'; phase: string; current: number; total: number }
+  /** `rssMb`: the memory the build holds at this moment. */
+  | { type: 'progress'; phase: string; current: number; total: number; rssMb?: number }
   | { type: 'done'; mode: 'full' | 'update'; changed: boolean; manifest: GraphManifest; durationMs: number; peakRssMb: number }
   /** `files`: how many the repository has, with `too_large`. */
   | { type: 'failed'; code: BuildFailure; files?: number }
