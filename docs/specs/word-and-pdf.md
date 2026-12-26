@@ -130,7 +130,8 @@ account, that person gets no message, and an @name in the file mentions nobody. 
 like it holds a password is not added, and the end of the dialog says so.
 
 Refused files: one that is not a `.docx`, one with macros, one that cannot be read, one with more than 1,000 comments and
-changes, and one that is too large when it is unpacked (about 20 MB of text and markup, which is far above any real document).
+changes, and one that is too large when it is unpacked: a part beside the text, such as the comments, of more than 20 MB, or
+more than 256 MB of text and markup altogether, which is far above any real document.
 Nothing in a file is run or loaded from the network, and the file is not kept.
 
 Limits of what can be found:
