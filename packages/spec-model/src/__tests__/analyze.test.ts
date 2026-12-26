@@ -277,6 +277,24 @@ describe('words that only look like what the analysis asks about', () => {
     expect(messages(doc('See my pauses', '', 'WHEN a customer opens the page THEN THE system SHALL show the items of the last year', refusal))).toEqual(['Requirement 1 shows a collection but no criterion covers the empty state.']);
   });
 
+  it('#1112: one item of an order, an amount of money and a bank account need no empty state, input or permission', () => {
+    const blocked = 'IF the gift card is blocked THEN THE shop SHALL keep the amount';
+    expect(messages(doc('Return value to a gift card', 'The value that the gift card paid goes back.', 'WHEN an item of an order is returned THEN THE shop SHALL return its value to the gift card', 'THE shop SHALL NOT return the value of a gift card to a bank account', blocked))).toEqual([]);
+    expect(messages(doc('Buy a gift card', '', 'WHEN a customer chooses the value of a gift card THEN THE shop SHALL show the price', blocked))).toEqual([
+      'Requirement 1 takes user input but no criterion says what happens with invalid, empty or oversized input.',
+    ]);
+    // a code that belongs to nothing is the wrong input; one that belongs to somebody else is a question of rights
+    const enters = 'WHEN a customer enters the code of a gift card THEN THE shop SHALL show its balance';
+    expect(messages(doc('See the balance', '', enters, 'IF the code does not belong to a gift card THEN THE shop SHALL refuse it'))).toEqual([]);
+    expect(messages(doc('See the balance', '', enters, 'IF the card does not belong to them THEN THE shop SHALL ask again'))).toEqual([
+      'Requirement 1 takes user input but no criterion says what happens with invalid, empty or oversized input.',
+    ]);
+    const other = (...criteria: string[]) => analyzeRequirements(`### ${criteria[0]}\n\n#### Akzeptanzkriterien\n\n${criteria.slice(1).map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`).findings.filter((f) => f.category === 'missing-edge-case' && f.severity === 'warning').map((f) => f.message);
+    expect(other('Anforderung 1: Auszahlen', 'WENN der Betrag feststeht, MUSS der Laden ihn auf das Bankkonto überweisen')).toEqual([]);
+    expect(other('Anforderung 1: Konto', 'WENN der Betrag feststeht, MUSS der Laden ihn im Konto des Kunden zeigen')).toEqual(['Requirement 1 involves access rights but no criterion covers a user without permission.']);
+    expect(other('Exigence 1: Verser', 'QUAND le montant est connu, le magasin DOIT le verser sur le compte bancaire du client')).toEqual([]);
+  });
+
   it('a contract that is not theirs covers the person without the right to it', () => {
     const owner = 'WHEN the owner of a contract asks for a pause THEN THE system SHALL record it';
     expect(messages(doc('Pause a contract', '', owner, refusal))).toEqual(['Requirement 1 involves access rights but no criterion covers a user without permission.']);

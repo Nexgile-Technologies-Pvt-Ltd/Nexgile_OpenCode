@@ -67,8 +67,6 @@ describe('the checks on the corpus', () => {
     expect(rows).toEqual([
       // "2. when a file is dropped, the system shall upload it": lower-case keywords; lintEars reads them in any case
       'ears-test-l75/requirements.md:10 lintEarsRequirements EARS_CASE | lintEars -',
-      // "5. WHEN … while an export is running THEN …": lintEars wants WHILE before WHEN; lintEarsRequirements reads it as event-driven
-      'live-deepseek-quick-spec-requirements/requirements.md:45 lintEarsRequirements - | lintEars EARS004',
       // "- 2.1 WHEN notes are listed, THE SYSTEM SHALL …": a comma instead of THEN, which only lintEarsRequirements requires
       'spec-parse-test-l153/requirements.md:14 lintEarsRequirements EARS_FORM | lintEars -',
       // "3. WHEN … THE system SHALL show the note quickly": only lintEars checks vague words

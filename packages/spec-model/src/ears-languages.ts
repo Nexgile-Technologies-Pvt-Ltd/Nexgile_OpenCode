@@ -342,11 +342,12 @@ const en: EarsLanguage = {
     refusal: /^(?:refuse|reject|deny|decline|block|keep|leave)\b.*?\band\s+(?:show|display|return|notify|tell)\b/i,
     edgeCases: {
       'invalid-input': {
-        // "the scope it names" and "a freeze that names a region" say what something holds, and nobody types a name there
-        when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|password|name(?!s (?:an?|the|no|one|both|its?|another)\b)(?<!\b(?:it|they) name(?=s?\b))|value|email (?:address|field))(?:es|s)?\b/i,
+        // "the scope it names" and "a freeze that names a region" say what something holds, and nobody types a name there; a "value"
+        // is typed only where somebody enters or chooses it: "return the value to the gift card" is an amount of money
+        when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|password|name(?!s (?:an?|the|no|one|both|its?|another)\b)(?<!\b(?:it|they) name(?=s?\b))|(?:choose|pick|select|change|set|give|provide)s? (?:(?:an?|the|its|their|another) )?(?:[\w-]+ )?values?|email (?:address|field))(?:es|s)?\b/i,
         // "IF it is saved without a start" is an empty field, and "the end is before its start" a wrong value; "apply the same
         // checks as for a pause asked for in the app": another requirement says what they are
-        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist)|the same (?:[\w-]+ (?:and|or) )?(?:checks|validations?|rules)|if (?:(?!\b(?:then|shall)\b).){0,200}?without (?:an?|any|its|their) (?!(?:[\w-]+ ){0,3}(?:permissions?|access|rights?|role)\b)[\w-]+|(?:is|are|lies|lie) (?:before|after|earlier than|later than) (?:its|their|the) (?:start|end|beginning))\b/i,
+        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist|belong to (?:an?|any)\b)|the same (?:[\w-]+ (?:and|or) )?(?:checks|validations?|rules)|if (?:(?!\b(?:then|shall)\b).){0,200}?without (?:an?|any|its|their) (?!(?:[\w-]+ ){0,3}(?:permissions?|access|rights?|role)\b)[\w-]+|(?:is|are|lies|lie) (?:before|after|earlier than|later than) (?:its|their|the) (?:start|end|beginning))\b/i,
         suggestion: 'IF the <input> is empty or invalid THEN THE system SHALL <reject it with a message>',
       },
       failure: {
@@ -357,8 +358,8 @@ const en: EarsLanguage = {
       },
       'empty-state': {
         // a history that "stays" is kept, and nobody looks at it here
-        // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection, nor does one work item
-        when: /\b(list|lists|search|results?|table|feed|history(?!\s+(?:stays?|remains?|unchanged|(?:is|are) kept)\b)|(?<!\b(?:work|line) )items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
+        // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection, nor does "an item of the order"
+        when: /\b(list|lists|search|results?|table|feed|history(?!\s+(?:stays?|remains?|unchanged|(?:is|are) kept)\b)|(?<!\b(?:work|line) )items|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
         covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|(?:contains?|holds?|has|have|had|finds?|found) no [\w-]+s|none|zero|nothing)\b/i,
         suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
       },
@@ -369,7 +370,7 @@ const en: EarsLanguage = {
         suggestion: 'IF the <quantity> exceeds <limit> THEN THE system SHALL <response>',
       },
       permissions: {
-        when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|account|private(?! (?:and business|or business|customers?|subscribers?|contracts?|persons?|people|individuals?|households?)\b)|access)\b/i,
+        when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|(?<!\bbank )account|private(?! (?:and business|or business|customers?|subscribers?|contracts?|persons?|people|individuals?|households?)\b)|access)\b/i,
         covered: /\b(not (?:theirs|his|hers|their own|one's own)|(?:belongs?|belonging) to (?:another|someone else|somebody else)|(?:another|someone else's|somebody else's) (?:user|person|customer|member)'s|unauthori[sz]ed|not (signed|logged) in|without (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|(does|do) not have (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
         suggestion: 'IF a user without <permission> attempts <action> THEN THE system SHALL <deny it and explain why>',
       },
@@ -517,7 +518,7 @@ const de: EarsLanguage = {
         suggestion: 'FALLS <die Menge> <die Grenze> überschreitet, DANN MUSS das System <Reaktion>',
       },
       permissions: {
-        when: stem('admin|rolle|berechtig|eigentümer|inhaber|angemeldet|konto|privat|zugriff|zugang'),
+        when: stem('admin|rolle|berechtig|eigentümer|inhaber|angemeldet|(?<!bank)konto|privat|zugriff|zugang'),
         covered: stem('unberechtigt|unbefugt|nicht (?:angemeldet|berechtigt|befugt)|ohne (?:die |das )?(?:berechtigung|zugriff|zugang|recht|rolle|anmeldung)|kein(?:e|en)? (?:berechtigung|zugriff|zugang|recht|rolle)|verweiger|ablehn|abgelehnt|gast|anonym|verboten'),
         suggestion: 'FALLS ein Benutzer ohne <Berechtigung> <die Aktion> versucht, DANN MUSS das System <sie ablehnen und den Grund nennen>',
       },
@@ -664,7 +665,7 @@ const fr: EarsLanguage = {
         suggestion: 'SI <la quantité> dépasse <la limite>, ALORS le système DOIT <réponse>',
       },
       permissions: {
-        when: word("admin(?:istrateur|istratrice)?s?|rôles?|autorisations?|droits?|propriétaires?|connectée?s?|comptes?|privée?s?|accès"),
+        when: word("admin(?:istrateur|istratrice)?s?|rôles?|autorisations?|droits?|propriétaires?|connectée?s?|comptes?(?! bancaires?)|privée?s?|accès"),
         covered: word("non autorisée?s?|non connectée?s?|sans (?:l['’]|le )?(?:autorisation|accès|droit|rôle|être connectée?)|interdite?s?|refus(?:e|er|é|ée)|invitée?s?|anonymes?|n['’]a pas (?:le (?:droit|rôle)|l['’]autorisation|accès)"),
         suggestion: "SI un utilisateur sans <autorisation> tente <l'action>, ALORS le système DOIT <la refuser et dire pourquoi>",
       },

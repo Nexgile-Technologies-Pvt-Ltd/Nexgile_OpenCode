@@ -206,8 +206,10 @@ export function lintEars(raw: string, kind: SpecCriterionKind, language: SpecLan
 		const problems: string[] = []
 		const conditionAfter = words.find((_, i) => i > firstShall && opensCondition(words, i, firstShall))
 		if (conditionAfter) problems.push(`the ${conditionAfter.lower.toUpperCase()} clause comes after SHALL`)
-		const whileIndex = words.findIndex((w) => w.lower === "while")
 		const triggerIndex = words.findIndex((w) => w.lower === "when" || w.lower === "if")
+		// "WHEN a customer enters the code while paying": beside a trigger in capitals, "while" in the middle of it is a plain word
+		const trigger = words[triggerIndex]
+		const whileIndex = words.findIndex((w) => w.lower === "while" && (w.upper || w.opensClause || !trigger?.upper))
 		if (whileIndex !== -1 && triggerIndex !== -1 && triggerIndex < whileIndex && whileIndex < firstShall) {
 			problems.push("WHILE comes after WHEN/IF")
 		}
