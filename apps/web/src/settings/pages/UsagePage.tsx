@@ -46,8 +46,7 @@ import {
   defaultDailyRange,
   LIMIT_KEYS,
   METER_KEYS,
-  REST_KEY,
-  restKeyOf,
+  groupKeyWords,
   meterNoteKey,
   shownInSpace,
   usageExportFileName,
@@ -267,7 +266,10 @@ function DailySection() {
     }
   }
 
-  const groupName = (key: string) => (key === 'total' ? t('web.settings.usage.daily.total') : key === REST_KEY ? t(restKeyOf(group)) : names.get(key) ?? key)
+  const groupName = (key: string) => {
+    const words = groupKeyWords(group, key, names)
+    return 'text' in words ? words.text : t(words.key, words.values)
+  }
 
   return (
     <SettingsCard icon={CalendarDays} id={`${id}-daily`} title={t('web.settings.usage.daily.title')}>
@@ -346,8 +348,11 @@ function DailySection() {
   )
 }
 
-/** Names for a grouping's ids: workspaces (`workspaces.list`, those of the Specs agents too) and members (`orgs.members.list`). */
-function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> {
+/**
+ * Names for a grouping's ids: workspaces (`workspaces.list`, those of the Specs agents too) and members (`orgs.members.list`);
+ * null while they are read, when they could not be, and with more workspaces than are read here.
+ */
+function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> | null {
   const { state } = useLoaded(`names:${orgId}:${group}`, async () => {
     const names = new Map<string, string>()
     if (group === 'workspace') {
@@ -357,6 +362,7 @@ function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> {
           const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { kind, limit: 100, ...(cursor ? { cursor } : {}) } })
           for (const ws of answer.items) names.set(ws.id, workspaceTitle(ws))
           if (!answer.nextCursor) break
+          if (page === 9) return null
           cursor = answer.nextCursor
         }
       }
@@ -365,5 +371,5 @@ function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> {
     }
     return names
   })
-  return state.status === 'ready' ? state.data : new Map()
+  return state.status === 'ready' ? state.data : null
 }

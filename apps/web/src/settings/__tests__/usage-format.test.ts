@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { USAGE_METERS } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
-import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, meterNoteKey, REST_KEY, restKeyOf, shownInSpace, usageExportFileName, withRest } from '../pages/usage-model'
+import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, groupKeyWords, LIMIT_KEYS, METER_KEYS, meterNoteKey, REST_KEY, restKeyOf, shownInSpace, usageExportFileName, withRest } from '../pages/usage-model'
 
 const words = en as Record<string, string>
 
@@ -116,6 +116,19 @@ describe('formatPrice (C3)', () => {
 })
 
 describe('the daily view', () => {
+  test('a row of a split has its name; what is gone is said to be, never as a bare id, and not before the names are known', () => {
+    const gone = '01a2a7b0-07ba-7336-944b-e132ce7d427c'
+    const names = new Map([['w1', 'Firmware contracts']])
+    expect(groupKeyWords('workspace', 'w1', names)).toEqual({ text: 'Firmware contracts' })
+    expect(groupKeyWords('workspace', gone, names)).toEqual({ key: 'web.settings.usage.daily.deletedWorkspace', values: { id: '7d427c' } })
+    expect(groupKeyWords('user', gone, names)).toEqual({ key: 'web.settings.usage.daily.formerMember', values: { id: '7d427c' } })
+    expect(groupKeyWords('workspace', gone, null)).toEqual({ text: gone })
+    // a model and a size are their own names
+    expect(groupKeyWords('model', 'some-model', names)).toEqual({ text: 'some-model' })
+    expect([groupKeyWords('', 'total', null), groupKeyWords('user', REST_KEY, names)]).toEqual([{ key: 'web.settings.usage.daily.total' }, { key: 'web.settings.usage.daily.noMember' }])
+    for (const key of ['deletedWorkspace', 'formerMember']) expect((en as Record<string, string>)[`web.settings.usage.daily.${key}`]).toContain('{{id}}')
+  })
+
   const NOW = Date.UTC(2026, 11, 1, 15, 0)
 
   test('the last 30 UTC days by default; at most 400, the end not before the start', () => {

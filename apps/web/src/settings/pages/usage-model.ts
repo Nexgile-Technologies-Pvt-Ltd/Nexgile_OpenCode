@@ -131,6 +131,20 @@ export function dailyRows(answer: z.infer<typeof UsageDaily>): DailyRow[] {
 /** The key of what the split does not name: a turn that nobody's message started has no member, for example. */
 export const REST_KEY = ''
 
+const GONE_KEYS: Partial<Record<DailyGroup, string>> = { workspace: 'web.settings.usage.daily.deletedWorkspace', user: 'web.settings.usage.daily.formerMember' }
+
+/**
+ * What a row of a split is called. `names` are those of what is there now, null while they are not known: a workspace that
+ * was deleted and a member who left are said to be that, with the end of their id to tell two apart.
+ */
+export function groupKeyWords(group: DailyGroup, key: string, names: ReadonlyMap<string, string> | null): { text: string } | { key: string; values?: { id: string } } {
+  if (key === 'total') return { key: 'web.settings.usage.daily.total' }
+  if (key === REST_KEY) return { key: restKeyOf(group) }
+  const name = names?.get(key)
+  const gone = GONE_KEYS[group]
+  return name !== undefined ? { text: name } : names && gone ? { key: gone, values: { id: key.slice(-6) } } : { text: key }
+}
+
 /** The split with a series for what is in the day's total and in no group, so the rows add up to what was used. */
 export function withRest(split: z.infer<typeof UsageDaily>, total: z.infer<typeof UsageDaily>): z.infer<typeof UsageDaily> {
   const named = new Map<string, number>()
