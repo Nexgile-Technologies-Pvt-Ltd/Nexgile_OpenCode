@@ -108,7 +108,7 @@ export function ssoAuthHandlers(deps: AppDeps): {
           return failed('provider_error', code === 'access_denied' ? 'denied' : 'provider_error', { details: { provider_error: code } })
         }
         if (!query.code) return failed('provider_error', 'provider_error', { details: { provider_error: 'no_code' } })
-        const loaded = await loadOrgProvider(deps, org.orgId, org.providerId)
+        const loaded = await loadOrgProvider(deps, org.orgId, org.providerId, org.purpose)
         if (!loaded || !(loaded.client instanceof OrgOidcProvider) || loaded.row.state === 'disabled' || (!test && loaded.row.state !== 'active')) {
           return failed('provider_error', 'provider_unavailable')
         }

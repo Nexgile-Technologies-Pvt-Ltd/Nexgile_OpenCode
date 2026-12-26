@@ -55,17 +55,20 @@ function cachedClient<C extends OrgProviderClient>(sso: SsoServices, key: string
 export function oidcClientFor(
   sso: SsoServices,
   env: NexgileEnv,
-  row: Pick<ProviderRow, 'id' | 'configVersion' | 'oidcIssuer' | 'oidcClientId' | 'attributeMap'>,
+  row: Pick<ProviderRow, 'id' | 'configVersion' | 'oidcIssuer' | 'oidcClientId' | 'attributeMap' | 'groupRoles'>,
   clientSecret: string,
   now: () => number,
+  /** An owner's test: it shows the owner their groups, so that they can choose from them which ones give a role. */
+  test = false,
 ): OrgOidcProvider {
-  // the attribute map changes without a new configuration version
+  const wantsGroups = test || row.groupRoles.length > 0 || row.attributeMap.groups !== undefined
+  // the attribute map and the groups change without a new configuration version
   return cachedClient(
     sso,
-    `oidc:${row.id}:${row.configVersion}:${JSON.stringify(row.attributeMap)}`,
+    `oidc:${row.id}:${row.configVersion}:${wantsGroups ? 'groups:' : ''}${JSON.stringify(row.attributeMap)}`,
     () =>
       new OrgOidcProvider(
-        { providerId: row.id, issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', clientSecret, attributeMap: row.attributeMap },
+        { providerId: row.id, issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', clientSecret, attributeMap: row.attributeMap, wantsGroups },
         { env, onOutcome: (outcome) => sso.metrics.issuerRequests.inc({ outcome }), ...sso.outbound },
         now,
       ),

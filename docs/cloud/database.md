@@ -191,6 +191,8 @@ The base tables:
   `sso_saml_assertions`, the SAML replay cache every instance shares: no grant for `nexgile_app`; the ACS inserts an
   assertion id through `Db.system('sso.saml_replay')` with `on conflict do nothing`, and the hourly `sso.cleanup`
   deletes rows past `expires_at` through `Db.system('sso.cleanup')`.
+- `0376_sso_group_roles.sql` (#1147) adds `org_identity_providers.group_roles`, which group of the provider has which role here, and
+  `memberships.role_group`, the group that gave a member the role they have ([single-sign-on.md](single-sign-on.md#roles-from-groups)).
 - `sso_break_glass_uses` (PLT-18, migration `0037_sso_break_glass.sql`) follows the tenant convention: one row per
   session (`session:<id>`) or personal API token (`token:<id>`) through which an owner reached an organisation whose
   identity provider is enforced without signing in through it. The request that inserts the row (`on conflict do

@@ -4,7 +4,7 @@
  * that came back to the page (`?test=succeeded` or `?test=failed&reason=<code>`), and the words for the refusals of
  * PLT-18's routes (by `code` and `details.reason`, never the English message).
  */
-import { SIGN_IN_ERRORS, type SsoDomain, type SsoProvider } from '@nexgile/platform-client'
+import { SIGN_IN_ERRORS, type SsoDomain, type SsoGroupRole, type SsoProvider } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
@@ -124,6 +124,7 @@ export function ssoProblem(error: unknown): SettingsProblem {
   if (code === 'quota_exceeded') return { key: 'web.sso.planNeeded', usageLink: true }
   const problem = settingsProblem(error)
   if (problem.fields?.includes('domain')) return { ...problem, key: 'web.sso.domains.refused' }
+  if (problem.fields?.some(name => name.startsWith('groupRoles'))) return { ...problem, key: 'web.sso.groups.refused' }
   // What the server refused has a name: the owner reads which value it was and what it has to be
   const field = problem.fields?.find(name => name === 'oidcIssuer' || name.startsWith('saml'))
   if (field === 'oidcIssuer') return { ...problem, key: 'web.sso.providers.refused.issuer' }
@@ -209,4 +210,57 @@ export function sessionHours(value: string): number | null {
   if (!/^\d{1,3}$/.test(value.trim())) return null
   const n = Number.parseInt(value.trim(), 10)
   return n >= SESSION_HOURS_MIN && n <= SESSION_HOURS_MAX ? n : null
+}
+
+/** The settings of the provider that is on, as the owner is changing them. */
+export interface SettingsDraft {
+  jit: boolean
+  role: 'editor' | 'viewer'
+  groups: GroupsDraft
+  hours: string
+}
+
+/** The groups that give roles (#1147), and the name of the claim or attribute they are in ('': the usual one). */
+export interface GroupsDraft {
+  rows: SsoGroupRole[]
+  attribute: string
+}
+
+export function settingsDraft(active: SsoProvider | null): SettingsDraft {
+  return {
+    jit: active?.jitEnabled ?? false,
+    role: active?.defaultRole ?? 'viewer',
+    groups: { rows: active?.groupRoles ?? [], attribute: active?.attributeMap.groups ?? '' },
+    hours: String(active?.sessionMaxHours ?? 24),
+  }
+}
+
+export type GroupFault = 'missing' | 'twice'
+export const GROUP_FAULT_KEYS: Readonly<Record<GroupFault, string>> = { missing: 'web.sso.groups.fault.missing', twice: 'web.sso.groups.fault.twice' }
+
+/** What is wrong with each line of the table, or null. The second of two lines with one group is the wrong one. */
+export function groupFaults(rows: readonly SsoGroupRole[]): Array<GroupFault | null> {
+  const names = rows.map(row => row.group.trim())
+  return names.map((name, i) => (name === '' ? 'missing' : names.indexOf(name) < i ? 'twice' : null))
+}
+
+/** The groups of the last test that have no line yet. */
+export function groupsToOffer(rows: readonly SsoGroupRole[], sent: readonly string[] | null | undefined): string[] {
+  const have = new Set(rows.map(row => row.group.trim()))
+  return (sent ?? []).filter(group => !have.has(group))
+}
+
+/** What the owner changed, for `sso.settings.update`: only that, so that a colleague's change of something else stays. Null: nothing. */
+export function settingsChanges(draft: SettingsDraft, active: SsoProvider) {
+  const rows = draft.groups.rows.map(row => ({ group: row.group.trim(), role: row.role }))
+  const attribute = draft.groups.attribute.trim() || null
+  const hours = sessionHours(draft.hours)
+  const body = {
+    ...(draft.jit !== active.jitEnabled ? { jitEnabled: draft.jit } : {}),
+    ...(draft.role !== active.defaultRole ? { defaultRole: draft.role } : {}),
+    ...(JSON.stringify(rows) !== JSON.stringify(active.groupRoles.map(row => ({ group: row.group, role: row.role }))) ? { groupRoles: rows } : {}),
+    ...(attribute !== (active.attributeMap.groups ?? null) ? { groupsAttribute: attribute } : {}),
+    ...(hours !== null && hours !== active.sessionMaxHours ? { sessionMaxHours: hours } : {}),
+  }
+  return Object.keys(body).length > 0 ? body : null
 }

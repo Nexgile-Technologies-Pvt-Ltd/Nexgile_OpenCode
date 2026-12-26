@@ -88,8 +88,9 @@ function memberJson(m: MemberRow, callerRole: OrgRole, callerId: string | null) 
   const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt) }
   // a last day (SGN-10) is between the member and those who set it
   const end = m.endsAt ? { endsOn: lastDayOf(m.endsAt) } : {}
-  if (callerRole === 'owner' || callerRole === 'admin') return { ...base, email: m.email, ...end }
-  return m.userId === callerId ? { ...base, ...end } : base
+  const group = m.roleGroup ? { roleGroup: m.roleGroup } : {}
+  if (callerRole === 'owner' || callerRole === 'admin') return { ...base, email: m.email, ...end, ...group }
+  return m.userId === callerId ? { ...base, ...end, ...group } : base
 }
 
 function invitationJson(i: InvitationRow, nowMs: number) {

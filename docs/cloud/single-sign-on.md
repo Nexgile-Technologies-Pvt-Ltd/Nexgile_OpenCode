@@ -19,7 +19,8 @@ The code is `apps/platform-api/src/modules/sso/`: `domains.ts` (the name rules, 
 domains and providers); for the providers `providers-store.ts` (`org_identity_providers`), `provider-handlers.ts`
 (their routes), `oidc-provider.ts` (`OrgOidcProvider`), `outbound.ts` (every call to a provider),
 `attribute-map.ts`, `sign-in.ts` (starting a sign-in), `auth-handlers.ts` (the public sign-in routes),
-`sign-in-flow.ts` (what both kinds share at the end of a sign-in) and `jit.ts` (just-in-time membership); for SAML
+`sign-in-flow.ts` (what both kinds share at the end of a sign-in), `jit.ts` (just-in-time membership) and `group-roles.ts` (the roles
+that groups give); for SAML
 `saml.ts` (`OrgSamlProvider`, the metadata and every check of a response), `saml-handlers.ts` (the SAML routes) and
 `saml-store.ts` (the replay cache). Enforcement is part of PLT-04's `decide()` (`apps/platform-api/src/authz/authorize.ts`),
 and `break-glass.ts` records an owner's way past it. The routes' schemas are
@@ -37,6 +38,7 @@ Setup guides: [Okta](single-sign-on-okta.md), [Microsoft Entra ID](single-sign-o
 - [Identity providers](#identity-providers)
 - [Signing in through an organisation's provider](#signing-in-through-an-organisations-provider)
 - [Accounts, membership and sessions](#accounts-membership-and-sessions)
+- [Roles from groups](#roles-from-groups)
 - [Enforcement](#enforcement)
 - [The settings page](#the-settings-page)
 - [Calls to the provider](#calls-to-the-provider)
@@ -147,8 +149,9 @@ web application (a confidential client) at the provider, with the redirect URI t
 | `displayName` | 1 to 80 characters |
 | `oidcIssuer` | the issuer URL (at most 2,048 characters): `https:` outside `development` and `test`, no user name, query or fragment; stored without a trailing `/` |
 | `oidcClientId`, `oidcClientSecret` | at most 512 characters each. The secret is stored only encrypted with the organisation's data key (PLT-09 `encryptForOrg`, label `idp-secret`, the provider's id in the authenticated data) and never answered: a provider shows `hasClientSecret: true` |
-| `attributeMap` | `{ email, name }`: the claim names for the person's email and name (at most 128 characters each); `email` and `name` by default. Microsoft Entra ID without an `email` claim: `{ "email": "upn" }` |
+| `attributeMap` | `{ email, name, groups }`: the claim names for the person's email, name and groups (at most 128 characters each); `email`, `name` and `groups` by default. Microsoft Entra ID without an `email` claim: `{ "email": "upn" }` |
 | `jitEnabled`, `defaultRole` | just-in-time membership (off by default) and its role, `viewer` (default) or `editor` |
+| `groupRoles` | [roles from groups](#roles-from-groups): at most 50 of `{ group, role }`, each group once, with the role `admin`, `editor` or `viewer`; none by default |
 | `sessionMaxHours` | 1 to 168 (default 24): how long a session made through the provider lasts at most |
 
 A provider goes `draft` → `tested` → `active`, and any state → `disabled`:
@@ -226,6 +229,46 @@ start such a sign-in by hand: `GET /api/v1/auth/sso/:orgSlug?prompt=login&maxAge
 - **Sessions** made through the provider record it (`user_sessions.identity_provider_id`) and end at most
   `sessionMaxHours` after they start, so a person removed at the company's provider loses access within that time.
 
+## Roles from groups
+
+A company with 300 people does not want to give each of them a role by hand. An owner says which group of the identity provider has which
+role here (`groupRoles`, on the settings page **Roles from groups**), and each sign-in through the provider sets the role of the person who
+signs in:
+
+| The person | Their role after the sign-in |
+|---|---|
+| is in one of the groups | the role of that group, also when somebody had chosen another one here |
+| is in several of them | the highest: admin before editor before viewer |
+| is in none of them, and their role came from a group | the role for new members (`defaultRole`): the company took them out of the group |
+| is in none of them, and somebody here chose their role | as it was |
+| is an owner | owner. A group makes nobody an owner and takes nobody's ownership away, so a list kept elsewhere cannot lock the organisation out |
+| is not a member yet | with just-in-time membership on, a member with the role of the group, or `defaultRole`; with it off, nobody is added |
+| is in too many groups for a token | as it was (below) |
+
+- **A name counts exactly as the provider sends it**, capital letters included. Microsoft Entra ID sends the ids of groups unless it is told
+  otherwise. After a **Test**, the settings page offers the groups that the provider sent for the owner (`lastTest.groups`), to add with one
+  press.
+- **When it takes effect.** At the sign-in, in every session the person has. Somebody taken out of a group at the company keeps the role here until they
+  sign in again, which is at most `sessionMaxHours` later for sessions made through the provider. To take a right away at once, change the
+  role on the members page: that holds until their next sign-in. Remove the person to keep them out.
+- **Where the groups are.** OpenID Connect: a claim of the ID token, or of userinfo when the token has none. SAML: an attribute of the
+  assertion. It is called `groups` unless the owner names another (**Claim or attribute with the groups**). A list of names counts, and so does a single
+  name. Nexgile asks for the scope `groups` when an organisation has groups with a role (or named the claim), and at an owner's **Test**, where the
+  provider's discovery document lists the scope; Okta, Dex and authentik do. Others (Entra ID, Keycloak) would refuse a sign-in with a scope they do not know, so
+  there the claim is set up at the provider.
+- **Too many groups for a token.** Entra ID leaves the groups out for somebody in more than 200 of them (150 with SAML) and sends
+  a pointer in their place (`_claim_names`, `hasgroups` or the attribute `…/claims/groups.link`). Then nothing is known about them, and the role stays;
+  a test says so (`lastTest.groups` is null). The same holds when userinfo, where the groups could be, does not answer.
+- **Members** shows owners and admins (and the person) beside a role which group gave it (`roleGroup`). Changing the role by hand takes
+  that off.
+- **Off.** With an empty table, and after the provider was turned off or removed, everybody keeps the role they have, as if it had been chosen here.
+- Each change writes `sso.member.role_changed` (`from`, `to`, the `group` or null, `provider_id`; actor `system` `sso.groups`) and appears in the
+  activity feed like a change by hand, and what follows a change of a role follows too: approvals somebody may no longer give are withdrawn.
+  A new member's row (`sso.member.jit_added`) names the group.
+
+Setting it up: [Okta](single-sign-on-okta.md#roles-from-groups), [Entra ID](single-sign-on-entra-id.md#roles-from-groups),
+[Google Workspace](single-sign-on-google-workspace.md#roles-from-groups).
+
 ## Enforcement
 
 With enforcement on, members whose email address is at one of the organisation's **verified** domains must sign in
@@ -291,7 +334,8 @@ sessions made afterwards.
   ([certificates](#certificates)). While it is on, the metadata has to be of the same identity provider: its entity id and
   sign-in address.
 - **Enforcement and sign-in**: the enforcement switch with its warning and the break-glass explanation, "Add people on
-  their first sign-in" with the role for new members, and the session length in hours. While enforcement is on and no
+  their first sign-in" with the role for new members, [Roles from groups](#roles-from-groups), and the session length in hours. Only what an
+  owner changed is sent, so two owners who change different settings at the same time both keep theirs. While enforcement is on and no
   domain is verified (the last one was removed or lapsed), the page says that nobody has to sign in through the provider.
 
 The strings are `web.sso.*`. On the sign-in page, "Continue with work email" asks `discover` about the typed address,
@@ -466,7 +510,7 @@ The owner's routes are all `session` routes (an API token cannot change single s
 | `sso.providers.test` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/test` | 200 `{ url }` and the sign-in cookie; 400 naming `oidcIssuer`; 409 `provider_disabled` |
 | `sso.providers.activate` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/activate` | 200; 409 `not_tested`, `active_provider_exists`, `certificate_expiring` |
 | `sso.providers.disable` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/disable` | 200 (enforcement off) |
-| `sso.settings.update` | `PATCH /api/v1/orgs/:orgId/sso/settings` `{ enforced?, jitEnabled?, defaultRole?, sessionMaxHours? }` (at least one) | 200 `{ providerId, enforced, jitEnabled, defaultRole, sessionMaxHours }` of the active provider; 409 `no_active_provider`, `no_verified_domain` |
+| `sso.settings.update` | `PATCH /api/v1/orgs/:orgId/sso/settings` `{ enforced?, jitEnabled?, defaultRole?, groupRoles?, groupsAttribute?, sessionMaxHours? }` (at least one; `groupsAttribute: null` for `groups`) | 200 `{ providerId, enforced, jitEnabled, defaultRole, groupRoles, groupsAttribute, sessionMaxHours }` of the active provider; 409 `no_active_provider`, `no_verified_domain` |
 
 The sign-in routes are public (`scope: 'none'`):
 
@@ -485,8 +529,8 @@ cookie.
 
 A provider has `id`, `kind`, `displayName`, `state` (`draft`, `tested`, `active`, `disabled`), `oidc` (`issuer`,
 `clientId`, `hasClientSecret`, `redirectUri`; null for SAML), `saml` (`idpEntityId`, `ssoUrl`, `certificates` with
-their `fingerprint`, `subject` and `notAfter`, `spEntityId`, `acsUrl`, `metadataUrl`; null for OIDC), `attributeMap`, `jitEnabled`, `defaultRole`, `enforced`,
-`sessionMaxHours`, `testedAt`, `lastTest` (`at`, `outcome`, `reason`, `attributes`; null after 10 minutes),
+their `fingerprint`, `subject` and `notAfter`, `spEntityId`, `acsUrl`, `metadataUrl`; null for OIDC), `attributeMap`, `jitEnabled`, `defaultRole`, `groupRoles`, `enforced`,
+`sessionMaxHours`, `testedAt`, `lastTest` (`at`, `outcome`, `reason`, `attributes`, `groups`; null after 10 minutes),
 `createdAt` and `updatedAt`.
 
 A domain has `id`, `domain`, `state` (`pending`, `verified`, `lapsed`), `record` (`type`, `name`, `value`),
@@ -512,6 +556,7 @@ recent sign-in for the writes (401), the counts below (429).
 | Failed callbacks and SAML responses | IP address | 10 in 10 minutes, shared with the default callback | 429 |
 | A SAML response, an ACS form, an identity provider's metadata | request | 262,144 bytes | 413 (the routes), 400 (the metadata) |
 | Certificates of a SAML provider | provider | 5 | 400 |
+| Groups with a role | provider | 50, of 256 characters each | 400 |
 
 [limits.md](limits.md) lists them with every other limit.
 
@@ -549,6 +594,8 @@ providers' forms publish it.
   `sso_saml_assertions` (the replay cache: provider, assertion id, `expires_at`; only the system role reads or writes
   it, [GLOBAL_TABLES.md](../../packages/db/migrations/GLOBAL_TABLES.md)). `config_version` also grows with each
   change of the entity id, SSO URL or certificates.
+- Migration `0376_sso_group_roles.sql`: `org_identity_providers.group_roles` (the owner's table) and `memberships.role_group` (the group that
+  gave a member their role; null when somebody chose it).
 - Audit events ([audit-log.md](audit-log.md)), target `org_domain`: `sso.domain.added`, `sso.domain.verified`
   (`previous_state`), `sso.domain.lapsed` (actor `system`; `missing_days`, `missing_since`) and `sso.domain.removed`
   (the `state` it was in; `reason` `removed` by an owner or `org_deleted`). Their details hold the domain, never the

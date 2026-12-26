@@ -130,6 +130,29 @@ certificate at Entra before then, download the metadata again, and save it with 
 **Settings → Single sign-on**. Nexgile then takes both certificates, so sign-in keeps working while Entra changes over. Once
 Entra signs with the new one, save the same metadata again, which removes the old one ([certificates](single-sign-on.md#certificates)).
 
+## Roles from groups
+
+Optional: groups of Entra ID then decide who is an admin, an editor or a viewer in Nexgile, at each sign-in
+([Roles from groups](single-sign-on.md#roles-from-groups)).
+
+1. Under **Enterprise apps**, open the application and assign the groups to it under **Users and groups**.
+2. Let Entra send them:
+   - **OpenID Connect**: in the app registration open **Token configuration**, select **Add groups claim**, choose **Groups assigned to the
+     application**, and save.
+   - **SAML**: in **Attributes & Claims** select **Add a group claim**, choose **Groups assigned to the application**, and under **Advanced options** customize the name:
+     **Name** `groups`, no **Namespace**.
+3. In Nexgile, with the provider turned on, select **Test sign-in**. Under **Roles from groups** the page offers the groups that Entra sent for you: add those that
+   should have a role, choose it, and save.
+
+Entra sends a group's **object id**, not its name, and that is what the list in Nexgile then has (the id is on the group's overview). For groups that live only in the
+cloud it can send the name: choose **Cloud-only group display names** as the source attribute.
+
+Choose **Groups assigned to the application**, not all of them: for somebody in more than 200 groups (150 with SAML) Entra sends none at all. Nexgile then leaves their role
+as it is, and the test says that the groups were left out. Only direct members of an assigned group count, not those of a group within it.
+
+This follows Microsoft's pages on [group claims](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-fed-group-claims) and
+[optional claims](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims) (read on 2026-12-26) and was not tried with a real tenant yet.
+
 ## Signatures
 
 Only if your specs ask for [signatures](../specs/signatures.md): Entra ID then has to ask the person to sign in again, and say when it did

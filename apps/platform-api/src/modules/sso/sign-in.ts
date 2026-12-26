@@ -46,7 +46,7 @@ export interface OrgSignInDeps {
 }
 
 /** A provider row and its client, read in the organisation's transaction. */
-export async function loadOrgProvider(deps: OrgSignInDeps, orgId: string, providerId: string): Promise<{ row: ProviderRow; client: OrgProviderClient } | null> {
+export async function loadOrgProvider(deps: OrgSignInDeps, orgId: string, providerId: string, purpose: 'sign_in' | 'test' = 'sign_in'): Promise<{ row: ProviderRow; client: OrgProviderClient } | null> {
   return deps.db.withOrg(
     orgId,
     async (tx) => {
@@ -54,7 +54,7 @@ export async function loadOrgProvider(deps: OrgSignInDeps, orgId: string, provid
       if (!row) return null
       if (row.kind === 'saml') return { row, client: samlClientFor(deps.sso, deps.config.publicUrl, row) }
       const secret = await decryptClientSecret(deps.keys, tx, row)
-      return { row, client: oidcClientFor(deps.sso, deps.config.env, row, secret, deps.now) }
+      return { row, client: oidcClientFor(deps.sso, deps.config.env, row, secret, deps.now, purpose === 'test') }
     },
     { name: 'sso.provider_load' },
   )

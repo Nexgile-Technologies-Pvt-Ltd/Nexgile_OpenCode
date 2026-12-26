@@ -233,6 +233,7 @@ export default function MembersPage() {
             </span>
             {m.email && m.displayName && <span className="block text-tertiary [overflow-wrap:anywhere]">{m.email}</span>}
             {m.endsOn && <span className="block text-label-sm text-secondary" data-member-ends={m.endsOn}>{t('web.settings.members.lastDay.until', { date: lastDay(m.endsOn, locale) })}</span>}
+            {m.roleGroup && <span className="block text-label-sm text-secondary [overflow-wrap:anywhere]" data-member-role-group={m.roleGroup}>{t('web.settings.members.roleFromGroup', { group: m.roleGroup })}</span>}
           </div>
         </div>
       ),

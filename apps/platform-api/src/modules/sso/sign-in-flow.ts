@@ -8,7 +8,7 @@
  *   `sso.provider.tested` and goes back to the settings page with `?test=succeeded` or `?test=failed&reason=<code>`;
  * - a sign-in links the identity to the person with the same email when the organisation verified the email's domain
  *   (the provider asserts it; outside the organisation's verified domains its email counts as unverified), applies
- *   just-in-time membership (jit.ts) before and after the session is made, caps the session at `session_max_hours`,
+ *   just-in-time membership and the roles that groups give (jit.ts) before and after the session is made, caps the session at `session_max_hours`,
  *   and writes `auth.sso.sign_in.succeeded` or `.failed` in the organisation's log (for SAML with the reason of the
  *   check that refused it: `signature_invalid`, `audience_mismatch`, `expired`, `replayed`, `not_in_response_to`);
  * - each outcome is counted in `sso_sign_in_total{kind,outcome}`, and a failure is logged `sso_sign_in_failed`
@@ -17,7 +17,7 @@
  *   (OPS-04's alert, docs/runbooks/sso.md).
  */
 import type { SignInError, SsoProviderKind } from '@nexgile/platform-client'
-import { SSO_TEST_RESULT_MINUTES } from '@nexgile/platform-client'
+import { SSO_TEST_GROUPS_MAX, SSO_TEST_RESULT_MINUTES } from '@nexgile/platform-client'
 import { recentCount } from '../../audit/recorded.ts'
 import { betaSignupGate } from '../../beta/allowlist.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -95,7 +95,7 @@ export function signInFlows(deps: AppDeps) {
   /** An owner's test ends here: its result is kept 10 minutes and audited; the browser goes back to the settings page. */
   const finishTest = async (ctx: RequestContext, org: OrgAttempt, returnTo: string, identity: OrgVerifiedIdentity | null, reason: string | null): Promise<Redirect> => {
     const at = new Date(deps.now())
-    const result = { at: at.toISOString(), outcome: reason ? ('failed' as const) : ('succeeded' as const), reason, attributes: identity ? testAttributes(identity.claims) : {} }
+    const result = { at: at.toISOString(), outcome: reason ? ('failed' as const) : ('succeeded' as const), reason, attributes: identity ? testAttributes(identity.claims) : {}, ...(identity && !reason ? { groups: identity.groups?.slice(0, SSO_TEST_GROUPS_MAX) ?? null } : {}) }
     await deps.db.withOrg(
       org.orgId,
       async (tx) => {
@@ -171,9 +171,9 @@ export function signInFlows(deps: AppDeps) {
         : false
       const person = { ...identity, emailVerified: domainVerified }
       const jitDeps = { db: deps.db, auditSink: deps.auditSink, notifier: deps.notifier, defaultMaxMembers: config.orgs.defaultMaxMembers, now: deps.now }
-      const jitProvider = { id: row.id, jitEnabled: row.jitEnabled, defaultRole: row.defaultRole }
+      const jitProvider = { id: row.id, jitEnabled: row.jitEnabled, defaultRole: row.defaultRole, groupRoles: row.groupRoles }
       const known = await store.personFor(person, domainVerified)
-      if ((await applyJit(jitDeps, org.orgId, jitProvider, known, { dryRun: true })) === 'seats_full') return fail('seats_full', 'seats_full', { userId: known })
+      if ((await applyJit(jitDeps, org.orgId, jitProvider, known, { dryRun: true, groups: identity.groups })) === 'seats_full') return fail('seats_full', 'seats_full', { userId: known })
 
       const previous = readCookie(ctx.headers.get('cookie'), names.session)
       const result = await store.finishSignIn({
@@ -189,7 +189,7 @@ export function signInFlows(deps: AppDeps) {
       })
       if (result.kind !== 'ok') return fail(result.kind, result.kind, { userId: result.userId })
 
-      const jit: JitOutcome = await applyJit(jitDeps, org.orgId, jitProvider, result.userId, { dryRun: false, request: info })
+      const jit: JitOutcome = await applyJit(jitDeps, org.orgId, jitProvider, result.userId, { dryRun: false, groups: identity.groups, request: info })
       if (jit === 'seats_full') {
         // a seat was taken between the check and now: the new session ends at once
         await store.revokeSession(result.userId, result.sessionId, 'seats_full', info)

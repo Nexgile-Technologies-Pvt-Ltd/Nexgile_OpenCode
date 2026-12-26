@@ -236,6 +236,31 @@ describe('a SAML provider: from metadata, this service metadata, Test, Activate 
   })
 })
 
+describe('roles from groups (#1147)', () => {
+  const GROUPS = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/groups'
+  test('the groups of the assertion, one or several, give the role; with the link that Entra ID sends for too many the role stays', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, {
+      jitEnabled: true,
+      attributeMap: { email: 'email', name: 'name', groups: GROUPS },
+      groupRoles: [{ group: '0f1e-admins', role: 'admin' }, { group: '0f1e-editors', role: 'editor' }],
+    })
+    expect(p.groupRoles).toHaveLength(2)
+    const email = `dev@${o.domain}`
+    const signIn = async (attributes: Record<string, string | string[]>) => {
+      const s = await startAt(o)
+      const { userId } = await sessionOf(await post(idp.response(spOf(p), { inResponseTo: s.requestId, nameId: `dev-${o.domain}`, attributes: { email, name: 'Dev', ...attributes } }), s.relayState, s.binding))
+      return ((await w.t.admin`select role, role_group from memberships where org_id = ${o.org.id} and user_id = ${userId}`) as Array<{ role: string; role_group: string | null }>)[0]
+    }
+    expect(await signIn({ [GROUPS]: '0f1e-editors' })).toEqual({ role: 'editor', role_group: '0f1e-editors' })
+    expect(await signIn({ [GROUPS]: ['other', '0f1e-editors', '0f1e-admins'] })).toEqual({ role: 'admin', role_group: '0f1e-admins' })
+    expect(await signIn({ 'http://schemas.microsoft.com/claims/groups.link': 'https://graph.example.test/groups' })).toEqual({ role: 'admin', role_group: '0f1e-admins' })
+    expect(await signIn({})).toEqual({ role: 'viewer', role_group: null })
+    expect(await runTest(o, p, { attributes: { email: o.owner.email, [GROUPS]: ['0f1e-admins', 'other'] } })).toBe(`/o/${o.org.slug}/settings/sso?test=succeeded`)
+    expect(SsoProvider.parse((await app.call(o.owner, 'GET', `${providers(o)}/${p.id}`)).body).lastTest?.groups).toEqual(['0f1e-admins', 'other'])
+  })
+})
+
 describe('every refusal is audited with its reason (acceptance criterion 3)', () => {
   test('unsigned, unsigned in a signed response, another key, wrapping, wrong audience, expired, replayed and unsolicited', async () => {
     const o = await ssoOrg()

@@ -58,6 +58,7 @@ export interface OidcDiscovery {
   revocation_endpoint?: string
   /** RP-initiated logout (OpenID Connect RP-Initiated Logout 1.0), when the server offers it. */
   end_session_endpoint?: string
+  scopes_supported?: string[]
   /** Nexgile extension: where the signed-in account's license is read. */
   nexgile_license_endpoint?: string
 }

@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { CreateSsoProviderBody, PlatformApiError, SIGN_IN_ERRORS, type PlatformErrorCode, type SsoProvider } from '@nexgile/platform-client'
+import { CreateSsoProviderBody, UpdateSsoSettingsBody, PlatformApiError, SIGN_IN_ERRORS, type PlatformErrorCode, type SsoProvider } from '@nexgile/platform-client'
 import {
   activeProviderOf,
   createBody,
@@ -16,12 +16,17 @@ import {
   enforcementBlocker,
   enforcementState,
   ENFORCEMENT_STATE_KEYS,
+  GROUP_FAULT_KEYS,
+  groupFaults,
+  groupsToOffer,
   metadataProblem,
   providerActions,
   PROVIDER_STATE_KEYS,
   SESSION_HOURS_MAX,
   SESSION_HOURS_MIN,
   sessionHours,
+  settingsChanges,
+  settingsDraft,
   SSO_CONFLICT_KEYS,
   ssoProblem,
   TEST_FAILURE_REASONS,
@@ -149,6 +154,42 @@ describe('sessionHours', () => {
     expect(sessionHours(' 24 ')).toBe(24)
     expect(sessionHours('168')).toBe(168)
     for (const value of ['', '0', '169', '1.5', '-1', '1e2', 'abc', '0024']) expect(sessionHours(value)).toBeNull()
+  })
+})
+
+describe('the settings of the provider that is on (#1147)', () => {
+  const active = { ...provider('active'), jitEnabled: true, defaultRole: 'viewer', sessionMaxHours: 24, attributeMap: { email: 'email', name: 'name' }, groupRoles: [{ group: 'a', role: 'editor' }] } as SsoProvider
+
+  test('only what the owner changed is sent, so that a colleague keeps their change of something else', () => {
+    const draft = settingsDraft(active)
+    expect(settingsChanges(draft, active)).toBeNull()
+    expect(settingsChanges({ ...draft, hours: '8' }, active)).toEqual({ sessionMaxHours: 8 })
+    expect(settingsChanges({ ...draft, hours: 'x' }, active)).toBeNull()
+    expect(settingsChanges({ ...draft, jit: false, role: 'editor' }, active)).toEqual({ jitEnabled: false, defaultRole: 'editor' })
+    const changes = settingsChanges({ ...draft, groups: { rows: [{ group: ' a ', role: 'editor' }, { group: 'b ', role: 'admin' }], attribute: ' teams ' } }, active)
+    expect(changes).toEqual({ groupRoles: [{ group: 'a', role: 'editor' }, { group: 'b', role: 'admin' }], groupsAttribute: 'teams' })
+    expect(UpdateSsoSettingsBody.safeParse(changes).success).toBe(true)
+    // the order says which of two groups with one role is named, so it counts
+    expect(settingsChanges({ ...draft, groups: { rows: [], attribute: '' } }, active)).toEqual({ groupRoles: [] })
+    // back to the usual name
+    const named = { ...active, attributeMap: { ...active.attributeMap, groups: 'teams' } }
+    expect(settingsDraft(named).groups.attribute).toBe('teams')
+    expect(settingsChanges({ ...settingsDraft(named), groups: { rows: active.groupRoles, attribute: '  ' } }, named)).toEqual({ groupsAttribute: null })
+    expect(settingsDraft(null)).toEqual({ jit: false, role: 'viewer', groups: { rows: [], attribute: '' }, hours: '24' })
+  })
+
+  test('a line without a group and the second line with one group are wrong; the server refuses the same', () => {
+    const rows = [{ group: 'a', role: 'editor' as const }, { group: ' ', role: 'viewer' as const }, { group: 'a ', role: 'admin' as const }, { group: 'A', role: 'admin' as const }]
+    expect(groupFaults(rows)).toEqual([null, 'missing', 'twice', null])
+    expect(UpdateSsoSettingsBody.safeParse({ groupRoles: rows.filter((_, i) => i !== 1) }).success).toBe(false)
+    for (const key of Object.values(GROUP_FAULT_KEYS)) expect(keys[key]).toBeString()
+    expect(ssoProblem(apiError(400, 'validation_failed', [{ path: 'body.groupRoles.0.group', message: 'x' }])).key).toBe('web.sso.groups.refused')
+  })
+
+  test('the groups of the last test are offered until they have a line', () => {
+    expect(groupsToOffer([{ group: ' a', role: 'editor' }], ['a', 'b'])).toEqual(['b'])
+    expect(groupsToOffer([], null)).toEqual([])
+    expect(groupsToOffer([], undefined)).toEqual([])
   })
 })
 

@@ -106,6 +106,24 @@ certificate at Okta before then, download the metadata again, and save it with *
 **Settings → Single sign-on**. Nexgile then takes both certificates, so sign-in keeps working while Okta changes over. Once
 Okta signs with the new one, save the same metadata again, which removes the old one ([certificates](single-sign-on.md#certificates)).
 
+## Roles from groups
+
+Optional: Okta groups then decide who is an admin, an editor or a viewer in Nexgile, at each sign-in
+([Roles from groups](single-sign-on.md#roles-from-groups)). Name the groups for it so that a filter finds them, for example `nexgile-admins` and
+`nexgile-editors`.
+
+- **OpenID Connect, issuer `https://<your Okta domain>`**: on the app's **Sign On** tab select **Edit** in the section **OpenID Connect ID Token**. Leave the
+  **Groups claim type** at **Filter**, keep the claim name `groups`, and choose **Starts with** `nexgile-` (or **Matches regex** `.*` for every group). Save.
+- **OpenID Connect, a custom authorization server**: under **Security → API** open the server, and on **Claims** add a claim with the name `groups`,
+  included in the **ID Token** (**Always**), of the value type **Groups**, with the same filter.
+- **SAML**: in **Configure SAML**, under **Group Attribute Statements**, add **Name** `groups` with the same filter.
+
+Then, in Nexgile, select **Test sign-in**. Under **Roles from groups** the page offers the groups that Okta sent for you: add those that should have a role,
+choose it, and save. The provider has to be turned on first.
+
+This follows Okta's pages on [the groups claim](https://developer.okta.com/docs/guides/customize-tokens-groups-claim/main/) (read on 2026-12-26) and was not
+tried with a real Okta organisation yet.
+
 ## Signatures
 
 Only if your specs ask for [signatures](../specs/signatures.md): Okta then has to ask the person to sign in again, and say when it did

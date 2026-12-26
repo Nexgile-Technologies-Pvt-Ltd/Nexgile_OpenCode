@@ -7,7 +7,7 @@
  * whose test attributes are past their 10 minutes (the system task `sso.cleanup`) and clears them in each `withOrg`.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { SsoAttributeMap, SsoProviderKind, SsoProviderState } from '@nexgile/platform-client'
+import type { SsoAttributeMap, SsoGroupRole, SsoProviderKind, SsoProviderState } from '@nexgile/platform-client'
 import { bytes } from '../keys/crypto.ts'
 import type { StoredCertificate } from './saml.ts'
 
@@ -16,6 +16,8 @@ export interface TestResult {
   outcome: 'succeeded' | 'failed'
   reason: string | null
   attributes: Record<string, string>
+  /** The groups the provider sent; null when they were too many for a token (group-roles.ts). */
+  groups?: string[] | null
 }
 
 export interface ProviderRow {
@@ -35,6 +37,8 @@ export interface ProviderRow {
   attributeMap: SsoAttributeMap
   jitEnabled: boolean
   defaultRole: 'editor' | 'viewer'
+  /** Which group of the provider has which role here (#1147). */
+  groupRoles: SsoGroupRole[]
   enforced: boolean
   sessionMaxHours: number
   configVersion: number
@@ -62,6 +66,7 @@ interface Raw {
   attribute_map: SsoAttributeMap | string
   jit_enabled: boolean
   default_role: 'editor' | 'viewer'
+  group_roles: SsoGroupRole[] | string
   enforced: boolean
   session_max_hours: number
   config_version: number
@@ -75,7 +80,7 @@ interface Raw {
 
 const columns = (tx: OrgTx) =>
   tx.fragment`id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, saml_idp_entity_id, saml_sso_url,
-    saml_certificates, saml_certificate_warnings, attribute_map, jit_enabled, default_role, enforced, session_max_hours, config_version, tested_at,
+    saml_certificates, saml_certificate_warnings, attribute_map, jit_enabled, default_role, group_roles, enforced, session_max_hours, config_version, tested_at,
     last_test, last_test_expires_at, created_by, created_at, updated_at`
 
 const date = (d: Date | null) => (d ? new Date(d) : null)
@@ -98,6 +103,7 @@ function rowOf(r: Raw): ProviderRow {
     attributeMap: json(r.attribute_map),
     jitEnabled: r.jit_enabled,
     defaultRole: r.default_role,
+    groupRoles: json(r.group_roles),
     enforced: r.enforced,
     sessionMaxHours: Number(r.session_max_hours),
     configVersion: Number(r.config_version),
@@ -134,6 +140,9 @@ export interface SettingsChanges {
   enforced?: boolean
   jitEnabled?: boolean
   defaultRole?: 'editor' | 'viewer'
+  groupRoles?: SsoGroupRole[]
+  /** The whole map: `groups` is one of its names. */
+  attributeMap?: SsoAttributeMap
   sessionMaxHours?: number
 }
 
@@ -144,6 +153,8 @@ export async function updateSettings(tx: OrgTx, id: string, c: SettingsChanges, 
       enforced = coalesce(${c.enforced ?? null}::boolean, enforced),
       jit_enabled = coalesce(${c.jitEnabled ?? null}::boolean, jit_enabled),
       default_role = coalesce(${c.defaultRole ?? null}, default_role),
+      group_roles = coalesce(${c.groupRoles ?? null}::jsonb, group_roles),
+      attribute_map = coalesce(${c.attributeMap ?? null}::jsonb, attribute_map),
       session_max_hours = coalesce(${c.sessionMaxHours ?? null}::int, session_max_hours),
       updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${id} and state = 'active'
@@ -175,6 +186,7 @@ export type NewProvider = NewProviderConnection & {
   attributeMap: SsoAttributeMap
   jitEnabled: boolean
   defaultRole: 'editor' | 'viewer'
+  groupRoles: SsoGroupRole[]
   sessionMaxHours: number
   createdBy: string
   createdAt: Date
@@ -185,10 +197,10 @@ export async function insertProvider(tx: OrgTx, p: NewProvider): Promise<Provide
   const saml = p.kind === 'saml' ? p : null
   const rows = await tx.named('sso.providers.insert')<Raw>`
     insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, saml_idp_entity_id,
-      saml_sso_url, saml_certificates, attribute_map, jit_enabled, default_role, session_max_hours, created_by, created_at)
+      saml_sso_url, saml_certificates, attribute_map, jit_enabled, default_role, group_roles, session_max_hours, created_by, created_at)
     values (${p.id}, ${tx.orgId}, ${p.kind}, ${p.displayName}, 'draft', ${oidc?.oidcIssuer ?? null}, ${oidc?.oidcClientId ?? null}, ${oidc?.oidcClientSecretEnc ?? null}::bytea,
       ${saml?.samlIdpEntityId ?? null}, ${saml?.samlSsoUrl ?? null}, ${saml ? saml.samlCertificates : null}::jsonb, ${p.attributeMap}::jsonb,
-      ${p.jitEnabled}, ${p.defaultRole}, ${p.sessionMaxHours}, ${p.createdBy}, ${p.createdAt})
+      ${p.jitEnabled}, ${p.defaultRole}, ${p.groupRoles}::jsonb, ${p.sessionMaxHours}, ${p.createdBy}, ${p.createdAt})
     returning ${columns(tx)}`
   return rowOf(rows[0] as Raw)
 }
@@ -204,6 +216,7 @@ export interface ProviderChanges {
   attributeMap?: SsoAttributeMap
   jitEnabled?: boolean
   defaultRole?: 'editor' | 'viewer'
+  groupRoles?: SsoGroupRole[]
   sessionMaxHours?: number
 }
 
@@ -227,6 +240,7 @@ export async function updateProvider(tx: OrgTx, id: string, c: ProviderChanges, 
       attribute_map = coalesce(${c.attributeMap ?? null}::jsonb, attribute_map),
       jit_enabled = coalesce(${c.jitEnabled ?? null}::boolean, jit_enabled),
       default_role = coalesce(${c.defaultRole ?? null}, default_role),
+      group_roles = coalesce(${c.groupRoles ?? null}::jsonb, group_roles),
       session_max_hours = coalesce(${c.sessionMaxHours ?? null}::int, session_max_hours),
       config_version = config_version + ${connection ? 1 : 0},
       state = case when ${connection} and state = 'tested' then 'draft' else state end,

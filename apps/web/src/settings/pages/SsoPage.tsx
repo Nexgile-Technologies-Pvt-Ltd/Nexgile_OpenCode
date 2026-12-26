@@ -6,7 +6,7 @@
  *   addresses to give the identity provider and Copy buttons; Test (the owner signs in through it and comes back here
  *   with `?test=succeeded` or `?test=failed&reason=`), Activate, Disable, Remove;
  * - Enforcement and sign-in: the enforcement switch with its warning and the owner break-glass explanation,
- *   just-in-time membership with its default role, and the single sign-on session lifetime (`PATCH …/sso/settings`).
+ *   just-in-time membership with its default role, the roles that groups give, and the single sign-on session lifetime (`PATCH …/sso/settings`).
  * Writes need a sign-in within 5 minutes: a 401 `reauth_required` is the session's (it signs the owner in again and
  * comes back here). The rules are in `sso-model.ts`.
  */
@@ -26,6 +26,7 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
 import { settingsPath } from '../registry'
+import { GroupRoles } from './GroupRoles'
 import type { SettingsProblem } from '../settings-errors'
 import {
   activeProviderOf,
@@ -36,11 +37,14 @@ import {
   enforcementBlocker,
   enforcementState,
   ENFORCEMENT_STATE_KEYS,
+  groupFaults,
   isMetadata,
   metadataProblem,
   PROVIDER_STATE_KEYS,
   providerActions,
   sessionHours,
+  settingsChanges,
+  settingsDraft,
   ssoProblem,
   testStartProblem,
   testFailureKey,
@@ -50,6 +54,7 @@ import {
   type DraftField,
   type ProviderAction,
   type ProviderDraft,
+  type SettingsDraft,
 } from './sso-model'
 
 interface SsoData {
@@ -548,28 +553,33 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
   const blocker = enforcementBlocker(data.providers, data.domains)
   const write = useWrite()
   const [confirmOn, setConfirmOn] = useState(false)
-  const [jit, setJit] = useState(active?.jitEnabled ?? false)
-  const [role, setRole] = useState<'editor' | 'viewer'>(active?.defaultRole ?? 'viewer')
-  const [hours, setHours] = useState(String(active?.sessionMaxHours ?? 24))
+  const [draft, setDraft] = useState(() => settingsDraft(active))
+  const [tried, setTried] = useState(false)
   const [saved, setSaved] = useState(false)
-
+  // what the server has now, also after a colleague's change
+  const stored = JSON.stringify([active?.id, settingsDraft(active)])
   useEffect(() => {
-    setJit(active?.jitEnabled ?? false)
-    setRole(active?.defaultRole ?? 'viewer')
-    setHours(String(active?.sessionMaxHours ?? 24))
-  }, [active?.id, active?.jitEnabled, active?.defaultRole, active?.sessionMaxHours])
+    setDraft((JSON.parse(stored) as [unknown, SettingsDraft])[1])
+    setTried(false)
+  }, [stored])
+  const set = (change: Partial<SettingsDraft>) => {
+    setDraft(current => ({ ...current, ...change }))
+    setSaved(false)
+  }
 
-  const patch = (body: { enforced?: boolean; jitEnabled?: boolean; defaultRole?: 'editor' | 'viewer'; sessionMaxHours?: number }) =>
-    platform.call('sso.settings.update', { params: { orgId: org.orgId }, body })
+  const patch = (body: NonNullable<ReturnType<typeof settingsChanges>> | { enforced: boolean }) => platform.call('sso.settings.update', { params: { orgId: org.orgId }, body })
 
-  const hoursValue = sessionHours(hours)
-  const changed = !!active && (jit !== active.jitEnabled || role !== active.defaultRole || hoursValue !== active.sessionMaxHours)
+  const hoursValue = sessionHours(draft.hours)
+  const changes = active ? settingsChanges(draft, active) : null
 
   function save(event: FormEvent) {
     event.preventDefault()
-    if (!active || hoursValue === null || !changed) return
+    if (!changes || hoursValue === null) return
+    setTried(true)
+    const wrong = groupFaults(draft.groups.rows).findIndex(fault => fault !== null)
+    if (wrong >= 0) return void (event.currentTarget as HTMLFormElement).querySelectorAll<HTMLInputElement>('[data-sso-group] input')[wrong]?.focus()
     setSaved(false)
-    void write.run(() => patch({ jitEnabled: jit, defaultRole: role, sessionMaxHours: hoursValue }), () => {
+    void write.run(() => patch(changes), () => {
       setSaved(true)
       onChange()
     })
@@ -598,31 +608,32 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
       {active && (
         <form noValidate onSubmit={save} className="flex flex-col gap-3" data-sso-settings-form="">
           <label className="flex items-center gap-2 text-label-sm">
-            <input className="size-4 accent-accent-solid" type="checkbox" checked={jit} onChange={e => { setJit(e.target.checked); setSaved(false) }} />
+            <input className="size-4 accent-accent-solid" type="checkbox" checked={draft.jit} onChange={e => set({ jit: e.target.checked })} />
             {t('web.sso.jit.label')}
           </label>
           <p className="text-label-sm text-secondary">{t('web.sso.jit.hint')}</p>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.sso.jit.defaultRole')}</label>
-            <select id={`${id}-role`} value={role} onChange={e => { setRole(e.target.value as 'editor' | 'viewer'); setSaved(false) }} className="h-9 w-48 rounded-md border border-border bg-background px-2 text-label-sm">
+            <select id={`${id}-role`} value={draft.role} onChange={e => set({ role: e.target.value as 'editor' | 'viewer' })} className="h-9 w-48 rounded-md border border-border bg-background px-2 text-label-sm">
               <option value="viewer">{t('web.sso.jit.role.viewer')}</option>
               <option value="editor">{t('web.sso.jit.role.editor')}</option>
             </select>
           </div>
+          <GroupRoles draft={draft.groups} lastTest={active.lastTest} tried={tried} onChange={groups => set({ groups })} />
           <TextField
             id={`${id}-hours`}
             label={t('web.sso.session.label')}
             hint={t('web.sso.session.hint')}
             inputMode="numeric"
-            value={hours}
+            value={draft.hours}
             className="w-32"
             error={hoursValue === null ? t('web.sso.session.fault') : null}
-            onChange={e => { setHours(e.target.value); setSaved(false) }}
+            onChange={e => set({ hours: e.target.value })}
           />
           <ProblemNotice problem={write.problem} />
           {saved && <Notice tone="info">{t('web.sso.saved')}</Notice>}
           <div>
-            <PrimaryButton type="submit" disabled={write.busy || !changed || hoursValue === null} data-sso-settings-save="">{write.busy ? t('web.sso.saving') : t('web.sso.save')}</PrimaryButton>
+            <PrimaryButton type="submit" disabled={write.busy || !changes || hoursValue === null} data-sso-settings-save="">{write.busy ? t('web.sso.saving') : t('web.sso.save')}</PrimaryButton>
           </div>
         </form>
       )}

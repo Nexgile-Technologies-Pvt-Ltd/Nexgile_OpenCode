@@ -33,7 +33,7 @@
  * `no_verified_domain`). Disabling or removing the provider turns enforcement off with it (`setState`, the row's
  * deletion), so activating a provider again never enforces it by itself.
  */
-import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, SSO_SAML_CERTIFICATES_MAX, type ROUTES, type SsoProvider, type SsoSettings } from '@nexgile/platform-client'
+import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, SSO_SAML_CERTIFICATES_MAX, type ROUTES, type SsoGroupRole, type SsoProvider, type SsoSettings } from '@nexgile/platform-client'
 import { normalizeIssuer } from '@nexgile/server-core/account/oidc'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -47,6 +47,7 @@ import { ApiError } from '../../http/errors.ts'
 import { ProviderUnavailableError } from '../identity/provider.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { IdentityStore } from '../identity/store.ts'
+import { forgetGroups } from './group-roles.ts'
 import { READS, SSO_RECENT_AUTH_SECONDS, ssoCounters, userIdOf, WRITES } from './handlers.ts'
 import { localProvidersAllowed } from './outbound.ts'
 import { providerFailure } from './oidc-provider.ts'
@@ -78,9 +79,11 @@ const DAY_MS = 86_400_000
 const notFound = () => new ApiError('not_found', 'There is no such identity provider.')
 const settingsConflict = (reason: 'no_active_provider' | 'no_verified_domain', message: string) => new ApiError('conflict', message, { details: { reason } })
 
+const sameGroupRoles = (a: readonly SsoGroupRole[], b: readonly SsoGroupRole[]) => a.length === b.length && a.every((row, i) => row.group === b[i]!.group && row.role === b[i]!.role)
+
 /** The active provider's settings as the settings route answers them. */
 export function settingsJson(row: ProviderRow): SsoSettings {
-  return { providerId: row.id, enforced: row.enforced, jitEnabled: row.jitEnabled, defaultRole: row.defaultRole, sessionMaxHours: row.sessionMaxHours }
+  return { providerId: row.id, enforced: row.enforced, jitEnabled: row.jitEnabled, defaultRole: row.defaultRole, groupRoles: row.groupRoles, groupsAttribute: row.attributeMap.groups ?? null, sessionMaxHours: row.sessionMaxHours }
 }
 
 /** A provider as the routes answer it; test attributes only within their 10 minutes. */
@@ -107,6 +110,7 @@ export function providerJson(row: ProviderRow, publicUrl: string, nowMs: number)
     attributeMap: row.attributeMap,
     jitEnabled: row.jitEnabled,
     defaultRole: row.defaultRole,
+    groupRoles: row.groupRoles,
     enforced: row.enforced,
     sessionMaxHours: row.sessionMaxHours,
     testedAt: row.testedAt ? row.testedAt.toISOString() : null,
@@ -292,6 +296,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
           attributeMap: body.attributeMap ?? {},
           jitEnabled: body.jitEnabled ?? false,
           defaultRole: body.defaultRole ?? 'viewer',
+          groupRoles: body.groupRoles ?? [],
           sessionMaxHours: body.sessionMaxHours ?? 24,
           createdBy: userId,
           createdAt: new Date(deps.now()),
@@ -354,6 +359,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
         if (body.attributeMap !== undefined) (changes.attributeMap = body.attributeMap), fields.push('attribute_map')
         if (body.jitEnabled !== undefined) (changes.jitEnabled = body.jitEnabled), fields.push('jit_enabled')
         if (body.defaultRole !== undefined) (changes.defaultRole = body.defaultRole), fields.push('default_role')
+        if (body.groupRoles !== undefined) (changes.groupRoles = body.groupRoles), fields.push('group_roles')
         if (body.sessionMaxHours !== undefined) (changes.sessionMaxHours = body.sessionMaxHours), fields.push('session_max_hours')
         const connection =
           (changes.oidcIssuer !== undefined && changes.oidcIssuer !== row.oidcIssuer) ||
@@ -377,6 +383,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
           )
         }
         const updated = await updateProvider(tx, row.id, changes, connection, new Date(deps.now()))
+        if (row.state === 'active' && row.groupRoles.length > 0 && updated.groupRoles.length === 0) await forgetGroups(tx)
         await audit(ctx, tx, 'sso.provider.updated', row.id, { fields, reset: connection && row.state === 'tested' })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return json(updated)
@@ -393,6 +400,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
           async (tx) => {
             const row = await found(ctx, tx, params.providerId, true, true)
             await deleteProvider(tx, row.id)
+            if (row.state === 'active') await forgetGroups(tx)
             await audit(ctx, tx, 'sso.provider.removed', row.id, { kind: row.kind, state: row.state, reason: 'removed' })
           },
           { userId: userIdOf(ctx), name: 'sso.providers.delete' },
@@ -419,7 +427,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
           { userId, name: 'sso.providers.test_read' },
         )
         if (loaded.row.state === 'disabled') throw new ApiError('conflict', 'A disabled provider cannot be tested; add it again.', { details: { reason: 'provider_disabled' } })
-        const client: OrgProviderClient = loaded.row.kind === 'saml' ? samlClientFor(deps.sso, config.publicUrl, loaded.row) : oidcClientFor(deps.sso, config.env, loaded.row, loaded.secret, deps.now)
+        const client: OrgProviderClient = loaded.row.kind === 'saml' ? samlClientFor(deps.sso, config.publicUrl, loaded.row) : oidcClientFor(deps.sso, config.env, loaded.row, loaded.secret, deps.now, true)
         try {
           if (client.kind === 'oidc') await client.checkEndpoints()
           return await startOrgSignIn(deps, store, ctx, {
@@ -482,6 +490,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
             const current = await found(ctx, tx, params.providerId, true, true)
             if (current.state === 'disabled') return current
             const updated = await setState(tx, current.id, 'disabled', new Date(deps.now()))
+            if (current.state === 'active') await forgetGroups(tx)
             await audit(ctx, tx, 'sso.provider.disabled', current.id, { previous_state: current.state })
             return updated
           },
@@ -512,10 +521,17 @@ export function ssoProviderHandlers(deps: AppDeps): {
         if (body.enforced !== undefined && body.enforced !== active.enforced) (changes.enforced = body.enforced), fields.push('enforced')
         if (body.jitEnabled !== undefined && body.jitEnabled !== active.jitEnabled) (changes.jitEnabled = body.jitEnabled), fields.push('jit_enabled')
         if (body.defaultRole !== undefined && body.defaultRole !== active.defaultRole) (changes.defaultRole = body.defaultRole), fields.push('default_role')
+        if (body.groupRoles !== undefined && !sameGroupRoles(body.groupRoles, active.groupRoles)) (changes.groupRoles = body.groupRoles), fields.push('group_roles')
+        if (body.groupsAttribute !== undefined && body.groupsAttribute !== (active.attributeMap.groups ?? null)) {
+          const { groups: _was, ...map } = active.attributeMap
+          changes.attributeMap = body.groupsAttribute === null ? map : { ...map, groups: body.groupsAttribute }
+          fields.push('groups_attribute')
+        }
         if (body.sessionMaxHours !== undefined && body.sessionMaxHours !== active.sessionMaxHours) (changes.sessionMaxHours = body.sessionMaxHours), fields.push('session_max_hours')
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         if (fields.length === 0) return settingsJson(active)
         const updated = (await updateSettings(tx, active.id, changes, new Date(deps.now()))) ?? active
+        if (changes.groupRoles?.length === 0) await forgetGroups(tx)
         await audit(ctx, tx, 'sso.settings.changed', active.id, { fields, enforced: updated.enforced })
         if (changes.enforced !== undefined) {
           ctx.log.info(changes.enforced ? 'Single sign-on enforcement turned on' : 'Single sign-on enforcement turned off', {

@@ -16492,6 +16492,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "roleGroup": {
+                            "type": "string",
+                            "maxLength": 256
                           }
                         },
                         "required": [
@@ -16703,6 +16707,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "roleGroup": {
+                      "type": "string",
+                      "maxLength": 256
                     }
                   },
                   "required": [

@@ -86,6 +86,8 @@ export interface MemberRow {
   joinedAt: Date
   /** SGN-10: when the membership ends by itself. */
   endsAt: Date | null
+  /** The group of the identity provider that gave the role (#1147, sso/group-roles.ts). */
+  roleGroup: string | null
 }
 
 export interface InvitationRow {
@@ -593,12 +595,12 @@ export class OrgStore {
   }
 
   async member(tx: OrgTx, userId: string): Promise<MemberRow | null> {
-    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, m.ends_at, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, u.display_name, u.primary_email
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
     const r = rows[0]
-    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, displayName: r.display_name, email: r.primary_email } : null
+    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, displayName: r.display_name, email: r.primary_email } : null
   }
 
   /**
@@ -611,8 +613,8 @@ export class OrgStore {
   ): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
     const after = page.cursor
     const searched = page.byEmail ? tx.fragment`concat_ws(chr(10), u.display_name, u.primary_email)` : tx.fragment`u.display_name`
-    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; us: string; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, m.ends_at, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; us: string; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
         and (${page.role}::text is null or m.role = ${page.role}::text)
@@ -625,7 +627,7 @@ export class OrgStore {
     const items = rows.slice(0, page.limit)
     const last = items[items.length - 1]
     return {
-      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, displayName: r.display_name, email: r.primary_email })),
+      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, displayName: r.display_name, email: r.primary_email })),
       nextCursor: more && last ? encodeCursor(last.us, last.user_id) : null,
     }
   }
@@ -648,7 +650,7 @@ export class OrgStore {
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     // an owner has no last day: the organisation keeps one
     if (role === 'owner') await this.setEnd(tx, actor, callerRole, targetId, null)
-    await tx.named('orgs.member_role')`update memberships set role = ${role} where org_id = ${tx.orgId} and user_id = ${targetId}`
+    await tx.named('orgs.member_role')`update memberships set role = ${role}, role_group = null where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
     await notifyMembershipChanged(tx, targetId)
     await runMemberRoleChangedHooks(tx, { orgId: tx.orgId, userId: targetId, from: target.role, to: role, at: this.clock(), audit: this.audit })
@@ -717,8 +719,8 @@ export class OrgStore {
     // The caller's own row, locked: a transfer racing a change of the caller's role runs after it.
     const caller = await this.memberForUpdate(tx, actor.userId)
     if (caller?.role !== 'owner') throw new AuthzRefusal('org.transfer', 'role', 'forbidden')
-    await tx.named('orgs.transfer_to')`update memberships set role = 'owner' where org_id = ${tx.orgId} and user_id = ${toUserId}`
-    await tx.named('orgs.transfer_from')`update memberships set role = 'admin' where org_id = ${tx.orgId} and user_id = ${actor.userId}`
+    await tx.named('orgs.transfer_to')`update memberships set role = 'owner', role_group = null where org_id = ${tx.orgId} and user_id = ${toUserId}`
+    await tx.named('orgs.transfer_from')`update memberships set role = 'admin', role_group = null where org_id = ${tx.orgId} and user_id = ${actor.userId}`
     await this.record(tx, actor, 'org.transferred', { type: 'user', id: toUserId }, { from_user_id: actor.userId, previous_role: target.role })
     await notifyMembershipChanged(tx, toUserId)
     await notifyMembershipChanged(tx, actor.userId)

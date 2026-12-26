@@ -97,6 +97,37 @@ describe('a sign-in through an organisation provider (development and test: a lo
     expect(String((err as Error).message)).not.toContain('wrong-secret')
   })
 
+  test('the scope groups is asked for only where the organisation wants groups and the provider names the scope; what the ID token lacks comes from userinfo', async () => {
+    const scope = async (p: OrgOidcProvider) => (await signIn(p, 'dev@acme.test')).url.searchParams.get('scope')
+    // a provider that does not name the scope would refuse the sign-in (Entra ID, Keycloak)
+    expect(await scope(provider(local, { wantsGroups: true }))).toBe('openid profile email')
+    local.setGroups('dev@acme.test', ['nexgile-editors'])
+    expect(await scope(provider(local))).toBe('openid profile email')
+    expect((await (await signIn(provider(local), 'dev@acme.test')).identity()).groups).toEqual([])
+    const p = provider(local, { wantsGroups: true })
+    expect(await scope(p)).toBe('openid profile email groups')
+    expect((await (await signIn(p, 'dev@acme.test')).identity()).groups).toEqual(['nexgile-editors'])
+    local.tamperIdTokens(({ groups: _groups, ...claims }) => claims)
+    try {
+      expect((await (await signIn(p, 'dev@acme.test')).identity()).groups).toEqual(['nexgile-editors'])
+    } finally {
+      local.tamperIdTokens(null)
+    }
+  })
+
+  test('userinfo that does not answer: which groups the person has is not known, and they are signed in', async () => {
+    remote.setGroups('dev@acme.test', ['nexgile-editors'])
+    remote.tamperIdTokens(({ groups: _groups, ...claims }) => claims)
+    const broken = rewriting([], (path) => (path === '/userinfo' ? new Response('busy', { status: 503 }) : undefined))
+    try {
+      const p = provider(remote, { wantsGroups: true }, { env: 'production', resolve: publicResolve, fetch: broken })
+      const identity = await (await signIn(p, 'dev@acme.test', { viaRewrite: true })).identity()
+      expect([identity.email, identity.groups]).toEqual(['dev@acme.test', null])
+    } finally {
+      remote.tamperIdTokens(null)
+    }
+  })
+
   test('another nonce, audience, issuer, an expired token or an empty subject are refused (token_invalid)', async () => {
     const p = provider(local)
     const nonce = await failure((await signIn(p, 'dev@acme.test', { nonce: 'another-nonce' })).identity())

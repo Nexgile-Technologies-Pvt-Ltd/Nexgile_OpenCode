@@ -1,0 +1,118 @@
+/**
+ * Roles from groups (#1147), a part of the single sign-on settings: which group of the company's identity provider has which role here, and
+ * under which name the provider sends the groups. The groups of the last test are offered, so that nobody has to copy a name (or an id:
+ * Entra ID sends those) from there.
+ */
+import { useId } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { SSO_GROUP_NAME_MAX, SSO_GROUP_ROLES, SSO_GROUP_ROLES_MAX, SSO_GROUPS_ATTRIBUTE, type SsoGroupRole, type SsoProvider } from '@nexgile/platform-client'
+import { Notice, SecondaryButton, TextField } from '../../pages/page-parts'
+import { GROUP_FAULT_KEYS, groupFaults, groupsToOffer, type GroupsDraft } from './sso-model'
+
+const ROLE_KEYS: Readonly<Record<SsoGroupRole['role'], string>> = { admin: 'web.orgs.role.admin', editor: 'web.orgs.role.editor', viewer: 'web.orgs.role.viewer' }
+const FIELD = 'h-9 min-w-0 rounded-md border bg-background px-3 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+export function GroupRoles({ draft, lastTest, tried, onChange }: { draft: GroupsDraft; lastTest: SsoProvider['lastTest']; tried: boolean; onChange(draft: GroupsDraft): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const faults = groupFaults(draft.rows)
+  const full = draft.rows.length >= SSO_GROUP_ROLES_MAX
+  const offered = groupsToOffer(draft.rows, lastTest?.groups)
+  const setRow = (at: number, change: Partial<SsoGroupRole>) => onChange({ ...draft, rows: draft.rows.map((row, i) => (i === at ? { ...row, ...change } : row)) })
+  const add = (group: string) => onChange({ ...draft, rows: [...draft.rows, { group, role: 'viewer' }] })
+
+  function addEmpty() {
+    add('')
+    // the new line is there after this change
+    requestAnimationFrame(() => document.getElementById(`${id}-group-${draft.rows.length}`)?.focus())
+  }
+
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3" data-sso-groups="">
+      <legend className="mb-1 text-label-sm font-medium">{t('web.sso.groups.title')}</legend>
+      <p className="text-label-sm text-secondary">{t('web.sso.groups.hint')}</p>
+      {draft.rows.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {draft.rows.map((row, i) => {
+            const fault = tried ? faults[i] : null
+            return (
+              <li key={i} className="flex flex-col gap-1" data-sso-group={row.group}>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <input
+                    id={`${id}-group-${i}`}
+                    value={row.group}
+                    aria-label={t('web.sso.groups.name')}
+                    placeholder={t('web.sso.groups.name')}
+                    maxLength={SSO_GROUP_NAME_MAX}
+                    autoComplete="off"
+                    spellCheck={false}
+                    dir="auto"
+                    aria-invalid={fault ? true : undefined}
+                    aria-describedby={fault ? `${id}-fault-${i}` : undefined}
+                    onChange={e => setRow(i, { group: e.target.value })}
+                    className={`${FIELD} flex-1 basis-56 ${fault ? 'border-destructive' : 'border-border'}`}
+                  />
+                  <select
+                    value={row.role}
+                    aria-label={t('web.sso.groups.roleOf', { group: row.group.trim() || t('web.sso.groups.name') })}
+                    onChange={e => setRow(i, { role: e.target.value as SsoGroupRole['role'] })}
+                    className={`${FIELD} w-32 border-border`}
+                  >
+                    {SSO_GROUP_ROLES.map(role => <option key={role} value={role}>{t(ROLE_KEYS[role])}</option>)}
+                  </select>
+                  <button
+                    type="button"
+                    aria-label={t('web.sso.groups.remove', { group: row.group.trim() || t('web.sso.groups.name') })}
+                    title={t('web.sso.groups.remove', { group: row.group.trim() || t('web.sso.groups.name') })}
+                    onClick={() => onChange({ ...draft, rows: draft.rows.filter((_, at) => at !== i) })}
+                    className="grid size-9 flex-none place-items-center rounded-md text-secondary hover:bg-foreground/5 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    data-sso-group-remove=""
+                  >
+                    <Trash2 aria-hidden="true" className="size-4" />
+                  </button>
+                </div>
+                {fault && <p id={`${id}-fault-${i}`} className="text-label-sm text-destructive">{t(GROUP_FAULT_KEYS[fault])}</p>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {!full && offered.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-sso-groups-offered="">
+          <p className="text-label-sm text-secondary">{t('web.sso.groups.offered')}</p>
+          <ul className="flex flex-wrap gap-2">
+            {offered.map(group => (
+              <li key={group} className="max-w-full">
+                <button
+                  type="button"
+                  onClick={() => add(group)}
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-label-sm hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <Plus aria-hidden="true" className="size-3.5 flex-none" />
+                  <bdi className="truncate">{group}</bdi>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {lastTest?.groups === null && <Notice tone="error">{t('web.sso.groups.tooMany')}</Notice>}
+      {lastTest?.groups?.length === 0 && (draft.rows.length > 0 || draft.attribute.trim() !== '') && <Notice tone="info">{t('web.sso.groups.noneSent')}</Notice>}
+      {full
+        ? <p className="text-label-sm text-secondary">{t('web.sso.groups.full', { max: SSO_GROUP_ROLES_MAX })}</p>
+        : <div><SecondaryButton onClick={addEmpty} data-sso-group-add="">{t('web.sso.groups.add')}</SecondaryButton></div>}
+      <TextField
+        id={`${id}-attribute`}
+        label={t('web.sso.groups.attribute')}
+        hint={t('web.sso.groups.attributeHint')}
+        value={draft.attribute}
+        placeholder={SSO_GROUPS_ATTRIBUTE}
+        maxLength={128}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={e => onChange({ ...draft, attribute: e.target.value })}
+      />
+    </fieldset>
+  )
+}

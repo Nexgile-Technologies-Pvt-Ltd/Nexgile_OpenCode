@@ -169,6 +169,7 @@ import {
   PROGRAM_SESSION_STATUSES,
   PUBLISH_TARGET_KINDS,
   RESTRICTED_WAYS,
+  SSO_GROUP_ROLES,
   USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -5504,15 +5505,23 @@ export const AUDIT_ACTIONS = {
   },
   'sso.member.jit_added': {
     targetType: 'user',
-    details: z.strictObject({ role: z.enum(['editor', 'viewer']), provider_id: Uuid }),
+    details: z.strictObject({ role: z.enum(SSO_GROUP_ROLES), group: z.string().max(200).optional(), provider_id: Uuid }),
     activity: { verb: 'member.joined', visibility: 'org' },
-    description: "Just-in-time membership added a person who signed in through the organisation's identity provider, with its default role (PLT-18).",
+    description: "Just-in-time membership added a person who signed in through the organisation's identity provider, with the role of their `group` there, or the default role (PLT-18).",
     sample: { role: 'viewer', provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d' },
+  },
+  'sso.member.role_changed': {
+    targetType: 'user',
+    details: z.strictObject({ from: z.enum(SSO_GROUP_ROLES), to: z.enum(SSO_GROUP_ROLES), group: z.string().max(200).nullable(), provider_id: Uuid }),
+    activity: { verb: 'member.role_changed', visibility: 'org' },
+    description:
+      "At a sign-in through the organisation's identity provider a member got the role that their `group` there has here, or, with no group that gives one any more (null), the default role.",
+    sample: { from: 'viewer', to: 'admin', group: 'nexgile-admins', provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d' },
   },
   // PLT-18 M4: enforcement.
   'sso.settings.changed': {
     targetType: 'org_identity_provider',
-    details: z.strictObject({ fields: z.array(Code).max(4), enforced: z.boolean() }),
+    details: z.strictObject({ fields: z.array(Code).max(6), enforced: z.boolean() }),
     description:
       "An owner changed the single sign-on settings of the active identity provider: the names of the fields, and whether enforcement is on afterwards (PLT-18).",
     sample: { fields: ['enforced'], enforced: true },

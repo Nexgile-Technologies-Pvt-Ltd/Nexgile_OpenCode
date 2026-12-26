@@ -132,9 +132,40 @@ export const SSO_SAML_CERTIFICATES_MAX = 5
 /** Activation is refused while a certificate of the provider expires within this many days. */
 export const SSO_SAML_CERTIFICATE_MIN_DAYS = 7
 
-/** Which claim (OIDC) or attribute (SAML) holds the email address and the name; `email` and `name` when not set. */
-export const SsoAttributeMap = z.strictObject({ email: AttributeName.optional(), name: AttributeName.optional() })
+/**
+ * Which claim (OIDC) or attribute (SAML) holds the email address, the name and the groups; `email`, `name` and `groups` when not set.
+ */
+export const SsoAttributeMap = z.strictObject({ email: AttributeName.optional(), name: AttributeName.optional(), groups: AttributeName.optional() })
 export type SsoAttributeMap = z.infer<typeof SsoAttributeMap>
+
+/** Where the groups are when the attribute map does not say. */
+export const SSO_GROUPS_ATTRIBUTE = 'groups'
+/** The roles a group of the identity provider can give (#1147); never owner. */
+export const SSO_GROUP_ROLES = ['admin', 'editor', 'viewer'] as const
+/** Groups with a role, for one provider. */
+export const SSO_GROUP_ROLES_MAX = 50
+/** Longest name of a group. */
+export const SSO_GROUP_NAME_MAX = 256
+/** Groups a test shows. */
+export const SSO_TEST_GROUPS_MAX = 100
+
+/** One line of the table: whoever is in `group` (the name exactly as the provider sends it) has `role` here. */
+export const SsoGroupRole = z.strictObject({
+  group: z.string().trim().min(1).max(SSO_GROUP_NAME_MAX).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
+  role: z.enum(SSO_GROUP_ROLES),
+})
+export type SsoGroupRole = z.infer<typeof SsoGroupRole>
+
+const SsoGroupRoles = z
+  .array(SsoGroupRole)
+  .max(SSO_GROUP_ROLES_MAX)
+  .superRefine((rows, ctx) => {
+    const seen = new Set<string>()
+    rows.forEach((row, i) => {
+      if (seen.has(row.group)) ctx.addIssue({ code: 'custom', path: [i, 'group'], message: 'is in the table twice' })
+      seen.add(row.group)
+    })
+  })
 
 export const SsoTestResult = z.strictObject({
   at: Timestamp,
@@ -143,6 +174,11 @@ export const SsoTestResult = z.strictObject({
   reason: z.string().max(64).nullable(),
   /** The claims the provider sent, as text (protocol claims left out), for 10 minutes. */
   attributes: z.record(z.string().max(128), z.string().max(512)),
+  /**
+   * The groups the provider sent for the person who tested it (at most `SSO_TEST_GROUPS_MAX`), empty when none; null when it left them out
+   * because they are too many for a token. Absent for a test that failed.
+   */
+  groups: z.array(z.string().max(SSO_GROUP_NAME_MAX)).max(SSO_TEST_GROUPS_MAX).nullable().optional(),
 })
 
 /** A signing certificate of a SAML provider, as stored from its PEM. */
@@ -179,6 +215,8 @@ export const SsoProvider = z.strictObject({
   attributeMap: SsoAttributeMap,
   jitEnabled: z.boolean(),
   defaultRole: z.enum(SSO_DEFAULT_ROLES),
+  /** The groups that give a role at each sign-in; empty: groups give none. */
+  groupRoles: z.array(SsoGroupRole).max(SSO_GROUP_ROLES_MAX),
   enforced: z.boolean(),
   sessionMaxHours: z.number().int().min(1).max(168),
   testedAt: Timestamp.nullable(),
@@ -193,6 +231,7 @@ const ProviderSettings = {
   attributeMap: SsoAttributeMap,
   jitEnabled: z.boolean(),
   defaultRole: z.enum(SSO_DEFAULT_ROLES),
+  groupRoles: SsoGroupRoles,
   sessionMaxHours: z.number().int().min(1).max(168),
 }
 
@@ -218,6 +257,7 @@ const CreateOidcProviderBody = z.strictObject({
   attributeMap: ProviderSettings.attributeMap.optional(),
   jitEnabled: ProviderSettings.jitEnabled.optional(),
   defaultRole: ProviderSettings.defaultRole.optional(),
+  groupRoles: ProviderSettings.groupRoles.optional(),
   sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
 })
 
@@ -236,6 +276,7 @@ const CreateSamlProviderBody = z
     attributeMap: ProviderSettings.attributeMap.optional(),
     jitEnabled: ProviderSettings.jitEnabled.optional(),
     defaultRole: ProviderSettings.defaultRole.optional(),
+    groupRoles: ProviderSettings.groupRoles.optional(),
     sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
   })
   .refine(
@@ -265,6 +306,7 @@ export const UpdateSsoProviderBody = z
     attributeMap: ProviderSettings.attributeMap.optional(),
     jitEnabled: ProviderSettings.jitEnabled.optional(),
     defaultRole: ProviderSettings.defaultRole.optional(),
+    groupRoles: ProviderSettings.groupRoles.optional(),
     sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'name at least one field' })
@@ -275,12 +317,15 @@ export const UpdateSsoProviderBody = z
  */
 export const SSO_SETTINGS_CONFLICTS = ['no_active_provider', 'no_verified_domain'] as const
 
-/** The settings of the organisation's active provider: enforcement, just-in-time membership and session lifetime. */
+/** The settings of the organisation's active provider: enforcement, just-in-time membership, roles from groups and session lifetime. */
 export const SsoSettings = z.strictObject({
   providerId: Id,
   enforced: z.boolean(),
   jitEnabled: ProviderSettings.jitEnabled,
   defaultRole: ProviderSettings.defaultRole,
+  groupRoles: ProviderSettings.groupRoles,
+  /** Where the provider sends the groups (`attributeMap.groups`); null: `groups`. */
+  groupsAttribute: AttributeName.nullable(),
   sessionMaxHours: ProviderSettings.sessionMaxHours,
 })
 export type SsoSettings = z.infer<typeof SsoSettings>
@@ -290,6 +335,9 @@ export const UpdateSsoSettingsBody = z
     enforced: z.boolean().optional(),
     jitEnabled: ProviderSettings.jitEnabled.optional(),
     defaultRole: ProviderSettings.defaultRole.optional(),
+    groupRoles: ProviderSettings.groupRoles.optional(),
+    /** Null: back to `groups`. */
+    groupsAttribute: AttributeName.nullable().optional(),
     sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'name at least one field' })

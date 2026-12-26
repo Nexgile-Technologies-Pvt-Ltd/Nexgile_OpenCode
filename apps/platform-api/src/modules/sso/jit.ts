@@ -2,7 +2,9 @@
  * Just-in-time membership (PLT-18 step 6): a person who signs in through an organisation's provider with
  * `jit_enabled` and is not a member becomes one, with the provider's `default_role`, when a seat is free (PLT-04's seat
  * hook and PLT-11's `members.max`, counted under the same lock as invitations). The membership is audited
- * `sso.member.jit_added`, the owners and admins hear of it (`member.joined`), and PLT-08 hears of the change.
+ * `sso.member.jit_added`, the owners and admins hear of it (`member.joined`), and PLT-08 hears of the change. Where groups of the provider
+ * give roles, the new member gets the role of their group, and somebody who is a member already follows theirs (group-roles.ts), whether
+ * just-in-time membership is on or not.
  *
  * A person whom an owner or admin removed from the organisation (a `member.removed` row with another actor, newer than
  * their last joining: an accepted invitation or a just-in-time membership) is not added back: they sign in without a
@@ -12,20 +14,26 @@
  * `seats_full` and no session), and after it, adding the membership (a seat taken in between refuses it then).
  */
 import type { Db } from '@nexgile/db'
+import { cutTitle } from '../../audit/activity.ts'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { notifyMemberJoined } from '../../notifications/producers.ts'
 import type { Notifier } from '../../notifications/notify.ts'
+import type { OrgRole } from '@nexgile/platform-client'
 import { seatsFull } from '../orgs/hooks.ts'
 import { notifyMembershipChanged } from '../orgs/store.ts'
+import { followGroups, roleOfGroups, type GroupRolesProvider } from './group-roles.ts'
 
 /** `member`: already one; `off`: JIT is off; `removed`: removed by someone else; `added` (or `add` in a dry run). */
 export type JitOutcome = 'member' | 'off' | 'removed' | 'add' | 'added' | 'seats_full'
 
-export interface JitProvider {
-  id: string
+export interface JitProvider extends GroupRolesProvider {
   jitEnabled: boolean
-  defaultRole: 'editor' | 'viewer'
+}
+
+interface Membership {
+  role: OrgRole
+  role_group: string | null
 }
 
 export interface JitDeps {
@@ -39,14 +47,14 @@ export interface JitDeps {
 
 /**
  * What JIT does for this person: in a dry run (`userId` null for a person not yet made) only decides; otherwise adds
- * the membership. `request` names the sign-in for the audit row.
+ * the membership. `groups` are those the provider sent for them (null: it left them out), and `request` names the sign-in for the audit row.
  */
 export async function applyJit(
   deps: JitDeps,
   orgId: string,
   provider: JitProvider,
   userId: string | null,
-  opts: { dryRun: boolean; request?: { requestId: string; ip: string; userAgent: string | null } },
+  opts: { dryRun: boolean; groups: readonly string[] | null; request?: { requestId: string; ip: string; userAgent: string | null } },
 ): Promise<JitOutcome> {
   return deps.db.withOrg(
     orgId,
@@ -54,15 +62,28 @@ export async function applyJit(
       // seats are counted one change at a time per organisation (the key of PLT-04's invitations)
       if (!opts.dryRun) await tx.named('sso.jit_lock')`select pg_advisory_xact_lock(hashtextextended(${`orgs.seats:${orgId}`}, 0))`
       if (userId) {
-        const member = await tx.named('sso.jit_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId}`
-        if (member.length > 0) return 'member'
+        const [member] = opts.dryRun
+          ? await tx.named('sso.jit_member')<Membership>`select role, role_group from memberships where org_id = ${orgId} and user_id = ${userId}`
+          : await tx.named('sso.jit_member_lock')<Membership>`select role, role_group from memberships where org_id = ${orgId} and user_id = ${userId} for update`
+        if (member) {
+          if (!opts.dryRun) {
+            await followGroups(tx, provider, opts.groups, { userId, role: member.role, roleGroup: member.role_group }, {
+              auditSink: deps.auditSink,
+              at: new Date(deps.now()),
+              ...(opts.request ? { request: opts.request } : {}),
+            })
+          }
+          return 'member'
+        }
       }
       if (!provider.jitEnabled) return 'off'
       if (userId && (await removedByOthersSinceJoined(tx, userId))) return 'removed'
       const now = new Date(deps.now())
       if (await seatsFull({ tx, orgId, now }, deps.defaultMaxMembers)) return 'seats_full'
       if (opts.dryRun || !userId) return 'add'
-      await tx.named('sso.jit_insert')`insert into memberships (org_id, user_id, role) values (${orgId}, ${userId}, ${provider.defaultRole})`
+      const given = roleOfGroups(provider.groupRoles, opts.groups ?? [])
+      const role = given?.role ?? provider.defaultRole
+      await tx.named('sso.jit_insert')`insert into memberships (org_id, user_id, role, role_group) values (${orgId}, ${userId}, ${role}, ${given?.group ?? null})`
       await deps.auditSink.record(
         {
           action: 'sso.member.jit_added',
@@ -70,14 +91,14 @@ export async function applyJit(
           actor: { type: 'user', id: userId },
           target: { type: 'user', id: userId },
           outcome: 'success',
-          details: { role: provider.defaultRole, provider_id: provider.id },
+          details: { role, provider_id: provider.id, ...(given ? { group: cutTitle(given.group) } : {}) },
           requestId: opts.request?.requestId ?? null,
           ip: opts.request?.ip ?? null,
           userAgent: opts.request?.userAgent ?? null,
         },
         tx,
       )
-      await notifyMemberJoined(deps.notifier, tx, { userId, role: provider.defaultRole, invitationId: crypto.randomUUID() })
+      await notifyMemberJoined(deps.notifier, tx, { userId, role, invitationId: crypto.randomUUID() })
       await notifyMembershipChanged(tx, userId)
       return 'added'
     },

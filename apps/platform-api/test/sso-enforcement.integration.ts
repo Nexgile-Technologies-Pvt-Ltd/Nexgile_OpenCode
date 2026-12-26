@@ -164,7 +164,7 @@ describe('turning enforcement on (step 8 settings)', () => {
   test('PATCH …/sso/settings changes the active provider: audited with the field names; 409 without an active provider or a verified domain', async () => {
     const o = await acme()
     const on = await app.call(o.owner, 'PATCH', settings(o), { enforced: true, jitEnabled: true, defaultRole: 'editor', sessionMaxHours: 12 })
-    expect([on.status, on.body]).toEqual([200, { providerId: o.provider.id, enforced: true, jitEnabled: true, defaultRole: 'editor', sessionMaxHours: 12 }])
+    expect([on.status, on.body]).toEqual([200, { providerId: o.provider.id, enforced: true, jitEnabled: true, defaultRole: 'editor', groupRoles: [], groupsAttribute: null, sessionMaxHours: 12 }])
     expect(on.headers.get('cache-control')).toBe('no-store')
     expect((await app.call(o.owner, 'GET', `${providersOf(o)}/${o.provider.id}`)).body).toMatchObject({ enforced: true, jitEnabled: true, defaultRole: 'editor', sessionMaxHours: 12 })
     // the same values again change nothing and write nothing

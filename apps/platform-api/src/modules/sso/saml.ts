@@ -35,6 +35,7 @@ import type { SsoAttributeMap, SsoSamlCertificate } from '@nexgile/platform-clie
 import { SSO_SAML_MAX_BYTES } from '@nexgile/platform-client'
 import type { BeginSignInInput, IdentityProvider } from '../identity/provider.ts'
 import { mapAttributes } from './attribute-map.ts'
+import { groupsOf } from './group-roles.ts'
 import { orgProviderName, type OrgVerifiedIdentity } from './oidc-provider.ts'
 
 export const SAML_CLOCK_SKEW_MS = 120_000
@@ -423,6 +424,7 @@ export class OrgSamlProvider implements Pick<IdentityProvider, 'id' | 'beginSign
         // the browser brings the response, whenever it likes: what it took is no part of a new sign-in
         provedAgoMs: authnInstant === null || stated === null ? null : Math.max(0, stated - authnInstant) + Math.max(0, nowMs - stated - SAML_DELIVERY_MS),
         claims: { ...attributes, ...(persistent ? { nameID: profile.nameID } : {}) },
+        groups: groupsOf(attributes, this.config.attributeMap),
       },
       assertionId,
       acceptedUntil,

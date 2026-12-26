@@ -9,7 +9,7 @@
  *   is read through `providerFetch` (cached an hour, read again once for an unknown key id), then the signature, the
  *   issuer, the audience (the client id), the expiry (60 s of skew) and the nonce.
  * - The person comes from the claims by the attribute map (attribute-map.ts), completed by userinfo when the ID token
- *   has no email. The identity is stored as provider `org:<providerId>`, subject the `sub`.
+ *   has no email, or no groups where the organisation gives roles by them. The identity is stored as provider `org:<providerId>`, subject the `sub`.
  * Discovery is cached for an hour per provider configuration (`SsoServices.providers`).
  */
 import { createLocalJWKSet, errors as joseErrors, jwtVerify, type JSONWebKeySet, type JWTPayload } from 'jose'
@@ -27,14 +27,19 @@ import {
   type VerifiedIdentity,
 } from '../identity/provider.ts'
 import { mapAttributes } from './attribute-map.ts'
+import { groupsOf } from './group-roles.ts'
 import { localProvidersAllowed, providerFetch, type OutboundOptions, type ProviderFetch } from './outbound.ts'
 
 export const ORG_DISCOVERY_CACHE_MS = 3_600_000
 export const ORG_JWKS_CACHE_MS = 3_600_000
+/** The scope Okta, Dex, authentik and others send the groups for. No standard has it. */
+const GROUPS_SCOPE = 'groups'
 
 /** What the callback needs beyond PLT-03's identity: the claims (a test shows them). */
 export interface OrgVerifiedIdentity extends VerifiedIdentity {
   claims: Record<string, unknown>
+  /** The groups the provider sent for the person; null when nothing is known about them (group-roles.ts). */
+  groups: string[] | null
 }
 
 export interface OrgOidcConfig {
@@ -43,6 +48,8 @@ export interface OrgOidcConfig {
   clientId: string
   clientSecret: string
   attributeMap: SsoAttributeMap
+  /** The organisation gives roles by group (or names where its groups are): the provider is asked for them. */
+  wantsGroups?: boolean
 }
 
 /** `org:<providerId>`: the `user_identities.provider` of an organisation provider's people. */
@@ -114,7 +121,8 @@ export class OrgOidcProvider implements IdentityProvider {
         state: input.state,
         nonce: input.nonce,
         codeChallenge: input.codeChallenge,
-        scopes: WEB_SCOPES,
+        // only a provider that says it has this scope: Entra ID and Keycloak refuse a sign-in that asks for one they do not know
+        scopes: this.config.wantsGroups && Array.isArray(d.scopes_supported) && d.scopes_supported.includes(GROUPS_SCOPE) ? [...WEB_SCOPES, GROUPS_SCOPE] : WEB_SCOPES,
         ...(input.prompt ? { prompt: input.prompt } : {}),
         ...(input.maxAge !== undefined ? { maxAge: input.maxAge } : {}),
         ...(input.loginHint ? { loginHint: input.loginHint } : {}),
@@ -178,10 +186,18 @@ export class OrgOidcProvider implements IdentityProvider {
     if (!tokens.id_token) throw new IdentityRejectedError('token_invalid', 'The identity provider sent no ID token')
     const claims = (await this.verify(tokens.id_token, d, input.nonce)) as Record<string, unknown>
     let merged = claims
-    if (!mapAttributes(claims, this.config.attributeMap).email && d.userinfo_endpoint) {
+    let groups = groupsOf(claims, this.config.attributeMap)
+    const lacksGroups = this.config.wantsGroups === true && groups?.length === 0
+    if ((!mapAttributes(claims, this.config.attributeMap).email || lacksGroups) && d.userinfo_endpoint) {
       const info = await fetchUserInfo(d, tokens.access_token, this.fetchFn as typeof fetch).catch(() => undefined)
       // userinfo only fills what the ID token lacks, and only for the same subject
-      if (info && info.sub === claims.sub) merged = { ...info, ...claims }
+      if (info && info.sub === claims.sub) {
+        merged = { ...info, ...claims }
+        groups = groupsOf(merged, this.config.attributeMap)
+      } else if (lacksGroups) {
+        // the groups may be there, where nobody could look: that is no reason to take a role away
+        groups = null
+      }
     }
     const person = mapAttributes(merged, this.config.attributeMap)
     if (!person.email) throw new IdentityRejectedError('attribute_missing', 'The identity provider sent no email address')
@@ -196,6 +212,7 @@ export class OrgOidcProvider implements IdentityProvider {
       authenticatedAt: authTime,
       provedAgoMs: provedAgo(claims),
       claims: merged,
+      groups,
     }
   }
 }

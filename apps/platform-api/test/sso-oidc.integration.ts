@@ -5,7 +5,8 @@
  * no session, marks the provider tested and shows what it sent for 10 minutes), Activate (one active provider, also
  * when two owners activate at once), routing a sign-in by the email's verified domain, `GET /api/v1/auth/sso/:orgSlug`
  * and `discover`, the session's `identity_provider_id` and `session_max_hours`, linking an existing person by a
- * verified domain, just-in-time membership (viewer, a full organisation, a person an owner removed), disabling and
+ * verified domain, just-in-time membership (viewer, a full organisation, a person an owner removed), the roles that
+ * groups of the provider give, disabling and
  * deleting a provider (its sessions revoked, default sessions untouched), the organisation's deletion, the cleanup
  * job, and the outbound rules with `NEXGILE_ENV=production`. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -495,6 +496,185 @@ describe('membership, linking and the session (step 6; acceptance criteria 4, 6 
     await later(61 * MINUTE, async () => {
       expect((await app.call(person, 'GET', '/api/v1/me')).status).toBe(401)
     })
+  })
+})
+
+describe('roles from groups (#1147)', () => {
+  const settings = (o: SsoOrg) => `/api/v1/orgs/${o.org.id}/sso/settings`
+  const table = [
+    { group: 'nexgile-viewers', role: 'viewer' },
+    { group: 'nexgile-admins', role: 'admin' },
+    { group: 'nexgile-editors', role: 'editor' },
+  ]
+  const save = async (o: SsoOrg, body: Record<string, unknown>) => {
+    const res = await app.call(o.owner, 'PATCH', settings(o), body)
+    expect([res.status, res.text]).toEqual([200, res.text])
+    return res.body
+  }
+  const roleAndGroup = async (o: SsoOrg, userId: string) => {
+    const [row] = (await w.t.admin`select role, role_group from memberships where org_id = ${o.org.id} and user_id = ${userId}`) as Array<{ role: string; role_group: string | null }>
+    return row ? [row.role, row.role_group] : null
+  }
+  /** Signs the person in with these groups at the provider; what they are in the organisation afterwards. */
+  const signInWith = async (o: SsoOrg, name: string, groups: string[]) => {
+    const email = `${name}@${o.domain}`
+    idp.setGroups(email, groups)
+    const { person } = await ssoSignIn(email)
+    return { person: person!, is: await roleAndGroup(o, person!.userId) }
+  }
+
+  test('a new member gets the role of their group, a change of the groups changes the role at the next sign-in, and out of all of them the role is the one for new members', async () => {
+    const o = await ssoOrg()
+    idp.setGroups(`first@${o.domain}`, [])
+    const p = await activated(o, { jitEnabled: true, defaultRole: 'viewer' })
+    // without a table nobody asks the provider for groups
+    await ssoSignIn(`plain@${o.domain}`)
+    expect(idp.authorizeRequests.at(-1)?.get('scope')).toBe('openid profile email')
+
+    expect(await save(o, { groupRoles: table })).toMatchObject({ groupRoles: table, groupsAttribute: null })
+    const first = await signInWith(o, 'first', ['everybody', 'nexgile-editors'])
+    expect(idp.authorizeRequests.at(-1)?.get('scope')).toBe('openid profile email groups')
+    expect(first.is).toEqual(['editor', 'nexgile-editors'])
+    expect((await orgAudit(o.org.id, 'sso.member.jit_added')).at(-1)!.details).toEqual({ role: 'editor', provider_id: p.id, group: 'nexgile-editors' })
+    const id = first.person.userId
+    // what they may do follows at once, in the session they have
+    const invite = () => app.call(first.person, 'POST', `/api/v1/orgs/${o.org.id}/invitations`, { email: uniqueEmail('guest'), role: 'viewer' })
+    expect((await invite()).status).toBe(403)
+
+    // two groups: the highest role, whatever the order in the table or in the token
+    expect((await signInWith(o, 'first', ['nexgile-viewers', 'nexgile-admins', 'nexgile-editors'])).is).toEqual(['admin', 'nexgile-admins'])
+    expect((await invite()).status).toBe(201)
+    // the same groups again change nothing and write nothing
+    const written = (await orgAudit(o.org.id, 'sso.member.role_changed')).length
+    expect((await signInWith(o, 'first', ['nexgile-admins', 'nexgile-viewers'])).is).toEqual(['admin', 'nexgile-admins'])
+    expect((await orgAudit(o.org.id, 'sso.member.role_changed')).length).toBe(written)
+    // a group with another spelling is another group
+    expect((await signInWith(o, 'first', ['Nexgile-Admins', 'nexgile-viewers'])).is).toEqual(['viewer', 'nexgile-viewers'])
+    await signInWith(o, 'first', ['nexgile-admins'])
+    // out of every group
+    expect((await signInWith(o, 'first', ['everybody'])).is).toEqual(['viewer', null])
+    expect((await orgAudit(o.org.id, 'sso.member.role_changed')).map((r) => [r.actor_type, r.actor_id, r.target_id, r.details])).toEqual(
+      [
+        { from: 'editor', to: 'admin', group: 'nexgile-admins' },
+        { from: 'admin', to: 'viewer', group: 'nexgile-viewers' },
+        { from: 'viewer', to: 'admin', group: 'nexgile-admins' },
+        { from: 'admin', to: 'viewer', group: null },
+      ].map((d) => ['system', 'sso.groups', id, { ...d, provider_id: p.id }]),
+    )
+  })
+
+  test('with adding people on their first sign-in off, members follow their groups and nobody is added', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    await save(o, { groupRoles: table })
+    const kim = await app.signIn(`kim@${o.domain}`)
+    await addMember(w, o.org.id, kim, 'viewer')
+    // chosen by hand, and in no group of the table: the choice stays
+    expect((await signInWith(o, 'kim', ['everybody'])).is).toEqual(['viewer', null])
+    expect((await signInWith(o, 'kim', ['nexgile-editors'])).is).toEqual(['editor', 'nexgile-editors'])
+    expect((await signInWith(o, 'stranger', ['nexgile-admins'])).is).toBeNull()
+  })
+
+  test('a role changed by hand holds until the next sign-in, and the owners stay owners', async () => {
+    const o = await ssoOrg({ owners: 2 })
+    await activated(o, { jitEnabled: true })
+    await save(o, { groupRoles: table })
+    const { person } = await signInWith(o, 'hand', ['nexgile-editors'])
+    const member = `/api/v1/orgs/${o.org.id}/members/${person.userId}`
+    const listed = async (as: Person) => ((await app.call(as, 'GET', `/api/v1/orgs/${o.org.id}/members?limit=100`)).body.items as Array<{ userId: string; roleGroup?: string }>).find((m) => m.userId === person.userId)
+    const colleague = (await signInWith(o, 'colleague', ['nexgile-editors'])).person
+    // owners, admins and the person read where the role comes from; a colleague does not
+    expect([(await listed(o.owner))?.roleGroup, (await listed(o.admin))?.roleGroup, (await listed(person))?.roleGroup]).toEqual(['nexgile-editors', 'nexgile-editors', 'nexgile-editors'])
+    expect(Object.keys((await listed(colleague))!)).not.toContain('roleGroup')
+    expect((await app.call(o.owner, 'PATCH', member, { role: 'admin' })).status).toBe(200)
+    expect(await roleAndGroup(o, person.userId)).toEqual(['admin', null])
+    expect((await listed(o.owner))?.roleGroup).toBeUndefined()
+    // no group of the table: the choice of the owner stays
+    expect((await signInWith(o, 'hand', [])).is).toEqual(['admin', null])
+    expect((await signInWith(o, 'hand', ['nexgile-viewers'])).is).toEqual(['viewer', 'nexgile-viewers'])
+    // somebody made an owner is one whatever their groups say
+    expect((await app.call(o.owner, 'PATCH', member, { role: 'owner' })).status).toBe(200)
+    expect((await signInWith(o, 'hand', ['nexgile-viewers'])).is).toEqual(['owner', null])
+  })
+
+  test('nothing changes where the provider leaves the groups out because they are too many; groups it sends only from userinfo count', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { jitEnabled: true })
+    await save(o, { groupRoles: table })
+    await signInWith(o, 'many', ['nexgile-admins'])
+    const without = (more: Record<string, unknown>) => idp.tamperIdTokens(({ groups: _groups, ...claims }) => ({ ...claims, ...more }))
+    try {
+      without({ _claim_names: { groups: 'src1' }, _claim_sources: { src1: { endpoint: 'https://graph.example.test' } } })
+      expect((await signInWith(o, 'many', ['nexgile-viewers'])).is).toEqual(['admin', 'nexgile-admins'])
+      await runTest(o, p.id)
+      expect((await app.call(o.owner, 'GET', `${providers(o)}/${p.id}`)).body.lastTest).toMatchObject({ outcome: 'succeeded', groups: null })
+      without({ hasgroups: true })
+      expect((await signInWith(o, 'many', ['nexgile-viewers'])).is).toEqual(['admin', 'nexgile-admins'])
+      without({})
+      expect((await signInWith(o, 'many', ['nexgile-viewers'])).is).toEqual(['viewer', 'nexgile-viewers'])
+    } finally {
+      idp.tamperIdTokens(null)
+    }
+  })
+
+  test("an owner's test asks for the groups before any of them gives a role, so that the owner can choose; other sign-ins do not", async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { jitEnabled: true })
+    const [owner] = (await w.t.admin`select primary_email::text as email from users where id = ${o.owner.userId}`) as Array<{ email: string }>
+    idp.setGroups(owner!.email, ['everybody', 'شبكة ☎'])
+    await runTest(o, p.id)
+    expect(idp.authorizeRequests.at(-1)?.get('scope')).toBe('openid profile email groups')
+    expect((await app.call(o.owner, 'GET', `${providers(o)}/${p.id}`)).body.lastTest.groups).toEqual(['everybody', 'شبكة ☎'])
+    await signInWith(o, 'ann', ['everybody'])
+    expect(idp.authorizeRequests.at(-1)?.get('scope')).toBe('openid profile email')
+  })
+
+  test('the claim can have another name; a test shows the groups; turning the table off or the provider off leaves the roles, as chosen by hand', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { jitEnabled: true })
+    expect(await save(o, { groupRoles: table, groupsAttribute: 'https://acme.test/teams' })).toMatchObject({ groupsAttribute: 'https://acme.test/teams' })
+    // the name of the email stays
+    expect((await app.call(o.owner, 'GET', `${providers(o)}/${p.id}`)).body.attributeMap).toEqual({ email: 'email', name: 'name', groups: 'https://acme.test/teams' })
+    const teams = (value: unknown) => idp.tamperIdTokens((c) => ({ ...c, 'https://acme.test/teams': value }))
+    try {
+      teams(['nexgile-admins', 'nexgile-admins', '', 7, 'x'.repeat(300)])
+      const a = await signInWith(o, 'ann', ['nexgile-viewers'])
+      expect(a.is).toEqual(['admin', 'nexgile-admins'])
+      await runTest(o, p.id)
+      expect((await app.call(o.owner, 'GET', `${providers(o)}/${p.id}`)).body.lastTest.groups).toEqual(['nexgile-admins'])
+      teams('nexgile-editors')
+      const b = await signInWith(o, 'ben', [])
+      expect(b.is).toEqual(['editor', 'nexgile-editors'])
+
+      expect(await save(o, { groupRoles: [], groupsAttribute: null })).toMatchObject({ groupRoles: [], groupsAttribute: null })
+      expect([await roleAndGroup(o, a.person.userId), await roleAndGroup(o, b.person.userId)]).toEqual([['admin', null], ['editor', null]])
+      expect((await signInWith(o, 'ben', ['nexgile-admins'])).is).toEqual(['editor', null])
+
+      await save(o, { groupRoles: table })
+      expect((await orgAudit(o.org.id, 'sso.settings.changed')).map((r) => r.details.fields)).toEqual([['group_roles', 'groups_attribute'], ['group_roles', 'groups_attribute'], ['group_roles']])
+      idp.tamperIdTokens(null)
+      expect((await signInWith(o, 'ben', ['nexgile-admins'])).is).toEqual(['admin', 'nexgile-admins'])
+      expect((await app.call(o.owner, 'POST', `${providers(o)}/${p.id}/disable`, undefined)).status).toBe(200)
+      expect(await roleAndGroup(o, b.person.userId)).toEqual(['admin', null])
+    } finally {
+      idp.tamperIdTokens(null)
+    }
+  })
+
+  test('the table is refused with an owner in it, a group twice, no name, a name that turns the text around, or more than 50 groups', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const refused = async (groupRoles: unknown) => (await app.call(o.owner, 'PATCH', settings(o), { groupRoles })).status
+    expect(await refused([{ group: 'a', role: 'owner' }])).toBe(400)
+    expect(await refused([{ group: 'a', role: 'editor' }, { group: ' a ', role: 'viewer' }])).toBe(400)
+    expect(await refused([{ group: '  ', role: 'editor' }])).toBe(400)
+    expect(await refused([{ group: 'a\u202eb', role: 'editor' }])).toBe(400)
+    expect(await refused([{ group: 'g'.repeat(257), role: 'editor' }])).toBe(400)
+    const many = Array.from({ length: 51 }, (_, i) => ({ group: `group ${i} ☎ بناء`, role: 'editor' }))
+    expect(await refused(many)).toBe(400)
+    expect((await save(o, { groupRoles: many.slice(0, 50) })).groupRoles).toEqual(many.slice(0, 50))
+    // an admin does not decide who becomes an admin this way
+    expect((await app.call(o.admin, 'PATCH', settings(o), { groupRoles: table })).status).toBe(403)
   })
 })
 

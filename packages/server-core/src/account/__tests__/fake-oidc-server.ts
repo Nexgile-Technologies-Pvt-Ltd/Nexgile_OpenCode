@@ -23,6 +23,8 @@ export interface FakeOidcUser {
   name?: string
   org_id?: string
   org_name?: string
+  /** The groups of a person of the picker, when the sign-in asked for them (`setGroups`). */
+  groups?: string[]
 }
 
 /** A person of the picker (`users` option); `sub` defaults to `dev|<email>`. */
@@ -77,6 +79,11 @@ export interface FakeOidcServer {
   /** Every refresh token issued so far stops working (refresh gets invalid_grant). */
   invalidateRefreshTokens(): void
   setDeny(deny: boolean): void
+  /**
+   * Puts a person of the picker into groups. From then on discovery names the scope `groups`, and a sign-in that asks for it gets the
+   * claim `groups` in the ID token and from userinfo, as Okta, Dex and others do.
+   */
+  setGroups(email: string, groups: string[]): void
   /** Change the claims of the next ID tokens (null goes back to normal tokens). */
   tamperIdTokens(tamper: IdTokenTamper | null): void
   close(): Promise<void>
@@ -128,6 +135,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'fake-key-1', alg: 'RS256', use: 'sig' }
 
   const codes = new Map<string, { challenge: string; nonce?: string; redirectUri: string; user: FakeOidcUser; authTime: number }>()
+  const groupsByEmail = new Map<string, string[]>()
   const accessTokens = new Map<string, FakeOidcUser>()
   const refreshTokens = new Map<string, FakeOidcUser>()
   const state = {
@@ -161,6 +169,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
       name: who.name,
       org_id: who.org_id,
       org_name: who.org_name,
+      ...(who.groups ? { groups: who.groups } : {}),
       ...(options.idTokenLicense ? { nexgile_license: options.idTokenLicense } : {}),
     }
     if (tamper) claims = tamper({ ...claims })
@@ -203,6 +212,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
           userinfo_endpoint: `${issuer}/userinfo`,
           revocation_endpoint: `${issuer}/revoke`,
           ...(license !== null ? { nexgile_license_endpoint: `${issuer}/license` } : {}),
+          ...(groupsByEmail.size > 0 ? { scopes_supported: ['openid', 'profile', 'email', 'groups'] } : {}),
           response_types_supported: ['code'],
           code_challenge_methods_supported: ['S256'],
           token_endpoint_auth_methods_supported: [options.clientSecret === undefined ? 'none' : 'client_secret_basic'],
@@ -233,6 +243,8 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
             return res.end(pickerPage(params, people))
           }
           who = personFor(hint)
+          const groups = groupsByEmail.get(hint.toLowerCase())
+          if (groups && (params.get('scope') ?? '').split(' ').includes('groups')) who = { ...who, groups }
         }
         target.searchParams.set('state', params.get('state') ?? '')
         if (deny) {
@@ -293,7 +305,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
       if (url.pathname === '/userinfo') {
         const who = accessTokens.get(bearer(req) ?? '')
         if (!who) return json(res, 401, { error: 'invalid_token' })
-        return json(res, 200, { sub: who.sub, email: who.email, name: who.name })
+        return json(res, 200, { sub: who.sub, email: who.email, name: who.name, ...(who.groups ? { groups: who.groups } : {}) })
       }
 
       if (url.pathname === '/license') {
@@ -342,6 +354,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
     invalidateAccessTokens: () => accessTokens.clear(),
     invalidateRefreshTokens: () => refreshTokens.clear(),
     setDeny: next => { deny = next },
+    setGroups: (email, groups) => void groupsByEmail.set(email.toLowerCase(), groups),
     tamperIdTokens: next => { tamper = next },
     close: () => new Promise(resolve => {
       server.closeAllConnections?.()

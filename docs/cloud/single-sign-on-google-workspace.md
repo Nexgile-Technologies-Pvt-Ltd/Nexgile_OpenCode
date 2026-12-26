@@ -69,6 +69,22 @@ certificate at Google before then, download the metadata again, and save it with
 **Settings → Single sign-on**. Nexgile then takes both certificates, so sign-in keeps working while Google changes over. Once
 Google signs with the new one, save the same metadata again, which removes the old one ([certificates](single-sign-on.md#certificates)).
 
+## Roles from groups
+
+Optional: Google groups then decide who is an admin, an editor or a viewer in Nexgile, at each sign-in
+([Roles from groups](single-sign-on.md#roles-from-groups)).
+
+1. In the app's **SAML attribute mapping**, under **Group membership**, choose the groups that should have a role (at most 75), and type `groups` as the app attribute.
+   Save.
+2. In Nexgile, with the provider turned on, select **Test sign-in**. Under **Roles from groups** the page offers the groups that Google sent for you: add those that should
+   have a role, choose it, and save.
+
+Google sends the **name** of a group. Somebody in a group within a chosen group counts too. When you rename a group, choose it again in the mapping, and change the name in
+Nexgile.
+
+This follows Google's page on [group membership mapping](https://knowledge.workspace.google.com/admin/apps/about-group-membership-mapping) (read on 2026-12-26) and
+was not tried with a real Google Workspace yet.
+
 ## Signatures
 
 Only if your specs ask for [signatures](../specs/signatures.md): Google then has to ask the person to sign in again, and say when it did

@@ -16,6 +16,11 @@ export const MemberItem = z.strictObject({
   joinedAt: Timestamp,
   /** SGN-10: the last day of the membership, where one was set: it ends by itself. Only for owners and admins, and for oneself. */
   endsOn: z.iso.date().nullable().optional(),
+  /**
+   * The group of the organisation's identity provider that gave the role (#1147): the next sign-in through the provider sets it again. Absent
+   * when somebody chose the role. Only for owners and admins, and for oneself.
+   */
+  roleGroup: z.string().max(256).optional(),
 })
 
 export const MembersQuery = z.strictObject({
