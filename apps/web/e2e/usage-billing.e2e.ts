@@ -75,6 +75,15 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   const client = platformClient(page.request)
   const daily: URL[] = []
   page.on('request', r => { if (new URL(r.url()).pathname === `/api/v1/orgs/${org.id}/usage/daily`) daily.push(new URL(r.url())) })
+  // The answer that the page itself got: a second one can differ, because a new organisation's skill is stored in its first second
+  const summaryOf = async (period: 'current' | 'previous') => {
+    const answer = await page.waitForResponse(r => {
+      const url = new URL(r.url())
+      return url.pathname === `/api/v1/orgs/${org.id}/usage/summary` && (url.searchParams.get('period') ?? 'current') === period && r.ok()
+    })
+    return await answer.json() as Summary & { period: { start: string } }
+  }
+  const currentAnswer = summaryOf('current')
   const started = Date.now()
   await page.goto(usagePage(org))
   await expect(page.getByRole('heading', { level: 1, name: en('web.settings.usage.title') })).toBeVisible()
@@ -89,7 +98,7 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   }
 
   // The meters: this period, then the previous one
-  const current = await client.call('usage.summary', { params: { orgId: org.id }, query: { period: 'current' } })
+  const current = await currentAnswer
   await expect(page.locator('[data-usage-meters] tbody tr')).toHaveCount(current.meters.length)
   expectMetersOf(await shownMeters(page), current)
   const members = current.meters.find(m => m.meter === 'members')
@@ -97,8 +106,9 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   await expectNoSeriousViolations(page)
   await shot(page, 'usage-owner-1280')
 
+  const previousAnswer = summaryOf('previous')
   await page.locator('[data-usage-period="previous"]').check()
-  const previous = await client.call('usage.summary', { params: { orgId: org.id }, query: { period: 'previous' } })
+  const previous = await previousAnswer
   await expect(page.locator('[data-usage-period-range]')).toContainText(new Date(`${previous.period.start}T00:00:00Z`).toLocaleDateString('en', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }))
   expectMetersOf(await shownMeters(page), previous)
   await page.locator('[data-usage-period="current"]').check()
