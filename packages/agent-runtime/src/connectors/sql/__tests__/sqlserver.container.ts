@@ -10,6 +10,7 @@ import { randomFrom } from '../../../testing/random.ts'
 import { createSqlConnector, type DatabaseLook } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
 import { ATTACKS } from './attacks.ts'
+import { expectFoundAgain } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { startProxy } from './proxy.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
@@ -414,6 +415,41 @@ describe('SQL Server', () => {
       expect(await where('due', 'equals', '2027-07-01', {}, 'berlin')).toEqual(['r-1'])
       expect(await where('at_time', 'equals', '14:30')).toEqual(['r-1'])
     })
+
+    test('what a read gave is found again in every way to compare', async () => {
+      shop.connections.berlin = { settings: { ...shop.settings, time_zone: 'Europe/Berlin' }, password: shop.secret }
+      const types = {
+        // it counts in steps of a 300th of a second, and shows them as .000, .003 and .007
+        datetime: ['2027-07-01T12:00:00', '2027-07-01T12:00:00.003', '2027-07-01T12:00:00.007', '2027-07-01T12:00:00.010', '2027-07-01T11:59:59.997', '2027-12-31T23:59:59.997', '1753-01-01T00:00:00', '9999-12-30T23:59:59.997'],
+        smalldatetime: ['2027-07-01T12:01:00', '2027-07-01T12:02:00'], datetime2: ['2027-07-01T12:00:00.1234567', '2027-07-01T12:00:00.1234568'], 'datetime2(3)': ['2027-07-01T12:00:00.123', '2027-07-01T12:00:00.12'],
+        datetimeoffset: ['2027-07-01T12:00:00.1234567+05:30', '2027-07-01T06:30:00.1234568+00:00'], date: ['2027-07-01', '0001-01-01', '9999-12-31'], time: ['14:00:00.1234567', '00:00'], 'time(0)': ['14:00:01'],
+        float: ['0.1', '1e20', '1e-7', '-3.5'], real: ['0.1', '1.1', '16777216'], money: ['1234.5678', '-0.01'], 'decimal(38,10)': ['1234567890123456789012345678.0123456789'], bigint: ['9007199254740993', '-1'], bit: ['1', '0'],
+        uniqueidentifier: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'], 'nvarchar(50)': ['Größe ', 'a%b_[c]', "it's", '你好 🧾', 'ẞ', 'ﬁn'], 'varchar(50)': ['Größe', 'x\ty', 'OPEN'], 'char(9)': ['ab', ' ab'], ntext: ['Text'], 'nvarchar(max)': ['long'],
+        xml: ['<a b="1">x</a>'], sql_variant: ['x', 'y'],
+      }
+      await expectFoundAgain(shop.connector, ['warehouse', 'berlin'], types, async (table, { type, values }) => {
+        await shop.run(`create table ${table} (id int primary key, v ${type}); grant select on ${table} to ${shop.reader}`)
+        for (const [id, value] of values.entries()) await shop.run(`insert into ${table} select ${id}, cast(@p1 as ${type})`, [value])
+      })
+    }, 60_000)
+
+    test('a time beside the old type "datetime" is compared as it is shown, also one between its steps', async () => {
+      const MS = [0, 3, 7, 10, 993, 997]
+      const shown = (ms: number): string => `2027-07-01T12:00:00.${String(ms).padStart(3, '0')}`
+      await shop.run(`create table shop.steps (id int primary key, v datetime); insert into shop.steps values ${MS.map((ms) => `(${ms}, '${shown(ms)}')`).join(', ')}, (-1, null); grant select on shop.steps to ${shop.reader}`)
+      for (const time of [...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 992, 993, 994, 996, 997, 998, 999].map((ms) => ({ ms, text: shown(ms) })), { ms: 3.1, text: `${shown(3)}1` }, { ms: 2.9999, text: `${shown(2)}9999` }, { ms: 0, text: '2027-07-01T12:00:00' }, { ms: 7, text: `${shown(7)}0000` }]) {
+        const ids = async (is: string) => (await read({ table: 'shop.steps', columns: { id: 'id' }, where: [{ column: 'v', is, value: is === 'one_of' ? [`${time.text}Z`] : `${time.text}Z` }], order: [{ column: 'id', direction: 'up' }], limit: 10 }, {}, NATURAL).then(idsOf))
+        expect({ time: time.text, less: await ids('less'), at_most: await ids('at_most'), equals: await ids('equals'), one_of: await ids('one_of'), not_equals: await ids('not_equals'), at_least: await ids('at_least'), more: await ids('more') }).toEqual({
+          time: time.text, less: MS.filter((ms) => ms < time.ms), at_most: MS.filter((ms) => ms <= time.ms), equals: MS.filter((ms) => ms === time.ms), one_of: MS.filter((ms) => ms === time.ms), not_equals: [-1, ...MS.filter((ms) => ms !== time.ms)], at_least: MS.filter((ms) => ms >= time.ms), more: MS.filter((ms) => ms > time.ms),
+        })
+      }
+      const count = async (is: string, value: string) => ((await read({ table: 'shop.steps', columns: { id: 'id' }, where: [{ column: 'v', is, value }], limit: 10 }, {}, NATURAL).then(idsOf)) as unknown[]).length
+      // the ends of the calendar, and the beginning of a time
+      expect([await count('at_least', '0001-01-01'), await count('less', '0001-01-01'), await count('at_most', '9999-12-31T23:59:59.9999999Z'), await count('more', '9999-12-31'), await count('begins_with', '2027-07-01 12'), await count('begins_with', '2027-08')]).toEqual([6, 0, 6, 0, 6, 0])
+      // what the guide says about a query of your own
+      const own = async (type: string) => idsOf(await read(query(`select id from shop.steps where v = cast(cast(:at as datetimeoffset) at time zone 'W. Europe Standard Time' as ${type})`), { at: '2027-07-01T10:00:00.003Z' }, NATURAL))
+      expect({ datetime: await own('datetime'), datetime2: await own('datetime2') }).toEqual({ datetime: [3], datetime2: [] })
+    }, 30_000)
 
     test('files, padded texts, XML, ids and signs of every language', async () => {
       await shop.run("update shop.orders set photo = 0x0102, extra = '<a b=\"1\">x</a>', guid = '7c9e6679-7425-40de-944b-e07fc1f90ae7', note = N'退款 استرداد 🧾 é \"\\/' + char(10) where order_no = 'r-1'")

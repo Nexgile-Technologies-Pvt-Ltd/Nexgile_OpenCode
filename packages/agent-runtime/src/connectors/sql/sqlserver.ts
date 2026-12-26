@@ -31,7 +31,7 @@ const KINDS: Record<string, SimpleKind> = {
 const baseOf = (type: string): string => /^[a-z0-9_]*/i.exec(type)![0].toLowerCase()
 const kindOf = (type: string): SimpleKind => KINDS[baseOf(type)] ?? 'text'
 /** Old and large types that cannot be compared, sorted or written as JSON as they are. */
-const AS_TEXT = new Set(['text', 'ntext', 'xml', 'json', 'hierarchyid', 'geography', 'geometry'])
+const AS_TEXT = new Set(['text', 'ntext', 'xml', 'json', 'hierarchyid', 'geography', 'geometry', 'sql_variant'])
 /** The spaces at the end are no part of the value. */
 const PADDED = new Set(['char', 'nchar'])
 
@@ -69,9 +69,14 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
   const own = (column: string): string => (AS_TEXT.has(typeOf(column)) ? `cast(${quoted(column)} as nvarchar(max))` : quoted(column))
   const isText = (column: string): boolean => kindOf(typeOf(column)) === 'text' && typeOf(column) !== 'uniqueidentifier'
 
+  const wrong = (column: string, what: string) => refused('bad_input', `The value for "${column}" does not fit: the column holds ${what}.`)
+  const timeOf = (column: string, value: Scalar, kind: 'date' | 'moment' | 'local_moment'): string => {
+    const time = timeForColumn(String(value), kind, zone)
+    if (time === null) throw wrong(column, kind === 'date' ? 'days, such as 2027-03-31' : 'times, such as 2027-03-31T14:00:00Z')
+    return time
+  }
   /** The value in the type of the column, so that the server neither guesses the form of a day nor cuts digits. */
   const typed = (column: string, value: Scalar): string => {
-    const wrong = (what: string) => refused('bad_input', `The value for "${column}" does not fit: the column holds ${what}.`)
     const type = typeOf(column)
     const kind = kindOf(type)
     switch (kind) {
@@ -79,36 +84,53 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
       case 'decimal':
       case 'float': {
         const number = numberText(value)
-        if (number === null) throw wrong('numbers')
+        if (number === null) throw wrong(column, 'numbers')
         return `cast(${values.place(number)} as decimal(38, ${number.split('.')[1]?.length ?? 0}))`
       }
       case 'boolean': {
-        if (!/^(true|false|0|1)$/.test(String(value))) throw wrong('only true and false')
+        if (!/^(true|false|0|1)$/.test(String(value))) throw wrong(column, 'only true and false')
         return `cast(${values.place(String(value))} as bit)`
       }
       case 'date':
       case 'moment':
       case 'local_moment': {
-        const time = timeForColumn(String(value), kind, zone)
-        if (time === null) throw wrong(kind === 'date' ? 'days, such as 2027-03-31' : 'times, such as 2027-03-31T14:00:00Z')
-        return `cast(${values.place(time)} as ${kind === 'date' ? 'date' : kind === 'moment' ? 'datetimeoffset' : 'datetime2'})`
+        return `cast(${values.place(timeOf(column, value, kind))} as ${kind === 'date' ? 'date' : kind === 'moment' ? 'datetimeoffset' : 'datetime2'})`
       }
       case 'time':
-        if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,7})?)?$/.test(String(value))) throw wrong('times of the day, such as 14:30')
+        if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,7})?)?$/.test(String(value))) throw wrong(column, 'times of the day, such as 14:30')
         return `cast(${values.place(String(value))} as time)`
       case 'binary':
-        throw wrong('files')
+        throw wrong(column, 'files')
       default:
         // a text that is longer than an id would be cut and then found
-        if (type === 'uniqueidentifier' && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(value))) throw wrong('ids, such as 7c9e6679-7425-40de-944b-e07fc1f90ae7')
+        if (type === 'uniqueidentifier' && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(value))) throw wrong(column, 'ids, such as 7c9e6679-7425-40de-944b-e07fc1f90ae7')
         return values.place(String(value))
     }
+  }
+  /**
+   * The old type `datetime` counts in steps of a 300th of a second and shows them as .000, .003 and .007. Beside a finer time ".003" is
+   * .0033333, so a time that was read would not be found again, and "more" would give its row once more. Half a thousandth before and after
+   * what is shown, there is no step.
+   */
+  const around = (column: string, value: Scalar): { from: () => string; to: () => string; isExact: boolean } => {
+    const text = timeOf(column, value, 'local_moment')
+    const at = Date.parse(`${text.slice(0, 19)}${(/\.\d{1,3}/.exec(text)?.[0] ?? '')}Z`)
+    const isExact = !/\.\d{3}\d*[1-9]/.test(text)
+    const half = (thousandth: number): string => {
+      const shown = new Date(thousandth).toISOString().slice(0, 23)
+      return `cast(${values.place(shown.startsWith('0000') || shown.startsWith('-') ? '0001-01-01T00:00:00' : `${shown}5`)} as datetime2)`
+    }
+    return { from: () => half(isExact ? at - 1 : at), to: () => half(at), isExact }
   }
   /**
    * What the database takes as equal, and in letters of another width or with another accent is not the same: with the usual settings "Ａ" is
    * "A" for SQL Server. Whether capital letters matter is left to the database.
    */
   const equals = (column: string, value: Scalar): string => {
+    if (typeOf(column) === 'datetime') {
+      const { from, to, isExact } = around(column, value)
+      return isExact ? `(${quoted(column)} >= ${from()} and ${quoted(column)} < ${to()})` : '1 = 0'
+    }
     const place = typed(column, value)
     return isText(column) ? `(${compared(column, '=', place)} and ${same(wide(column), place)})` : `${quoted(column)} = ${place}`
   }
@@ -139,10 +161,15 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
       case 'begins_with': {
         const text = String(condition.value)
         const pattern = values.place(`${text.replace(/[\\%_[]/g, '\\$&')}%`)
-        if (!isText(column)) return `cast(${quoted(column)} as nvarchar(100)) like ${pattern} escape N'\\'`
+        // 121: "2027-07-01 14:00:00", and not "Jul  1 2027", as the old types are written without it
+        if (!isText(column)) return `${kindOf(typeOf(column)) === 'local_moment' ? `convert(nvarchar(100), ${quoted(column)}, 121)` : `cast(${quoted(column)} as nvarchar(100))`} like ${pattern} escape N'\\'`
         return `(${compared(column, 'like', pattern)} and ${same(`left(${wide(column)}, ${text.length})`, values.place(text))})`
       }
-      default: return `${own(column)} ${{ less: '<', at_most: '<=', more: '>', at_least: '>=' }[condition.is]} ${typed(column, condition.value)}`
+      default: {
+        if (typeOf(column) !== 'datetime') return `${own(column)} ${{ less: '<', at_most: '<=', more: '>', at_least: '>=' }[condition.is]} ${typed(column, condition.value)}`
+        const { from, to } = around(column, condition.value)
+        return `${quoted(column)} ${{ less: () => `< ${from()}`, at_most: () => `< ${to()}`, more: () => `>= ${to()}`, at_least: () => `>= ${from()}` }[condition.is]()}`
+      }
     }
   }
   const selected = columns.map(([, column], index) => {

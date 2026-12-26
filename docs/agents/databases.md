@@ -104,6 +104,8 @@ SQL Server compares in its own way in a rule or a query, and can take a letter f
 
 In a query that a person wrote, the database reads the text of a time itself, and drops its zone when the column has none. Write `:since::timestamptz at time zone 'Europe/Berlin'` on PostgreSQL, and `cast(cast(:since as datetimeoffset) at time zone 'W. Europe Standard Time' as datetime2)` on SQL Server.
 
+The old type `datetime` of SQL Server counts in steps of a 300th of a second and shows them as .000, .003 and .007. A condition compares with what is shown, so a time that a read gave is found again, and "more" than the last one gives no row twice. In a query of your own, write `as datetime` in place of `as datetime2` for such a column: beside the finer type, .003 is .0033333 there.
+
 ## Try a connection and a read
 
 ```yaml

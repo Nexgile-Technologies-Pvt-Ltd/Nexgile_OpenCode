@@ -127,9 +127,11 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
       const chosen = [JSON.stringify(wanted.map(({ schema, name: one }) => ({ schema, name: one })))]
       const WANTED = `from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name and c.relkind in ('r', 'p', 'v', 'm', 'f')`
       const heads = await connection.query(`select c.oid::text as id, n.nspname::text as schema, c.relname::text as name, c.relkind::text as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, row_security_active(c.oid) as some_rows, obj_description(c.oid, 'pg_class') as comment ${WANTED}`, chosen)
-      // A type can be a domain, which is another type with a check. Two steps down are enough for every one that people make
+      // A type can be a domain, which is another type with a check. Two steps down are enough for every one that people make.
+      // From version 18 on a column can be "not null" for new rows, while old ones still hold nothing
       const columns = await connection.query(
-        `select c.oid::text as id, a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as nullable, col_description(c.oid, a.attnum) as comment,
+        `select c.oid::text as id, a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type,
+          not a.attnotnull or exists (select from pg_constraint k where k.conrelid = c.oid and k.contype = 'n' and k.conkey = array[a.attnum] and not k.convalidated) as nullable, col_description(c.oid, a.attnum) as comment,
           (a.attidentity <> '' or coalesce(pg_get_expr(d.adbin, d.adrelid), '') like 'nextval(%') as counted,
           b.typname::text as base, b.typtype::text as sort, e.typname::text as item, e.typtype::text as item_sort, b.typcategory::text as category,
           case when b.typname in ('varchar', 'bpchar') and m.mod > 4 then m.mod - 4 end as max_length,

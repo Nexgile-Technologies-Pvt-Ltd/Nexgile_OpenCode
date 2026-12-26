@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { Json, JsonObject } from '../../../contracts/index.ts'
 import { openDatabase, type OpenedDatabase } from '../../../sql-reader/index.ts'
+import { expectFoundAgain } from './found-again.ts'
 import { startProxy } from './proxy.ts'
 import { SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 
@@ -142,6 +143,31 @@ describe('a table of a type, drafted and then read with the shape of the draft',
       const result = await drafted(type, written, `check (${check})`)
       expect({ type, check, shape: JSON.parse(JSON.stringify(result.shape)) as Json, read: result.read }).toEqual({ type, check, shape, read })
     }
+  })
+
+  test('a column that has to be filled for new rows only, as PostgreSQL has it from version 18 on, can be empty', async () => {
+    const name = `types_${++tables}`
+    await shop.admin.query(`create table shop.${name} (id int primary key, v text); insert into shop.${name} values (1, null); grant select on shop.${name} to ${shop.reader}`)
+    const { rows: [server] } = await shop.admin.query<{ version: number }>("select current_setting('server_version_num')::int as version")
+    const onlyNew = shop.admin.query(`alter table shop.${name} add constraint ${name}_filled not null v not valid`)
+    if (server!.version < 180_000) return await expect(onlyNew).rejects.toThrow('syntax error')
+    await onlyNew
+    const { tables: [table] } = await opened.reader.describe([{ schema: 'shop', name }])
+    expect(table!.columns.map(({ nullable }) => nullable)).toEqual([false, true])
+  })
+
+  test('what a read gave is found again in every way to compare', async () => {
+    shop.connections.berlin = { settings: { ...shop.settings, time_zone: 'Europe/Berlin' }, password: SECRET }
+    const types = {
+      timestamp: ['2027-07-01T12:00:00', '2027-07-01T12:00:00.003', '2027-07-01T12:00:00.123456', '2027-10-31T02:30:00', '0001-01-02'], 'timestamp(0)': ['2027-07-01T12:00:01'], timestamptz: ['2027-07-01T12:00:00.123456+05:30', '1890-01-01T00:00:00Z'],
+      date: ['2027-07-01', '0001-01-01', '9999-12-31'], time: ['14:00:00.123456', '00:00'], timetz: ['14:00:00+02', '14:00:00.5-03:30'], float8: ['0.1', '1e20', '1e-7', '-3.5', '1e300'], real: ['0.1', '1.1', '16777216'], money: ['1234.56', '-0.01'],
+      numeric: ['1234567890123456789012345678.0123456789', '1.500000000'], 'numeric(10,2)': ['5'], bigint: ['9007199254740993', '-1'], boolean: ['true', 'false'], uuid: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'], interval: ['1 day 2 hours', '-3 months'], inet: ['10.0.0.1/8'], oid: ['4711'],
+      text: ['Größe ', 'a%b_[c]', "it's", '你好 🧾', '\\x', 'a\nb', '{a,b}', 'NULL', '"q"'], 'varchar(50)': ['OPEN'], 'char(9)': ['ab', ' ab'], citext: ['Ab', 'b'], 'shop.mood': ['ok', 'very bad'], 'shop.amount': ['12.5', '3'],
+    }
+    await expectFoundAgain(shop.connector, ['warehouse', 'berlin'], types, async (table, { type, values }) => {
+      await shop.admin.query(`create table ${table} (id int primary key, v ${type}); grant select on ${table} to ${shop.reader}`)
+      for (const [id, value] of values.entries()) await shop.admin.query(`insert into ${table} select ${id}, cast($1::text as ${type})`, [value])
+    })
   })
 
   test('24:00, a day that is none and a number that is none are left out with a note', async () => {
