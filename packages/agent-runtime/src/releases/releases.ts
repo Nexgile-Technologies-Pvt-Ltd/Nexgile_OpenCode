@@ -4,8 +4,7 @@
  * A package runs only when somebody whom the settings trust has signed it. This is asked when it is installed and again each time that a
  * process opens it, because the archive and the rows lie outside of the program.
  */
-import { digestPackage, readPublicKey, type TrustedKey, unpackPackage, verifyRelease, type VerifyResult } from '@nexgile/agent-spec/release'
-import { type OpenPackage, readPackage } from '@nexgile/agent-spec/files'
+import { readPublicKey, type TrustedKey, type VerifiedRelease, verifyReleaseWith } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
@@ -23,6 +22,7 @@ import { compareArchives, type Comparison } from './compare.ts'
 import { connectionsOf, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
+import { readArchive } from './read-archive.ts'
 import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
@@ -32,8 +32,7 @@ const LONGEST_REASON = 1_000
 /** While the database or the store of the archives is away, a run waits for its package. */
 const PAUSES_MS = [200, 1_000, 5_000]
 
-type Verified = Extract<VerifyResult, { ok: true }>
-type OpenedRelease = Pick<Verified, 'package' | 'report'>
+type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
 
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
@@ -68,7 +67,7 @@ export class StoredReleases implements Releases {
       return { kind: 'refused', reason, message, ...said }
     }
 
-    const read = await verifyRelease(archive, { keys, now: clock.now(), test_report: isForTests(areaId) ? 'optional' : 'required' })
+    const read = await verifyReleaseWith(archive, { keys, now: clock.now(), test_report: isForTests(areaId) ? 'optional' : 'required' }, readArchive)
     if (!read.ok) {
       const { statement, file, problems } = read
       return refuse(read.reason, read.message, { ...(file === undefined ? {} : { file }), ...(problems ? { problems } : {}), ...(statement ? { name: statement.name, version: statement.version } : {}) })
@@ -84,17 +83,17 @@ export class StoredReleases implements Releases {
       if (release.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
       const now = isNew || !countsMore(read, release) ? release : await this.signedAgain(input, read, release)
       // Null: somebody has deleted it in this moment, so it is a new one
-      if (now) return { kind: 'installed', isNew, release: now, missing: await this.missingIn(areaId, read.package.model) }
+      if (now) return { kind: 'installed', isNew, release: now, missing: await this.missingIn(areaId, read.model) }
     }
   }
 
   /** `isNew: false`: somebody else was faster. */
-  private async add({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: Verified): Promise<{ isNew: boolean; release: ReleaseRow }> {
+  private async add({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: VerifiedRelease): Promise<{ isNew: boolean; release: ReleaseRow }> {
     const { store, clock } = this.options
     const { name, version, digest, format } = read.statement
     const id = Bun.randomUUIDv7()
     const signed = await this.keepArchive(areaId, id, archive, read)
-    const release: NewRelease = { id, package: name, version, digest, format, ...signed, needsConnections: connectionsOf(read.package.model), installedBy: nameOf(actor, from), installedAt: clock.now() }
+    const release: NewRelease = { id, package: name, version, digest, format, ...signed, needsConnections: connectionsOf(read.model), installedBy: nameOf(actor, from), installedAt: clock.now() }
     const result = await store.inArea(areaId, async (tx) => {
       await lockReleases(tx)
       const added = await addRelease(tx, release)
@@ -110,7 +109,7 @@ export class StoredReleases implements Releases {
    * The same files with a signature that counts more than the one that is there: with a key that is trusted, or made later. It can bring the
    * report of new tests too. The release keeps its id, its place as the active one and its runs. Null: it is not there any more.
    */
-  private async signedAgain({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: Verified, { id }: ReleaseRow): Promise<ReleaseRow | null> {
+  private async signedAgain({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: VerifiedRelease, { id }: ReleaseRow): Promise<ReleaseRow | null> {
     const { store, clock } = this.options
     const signed = await this.keepArchive(areaId, id, archive, read)
     const result = await store.inArea(areaId, async (tx) => {
@@ -129,7 +128,7 @@ export class StoredReleases implements Releases {
     return result
   }
 
-  private async keepArchive(areaId: string, releaseId: string, archive: Uint8Array, { statement, signed_by: keys }: Verified) {
+  private async keepArchive(areaId: string, releaseId: string, archive: Uint8Array, { statement, signed_by: keys }: VerifiedRelease) {
     const digest = sha256(archive)
     await this.options.store.objects.put(folderOf(areaId, releaseId) + digest, archive)
     return { signer: keys.map(({ name }) => name).join(', '), keyIds: keys.map(({ key_id }) => key_id), signedAt: new Date(statement.time), statement: { ...statement }, archive: { digest, size: archive.length } }
@@ -293,7 +292,7 @@ export class StoredReleases implements Releases {
   async tests(areaId: string, digest: string, isStepBack = false): Promise<TestsOfRelease | null> {
     if (this.options.isForTests(areaId)) return null
     const opened = await this.opened(areaId, digest)
-    return opened && testsOf({ report: opened.report, package: opened.package.model, digest, models: this.options.models(areaId), now: this.options.clock.now(), isStepBack })
+    return opened && testsOf({ report: opened.report, package: opened.model, digest, models: this.options.models(areaId), now: this.options.clock.now(), isStepBack })
   }
 
   /** The report as somebody can read it, also in an area for tests. Null: there is none, or nobody can read it. */
@@ -310,7 +309,7 @@ export class StoredReleases implements Releases {
     const name = JSON.stringify([areaId, digest, release?.archive.digest ?? null, model])
     let known = this.keptReserves.get(name)
     if (!known) {
-      known = this.opened(areaId, digest).then((opened) => opened !== null && passedWith({ report: opened.report, package: opened.package.model, digest, now: this.options.clock.now() }, model))
+      known = this.opened(areaId, digest).then((opened) => opened !== null && passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, model))
       this.keptReserves.set(name, known)
       known.catch(() => this.keptReserves.delete(name))
       if (this.keptReserves.size > MOST_KEPT) this.keptReserves.delete(this.keptReserves.keys().next().value!)
@@ -353,7 +352,7 @@ export class StoredReleases implements Releases {
     }
   }
 
-  /** Read anew from its archive: the report is not kept, because it can be large and is asked for rarely. */
+  /** From its archive each time: the report is not kept, because it can be large and is asked for rarely. */
   private async opened(areaId: string, digest: string): Promise<OpenedRelease | null> {
     try {
       return await this.openArchive(areaId, digest)
@@ -492,7 +491,10 @@ export class StoredReleases implements Releases {
     return made
   }
 
-  private read = async (areaId: string, digest: string): Promise<AgentPackage> => (await this.openArchive(areaId, digest)).package.model
+  private read = async (areaId: string, digest: string): Promise<AgentPackage> => {
+    const { model } = await this.openArchive(areaId, digest)
+    return this.options.inTest?.(areaId, model) ?? model
+  }
 
   /** The file of a release, as it was installed. */
   private async fileOf(areaId: string, digest: string): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
@@ -511,12 +513,12 @@ export class StoredReleases implements Releases {
   private async openArchive(areaId: string, digest: string): Promise<OpenedRelease> {
     const { release, archive } = await this.fileOf(areaId, digest)
     const called = `${release.package} ${release.version}`
-    const opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await verifyRelease(archive, { keys: this.everyKey, test_report: 'optional' })
+    const opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
     if ((release.isDraft ? draftDigest(found) : found) !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)
-    if (release.isDraft) return { package: { ...opened.package, model: asTried(opened.package.model) } }
-    return { package: opened.package, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
+    if (release.isDraft) return { model: asTried(opened.model) }
+    return { model: opened.model, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
   }
 
   /** What the area does not have now for this release. Null: it cannot be read any more. */
@@ -542,12 +544,9 @@ export class StoredReleases implements Releases {
  * the row hold it to the files that were installed, and its open runs do nothing before an operator has decided (`holdRuns`). And of a draft,
  * which nobody signed: its tries reach only what is for tests.
  */
-export async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; package: OpenPackage<AgentPackage> } | { ok: false; message: string }> {
-  const unpacked = unpackPackage(archive)
-  if (!unpacked.ok) return { ok: false, message: unpacked.problems[0]!.message }
-  const [digest, read] = [await digestPackage(unpacked.files), readPackage(unpacked.files)]
-  if (!digest.ok || !read.ok) return { ok: false, message: 'Its files are damaged.' }
-  return { ok: true, digest: digest.digest, package: read.package }
+export async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; model: AgentPackage } | { ok: false; message: string }> {
+  const files = await readArchive(archive, null)
+  return files.ok ? files : { ok: false, message: files.why === 'damaged' ? files.message : 'Its files are damaged.' }
 }
 
 /** Under which everything of a release lies: `finance/releases/<id>/`. */
@@ -571,7 +570,7 @@ async function allReleases(tx: AreaTx): Promise<ReleaseRow[]> {
 }
 
 /** Whether this file takes the place of the one that is there: the signature that was made last counts, and any that is trusted when the other one is not. */
-const countsMore = ({ statement }: Verified, { state, signedAt }: ReleaseRow): boolean => state === 'revoked' || Date.parse(statement.time) > signedAt.getTime()
+const countsMore = ({ statement }: VerifiedRelease, { state, signedAt }: ReleaseRow): boolean => state === 'revoked' || Date.parse(statement.time) > signedAt.getTime()
 
 /** As it was before nobody trusted it: one that was retired is a retired one again. */
 async function trustAgain(tx: AreaTx, releaseId: string): Promise<void> {

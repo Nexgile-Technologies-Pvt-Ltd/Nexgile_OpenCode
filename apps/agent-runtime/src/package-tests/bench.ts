@@ -22,7 +22,7 @@ import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
 import { SharedTime, TestClock } from './clock.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
 import { TestFiles } from './files.ts'
-import { TestReleases, throwawayKey, type TestKey } from './release.ts'
+import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
 import { isShared, openSystems } from './systems.ts'
 import { RoomWorkers, type TestWorkers, TIMES_IN_TESTS } from './workers.ts'
@@ -64,12 +64,20 @@ interface Running {
 
 const peopleWith = (role: string): string[] => Array.from({ length: EACH_ROLE }, (_, index) => `${role}-${index + 1}`)
 
-/** Every role that the package names somewhere, without `role:`. */
-function rolesIn(value: unknown, found = new Set<string>()): string[] {
+/** Every role that is named somewhere in it, without `role:`. */
+function rolesIn(value: unknown, found = new Set<string>()): Set<string> {
   if (typeof value === 'string') {
     if (/^role:[a-z0-9-]+$/.test(value)) found.add(value.slice('role:'.length))
   } else if (typeof value === 'object' && value !== null) for (const inside of Object.values(value)) rolesIn(inside, found)
-  return [...found].sort()
+  return found
+}
+
+/** Of packages: each test asks for them, and a large one has a million values. */
+const rolesOf = new WeakMap<AgentPackage, ReadonlySet<string>>()
+function rolesFor(pkg: AgentPackage, start: unknown): string[] {
+  const roles = rolesOf.get(pkg) ?? rolesIn(pkg)
+  rolesOf.set(pkg, roles)
+  return [...roles.union(rolesIn(start))].sort()
 }
 
 /** Whether a package uses a connection. */
@@ -119,6 +127,8 @@ export class ProgramBench implements Bench {
   private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
   /** Of the rooms that are open, by their areas. */
   private readonly writes = new Map<string, Writes>()
+  /** What each area adds to the package that is installed there. */
+  private readonly started = new Map<string, Tested['inTest']>()
   /** The areas whose tests are over. */
   private readonly over = new Set<string>()
   /** What the vendors called their models, by the role that asked. */
@@ -179,7 +189,7 @@ export class ProgramBench implements Bench {
     // whoever takes the turn hears of it
     prepared.catch(() => {})
     // in the order in which the tests come: one with a time of its own must not overtake those for which it is now
-    const { archive, workflow, outputOf, functions, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
+    const { archive, inTest, workflow, outputOf, functions, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
     try {
       const named = this.connections.filter(({ name }) => isNamed(pkg, name))
       const shelves = this.shelvesOf(pkg, test, areaId, () => runtime.clock.now())
@@ -188,9 +198,10 @@ export class ProgramBench implements Bench {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
         const { person } = test
-        await this.furnish(runtime, areaId, { roles: rolesIn([pkg, test.start]), person, people, urls: systems.urls, shelves })
+        await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves })
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         const actor = { kind: 'person' as const, id: STARTER }
+        this.started.set(areaId, inTest)
         const installed = await runtime.releases.install({ areaId, archive, actor, from: 'upload' })
         if (installed.kind === 'refused') throw new CannotTest('not_installed', `The package cannot be installed: ${installed.message}${(installed.problems ?? []).map(({ file, message }) => ` ${file}: ${message}`).join('')}`)
         const active = await runtime.releases.activate({ areaId, releaseId: installed.release.id, actor, reason: 'A test' })
@@ -316,7 +327,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(free.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
       areas: free.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, aroundFiles: (stored) => this.files.around(stored), workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, parts: partsOf })
+    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, aroundFiles: (stored) => this.files.around(stored), workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log } = program.runtime
     this.running = { program, anyArea: free[0]!, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
@@ -343,6 +354,7 @@ export class ProgramBench implements Bench {
     this.running = null
     await running?.program.stop()
     this.over.clear()
+    this.started.clear()
   }
 
   private inTurn<T>(work: () => Promise<T>): Promise<T> {

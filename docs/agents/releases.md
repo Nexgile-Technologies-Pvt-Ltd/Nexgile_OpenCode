@@ -88,7 +88,9 @@ The check of the example `refund` takes 0.3 seconds. A package at the limits of 
 
 What a release does that another one does not is found out in such a process too, because both packages are read for it. It may take twice as much: a minute and 1.5 GB of memory. When that is not enough, the page of the release says so, and `nexgile-agents diff` compares the two files on another machine. The example takes 0.3 seconds, and the largest packages that pass the check take 2 to 10. Whatever passes the check can be compared.
 
-One thing still happens in the Runtime itself: it reads the files of a package that is right, at its installation and once more for the first run after a start of the program. While it reads, it does nothing else. That takes 0.1 seconds for the example, about 0.6 seconds for each million characters of a large package, and 5 seconds for one of 10 MB.
+To run a package, the Runtime also has to read its files: when it arrives, when it becomes active, for each look at its tests, and after a start of the program. It reads the same file once for all areas, as long as one of them uses it. A package of more than 512 KB is read in a process of its own too, with the same limits, so the largest one takes the Runtime itself 0.1 seconds, and everybody else goes on with their work. When such a process ends before it is done, the Runtime reads the package itself: then nobody else gets an answer for 0.25 seconds for each million characters. Who has signed the release is asked each time, before anything is read.
+
+Measured with 1,874 files, 13 MB and 735 tests: the release arrives in 16 seconds, and in a second area in 0.02. It becomes active in 0.04. The longest wait of somebody else was 0.09 seconds.
 
 ## Its tests
 

@@ -52,7 +52,7 @@ After each run, a program put what the Runtime said about each case beside the b
 
 ## A package or a document that needs much memory
 
-The Runtime reads the text of a [document](knowledge.md) and [checks a package](releases.md#how-long-the-check-may-take) in a process of its own. Such a process lives in the same container and shares its memory. Most need less than 200 MB. One may take up to 768 MB, and up to three documents are read at the same time. The comparison of two releases for a page of the Console may take up to 1.5 GB, one at a time.
+The Runtime reads the text of a [document](knowledge.md) and [checks and reads a package](releases.md#how-long-the-check-may-take) in a process of its own. Such a process lives in the same container and shares its memory. Most need less than 200 MB. One may take up to 768 MB, and up to three documents are read at the same time. The comparison of two releases for a page of the Console may take up to 1.5 GB, one at a time.
 
 Kubernetes ends all processes of a container together when they have more than `resources.limits.memory`. So each of these processes is watched. When less than 128 MB of the container are left, the one with the most memory is ended, and it begins once more when no other one is at work. If there is no room for it then either, the document counts as too large to be read, and the release or the draft is refused with a sentence that says so. The Runtime and its runs go on.
 

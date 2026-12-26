@@ -592,6 +592,29 @@ describe('open', () => {
     expect(new Set(opened).size).toBe(1)
     expect(reads).toBe(1)
   })
+
+  test('areas with the same release share what its files say, and each of them asks who signed it', async () => {
+    const archive = await testRelease(key)
+    const { release } = await installed(archive)
+    const pkg = await releases.open(area, release.digest)
+    const first = area
+    area = `area-${++count}`
+    await sql`insert into areas (id, name, time_zone, settings, created_at) values (${area}, ${area}, 'Europe/Berlin', '{}', now())`
+    await installed(archive)
+    expect(await releases.open(area, release.digest)).toBe(pkg)
+    // another part of the program, which trusts another key: the files are known, and still nobody gets them
+    const strict = releasesWith([(await testKey('Sales')).trust])
+    await expect(strict.open(first, release.digest)).rejects.toThrow('cannot be opened')
+    expect(await install(archive, 'upload', strict)).toMatchObject({ kind: 'refused', reason: 'unknown_key' })
+  })
+
+  test('in the tests of a package, each area runs what its test adds, and everything else stays the package', async () => {
+    const { release } = await installed(await testRelease(key))
+    const inTest: ReleasesOptions['inTest'] = (areaId, pkg) => (areaId === area ? { ...pkg, manifest: { ...pkg.manifest, title: 'In a test' } } : pkg)
+    const testing = releasesWith([key.trust], { inTest })
+    expect([await testing.open(area, release.digest), await testing.load(area, release.digest)].map((pkg) => pkg?.manifest.title)).toEqual(['In a test', 'In a test'])
+    expect((await releases.open(area, release.digest)).manifest.title).not.toBe('In a test')
+  })
 })
 
 /** Changes one byte in the unpacked archive and packs it again, as somebody would who has no key. */

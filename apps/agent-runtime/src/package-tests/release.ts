@@ -1,8 +1,8 @@
-/** The release that a test installs: the package itself, in which nothing starts by itself. */
+/** The release that the tests of a package install: the package itself, in which nothing starts by itself. */
 import { runnableOf } from '@nexgile/agent-runtime/evals'
 import { writePackage } from '@nexgile/agent-spec/files'
-import { digestPackage, generateKeys, keySigner, signRelease, type Signer, type TrustedKey } from '@nexgile/agent-spec/release'
-import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
+import { generateKeys, keySigner, signRelease, type Signer, type TrustedKey } from '@nexgile/agent-spec/release'
+import { type AgentPackage, type PackageTest, testedBy, type Workflow } from '@nexgile/agent-spec/schema'
 
 /** A key for this one program: it signs what the program tests, nobody else trusts it, and it is gone with the process. */
 export interface TestKey {
@@ -18,51 +18,62 @@ export async function throwawayKey(): Promise<TestKey> {
 }
 
 /**
- * The package with one start: a person starts what is tested. A schedule or an event of the package would start a second run when the time
- * of the test goes on. A workflow that another one starts needs none. The tests stay out, so that a mistake in one of them stops no other.
+ * What all tests of a package install. Nothing starts by itself in it: a schedule or an event of the package would start a second run when
+ * the time of a test goes on. The tests stay out, so that a mistake in one of them stops no other.
  */
-export function startedByHand(pkg: AgentPackage, workflow: string): AgentPackage {
-  const workflows = Object.entries(pkg.workflows).map(([id, one]) => [id, { ...one, triggers: id === workflow ? [{ id: 'test', kind: 'manual' as const }] : [] }] as const)
+function withoutStarts(pkg: AgentPackage): AgentPackage {
+  const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: [] }])
   return { ...pkg, workflows: Object.fromEntries(workflows), tests: {} }
 }
 
-export interface Tested extends ReturnType<typeof runnableOf> {
+const BY_HAND = { id: 'test', kind: 'manual' as const }
+
+export interface Tested extends Pick<ReturnType<typeof runnableOf>, 'workflow' | 'outputOf'> {
   archive: Uint8Array
+  /** What the area of the test runs: the package that is installed, and a person can start what is tested. */
+  inTest(installed: AgentPackage): AgentPackage
 }
 
-/** Signed releases of packages, one for each thing that is tested. */
+/** Signed releases of packages. One is enough for all tests of a package: a large one takes seconds to write, to check and to read. */
 export class TestReleases {
-  private readonly made = new WeakMap<AgentPackage, Map<string, Promise<Tested>>>()
+  private readonly archives = new WeakMap<AgentPackage, Promise<Uint8Array>>()
+  /** By the installed package and what is tested: many tests of one workflow share what the Runtime has made ready for it. */
+  private readonly started = new WeakMap<AgentPackage, Map<string, AgentPackage>>()
 
   constructor(private readonly key: TestKey) {}
 
-  of(pkg: AgentPackage, test: PackageTest): Promise<Tested> {
-    const runnable = runnableOf(pkg, test)
-    const own = this.made.get(pkg) ?? new Map<string, Promise<Tested>>()
-    this.made.set(pkg, own)
+  async of(pkg: AgentPackage, test: PackageTest): Promise<Tested> {
+    const { workflow, outputOf } = runnableOf(pkg, test)
+    let archive = this.archives.get(pkg)
+    if (!archive) {
+      archive = this.write(pkg)
+      this.archives.set(pkg, archive)
+    }
+    return { workflow, outputOf, archive: await archive, inTest: (installed) => this.start(installed, test) }
+  }
+
+  /** The workflow around one part alone is added here too, so that a package with as many workflows as it can have needs no place for it. */
+  private start(installed: AgentPackage, test: PackageTest): AgentPackage {
+    const all = this.started.get(installed) ?? new Map<string, AgentPackage>()
+    this.started.set(installed, all)
     // a rule and an action can have the same id
     const { kind, id } = testedBy(test)
     const name = `${kind}:${id}`
-    const found = own.get(name)
-    if (found) return found.then(({ archive }) => ({ ...runnable, archive }))
-    const making = this.make(runnable)
-    own.set(name, making)
-    return making
+    let started = all.get(name)
+    if (!started) {
+      const { pkg, workflow } = runnableOf(installed, test)
+      started = { ...pkg, workflows: { ...pkg.workflows, [workflow]: { ...pkg.workflows[workflow]!, triggers: [BY_HAND] } } }
+      all.set(name, started)
+    }
+    return started
   }
 
-  private async make(runnable: ReturnType<typeof runnableOf>): Promise<Tested> {
-    const written = writePackage(startedByHand(runnable.pkg, runnable.workflow))
+  private async write(pkg: AgentPackage): Promise<Uint8Array> {
+    const written = writePackage(withoutStarts(pkg))
     if (!written.ok) throw new Error(written.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
     const { files } = written
     const signed = await signRelease({ files, released_by: 'person:test', time: new Date(), signers: [this.key.signer] })
     if (!signed.ok) throw new Error(signed.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
-    return { ...runnable, archive: signed.archive }
+    return signed.archive
   }
-}
-
-/** What a report says was tested: the package as its files are, without the start that a test gives it. */
-export const digestOf = async (files: ReadonlyMap<string, Uint8Array>): Promise<string> => {
-  const digest = await digestPackage(files)
-  if (!digest.ok) throw new Error(digest.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
-  return digest.digest
 }

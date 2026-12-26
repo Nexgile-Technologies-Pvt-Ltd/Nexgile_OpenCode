@@ -1,7 +1,7 @@
 /** The installed releases in the program: whose keys are trusted, what became of their tests, and the folders whose releases are installed by themselves. */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { ReleaseFolder, StoredReleases } from '@nexgile/agent-runtime/releases'
+import { ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -10,7 +10,7 @@ import type { Settings } from './settings.ts'
 /** An exception ends with a day, tests get old after some days, and the time of a key is over one day: an hour later is soon enough. */
 const LOOK_MS = 3_600_000
 
-export function createReleases({ settings, store, clock }: { settings: Settings; store: Store; clock: Clock }, closing: AbortSignal): StoredReleases {
+export function createReleases({ settings, store, clock, inTest }: { settings: Settings; store: Store; clock: Clock; inTest: ReleasesOptions['inTest'] }, closing: AbortSignal): StoredReleases {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   return new StoredReleases({
     store,
@@ -19,6 +19,7 @@ export function createReleases({ settings, store, clock }: { settings: Settings;
     keys: settings.releases.keys,
     models: (area) => Object.fromEntries(Object.entries(settings.models.areas[area] ?? {}).map(([role, { model }]) => [role, model])),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
+    ...(inTest && { inTest }),
   })
 }
 

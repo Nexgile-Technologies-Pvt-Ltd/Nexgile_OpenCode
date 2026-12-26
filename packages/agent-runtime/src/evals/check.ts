@@ -1,6 +1,6 @@
 /** Compares how a case ended with what it expects, in the order of the worth: systems, ledger, everything else that changed, the run, its output. */
 import { evaluateCondition, evaluateValue } from '@nexgile/agent-spec/expr'
-import { checkPlace, placesOf } from '@nexgile/agent-spec/places'
+import { checkPlace, placesOfTest } from '@nexgile/agent-spec/places'
 import { type AgentPackage, durationMs, filePath, type PackageTest } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
@@ -41,13 +41,11 @@ export class CheckedTest {
   ) {
     const file = filePath('tests', test.id)
     this.places = new Map(
-      placesOf({ ...pkg, workflows: pkg.workflows, tests: { [test.id]: test } })
-        .filter((place) => place.file === file)
-        .map((place) => {
-          const { checked, errors } = checkPlace(place)
-          if (!checked) throw new CannotTest('bad_test', `${file}, ${place.path.join('.')}: ${errors[0]?.message ?? 'this cannot be read'}`)
-          return [place.path.join('.'), checked] as const
-        }),
+      placesOfTest(test, pkg).map((place) => {
+        const { checked, errors } = checkPlace(place)
+        if (!checked) throw new CannotTest('bad_test', `${file}, ${place.path.join('.')}: ${errors[0]?.message ?? 'this cannot be read'}`)
+        return [place.path.join('.'), checked] as const
+      }),
     )
     this.assertPerson()
   }

@@ -23,6 +23,11 @@ test('two of them in one process do not mix, also when their releases have the s
   expect(await Promise.all([one.allowed('ada', 1), two.allowed('ben', 1), one.allowed('ben', 1), two.allowed('ada', 1)])).toEqual([true, true, false, false])
 })
 
+test('two areas with the same release each decide by what they run: a test of one action alone adds a policy for it', async () => {
+  const { allowed } = decider({ 'finance 1': allows('ada'), 'sales 1': allows('ben') })
+  expect(await Promise.all([allowed('ada', 1), allowed('ada', 1, 'sales'), allowed('ben', 1), allowed('ben', 1, 'sales')])).toEqual([true, false, false, true])
+})
+
 test('a release that the area does not have, or not any more, is an error and never a yes', async () => {
   const releases: Record<string, AgentPackage> = { 'finance 1': allows('ada') }
   const { allowed } = decider(releases)

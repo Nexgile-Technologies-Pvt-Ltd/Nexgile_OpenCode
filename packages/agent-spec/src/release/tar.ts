@@ -108,7 +108,8 @@ function* unzip(archive: Uint8Array): Generator<Uint8Array> {
     }
     const before = size
     for (const bytes of made.splice(0)) {
-      for (const byte of bytes) sum = (sum >>> 8) ^ CRC[(sum ^ byte) & 0xff]!
+      // four times as fast in Bun as `for (const byte of bytes)`: these are 20 million bytes at most
+      for (let index = 0; index < bytes.length; index++) sum = (sum >>> 8) ^ CRC[(sum ^ bytes[index]!) & 0xff]!
       size += bytes.length
       yield bytes
     }

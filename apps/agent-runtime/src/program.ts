@@ -12,7 +12,7 @@ import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, currentSigner, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { holdRunThatGoesOn } from '@nexgile/agent-runtime/releases'
+import { holdRunThatGoesOn, type ReleasesOptions } from '@nexgile/agent-runtime/releases'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import type { ConnectorsParts } from '@nexgile/agent-runtime/connectors'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
@@ -97,6 +97,8 @@ export interface ProgramOptions {
   aroundModels?: (client: ModelClient) => ModelClient
   /** The same for the files that people gave with an answer, when an agent reads them. */
   aroundFiles?: InterpreterBase['aroundFiles']
+  /** What the runs of an area take instead of the package that is installed there. All tests of a package install the same release, and each adds its start. */
+  inTest?: ReleasesOptions['inTest']
   /** Shorter times for the lost workers of a test. */
   workerTimes?: Partial<WorkerTimes>
   /** Shorter times for the tries of drafts in a test. */
@@ -258,7 +260,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const hidesInName = hidesInNames(policyOf)
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, log, clock })
     const stops = new StoredStops({ store, record, clock })
-    const releases = createReleases({ settings, store, clock }, closing.signal)
+    const releases = createReleases({ settings, store, clock, inTest: options.inTest }, closing.signal)
     const tape = recording && new Tape({ store, log, path: tapeIn(recording.folder), play })
     const vendors = await createModels({ settings, env, network, store, stops, releases, clock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors

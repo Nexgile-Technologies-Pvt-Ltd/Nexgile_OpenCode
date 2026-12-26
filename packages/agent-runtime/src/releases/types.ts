@@ -1,5 +1,6 @@
 /** Installed releases and what people do with them (RTM-6). docs/agents/releases.md is the page. */
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
 import type { AreaActor, ReleaseRow, Store } from '../store/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
@@ -80,6 +81,8 @@ export interface ReleasesOptions {
   models(areaId: string): AreaModels
   /** In an area for tests, a release without a test report is installed and activated too, and nobody looks at one that is there. */
   isForTests(areaId: string): boolean
+  /** Only for the tests of a package: what the runs of this area take instead of the package. All tests install the same release, and each adds its start. */
+  inTest?(areaId: string, pkg: AgentPackage): AgentPackage
   /** Aborted when the program ends: whoever waits for a release is let go. */
   closing?: AbortSignal
 }

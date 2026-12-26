@@ -22,5 +22,5 @@ export { bytesToSign, prepareRelease, signRelease, withSignature } from './sign.
 export type { PrepareResult, ReleaseInput, SignatureResult, SignResult } from './sign.ts'
 export { STATEMENT_TYPE, StatementSchema } from './statement.ts'
 export type { Statement } from './statement.ts'
-export { REFUSALS, verifyRelease } from './verify.ts'
-export type { ReleaseRefusal, VerifyOptions, VerifyResult } from './verify.ts'
+export { readReleaseFiles, REFUSALS, verifyRelease, verifyReleaseWith } from './verify.ts'
+export type { ReleaseFiles, ReleaseRefusal, VerifiedRelease, VerifyOptions, VerifyResult } from './verify.ts'

@@ -146,7 +146,7 @@ export class Tries {
     if (!area?.forTests) throw new OrderFailed('area_not_for_tests', `The area "${areaId}" is not marked for tests.`)
     const opened = await openByDigest(archive)
     if (!opened.ok) throw new OrderFailed('package_refused', opened.message)
-    const pkg = asTried(opened.package.model)
+    const pkg = asTried(opened.model)
     const workflow = 'agent' in start ? aloneId(start.agent) : start.workflow
 
     const { there, isTry } = await store.inArea(areaId, async (tx) => {
@@ -181,7 +181,7 @@ export class Tries {
       const digest = draftDigest(opened.digest)
       if (!there) {
         const kept = await store.keep(areaId, `runs/${runId}`, first.input)
-        await this.write(begun, { archive, digest, version: opened.package.model.manifest.version, format: opened.package.model.manifest.format, caseId, earlierCase, input: kept, at })
+        await this.write(begun, { archive, digest, version: opened.model.manifest.version, format: opened.model.manifest.format, caseId, earlierCase, input: kept, at })
       }
       const trial = { ...(model !== undefined && { model }), ...(from && { from }) }
       const input: RunStart = { ...runStart({ areaId, runId, caseId, workflow, releaseDigest: digest, startedBy: STUDIO, forPerson: null, ...first, createdAt: at }), trial }
