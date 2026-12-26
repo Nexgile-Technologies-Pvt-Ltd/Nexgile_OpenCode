@@ -195,7 +195,7 @@ test('who decided about an entry a year ago: all of its decisions, in parts', as
   await give(104)
   await page.reload()
   await expect(decisions.first()).toContainText('Turn 104.')
-  expect(await decisions.count()).toBeGreaterThanOrEqual(103)
+  await expect.poll(() => decisions.count()).toBeGreaterThanOrEqual(103)
 
   await page.setViewportSize(PHONE)
   await page.goto(studioPaths.home(org.slug))
