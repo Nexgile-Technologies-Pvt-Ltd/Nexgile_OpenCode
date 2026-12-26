@@ -311,7 +311,7 @@ export class McpServersService {
     const mcp = source.config.mcp
     const transport = mcp?.transport ?? (mcp?.url ? 'http' : 'stdio')
     const signIn = signInOf(transport, mcp?.authType)
-    const host = transport !== 'stdio' && mcp?.url && URL.canParse(mcp.url) ? new URL(mcp.url).hostname : ''
+    const host = transport !== 'stdio' && mcp?.url && URL.canParse(mcp.url) ? new URL(mcp.url).host : ''
     return {
       slug,
       name,

@@ -320,14 +320,17 @@ describe('source_test auto-enable', () => {
   it('a port or an IP address that no setting opens is not sent to an admin (#1113)', async () => {
     writeSource(tempDir, 'port', { mcp: { transport: 'http', url: 'https://mcp.harbour-bank.example:8443/mcp' } } as Partial<SourceConfig>);
     writeSource(tempDir, 'address', { mcp: { transport: 'http', url: 'https://93.184.216.34/mcp' } } as Partial<SourceConfig>);
-    const ctx = createCtx(tempDir, { refusesSourceHost: host => (host.endsWith(':8443') ? 'port' : 'address') });
+    writeSource(tempDir, 'own', { mcp: { transport: 'http', url: 'http://localhost:3845/mcp' } } as Partial<SourceConfig>);
+    const ctx = createCtx(tempDir, { refusesSourceHost: host => (host.startsWith('localhost') ? 'workspace' : host.endsWith(':8443') ? 'port' : 'address') });
     const words = async (sourceSlug: string) => (await handleSourceTest(ctx, { sourceSlug })).content[0]?.text ?? '';
 
     expect(await words('port')).toContain('does not allow mcp.harbour-bank.example:8443');
     expect(await words('port')).toContain('ports 80 and 443 only');
     expect(await words('address')).toContain('does not allow 93.184.216.34');
     expect(await words('address')).toContain('no setting allows an IP address');
-    for (const slug of ['port', 'address']) expect(await words(slug)).not.toContain('an organisation admin can allow it');
+    expect(await words('own')).toContain('does not allow localhost:3845');
+    expect(await words('own')).toContain('by its command');
+    for (const slug of ['port', 'address', 'own']) expect(await words(slug)).not.toContain('an organisation admin can allow it');
   });
 
   it('successful activation reports a single auto-restart message (backend-agnostic)', async () => {

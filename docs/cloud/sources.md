@@ -111,6 +111,8 @@ screens name a refused host:
   sign-in and API hosts too. (An MCP server's own sign-in hosts are found only by its discovery when it signs in.)
   An allowed host is reached on its ports 80 and 443 only, and never by an IP address. A source at another port or at an
   IP address is told that no setting can allow it, and that it needs another address.
+  `localhost` is the workspace itself, which no setting can allow either: an MCP server that runs in the workspace is
+  given by its command. A failed server on the MCP Servers page says the same.
 - the MCP install and marketplace dialogs and the Directory's **Add registry** and **Add marketplace** say the same
   before you save. Saving is still allowed: an admin may add the host later.
 

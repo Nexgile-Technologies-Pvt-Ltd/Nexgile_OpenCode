@@ -80,6 +80,13 @@ describe('cloud-workspace:check-egress', () => {
     })
   })
 
+  it('says of the workspace itself that it is, whatever its port: Settings > Network access does not take the name', () => {
+    const own = ['localhost', 'localhost:4791', 'LOCALHOST:80', 'mcp.localhost:3000', '127.0.0.1:4791', '[::1]:4791', '0.0.0.0:8080']
+    expect(checkEgress(allow('mcp.example.com'), { hosts: own })).toEqual({ allowed: [], refused: own, never: own.map((host) => ({ host, why: 'workspace' })) })
+    // a name that only looks like it is another machine's
+    expect(checkEgress(allow('mcp.example.com'), { hosts: ['localhost.example.com', 'mylocalhost'] })).toMatchObject({ never: [] })
+  })
+
   it('refuses an IP address, a scheme or path, a bad port and anything that is not a host, as the gateway does', () => {
     const list = allow('api.github.com')
     const odd = ['10.0.0.1', '[::1]:443', 'https://api.github.com', 'api.github.com/x', 'api.github.com:0', 'api.github.com:70000', 'user@api.github.com', '2130706433', 'not a host']
@@ -211,6 +218,6 @@ describe('a source that the agent adds by its files (#1184)', () => {
     const place = cloudSourcePlace(() => root, () => [parseAllowEntry('api.github.com') as AllowEntry])
     expect(await place.refusesFolder!(join(root, 'repo'))).toBeNull()
     for (const path of ['/etc', homedir(), join(root, 'link'), join(root, '..'), 'repo', '']) expect([path, await place.refusesFolder!(path)]).toEqual([path, ONLY_WORKSPACE_FOLDERS])
-    expect(['api.github.com', 'API.github.com:443', 'api.harbour-bank.example', 'api.github.com:8443', '10.0.0.1', '[::1]:443'].map(host => place.refusesHost!(host))).toEqual([null, null, 'host', 'port', 'address', 'address'])
+    expect(['api.github.com', 'API.github.com:443', 'api.harbour-bank.example', 'api.github.com:8443', '10.0.0.1', '[::1]:443'].map(host => place.refusesHost!(host))).toEqual([null, null, 'host', 'port', 'address', 'workspace'])
   })
 })

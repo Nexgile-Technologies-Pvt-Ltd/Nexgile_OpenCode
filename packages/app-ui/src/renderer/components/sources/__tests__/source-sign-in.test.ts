@@ -76,10 +76,11 @@ describe('refusedHosts (cloud-workspace:check-egress)', () => {
   })
 
   it('names a host without its port where an admin can allow it, and says where nobody can (#1113)', async () => {
-    runner(async hosts => ({ allowed: [], refused: hosts, never: [{ host: 'a.example.com:8443', why: 'port' }, { host: '93.184.216.34', why: 'address' }] }))
-    expect(await refusedHosts(['a.example.com:8443', '93.184.216.34', 'b.example.com:4130', 'b.example.com'])).toEqual([
+    runner(async hosts => ({ allowed: [], refused: hosts, never: [{ host: 'a.example.com:8443', why: 'port' }, { host: '93.184.216.34', why: 'address' }, { host: 'localhost:4791', why: 'workspace' }] }))
+    expect(await refusedHosts(['a.example.com:8443', '93.184.216.34', 'localhost:4791', 'b.example.com:4130', 'b.example.com'])).toEqual([
       { name: 'a.example.com:8443', why: 'port' },
       { name: '93.184.216.34', why: 'address' },
+      { name: 'localhost:4791', why: 'workspace' },
       { name: 'b.example.com', why: 'host' },
     ])
   })

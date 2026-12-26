@@ -2193,6 +2193,7 @@
   "cloud.sources.ownerOnly": "Only the workspace's owner can change this.",
   "cloud.sources.portRefused": "{{host}} is on another port than 80 and 443, which no setting can open. The source needs an address on one of these two.",
   "cloud.sources.registryRefused": "This workspace's network does not let it reach {{names}}, so what is listed there is missing.",
+  "cloud.sources.workspaceRefused": "{{host}} is the workspace itself, which a source cannot reach by an address, and no setting can allow it. Give a server that runs in the workspace by its command.",
   "cloud.sso.samlPost.continue": "Continue",
   "cloud.sso.samlPost.title": "Signing in…",
   "cloud.task.durationLimit": "This task was stopped at the {{minutes}}-minute limit for one task in Nexgile Cloud. Send a message to continue from here.",

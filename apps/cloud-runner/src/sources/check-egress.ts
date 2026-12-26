@@ -7,7 +7,8 @@
  * Each entry is a host name or `host:port` (443 when no port is given). An IP address, an address with a scheme or
  * a path, or anything that is not a host name is refused, as the gateway refuses it. Each entry comes back as it was
  * given (trimmed), once. At most `CHECK_EGRESS_MAX_HOSTS` (20) entries a call. `never` holds the refused
- * ones that no organisation can allow either, with the reason: another port than 80 and 443, or an IP address.
+ * ones that no organisation can allow either, with the reason: another port than 80 and 443, an IP address,
+ * or the workspace itself (`localhost`).
  *
  * A host the list allows can still be refused at connect time when it resolves only to private addresses (RUN-09);
  * this check does not resolve names.
@@ -22,8 +23,14 @@ export const CHECK_EGRESS_BAD_ARGS = `cloud-workspace:check-egress takes { hosts
 export interface EgressCheckAnswer {
   allowed: string[]
   refused: string[]
-  never: { host: string; why: Exclude<HostRefusal, 'host'> }[]
+  never: { host: string; why: Exclude<SourceHostRefusal, 'host'> }[]
 }
+
+/** `workspace`: the address is the workspace's own machine, which Settings > Network access does not take. */
+export type SourceHostRefusal = HostRefusal | 'workspace'
+
+/** `localhost`, a name that ends in it, and the loopback addresses. */
+const OWN_MACHINE = /^(?:(?:[^:]+\.)?localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0)\.?(?::\d+)?$|^\[::1?\](?::\d+)?$/i
 
 /** `host` or `host:port` (port 1 to 65535): the normalized name and port, or null. */
 export function parseCheckedHost(text: string): { host: string; port: number } | null {
@@ -36,9 +43,12 @@ export function parseCheckedHost(text: string): { host: string; port: number } |
 }
 
 /** Why the gateway refuses `text` (`host` or `host:port`), or null when it lets it through. */
-export function checkedHostRefusal(allow: readonly AllowEntry[], text: string): HostRefusal | null {
+export function checkedHostRefusal(allow: readonly AllowEntry[], text: string): SourceHostRefusal | null {
   const parsed = parseCheckedHost(text)
-  if (parsed) return hostRefusal(allow, parsed.host, parsed.port)
+  const why = parsed ? hostRefusal(allow, parsed.host, parsed.port) : 'address'
+  if (why === null) return null
+  if (OWN_MACHINE.test(text)) return 'workspace'
+  if (parsed) return why
   const address = /^\[(.+)\](?::\d+)?$/.exec(text)?.[1] ?? text.replace(/^([\d.]+):\d+$/, '$1')
   return isIP(address) ? 'address' : 'host'
 }
@@ -57,7 +67,7 @@ export function checkEgress(allow: readonly AllowEntry[], args: unknown): Egress
     const why = checkedHostRefusal(allow, text)
     if (why === null) answer.allowed.push(text)
     else answer.refused.push(text)
-    if (why === 'port' || why === 'address') answer.never.push({ host: text, why })
+    if (why !== null && why !== 'host') answer.never.push({ host: text, why })
   }
   return answer
 }

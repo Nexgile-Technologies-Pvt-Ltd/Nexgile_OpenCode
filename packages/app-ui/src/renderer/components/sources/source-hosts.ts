@@ -62,11 +62,12 @@ export function sourceHosts(config: Pick<SourceConfig, 'type' | 'provider' | 'mc
 
 /**
  * A host the workspace's network refuses. `host`: an organisation admin can allow it (`name` is then without a port, as
- * Settings > Network access takes it). `port` and `address` (an IP address): nobody can, the source needs another address.
+ * Settings > Network access takes it). `port` and `address` (an IP address): nobody can, the source needs another
+ * address. `workspace` (`localhost`): the workspace itself, whose server a source starts by its command.
  */
 export interface RefusedHost {
   name: string
-  why: 'host' | 'port' | 'address'
+  why: 'host' | 'port' | 'address' | 'workspace'
 }
 
 /**
@@ -114,6 +115,7 @@ export const REFUSED_HOST_KEYS = {
   host: 'cloud.sources.hostRefused',
   port: 'cloud.sources.portRefused',
   address: 'cloud.sources.addressRefused',
+  workspace: 'cloud.sources.workspaceRefused',
 } as const
 
 /** Of the registries that did not answer, those whose host is among the hosts the workspace's allow-list refuses. */

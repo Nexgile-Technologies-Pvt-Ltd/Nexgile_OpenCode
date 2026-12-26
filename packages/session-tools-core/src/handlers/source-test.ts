@@ -445,6 +445,7 @@ const REFUSED_HOST_ADVICE = {
   host: 'an organisation admin can allow it in Settings > Network access. The workspace gets the change when it starts again.',
   port: 'a cloud workspace reaches ports 80 and 443 only, and no setting opens another one. The server needs an address on one of these ports.',
   address: 'a cloud workspace reaches host names only, and no setting allows an IP address. Use the name of the server.',
+  workspace: 'this is the workspace itself, which a source does not reach by an address, and no setting allows it. Give an MCP server that runs in the workspace by its command (the stdio transport).',
 } as const;
 
 /** The host of an API or a remote MCP server that this host's network refuses, and why; or null. */

@@ -116,6 +116,11 @@ describe('McpServersService', () => {
     expect(rowOf('broken').error).toBeUndefined()
   }, 30_000)
 
+  it('names the host of a remote server with the port that its address has, since the network rules may refuse only the port', () => {
+    writeWorkspaceMcp({ remote: { url: 'https://mcp.example.test:8443/mcp' }, plain: { url: 'https://mcp.example.test:443/mcp' }, local: { command: 'node', args: ['server.mjs'] } })
+    expect([rowOf('remote').host, rowOf('plain').host, rowOf('local').host]).toEqual(['mcp.example.test:8443', 'mcp.example.test', undefined])
+  })
+
   it('reports an OAuth server without a sign-in as disconnected with a 401', async () => {
     writeWorkspaceMcp({ remote: { url: 'https://mcp.example.test/mcp' } })
     const source = loadSource(workspace, 'remote')!
@@ -124,6 +129,7 @@ describe('McpServersService', () => {
     expect(row.status).toBe('disconnected')
     expect(row.error).toContain('401')
     expect(row.transport).toBe('http')
+    expect(row.host).toBe('mcp.example.test')
     // MCP-06: the sign-in sentence, and Authenticate runs the OAuth sign-in
     expect(summariseServerError(row.error)?.key).toBe('unauthorized')
     expect(isSignInError(row.error)).toBe(true)

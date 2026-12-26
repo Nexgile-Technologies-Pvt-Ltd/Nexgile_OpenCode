@@ -792,7 +792,7 @@ export interface ElectronAPI {
    * `isChannelAvailable('cloud-workspace:check-egress')`). At most 20 hosts. `never`: the refused ones that no
    * organisation can allow either, for their port or because they are an IP address (absent from an older runner).
    */
-  checkEgress(args: { hosts: string[] }): Promise<{ allowed: string[]; refused: string[]; never?: { host: string; why: 'port' | 'address' }[] }>
+  checkEgress(args: { hosts: string[] }): Promise<{ allowed: string[]; refused: string[]; never?: { host: string; why: 'port' | 'address' | 'workspace' }[] }>
   /**
    * RUN-11's provider policy of a cloud workspace (WEB-06, runner only: call it only when
    * `isChannelAvailable('cloud-workspace:get-provider-policy')`): the sign-ins offered now and whether members may add

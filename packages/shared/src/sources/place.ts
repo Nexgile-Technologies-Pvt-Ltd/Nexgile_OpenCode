@@ -10,7 +10,7 @@ export interface SourcePlace {
    * Why the network refuses `host` (`name` or `name:port`); null when it does not. The organisation can allow a `host`; no
    * setting opens another `port` than 80 and 443, or an IP `address`.
    */
-  refusesHost?: (host: string) => 'host' | 'port' | 'address' | null
+  refusesHost?: (host: string) => 'host' | 'port' | 'address' | 'workspace' | null
 }
 
 let place: SourcePlace = {}
