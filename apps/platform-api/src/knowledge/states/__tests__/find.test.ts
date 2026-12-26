@@ -130,6 +130,13 @@ describe('a name', () => {
     ['veraltet - Richtlinie.pdf', 'replaced'],
   ])('%s', (name, state) => expect(stateInName(name)?.state).toBe(state as 'draft'))
   test.each(['Refunds.docx', 'Drafting guide.pdf', 'Bank draft.pdf', 'Draft beer prices.xlsx', 'Technischer Entwurf.docx', 'Entwurf und Umsetzung.pdf', 'Entwurfsmuster.pdf', 'How to draft a contract.pdf', 'Refunds final v2.docx', 'draughts.pdf'])('%s says nothing', (name) => expect(stateInName(name)).toBeNull())
+  // found in the test with Magda (#1118): the guide says that "This is not a draft" proposes nothing, and a name said it
+  test.each(['This is not a draft.docx', 'Refunds (not a draft).pdf', 'Refunds - no draft.docx', 'Richtlinie kein Entwurf.docx', 'Policy 11 not superseded.pdf', 'Richtlinie nicht veraltet.pdf'])('%s takes its mark back', (name) => expect(stateInName(name)).toBeNull())
+  test.each([
+    ['Refunds no 3 draft.pdf', 'draft'],
+    ['Nothing new draft.docx', 'draft'],
+    ['Note on refunds - superseded.pdf', 'replaced'],
+  ])('%s still says it: no word takes it back', (name, state) => expect(stateInName(name)?.state).toBe(state as 'draft'))
 })
 
 describe('the start of a text', () => {

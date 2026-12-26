@@ -16,7 +16,7 @@ import type { KnowledgeStatePlace } from '@nexgile/platform-client'
 import * as zh from './chinese.ts'
 
 /** Raised when other words are found: every file is then read again (`read-job.ts`). */
-export const STATE_READ_VERSION = 2
+export const STATE_READ_VERSION = 3
 /** Characters of the text that count as its first page. */
 export const FIRST_PAGE_CHARS = 2_500
 /** Characters of the words that are kept. */
@@ -215,6 +215,18 @@ const NAME_NUMBER = whole(String.raw`(?:v|ver|version|rev|r|nr|no)?\.?\d[\d.]*[a
 const OTHER_BEFORE = whole(String.raw`bank|bankers|beer|nba|nfl|technische[rs]?|fachliche[rs]?|grob|fein|system|software|architektur|datenbank|logische[rs]?|physische[rs]?`)
 const OTHER_AFTER = whole(String.raw`beer|pick|picks|board|horse|animals?|excluder|resistant|und|muster|and`)
 
+/** Words of a name that stand close enough before its last one to take it back. */
+const TAKEN_BACK_WITHIN = 3
+
+/**
+ * A name's last word after "not", "no" or "kein": `This is not a draft.docx`, `Richtlinie kein Entwurf.docx`. "No" before
+ * a number is the number of a version (`Refunds no 3 draft.pdf`).
+ */
+function isTakenBack(tokens: readonly string[], last: string | undefined): boolean {
+  const at = last === undefined ? -1 : tokens.lastIndexOf(last)
+  return tokens.slice(Math.max(0, at - TAKEN_BACK_WITHIN), Math.max(0, at)).some((token, i, before) => whole(NOT_BEFORE.source).test(token) && !/^\d/.test(before[i + 1] ?? ''))
+}
+
 /** A name says it with its first or last word, or in brackets: `DRAFT_refunds.docx`, `Refunds v0.3 draft.pdf`, `Refunds (Entwurf).docx`. */
 export function stateInName(name: string): Said | null {
   const stem = name.normalize('NFC').replace(/\.[\p{L}\d]{1,8}$/u, '')
@@ -225,7 +237,7 @@ export function stateInName(name: string): Said | null {
   if (inside) return inside
   const ends = [
     { token: core[0], isOther: core[1] !== undefined && OTHER_AFTER.test(core[1]) },
-    { token: core.at(-1), isOther: core.length > 1 && OTHER_BEFORE.test(core.at(-2)!) },
+    { token: core.at(-1), isOther: (core.length > 1 && OTHER_BEFORE.test(core.at(-2)!)) || isTakenBack(tokens, core.at(-1)) },
   ]
   for (const wanted of ['replaced', 'draft'] as const) for (const { token, isOther } of ends) if (!isOther && kind(token) === wanted) return said(wanted, token!)
   if (zh.NAME_OTHER.test(stem)) return null
