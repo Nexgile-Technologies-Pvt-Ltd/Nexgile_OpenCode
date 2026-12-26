@@ -73,6 +73,9 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
     [query, t, i18n, settingsItems, isMethodAvailable],
   )
   const selected = getSettingsNavigatorPage(page)
+  // The list is longer than its column: a page opened by a link, a menu or a command can be below its end
+  const selectedRef = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => { selectedRef.current?.scrollIntoView({ block: 'nearest' }) }, [selected, query])
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -119,6 +122,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
             return (
               <button
                 key={item.id}
+                ref={active ? selectedRef : undefined}
                 type="button"
                 // The open page starts again; a section's row shown for its child page (MCP Servers
                 // for the MCP Marketplace) goes to the section's own page
