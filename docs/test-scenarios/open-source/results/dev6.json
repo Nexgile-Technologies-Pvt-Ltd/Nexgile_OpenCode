@@ -694,6 +694,24 @@
       "outcome": "pass",
       "checked": "Project COACH with ticket-shop on the made-up GitHub, items COACH-4 to COACH-17 and 14 pull requests as Priya, settings hidden from Vera: draft, open, closed, merged, two on one item, key in lower case, in a branch, in a code block, a task that stays separate, 23 keys of which 20 were linked, blocked and canceled items, unlinked and named again, linked by hand, refused addresses, Done when merged off, the comment, Re-scan; GitLab is not linked, as the page says",
       "at": "2026-12-26T02:25:40.816Z"
+    },
+    "specs/overlaps": {
+      "outcome": "fixed",
+      "checked": "Projects RAIL and COACH, specs refund-wait, refund-after-the-doors-close-b-b, compensation-for-a-late-train and coach-delays-by-e-mail as Priya, Emil and Ana: two that contradict each other with both wordings, the warning on Approve, We have agreed with who and when, back after a wording changed, changed and taken back; across two projects the shared file, and a spec of another project without its name for Ana; repaired: the picker offers the connection that the other project uses",
+      "commit": "3c415f95f",
+      "at": "2026-12-26T02:26:39.260Z"
+    },
+    "specs/work-items": {
+      "outcome": "fixed",
+      "checked": "QUEUE (2,006 items), RAIL and PLAT of Meridian Rail as Priya (Owner), Rolf (Admin), Emil and Fay (Editors), Vera (Viewer) and Chen, who is no member. By hand: RAIL-33, PLAT-6 and PLAT-7 with a text and a priority; a double click on Create work items made exactly 6 items (QUEUE-2001 to 2006) with their parents; a task line that was deleted came back under its parent (2f566fc64). On an item: status, assignee, labels in Japanese, dates (a due date before the start is refused in words), dependencies (a loop is refused), context linked and unlinked, a comment with <script> and an emoji stays text, a CSV file attached and a program refused, Export CSV; canceling a parent names its open sub-tasks; restore; delete is refused while links exist; two people changing one item get told. Five refused web addresses (javascript:, http, ftp, no address, with a password) say why (2a7e11cf9). A chat about PLAT-4 (9 of 9 claims hold, it found the missing rule for travellers without an address) was shared on the item: Fay reads it without Unshare. Phone at 390 px: nothing is cut off. Chen gets Page not found, Vera sees no buttons. Seen and left: an address over 2,048 characters is cut while it is pasted; Open thread leads to the workstream and not to the thread.",
+      "commit": "2a7e11cf9",
+      "at": "2026-12-26T03:04:30.719Z"
+    },
+    "specs/run-in-cloud": {
+      "outcome": "fixed",
+      "checked": "Fifteen work items were built in the cloud as Priya Rao and merged: RAIL-14 and RAIL-16 to RAIL-22 in ticket-shop, PLAT-1 to PLAT-5 in a repository that was empty, PLAT-6 in a second empty one, and RAIL-33 on GitLab (merge request !4 by Merge it; its item was set to Done by hand, because GitLab merge requests are not linked to items yet). Each pull request was read against its design; seven were sent back with a review (RAIL-14, 16, 19, 20, 21, PLAT-2, PLAT-4), and the threads took the reviews up by themselves within two minutes. Pull request 19 was merged by mistake before it was read; read afterwards, it was right. Corners: a run stopped by a person, a budget used up and raised, a run that failed, two runs on the same files (the agent solved the conflicts in 6 minutes), an item whose dependencies are not done, Take over and run, Read only on PLAT-5 (the answer was cut at 2,000 characters: repaired), no pull request (PLAT-7: a comment after a minute, still In progress), a workspace nobody trusted (Refused; Trust the repository leads there and back with the repository chosen), and code on main that did not compile (PLAT-5 named the commit, added the missing method and said so in the pull request). The approval on a card did not say that a file is deleted: repaired. A run cost 0.02 to 0.34 USD and took 2 to 15 minutes.",
+      "commit": "cb61ec3f4",
+      "at": "2026-12-26T03:13:54.521Z"
     }
   },
   "unreachable": {
@@ -770,7 +788,9 @@
     "rtk:setEnabled": "The runner's image has no rtk program and its file system is read-only, so Install and the switch cannot be used in the cloud; Re-check was pressed and says that it is not installed",
     "hooks:retryMigration": "Only a workspace that still has hook files of an old version shows the notice with this button; no workspace of this test has one",
     "specs.automations.updateRecommended": "No automation of this version has a recommended text that is newer than the copy in a project, and the database refuses a made-up older one",
-    "specs.expertInterviews.read": "The button Read the answers appears only after the model failed to read an expert's answers; here it read all of them by itself, twice"
+    "specs.expertInterviews.read": "The button Read the answers appears only after the model failed to read an expert's answers; here it read all of them by itself, twice",
+    "prWatch:bind": "No screen calls it: a pull request is pinned to a chat by the agent's own tool pr_bind, which runs in the workspace itself (tried: two pinned, shown as tabs, one unpinned)",
+    "specs.workItems.pullRequests": "No screen calls it: the item page gets its pull requests in the item's own answer, and only the client's list of routes names it"
   },
   "used": {
     "routes": [
@@ -1553,6 +1573,7 @@
       "specs.scope.get",
       "specs.scope.set",
       "specs.scope.setPlan",
+      "specs.scope.setSettings",
       "specs.search.query",
       "specs.secondLook.get",
       "specs.secondLook.start",
@@ -1615,6 +1636,10 @@
       "specs.standards.setKinds",
       "specs.standards.settings",
       "specs.standards.updateRule",
+      "specs.statusProposals.accept",
+      "specs.statusProposals.acceptAll",
+      "specs.statusProposals.list",
+      "specs.statusProposals.reject",
       "specs.suggestions.accept",
       "specs.suggestions.create",
       "specs.suggestions.decide",
@@ -1691,11 +1716,13 @@
       "specs.unusedCode.removeList",
       "specs.urgentFixes.close",
       "specs.urgentFixes.create",
+      "specs.urgentFixes.draft",
       "specs.urgentFixes.export",
       "specs.urgentFixes.get",
       "specs.urgentFixes.list",
       "specs.urgentFixes.reopen",
       "specs.urgentFixes.settings",
+      "specs.urgentFixes.update",
       "specs.variants.get",
       "specs.versions.compare",
       "specs.versions.create",
@@ -1710,6 +1737,7 @@
       "specs.views.create",
       "specs.views.delete",
       "specs.views.list",
+      "specs.views.myWorkCreate",
       "specs.views.myWorkList",
       "specs.views.update",
       "specs.wordTemplate.delete",
@@ -2026,6 +2054,12 @@
       "plugins:uninstall",
       "plugins:update",
       "plugins:updateCustomization",
+      "prWatch:getDetails",
+      "prWatch:refresh",
+      "prWatch:setAutoFix",
+      "prWatch:setAutoMerge",
+      "prWatch:subscribe",
+      "prWatch:unbind",
       "preferences:read",
       "preferences:write",
       "privacy:getCredentialStorage",
@@ -2120,8 +2154,10 @@
       "sourceControl:commit",
       "sourceControl:createBranch",
       "sourceControl:discard",
+      "sourceControl:fetch",
       "sourceControl:fileDiff",
       "sourceControl:generateCommitMessage",
+      "sourceControl:pull",
       "sourceControl:stage",
       "sourceControl:status",
       "sourceControl:switchBranch",
