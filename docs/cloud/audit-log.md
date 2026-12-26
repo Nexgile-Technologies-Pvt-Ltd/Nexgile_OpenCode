@@ -94,8 +94,11 @@ prevent changes: someone with superuser rights can still change rows; the chain 
 Owners and admins of an organisation (`audit.read`, PLT-04), through a session or an API token with the `audit:read`
 scope (PLT-14). An editor or viewer gets 403 and someone outside the organisation 404; each refusal is itself an
 `authz.denied` event. Platform events (no organisation) are in no organisation's log. Rows hold ids, never names or
-email addresses: the list shows a person's current display name next to their id, and `null` for someone who is no
-longer a member, so no sealed row ever needs rewriting.
+email addresses of the organisation's people: the list shows a person's current display name next to their id, and
+`null` for someone who is no longer a member, so no sealed row ever needs rewriting. An operator of Nexgile is the one
+actor whose id is not made by the platform: it is what the operator gave the admin command as `--operator`, by the
+runbooks their work address. The list shows "Nexgile support" for it; the details of the event and an export hold it,
+so an organisation sees who of support acted for it.
 
 ## Searching
 
@@ -107,7 +110,7 @@ default (`limit` 1 to 100, `nextCursor` for the next page):
 | `from`, `to` | ISO 8601 with `Z` or an offset; `from` inclusive, `to` exclusive. At most 400 days apart; the last 30 days when `from` is left out. Without `to` there is no upper bound. |
 | `action` | Up to 20 values (repeat the key); each an action name (`member.removed`) or a prefix (`member.*`). |
 | `actorType`, `actorId` | `user`, `api_token`, `runner`, `system`, `webhook`, `anonymous` or `operator`; the actor's id. |
-| `targetType`, `targetId` | The target of the event (`organization`, `member`, `invitation`, …). |
+| `targetType`, `targetId` | The target of the event (`organization`, `user`, `invitation`, …), as the table of [what is recorded](#what-is-recorded) names it: a change to a member has the target `user`. |
 | `outcome` | `success`, `denied` or `failure`. |
 
 Each item: `{ id, occurredAt, actor: { type, id, displayName }, action, target, outcome, ip, userAgent, requestId,

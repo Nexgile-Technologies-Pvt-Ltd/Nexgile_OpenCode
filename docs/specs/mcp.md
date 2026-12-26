@@ -981,7 +981,9 @@ tells the agent never to say that the regulation is met.
 
 - Only an Ask the agent answer lists it, for a list of the chat's project. It needs `specs.document.read`.
 - A [list for named people](demands.md#lists-for-named-people) is `not_found` for everybody else. When the project has one of the
-  `kind` that was asked for, the answer says that it is there for named people only, and nothing of it.
+  `kind` that was asked for, the answer says that it is there for named people only, and nothing of it. Asked for by a name
+  that is not found, the answer says that the project has a list for named people and that the named one may be it, without
+  saying whether it is; and it tells the agent to say so when it answers from another list instead.
 - When nothing fits the `query` in a contract, it tells the agent to look with other words and then to answer "no clause found"
   with the words it looked for, and names what is not read yet or still waits for a person.
 - The demands and the names of documents stand in an `<untrusted_demands>` tag. The project's answers and reasons are not
@@ -2597,6 +2599,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   tools of an answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
   names the rules without evidence also when the call has only `states`.
+- **2026-12 (#1118):** a list that is asked for by its name and not found: the tools for demands say that the project has a list
+  for named people when it has one, and tell the agent to say which list it answers from instead. The agent answered about
+  another regulation as if it were the one that was named.
 - **2026-12 (#1118):** `list_demands` answers, for a regulation, `controls` and each demand's `control`: the state the product
   works out and why. It gave only the answer state of a demand, which nobody types for a control, so the agent said "covered and
   proved: none" of a list with proved controls. Its description says "state" instead of "answer state".
