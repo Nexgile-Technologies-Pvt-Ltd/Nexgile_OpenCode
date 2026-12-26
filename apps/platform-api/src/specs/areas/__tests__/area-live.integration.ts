@@ -200,6 +200,29 @@ describe('live events', () => {
     await Promise.all([sue.close(), whole.close()])
   })
 
+  test('a feature or a spec that leaves the part is told to the open pages, without a word about where it went', async () => {
+    const move = (parentId: string) => s.w.call(s.P.whole, 'PATCH', s.org(`/documents/${s.features.parcels}/position`), { parentId })
+    const change = (documentIds: string[]) => s.w.call(s.P.whole, 'PUT', s.org(`/specs/${s.shipping.specId}/features`), { documentIds })
+    const mine = '"verb":"specs.area_member.changed","objectType":"member"'
+    const times = (e: EventStream) => e.text.split(mine).length - 1
+    for (const [what, run, back] of [
+      ['a move', () => move(s.features.pricing), () => move(s.features.shipping)],
+      ['another feature', () => change([s.features.pricing]), () => change([s.features.parcels])],
+    ] as Array<[string, () => Promise<unknown>, () => Promise<unknown>]>) {
+      const [sue, whole] = [await events(s.P.sue), await events(s.P.whole)]
+      await run()
+      await until(() => times(sue) === 1, `the word of ${what}`)
+      expect({ what, traces: traces(s, sue.text), whole: times(whole) }).toEqual({ what, traces: [], whole: 0 })
+      await back()
+      await until(() => times(sue) === 2, `the word of the way back of ${what}`)
+      // nothing changed for them: nothing more is said
+      await comment(s.shipping.docs.requirements!)
+      await tick(500)
+      expect(times(sue)).toBe(2)
+      await Promise.all([sue.close(), whole.close()])
+    }
+  })
+
   test('the stream ends once the role is taken away; another part has no stream at all', async () => {
     const [sue, com] = [await events(s.P.sue), await events(s.P.com)]
     expect((await s.w.call(s.P.lead, 'DELETE', s.of(`/area-members/${s.P.sue.userId}`))).status).toBe(204)

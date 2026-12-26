@@ -18,6 +18,9 @@
  *   they cannot read (a deleted spec's) are left out, apart from the delete of a project's own document (a feature,
  *   product or design document) or of an API contract of a spec that stays (DSI-1), which everyone who reads the
  *   project could read (DOC-2.2: open trees drop it; an open spec page drops the contract's tab).
+ * - SGN-7: somebody with a role on a part gets the events of their part only, so nothing tells them of the change that
+ *   takes a feature or a spec out of it. Their stream remembers what the part holds, and says that their own access
+ *   changed when that is something else: an open page reads its list again, and learns nothing about the rest.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
@@ -97,6 +100,8 @@ interface Stream {
   userId: string
   /** SGN-7: whether it was opened as one that a role on a part of the project is enough for. */
   areas: boolean
+  /** What that part held at the last read (`partOf`); empty when it is not known, and for every other stream. */
+  part: string
   last: bigint
   send(text: string): void
   end(): void
@@ -112,6 +117,20 @@ export interface ProjectEventStreamsDeps {
   pollMs?: number
   heartbeatMs?: number
   maxPerPerson?: number
+}
+
+/**
+ * The features and specs that a person with a part of the project sees in it, as one short text (SGN-7: `tx` shows them their
+ * part only); empty for everybody else, who hears of each change by its own event.
+ */
+async function partOf(tx: OrgTx, projectId: string, userId: string): Promise<string> {
+  const [row] = await tx.named('specs.events.part')<{ part: string }>`
+    select md5(coalesce(string_agg(t.id::text, ',' order by t.id), '')) as part from (
+      select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null
+      union all
+      select id from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null) t
+    having exists (select 1 from spec_project_area_features f where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.user_id = ${userId})`
+  return row?.part ?? ''
 }
 
 /** The open event streams of this instance, and the one listener that wakes them. */
@@ -147,13 +166,17 @@ export class ProjectEventStreams {
         select coalesce(max(id), 0)::text as id from spec_activity where org_id = ${tx.orgId} and project_id = ${input.projectId}`
       last = BigInt(row?.id ?? '0')
     }
+    const areas = tx.areasOf === input.userId
+    // a resumed stream does not know what the part held before, so its first read says that it changed
+    const part = areas && input.after === null ? await partOf(tx, input.projectId, input.userId) : ''
     this.perPerson.set(key, (this.perPerson.get(key) ?? 0) + 1)
     let controller: ReadableStreamDefaultController<Uint8Array> | null = null
     const stream: Stream = {
       orgId: tx.orgId,
       projectId: input.projectId,
       userId: input.userId,
-      areas: tx.areasOf === input.userId,
+      areas,
+      part,
       last,
       closed: false,
       reading: null,
@@ -284,7 +307,7 @@ export class ProjectEventStreams {
               and (d.spec_id is null or (d.kind = 'contract' and s.deleted_at is null))`
           if (gone) deletes.add(r.id)
         }
-        return { rows, readable, deletes }
+        return { rows, readable, deletes, part: stream.areas ? await partOf(tx, stream.projectId, stream.userId) : '' }
       },
       { userId: stream.userId, areas: stream.areas, name: 'specs.events.read' },
     )
@@ -298,6 +321,10 @@ export class ProjectEventStreams {
       stream.last = BigInt(r.id)
       if (r.documentId && !out.readable.get(r.documentId) && !out.deletes.has(r.id)) continue
       stream.send(sseMessage(toProjectEvent(r)))
+    }
+    if (stream.part !== out.part) {
+      stream.part = out.part
+      stream.send(sseMessage({ id: stream.last.toString(), type: 'member.changed', verb: 'specs.area_member.changed', objectType: 'member', objectId: stream.userId, at: new Date().toISOString() }))
     }
     return out.rows.length === BATCH
   }
