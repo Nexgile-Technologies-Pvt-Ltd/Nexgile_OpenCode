@@ -13,6 +13,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { useKept } from '../tests/use-kept'
@@ -36,20 +37,22 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
 
   // The focus follows what the person does, and stays where it is when a page opens by its address
   const heading = useRef<HTMLHeadingElement>(null)
-  const isMoving = useRef(false)
-  const onMove = useCallback(() => { isMoving.current = true }, [])
+  const moving = useRef<TakeFocus | null>(null)
+  const onMove = useCallback(() => { moving.current = focusLater() }, [])
   const onArrived = useCallback(() => {
-    if (!isMoving.current) return
-    isMoving.current = false
-    heading.current?.focus()
+    moving.current?.(heading.current)
+    moving.current = null
   }, [])
-  const onStarted = useCallback<StartFormProps['onStarted']>(([first]) => {
-    isMoving.current = true
+  // The person may have gone on by the time of the answer
+  const isStillThere = useStillAt(`${place.open} ${place.again} ${place.step}`)
+  const onStarted = useCallback<StartFormProps['onStarted']>(([first], focus) => {
+    if (!isStillThere()) return
+    moving.current = focus
     navigateShell(hrefOf({ open: first!.id }))
-  }, [hrefOf])
+  }, [hrefOf, isStillThere])
   const onTestMade = useCallback((path: string) => {
-    void onReload().finally(() => navigateShell(studioProjectPath(org.slug, project.id, 'code', { file: path })))
-  }, [onReload, org.slug, project.id])
+    void onReload().finally(() => { if (isStillThere()) navigateShell(studioProjectPath(org.slug, project.id, 'code', { file: path })) })
+  }, [onReload, isStillThere, org.slug, project.id])
 
   const shared = { client, params, hrefOf, onMove, heading }
   return (

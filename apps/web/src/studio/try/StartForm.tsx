@@ -14,6 +14,7 @@ import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
 import { FIELD, LABEL } from '../tests/parts'
@@ -22,7 +23,7 @@ import { draftOf, isKeptInput, isToKeep, readInput, type InputDraft, type ReadIn
 import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
 import { areasFor, inputOfStep, NOTHING, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
-import { NOT_READY } from './words'
+import { NOT_READY, tryProblem } from './words'
 
 /** The try before the new one, with its input and, when the new one begins at a step, what this step got. */
 export interface Before {
@@ -45,7 +46,7 @@ export interface StartFormProps {
   before: Before | null
   mayManageRuntimes: boolean
   heading?: RefObject<HTMLHeadingElement>
-  onStarted(tries: readonly StudioTry[]): void
+  onStarted(tries: readonly StudioTry[], focus: TakeFocus): void
   /** What stands in the way may have changed meanwhile. */
   onRefused(): void
 }
@@ -98,6 +99,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
     if (asked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [asked])
   const once = useOnce()
+  const press = usePress(tryProblem)
 
   const change = (next: InputDraft) => {
     if (thing) write({ inputs: { ...inputs, [keyOf(thing)]: next } })
@@ -118,14 +120,16 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
       runtimeId: area.runtimeId, area: area.area, version, start: { kind: thing.kind, id: thing.id }, models: taken,
       ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input } }) } } : { input: given.input }),
     }
+    const now = press()
     setBusy(true)
     setError(null)
     try {
       const { tries } = await once(body, (idempotencyKey) => client.call('studio.tries.start', { params, body }, { idempotencyKey }))
       keepUnsent(unsent, null)
-      onStarted(tries)
+      onStarted(tries, now.focus)
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
       if (reasonOf(caught)) onRefused()
     }
     setBusy(false)

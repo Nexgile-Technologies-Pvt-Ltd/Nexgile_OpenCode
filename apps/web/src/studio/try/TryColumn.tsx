@@ -7,6 +7,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { Problem } from '../changes/parts'
 import { dollars } from '../runtimes/runtime-words'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { canBeTest } from './as-test'
 import { Refused, Shown } from './parts'
@@ -17,7 +18,7 @@ import { StepCard } from './StepCard'
 import { endedWith, needsSomebody, tookMs, type StepName } from './steps'
 import { isForGood, type SaidToTry, type SeenTry, type TryStore } from './try-store'
 import type { Say } from './use-saying'
-import { failureWords, stepTitle, tookWords, TRY_STATES } from './words'
+import { failureWords, stepTitle, tookWords, tryProblem, TRY_STATES } from './words'
 
 const NOTHING_SAID: readonly SaidToTry[] = []
 
@@ -57,18 +58,21 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
     return inPlace(isOver ? all.map((step) => endedWith(step, endedAt)) : all, standingOf)
   }, [seen?.steps, isOver, endedAt, standingOf])
   const once = useOnce()
+  const press = usePress(tryProblem)
   const say = useCallback<Say>(async (what) => {
     const { number } = await once(what, (idempotencyKey) => client.call('studio.tries.say', { params: { ...params, tryId }, body: { what } }, { idempotencyKey }))
     store.now()
     return number
   }, [client, params, store, tryId, once])
   const stop = async () => {
+    const now = press()
     setBusy(true)
     setRefused(null)
     try {
       await client.call('studio.tries.stop', { params: { ...params, tryId } })
     } catch (caught) {
       setRefused(caught)
+      now.failed(caught)
     }
     store.now()
     setBusy(false)

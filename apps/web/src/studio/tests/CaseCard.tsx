@@ -7,10 +7,12 @@ import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
+import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { isGroup, isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { dayWords } from '../words'
 import { FIELD, LABEL, Refused, SUMMARY, ValueField, Values } from './parts'
+import { testsProblem } from './problems'
 import { asTyped, decisionWords, fromPlaces, placesIn, typedValue, type Field, type Fields } from './values'
 
 interface CaseCardProps {
@@ -23,7 +25,7 @@ interface CaseCardProps {
   mayDecide: boolean
   onChanged(one: StudioTestCase, words: string): void
   /** Somebody else was faster: the page shows what is true now. */
-  onOutdated(): void
+  onOutdated(focus: TakeFocus): void
 }
 
 export function CaseCard({ client, params, one, number, fields, kind, mayDecide, onChanged, onOutdated }: CaseCardProps) {
@@ -36,7 +38,9 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
   const [error, setError] = useState<unknown>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const { now } = one
+  const press = usePress(testsProblem)
   const lock = async () => {
+    const pressed = press()
     setBusy(true)
     setError(null)
     try {
@@ -44,6 +48,7 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
       onChanged({ ...one, locked: !one.locked, revision: one.revision + 1 }, t(one.locked ? 'studio.tests.done.oneOpened' : 'studio.tests.done.oneLocked'))
     } catch (caught) {
       setError(caught)
+      pressed.failed(caught)
     }
     setBusy(false)
   }
@@ -87,10 +92,10 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
         <Decide
           client={client} params={params} one={one} fields={fields.decision} withRule={kind === 'rule' && now?.decision !== null && now !== null} describedBy={`${id}-title`}
           place={place} onCancel={one.state === 'open' ? null : () => setDeciding(false)} onOutdated={onOutdated}
-          onDecided={(next) => {
+          onDecided={(next, focus) => {
             setDeciding(false)
             onChanged(next, t(next.state === 'left_out' ? 'studio.tests.done.leftOut' : 'studio.tests.done.decided'))
-            heading.current?.focus()
+            focus(heading.current)
           }}
         />
       )}
@@ -135,9 +140,9 @@ interface DecideProps {
   describedBy: string
   /** Where unsent words about this case stay. */
   place: string
-  onDecided(one: StudioTestCase): void
+  onDecided(one: StudioTestCase, focus: TakeFocus): void
   onCancel: (() => void) | null
-  onOutdated(): void
+  onOutdated(focus: TakeFocus): void
 }
 
 /** Who was right: one of the people, today's rule, neither of them, or nobody, so that the case is no test. */
@@ -164,6 +169,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
     keepUnsent(place, written)
   }
   const once = useOnce()
+  const press = usePress(testsProblem)
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -174,17 +180,19 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
     setTouched(true)
     if (busy || chosen === null || (chosen === 'other' && values.some(([, value]) => value === undefined))) return
     const said = /^said-(\d+)$/.exec(chosen)?.[1]
+    const now = press()
     setBusy(true)
     setError(null)
     try {
       const body = { revision: one.revision, note, ...(said !== undefined ? { who: 'person' as const, said: Number(said) } : { who: chosen as 'rule' | 'other' | 'nobody', ...(chosen === 'other' && { right: fromPlaces(values) as Fields }) }) }
       const decided = await once(body, (idempotencyKey) => client.call('studio.tests.decide', { params: { ...params, caseId: one.id }, body }, { idempotencyKey }))
       keepUnsent(place, null)
-      onDecided(decided)
+      onDecided(decided, now.focus)
     } catch (caught) {
       setError(caught)
       setBusy(false)
-      if (reasonOf(caught) === 'changed') onOutdated()
+      now.failed(caught)
+      if (reasonOf(caught) === 'changed') onOutdated(now.focus)
     }
   }
   return (

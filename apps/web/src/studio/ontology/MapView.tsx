@@ -13,6 +13,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
+import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { Decisions } from './Decisions'
@@ -20,10 +21,11 @@ import { EntryStore } from './entry-store'
 import { EntryView } from './EntryView'
 import { FilePage } from './FilePage'
 import { MapList } from './MapList'
+import { mapProblem } from './map-words'
 import { MapStore } from './map-store'
 import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
-import { keyText, placeOf, queryOf, type MapFilters, type MapPlace } from './place'
+import { keyText, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
 import { TogetherPage } from './TogetherPage'
 
 /** After these the person is done with the entry. After the others they look at the same one again. */
@@ -66,33 +68,43 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
     void one.read()
   }, [version, list, one])
   const openText = openKey && keyText(openKey)
-  useEffect(() => void one.open(placeOf(`?entry=${encodeURIComponent(openText ?? '')}`).entry), [one, openText])
+  // When the person leaves the page, no entry is shown any more: what fails from then on is told elsewhere
+  useShown(() => {
+    void one.open(placeOf(`?entry=${encodeURIComponent(openText ?? '')}`).entry)
+    return () => void one.open(null)
+  }, [one, openText])
 
   // --- The focus follows what the person does, and stays where it is when a page opens by its address ---------------------------------------
 
   const heading = useRef<HTMLHeadingElement>(null)
-  const isMoving = useRef(false)
-  const move = () => { isMoving.current = true }
+  /** Of the last press, until the page shows what it was for. */
+  const moving = useRef<TakeFocus | null>(null)
+  const move = (focus = focusLater()) => { moving.current = focus }
+  /** `focus`: for what nobody here pressed for. */
+  const arrive = useCallback((place: HTMLElement | null, focus: TakeFocus | null = null) => {
+    (moving.current ?? focus)?.(place)
+    moving.current = null
+  }, [])
   const isShown = shown.entry !== null && openKey !== null && shown.entry.kind === openKey.kind && shown.entry.id === openKey.id
   useEffect(() => {
-    if (!isMoving.current || !isShown) return
-    isMoving.current = false
-    heading.current?.focus()
-  }, [isShown, openText])
+    if (isShown) arrive(heading.current)
+  }, [arrive, isShown, openText])
   const news = shown.was !== null || shown.refused !== null
-  useEffect(() => { if (news) heading.current?.focus() }, [news])
+  useEffect(() => { if (news) arrive(heading.current, focusLater(null)) }, [arrive, news])
   const finished = useRef<HTMLHeadingElement>(null)
   const isFinished = done !== null && openKey === null && page === null
-  useEffect(() => { if (isFinished) finished.current?.focus() }, [isFinished])
+  useEffect(() => { if (isFinished) arrive(finished.current, focusLater(null)) }, [arrive, isFinished])
 
   // --- Decisions -----------------------------------------------------------------------------------------------------------------------
 
-  const goOn = async (from: StudioMapKey) => {
+  const isOpen = useStillAt('')
+  const isAt = (key: StudioMapKey) => isOpen() && sameKey(placeOf(window.location.search).entry, key)
+  const goOn = async (from: StudioMapKey, focus: TakeFocus) => {
     const next = await list.nextAfter(from)
-    // The person may have opened another one while the next page of the list was read
-    if (placeOf(window.location.search).entry && keyText(placeOf(window.location.search).entry!) !== keyText(from)) return
-    move()
-    navigateShell(path({ entry: next }), { replace: true })
+    // The person may have gone on by themselves meanwhile, or changed what the list shows
+    if (!isAt(from)) return
+    move(focus)
+    navigateShell(path({ filters: placeOf(window.location.search).filters, entry: next }), { replace: true })
   }
   const took = (entry: StudioMapEntry, newVersion: number | null) => {
     list.changed(entry)
@@ -102,28 +114,34 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
       void onReload()
     }
   }
-  const decide = async (body: StudioMapDecide) => {
-    const decided = await one.decide(body)
+  /** The person may be at another entry by the time of the answer, so what is decided about is said with it. */
+  const send = (about: StudioMapEntry, body: StudioMapDecide) =>
+    one.decide({ kind: about.kind, id: about.id }, body, (error) => tellElsewhere(t, error, { what: about.title.trim() || about.id, to: hrefOf(about), problemOf: mapProblem }))
+  const decide = async (about: StudioMapEntry, body: StudioMapDecide, focus = focusLater()) => {
+    move(focus)
+    const decided = await send(about, body)
     if (!decided) return
     const { entry } = decided
     const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
     setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
-    if (GOES_ON.has(body.decision)) await goOn(entry)
+    if (GOES_ON.has(body.decision)) await goOn(entry, focus)
     took(entry, decided.version)
-    if (!GOES_ON.has(body.decision)) heading.current?.focus()
+    if (!GOES_ON.has(body.decision) && isAt(entry)) arrive(heading.current)
   }
   const change = async (content: Record<string, unknown>, approve: boolean) => {
     const { entry } = shown
     if (!entry) return
-    if (!approve) return decide({ decision: 'change', revision: entry.revision, content })
-    const changed = await one.decide({ decision: 'change', revision: entry.revision, content })
+    if (!approve) return decide(entry, { decision: 'change', revision: entry.revision, content })
+    const focus = focusLater()
+    move(focus)
+    const changed = await send(entry, { decision: 'change', revision: entry.revision, content })
     if (!changed) return
     const { blocks, digest, revision, title, id } = changed.entry
-    if (blocks.length === 0 && digest) return decide({ decision: 'approve', seen: digest, revision })
+    if (blocks.length === 0 && digest) return decide(changed.entry, { decision: 'approve', seen: digest, revision }, focus)
     // It is saved, and the page says what is still in the way
     setDone({ words: t('studio.map.done.change', { title: title.trim() || id }), key: null })
     took(changed.entry, changed.version)
-    heading.current?.focus()
+    if (isAt(entry)) arrive(heading.current)
   }
   const choose = (items: readonly StudioMapItem[], isChosen: boolean) => setChosen((all) => {
     const next = new Map(all)
@@ -136,7 +154,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
   const later = () => {
     if (!shown.entry) return
     setDone(null)
-    void goOn(shown.entry)
+    void goOn(shown.entry, focusLater())
   }
 
   // --- The page ------------------------------------------------------------------------------------------------------------------------
@@ -179,9 +197,9 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
               <EntryView
                 ref={heading} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
                 tableHref={tableHrefOf(shown.entry!)}
-                onDecide={(body) => void decide(body)} onSeen={() => { one.seen(); heading.current?.focus() }}
+                onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
               >
-                {mayDecide && <Decisions key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} onDecide={(body) => void decide(body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {mayDecide && <Decisions key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>
@@ -191,11 +209,14 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
             items={[...chosen.values()]} client={client} params={params} hrefOf={hrefOf} onTakeOut={(some) => choose(some, false)}
             onApproved={({ approved, version: made }) => {
               own.current.add(made)
-              setChosen(new Map())
+              setChosen((all) => { const next = new Map(all); for (const one of approved) next.delete(keyText(one)); return next })
               setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
-              void list.read(filters)
+              void list.read(list.getSnapshot().filters)
               void onReload()
-              navigateShell(path({}), { replace: true })
+              if (!isOpen()) return
+              // The person may look at one of the entries by now
+              const now = placeOf(window.location.search)
+              if (now.page === 'together') navigateShell(path({ filters: now.filters }), { replace: true })
             }}
           />
         )}

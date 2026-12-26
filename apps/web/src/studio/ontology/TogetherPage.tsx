@@ -8,10 +8,11 @@ import { type StudioMapApproved, type StudioMapEntry, type StudioMapItem, type S
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { ownerWords } from './entry-words'
 import { CheckLines, failedChecks, Origin, Says } from './EntryView'
-import { conflictOf } from './map-words'
+import { conflictOf, mapProblem } from './map-words'
 import { LINK, Marks, Problem } from './parts'
 import { keyText } from './place'
 
@@ -36,6 +37,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
   const [failed, setFailed] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const once = useOnce()
+  const press = usePress(mapProblem)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
 
@@ -84,6 +86,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
   const approve = async () => {
     if (!isRead || busy || blocked.length > 0) return
     const body = { entries: entries.map((entry) => ({ kind: entry!.kind, id: entry!.id, seen: entry!.digest!, revision: entry!.revision })) }
+    const now = press()
     setBusy(true)
     setError(null)
     try {
@@ -91,6 +94,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
     } catch (caught) {
       setError(caught)
       setBusy(false)
+      now.failed(caught)
       // what changed meanwhile is shown as it is now
       const changed = (conflictOf(caught)?.entries ?? []).filter(({ reason }) => reason === 'changed' || reason === 'decided')
       if (changed.length > 0) await load(changed)

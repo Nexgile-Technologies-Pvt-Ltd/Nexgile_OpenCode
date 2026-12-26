@@ -20,6 +20,16 @@ export function connectRequestToasts(toast: Toast) {
   }
 }
 
+/** For a message that belongs to no page, as soon as there is a toaster. */
+export function withRequestToasts(show: (toast: Toast) => void): void {
+  if (host) return show(host)
+  const stop = subscribe(() => {
+    if (!host) return
+    stop()
+    show(host)
+  })
+}
+
 export function useRequestToasts() {
   return useSyncExternalStore(subscribe, () => host, () => null)
 }

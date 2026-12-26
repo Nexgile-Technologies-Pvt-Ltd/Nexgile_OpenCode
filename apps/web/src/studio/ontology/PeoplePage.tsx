@@ -6,6 +6,8 @@ import { TriangleAlert } from 'lucide-react'
 import type { StudioMapList, StudioMapReviewers } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
+import { mapProblem } from './map-words'
 import { FIELD, Problem } from './parts'
 
 export function PeoplePage({ client, params, settings, mayDecide, onSettings }: { client: StudioClient; params: { orgId: string; projectId: string }; settings: StudioMapList['settings'] | undefined; mayDecide: boolean; onSettings(): void }) {
@@ -26,7 +28,9 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
     }
   }, [client, orgId, projectId])
   useEffect(() => void read(), [read])
+  const press = usePress(mapProblem)
   const change = async (peopleForFinal: number) => {
+    const now = press()
     setBusy(true)
     setError(null)
     try {
@@ -34,6 +38,7 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
       onSettings()
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
     }
     setBusy(false)
   }

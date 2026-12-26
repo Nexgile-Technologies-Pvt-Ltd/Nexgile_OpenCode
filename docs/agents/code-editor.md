@@ -123,6 +123,21 @@ A route of Studio that changes something and may not happen twice says `idempote
 A new Runtime has no key, because its answer holds a code that is shown once: after a lost answer the same press makes a new code for the
 Runtime that the first one made (`apps/web/src/studio/runtimes/dialogs.tsx`).
 
+### While an answer is on its way
+
+Nobody has to wait for an answer: a person approves an entry and opens the next one, or goes to another view.
+
+| What the person does meanwhile | What the answer does |
+| --- | --- |
+| Opens another entry, release, try, chat or set, or another view | changes what it is about, and does not pull them back. The words about it do not stand above something else |
+| Types into a field, or goes to another button | leaves the focus there. Only when nobody uses it, the focus goes to what the answer brought |
+| Filters or searches the list of the map | leaves the filters alone, and the next entry is one of those that they leave |
+| Goes on, and it did not work | a notice says so on whatever page they are, with the reason and **Go there**. It stays until the person closes it. What they had written is still in its form |
+
+All of it is in `apps/web/src/studio/meanwhile.ts`: a page or a form calls `usePress` at the press, and gets what the answer may do;
+`useStillAt` says whether the person is still where they pressed. A new view goes to another page or moves the focus after an answer only
+through these. `e2e/studio/slow-answers.e2e.ts` holds the answers back.
+
 ## How large, how fast
 
 Measured on 25 December 2026 with the production build and Chromium on a machine with 4 cores (`code-large.e2e.ts`, `code-findings.e2e.ts`,

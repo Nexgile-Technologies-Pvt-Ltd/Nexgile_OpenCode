@@ -12,9 +12,11 @@ import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
+import { usePress, type TakeFocus } from '../meanwhile'
 import { ColumnsForm } from './ColumnsForm'
 import { FileCases } from './FileCases'
 import { FIELD, LABEL, Refused, Section } from './parts'
+import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { formOf, readingOf, startPlaces, wrongIn, type ReadingForm } from './reading-form'
 
@@ -56,26 +58,24 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
 
   const answer = useRef<HTMLHeadingElement>(null)
   const columns = useRef<HTMLFormElement>(null)
-  const isAnswered = useRef(false)
+  const press = usePress(testsProblem)
+  /** Of the press that the last answer is for, until the page shows it. */
+  const answered = useRef<TakeFocus | null>(null)
   /** What does not fit is where the person goes on. */
-  const toWrong = () => {
-    const first = columns.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-part-problem]')
-    first?.focus()
-    return first !== null && first !== undefined
-  }
+  const wrongPlace = () => columns.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-part-problem]')
   useEffect(() => {
-    if (!isAnswered.current) return
-    isAnswered.current = false
-    if (!toWrong()) answer.current?.focus()
+    answered.current?.(wrongPlace() ?? answer.current)
+    answered.current = null
   }, [looked, kept])
   const [asked, setAsked] = useState(0)
   useEffect(() => {
-    if (asked > 0) toWrong()
+    if (asked > 0) wrongPlace()?.focus()
   }, [asked])
 
   /** Asks what is in the file. What the person said about its columns stays, when these are the same. */
   async function open(name: string, bytes: number, look: Look) {
     const mine = ++turn.current
+    const { focus } = press()
     setFile({ name, bytes, look })
     setBusy('file')
     setError(null)
@@ -85,7 +85,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
     try {
       const next = await client.call('studio.tests.lookPast', { params: at, body: look })
       if (mine !== turn.current) return
-      isAnswered.current = true
+      answered.current = focus
       setLooked(next)
       setForm(form && looked && next.file.columns.join('\n') === looked.file.columns.join('\n') ? form : formOf(next))
       setTouched(false)
@@ -99,7 +99,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
   }
 
   async function choose(chosen: File) {
-    turn.current += 1
+    const mine = ++turn.current
     setFile(null)
     setLooked(null)
     setForm(null)
@@ -110,10 +110,12 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
     setRefused(problem && t(problem, { name: chosen.name, max: formatBytes(LARGEST) }))
     if (problem) return
     try {
-      await open(chosen.name, chosen.size, { content: await contentOf(chosen) })
+      const content = await contentOf(chosen)
+      // a small file that was chosen after a large one is read before it
+      if (mine === turn.current) await open(chosen.name, chosen.size, { content })
     } catch {
       // the file was moved, or the browser may not read it
-      setRefused(t('studio.tests.file.unreadable', { name: chosen.name }))
+      if (mine === turn.current) setRefused(t('studio.tests.file.unreadable', { name: chosen.name }))
     }
   }
 
@@ -126,12 +128,13 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
     if (wrong.length > 0) setAsked(asked + 1)
     if (!file || !reading || busy || wrong.length > 0) return
     const mine = ++turn.current
+    const { focus } = press()
     setBusy('cases')
     setError(null)
     try {
       const next = await client.call('studio.tests.lookPast', { params: at, body: { ...file.look, reading } })
       if (mine !== turn.current) return
-      isAnswered.current = true
+      answered.current = focus
       setLooked(next)
       setSeen(JSON.stringify(reading))
       setLeaveOut([])
@@ -143,11 +146,12 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
 
   async function keep() {
     if (!file || !reading || !looked?.read || !isFresh || busy) return
+    const now = press()
     setBusy('keep')
     setError(null)
     try {
       const done = await client.call('studio.tests.keepPast', { params: at, body: { ...file.look, reading, seen: looked.read.seen, leaveOut: [...leaveOut] } })
-      isAnswered.current = true
+      answered.current = now.focus
       setKept(done)
       setFile(null)
       setLooked(null)
@@ -155,6 +159,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
       onKept()
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
       // the rules changed meanwhile: these are not the cases any more
       if (reasonOf(caught) === 'other_cases') setSeen(null)
     }

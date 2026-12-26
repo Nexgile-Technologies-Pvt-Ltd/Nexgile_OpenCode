@@ -33,6 +33,10 @@ export class MapStore {
   /** Counts the reads, so that an answer for old filters that comes late changes nothing. */
   private turn = 0
   private adding: Promise<void> | null = null
+  /** The last read of the list. It never fails: `error` says why there is none. */
+  private last: Promise<void> = Promise.resolve()
+  /** What is shown is still from other filters than the ones that the person has chosen. */
+  private isOfOthers = false
   /** The entries that the person decided about or left for later, so that "the next one" is never one of them. */
   private readonly passed = new Set<string>()
 
@@ -46,9 +50,16 @@ export class MapStore {
   readonly getSnapshot = (): MapSnapshot => this.snapshot
 
   /** Reads the list with these filters. With the same ones again it keeps what is shown until the answer is there. */
-  async read(filters: MapFilters): Promise<void> {
+  read(filters: MapFilters): Promise<void> {
+    return this.last = this.readAll(filters)
+  }
+
+  private async readAll(filters: MapFilters): Promise<void> {
     const isSame = JSON.stringify(filters) === JSON.stringify(this.snapshot.filters)
-    if (!isSame) this.passed.clear()
+    if (!isSame) {
+      this.passed.clear()
+      this.isOfOthers = true
+    }
     const turn = ++this.turn
     this.adding = null
     this.set({ ...this.snapshot, filters, reading: true })
@@ -62,9 +73,12 @@ export class MapStore {
         entries.push(...list.entries)
       } while (list.next !== null && entries.length < wanted)
       const { entries: _entries, next, ...about } = list
+      this.isOfOthers = false
       this.set({ about, entries, next, filters, error: null, reading: false })
     } catch (error) {
-      if (turn === this.turn) this.set({ ...this.snapshot, error, reading: false })
+      if (turn !== this.turn) return
+      this.isOfOthers = false
+      this.set({ ...this.snapshot, error, reading: false })
     }
   }
 
@@ -92,6 +106,8 @@ export class MapStore {
 
   /** The entry to look at after this one: the one behind it, or else the first that the person has not decided about yet. Null: that was all. */
   async nextAfter(key: StudioMapKey): Promise<StudioMapKey | null> {
+    // The person has just chosen other filters: the next one is one of those that they leave
+    while (this.isOfOthers) await this.last
     this.passed.add(keyText(key))
     const waiting = (items: readonly StudioMapItem[]) => items.find((item) => waits(item) && !this.passed.has(keyText(item)))
     for (;;) {
@@ -118,7 +134,9 @@ export class MapStore {
       states[item.state] += 1
     }
     this.set({ ...this.snapshot, about: { ...about, states, total: about.total - (stays ? 0 : 1) }, entries: entries.flatMap((one, at) => (at !== index ? [one] : stays ? [item] : [])) })
-    if (next !== null && entries.length - index <= SOON) void this.more()
+    // A list that is on its way may have been read before the decision
+    if (this.snapshot.reading) void this.read(filters)
+    else if (next !== null && entries.length - index <= SOON) void this.more()
   }
 
   private page(filters: MapFilters, after: string | null, limit = PAGE): Promise<StudioMapList> {

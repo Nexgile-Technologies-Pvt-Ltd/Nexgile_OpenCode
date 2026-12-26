@@ -11,6 +11,7 @@ import { platform } from '../../shell/platform'
 import { Findings } from '../canvas/Findings'
 import { Problem, Reading, SCROLLS } from '../changes/parts'
 import type { ProjectViewProps } from '../project/views'
+import { usePress } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
 import { ConnectForm } from './ConnectForm'
 import { Connected } from './Connected'
@@ -23,6 +24,7 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
   const store = useMemo(() => new GitStore(platform, org.orgId, project.id), [org.orgId, project.id])
   const { git, error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [isChanging, setChanging] = useState(false)
+  const press = usePress()
   const [isDisconnecting, setDisconnecting] = useState(false)
   const connection = git?.connection ?? null
   const mayManage = roleAllows(org.role, 'studio.git.manage')
@@ -95,7 +97,7 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
           describe={studioProblem}
           onClose={() => setDisconnecting(false)}
           onConfirm={async () => {
-            await store.disconnect()
+            await press().watch(store.disconnect())
             setDisconnecting(false)
           }}
         />

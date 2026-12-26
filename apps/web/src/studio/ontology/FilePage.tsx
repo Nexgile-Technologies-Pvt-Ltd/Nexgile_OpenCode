@@ -8,9 +8,11 @@ import { createIdempotencyKey, STUDIO_MAP_LEFT_OUT, type StudioMapChecked, type 
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
 import { DraftsStanding, useStanding } from './DraftsStanding'
 import { kindWord } from './entry-words'
 import { readMapFile, type MapFile } from './map-file'
+import { mapProblem } from './map-words'
 import { Problem } from './parts'
 
 /** The programs that write such a file (docs/agents/ontology-sql.md, docs/agents/map-checks.md). */
@@ -30,12 +32,18 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
   const standing = useStanding(() => setFile((now) => now && { ...now, key: createIdempotencyKey() }))
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
+  const press = usePress(mapProblem)
+  /** Counts the files that were chosen. */
+  const turn = useRef(0)
   const choose = async (chosen: File | undefined) => {
     setReport(null)
     setError(null)
     setFile(null)
+    const mine = ++turn.current
     if (!chosen) return
     const found = readMapFile(await chosen.text())
+    // a small file that was chosen after a large one is read before it
+    if (mine !== turn.current) return
     setFile({ name: chosen.name, found, key: createIdempotencyKey() })
   }
   const send = async () => {
@@ -43,6 +51,7 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
     const { found: { kind, body }, key: idempotencyKey } = file
     const more = kind === 'drafts' ? standing.read() : {}
     if (more === null) return
+    const now = press()
     setBusy(true)
     setError(null)
     try {
@@ -53,6 +62,7 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
       onDone()
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
     }
     setBusy(false)
   }

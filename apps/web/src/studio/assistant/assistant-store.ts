@@ -2,13 +2,12 @@
  * The chat with Studio's assistant as its page has it (STU-3): the person's chats, the one that is open with its messages and its draft, and
  * the answer while it is written. An answer to a question that nobody asks any more, such as the one about the chat before, changes nothing.
  */
-import {
-  createIdempotencyKey,
-  type PlatformClient, type StudioAnswerDelta, type StudioAnswerDone, type StudioAssistant, type StudioChat, type StudioChatMessage, type StudioChatSend, type StudioChatSummary, type StudioDraft,
-  type StudioDraftAccepted,
+import type {
+  PlatformClient, StudioAnswerDelta, StudioAnswerDone, StudioAssistant, StudioChat, StudioChatMessage, StudioChatSend, StudioChatSummary, StudioDraft, StudioDraftAccepted,
 } from '@nexgile/platform-client'
 import { readSse, type SseEvent } from '../../notifications/sse'
 import { codeOf, isHandledBySession, statusOf } from '../../shell/errors'
+import { makeOnce } from '../once'
 import { untilGone } from '../studio-errors'
 
 export type AssistantClient = Pick<PlatformClient, 'call' | 'events'>
@@ -52,9 +51,16 @@ export class AssistantStore {
   private retry: ReturnType<typeof setTimeout> | null = null
   private wait = RETRY_MS
   /** The same message for a second press after a lost answer. */
-  private last = { what: '', key: '' }
+  private readonly once = makeOnce()
+  /** What is on its way, by its chat: the person may look at another one meanwhile. */
+  private readonly onWay = new Map<string | null, Doing>()
+  private isOpen = true
 
-  constructor(private readonly client: AssistantClient, private readonly orgId: string, private readonly projectId: string) {}
+  /** `onMissed`: what the person pressed did not work, and its chat is not shown any more. */
+  constructor(
+    private readonly client: AssistantClient, private readonly orgId: string, private readonly projectId: string,
+    private readonly onMissed: (error: unknown, chatId: string | null) => void = () => {},
+  ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -88,7 +94,7 @@ export class AssistantStore {
   open(chatId: string | null): void {
     if (chatId === this.snapshot.chatId) return
     this.leave()
-    this.set({ chatId, ...NO_CHAT })
+    this.set({ chatId, ...NO_CHAT, doing: this.onWay.get(chatId) ?? null })
     if (chatId !== null) void this.readChat()
   }
 
@@ -120,8 +126,26 @@ export class AssistantStore {
     }
   }
 
-  /** The page is gone, or shows another chat. */
-  leave(): void {
+  /** The page is there. */
+  begin(): void {
+    this.isOpen = true
+    void this.readAbout()
+    // a view that was left and is shown again before the next one was there
+    void this.readChat()
+  }
+
+  /** The page is gone. What is still on its way is told by `onMissed` when it fails. */
+  end(): void {
+    this.isOpen = false
+    this.leave()
+  }
+
+  private isShown(chatId: string | null): boolean {
+    return this.isOpen && this.snapshot.chatId === chatId
+  }
+
+  /** The chat is not shown any more. */
+  private leave(): void {
     this.stream?.stop.abort()
     this.stream = null
     if (this.retry !== null) clearTimeout(this.retry)
@@ -213,17 +237,20 @@ export class AssistantStore {
   private async act<T>(doing: Doing, what: unknown, run: (idempotencyKey: string) => Promise<T>): Promise<T | null> {
     if (this.snapshot.doing !== null) return null
     const { chatId } = this.snapshot
-    const text = JSON.stringify([doing, chatId, what])
-    if (this.last.what !== text) this.last = { what: text, key: createIdempotencyKey() }
+    this.onWay.set(chatId, doing)
     this.set({ doing, problem: null })
     try {
-      const answer = await run(this.last.key)
-      this.last = { what: '', key: '' }
+      const answer = await this.once([doing, chatId, what], run)
+      this.onWay.delete(chatId)
       if (this.snapshot.chatId === chatId) this.set({ doing: null })
       return answer
     } catch (error) {
-      if (this.snapshot.chatId !== chatId) return null
-      this.set({ doing: null, problem: { doing, error } })
+      this.onWay.delete(chatId)
+      if (this.snapshot.chatId === chatId) this.set({ doing: null, problem: { doing, error } })
+      if (!this.isShown(chatId)) {
+        this.onMissed(error, chatId)
+        return null
+      }
       // Somebody was faster, maybe the person in another window: the page shows how it is now
       if ([404, 409].includes(statusOf(error) ?? 0)) void this.readChat()
       if (codeOf(error) === 'agent_not_ready') void this.readAbout()
@@ -240,10 +267,10 @@ export class AssistantStore {
         : this.client.call('studio.assistant.send', { params: this.paramsOf(chatId), body }, { idempotencyKey }))
     if (!sent) return null
     const { chat, message, answer } = sent
-    if (this.snapshot.chatId !== chatId) return chat.id
+    this.keepSummary(chat)
+    if (!this.isShown(chatId)) return chat.id
     if (chatId === null) this.set({ chatId: chat.id, ...NO_CHAT, chat: { chat, messages: [] } })
     this.keep(message, answer)
-    this.keepSummary(chat)
     this.follow()
     // The service may have brought the draft over a newer version before it sent the message, and says so in a line of the chat
     if (chatId !== null && this.snapshot.draft) void this.readChat()

@@ -7,6 +7,7 @@ import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-part
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { navigateShell } from '../../shell/router'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { studioProblem } from '../studio-errors'
@@ -49,11 +50,13 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   const field = useRef<HTMLInputElement>(null)
   // The same project for a second press after a lost answer, and a new one for another name or beginning
   const once = useOnce()
+  const press = usePress()
   const make = async () => {
     const wanted = title.trim()
     if (busy) return
     setIsMissing(wanted === '')
     if (wanted === '') return field.current?.focus()
+    const now = press()
     setBusy(true)
     setError(null)
     try {
@@ -61,10 +64,11 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       const message = beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
       const body = { title: wanted, files, message }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
-      navigateShell(studioProjectPath(orgSlug, id))
+      if (now.isThere()) navigateShell(studioProjectPath(orgSlug, id))
     } catch (caught) {
       setError(caught)
       setBusy(false)
+      now.failed(caught)
     }
   }
   const problem = error === null ? null : studioProblem(error)

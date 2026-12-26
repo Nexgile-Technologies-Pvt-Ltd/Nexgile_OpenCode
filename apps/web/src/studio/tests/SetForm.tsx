@@ -5,9 +5,11 @@ import { STUDIO_TESTED_KINDS, STUDIO_TESTS_LIMITS, type StudioTested, type Studi
 import { PrimaryButton, TextField } from '../../pages/page-parts'
 import { useSession } from '../../shell/session'
 import type { StudioClient } from '../home-store'
+import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { FIELD, LABEL, Refused } from './parts'
+import { testsProblem } from './problems'
 
 interface SetFormProps {
   client: StudioClient
@@ -16,7 +18,7 @@ interface SetFormProps {
   tests: StudioTests
   /** Null for a new one. */
   set: StudioTestSet | null
-  onDone(set: StudioTestSet): void
+  onDone(set: StudioTestSet, focus: TakeFocus): void
 }
 
 /** What stands in the form. */
@@ -50,18 +52,20 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const once = useOnce()
+  const press = usePress(testsProblem)
   const noTitle = isTouched && title.trim() === ''
   const noOwner = isTouched && owner === ''
 
-  const done = (saved: StudioTestSet) => {
-    keepUnsent(place, null)
-    onDone(saved)
-  }
   async function submit(event: FormEvent) {
     event.preventDefault()
     setTouched(true)
     const chosen = tests.tested.find((one) => nameOf(one) === tested)
     if (busy || title.trim() === '' || owner === '' || (!set && !chosen)) return
+    const { focus, failed } = press()
+    const done = (saved: StudioTestSet) => {
+      keepUnsent(place, null)
+      onDone(saved, focus)
+    }
     setBusy(true)
     setError(null)
     try {
@@ -71,6 +75,7 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
     } catch (caught) {
       setError(caught)
       setBusy(false)
+      failed(caught)
     }
   }
 

@@ -9,6 +9,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { settingsPath } from '../../settings/registry'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK } from '../changes/parts'
+import { usePress } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
 
 const OUT = { target: '_blank', rel: 'noreferrer' } as const
@@ -71,10 +72,12 @@ export function Connected({ connection, orgSlug, mayEdit, mayManage, onLook, onC
   const [refused, setRefused] = useState<unknown>(null)
   const [asking, setAsking] = useState(false)
   const problem = refused === null ? null : studioProblem(refused)
+  const press = usePress()
   const look = async () => {
+    const now = press()
     setAsking(true)
     setRefused(null)
-    await onLook().catch(setRefused)
+    await now.watch(onLook()).catch(setRefused)
     setAsking(false)
   }
   const facts = [

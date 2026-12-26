@@ -11,6 +11,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { FilePage } from './FilePage'
@@ -36,22 +37,26 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
 
   // The focus follows what the person does, and stays where it is when a page opens by its address
   const heading = useRef<HTMLHeadingElement>(null)
-  const isMoving = useRef(false)
-  const go = useCallback((to: Partial<TestsPlace>, words: string | null = null, replace = false) => {
-    isMoving.current = true
+  const moving = useRef<TakeFocus | null>(null)
+  // The person may have gone on by the time of the answer, and its words are not about what they see now
+  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list}`)
+  const go = (to: Partial<TestsPlace>, words: string, focus: TakeFocus) => {
+    if (!isStillThere()) return
+    moving.current = focus
     setDone(words)
-    navigateShell(hrefOf(to), { replace })
-  }, [hrefOf])
+    navigateShell(hrefOf(to), { replace: true })
+  }
+  const onSay = (words: string | null) => { if (isStillThere()) setDone(words) }
   const onMove = () => {
-    isMoving.current = true
+    moving.current = focusLater()
     setDone(null)
   }
   const where = `${place.set} ${place.page}`
   const isThere = tests !== null
   useEffect(() => {
-    if (!isMoving.current || !isThere) return
-    isMoving.current = false
-    heading.current?.focus()
+    if (!isThere) return
+    moving.current?.(heading.current)
+    moving.current = null
   }, [where, isThere])
 
   const set: StudioTestSet | undefined = tests?.sets.find(({ id }) => id === place.set)
@@ -69,17 +74,17 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
         {!tests && error === null && <Reading text={t('studio.tests.reading')} />}
         {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} onChanged={again} onReload={onReload} />}
         {tests && place.page === 'new' && (mayEdit
-          ? <SetForm {...shared} tests={tests} set={null} onDone={(made) => { again(); go({ set: made.id, page: 'file' }, t('studio.tests.done.created', { title: made.title }), true) }} />
+          ? <SetForm {...shared} tests={tests} set={null} onDone={(made, focus) => { again(); go({ set: made.id, page: 'file' }, t('studio.tests.done.created', { title: made.title }), focus) }} />
           : <p>{t('studio.errors.notAllowed')}</p>)}
         {tests && place.set !== null && !set && <p data-set-gone="">{t('studio.tests.set.gone')}</p>}
-        {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm {...shared} key={set.id} tests={tests} set={set} onDone={(changed) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), true) }} />}
+        {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm {...shared} key={set.id} tests={tests} set={set} onDone={(changed, focus) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), focus) }} />}
         {tests && set && place.page === 'file' && mayEdit && (
           <FilePage {...shared} key={set.id} set={set} testedTitle={testedTitle!} model={read.package.model} onKept={again} />
         )}
         {tests && set && place.page === null && (
           <SetPage
             {...shared} key={set.id} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
-            onChanged={again} onSay={setDone} onDeleted={() => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), true) }}
+            onChanged={again} onSay={onSay} onDeleted={(focus) => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), focus) }}
           />
         )}
       </div>

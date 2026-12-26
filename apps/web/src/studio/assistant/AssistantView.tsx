@@ -19,6 +19,7 @@ import { AgentSetupCard } from '../../specs/agent/AgentSetupCard'
 import { comparisonPath, FORMS } from '../changes/comparison'
 import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
 import { studioProjectPath } from '../paths'
+import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
 import type { ProjectViewProps } from '../project/views'
 import { AssistantStore, writtenNow, type AssistantClient } from './assistant-store'
 import { AttachedStore } from './attached'
@@ -47,10 +48,13 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   const wanted = query.get('chat') ?? ''
   const chatId = UUID.test(wanted) ? wanted.toLowerCase() : null
 
-  const store = useMemo(() => new AssistantStore(client, org.orgId, project.id), [client, org.orgId, project.id])
+  const pathOfChat = useCallback((id: string | null, place: Readonly<Record<string, string | null | undefined>> = {}) => studioProjectPath(org.slug, project.id, 'assistant', { chat: id, ...place }), [org.slug, project.id])
+  const missed = useRef<(error: unknown, chatId: string | null) => void>(() => {})
+  missed.current = (error, of) => tellElsewhere(t, error, { to: pathOfChat(of), problemOf: () => assistantProblem(error) })
+  const store = useMemo(() => new AssistantStore(client, org.orgId, project.id, (error, of) => missed.current(error, of)), [client, org.orgId, project.id])
   const { about, aboutError, chat, chatError, draft, draftError, doing, problem } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-  useEffect(() => {
-    void store.readAbout()
+  useShown(() => {
+    store.begin()
     const again = () => {
       if (document.visibilityState !== 'visible') return
       void store.readAbout()
@@ -59,7 +63,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
     document.addEventListener('visibilitychange', again)
     return () => {
       document.removeEventListener('visibilitychange', again)
-      store.leave()
+      store.end()
     }
   }, [store])
   useEffect(() => store.open(chatId), [store, chatId])
@@ -89,8 +93,9 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   useEffect(() => () => attached.leave(), [attached])
   useEffect(() => attached.open(chatId), [attached, chatId])
   const waiting = attached.of(chatId)
+  const isOpen = useStillAt('')
+  const isStillThere = useStillAt(chatId ?? '')
   const [saved, setSaved] = useState<{ chatId: string; version: StudioVersion; errors: number } | null>(null)
-  const pathOfChat = useCallback((id: string | null, place: Readonly<Record<string, string | null | undefined>> = {}) => studioProjectPath(org.slug, project.id, 'assistant', { chat: id, ...place }), [org.slug, project.id])
   const send = async (body: Parameters<AssistantStore['send']>[0]) => {
     setSaved(null)
     const id = await store.send(body)
@@ -103,14 +108,18 @@ function Assistant({ project, version, files, read, findings, onReload, client =
     const documents = given.map(({ id }) => id)
     const isSent = await send({ text: text.trim() === '' ? t('studio.assistant.documents.message', { documents: formatList(given.map(({ name }) => name)) }) : text, ...(documents.length > 0 && { documents }) })
     if (!isSent) return
-    setText('', chatId)
+    // Who left the assistant and came back may have written something else by now
+    if (isOpen() || unsentText(project.id, chatId) === text) setText('', chatId)
     attached.sent(chatId)
   }
 
   // --- The draft -------------------------------------------------------------------------------------------------------------------------
 
+  /** Of the last press about the draft, until the page says what became of it. */
+  const taking = useRef<TakeFocus | null>(null)
   const take = async (some?: string[]) => {
     if (!draft || chatId === null) return
+    taking.current = focusLater()
     const taken = await store.take(draft.revision, some)
     if (!taken) return
     setSaved({ chatId, version: taken.version, errors: taken.check?.errors ?? 0 })
@@ -119,7 +128,11 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   const isSaved = saved !== null && saved.chatId === chatId
   const savedLine = useRef<HTMLDivElement>(null)
   // The button that was pressed may be gone with the draft
-  useEffect(() => { if (isSaved) savedLine.current?.focus() }, [isSaved, saved])
+  useEffect(() => {
+    if (!isSaved) return
+    taking.current?.(savedLine.current)
+    taking.current = null
+  }, [isSaved, saved])
   const ask = (words: string) => {
     setText(text.trim() === '' ? words : `${text.trimEnd()}\n${words}`)
     if (query.has('show')) navigateShell(pathOfChat(chatId))
@@ -152,7 +165,8 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   const goneLine = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!isGone) return
-    goneLine.current?.focus()
+    (taking.current ?? focusLater(null))(goneLine.current)
+    taking.current = null
     // Taken there, it is a newer version of the project
     void reload.current()
   }, [isGone])
@@ -213,7 +227,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
                 await store.remove(id)
                 keepUnsentText(project.id, id, '')
                 keepUnsentDocuments(project.id, id, [])
-                navigateShell(pathOfChat(null), { replace: true })
+                if (isStillThere()) navigateShell(pathOfChat(null), { replace: true })
               }}
             />
           )}

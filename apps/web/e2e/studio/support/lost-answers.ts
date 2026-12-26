@@ -1,4 +1,4 @@
-/** A server that is away, and answers that never arrive (#1587). */
+/** A server that is away, answers that never arrive (#1587), and answers that take their time (#1618). */
 import type { Page } from '@playwright/test'
 
 /** The addresses of the service whose end is `path`. The page of the browser may have the same end. */
@@ -22,4 +22,33 @@ export async function serverAway(page: Page, path: RegExp): Promise<{ back(): Pr
   const match = ofService(path)
   await page.route(match, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body><h1>502 Bad Gateway</h1></body></html>' }))
   return { back: () => page.unroute(match) }
+}
+
+/**
+ * The next request to `path` takes its time, so that the test can go on working like a person who does not wait. The service has done it when
+ * `reached` is there, and the page hears of it with `arrive()`. `isWaiting`: the request itself waits, so that somebody else can be faster.
+ */
+export async function slowAnswer(page: Page, path: RegExp, { method = 'POST', isWaiting = false } = {}): Promise<{ reached: Promise<void>; arrive(): Promise<void> }> {
+  const [reached, gate, given] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  let isTaken = false
+  await page.route(ofService(path), async (route) => {
+    if (route.request().method() !== method || isTaken) return route.fallback()
+    isTaken = true
+    const early = isWaiting ? null : await route.fetch()
+    reached.resolve()
+    await gate.promise
+    await route.fulfill({ response: early ?? await route.fetch() })
+    given.resolve()
+  })
+  return {
+    reached: reached.promise,
+    async arrive() {
+      const answer = page.waitForResponse((response) => ofService(path)(new URL(response.url())) && response.request().method() === method)
+      gate.resolve()
+      await given.promise
+      await (await answer).finished()
+      // what the page does with it: twice drawn
+      await page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())) }))
+    },
+  }
 }

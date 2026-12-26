@@ -21,7 +21,7 @@ interface Call {
 type Answer = unknown | ((call: Call) => unknown)
 
 const stores: AssistantStore[] = []
-afterEach(() => { for (const store of stores.splice(0)) store.leave() })
+afterEach(() => { for (const store of stores.splice(0)) store.end() })
 
 /** Answers by the last word of the route. What the test changes in `answers` counts from the next call on. */
 function setUp(answers: Record<string, Answer> = {}) {
@@ -45,9 +45,10 @@ function setUp(answers: Record<string, Answer> = {}) {
       return { body }
     },
   } as unknown as AssistantClient
-  const store = new AssistantStore(client, ORG, PROJECT)
+  const missed: { chatId: string | null; why: string }[] = []
+  const store = new AssistantStore(client, ORG, PROJECT, (why, chatId) => missed.push({ chatId, why: (why as Error).message }))
   stores.push(store)
-  return { store, world, calls, streams, now: () => store.getSnapshot(), asked: () => calls.splice(0).map(({ route }) => route) }
+  return { store, world, calls, streams, missed, now: () => store.getSnapshot(), asked: () => calls.splice(0).map(({ route }) => route) }
 }
 /** Until everything that is on its way has arrived. */
 const settled = async () => { for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setTimeout(resolve, 0)) }
@@ -186,7 +187,7 @@ describe('the answer while it is written', () => {
   })
   test('leaving the page stops the stream, and what still comes changes nothing', async () => {
     const { store, streams, text } = await open()
-    store.leave()
+    store.end()
     expect(streams[0]!.signal.aborted).toBe(true)
     await settled()
     expect([text(), streams.length]).toEqual(['The', 1])
@@ -269,6 +270,55 @@ describe('writing', () => {
     await sending
     await settled()
     expect(now()).toMatchObject({ chatId: OTHER, doing: null, chat: { chat: { id: OTHER }, messages: [] } })
+  })
+  test('what fails after the person went on is told with its chat, and the open one says nothing about it', async () => {
+    for (const goOn of ['another chat', 'another page'] as const) {
+      const answer = later<unknown>()
+      const { store, now, missed } = setUp({ send: () => answer.promise, chat: ({ chatId }: Call) => ({ chat: summary({ id: chatId }), messages: [] }) })
+      store.open(CHAT)
+      await settled()
+      const sending = store.send({ text: 'Go' })
+      if (goOn === 'another chat') store.open(OTHER)
+      else store.end()
+      answer.reject(error(503, 'unavailable'))
+      expect(await sending).toBeNull()
+      expect(missed).toEqual([{ chatId: CHAT, why: 'unavailable' }])
+      if (goOn === 'another chat') expect(now()).toMatchObject({ chatId: OTHER, doing: null, problem: null })
+    }
+  })
+  test('back at the chat before the answer: the message is still on its way, and what went wrong stands there', async () => {
+    const answer = later<unknown>()
+    const { store, now, missed, calls } = setUp({ send: () => answer.promise, chat: ({ chatId }: Call) => ({ chat: summary({ id: chatId }), messages: [] }) })
+    store.open(CHAT)
+    await settled()
+    const sending = store.send({ text: 'Go' })
+    store.open(OTHER)
+    store.open(CHAT)
+    expect([now().doing, await store.send({ text: 'Go' })]).toEqual(['send', null])
+    answer.reject(error(503, 'unavailable'))
+    await sending
+    expect([now().doing, now().problem?.doing, missed, calls.filter(({ route }) => route === 'send').length]).toEqual([null, 'send', [], 1])
+  })
+  test('the chat of a first message is in the list, also when the person looks at another one by then', async () => {
+    const answer = later<unknown>()
+    const { store, now } = setUp({ start: () => answer.promise, get: assistant({ chats: [summary({ id: OTHER })] }), chat: ({ chatId }: Call) => ({ chat: summary({ id: chatId }), messages: [] }) })
+    await store.readAbout()
+    const sending = store.send({ text: 'Go' })
+    store.open(OTHER)
+    answer.resolve(sent())
+    expect(await sending).toBe(CHAT)
+    expect([now().chatId, now().about?.chats.map(({ id }) => id)]).toEqual([OTHER, [CHAT, OTHER]])
+  })
+  test('nothing is followed for a page that is gone', async () => {
+    const answer = later<unknown>()
+    const { store, now, streams } = setUp({ start: () => answer.promise })
+    store.begin()
+    const sending = store.send({ text: 'Go' })
+    store.end()
+    answer.resolve(sent())
+    expect(await sending).toBe(CHAT)
+    await settled()
+    expect([now().chatId, streams.length]).toEqual([null, 0])
   })
 })
 

@@ -2,12 +2,12 @@
  * One entry of the review (ONT-6). It is always the newest one that is shown, because an approval holds for exactly what the person saw.
  * When it says something else than a moment ago, `was` is what stood there, so that the page can say what changed.
  */
-import { createIdempotencyKey } from '@nexgile/platform-client'
 import type { StudioMapDecide, StudioMapDecided, StudioMapEntry, StudioMapKey } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 import { reasonOf } from '../../shell/errors'
+import { makeOnce } from '../once'
 import { keepUnsent } from '../unsent'
-import { sameKey, unsentAbout } from './place'
+import { keyText, sameKey, unsentAbout } from './place'
 
 export interface EntrySnapshot {
   key: StudioMapKey | null
@@ -29,8 +29,9 @@ export class EntryStore {
   private snapshot: EntrySnapshot = NOTHING
   private readonly listeners = new Set<() => void>()
   private turn = 0
-  /** The same key for the same decision, so that a second press after a lost answer is not a second decision. */
-  private last = { body: '', key: '' }
+  private readonly once = makeOnce()
+  /** The decisions that are on their way, by their entry: the person may look at another one meanwhile, and decide about that too. */
+  private readonly sending = new Map<string, StudioMapDecide['decision']>()
 
   constructor(private readonly client: StudioClient, private readonly orgId: string, private readonly projectId: string) {}
 
@@ -44,7 +45,7 @@ export class EntryStore {
   open(key: StudioMapKey | null): Promise<void> {
     if (sameKey(key, this.snapshot.key)) return Promise.resolve()
     this.turn++
-    this.set({ ...NOTHING, key })
+    this.set({ ...NOTHING, key, sending: (key && this.sending.get(keyText(key))) ?? null })
     return this.read()
   }
 
@@ -65,22 +66,33 @@ export class EntryStore {
     }
   }
 
-  /** Decides about the entry as it is shown. Null: it was refused, and `refused` says why. */
-  async decide(body: StudioMapDecide): Promise<StudioMapDecided | null> {
-    const { key, sending } = this.snapshot
-    if (!key || sending) return null
-    const text = JSON.stringify([key, body])
-    if (this.last.body !== text) this.last = { body: text, key: createIdempotencyKey() }
-    this.set({ ...this.snapshot, sending: body.decision, refused: null })
+  /**
+   * Decides about an entry as it was shown. Null: it was refused, and `refused` says why. When another entry is shown by then, or none,
+   * `onMissed` has the reason: nobody would read it here.
+   */
+  async decide(key: StudioMapKey, body: StudioMapDecide, onMissed: (error: unknown) => void): Promise<StudioMapDecided | null> {
+    const name = keyText(key)
+    if (this.sending.has(name)) return null
+    const isShown = () => sameKey(key, this.snapshot.key)
+    this.sending.set(name, body.decision)
+    if (isShown()) this.set({ ...this.snapshot, sending: body.decision, refused: null })
     try {
-      const decided = await this.client.call('studio.map.decide', { params: this.params(key), body }, { idempotencyKey: this.last.key })
-      this.turn++
+      const decided = await this.once([key, body], (idempotencyKey) => this.client.call('studio.map.decide', { params: this.params(key), body }, { idempotencyKey }))
+      this.sending.delete(name)
       // before the page shows the new entry, because its form begins with what is kept
       keepUnsent(unsentAbout(this.projectId, key), null)
-      if (sameKey(key, this.snapshot.key)) this.set({ ...this.snapshot, entry: decided.entry, was: null, error: null, reading: false, sending: null })
+      if (isShown()) {
+        // a read of this entry that is still on its way may have what stood there before
+        this.turn++
+        this.set({ ...this.snapshot, entry: decided.entry, was: null, error: null, reading: false, sending: null })
+      }
       return decided
     } catch (error) {
-      if (!sameKey(key, this.snapshot.key)) return null
+      this.sending.delete(name)
+      if (!isShown()) {
+        onMissed(error)
+        return null
+      }
       this.set({ ...this.snapshot, sending: null, refused: error })
       const reason = reasonOf(error)
       if (reason === 'changed' || reason === 'decided' || reason === 'nothing_to_approve') await this.read()

@@ -13,6 +13,7 @@ import { statusOf } from '../../shell/errors'
 import { useSession } from '../../shell/session'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
 import { isPassing, studioProblem, untilGone } from '../studio-errors'
 
 export type RuntimeAction = 'code' | 'rename' | 'takeBack' | 'remove'
@@ -99,17 +100,20 @@ function useNameForm(first: string, send: (name: string) => Promise<void>) {
   const [isMissing, setIsMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const press = usePress()
   const submit = async () => {
     const wanted = name.trim()
     if (busy) return
     setIsMissing(wanted === '')
     if (wanted === '') return
+    const now = press()
     setBusy(true)
     setError(null)
     try {
       await send(wanted)
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
     }
     setBusy(false)
   }
@@ -201,7 +205,8 @@ function CodeDialog(common: Common & { runtime: StudioRuntime }) {
 
 function Ask({ name, title, text, button, danger, onConfirm, onClose }: { name: string; title: string; text: ReactNode; button: string; danger?: boolean; onConfirm(): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
-  return <ConfirmDialog name={name} title={title} description={text} confirmLabel={button} busyLabel={t('studio.runtimes.busy')} danger={danger} onConfirm={onConfirm} onClose={onClose} describe={studioProblem} />
+  const press = usePress()
+  return <ConfirmDialog name={name} title={title} description={text} confirmLabel={button} busyLabel={t('studio.runtimes.busy')} danger={danger} onConfirm={() => press().watch(onConfirm())} onClose={onClose} describe={studioProblem} />
 }
 
 export function RuntimeDialog({ action, ...common }: Common & { action: RuntimeAction; runtime: StudioRuntime }) {

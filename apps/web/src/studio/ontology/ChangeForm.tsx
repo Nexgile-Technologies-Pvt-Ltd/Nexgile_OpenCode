@@ -45,7 +45,13 @@ export function ChangeForm({ entry, busy, first, isOlder = false, onWrite, onSav
 
   const form = useRef<HTMLFormElement>(null)
   const isText = text !== null
-  useEffect(() => form.current?.querySelector<HTMLElement>('input, textarea')?.focus(), [isText])
+  // A form that is there again with its entry leaves the focus to the entry. One that the person opens gets it
+  const shownAs = useRef(first ? isText : null)
+  useEffect(() => {
+    if (shownAs.current === isText) return
+    shownAs.current = isText
+    form.current?.querySelector<HTMLElement>('input, textarea')?.focus()
+  }, [isText])
 
   const textOf = (one: Content) => new TextDecoder().decode(bytesOfDraft(file, one))
   const write = (next: UnsavedChange) => {

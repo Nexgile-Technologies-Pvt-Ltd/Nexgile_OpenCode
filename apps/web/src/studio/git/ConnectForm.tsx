@@ -9,6 +9,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { usePress, type ProblemOf } from '../meanwhile'
 import type { StudioProblem } from '../studio-errors'
 import { branchFault, choicesOf, cleanFolder, connectProblem, folderFault, folderFor, type Choice } from './model'
 
@@ -48,6 +49,8 @@ export interface ConnectFormProps {
   onCancel?(): void
 }
 
+const connectWords: ProblemOf = (_, error) => connectProblem(error)
+
 export function ConnectForm(props: ConnectFormProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -84,6 +87,7 @@ function Fields({ client, orgId, project, connection, choices, onConnect, onCanc
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<StudioProblem | null>(null)
+  const press = usePress(connectWords)
 
   const branches = useBranches(client, orgId, chosen?.id)
   const branchName = branch.trim() || chosen?.defaultBranch
@@ -97,6 +101,7 @@ function Fields({ client, orgId, project, connection, choices, onConnect, onCanc
     event.preventDefault()
     setTouched(true)
     if (busy || !chosen || folderFault(folder) || branchFault(branch)) return
+    const now = press()
     setBusy(true)
     setProblem(null)
     try {
@@ -104,6 +109,7 @@ function Fields({ client, orgId, project, connection, choices, onConnect, onCanc
     } catch (error) {
       setProblem(connectProblem(error))
       setBusy(false)
+      now.failed(error)
     }
   }
 

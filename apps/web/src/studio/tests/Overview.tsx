@@ -6,8 +6,10 @@ import { formatNumber } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
 import { LINK } from '../changes/parts'
 import { Refused, resultWords, Section, SUMMARY } from './parts'
+import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { Untouched } from './Untouched'
 
@@ -74,7 +76,9 @@ function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick
   const [error, setError] = useState<unknown>(null)
   const [made, setMade] = useState<StudioTestsMade | null>(null)
   const { byHand, made: byProgram, old, without, unreadable } = tests.package
+  const press = usePress(testsProblem)
   const make = async () => {
+    const now = press()
     setBusy(true)
     setError(null)
     setMade(null)
@@ -84,6 +88,7 @@ function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick
       if (report.saved) await onReload()
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
       // somebody saved another version meanwhile: the next press is about that one
       void onReload()
     }

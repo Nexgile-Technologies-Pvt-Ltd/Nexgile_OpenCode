@@ -7,12 +7,14 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { testOf } from './as-test'
 import { Refused } from './parts'
 import { namesOf } from './steps'
 import { TryStore, type SeenTry } from './try-store'
 import { wholeTry } from './whole-try'
+import { tryProblem } from './words'
 
 const LONGEST_TITLE = 100
 
@@ -42,9 +44,11 @@ export function MakeTest({ client, params, read, version, seen, input, title: fi
   const all = whole?.seen ?? seen
   const made = useMemo(() => testOf(read.package, all, input, title.trim() === '' ? first : title.trim()), [read, all, input, title, first])
   const once = useOnce()
+  const press = usePress(tryProblem)
   const save = async () => {
     if (!whole || !made.text.ok || title.trim() === '') return
     const body = { base: version, message: t('studio.try.test.message', { title: title.trim() }).slice(0, 200), files: [{ path: made.path, content: made.text.text }], deleted: [] }
+    const now = press()
     setBusy(true)
     setError(null)
     try {
@@ -53,6 +57,7 @@ export function MakeTest({ client, params, read, version, seen, input, title: fi
     } catch (caught) {
       setError(caught)
       setBusy(false)
+      now.failed(caught)
     }
   }
   return (

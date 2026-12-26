@@ -47,10 +47,10 @@ export interface DecisionsProps {
   onLater(): void
 }
 
-function Reason({ id, label, hint, value, onChange, isMissing, disabled }: { id: string; label: string; hint?: ReactNode; value: string; onChange(value: string): void; isMissing?: boolean; disabled: boolean }) {
+function Reason({ id, isAgain, label, hint, value, onChange, isMissing, disabled }: { id: string; /** It is there with its entry, and nobody opened it now: the focus stays with the entry. */ isAgain: boolean; label: string; hint?: ReactNode; value: string; onChange(value: string): void; isMissing?: boolean; disabled: boolean }) {
   const { t } = useTranslation()
   const field = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => field.current?.focus(), [])
+  useEffect(() => { if (!isAgain) field.current?.focus() }, [isAgain])
   useEffect(() => { if (isMissing) field.current?.focus() }, [isMissing])
   const described = [hint ? `${id}-hint` : '', isMissing ? `${id}-missing` : ''].filter(Boolean).join(' ') || undefined
   return (
@@ -65,7 +65,7 @@ function Reason({ id, label, hint, value, onChange, isMissing, disabled }: { id:
 
 const NOT_GIVEN: Given = { to: NOBODY, note: '' }
 
-function Give({ entry, client, orgId, roles, busy, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: StudioMapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
+function Give({ entry, client, orgId, roles, busy, isAgain, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: StudioMapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; isAgain: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [given, setGiven] = useState<Given>({ to: firstTo, note: firstNote })
@@ -76,7 +76,7 @@ function Give({ entry, client, orgId, roles, busy, first: { to: firstTo, note: f
     onWrite(next.note === '' && next.to.role === '' && next.to.person === '' ? null : next)
   }
   const first = useRef<HTMLInputElement>(null)
-  useEffect(() => first.current?.focus(), [])
+  useEffect(() => { if (!isAgain) first.current?.focus() }, [isAgain])
   const give = () => {
     const chosen = ownerOf(to)
     if (typeof chosen === 'object') return onGive(chosen.owner, note.trim())
@@ -166,10 +166,10 @@ export function Decisions({ entry, sending, client, orgId, projectId, roles, onD
       {open === 'change' && (
         <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
       )}
-      {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
+      {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
       {open === 'note' && (
         <form onSubmit={(event) => { event.preventDefault(); approve() }} className="flex min-w-0 flex-col gap-3">
-          <Reason id={`${id}-note`} label={t('studio.map.decide.note')} value={note} onChange={(words) => writeNote('note', words)} disabled={busy} />
+          <Reason id={`${id}-note`} isAgain={unsent !== null} label={t('studio.map.decide.note')} value={note} onChange={(words) => writeNote('note', words)} disabled={busy} />
           <div className="flex flex-wrap gap-2">
             <PrimaryButton type="submit" disabled={busy} data-decide="approve">{t('studio.map.decide.approve')}</PrimaryButton>
             <SecondaryButton onClick={cancel} disabled={busy}>{t('common.cancel')}</SecondaryButton>
@@ -185,7 +185,7 @@ export function Decisions({ entry, sending, client, orgId, projectId, roles, onD
           className="flex min-w-0 flex-col gap-3"
         >
           <Reason
-            id={`${id}-reason`} label={t('studio.map.decide.reason')} value={note} isMissing={isMissing} disabled={busy}
+            id={`${id}-reason`} isAgain={unsent !== null} label={t('studio.map.decide.reason')} value={note} isMissing={isMissing} disabled={busy}
             hint={<>
               <p>{t(open === 'stop' ? 'studio.map.decide.stopMeans' : rejectMeans === 'back' ? 'studio.map.decide.backMeans' : 'studio.map.decide.outMeans')}</p>
               {inUse && <p className="mt-1 font-medium" data-in-use="">{t(open === 'reject' && rejectMeans === 'back' ? 'studio.map.decide.inUseBack' : 'studio.map.decide.inUse')}</p>}

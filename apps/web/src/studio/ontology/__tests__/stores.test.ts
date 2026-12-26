@@ -1,6 +1,6 @@
 /** What the review of the map reads and keeps (ONT-6): the list, the next entry, and the one entry that is open while other people work too. */
 import { describe, expect, test } from 'bun:test'
-import type { StudioMapItem, StudioMapList } from '@nexgile/platform-client'
+import type { StudioMapDecide, StudioMapItem, StudioMapList } from '@nexgile/platform-client'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { reasonOf } from '../../../shell/errors'
@@ -142,6 +142,38 @@ describe('the list', () => {
     expect(asked()).toEqual(['GET ?state=open&limit=50'])
   })
 
+  test('the next one is one of the filters that the person has just chosen, not of those before', async () => {
+    const slow = later<Answer>()
+    const { client } = setUp(({ path }) => (path.includes('search=money') ? slow.promise : ok(list([item('a'), item('b')]))))
+    const store = new MapStore(client, IDS.acme, IDS.created)
+    await store.read(NO_FILTERS)
+    const money = store.read({ ...NO_FILTERS, search: 'money' })
+    const next = store.nextAfter({ kind: 'rule', id: 'a' })
+    slow.give(ok(list([item('a'), item('m-1'), item('m-2')])))
+    await money
+    expect(await next).toEqual({ kind: 'rule', id: 'm-1' })
+    // and when it cannot be read, nobody waits for ever
+    const other = new MapStore(setUp(({ path }) => (path.includes('search=') ? errorAnswer(403, 'forbidden') : ok(list([item('a')])))).client, IDS.acme, IDS.created)
+    await other.read(NO_FILTERS)
+    void other.read({ ...NO_FILTERS, search: 'x' })
+    expect(await other.nextAfter({ kind: 'rule', id: 'a' })).toBeNull()
+  })
+
+  test('a list that was read before a decision and arrives after it does not bring the old state back', async () => {
+    const slow = later<Answer>()
+    const answers: (Answer | Promise<Answer>)[] = [ok(list([item('a'), item('b')])), slow.promise, ok(list([item('b')]))]
+    const { client, asked } = setUp(() => answers.shift()!)
+    const store = new MapStore(client, IDS.acme, IDS.created)
+    await store.read(NO_FILTERS)
+    const before = store.read(NO_FILTERS)
+    store.changed(item('a', { state: 'approved', revision: 2 }))
+    expect(ids(store.getSnapshot().entries)).toBe('b')
+    slow.give(ok(list([item('a'), item('b')])))
+    await before
+    while (store.getSnapshot().reading) await Bun.sleep(0)
+    expect([ids(store.getSnapshot().entries), asked().length]).toEqual(['b', 3])
+  })
+
   test('near the end the next page is read before somebody waits for it', async () => {
     const { store, asked } = paged(80)
     await store.read(NO_FILTERS)
@@ -156,6 +188,7 @@ describe('the list', () => {
 
 describe('the entry that is open', () => {
   const KEY = { kind: 'rule' as const, id: 'refund-allowed' }
+  const decide = (store: EntryStore, body: StudioMapDecide, onMissed: (error: unknown) => void = () => { throw new Error('It was shown.') }) => store.decide(KEY, body, onMissed)
   const first = entry({ revision: 1 })
   function open(answer: { get: Answer | Promise<Answer>; decide?: Answer | Promise<Answer> }) {
     const server = answer
@@ -200,11 +233,11 @@ describe('the entry that is open', () => {
     await store.open(KEY)
     asked()
     server.get = ok(entry({ revision: 2, title: 'Other' }))
-    expect(await store.decide({ decision: 'approve', seen: DIGEST('a'), revision: 1 })).toBeNull()
+    expect(await decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })).toBeNull()
     expect(asked()).toEqual(['POST /entries/rule/refund-allowed', 'GET /entries/rule/refund-allowed'])
     expect([reasonOf(store.getSnapshot().refused), store.getSnapshot().was?.revision, store.getSnapshot().entry?.title, store.getSnapshot().sending]).toEqual(['changed', 1, 'Other', null])
     server.decide = errorAnswer(503, 'unavailable')
-    expect(await store.decide({ decision: 'approve', seen: DIGEST('a'), revision: 2 })).toBeNull()
+    expect(await decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 2 })).toBeNull()
     // the client tries a lost answer again by itself, and nothing is read
     expect(new Set(asked())).toEqual(new Set(['POST /entries/rule/refund-allowed']))
     expect(store.getSnapshot().refused).not.toBeNull()
@@ -214,17 +247,19 @@ describe('the entry that is open', () => {
     const { store, server, requests } = open({ get: ok(first), decide: errorAnswer(503, 'unavailable') })
     await store.open(KEY)
     const approve = { decision: 'approve', seen: DIGEST('a'), revision: 1 } as const
-    await store.decide(approve)
-    await store.decide(approve)
-    await store.decide({ ...approve, note: 'I asked.' })
+    await decide(store, approve)
+    await decide(store, approve)
+    await decide(store, { ...approve, note: 'I asked.' })
     server.decide = ok({ entry: entry({ revision: 2, state: 'approved' }), version: 2 })
-    const decided = await store.decide(approve)
+    const decided = await decide(store, approve)
     expect(decided?.version).toBe(2)
     const sent = requests.filter(({ method }) => method === 'POST').map(({ headers, body }) => ({ key: headers['idempotency-key'], note: (body as { note?: string }).note }))
     const keys = (from: number, to: number) => new Set(sent.slice(from, to).map(({ key }) => key))
     const noted = sent.findIndex(({ note }) => note !== undefined)
     expect(sent[0]!.key).toBeTruthy()
-    expect([noted > 1, keys(0, noted).size, keys(noted, sent.length - 1).size, new Set(sent.map(({ key }) => key)).size]).toEqual([true, 1, 1, 3])
+    expect([noted > 1, keys(0, noted).size, keys(noted, sent.length - 1).size, new Set(sent.map(({ key }) => key)).size]).toEqual([true, 1, 1, 2])
+    // nobody knows whether the first one arrived, so the last press is the first one again
+    expect(sent.at(-1)!.key).toBe(sent[0]!.key)
   })
 
   test('a double press is one decision, and its answer is what is shown without another request', async () => {
@@ -232,9 +267,9 @@ describe('the entry that is open', () => {
     const { store, asked } = open({ get: ok(first), decide: slow.promise })
     await store.open(KEY)
     asked()
-    const one = store.decide({ decision: 'approve', seen: DIGEST('a'), revision: 1 })
+    const one = decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })
     expect(store.getSnapshot().sending).toBe('approve')
-    expect(await store.decide({ decision: 'approve', seen: DIGEST('a'), revision: 1 })).toBeNull()
+    expect(await decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })).toBeNull()
     slow.give(ok({ entry: entry({ revision: 2, state: 'approved' }), version: 2 }))
     expect((await one)?.entry.state).toBe('approved')
     expect(store.getSnapshot()).toMatchObject({ entry: { state: 'approved', revision: 2 }, was: null, sending: null })
@@ -245,7 +280,7 @@ describe('the entry that is open', () => {
     const slow = later<Answer>()
     const { store, server } = open({ get: ok(first), decide: slow.promise })
     await store.open(KEY)
-    const one = store.decide({ decision: 'approve', seen: DIGEST('a'), revision: 1 })
+    const one = decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })
     server.get = ok(entry({ id: 'other', kind: 'link' }))
     await store.open({ kind: 'link', id: 'other' })
     slow.give(ok({ entry: entry({ revision: 2, state: 'approved' }), version: 2 }))
@@ -253,17 +288,81 @@ describe('the entry that is open', () => {
     expect([store.getSnapshot().entry?.id, store.getSnapshot().sending]).toEqual(['other', null])
   })
 
-  test('and when it was refused, the other entry says nothing about it', async () => {
-    const slow = later<Answer>()
-    const { store, server, asked } = open({ get: ok(first), decide: slow.promise })
+  test('and also when that other entry is still being read: it comes', async () => {
+    const [decision, reading] = [later<Answer>(), later<Answer>()]
+    const { store, server } = open({ get: ok(first), decide: decision.promise })
     await store.open(KEY)
-    const one = store.decide({ decision: 'approve', seen: DIGEST('a'), revision: 1 })
-    server.get = ok(entry({ id: 'other', kind: 'link' }))
-    await store.open({ kind: 'link', id: 'other' })
-    asked()
-    slow.give(errorAnswer(409, 'conflict', { reason: 'changed' }))
-    expect(await one).toBeNull()
-    expect([store.getSnapshot().entry?.id, store.getSnapshot().refused]).toEqual(['other', null])
-    expect(asked()).toEqual([])
+    const one = decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })
+    server.get = reading.promise
+    const other = store.open({ kind: 'link', id: 'other' })
+    decision.give(ok({ entry: entry({ revision: 2, state: 'approved' }), version: 2 }))
+    await one
+    reading.give(ok(entry({ id: 'other', kind: 'link' })))
+    await other
+    expect(store.getSnapshot()).toMatchObject({ entry: { id: 'other' }, reading: false, error: null })
+  })
+
+  test('a read of the entry itself that was asked before the decision does not bring the old one back', async () => {
+    const reading = later<Answer>()
+    const { store, server } = open({ get: ok(first), decide: ok({ entry: entry({ revision: 2, state: 'approved' }), version: 2 }) })
+    await store.open(KEY)
+    server.get = reading.promise
+    const old = store.read()
+    await decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })
+    reading.give(ok(first))
+    await old
+    expect(store.getSnapshot()).toMatchObject({ entry: { revision: 2, state: 'approved' }, was: null, reading: false })
+  })
+
+  test('refused, or lost, when another entry is open or none: whoever pressed hears why, and the other entry says nothing about it', async () => {
+    for (const next of [{ kind: 'link' as const, id: 'other' }, null]) {
+      const slow = later<Answer>()
+      const { store, server, asked } = open({ get: ok(first), decide: slow.promise })
+      await store.open(KEY)
+      const missed: unknown[] = []
+      const one = decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 }, (error) => missed.push(reasonOf(error)))
+      server.get = ok(entry({ id: 'other', kind: 'link' }))
+      await store.open(next)
+      asked()
+      slow.give(errorAnswer(409, 'conflict', { reason: 'changed' }))
+      expect(await one).toBeNull()
+      expect([missed, store.getSnapshot().entry?.id, store.getSnapshot().refused, asked()]).toEqual([['changed'], next?.id, null, []])
+    }
+  })
+
+  test('back at the entry before the answer: it is still on its way, no second one goes out, and the refusal stands there', async () => {
+    const slow = later<Answer>()
+    const { store, server, requests } = open({ get: ok(first), decide: slow.promise })
+    await store.open(KEY)
+    const one = decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })
+    await store.open(null)
+    server.get = ok(first)
+    await store.open(KEY)
+    expect(store.getSnapshot().sending).toBe('approve')
+    expect(await decide(store, { decision: 'approve', seen: DIGEST('a'), revision: 1 })).toBeNull()
+    slow.give(errorAnswer(409, 'conflict', { reason: 'blocked' }))
+    await one
+    expect(store.getSnapshot()).toMatchObject({ sending: null })
+    expect([reasonOf(store.getSnapshot().refused), requests.filter(({ method }) => method === 'POST').length]).toEqual(['blocked', 1])
+  })
+
+  test('two entries can be decided about at the same time, and their answers come in any order', async () => {
+    const answers = { [KEY.id]: later<Answer>(), other: later<Answer>() }
+    const { client } = setUp(({ method, path }) => {
+      const id = path.split('/').at(-1) as 'other'
+      return method === 'GET' ? ok(entry({ id, revision: 1 })) : answers[id].promise
+    })
+    const store = new EntryStore(client, IDS.acme, IDS.created)
+    const other = { kind: 'rule' as const, id: 'other' }
+    const body = { decision: 'approve', seen: DIGEST('a'), revision: 1 } as const
+    await store.open(KEY)
+    const one = decide(store, body)
+    await store.open(other)
+    const two = store.decide(other, body, () => {})
+    answers.other.give(ok({ entry: entry({ id: 'other', revision: 2, state: 'approved' }), version: 3 }))
+    expect((await two)?.version).toBe(3)
+    answers[KEY.id]!.give(ok({ entry: entry({ revision: 2, state: 'approved' }), version: 2 }))
+    expect((await one)?.entry.id).toBe(KEY.id)
+    expect(store.getSnapshot()).toMatchObject({ entry: { id: 'other', state: 'approved' }, sending: null })
   })
 })

@@ -8,6 +8,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
+import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { Needs } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep, WordsField } from './parts'
@@ -33,7 +34,7 @@ export interface ReleasesProps {
 }
 
 /** The form of a request. A press sends one, also when the answer to it is lost. */
-function AskForm({ client, params, page, forTests, onAsked, onChanged }: Pick<ReleasesProps, 'client' | 'params'> & { page: StudioReleasePage; forTests: boolean; onAsked(release: StudioRelease): void; onChanged(): void }) {
+function AskForm({ client, params, page, forTests, onAsked, onChanged }: Pick<ReleasesProps, 'client' | 'params'> & { page: StudioReleasePage; forTests: boolean; onAsked(release: StudioRelease, focus: TakeFocus): void; onChanged(): void }) {
   const { t } = useTranslation()
   const [words, setWords] = useUnsentText(`release.${forTests ? 'tests' : 'ask'}.${params.projectId}`)
   const [isTouched, setTouched] = useState(false)
@@ -42,11 +43,11 @@ function AskForm({ client, params, page, forTests, onAsked, onChanged }: Pick<Re
   const submit = () => {
     setTouched(true)
     if (words.trim() === '') return
-    void run('ask', async () => {
+    void run('ask', async ({ focus }) => {
       const body = { version: page.version, words, forTests }
       const release = await once(body, (idempotencyKey) => client.call('studio.releases.ask', { params, body }, { idempotencyKey }))
       setWords('')
-      onAsked(release)
+      onAsked(release, focus)
     })
   }
   const Button = forTests ? SecondaryButton : PrimaryButton
@@ -128,7 +129,7 @@ function AllReleases({ client, params, first, next, hrefOf, onMove }: Pick<Relea
 export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf, onMove, onArrived, onChanged, onSay, page, list, onAsked }: ReleasesProps & {
   page: StudioReleasePage
   list: { releases: readonly StudioRelease[]; next: string | null }
-  onAsked(release: StudioRelease): void
+  onAsked(release: StudioRelease, focus: TakeFocus): void
   /** Reads again what the page shows. */
   onChanged(): void
 }) {

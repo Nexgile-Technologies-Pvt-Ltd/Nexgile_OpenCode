@@ -6,6 +6,7 @@ import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleaseState } fr
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
+import { usePress, type Press } from '../meanwhile'
 import { releaseProblem } from './problems'
 import { nameOr } from './words'
 
@@ -88,20 +89,23 @@ export function useStep(onRefused?: () => void) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
   const running = useRef(false)
-  const run = useCallback(async (name: string, step: () => Promise<void>) => {
+  const press = usePress(releaseProblem)
+  const run = useCallback(async (name: string, step: (press: Press) => Promise<void>) => {
     if (running.current) return
+    const now = press()
     running.current = true
     setBusy(name)
     setError(null)
     try {
-      await step()
+      await step(now)
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
       // somebody else may have been faster: the page shows what is true now, beside why this was refused
       onRefused?.()
     }
     running.current = false
     setBusy(null)
-  }, [onRefused])
+  }, [press, onRefused])
   return { busy, error, run }
 }

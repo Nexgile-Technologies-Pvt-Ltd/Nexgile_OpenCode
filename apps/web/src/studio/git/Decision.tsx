@@ -9,6 +9,7 @@ import { PrimaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { comparisonPath } from '../changes/comparison'
 import { FOCUS, LINK } from '../changes/parts'
+import { usePress, type ProblemOf } from '../meanwhile'
 import type { StudioProblem } from '../studio-errors'
 import { decideProblem, decisionOf, filesInConflict, PROBLEM_WORDS, takeWords } from './model'
 
@@ -54,6 +55,8 @@ function FileChoice({ file, take, onTake }: { file: string; take: StudioGitTake 
   )
 }
 
+const decideWords: ProblemOf = (_, error) => decideProblem(error)
+
 function Decide({ problem, takes, onDecide }: { problem: StudioGitProblem; takes: readonly StudioGitTake[]; onDecide(body: StudioGitDecide): Promise<void> }) {
   const { t } = useTranslation()
   const name = useId()
@@ -62,6 +65,7 @@ function Decide({ problem, takes, onDecide }: { problem: StudioGitProblem; takes
   const [busy, setBusy] = useState(false)
   const [isMissing, setMissing] = useState(false)
   const [refused, setRefused] = useState<StudioProblem | null>(null)
+  const press = usePress(decideWords)
   const files = filesInConflict(problem)
   const places = files.reduce((sum, [, conflicts]) => sum + conflicts.length, 0)
   const more = files.length > 0 ? (problem.total ?? places) - places : 0
@@ -76,7 +80,7 @@ function Decide({ problem, takes, onDecide }: { problem: StudioGitProblem; takes
         if (take === null) return
         setBusy(true)
         setRefused(null)
-        onDecide(decisionOf(problem, take, ofFile)).catch((error: unknown) => {
+        press().watch(onDecide(decisionOf(problem, take, ofFile))).catch((error: unknown) => {
           setRefused(decideProblem(error))
           setBusy(false)
         })

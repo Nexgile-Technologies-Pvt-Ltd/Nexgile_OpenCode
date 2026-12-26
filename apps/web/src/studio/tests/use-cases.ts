@@ -26,6 +26,8 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
   const turn = useRef(0)
   const count = useRef(0)
   count.current = shown.cases?.length ?? 0
+  /** What this person decided. A page that was read before it, and arrives after it, still has what stood there. */
+  const decided = useRef(new Map<string, StudioTestCase>())
 
   const read = useCallback(async (from: string | null, wanted: number, before: readonly StudioTestCase[]): Promise<readonly StudioTestCase[] | null> => {
     const mine = ++turn.current
@@ -39,8 +41,12 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
         cases.push(...page.cases)
         ;[after, more] = [page.cases.at(-1)?.id ?? null, page.more]
       }
-      setShown({ cases, more, error: null, reading: false })
-      return cases
+      const now = cases.map((one) => {
+        const known = decided.current.get(one.id)
+        return known && known.revision > one.revision ? known : one
+      })
+      setShown({ cases: now, more, error: null, reading: false })
+      return now
     } catch (error) {
       if (mine === turn.current) setShown((now) => ({ ...now, error, reading: false }))
       return null
@@ -60,6 +66,9 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
   const next = useCallback(() => {
     if (shown.cases && !shown.reading) void read(shown.cases.at(-1)?.id ?? null, PAGE, shown.cases)
   }, [read, shown])
-  const put = useCallback((one: StudioTestCase) => setShown((now) => ({ ...now, cases: now.cases?.map((other) => (other.id === one.id ? one : other)) ?? null })), [])
+  const put = useCallback((one: StudioTestCase) => {
+    decided.current.set(one.id, one)
+    setShown((now) => ({ ...now, cases: now.cases?.map((other) => (other.id === one.id ? one : other)) ?? null }))
+  }, [])
   return { ...shown, next, again, put }
 }

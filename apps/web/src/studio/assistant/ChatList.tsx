@@ -7,10 +7,14 @@ import { formatDateTime } from '../../format'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS } from '../changes/parts'
+import { usePress, type ProblemOf } from '../meanwhile'
 import { assistantProblem } from './words'
+
+const problemOf: ProblemOf = (_, error) => assistantProblem(error)
 
 export function DeleteChat({ chat, onRemove, children, className }: { chat: StudioChatSummary; onRemove(chatId: string): Promise<void>; children?: string; className?: string }) {
   const { t } = useTranslation()
+  const press = usePress(problemOf)
   const [isAsking, setAsking] = useState(false)
   return (
     <>
@@ -28,7 +32,7 @@ export function DeleteChat({ chat, onRemove, children, className }: { chat: Stud
           describe={assistantProblem}
           onClose={() => setAsking(false)}
           onConfirm={async () => {
-            await onRemove(chat.id)
+            await press().watch(onRemove(chat.id))
             setAsking(false)
           }}
         />

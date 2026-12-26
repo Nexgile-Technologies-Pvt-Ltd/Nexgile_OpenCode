@@ -9,9 +9,11 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ShellLink } from '../../shell/ShellLink'
 import { Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { usePress, type TakeFocus } from '../meanwhile'
 import { studioProblem, untilGone } from '../studio-errors'
 import { CaseCard } from './CaseCard'
 import { FIELD, LABEL, Refused, resultWords, Section } from './parts'
+import { testsProblem } from './problems'
 import { CASE_LISTS, type CaseList, type TestsPlace } from './place'
 import { useCases } from './use-cases'
 import type { Field } from './values'
@@ -31,12 +33,13 @@ export interface SetPageProps {
   version: number
   onChanged(): void
   onSay(words: string | null): void
-  onDeleted(): void
+  onDeleted(focus: TakeFocus): void
 }
 
 export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTitle, fields, list, mayEdit, mayDecide, version, onChanged, onSay, onDeleted }: SetPageProps) {
   const { t } = useTranslation()
   const [isDeleting, setDeleting] = useState(false)
+  const press = usePress(testsProblem)
   const lists = CASE_LISTS.filter((name) => name !== 'locked' || mayDecide)
   const counts: Record<CaseList, number> = { open: set.cases.open, ready: set.cases.ready, locked: set.locked, left_out: set.cases.leftOut }
   const shown = list && lists.includes(list) ? list : set.cases.open > 0 ? 'open' : 'ready'
@@ -80,8 +83,9 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
           name="delete-test-set" danger title={t('studio.tests.delete.title', { title: set.title })} description={<p>{t('studio.tests.delete.text', { count: total, number: formatNumber(total) })}</p>}
           confirmLabel={t('studio.tests.delete.confirm')} busyLabel={t('studio.tests.delete.busy')} describe={studioProblem} onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            await untilGone(client.call('studio.tests.deleteSet', { params: { ...params, setId: set.id } }))
-            onDeleted()
+            const now = press()
+            await now.watch(untilGone(client.call('studio.tests.deleteSet', { params: { ...params, setId: set.id } })))
+            onDeleted(now.focus)
           }}
         />
       )}
@@ -100,8 +104,10 @@ function LockForm({ client, params, set, onLocked }: { client: StudioClient; par
   const [error, setError] = useState<unknown>(null)
   const number = /^\d{1,3}$/.test(share.trim()) ? Number(share) : 0
   const isWrong = number < 1 || number > 100
+  const press = usePress(testsProblem)
   const lock = async () => {
     if (isWrong || busy) return
+    const now = press()
     setBusy(true)
     setError(null)
     try {
@@ -109,6 +115,7 @@ function LockForm({ client, params, set, onLocked }: { client: StudioClient; par
       onLocked(changed > 0 ? t('studio.tests.done.locked', { count: changed, number: formatNumber(changed), all: formatNumber(locked) }) : t('studio.tests.done.lockedNone', { all: formatNumber(locked) }))
     } catch (caught) {
       setError(caught)
+      now.failed(caught)
     }
     setBusy(false)
   }
@@ -138,20 +145,20 @@ function CaseCards({ client, params, heading, set, fields, list, mayDecide, vers
     onChanged()
   }
   /** Somebody else was faster. A case that went to another list because of it goes with a word, and does not take the focus with it. */
-  const outdated = async (one: StudioTestCase) => {
+  const outdated = async (one: StudioTestCase, focus: TakeFocus) => {
     const now = await again()
     // after it: without open questions the page may show another list
     onChanged()
     if (now === null || now.some(({ id }) => id === one.id)) return
     onSay(t('studio.tests.decide.elsewhere'))
-    heading.current?.focus()
+    focus(heading.current)
   }
   if (!cases) return error === null ? <p role="status" className="text-secondary">{t('studio.tests.reading')}</p> : <Problem error={error} onRetry={() => void again()} />
   return (
     <div className="flex min-w-0 flex-col gap-3" data-cases={list} data-ready={reading ? undefined : ''}>
       <p className="text-secondary">{cases.length === 0 ? t(`studio.tests.cases.none.${list}`) : t(`studio.tests.cases.about.${list}`)}</p>
       <ul role="list" className="flex min-w-0 flex-col gap-3">
-        {cases.map((one, index) => <CaseCard key={one.id} client={client} params={{ ...params, setId: set.id }} one={one} number={index + 1} fields={fields} kind={set.tests.kind} mayDecide={mayDecide} onChanged={changed} onOutdated={() => void outdated(one)} />)}
+        {cases.map((one, index) => <CaseCard key={one.id} client={client} params={{ ...params, setId: set.id }} one={one} number={index + 1} fields={fields} kind={set.tests.kind} mayDecide={mayDecide} onChanged={changed} onOutdated={(focus) => void outdated(one, focus)} />)}
       </ul>
       {error !== null && <Problem error={error} onRetry={cases.length > 0 && more ? next : () => void again()} />}
       {more && <SecondaryButton onClick={next} disabled={reading} className="w-fit" data-more-cases="">{t(reading ? 'studio.tests.reading' : 'studio.tests.cases.more')}</SecondaryButton>}

@@ -58,7 +58,8 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
           </nav>
         )}
       </header>
-      <Suspense fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
+      {/* With a name of its own the view before goes at once: React would keep it while the next one is loaded, with what stood in its forms */}
+      <Suspense key={view} fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
         <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} />
       </Suspense>
     </>

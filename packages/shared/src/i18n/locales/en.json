@@ -31984,6 +31984,8 @@
   "studio.map.uses.none": "Nothing in this project uses it yet.",
   "studio.map.uses.through": "{{user}}, through {{through}}",
   "studio.map.willBeInFile": "It is not in the package yet. When it is approved, it gets the file",
+  "studio.meanwhile.failed": "“{{what}}”: your last step there did not work.",
+  "studio.meanwhile.open": "Go there",
   "studio.project.back": "All projects",
   "studio.project.deleted.bringBack": "Bring it back",
   "studio.project.deleted.by": "{{name}} deleted it.",

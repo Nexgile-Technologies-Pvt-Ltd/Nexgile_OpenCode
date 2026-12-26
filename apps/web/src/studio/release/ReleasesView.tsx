@@ -12,6 +12,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { useKept } from '../tests/use-kept'
@@ -26,7 +27,7 @@ import { isOver, type Said } from './words'
 const LOOK_AGAIN_MS = 15_000
 const TESTS_AGAIN_MS = 3_000
 
-function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; onOpen(id: string, words: string, holds: StudioReleaseState): void }) {
+function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; onOpen(id: string, words: string, holds: StudioReleaseState, focus: TakeFocus): void }) {
   const { t } = useTranslation()
   const { client, params, onSay } = shared
   const read = useCallback(async (signal: AbortSignal) => {
@@ -51,7 +52,7 @@ function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; 
     <>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!value && error === null && <Reading text={t('studio.releases.reading')} />}
-      {value && <Overview {...shared} {...value} onChanged={again} onAsked={({ id, forTests }) => (forTests ? onOpen(id, t('studio.releases.done.askedForTests'), 'approved') : onOpen(id, t('studio.releases.done.asked'), 'asked'))} />}
+      {value && <Overview {...shared} {...value} onChanged={again} onAsked={({ id, forTests }, focus) => (forTests ? onOpen(id, t('studio.releases.done.askedForTests'), 'approved', focus) : onOpen(id, t('studio.releases.done.asked'), 'asked', focus))} />}
     </>
   )
 }
@@ -65,24 +66,25 @@ export default function ReleasesView({ project, version, read, client = platform
   const hrefOf = useCallback((to: Partial<ReleasesPlace>) => studioProjectPath(org.slug, project.id, 'releases', queryOf(to)), [org.slug, project.id])
   /** What the person just did, for them to read and for a screen reader to say. */
   const [done, setDone] = useState<Said | null>(null)
-  const onSay = useCallback((words: string, holds?: StudioReleaseState) => setDone({ words, holds }), [])
+  const where = place.release ?? place.page ?? 'all'
+  const isStillThere = useStillAt(where)
+  // Words that come after the person opened another release are not about that one
+  const onSay = useCallback((words: string, holds?: StudioReleaseState) => { if (isStillThere()) setDone({ words, holds }) }, [isStillThere])
   const onState = useCallback((state: StudioReleaseState) => setDone((said) => (said && isOver(said, state) ? null : said)), [])
 
   // The focus follows what the person does, and stays where it is when a page opens by its address
   const heading = useRef<HTMLHeadingElement>(null)
-  const isMoving = useRef(false)
+  const moving = useRef<TakeFocus | null>(null)
   const onMove = useCallback(() => {
-    isMoving.current = true
+    moving.current = focusLater()
     setDone(null)
   }, [])
   const onArrived = useCallback(() => {
-    if (!isMoving.current) return
-    isMoving.current = false
-    heading.current?.focus()
+    moving.current?.(heading.current)
+    moving.current = null
   }, [])
   const newest = useMemo(() => ({ version, model: read.package.model }), [version, read])
   const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, heading, hrefOf, onMove, onArrived, onSay }
-  const where = place.release ?? place.page ?? 'all'
   return (
     <div className={SCROLLS} data-releases-view={place.release ? 'release' : where}>
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
@@ -93,8 +95,9 @@ export default function ReleasesView({ project, version, read, client = platform
         : (
           <All
             {...shared} version={version}
-            onOpen={(id, words, holds) => {
-              isMoving.current = true
+            onOpen={(id, words, holds, focus) => {
+              if (!isStillThere()) return
+              moving.current = focus
               onSay(words, holds)
               navigateShell(hrefOf({ release: id }))
             }}
