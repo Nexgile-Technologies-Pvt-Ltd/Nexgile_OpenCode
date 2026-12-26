@@ -174,6 +174,21 @@ export function modeSchemaErrors(mode: unknown): ModeFieldErrors {
   return errors;
 }
 
+/** The longest slug and name a new mode may have. The slug is also a folder's name (`rules-<slug>`) and is typed after a slash. */
+export const MODE_LENGTH_LIMITS = { slug: 64, name: 100 } as const;
+
+/**
+ * The fields of a new or renamed mode that are too long, each with its limit. Not a rule of the schema: a mode that a
+ * file already holds goes on working.
+ */
+export function modeLengthErrors(mode: Pick<ModeConfig, 'slug' | 'name'>): Partial<Record<'slug' | 'name', number>> {
+  const errors: Partial<Record<'slug' | 'name', number>> = {};
+  for (const field of ['slug', 'name'] as const) {
+    if ([...mode[field].trim()].length > MODE_LENGTH_LIMITS[field]) errors[field] = MODE_LENGTH_LIMITS[field];
+  }
+  return errors;
+}
+
 /** The mode already using `slug`, among the built-in and custom modes. */
 export function modeUsingSlug(customModes: readonly ModeConfig[], slug: string): ModeConfig | undefined {
   return getAllModes(customModes).find(mode => mode.slug === normalizeModeSlug(slug));

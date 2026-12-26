@@ -101,6 +101,18 @@ describe('custom modes on disk', () => {
     expect(modeSchemaErrors({ ...REVIEWER, slug: 'a_b', name: '' })).toMatchObject({ slug: expect.any(String), name: 'Name is required' });
   });
 
+  it('refuses a new mode whose slug or name is too long, and goes on working with one that a file holds', () => {
+    const long = 'x'.repeat(101);
+    expect(() => saveCustomMode('x'.repeat(65), { ...REVIEWER, slug: 'x'.repeat(65), name: 'Short' }, here.projectRoot(), { isNew: true })).toThrow('The slug is longer than 64 characters.');
+    expect(() => saveCustomMode('docs-writer', { ...REVIEWER, name: long }, here.projectRoot(), { isNew: true })).toThrow('The name is longer than 100 characters.');
+    saveCustomMode('docs-writer', { ...REVIEWER, name: '🚨'.repeat(100) }, here.projectRoot(), { isNew: true });
+    expect(() => saveCustomMode('docs-writer', { ...REVIEWER, name: long }, here.projectRoot())).toThrow('The name is longer than 100 characters.');
+
+    writeFileSync(join(folder, '.nexgilemodes'), JSON.stringify({ customModes: [{ slug: 's'.repeat(70), name: long, roleDefinition: 'Old', groups: ['read'] }] }));
+    const [old] = loadCustomModes(here.projectRoot()).modes;
+    expect(saveCustomMode(old!.slug, { ...old!, roleDefinition: 'New' }, here.projectRoot()).roleDefinition).toBe('New');
+  });
+
   it('rename keeps the mode in place; delete removes it and its rules folder', async () => {
     saveCustomMode('first', { ...REVIEWER, slug: 'first', name: 'First' }, here.projectRoot(), { isNew: true });
     saveCustomMode(REVIEWER.slug, REVIEWER, here.projectRoot(), { isNew: true });

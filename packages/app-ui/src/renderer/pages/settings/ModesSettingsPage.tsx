@@ -29,6 +29,7 @@ import {
   getAllModes,
   getGroupName,
   listedModes,
+  modeLengthErrors,
   modeNamedLike,
   modeSchemaErrors,
   normalizeModeProfiles,
@@ -229,6 +230,8 @@ export default function ModesSettingsPage() {
       setRenameError(t('prompts.modes.nameTaken', { name }))
       return
     }
+    const { name: limit } = modeLengthErrors({ slug: customMode.slug, name })
+    if (limit && name !== customMode.name) return setRenameError(t('prompts.modes.tooLong', { max: limit }))
     if (await saveCustom({ ...customMode, name })) setRenaming(false)
   }
 
@@ -254,6 +257,9 @@ export default function ModesSettingsPage() {
     const slugOwner = allModes.find(other => other.slug === mode.slug)
     if (slugOwner && !errors.slug) errors.slug = t('prompts.createModeDialog.slug.taken', { slug: mode.slug, name: slugOwner.name })
     if (modeNamedLike(allModes, mode.name) && !errors.name) errors.name = t('prompts.modes.nameTaken', { name: mode.name })
+    const tooLong = modeLengthErrors(mode)
+    if (tooLong.slug) errors.slug = t('prompts.modes.tooLong', { max: tooLong.slug })
+    if (tooLong.name) errors.name = t('prompts.modes.tooLong', { max: tooLong.name })
     setFormErrors(errors)
     if (Object.keys(errors).length > 0) return
     const ok = await run(() => window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, mode.slug, mode, { isNew: true }))
@@ -463,7 +469,7 @@ export default function ModesSettingsPage() {
               <Popover open={selectorOpen} onOpenChange={(open) => { setSelectorOpen(open); if (!open) setSearch('') }}>
                 {/* A combobox is not named by its text: "Mode: Code (Built-in)" */}
                 <PopoverTrigger asChild>
-                  <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} aria-label={`${t('prompts.modes.modeLabel')}: ${current.name} (${sourceBadge})`} className="min-w-0 grow justify-between" data-testid="mode-select-trigger">
+                  <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} aria-label={`${t('prompts.modes.modeLabel')}: ${current.name} (${sourceBadge})`} className="min-w-0 shrink grow justify-between" data-testid="mode-select-trigger">
                     <span className="truncate">{current.name}</span>
                     <span className="flex items-center gap-2">
                       <span className="text-caption text-tertiary">{sourceBadge}</span>
@@ -719,7 +725,7 @@ export default function ModesSettingsPage() {
         <DialogContent className="sm:max-w-[440px]" data-testid="delete-mode-dialog">
           <DialogHeader>
             <DialogTitle>{t('prompts.deleteMode.title')}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="[overflow-wrap:anywhere]">
               {deleteTarget && t('prompts.deleteMode.message', { modeName: deleteTarget.name })}
               {deleteTarget?.alsoGlobal && <span className="mt-2 block" data-testid="delete-mode-also-global">{t('prompts.deleteMode.alsoGlobal')}</span>}
               {deleteTarget?.rulesFolderPath && <span className="mt-2 block">{t('prompts.deleteMode.rulesFolder', { folderPath: deleteTarget.rulesFolderPath })}</span>}

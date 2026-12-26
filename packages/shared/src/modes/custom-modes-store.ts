@@ -23,6 +23,7 @@ import { DEFAULT_MODES, getAllModes, isBuiltinModeSlug, normalizeModeSlug } from
 import { ALL_MODES_RULES_FOLDER, loadForeignModesFiles, loadModeAgentsDir, type ModeFileWarning } from './mode-sources.ts';
 import {
   effectiveCustomModes,
+  modeLengthErrors,
   modeNamedLike,
   modeSchemaErrors,
   withModePrompt,
@@ -406,6 +407,9 @@ export function saveCustomMode(slug: string, config: ModeConfig, location: Modes
     const owner = getAllModes(existing).find(other => other.slug === mode.slug);
     if (owner) throw new Error(`The slug "${mode.slug}" is already used by the mode "${owner.name}". Choose another slug.`);
   }
+  const tooLong = options.skipNameCheck ? {} : modeLengthErrors(mode);
+  if (options.isNew && tooLong.slug) throw new Error(`The slug is longer than ${tooLong.slug} characters.`);
+  if (tooLong.name && existing.find(other => other.slug === mode.slug)?.name !== mode.name) throw new Error(`The name is longer than ${tooLong.name} characters.`);
   const named = options.skipNameCheck ? undefined : modeNamedLike(getAllModes(existing), mode.name, mode.slug);
   if (named) throw new Error(`A mode named "${mode.name.trim()}" already exists. Choose another name.`);
 

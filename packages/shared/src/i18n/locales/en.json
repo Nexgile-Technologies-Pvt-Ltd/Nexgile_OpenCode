@@ -4702,6 +4702,7 @@
   "prompts.modes.save": "Save",
   "prompts.modes.selectMode": "Search modes",
   "prompts.modes.title": "Modes",
+  "prompts.modes.tooLong": "Longer than {{max}} characters. Choose a shorter one.",
   "prompts.roleDefinition.description": "Define Nexgile's expertise and personality for this mode. This description shapes how Nexgile presents itself and approaches tasks.",
   "prompts.roleDefinition.required": "A custom mode needs a role definition, so the saved one was kept.",
   "prompts.roleDefinition.resetToDefault": "Reset to default",
