@@ -86,7 +86,8 @@ and three pieces of code that read it. Values are not in the repository: a perso
 `packages/code-graph/host/flags.cjs`), with the names of the list, at most 2,000. A read is a flag's name between quotes, a Ruby symbol,
 a member of something called like flags (`flags.newPricing`), or a constant that holds the name; for a short function that only
 answers one flag, the places that call it, up to three such functions deep. The functions that are asked for these names, and
-those called like it (`isFeatureEnabled`), are then looked at in the whole repository: names that the list does not have are
+those called like it (`isFeatureEnabled`), are then looked at in the whole repository, also on an object of another name when the
+graph links the call to the same method: names that the list does not have are
 `unknown`, and one that is put together while the code runs is `unresolved`, with its fixed parts (`pricing-…`). This one reads
 the files of the checkout beside the graph, at most 50,000 of up to 1 MB each and for 9 seconds, and says when it did not get through
 (`cut`). Names, files and lines only ([feature-flags.md](../specs/feature-flags.md)).

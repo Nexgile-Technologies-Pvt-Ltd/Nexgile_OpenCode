@@ -330,7 +330,7 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-flags-')))
-    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP], ['arguments', ARGUMENTS], ['tooled', TOOLED], ['expected', EXPECTED], ['matched', MATCHED]] as const) {
+    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP], ['arguments', ARGUMENTS], ['tooled', TOOLED], ['expected', EXPECTED], ['matched', MATCHED], ['named', NAMED]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -453,6 +453,15 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     expect(answer.unresolved).toEqual([])
   }, 60_000)
 
+  it('the same method on an object of another name asks for flags too, and a method of that name of something else does not', async () => {
+    const answer = await reads('named', ['stages.canary'])
+    expect(answer.flags[0]).toMatchObject({ name: 'stages.canary', reads: 1 })
+    expect(answer.readers).toEqual(['dynamicConfigService.isEnabled'])
+    expect(answer.unknown).toEqual([{ name: 'pubsub', reads: 1, at: [{ name: 'start', file: 'java/Pubsub.java', line: 7 }] }])
+    // a name that is put together there may be one of the list, and is said
+    expect(answer.unresolved).toEqual([{ name: 'listens', file: 'java/Pubsub.java', line: 12, pattern: 'pubsub.…' }])
+  }, 60_000)
+
   it('hidden files are not there, and what was not looked through is said', async () => {
     const hidden = [(await files('shop')).indexOf('src/loyalty.ts')]
     expect(placed(await reads('shop', ['loyalty-points'], { hidden }))).toEqual({ 'loyalty-points': [] })
@@ -487,6 +496,59 @@ public class OrdersTest {
   void asksForBoth() {
     when(config.isEnabled(eq("new-pricing"), anyBoolean())).thenReturn(true);
     when(config.isEnabled(eq("late-orders"), anyBoolean())).thenReturn(false);
+  }
+}
+`,
+}
+
+/** One service that is asked for flags, held under two names, and a door that has an `isEnabled` of its own. */
+const NAMED: Record<string, string> = {
+  'java/DynamicConfigService.java': `package shop;
+
+public interface DynamicConfigService {
+  boolean isEnabled(String flagName, boolean defaultValue);
+}
+`,
+  'java/Canary.java': `package shop;
+
+public class Canary {
+  private final DynamicConfigService dynamicConfigService;
+
+  boolean isShown() {
+    return dynamicConfigService.isEnabled("stages.canary", false);
+  }
+}
+`,
+  'java/Pubsub.java': `package shop;
+
+public class Pubsub {
+  private final DynamicConfigService dynamicConfig;
+
+  void start() {
+    if (dynamicConfig.isEnabled("pubsub", true)) {
+      listen();
+    }
+  }
+  boolean listens(String queue) {
+    return dynamicConfig.isEnabled("pubsub." + queue, true);
+  }
+}
+`,
+  'java/Door.java': `package shop;
+
+public class Door {
+  boolean isEnabled(String side, boolean defaultValue) {
+    return defaultValue;
+  }
+}
+`,
+  'java/House.java': `package shop;
+
+public class House {
+  private final Door door;
+
+  boolean isOpen() {
+    return door.isEnabled("front", true);
   }
 }
 `,

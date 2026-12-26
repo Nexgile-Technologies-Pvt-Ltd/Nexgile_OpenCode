@@ -34,6 +34,8 @@ const GENERAL = 3
 /** A function that only answers a flag is this short, and called by others through at most so many like it. */
 const WRAPPER_LINES = 8
 const WRAPPER_STEPS = 3
+/** Places where a method is asked for flags of the list, at which the graph is asked which method that is. */
+const MAX_METHOD_AT = 20
 
 /** Files that hold settings and texts, not code: a name in one is no read. */
 const DATA = new Set(['json', 'json5', 'jsonc', 'yaml', 'yml', 'toml', 'properties', 'ini', 'env', 'conf', 'cfg', 'xml', 'csv', 'tsv', 'md', 'mdx', 'txt', 'lock', 'resx', 'po', 'arb', 'svg'])
@@ -63,6 +65,8 @@ const ABOUT = new Set(['flag', 'flags', 'feature', 'features', 'featureflag', 'f
 const isAbout = text => wordsOf(text).some(word => ABOUT.has(word))
 /** Said by many functions that have nothing to do with flags: such a one is meant only together with what it is called on. */
 const COMMON = new Set(['get', 'has', 'is', 'on', 'enabled', 'isenabled', 'ison', 'isactive', 'active', 'value', 'getvalue', 'boolvalue', 'stringvalue', 'includes', 'contains', 'equals', 'find', 'check', 'test', 'lookup', 'fetch', 'read', 'load', 'of', 'valueof', 'eval', 'evaluate', 'allows'])
+/** Of these, what says of one thing whether it is on: whoever is asked for a flag by it is asked for a flag each time. */
+const IS_ON = new Set(['enabled', 'isenabled', 'ison', 'isactive', 'active'])
 /** Asks whether a list holds something. A list called `flags` is as often the marks of a record: it counts once it is asked for a flag of the list. */
 const HOLDS = new Set(['includes', 'contains', 'has', 'find', 'test', 'equals'])
 const isMarks = owner => wordsOf(owner).every(word => !ABOUT.has(word) || word === 'flag' || word === 'flags')
@@ -325,8 +329,9 @@ function flagsOf(entry, view, args) {
   /** The constants that hold one word: name → { value, file, member } of each. */
   const constants = new Map()
   let constantsHeld = 0
-  /** callee → the flags of the list that it was asked for. */
+  /** callee → the flags of the list that it was asked for, and where. */
   const asked = new Map()
+  const askedAt = new Map()
   const addPlace = (flag, file, line, through) => {
     const held = places.get(flag)
     const key = `${file}\0${line}`
@@ -345,9 +350,11 @@ function flagsOf(entry, view, args) {
     return /([\p{L}_$][\w$]*(?:\.[\p{L}_$][\w$]*)*\?)\s+$/u.exec(before)?.[1] ?? null
   }
   /** A test says little of what asks for flags: `when(config.isEnabled(eq("new-pricing"), anyBoolean()))` hands the name to `eq`. */
-  const askedFor = (callee, flag, inTest) => {
+  const askedFor = (callee, flag, inTest, file, line) => {
     if (inTest || !callee || NEVER.has(lastOf(callee).toLowerCase())) return
     asked.set(callee, (asked.get(callee) ?? new Set()).add(flag))
+    const at = askedAt.get(callee) ?? []
+    if (at.length < MAX_METHOD_AT) askedAt.set(callee, [...at, { file, line }])
   }
 
   const functionsOf = db.prepare("SELECT name, start_line AS start, end_line AS end FROM nodes WHERE file_path = ? AND kind IN ('function', 'method')")
@@ -422,7 +429,7 @@ function flagsOf(entry, view, args) {
           continue
         }
         addPlace(flag, file, at, null)
-        askedFor(callee, flag, inTest)
+        askedFor(callee, flag, inTest, file, at)
       }
       if (ruby) {
         for (const found of line.matchAll(SYMBOL)) {
@@ -431,7 +438,7 @@ function flagsOf(entry, view, args) {
           const callee = calleeOf(before() + line.slice(0, found.index))
           if (!callee || isNoRead(callee) || !(isAbout(callee) || asksByName(callee, extension))) continue
           addPlace(flag, file, at, null)
-          askedFor(callee, flag, inTest)
+          askedFor(callee, flag, inTest, file, at)
         }
       }
       for (const found of line.matchAll(MEMBER)) {
@@ -469,8 +476,30 @@ function flagsOf(entry, view, args) {
     return owner === undefined ? all.has(path.posix.dirname(file)) : [...all].some(folder => path.posix.basename(folder) === owner)
   }
   const asks = (callee, extension, file) => asksByName(callee, extension) && !(extension === 'go' && isArgumentOf(callee, file))
-  const isReader = (callee, extension, file) => readers.has(readerKey(callee)) || asks(callee, extension, file)
+  const isReader = (callee, extension, file, line) => readers.has(readerKey(callee)) || asks(callee, extension, file) || sameMethod.has(`${file}\0${line}\0${lastOf(callee)}`)
   const askers = new Set(readers.keys())
+
+  /**
+   * What is called `isEnabled` is known by the object it is called on, for many things have one. The same method on an object
+   * of another name (`dynamicConfig.isEnabled` beside `dynamicConfigService.isEnabled`) asks for flags as well: the graph says
+   * which method each call means. Not so `get`, which one class has for flags and for everything else. File, line and name of
+   * such a call → the reader whose method it is.
+   */
+  const sameMethod = new Map()
+  const calledAt = db.prepare("SELECT DISTINCT t.id FROM nodes s JOIN edges e ON e.source = s.id JOIN nodes t ON t.id = e.target WHERE s.file_path = ? AND e.kind = 'calls' AND e.line = ? AND t.name = ? AND t.kind IN ('function', 'method')")
+  for (const [callee, all] of askedAt) {
+    const [key, name] = [readerKey(callee), lastOf(callee)]
+    if (key === name || !readers.has(key) || !IS_ON.has(wordsOf(name).join(''))) continue
+    // a call over several lines begins before the line with the flag's name
+    const methods = new Set(all.flatMap(({ file, line }) => [line, line - 1, line - 2].map(at => calledAt.all(file, at, name)).find(found => found.length > 0) ?? []).map(({ id }) => id))
+    if (methods.size === 0) continue
+    const links = graph.getIncomingEdgesTo([...methods], ['calls'])
+    const nodes = graph.getNodesByIds([...new Set(links.map(link => link.source))])
+    for (const link of links) {
+      const at = `${nodes.get(link.source)?.filePath}\0${link.line}\0${name}`
+      if (link.line && !sameMethod.has(at)) sameMethod.set(at, key)
+    }
+  }
 
   /**
    * What a constant holds at this place: one of its own file first, else the only one of that name. What a test holds, also
@@ -487,7 +516,8 @@ function flagsOf(entry, view, args) {
   const functionAt = db.prepare("SELECT id, name, start_line AS start, end_line AS end FROM nodes WHERE file_path = ? AND kind IN ('function', 'method') AND start_line <= ? AND end_line >= ? ORDER BY end_line - start_line, start_line DESC LIMIT 1")
   const unknown = new Map()
   const unresolved = []
-  /** What a function that is not called like it was asked for besides flags of the list. */
+  /** What a function that is not called like it was asked for besides flags of the list; `SAME` before the reader whose method it is. */
+  const SAME = 'same method as '
   const others = new Map()
   const wanted = new Set([...constants].filter(([, all]) => all.some(one => known.has(one.value))).map(([name]) => name))
   /** Functions that hand their own argument on to one that asks for flags: they ask for flags too. Name → those of that name. */
@@ -520,14 +550,14 @@ function flagsOf(entry, view, args) {
           const callee = calleeOf(`${lines[index - 2] ?? ''}\n${lines[index - 1] ?? ''}\n${line.slice(0, found.index).replace(/[\w$.]+$/, '')}`)
           if (isNoRead(callee)) continue
           addPlace(value, file, at, found[0])
-          askedFor(callee, value, test)
+          askedFor(callee, value, test, file, at)
         }
       }
       if (test) return
       for (const found of [...line.matchAll(CALL), ...(RUBY.has(extension) ? line.matchAll(BARE_CALL) : [])]) {
         const callee = found[1]
         if (SCRIPT.has(extension) && CAST.test(callee)) continue
-        if (onlyHanding ? !(handingNames.has(lastOf(callee)) || (handing.has(lastOf(callee)) && handingCalls.has(`${file}\0${at}`))) : !isReader(callee, extension, file)) continue
+        if (onlyHanding ? !(handingNames.has(lastOf(callee)) || (handing.has(lastOf(callee)) && handingCalls.has(`${file}\0${at}`))) : !isReader(callee, extension, file, at)) continue
         const rest = [line.slice(found.index + found[0].length), ...lines.slice(at, at + 6)].join('\n').slice(0, 1_000)
         const read = found[0].endsWith('(') ? argumentsAt(rest, 0) : argumentsAt(`${rest.split('\n')[0].replace(/\s(?:\?|if|unless|do|then|and|or|&&|\|\|)\s.*$/, '')})`, 0)
         if (!read || read.parts.length === 0) continue
@@ -542,7 +572,9 @@ function flagsOf(entry, view, args) {
           if (known.has(value) || written.get(value)) return
           if (!/^[\p{L}\p{N}][\p{L}\p{N}_.\-:/]{1,199}$/u.test(value)) return
           const key = readerKey(callee)
-          if (!asks(callee, extension, file)) others.set(key, (others.get(key) ?? new Set()).add(value))
+          // counted apart, so that `settings.get` beside `flags.get` says nothing against `flags.get`
+          const counted = readers.has(key) ? key : `${SAME}${sameMethod.get(`${file}\0${at}\0${lastOf(callee)}`)}`
+          if (!asks(callee, extension, file)) others.set(counted, (others.get(counted) ?? new Set()).add(value))
           const held = unknown.get(value) ?? new Map()
           held.set(`${file}\0${at}`, { file, line: at })
           unknown.set(value, held)
@@ -584,9 +616,10 @@ function flagsOf(entry, view, args) {
   }
   for (const file of codeFiles) lookAt(file, false)
   // `config.lookup('db.host')`: what is asked for much more than flags answers everything, and says of none that it is one
-  const general = [...others].filter(([key, names]) => names.size > GENERAL * (readers.get(key)?.size ?? 0)).map(([key]) => key)
+  const general = [...others].filter(([key, names]) => names.size > GENERAL * (readers.get(key.replace(SAME, ''))?.size ?? 0)).map(([key]) => key)
   if (general.length > 0) {
     for (const key of general) { readers.delete(key); askers.delete(key) }
+    for (const [at, key] of sameMethod) if (general.includes(key) || general.includes(`${SAME}${key}`)) sameMethod.delete(at)
     unknown.clear()
     unresolved.length = 0
     handing.clear()
