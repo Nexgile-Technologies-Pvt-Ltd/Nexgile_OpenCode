@@ -50,7 +50,6 @@ export function ProjectArtifactsAutoCreateSetting({ workspaceId, project }: { wo
     { value: 'on', label: t('projectSettings.artifacts.on') },
     { value: 'off', label: t('projectSettings.artifacts.off') },
   ]
-  const shown = options.find(o => o.value === value)?.label ?? value
 
   return (
     <div className="space-y-2 border-t border-separator px-3.5 py-3.5" data-testid="project-artifacts-autocreate" data-value={value} data-managed={managed ? 'true' : 'false'}>
@@ -66,8 +65,8 @@ export function ProjectArtifactsAutoCreateSetting({ workspaceId, project }: { wo
           </div>
         </div>
         <SettingsMenuSelect
-          // Named by the setting and the choice it shows (axe: the visible text is part of the name)
-          aria-label={`${t('projectSettings.artifacts.autoCreate')}: ${shown}`}
+          // The dropdown adds the choice it shows to this name
+          aria-label={t('projectSettings.artifacts.autoCreate')}
           value={value}
           disabled={managed || !policy.enabled}
           options={options}

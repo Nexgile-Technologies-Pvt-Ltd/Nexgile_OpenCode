@@ -51,8 +51,8 @@ function SelectRow({ testId, label, description, value, options, disabled, onVal
         {description && <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{description}</p>}
       </div>
       <div data-layout="settings-control" className="shrink-0">
-        {/* Named by the row's label and the choice it shows (axe: the visible text is part of the name) */}
-        <SettingsMenuSelect aria-label={`${label}: ${options.find(o => o.value === value)?.label ?? value}`} value={value} options={options} disabled={disabled} onValueChange={onValueChange} />
+        {/* The dropdown adds the choice it shows to this name */}
+        <SettingsMenuSelect aria-label={label} value={value} options={options} disabled={disabled} onValueChange={onValueChange} />
       </div>
     </div>
   )

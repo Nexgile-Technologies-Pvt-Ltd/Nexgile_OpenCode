@@ -3,9 +3,12 @@
  * keys did nothing, so "arrow down, Enter" took the first option instead of the next one.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Glob } from 'bun'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { nextOptionIndex, SettingsMenuSelectRow } from '../SettingsMenuSelect'
+import { nextOptionIndex, SettingsMenuSelect, SettingsMenuSelectRow } from '../SettingsMenuSelect'
 
 describe('nextOptionIndex', () => {
   test('the arrow keys go to the next and the previous option and stop at the ends', () => {
@@ -25,6 +28,25 @@ describe('nextOptionIndex', () => {
     expect(nextOptionIndex('Enter', 1, 3)).toBeNull()
     expect(nextOptionIndex('Tab', 1, 3)).toBeNull()
     expect(nextOptionIndex('ArrowDown', -1, 0)).toBeNull()
+  })
+})
+
+describe('the name of a dropdown', () => {
+  const options = [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]
+
+  test('is what it chooses, then the choice it shows', () => {
+    const html = renderToStaticMarkup(<SettingsMenuSelect aria-label="Theme" value="dark" onValueChange={() => {}} options={options} />)
+    expect(html).toContain('aria-label="Theme: Dark"')
+  })
+
+  // "Default theme for creations: Follow the app: Follow the app" was read out by a screen reader
+  test('nobody adds the choice to it a second time', () => {
+    const root = join(import.meta.dir, '../../..')
+    const twice = [...new Glob('**/*.tsx').scanSync({ cwd: root })].flatMap((file) => {
+      const code = readFileSync(join(root, file), 'utf8')
+      return [...code.matchAll(/<SettingsMenuSelect\b[^]*?\/>/g)].filter(([element]) => /aria-label=\{(?!t\((?:'[^']*'|"[^"]*"|`[^`]*`)(?:, \{[^}]*\})?\)\}|label\}|ariaLabel\})/.test(element)).map(() => file)
+    })
+    expect(twice).toEqual([])
   })
 })
 

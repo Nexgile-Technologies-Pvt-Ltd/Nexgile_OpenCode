@@ -44,12 +44,6 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 const lineKey = (path: string, row: Pick<ReviewRow, 'oldNo' | 'newNo' | 'kind'>) => `${path}\u0000${row.kind === 'removed' ? `o${row.oldNo}` : `n${row.newNo}`}`
 
-/** A select's name: what it chooses, then the choice it shows (axe: the visible text is part of the name). */
-function selectName(what: string, options: ReadonlyArray<{ value: string; label: string }>, value: string): string {
-  const shown = options.find(o => o.value === value)?.label
-  return shown ? `${what}: ${shown}` : what
-}
-
 export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
   workspaceId: string
   projectSlug: string
@@ -159,7 +153,7 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
         </div>
         {files.length > 1 && (
           <SettingsMenuSelect
-            aria-label={selectName(t('threads.review.file'), fileOptions, file)}
+            aria-label={t('threads.review.file')}
             value={file}
             options={fileOptions}
             onValueChange={setFile}
@@ -168,7 +162,7 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
         {canCompare && (
           <span title={show === 'last_turn' ? t('threads.review.compareDisabled') : undefined} data-testid="review-compare">
             <SettingsMenuSelect
-              aria-label={selectName(t('threads.review.comparedWith'), compareOptions, compareWith ?? '')}
+              aria-label={t('threads.review.comparedWith')}
               value={compareWith ?? ''}
               options={compareOptions}
               disabled={show === 'last_turn'}
