@@ -213,8 +213,8 @@ describe('approvals from threads', () => {
     expect(sessions.answers.at(-1)).toEqual({ sessionId: 's1', requestId: 'req_4', allowed: true })
     expect(threadState(thread(project.slug, 'Tests'))).toBe('working')
 
-    // Its chat stops: the next run asks again.
-    sessions.end('s1')
+    // Its chat stops (in words: a turn without a word goes on by itself and is still the same run): the next run asks again.
+    sessions.end('s1', 'complete', 'Built.')
     await runner.settled()
     expect(thread(project.slug, 'Tests').allowAll).toBeUndefined()
     await runner.sendFromPerson('ws', project.slug, id, 'One more thing')

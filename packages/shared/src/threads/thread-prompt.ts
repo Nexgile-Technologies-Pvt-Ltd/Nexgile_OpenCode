@@ -173,6 +173,13 @@ function firstCommitRules(folder: string, { branch, base }: { branch: string; ba
   ].join('\n')
 }
 
+/**
+ * What makes a line met (#1711): a thread that could not compile its code ticked every line, so its card said
+ * "Done when 10/10" of code that did not even compile.
+ */
+export const DONE_WHEN_SEEN_RULE =
+  'A line about what code does is met only when you saw it hold: you ran the code, or a test of it ran and passed, after your last change. Reading the code, or writing a test that did not run, does not show it, also when the person told you not to run anything here: leave such a line not met, and say in its `how` what was not run and why. That is no failure: when the work itself is done, report "finished" with these lines open, so the person knows what is left to run. A line about a text or a file is met once you read it as it is now.'
+
 /** How every thread reports (the reference's `threadReportRules`, the parts that apply here). */
 export function threadReportRules(doneWhen: readonly string[] = [], verify = false): string {
   return [
@@ -181,6 +188,7 @@ export function threadReportRules(doneWhen: readonly string[] = [], verify = fal
           '## Done when',
           'Your work is done when each of these holds. Check each one yourself and say how in your report.',
           ...doneWhen.map(line => `- ${line}`),
+          DONE_WHEN_SEEN_RULE,
           'The person follows these lines live as your checklist. Call `done_when_progress` with `working_on: 1` before your first change, then each time you start on a line (`working_on`, its number) and as soon as you have checked that one holds (`met`, all met so far), one line at a time: never leave them all to the end. It does not end your turn.',
           ...(verify ? ['Before your work shows as finished, a separate check reads your changes against these lines; when one is not met, you are sent back with what is missing.'] : []),
           '',

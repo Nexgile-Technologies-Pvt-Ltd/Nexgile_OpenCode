@@ -20,6 +20,14 @@ import {
 import { ARTIFACT_TOOL_NAMES } from '@nexgile/core/types';
 
 describe('session tool filtering helpers', () => {
+  // #1711: "Whether it holds" let a thread tick lines about code that never ran
+  it('says in both report tools that code which did not run meets no "Done when" line', () => {
+    const schemas = getToolDefsAsJsonSchema({ includeThreadReport: true, forThread: true });
+    const text = (name: string) => JSON.stringify(schemas.find(tool => tool.name === name)?.inputSchema);
+    expect(text('report_to_project')).toContain('Code you only read or a test that did not run: false');
+    expect(text('done_when_progress')).toContain('by running it or a test of it');
+  });
+
   it('excludes developer feedback tool when includeDeveloperFeedback is false', () => {
     const defs = getSessionToolDefs({ includeDeveloperFeedback: false });
     const names = defs.map(d => d.name);

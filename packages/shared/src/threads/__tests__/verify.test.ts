@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import type { ThreadRecord } from '../types.ts'
-import { threadReportRules } from '../thread-prompt.ts'
+import { DONE_WHEN_SEEN_RULE, threadReportRules } from '../thread-prompt.ts'
 import {
   doneWhenChangedNote,
   doneWhenOverLimit,
@@ -28,6 +28,19 @@ const at = '2026-11-10T10:00:00.000Z'
 const card = (over: Partial<ThreadRecord>) => ({ sessionId: 's1', lastReport: { at, report: { outcome: 'finished' as const, summary: 'x', asked: 'a', did: '', assumed: [], couldNotReach: [], doneWhen: [] } }, ...over })
 
 describe('Done when lines', () => {
+  // #1711: a thread that ran nothing ticked ten lines of code that did not compile
+  it('tells a thread that code it only read, or a test that did not run, meets no line', () => {
+    const rules = threadReportRules(['5.7 IF the end month is before the start month THEN THE system SHALL refuse the request.'])
+    expect(rules).toContain(DONE_WHEN_SEEN_RULE)
+    expect(DONE_WHEN_SEEN_RULE).toMatch(/met only when you saw it hold: you ran the code, or a test of it ran and passed, after your last change/)
+    expect(DONE_WHEN_SEEN_RULE).toMatch(/also when the person told you not to run anything here/)
+    // The work is still finished, and a line about a text needs no command
+    expect(DONE_WHEN_SEEN_RULE).toMatch(/report "finished" with these lines open/)
+    expect(DONE_WHEN_SEEN_RULE).toMatch(/A line about a text or a file is met once you read it/)
+    // Without lines there is nothing to say about them
+    expect(threadReportRules([])).not.toContain('met only when')
+  })
+
   it('reads one line each, without bullets, numbers or blank lines', () => {
     expect(readDoneWhenLines('- npm test passes\r\n\n  2) GET /health returns 200\n* the page shows Hello\n')).toEqual(['npm test passes', 'GET /health returns 200', 'the page shows Hello'])
     expect(readDoneWhenLines('   ')).toEqual([])

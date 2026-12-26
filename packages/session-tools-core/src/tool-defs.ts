@@ -808,8 +808,8 @@ export const ReportToProjectSchema = z.object({
   nothing_new: z.boolean().nullable().optional().describe('finished only, in a run of a scheduled task: true when the run found nothing new to report. The task\'s history then says "Nothing new" and no one is notified. Omit otherwise.'),
   done_when: z.array(z.object({
     line: z.string().min(1).describe('The line, as given.'),
-    met: z.boolean().describe('Whether it holds.'),
-    how: z.string().describe('How you checked it.'),
+    met: z.boolean().describe('Whether you saw it hold. For what code does: true only when you ran it, or a test of it ran and passed, after your last change. Code you only read or a test that did not run: false, whatever the reason.'),
+    how: z.string().describe('How you checked it: what you ran and what came out. When it did not run: what, and why.'),
   })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it; plus, when your first message says so, a "Page health of <path>" row (and an "Accessibility of <path>" row) for each changed page you opened in the browser.'),
   delivered: z.array(z.string()).max(50).nullable().optional().describe("Paths of files you made for the person to keep (a document, an export, a data file, a browser recording), where you work or where a tool put them: they are copied into the project's Library. Not the code you changed. null when none."),
   artifacts: z.array(z.string()).max(50).nullable().optional().describe('Ids of the artifacts you made or changed for this task (create_artifact and update_artifact return them): the coordinator points the person to them. null when none.'),
@@ -831,7 +831,7 @@ export const MessageProjectSchema = z.object({
 // A thread's place in its "Done when" lines, shown live on its checklist.
 export const DoneWhenProgressSchema = z.object({
   working_on: z.number().int().min(1).optional().describe('The number of the "Done when" line you work on now (1 is the first). Leave it out between lines'),
-  met: z.array(z.number().int().min(1)).max(50).optional().describe('The numbers of the lines you have met so far'),
+  met: z.array(z.number().int().min(1)).max(50).optional().describe('The numbers of the lines you have seen hold so far: for what code does, by running it or a test of it'),
   lines: z.array(z.string().min(1).max(300)).min(1).max(10).optional().describe('Your "Done when" lines in full, when what you are asked to do changed: each line that still holds as it is, a changed line as it now reads, a new line for new work. They replace your lines before working_on and met are read, which number these lines'),
 });
 

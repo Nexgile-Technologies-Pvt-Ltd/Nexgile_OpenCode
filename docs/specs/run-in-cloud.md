@@ -143,8 +143,11 @@ The thread's title is `<KEY>: <title>`. Its task says who asked and from which i
   and to say in its report where one cannot be followed. They hold at most 8 MB together; what does not fit is named in
   the task. Off with `specs.contracts`;
 - the acceptance criteria: the first 10 as the thread's "Done when" lines, the rest listed in the task so none is lost.
-  A criterion that other unfinished items of the spec are linked to as well says so, as in "6.1 (only this item's part: NEX-7
-  does the rest)", because one item cannot meet it alone. The last of these items gets it without the note;
+  A line about what the code does gets its tick only when the agent saw it hold: it ran the code, or a test of it ran and
+  passed. Where the workspace cannot run it (too little memory to compile, no database), the line stays open and says what
+  was not run, so you know what to run before the merge. A criterion that other unfinished items of the spec are linked to
+  as well says so, as in "6.1 (only this item's part: NEX-7 does the rest)", because one item cannot meet it alone. The
+  last of these items gets it without the note;
 - when you started it anyway, the items it waits for that were not done;
 - the rules: work only on this item; the pull request's title starts with `<KEY>: ` and its body links the item; never
   merge the pull request (a person reviews and merges it); ask the person through the report's question when a decision
