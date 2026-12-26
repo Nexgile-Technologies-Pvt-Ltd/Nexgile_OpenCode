@@ -4,7 +4,8 @@
  * Types (tabs, ← / → to switch): All · Pages · Artifacts · Sessions · Code · Projects · Scheduled.
  * "Sessions" are regular sessions, "Code" the ones in Coding mode; "Scheduled" are scheduled
  * automations. Archived sessions are found too (tagged). Artifacts (ART-30) match on their name
- * and description and show their type, project and when they changed.
+ * and description and show their type, project and when they changed. A page is a creation too: All
+ * lists it once, as the creation; the tab Pages lists every page.
  *
  * Empty query: Needs attention (sessions waiting on the user) · Pinned (pinned artifacts) · Recents
  * · Actions (New session). Recents follows the sidebar's rule: while Threads is on, a workstream's
@@ -45,6 +46,7 @@ import { HistorySessionMenu } from "./HistorySessionMenu"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { listedInWorkstream } from "@nexgile/shared/threads/session-placement"
 import type { HistorySessionActions } from "./SidebarHistory"
+import { pagesWithoutCreation } from "./search-palette-model"
 
 type PaletteTab = "all" | "pages" | "artifacts" | "sessions" | "code" | "projects" | "scheduled"
 const TABS: PaletteTab[] = ["all", "pages", "artifacts", "sessions", "code", "projects", "scheduled"]
@@ -188,9 +190,12 @@ function SearchPaletteBody({
     return result.sort((a, b) => b.ts - a.ts)
   }, [sessions, projects, pages, artifacts, automations, hasPendingPrompt, threadsEnabled])
 
+  /** The pages All lists of their own: a page whose creation is listed stands there once (search-palette-model.ts) */
+  const pagesInAll = React.useMemo(() => new Set(pagesWithoutCreation(pages, artifacts)), [pages, artifacts])
+
   const inTab = React.useCallback((item: PaletteItem): boolean => {
     switch (tab) {
-      case "all": return true
+      case "all": return item.kind !== "page" || pagesInAll.has(item.page)
       case "pages": return item.kind === "page"
       case "artifacts": return item.kind === "artifact"
       case "sessions": return item.kind === "session" && !item.meta.codingMode
@@ -198,7 +203,7 @@ function SearchPaletteBody({
       case "projects": return item.kind === "project"
       case "scheduled": return item.kind === "scheduled"
     }
-  }, [tab])
+  }, [tab, pagesInAll])
 
   const trimmed = query.trim()
   const sessionTab = tab === "all" || tab === "sessions" || tab === "code"
