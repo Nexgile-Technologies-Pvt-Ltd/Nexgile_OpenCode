@@ -21,7 +21,7 @@ import { listedModel, type ListedModel } from './price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
 import { withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
-import { withoutSecrets } from '../secrets/without.ts'
+import { withoutMasked, withoutSecrets } from '../secrets/without.ts'
 import { ownPrices, type ConnectionSettings, type ModelChoice, type ModelSettings } from './settings.ts'
 
 /** Something that a person has to repair. The same one is told at most once an hour. */
@@ -216,7 +216,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider }))
       const stream = vendor.stream(context, {
         ...vendor.options,
-        maxTokens: request.maxOutputTokens,
+        maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
         onResponse: response => {
           seen.status = response.status
         },
@@ -251,7 +251,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
     }
 
-    const text = withoutSecrets(seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets)
+    const text = withoutMasked(withoutSecrets(seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets), secrets)
     // A word of a customer, such as "expired", does not say why the vendor said no
     const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details

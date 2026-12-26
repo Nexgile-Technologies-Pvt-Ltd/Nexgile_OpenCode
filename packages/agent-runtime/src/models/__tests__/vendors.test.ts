@@ -64,6 +64,19 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(sentKey).toBe(true)
   })
 
+  test('a model that thinks first has room for that beside its whole answer', async () => {
+    const { client } = make({ thinking: 'medium', maxOutputTokens: 100_000 })
+    await client.call(request())
+    // Amazon's API says nothing of thinking for a model that it does not know
+    expect(JSON.stringify(modelRequests()[0]!.body)).toContain(`${kind.startsWith('bedrock') ? '"maxTokens":1000' : '9192'}`)
+    // Never more than the model can write, and never less than was asked for
+    vendors.reset()
+    await make({ thinking: 'high', maxOutputTokens: 2_000 }).client.call(request())
+    await make({ thinking: 'high', maxOutputTokens: 500 }).client.call(request())
+    const most = modelRequests().map(({ body }) => Number(/"(?:max_tokens|max_completion_tokens|max_output_tokens|maxTokens|maxOutputTokens)":(\d+)/.exec(JSON.stringify(body))![1]))
+    expect(most).toEqual(kind.startsWith('bedrock') ? [1_000, 1_000] : kind === 'anthropic' ? [2_000, 500] : [2_000, 1_000])
+  })
+
   test('a call of a tool, and its result in the next request', async () => {
     vendors.plan({ kind: 'tool', name: 'get-invoice', input: '{"invoiceId":"INV-1"}' }, { kind: 'text', text: ['Done.'] })
     const { client } = make()
@@ -87,6 +100,16 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
   test('an answer that is cut at its longest length says so', async () => {
     vendors.plan({ kind: 'text', ended: 'length' })
     expect(answered(await make().client.call(request())).ended).toBe('length')
+  })
+
+  test('401: the signs of the key that a vendor shows are not in the message either', async () => {
+    const shown = ['chat', 'claude', 'azure', 'bedrock', 'secret=']
+    vendors.plan({ kind: 'error', status: 401, code: 'invalid_api_key', message: `Your api key: ${shown.map(end => `****${end.slice(-4)}`).join(' or ')} is invalid, was it sk-MA***chat, ${MARKER.slice(0, 4)}…zure or ${MARKER.slice(0, 4)}...rock?` })
+    const { message } = failed(await make().client.call(request()))
+    const own = { chat: 'chat', responses: 'chat', anthropic: 'aude', azure: 'zure', bedrock: 'rock', 'bedrock-keys': 'ret=', vertex: null }[kind]
+    if (own === null) return
+    expect(message).toContain('[secret]')
+    expect(message.includes(`*${own}`)).toBe(kind === 'bedrock-keys')
   })
 
   test('401: no repeat, no reserve, a notice for the operator, and the key is not in the message', async () => {
