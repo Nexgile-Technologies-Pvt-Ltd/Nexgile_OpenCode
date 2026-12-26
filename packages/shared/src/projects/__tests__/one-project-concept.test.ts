@@ -162,6 +162,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isGitLabKey = (key: string) => key.startsWith('web.settings.git.gitlab.');
   // SGN-10: the email that invites somebody from outside to a whole Specs project says so, and not which (the address may be mistyped)
   const isGuestInvitationKey = (key: string) => key.startsWith('web.notifications.email.guest.invitation_received.');
+  // #1123: before the workspace of a Specs project's agent is deleted, the web app names that project
+  const isAgentWorkspaceKey = (key: string) => key === 'cloud.workspace.delete.ofProject';
   // STU-1 (#1402), ADR 0033: a project of Studio holds the versions of business agents; only the web app has the area
   const isStudioKey = (key: string) => key.startsWith('studio.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
@@ -191,7 +193,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isAgentWorkspaceKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });
