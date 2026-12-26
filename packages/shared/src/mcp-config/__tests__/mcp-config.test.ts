@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadSourceConfig } from '../../sources/storage.ts'
+import { loadSourceConfig, loadSourceGuide } from '../../sources/storage.ts'
 import {
   addServerToMcpConfig,
   buildMcpInstallLink,
@@ -86,6 +86,15 @@ describe('syncMcpJsonSources', () => {
 
     // Nothing changed: nothing written
     expect(sync().changed).toBe(false)
+  })
+
+  it('names the file to edit in the guide of a source, with its real path', () => {
+    writeJson(userFile, { mcpServers: { fetch: { command: 'uvx' } } })
+    writeJson(getWorkspaceMcpConfigPath(workspace), { mcpServers: { '库存 😀': { command: 'node' } } })
+    const { created } = sync()
+    const guideOf = (name: string) => loadSourceGuide(workspace, created.find(slug => source(slug)?.name === name)!)?.raw ?? ''
+    expect(guideOf('fetch')).toContain(`\`${userFile}\``)
+    expect(guideOf('库存 😀')).toContain(`\`${getWorkspaceMcpConfigPath(workspace)}\``)
   })
 
   it('follows edits, "disabled", and removals; keeps the user\'s on/off choice otherwise', () => {

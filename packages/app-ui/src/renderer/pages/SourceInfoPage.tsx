@@ -12,7 +12,7 @@ import { useEffect, useState, useMemo, useCallback } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
 import { SourceAvatar } from '@/components/ui/source-avatar'
-import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
+import { deriveConnectionStatus, statusAfterToolsRequest } from '@/components/ui/source-connection-status'
 import { SourceMenu } from '@/components/app-shell/SourceMenu'
 import { confirmDelete } from '@/lib/confirm-delete'
 import { routes, navigate } from '@/lib/navigate'
@@ -153,8 +153,8 @@ export function buildToolsData(tools: McpToolWithPermission[], leftOut: readonly
  * Hero state pill: the source's connection status (same derivation as the list and the avatar dot)
  * as a tone + the list's plain-language label. Unknown stored statuses read as failed.
  */
-function getStatePill(source: LoadedSource, localMcpEnabled: boolean, t: (key: string) => string): { tone: StatePillTone; label: string } {
-  const status = deriveConnectionStatus(source, localMcpEnabled)
+function getStatePill(source: LoadedSource, localMcpEnabled: boolean, serverFailed: boolean, t: (key: string) => string): { tone: StatePillTone; label: string } {
+  const status = statusAfterToolsRequest(deriveConnectionStatus(source, localMcpEnabled), serverFailed)
   switch (status) {
     case 'connected': return { tone: 'ok', label: t('sourcesList.statusConnected') }
     case 'needs_auth': return { tone: 'warn', label: t('sourcesList.statusAuthRequired') }
@@ -216,6 +216,8 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const [mcpTools, setMcpTools] = useState<McpToolWithPermission[] | null>(null)
   const [mcpToolsLoading, setMcpToolsLoading] = useState(false)
   const [mcpToolsError, setMcpToolsError] = useState<string | null>(null)
+  // The server was asked for its tools and did not give them (not: this role may not ask, or no connection to the host)
+  const [mcpServerFailed, setMcpServerFailed] = useState(false)
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   // Approved list for ${VAR} expansion in MCP config (issue #17)
   const { settings: approvedEnv, approve: approveEnvVar } = useMcpApprovedEnvVars()
@@ -285,6 +287,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
 
   // Load MCP tools when source is loaded and is MCP type
   useEffect(() => {
+    setMcpServerFailed(false)
     if (!source || source.config.type !== 'mcp') {
       setMcpTools(null)
       setMcpToolsError(null)
@@ -310,6 +313,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
           setMcpTools(result.tools)
         } else {
           setMcpToolsError(result.error || t('sourceInfo.failedToLoadTools'))
+          setMcpServerFailed(true)
         }
       } catch (err) {
         if (!isMounted) return
@@ -472,7 +476,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     ? (blockedByOrganization ? { tone: 'bad' as StatePillTone, label: t('sourcesList.statusBlockedByOrganization') }
       : refusedHosts.length > 0 ? { tone: 'bad' as StatePillTone, label: t('cloud.sources.notReachable') }
       : projectMcpBlocked ? { tone: 'warn' as StatePillTone, label: t(projectStatus === 'disabled' ? 'mcpProject.statusDisabledShort' : 'mcpProject.waitingForApproval') }
-      : getStatePill(source, localMcpEnabled, t))
+      : getStatePill(source, localMcpEnabled, mcpServerFailed, t))
     : null
   const typeLabelKey = source ? SOURCE_TYPE_LABEL_KEYS[source.config.type] : undefined
   const tagline = projectMcp ? t('mcpProject.declaredBy', { file: projectMcp.file, tool: projectMcp.tool }) : source?.config.tagline

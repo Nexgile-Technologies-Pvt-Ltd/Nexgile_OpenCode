@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { deriveConnectionStatus, normalizeStoredStatus } from '../source-connection-status'
+import { deriveConnectionStatus, normalizeStoredStatus, statusAfterToolsRequest } from '../source-connection-status'
 import type { SourceConnectionStatus } from '../../../../shared/types'
 
 const withStatus = (connectionStatus: string) =>
@@ -32,5 +32,18 @@ describe('deriveConnectionStatus', () => {
 
   it('reports disabled local MCP servers before any stored status', () => {
     expect(deriveConnectionStatus({ config: { type: 'mcp', mcp: { transport: 'stdio' }, connectionStatus: 'connected' } }, false)).toBe('local_disabled')
+  })
+})
+
+describe('statusAfterToolsRequest', () => {
+  it('does not call a server connected that did not give its tools', () => {
+    const untestedServer = deriveConnectionStatus({ config: { type: 'mcp', mcp: { transport: 'stdio' } } })
+    expect(untestedServer).toBe('connected')
+    expect(statusAfterToolsRequest(untestedServer, true)).toBe('failed')
+    expect(statusAfterToolsRequest(untestedServer, false)).toBe('connected')
+  })
+
+  it('keeps what is known better: a sign-in that is missing, a server that is switched off', () => {
+    for (const status of ['needs_auth', 'untested', 'local_disabled'] as const) expect(statusAfterToolsRequest(status, true)).toBe(status)
   })
 })

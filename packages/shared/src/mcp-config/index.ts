@@ -147,7 +147,7 @@ export function syncMcpJsonSources(workspaceRoot: string, options: { userConfigP
     saveSourceConfig(workspaceRoot, next)
     if (!current) {
       saveSourceGuide(workspaceRoot, slug, {
-        raw: `# ${name}\n\nMCP server from the ${scope === 'user' ? 'user' : 'workspace'} mcp.json (${scope === 'user' ? '~/.nexgile-opencode/mcp.json' : '{workspace}/mcp.json'}). Edit that file to change it.\n`,
+        raw: `# ${name}\n\nMCP server from the ${scope === 'user' ? 'user' : 'workspace'} file \`${files[scope].path}\`. Edit that file to change it.\n`,
       })
       result.created.push(slug)
     } else {

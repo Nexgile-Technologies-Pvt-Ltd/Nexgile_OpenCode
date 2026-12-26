@@ -53,3 +53,11 @@ export function deriveConnectionStatus(source: {
   // No stored status: local and no-auth sources count as connected
   return isAuthenticated ? 'connected' : 'needs_auth'
 }
+
+/**
+ * The state a source's page shows after it asked the server for its tools. A server nobody tested yet counts as
+ * connected; one that just did not answer does not, or the page would say "Connected" above "Failed to load tools".
+ */
+export function statusAfterToolsRequest(status: SourceConnectionStatus, serverFailed: boolean): SourceConnectionStatus {
+  return serverFailed && status === 'connected' ? 'failed' : status
+}
