@@ -418,8 +418,13 @@ async function devServerLinkOpensInBrowserPanel(
   await shot(page, `${options.shots}-page-in-browser-panel`)
 }
 
-/** Opens the terminal again if the narrow layout closed it, and gives it the keyboard. */
+/**
+ * Opens the terminal again if the narrow layout closed it, and gives it the keyboard. The button says whether it is open: one that comes back
+ * with the wide layout is not drawn at once, and a press would close it.
+ */
 async function openTerminalAgain(page: Page): Promise<void> {
-  if (!(await page.locator('[data-terminal]').count())) await openTerminal(page)
+  const button = page.getByRole('button', { name: en('terminal.togglePane'), exact: true })
+  await expect(button).toBeVisible()
+  if ((await button.getAttribute('aria-pressed')) !== 'true') await openTerminal(page)
   else await page.locator('[data-terminal-view]').first().click()
 }
