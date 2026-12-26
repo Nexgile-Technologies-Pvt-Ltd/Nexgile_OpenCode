@@ -33,7 +33,7 @@ import {
   withGeneratedGuideBlocks,
 } from '../guides.ts';
 import { AI_LOOKS_TO_AVOID, designGuideMarkdown, lookRulesFor } from '../design-guide.ts';
-import { DESIGN_STYLE_IDS } from '../design-styles.ts';
+import { DESIGN_STYLE_IDS, DESIGN_STYLES, designStyleCss } from '../design-styles.ts';
 import { DESIGN_TEMPLATE_CATEGORIES, DESIGN_TEMPLATES, DESIGN_TEMPLATES_CATALOG_FILE, designTemplatesCatalogJson } from '../design-templates.ts';
 import { ARTIFACT_COLOR_TOKEN_NAMES, ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS, artifactThemeCss } from '../design-tokens.ts';
 import { ARTIFACT_KIT_FONTS, ARTIFACT_KIT_GUIDANCE, ARTIFACT_KIT_LIBRARIES } from '../kit-catalog.ts';
@@ -60,6 +60,21 @@ describe('the generated blocks of the guide', () => {
     const guide = read('artifacts.md');
     expect(guide).toContain(designGuideMarkdown().trimEnd());
     expect(guide).toContain(ARTIFACT_KIT_GUIDANCE);
+  });
+
+  it("name the design styles' tokens, each of which every style sets", () => {
+    const named = /under the same names in every style \(([^)]+)\)/.exec(ARTIFACT_KIT_GUIDANCE)![1]!;
+    const names = named.match(/--[\w-]+(?:…--[\w-]+|(?:\|\w+)+)?/g)!.flatMap(token => {
+      const range = /^(--\w+-)(\d)…--\w+-(\d)$/.exec(token);
+      if (range) return Array.from({ length: Number(range[3]) }, (_, i) => `${range[1]}${i + 1}`);
+      const [first, ...others] = token.split('|');
+      return [first!, ...others.map(size => first!.replace(/\w+$/, size))];
+    });
+    expect(names).toEqual(expect.arrayContaining(['--paper', '--ink-muted', '--chart-8', '--space-9', '--radius-pill', '--shadow-lg']));
+    for (const style of DESIGN_STYLES) {
+      const root = /:root \{[^}]*\}/.exec(designStyleCss(style))![0];
+      expect(names.filter(name => !root.includes(`\t${name}: `))).toEqual([]);
+    }
   });
 
   it('name every --art-* token with its light and dark value, as kit:artifact-theme.css has them', () => {
