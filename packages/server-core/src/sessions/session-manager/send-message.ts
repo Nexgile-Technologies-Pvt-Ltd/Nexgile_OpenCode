@@ -1148,8 +1148,9 @@ export async function sendAdmittedMessage(
   } finally {
     // Only handle cleanup for unexpected exits (loop break without complete event)
     // Normal completion returns early after calling onProcessingStopped
-    // Errors are handled in catch block
-    if (managed.isProcessing && managed.processingGeneration === myGeneration) {
+    // Errors are handled in catch block. An attempt whose credentials were refused ends nothing either: the second one
+    // follows at once, and whoever waits for the turn (a project chat, a task's step) gets that one's outcome.
+    if (managed.isProcessing && managed.processingGeneration === myGeneration && !managed.authRetryInProgress) {
       sessionLog.info('Finally block cleanup - unexpected exit')
       sendSpan.mark('chat.unexpected_exit')
       sendSpan.end()

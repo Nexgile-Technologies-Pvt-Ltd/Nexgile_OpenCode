@@ -392,7 +392,9 @@ export function attemptAuthRetry(
         )
         sessionLog.info(`[auth-retry] Retry completed for session ${sessionId}`)
       } else {
+        // Nothing to send again: the first attempt left the end of the turn to this one
         managed.authRetryInProgress = false
+        if (managed.isProcessing) await this.onProcessingStopped(sessionId, 'error')
       }
     } catch (retryError) {
       managed.authRetryInProgress = false

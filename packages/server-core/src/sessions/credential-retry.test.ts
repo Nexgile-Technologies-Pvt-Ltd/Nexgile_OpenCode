@@ -81,6 +81,16 @@ describe('the second attempt after refused credentials', () => {
     expect(ended()).toHaveLength(1)
   })
 
+  it('tells who waits for the turn how the second attempt ended, not that the first was stopped', async () => {
+    const heard: Array<{ reason: string; errorText?: string }> = []
+    sm.onSessionComplete(({ reason, errorText }) => heard.push({ reason, ...(errorText ? { errorText } : {}) }))
+    await refusedChat('api_key')
+    const end = Date.now() + 2_000
+    while (heard.length === 0 && Date.now() < end) await Bun.sleep(5)
+    await Bun.sleep(20)
+    expect(heard).toEqual([{ reason: 'error', errorText: expect.stringContaining('API key was rejected') }])
+  })
+
   it('names the sign-in where the connection has one', async () => {
     await refusedChat('oauth')
     expect(events.find(e => e.type === 'retry')).toMatchObject({ message: 'The sign-in expired. Refreshing it...' })
