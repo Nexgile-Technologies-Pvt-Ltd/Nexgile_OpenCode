@@ -37,6 +37,24 @@ export interface ToolCall {
 
 /** The code of an outcome when the system takes no more calls for now, or this one did not come to its turn. It has looked at nothing. */
 export const TOO_MANY_CALLS = 'too_many_calls'
+/** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */
+export const LONGEST_BUSY_MS = 3_600_000
+const BUSY_PAUSE_MS = { first: 10_000, most: 60_000 }
+/**
+ * The pause after a system has not taken a call `times` times in a row: at most 10 seconds, then 20, 40 and 60. `name` is the one of the call.
+ * It says how much of that it waits, half of it at the least: those that were sent away together would be sent away again together.
+ */
+export function busyPauseMs(times: number, name: string): number {
+  let hash = 2_166_136_261
+  for (const sign of `${name}#${times}`) hash = Math.imul(hash ^ sign.codePointAt(0)!, 16_777_619)
+  const most = Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
+  return Math.round(most * (0.5 + ((hash >>> 0) % 1_000) / 2_000))
+}
+
+/** The code of an outcome when only the way to the system answers (502, 503, 504): it is being started again, or it is away. */
+export const SYSTEM_AWAY = 'system_away'
+/** With one of these, nobody has answered. A system that is started again is back in a few minutes. */
+export const NOBODY_ANSWERED: ReadonlySet<string> = new Set([SYSTEM_AWAY, 'not_reachable', 'connection_lost', 'no_answer'])
 
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
 export type ToolOutcome =

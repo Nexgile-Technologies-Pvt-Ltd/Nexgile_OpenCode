@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
-import { ATTEMPT_STATES, neverEvent, notJson, NothingHappened, REFUSALS, RUN_EVENTS, RUN_STATES, RunCanceled, StepFailed, type RunEvent, type RunEventType } from '../index.ts'
+import { ATTEMPT_STATES, busyPauseMs, neverEvent, notJson, NothingHappened, REFUSALS, RUN_EVENTS, RUN_STATES, RunCanceled, StepFailed, type RunEvent, type RunEventType } from '../index.ts'
 
 const FOLDER = join(import.meta.dir, '..')
 const files = readdirSync(FOLDER).filter(name => name.endsWith('.ts'))
@@ -146,4 +146,19 @@ test('the errors are known by their name, also those of another copy of this mod
 
 test('the lists have no word twice', () => {
   for (const list of [RUN_STATES, ATTEMPT_STATES, Object.keys(REFUSALS)] as Array<readonly string[]>) expect(new Set(list).size).toBe(list.length)
+})
+
+test('the pauses for a system that takes no more calls grow up to a minute, are the same after a restart, and are spread over all who wait', () => {
+  const most = [10_000, 20_000, 40_000, 60_000, 60_000]
+  const pauses = most.map((_, at) => Array.from({ length: 1_000 }, (_, run) => busyPauseMs(at + 1, `run-${run}/book`)))
+  for (const [at, all] of pauses.entries()) {
+    expect(all).toEqual(Array.from({ length: 1_000 }, (_, run) => busyPauseMs(at + 1, `run-${run}/book`)))
+    const [least, longest] = [most[at]! / 2, most[at]!]
+    expect(Math.min(...all)).toBeWithin(least, least * 1.05)
+    expect(Math.max(...all)).toBeWithin(longest * 0.95, longest + 1)
+    // ten parts of the time: in each is about a tenth of them
+    const parts = Array.from({ length: 10 }, (_, part) => all.filter((pause) => Math.min(9, Math.floor(((pause - least) / least) * 10)) === part).length)
+    for (const part of parts) expect(part).toBeWithin(60, 141)
+  }
+  expect(busyPauseMs(1_000, 'run-1/book')).toBeWithin(30_000, 60_001)
 })
