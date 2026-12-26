@@ -54,7 +54,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatCodeRead, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
-import { checkSpecAgentChatLimits, checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { checkSpecAgentChatLimits, checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -1997,6 +1997,36 @@ describe('a runner that fails', () => {
     } finally {
       cloned()
       runner.onCall('workspaces:get', () => workspaces)
+    }
+  })
+
+  test('other answers take the memory of the machine: the turn says so, is sent again until there is room, and can be stopped', async () => {
+    const play = runnerSendHandler()
+    let sends = 0
+    let room = false
+    runner.onCall('specs:agentChatSend', (args, call) => {
+      sends++
+      if (!room) throw new RunnerCallError('runner_error', SPEC_AGENT_CHAT_NO_ROOM, 'handler_error')
+      return play(args, call)
+    })
+    try {
+      const chatId = await newChat(P.editor)
+      const s = await sent(P.editor, chatId, 'Asked beside many others.')
+      const waits = await until(() => message(s.messageId), (m) => m.codeRead?.wait?.state === 'getting', 5000, 'the answer to say that it waits')
+      expect(waits).toMatchObject({ status: 'streaming', codeRead: { wait: { for: 'memory' } } })
+      // more often than a turn waits for the one before it
+      await until(() => sends, (n) => n > 25, 10_000, 'the turn to be sent again and again')
+      script = (t) => setTimeout(() => t.push({ kind: 'done', text: 'There was room.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } }), 10)
+      room = true
+      expect(await ended(s.messageId)).toMatchObject({ status: 'done', text: 'There was room.' })
+
+      room = false
+      const s2 = await sent(P.editor, chatId, 'Stopped while it waits.')
+      await until(() => message(s2.messageId), (m) => m.codeRead?.wait?.state === 'getting', 5000, 'the second answer to wait')
+      expect((await api.call(P.editor, 'POST', `${chatPath(chatId)}/cancel`)).status).toBe(200)
+      expect(await ended(s2.messageId)).toMatchObject({ status: 'canceled' })
+    } finally {
+      runner.onCall('specs:agentChatSend', runnerSendHandler())
     }
   })
 

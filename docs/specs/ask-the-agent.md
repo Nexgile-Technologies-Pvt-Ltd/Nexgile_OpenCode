@@ -199,6 +199,9 @@ the question box's **Model**, beside **Ask**:
   what switches it on (an annotation, a registration, a setting, a caller), and says so when nothing does.
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
+- **Many questions at once** share the memory of the project's agent. When it is taken by the answers that work, the next one
+  waits and says so ("The agent works on other answers now. This one starts as soon as one of them is done."); **Stop**
+  ends the wait. Agent jobs and automations of the project wait in the same way.
 
 ### Projects with more than five repositories
 
@@ -321,6 +324,7 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- A link to a file that the agent wrote with the path on its own machine (`/data/workspace/…`) becomes a citation of that file.
 - **Code that the answer quotes is compared with the file.** When a code block stands beside the link of its file and the
   file does not have some of its lines, a note below the answer says so: how many of the lines, and which ones. A
   model can write a long piece of a file from memory with a wrong name in it. The agent's runner compares them when the
@@ -764,6 +768,9 @@ The project's agent runs in a workspace of its own, which counts toward the work
 When that limit is reached, the agent of another project that has rested for 2 minutes makes room by itself. The answer
 "as many workspaces are running as the plan allows" means that all of them work or belong to people: stop one under
 **Agents**, or ask again later.
+
+How many answers it writes at the same time depends on the memory of that workspace: a small one (2 GB) has room for about
+five. The others wait for up to 11 minutes.
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).

@@ -902,6 +902,11 @@ export class SessionManager implements ISessionManager {
     return idleAgents.idleAgentsMb.call(this)
   }
 
+  /** Whether the runner has the memory for one more turn, which then counts as begun (idle-agents.ts). */
+  bookTurn(): boolean {
+    return idleAgents.bookTurn.call(this)
+  }
+
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
     return agentRuntime.tryRefreshAgentRuntime.call(this, managed, reason)
   }

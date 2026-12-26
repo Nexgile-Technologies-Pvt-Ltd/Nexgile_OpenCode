@@ -9,7 +9,7 @@
  *   another instance is seen in the database within two seconds. When this instance goes away, the job of service.ts ends the answer.
  */
 import { isDbUnavailable, throughOutage } from '@nexgile/db'
-import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -253,12 +253,15 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
 }
 
 async function sendTurn(deps: AssistantTurnsDeps, target: RunnerCallTarget, workspace: string, request: SpecAgentChatRequest, turn: AssistantTurn, isStopped: () => boolean): Promise<SpecAgentChatStart> {
+  const until = Date.now() + MAX_STARTING_MS
   for (let tries = 1; ; tries++) {
     try {
       return await deps.runnerCalls.callRunner<SpecAgentChatStart>(target, 'specs:agentChatSend', [workspace, request], { service: SERVICE, actingFor: actingForOf(turn), timeoutMs: SEND_TIMEOUT_MS })
     } catch (error) {
       const isBusy = error instanceof RunnerCallError && error.reason === 'runner_error' && BUSY.test(error.message)
-      if (!isBusy || tries >= BUSY_TRIES || isStopped()) throw error
+      // the answers of other people take the memory of the machine: this one is sent until there is room for it
+      const waitsForRoom = isBusy && error.message.includes(SPEC_AGENT_CHAT_NO_ROOM) && Date.now() < until
+      if (!isBusy || (tries >= BUSY_TRIES && !waitsForRoom) || isStopped()) throw error
       await sleep(deps.busyRetryMs ?? 1_000)
     }
   }

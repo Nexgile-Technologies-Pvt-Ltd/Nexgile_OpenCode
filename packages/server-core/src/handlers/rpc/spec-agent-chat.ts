@@ -32,6 +32,8 @@
  * - GRN-2: once a call of the main agent to `ask_questions` succeeded (the platform stored the Questions card on the
  *   answer), the turn is stopped and ends `done` with the text written before the call: the person answers the card
  *   in their next message, in the same session.
+ * - Memory: each turn has a process of its own. When the machine has no room for one more beside those that work, the turn
+ *   is refused before its session is made (`SPEC_AGENT_CHAT_NO_ROOM`), and the platform sends it again until there is.
  * - AGT-9: `specs:agentChatCancel` (workspaceId, chatId, messageId?) stops only the turn of that answer when it names
  *   one (a stop that comes late never ends the chat's next turn). RPO-7.2: it answers `{ stopped, usage? }`, what that
  *   turn used, also when the turn had ended already: the platform may have stopped listening before the event came.
@@ -67,6 +69,7 @@ import {
   SPEC_AGENT_CHAT_CODE_MISSING,
   SPEC_AGENT_CHAT_IDLE_MS,
   SPEC_AGENT_CHAT_LAST_WORDS,
+  SPEC_AGENT_CHAT_NO_ROOM,
   SPEC_AGENT_CHAT_REPLY_MAX_CHARS,
   SPEC_AGENT_CHAT_TOOL_PATTERNS,
   specAgentChatLastWordsMs,
@@ -111,7 +114,7 @@ const CODE_WAIT_MS = 30_000
 const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-chat-'
 
-type ChatSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type ChatSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 
 /** `HEAD` of a checkout, or null when it cannot be read. */
 export type CommitReader = (folder: string) => Promise<string | null>
@@ -331,6 +334,10 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const reachable = req.mcp ? await probe(req.mcp, AGENT_CHAT_PROBE_MS) : false
     const canceled = () => new Error('The chat turn was canceled before it started.')
     if (canceledWhileStarting.has(req.chatId)) throw canceled()
+    if (sessions.bookTurn && !sessions.bookTurn()) {
+      log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} waits: the memory is taken by the turns that work now`)
+      throw new Error(SPEC_AGENT_CHAT_NO_ROOM)
+    }
 
     let kept = chats.get(req.chatId)
     let continued = false

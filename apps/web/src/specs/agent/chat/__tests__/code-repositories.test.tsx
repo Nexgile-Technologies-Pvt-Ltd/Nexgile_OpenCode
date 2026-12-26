@@ -180,6 +180,14 @@ describe('under an answer', () => {
     expect(openingLiveWords([answer({ status: 'failed', codeRead: read('getting') })], en)).toBe('')
   })
 
+  test('while the answers before it take the memory of the workspace: that, and not that the code is missing', () => {
+    const read = (state: 'getting' | 'over'): AgentChatCodeRead => ({ main: 3, onDemand: 0, opened: [], wait: { state, at: '2026-12-26T06:00:00.000Z', for: 'memory' } })
+    const words = 'The agent works on other answers now. This one starts as soon as one of them is done.'
+    expect(lines(read('getting'), true)).toEqual([['getting', words]])
+    expect(openingLiveWords([answer({ status: 'streaming', codeRead: read('getting') })], en)).toBe(words)
+    expect(lines(read('over'), true)).toEqual([])
+  })
+
   test('a screen reader hears which one is being opened once, without the per cents, and nothing after the answer', () => {
     const at = (percent: number, status: AgentChatMessage['status'] = 'streaming') => openingLiveWords([answer({ status, codeRead: { main: 5, onDemand: 7, opened: [opened(9, { state: 'opening', step: 'cloning', percent })] } })], en)
     expect(at(10)).toBe('Opening acme/service-9')

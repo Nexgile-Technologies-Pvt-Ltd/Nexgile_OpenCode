@@ -120,6 +120,10 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `begin; set local app.org_id = '<org>'; update spec_agent_chat_messages set status = 'failed', error_code = 'lost',
   seq = seq + 1, finished_at = now() where id = '<id>' and status = 'streaming'; commit;`. The chat then takes new
   questions.
+- **Answers wait for memory** (the log event `specs.agent_chat.waits_for_memory`, and `SPECS_AGENT_CHAT: chat … waits` in the
+  runner's log): each answer has a process of its own (about 200 MB) in the workspace of the project's agent, which takes
+  a new one only while there is room. The answers start as others end, for up to 11 minutes. When one project waits often,
+  give its agent a larger workspace size.
 - **One organisation's AI connection fails**: tell the organisation's owner or an admin to fix its shared AI connection.
 - **The agent misbehaves or costs too much everywhere**: turn the kill switch off,
   `bun run admin flags kill specs.agent_chat --reason "<ticket>" --operator <your email>`. Starting a chat and sending a

@@ -241,6 +241,8 @@ export interface ISessionManager {
     options?: SendMessageOptions,
   ): Promise<AdmittedMessage>
   cancelProcessing(sessionId: string, silent?: boolean): Promise<void>
+  /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. */
+  bookTurn?(): boolean
   /**
    * Stop an idle session's agent processes (the next message starts them again), so the folder
    * they work in can be removed: on Windows a folder a process works in cannot be deleted. False

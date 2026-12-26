@@ -10,7 +10,7 @@ import {
   STUDIO_DOCUMENT_TYPES, StudioAnswerDelta, StudioAnswerDone, StudioChat, StudioChatDocument, StudioChatSent, StudioDraftAnswer, StudioPackage, StudioProject, StudioSaved, StudioVersionList, type StudioChatMessage, type StudioDraft, type StudioFileInput,
 } from '@nexgile/platform-client'
 import { checkSpecAgentJobRequest, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/shared/specs'
-import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_NO_ROOM, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -81,6 +81,8 @@ export interface AssistantWorld {
   runner: FakeRunnerCalls
   /** How often the runner says that the turn before is still running. */
   busy: number
+  /** How often it says that other answers take its memory. */
+  noRoom: number
   cfg: SpecsAgentConfig
   requests: SpecAgentChatRequest[]
   /** The answers that the runner was told to stop. */
@@ -162,7 +164,7 @@ export async function assistantWorld(tag: string, { withoutLimits = false } = {}
 
   const world: AssistantWorld = {
     w, c, A, app, runner, cfg,
-    requests: [], stopped: [], broken: [], busy: 0, questions: [], stoppedQuestions: [],
+    requests: [], stopped: [], broken: [], busy: 0, noRoom: 0, questions: [], stoppedQuestions: [],
     reader: () => ({ rules: [], objects: [], roles: [], dates: [], same: [], against: [], exceptions: [] }),
     model: (turn) => turn.done('Understood.'),
     url: (project, rest = '', orgId = A) => `/api/v1/orgs/${orgId}/studio/projects/${project}/assistant${rest}`,
@@ -266,6 +268,7 @@ export async function assistantWorld(tag: string, { withoutLimits = false } = {}
   const turns = new Map<string, ModelTurn>()
   runner.onCall('workspaces:get', () => [{ id: ENGINE, rootPath: '/data/config/workspaces/cloud' }])
   runner.onCall('specs:agentChatSend', async (args) => {
+    if (world.noRoom-- > 0) throw new RunnerCallError('runner_error', SPEC_AGENT_CHAT_NO_ROOM, 'HANDLER_ERROR')
     if (world.busy-- > 0) throw new RunnerCallError('runner_error', 'A turn of this chat is still running', 'HANDLER_ERROR')
     const req = checkSpecAgentChatRequest(args[1])
     world.requests.push(req)

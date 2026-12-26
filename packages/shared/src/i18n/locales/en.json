@@ -7883,6 +7883,7 @@
   "specs.agent.chat.code.answer.starting": "The agent is starting. This can take a minute, then the answer starts.",
   "specs.agent.chat.code.answer.stillOpening_one": "Not read: {{repositories}} was still being opened when the answer ended. Ask again in a few minutes.",
   "specs.agent.chat.code.answer.stillOpening_other": "Not read: {{repositories}} were still being opened when the answer ended. Ask again in a few minutes.",
+  "specs.agent.chat.code.answer.waitsForOthers": "The agent works on other answers now. This one starts as soon as one of them is done.",
   "specs.agent.chat.code.cached": "As of the last time the agent worked. It is not running now, or did not answer.",
   "specs.agent.chat.code.count.failed_one": "{{count}} failed",
   "specs.agent.chat.code.count.failed_other": "{{count}} failed",

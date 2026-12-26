@@ -264,10 +264,10 @@ function releaseLine(r: AgentChatOpenedRelease, streaming: boolean, t: T, locale
   return { kind: 'releaseOpening', text: t('specs.agent.chat.code.answer.releaseOpening', { ...of, step: stepWords(r.step, null, t, locale) }) }
 }
 
-/** Whether the answer still waits for the project's code to arrive in the agent's workspace. */
+/** Whether the answer still waits: for the project's code to arrive in the agent's workspace, or for the answers before it. */
 export const isGettingCode = (message: Pick<AgentChatMessage, 'status' | 'codeRead'>): boolean => message.status === 'streaming' && message.codeRead?.wait?.state === 'getting'
 
-const gettingWords = (read: AgentChatCodeRead, t: T): string => (read.main > 0 ? t('specs.agent.chat.code.answer.getting', { count: read.main }) : t('specs.agent.chat.code.answer.starting'))
+const gettingWords = (read: AgentChatCodeRead, t: T): string => (read.wait?.for === 'memory' ? t('specs.agent.chat.code.answer.waitsForOthers') : read.main > 0 ? t('specs.agent.chat.code.answer.getting', { count: read.main }) : t('specs.agent.chat.code.answer.starting'))
 
 /** What an answer says of the releases it read, and of the repositories it searched, opened, was opening, could not open, and left alone. */
 export function answerCodeLines(read: AgentChatCodeRead | null | undefined, streaming: boolean, t: T, locale: string): AnswerCodeLine[] {

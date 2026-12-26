@@ -95,6 +95,12 @@ export const SPEC_AGENT_CHAT_CODE_MISSING = 'The code of the repository that the
  */
 export const SPEC_AGENT_CHAT_CODE_COMING = `${SPEC_AGENT_CHAT_CODE_MISSING} It is still being fetched.`;
 
+/**
+ * The machine has no memory for one more turn beside those that work: whoever sent the turn sends it again. It holds the
+ * words that a platform from before this one tries again for a while.
+ */
+export const SPEC_AGENT_CHAT_NO_ROOM = 'The turns that work now take the memory of this runner. As if a turn of this chat is still running: send it again.';
+
 /** Places of one turn's `reads`, and the length of one. */
 export const SPEC_AGENT_CHAT_READS_MAX = 1_000;
 export const SPEC_AGENT_CHAT_PLACE_MAX_CHARS = 4_100;

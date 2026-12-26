@@ -65,7 +65,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes, noteFiles } from '../../knowledge/labels/kept.ts'
@@ -1131,17 +1131,18 @@ function keepLease(env: AgentChatEnv, turn: AgentChatTurnStart, self: Pick<HeldT
 }
 
 /**
- * Notes on the answer that the agent's workspace still gets the project's code, when that takes longer than `afterMs`;
+ * Notes on the answer that the agent's workspace still gets the project's code, or works on other answers and has no memory
+ * for one more (`waitsFor`), when that takes longer than `afterMs`;
  * `over()` notes that it is there and answers whether the answer waited that long.
  */
-function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: number, afterMs: number): { over: () => Promise<boolean> } {
+function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: number, afterMs: number, waitsFor?: 'memory'): { over: () => Promise<boolean> } {
   const note = (state: 'getting' | 'over') =>
     env.db
-      .withOrg(turn.orgId, (tx) => noteWait(tx, turn, repositories, { state, at: new Date(env.now()).toISOString() }), { name: 'specs.agent_chat.wait' })
+      .withOrg(turn.orgId, (tx) => noteWait(tx, turn, repositories, { state, at: new Date(env.now()).toISOString(), ...(waitsFor ? { for: waitsFor } : {}) }), { name: 'specs.agent_chat.wait' })
       .then(() => undefined, (err: unknown) => env.logger.warn('Ask the agent: the wait for the code was not noted on the answer', { event: 'specs.agent_chat.wait_not_noted', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
   let noted: Promise<void> | null = null
   const timer = setTimeout(() => {
-    env.logger.info('Ask the agent: the answer waits for the code of its project', { event: 'specs.agent_chat.waits_for_code', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
+    env.logger.info(waitsFor === 'memory' ? 'Ask the agent: the answer waits for the memory that other answers take' : 'Ask the agent: the answer waits for the code of its project', { event: waitsFor === 'memory' ? 'specs.agent_chat.waits_for_memory' : 'specs.agent_chat.waits_for_code', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
     noted = note('getting')
   }, afterMs)
   return {
@@ -1158,8 +1159,8 @@ function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: num
 /**
  * `specs:agentChatSend`; AGT-9: sent again while the runner says the chat's turn before is still ending (it was stopped
  * a moment ago, and the message that waited for it starts now), at most `SEND_BUSY_TRIES` times. RPO-7.2: and while it
- * still fetches the repository that the turn reads, for as long as a first clone may take: `waited` then, and the answer
- * says so meanwhile.
+ * still fetches the repository that the turn reads, or has no memory for one more turn beside those that work, for as long
+ * as a first clone may take: `waited` then, and the answer says so meanwhile.
  */
 async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, first: SpecAgentChatRequest, turn: AgentChatTurnStart, self: HeldTurn, again: { repositories: number; request: () => Promise<SpecAgentChatRequest> }): Promise<{ start: SpecAgentChatStart; waited: boolean }> {
   const until = Date.now() + MAX_STARTING_MS
@@ -1174,6 +1175,7 @@ async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target:
       } catch (err) {
         if (!(err instanceof RunnerCallError) || err.reason !== 'runner_error' || self.stopped) throw err
         if (err.message.includes(SPEC_AGENT_CHAT_CODE_COMING) && Date.now() < until) wait ??= tellWait(env, turn, again.repositories, 0)
+        else if (err.message.includes(SPEC_AGENT_CHAT_NO_ROOM) && Date.now() < until) wait ??= tellWait(env, turn, again.repositories, 0, 'memory')
         else if (!SEND_BUSY.test(err.message) || ++busy >= SEND_BUSY_TRIES) throw err
         await sleep(deps.busyRetryMs ?? SEND_BUSY_RETRY_MS)
         if (self.stopped) throw err

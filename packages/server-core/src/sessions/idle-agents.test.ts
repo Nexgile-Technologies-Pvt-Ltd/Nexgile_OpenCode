@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { AGENT_SETTLE_MS, agentIsIdle, idleAgentsMb, ROOM_FOR_TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
+import { AGENT_SETTLE_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, ROOM_FOR_TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
 
 const WORKSPACE = { id: 'ws-idle', name: 'Idle', rootPath: '/tmp/ws-idle', createdAt: 1 }
 const NOW = 1_800_000_000_000
@@ -95,5 +95,31 @@ describe('releaseIdleAgents', () => {
     await Bun.sleep(40)
     expect(looks).toBeGreaterThan(1)
     stop()
+  })
+})
+
+describe('bookTurn', () => {
+  const answers = (sm: SessionManager, freeMb: number | null, now = NOW, times = 8) => Array.from({ length: times }, () => bookTurn.call(sm, () => freeMb, now)).filter(Boolean).length
+
+  it('lets as many turns begin in one moment as the memory holds, and the next ones once that is free', () => {
+    const { sm } = manager({})
+    // each takes 200 MB, and 400 MB have to be free for the next one
+    expect(answers(sm, 1_230)).toBe(5)
+    expect(answers(sm, 1_230, NOW + BOOKED_MS - 1)).toBe(0)
+    // the kernel counts the five by now
+    for (const id of ['a', 'b', 'c', 'd', 'e']) sm.sessions.set(id, Object.assign(createManagedSession({ id, name: id }, WORKSPACE as never, { messagesLoaded: true }), { isProcessing: true }))
+    expect(answers(sm, 230, NOW + BOOKED_MS)).toBe(0)
+    expect(answers(sm, 430, NOW + BOOKED_MS)).toBe(1)
+  })
+
+  it('counts what the chats give back that nobody works in', () => {
+    const { sm } = manager({ working: { idleMin: 0, working: true }, one: { idleMin: 90 }, two: { idleMin: 5 } })
+    expect(answers(sm, 110)).toBe(1)
+  })
+
+  it('always lets the first turn begin, and every one where the memory is not known', () => {
+    expect(answers(manager({}).sm, 100)).toBe(1)
+    expect(answers(manager({ working: { idleMin: 0, working: true } }).sm, 100)).toBe(0)
+    expect(answers(manager({ working: { idleMin: 0, working: true } }).sm, null)).toBe(8)
   })
 })

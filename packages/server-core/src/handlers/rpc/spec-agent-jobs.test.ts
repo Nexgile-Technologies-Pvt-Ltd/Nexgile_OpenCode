@@ -24,7 +24,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { SPEC_AGENT_CHAT_WRITE_TOOLS, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_WRITE_TOOLS, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { specAgentJobSourceSlug, type SpecAgentJobResult } from '@nexgile/shared/specs'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -106,10 +106,14 @@ interface HarnessOptions {
   onPush?: () => void
   /** KB-1.2: the check of the Specs MCP server (default: it answers). */
   probe?: McpProbe
+  /** How long a job waits for memory, and whether there is some. */
+  roomWaitMs?: number
+  bookTurn?: () => boolean
 }
 
 function harness(turn: (s: FakeTurn) => void | Promise<void>, pollMs = 20, options: HarnessOptions = {}) {
   const sessions = fakeSessions(turn)
+  if (options.bookTurn) Object.assign(sessions.manager, { bookTurn: options.bookTurn })
   const handlers = new Map<string, HandlerFn>()
   const pushes: Array<{ channel: string; target: PushTarget; args: unknown[] }> = []
   const logs: string[] = []
@@ -137,7 +141,7 @@ function harness(turn: (s: FakeTurn) => void | Promise<void>, pollMs = 20, optio
     probes.push({ ...mcp, timeoutMs })
     return options.probe ? options.probe(mcp, timeoutMs) : true
   }
-  registerSpecAgentJobHandlers(server, deps, { pollMs, probe, ...(options.git ? { git: options.git } : {}) })
+  registerSpecAgentJobHandlers(server, deps, { pollMs, probe, ...(options.roomWaitMs ? { roomWaitMs: options.roomWaitMs } : {}), ...(options.git ? { git: options.git } : {}) })
   const ctx: RequestContext = { clientId: 'platform-conn-1', workspaceId: null, webContentsId: null }
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(ctx, ...args)
   /** The same call from another connection (another instance of platform-api). */
@@ -236,6 +240,20 @@ describe('specs:runAgentJob', () => {
     expect(h.created[0]!.options).not.toHaveProperty('llmConnection')
     expect(h.created[0]!.options).not.toHaveProperty('model')
     expect((await h.finished()).ok).toBe(true)
+  })
+
+  it('waits for memory while the turns before it take it, and is refused when there is none in time', async () => {
+    let asked = 0
+    const h = harness(t => void setTimeout(() => t.finish(REPLY), 5), 20, { bookTurn: () => ++asked > 1 })
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    expect((await h.finished()).ok).toBe(true)
+    expect([asked, h.created.length]).toEqual([2, 1])
+
+    const full = harness(t => void setTimeout(() => t.finish(REPLY), 5), 20, { bookTurn: () => false, roomWaitMs: 30 })
+    await expect(full.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())).rejects.toThrow(SPEC_AGENT_CHAT_NO_ROOM)
+    expect(full.created).toEqual([])
+    // its place is free again: the platform's next try is not "already running"
+    await expect(full.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())).rejects.toThrow(SPEC_AGENT_CHAT_NO_ROOM)
   })
 
   posixFolderIt('gives a job that has all it needs in its prompt no tool, and any other its own', async () => {

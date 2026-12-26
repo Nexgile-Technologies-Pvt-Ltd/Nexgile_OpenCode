@@ -9,6 +9,10 @@
  *
  * Only a runner knows how much memory it has left (its cgroup's limit); on a person's computer nothing is ended.
  *
+ * Where every chat works, nothing can be ended. The answers and jobs of a project's agent then wait for room (`bookTurn`):
+ * a team that asks at the same time, or ten automations of one event, took the memory of a runner of 2 GiB, and the
+ * kernel ended answers that were half written.
+ *
  * Part of SessionManager: functions that take `this: SessionManager` are the bodies of SessionManager methods.
  */
 import { cgroupFreeMb } from '../../services/code-graph/limits.ts'
@@ -25,6 +29,10 @@ export const ROOM_WHILE_WORKING_MB = 200
 /** After an answer the same process still suggests the next message, a title or a skill. */
 export const AGENT_SETTLE_MS = 20_000
 const WATCH_MS = 5_000
+/** What a turn takes once its process and its tool servers run: the kernel does not count it in their first seconds. */
+export const TURN_MB = 200
+/** After this long the memory of a turn that began counts as used. */
+export const BOOKED_MS = 10_000
 
 export interface ReleaseIdleAgentsOptions {
   /** So much memory is wanted, in MB. */
@@ -71,6 +79,23 @@ export async function releaseIdleAgents(this: SessionManager, options: ReleaseId
 export function idleAgentsMb(this: SessionManager, freeMb: () => number | null = cgroupFreeMb, now = Date.now()): number {
   if (freeMb() === null) return 0
   return [...this.sessions.values()].filter(managed => agentIsIdle(managed, now)).length * IDLE_AGENT_MB
+}
+
+/** When each turn began whose memory the kernel may not count yet. */
+const bookings = new WeakMap<SessionManager, number[]>()
+
+/**
+ * Whether one more turn finds its memory beside those that work now, and takes it when it does. The first one always
+ * may: waiting would free nothing. True where no limit is known.
+ */
+export function bookTurn(this: SessionManager, freeMb: () => number | null = cgroupFreeMb, now = Date.now()): boolean {
+  const free = freeMb()
+  if (free === null) return true
+  const booked = (bookings.get(this) ?? []).filter(at => now - at < BOOKED_MS)
+  const othersWork = booked.length > 0 || [...this.sessions.values()].some(managed => managed.isProcessing)
+  if (othersWork && free + idleAgentsMb.call(this, freeMb, now) - booked.length * TURN_MB < ROOM_FOR_TURN_MB) return false
+  bookings.set(this, [...booked, now])
+  return true
 }
 
 /** The runner's own look every few seconds: a build or a test run takes memory while no chat starts. Returns its end. */

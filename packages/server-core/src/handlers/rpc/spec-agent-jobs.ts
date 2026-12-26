@@ -48,7 +48,7 @@ import {
   type SpecAgentJobResult,
   type SpecAgentJobStart,
 } from '@nexgile/shared/specs'
-import { SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
@@ -77,14 +77,19 @@ export const AGENT_JOB_PROBE_MS = SPECS_MCP_PROBE_MS
 /** How long an answer is kept for an instance of platform-api that asks for its job again, and of how many jobs. */
 export const ANSWER_KEPT_MS = 5 * 60_000
 const ANSWERS_KEPT = 10
+/** How long a job waits here for memory (the caller waits a minute for the start, and tries the job again later). */
+const ROOM_WAIT_MS = 40_000
+const ROOM_POLL_MS = 1_000
 const SOURCE_PREFIX = 'specs-job-'
 const TAG = 'SPECS_AGENT_JOB'
 
-type AgentJobSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type AgentJobSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 
 export interface SpecAgentJobHandlerOptions {
   /** Cost read interval; tests pass a short one. */
   pollMs?: number
+  /** How long a job waits for the memory of its turn. */
+  roomWaitMs?: number
   now?: () => number
   /** SAG-08: replaces the spawned `git` of the checkouts (tests count its processes). */
   git?: CodeIndexGit
@@ -265,6 +270,16 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     }
   }
 
+  /** Waits a while until the machine has the memory for the job's turn beside those that work now. */
+  async function roomForTurn(jobId: string): Promise<boolean> {
+    const until = Date.now() + (options.roomWaitMs ?? ROOM_WAIT_MS)
+    while (sessions.bookTurn && !sessions.bookTurn() && !canceledWhileStarting.has(jobId)) {
+      if (Date.now() >= until) return false
+      await new Promise((resolve) => setTimeout(resolve, Math.min(ROOM_POLL_MS, Math.max(1, until - Date.now()))))
+    }
+    return true
+  }
+
   async function startJob(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentJobRequest): Promise<SpecAgentJobStart> {
     let checkout: Extract<PreparedAgentJobCheckout, { ok: true }> | null = null
     let prompt = req.prompt
@@ -299,6 +314,12 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       } catch (err) {
         log.warn(`${TAG}: job ${req.jobId} source not removed: ${err instanceof Error ? err.name : 'error'}`)
       }
+    }
+    if (!(await roomForTurn(req.jobId))) {
+      await removeSource()
+      await removeCheckout()
+      log.info(`${TAG}: job ${req.jobId} did not start: the memory is taken by the turns that work now`)
+      throw new Error(SPEC_AGENT_CHAT_NO_ROOM)
     }
     if (canceledWhileStarting.has(req.jobId)) {
       await removeSource()

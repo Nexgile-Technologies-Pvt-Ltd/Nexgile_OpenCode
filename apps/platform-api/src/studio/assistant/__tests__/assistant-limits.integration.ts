@@ -243,6 +243,16 @@ describe('what is not there', () => {
     expect([answer.status, answer.text]).toEqual(['failed', 'Once. Twice.'])
   })
 
+  test('the answers of others take the memory of the machine: the message is sent until there is room, however often that is', async () => {
+    const id = await world.project()
+    // once more than a message waits for the turn before it, with a second between two of them
+    world.noRoom = 9
+    world.model = (turn) => turn.done('There was room.')
+    const { chatId, answerId } = await world.send(editor, id, 'Hello')
+    await until('the message to be sent again and again', () => world.noRoom, (left) => left < 0, 30_000)
+    expect(await world.ended(editor, id, chatId, answerId)).toMatchObject({ status: 'done', text: 'There was room.' })
+  }, 40_000)
+
   test('the instance that writes an answer: the watchdog ends it, and a new one can begin', async () => {
     const id = await world.project()
     const { chatId, answerId } = await working(editor, id)

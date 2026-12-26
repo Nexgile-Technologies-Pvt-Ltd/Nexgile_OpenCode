@@ -73,6 +73,7 @@ or status proposals that a person accepts or rejects. The editor side is
 | How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
 | What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agent jobs reached today's cost limit. It resets at midnight UTC." |
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) | Others stay **Queued** and start in order as one ends. |
+| Memory of the project's agent, which its jobs share with the answers of the chats | what the workspace's size has | The job waits, shown as running, and is tried again later when there was none in time. |
 | Jobs one person starts in an hour | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | "You started many agent jobs in the last hour. Try again in N min." |
 | Agent jobs a day in the organisation's plan, when it has one (`specs.agent_jobs.daily`) | the plan's | "Your organisation used all of today's agent jobs in its plan." |
 | On Nexgile's model (ACC-5): what an organisation's jobs and questions on it may cost in a UTC day | 5.00 USD (`PLATFORM_HOSTED_MODEL_DAILY_COST_USD`, never more than the line above) | The same sentence as the organisation's day limit (402 `quota_exceeded`, `specs.agent.daily_cost`). |

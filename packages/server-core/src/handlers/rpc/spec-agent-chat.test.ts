@@ -25,7 +25,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -778,6 +778,22 @@ describe('specs:agentChatSend', () => {
     expect(second.usage.costUsd).toBeCloseTo(0.01, 6)
     expect(await cancel(id.messageId)).toEqual({ stopped: false })
     expect(await cancel()).toEqual({ stopped: false })
+  })
+
+  it('refuses a turn, before anything is made for it, while the others take the memory, and starts it once there is room', async () => {
+    const id = ids()
+    const h = harness((t) => void setTimeout(() => t.finish('Done.'), 5))
+    let room = false
+    ;(h.manager as { bookTurn?: () => boolean }).bookTurn = () => room
+    const send = () => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    await expect(send()).rejects.toThrow(SPEC_AGENT_CHAT_NO_ROOM)
+    expect([h.created, h.sent]).toEqual([[], []])
+    // a platform from before this refusal sends the turn again for this sentence
+    expect(SPEC_AGENT_CHAT_NO_ROOM).toMatch(/turn of this chat is still running/i)
+    room = true
+    await send()
+    await h.ended(id.messageId)
+    expect(h.sent).toHaveLength(1)
   })
 
   it.skipIf(process.platform === 'win32')('keeps the session to the places of its turn, before the first message and until it is closed', async () => {
