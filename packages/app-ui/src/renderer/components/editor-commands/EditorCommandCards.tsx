@@ -107,6 +107,13 @@ export function ContextCard({ ctx }: { ctx: EditorCardContext }) {
   )
   if (loading) return <Loading />
   if (error || !data) return <ErrorLine message={error ?? t('editorCommands.failed')} />
+  return <ContextReport data={data} onCompact={() => { ctx.sendMessage('/compact'); ctx.close() }} />
+}
+
+export function ContextReport({ data, onCompact }: { data: ContextUsageReport; onCompact: () => void }) {
+  const { t } = useTranslation()
+  // A chat without a message has nothing to count and nothing to compact: "/compact" there would only keep the empty chat
+  if (data.usedTokens === null && data.messageCount === 0) return <p className="text-label">{t('editorCommands.context.unknown')}</p>
   const total = data.limitTokens ?? data.categories.reduce((sum, c) => sum + c.tokens, 0)
   const percent = data.usedTokens !== null && data.limitTokens ? Math.round((data.usedTokens / data.limitTokens) * 100) : null
   return (
@@ -144,7 +151,7 @@ export function ContextCard({ ctx }: { ctx: EditorCardContext }) {
         {data.compacted ? ` ${t('editorCommands.context.compactedNote')}` : ''}
       </p>
       <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={() => { ctx.sendMessage('/compact'); ctx.close() }}>{t('editorCommands.context.compact')}</Button>
+        <Button variant="secondary" onClick={onCompact}>{t('editorCommands.context.compact')}</Button>
       </div>
     </div>
   )
