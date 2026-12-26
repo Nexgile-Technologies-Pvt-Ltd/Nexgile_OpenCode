@@ -136,6 +136,20 @@ describe('files', () => {
     expect(withSignatures('# A\n', [signature], t)).not.toContain(t('specs.signatures.file.changed'))
   })
 
+  test('#1118: the day an approval was withdrawn is on the clock of the signature, not a day before it was signed', () => {
+    // signed in Sydney at 05:41 on the 27th, which is 18:41 on the 26th in UTC, and withdrawn three minutes later
+    const sydney = { ...signature, signedLocal: '2026-12-27T05:41:13+11:00', timeZone: 'Australia/Sydney', withdrawnAt: new Date('2026-12-26T18:44:41Z') }
+    const text = withSignatures('# A\n', [sydney], t)
+    expect(text).toContain('2026-12-27 05:41:13 +11:00 (Australia/Sydney)')
+    expect(text).toContain(t('specs.signatures.file.withdrawn', { date: '2026-12-27' }))
+    expect(text).not.toContain('2026-12-26')
+    // west of Greenwich the other way round: an evening there is the next day in UTC
+    const lima = { ...signature, signedLocal: '2026-12-23T21:10:00-05:00', timeZone: 'America/Lima', withdrawnAt: new Date('2026-12-24T02:30:00Z') }
+    expect(withSignatures('# A\n', [lima], t)).toContain(t('specs.signatures.file.withdrawn', { date: '2026-12-23' }))
+    // a zone this machine does not know: the day in UTC, as before
+    expect(withSignatures('# A\n', [{ ...sydney, timeZone: 'Mars/Olympus' }], t)).toContain(t('specs.signatures.file.withdrawn', { date: '2026-12-26' }))
+  })
+
   test('a page and a PDF, which are made from this text, show the words as they were written', () => {
     const text = withSignatures('# A\n', [{ ...signature, meaning: 'Geprüft & <i>frei</i> &lt;' }], t)
     const read = JSON.stringify(documentTree(parseSpecMarkdown(text, 'design').doc))

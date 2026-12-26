@@ -12,7 +12,7 @@ import { draftComplete, draftOf, policyChanges, policyOfDraft } from '../../appr
 import { PolicyFields } from '../../approvals/PolicyFields'
 import { signingIdOf } from '../../paths'
 import { CheckResult, SignatureList } from '../DocumentSignatures'
-import { checkLines, firstMeanings, isState, meaningsFault, meaningsOf, printedMoment, signingBody, withoutSigning } from '../model'
+import { checkLines, firstMeanings, isState, meaningsAgain, meaningsFault, meaningsOf, printedMoment, signingBody, withoutSigning } from '../model'
 import { MeaningField, meaningFor, SignaturePolicyFields } from '../SignatureFields'
 import { SigningFacts } from '../SignReturn'
 
@@ -45,6 +45,14 @@ describe('the setting of a policy', () => {
     const gone = policyChanges(SIGNED, policyOfDraft({ ...draftOf(SIGNED), signature: null }))
     expect(gone).toEqual({ signature: null })
     expect(UpdateApprovalPolicyBody.safeParse(gone).success).toBe(true)
+  })
+
+  test('#1118: the box unticked and ticked again brings back what was written, not the standard meanings', () => {
+    const t = (key: string) => en(key)
+    expect(meaningsAgain('Verfasser\nGeprüft (QA)', t)).toBe('Verfasser\nGeprüft (QA)')
+    // nothing was written yet, or only blank lines: the four to start with
+    expect(meaningsAgain(null, t)).toBe(firstMeanings(t))
+    expect(meaningsAgain(' \n ', t)).toBe(firstMeanings(t))
   })
 
   test('starts with meanings the server takes; while signatures are switched off it can only go', () => {

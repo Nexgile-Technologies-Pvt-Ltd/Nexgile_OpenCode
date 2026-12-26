@@ -2,10 +2,10 @@
  * What an approval that is signed needs in the dialogs (SGN-11): in a policy, whether approvals are signed and which
  * meanings there are; when approving, the meaning that the person chooses. Several meanings are never chosen for them.
  */
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SIGNATURE_RULE_LIMITS, type SignatureRule } from '@nexgile/platform-client'
-import { firstMeanings, meaningsFault, type MeaningsFault } from './model'
+import { meaningsAgain, meaningsFault, type MeaningsFault } from './model'
 
 const FAULT_KEYS: Record<MeaningsFault, string> = {
   none: 'specs.signatures.policy.faultNone',
@@ -18,13 +18,16 @@ const FAULT_KEYS: Record<MeaningsFault, string> = {
 export function SignaturePolicyFields({ meanings, onChange, allowed, busy }: { meanings: string | null; onChange(meanings: string | null): void; /** The kill switch `specs.signatures`: while off the setting can only be taken away. */ allowed: boolean; busy: boolean }) {
   const { t } = useTranslation()
   const id = useId()
+  // what was written last, for when the box is unticked and ticked again
+  const last = useRef<string | null>(meanings)
+  if (meanings !== null) last.current = meanings
   if (!allowed && meanings === null) return null
   const fault = meanings === null ? null : meaningsFault(meanings)
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5" data-policy-signature={meanings === null ? 'off' : 'on'}>
       <legend className="mb-1 text-label-sm font-medium">{t('specs.signatures.policy.title')}</legend>
       <label className="flex items-start gap-2 text-label-sm">
-        <input type="checkbox" className="mt-0.5 shrink-0" checked={meanings !== null} disabled={busy} aria-describedby={`${id}-about`} onChange={(event) => onChange(event.target.checked ? firstMeanings(t) : null)} data-policy-sign="" />
+        <input type="checkbox" className="mt-0.5 shrink-0" checked={meanings !== null} disabled={busy} aria-describedby={`${id}-about`} onChange={(event) => onChange(event.target.checked ? meaningsAgain(last.current, t) : null)} data-policy-sign="" />
         <span className="min-w-0">{t('specs.signatures.policy.sign')}</span>
       </label>
       <p id={`${id}-about`} className="text-label-sm text-foreground/70">{t(allowed ? 'specs.signatures.policy.about' : 'specs.signatures.policy.off')}</p>
