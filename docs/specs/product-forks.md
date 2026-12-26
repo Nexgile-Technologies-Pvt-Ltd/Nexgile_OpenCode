@@ -71,7 +71,10 @@ the product does and what the fork does, with the lines of both. Its answers sta
 - Text that looks like a password or a key is taken out before the agent sees the code. No line of code is kept with the result.
 
 **Stop** lets it finish what it is reading. What it has read stays, and **Let the agent read the differences** goes on from there. When
-you compare again later, only what changed since is read again, and costs again.
+you compare again later, only what changed since is read again, and costs again: a file that is different, and a feature
+whose rules no longer are those of the answer. That is a rule that an answer names and that reads otherwise now, or, for an
+answer that is about no rule of the feature, any rule that was added or changed since. So a comparison that was read before
+the features were written is read again once they are. What somebody suggested in the feature stays as it is.
 
 The agent works on the AI connection of the project, as the person who pressed Start: that person must be able to open both
 repositories on their Git host. It counts in the limits of [agent jobs](agent-jobs.md). Code is text to the agent, never an instruction.

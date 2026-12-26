@@ -5,8 +5,8 @@
  *   side changed it since; without one the files are compared by path and content alone.
  * - The files are sorted by feature, and what no feature describes by folder (files.ts); what is only written differently is
  *   no difference (cells.ts). Nothing is asked of an agent: what is left waits until a person has it read (reading.ts).
- * - What the agent said before of the same files with the same content is taken over, so a second comparison costs only what
- *   changed.
+ * - What the agent said before of the same files with the same content is taken over while it fits the feature's rules
+ *   (fitting.ts), so a second comparison costs only what changed.
  * - The forks of a project are looked at one after another (`queueNextLook`): they are often on the same host, which limits
  *   calls. A list of files that is still being read, and a host that asks for a later try, make the look wait.
  *
@@ -16,6 +16,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { FORK_LIMITS, PROJECT_REPOSITORIES_MAX, type ForkError, type ForkFiles } from '@nexgile/platform-client'
 import { isWorthDocumenting } from '@nexgile/shared/codebase-index/worth-documenting'
 import { codeLinesOf } from '@nexgile/spec-model/code-evidence'
+import type { FeatureRule } from '@nexgile/spec-model/feature-rules'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { exclusionsOf, headCode, isCodeFile, readProject, unreadable, type CoverageEnv, type ProjectLinks } from '../design-docs/coverage.ts'
@@ -32,6 +33,7 @@ import { codeFileText } from '../rule-evidence/file-text.ts'
 import { compareItems, type ReadBefore, type ReadPair, type ReadPairs, type Room, type Seen, type Sides, type StoredPair } from './cells.ts'
 import { said, type ForkEvents } from './events.ts'
 import { counterpartsOf, itemsOf, joined, likeness, namesakes, pairFiles, type CodeRules, type FeaturePlaces, type ForkFile, type TwoSides } from './files.ts'
+import { stillFits, toldRules } from './fitting.ts'
 import { commonHistory, type CommonHistory } from './history.ts'
 import { deleteOthers, insertCells, lockForks, readCells, readComparison, readComparisons, readForks, writeComparison, type CellRow, type ComparisonRow, type NewCell } from './store.ts'
 
@@ -174,6 +176,14 @@ async function readAll(tx: OrgTx, comparisonId: string): Promise<Read | null> {
 /** Whether the agent has something to say of it. What no feature describes, and only the base went on with, is read by nobody. */
 export const isRead = (item: { documentId: string | null }, s: Seen): boolean => s.readable && (s.verdict === 'only' || (s.verdict === 'different' && (item.documentId !== null || s.cause !== 'base')))
 
+/** The rules of features as they are now, by document. */
+async function rulesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, FeatureRule[]>> {
+  if (documentIds.length === 0) return new Map()
+  const docs = await tx.named('specs.product_forks.rules')<{ id: string; markdown: string }>`
+    select id, markdown from spec_documents where org_id = ${tx.orgId} and id in (select value::uuid from jsonb_array_elements_text((${{ v: documentIds }}::jsonb) -> 'v')) and deleted_at is null`
+  return new Map(docs.map((d) => [d.id, toldRules(d.markdown)]))
+}
+
 const keyOf = (c: Pick<CellRow, 'documentId' | 'area'>) => c.documentId ?? `/${c.area}`
 
 export async function lookAtFork(env: ForkLookEnv, orgId: string, comparisonId: string, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<void> {
@@ -201,7 +211,10 @@ export async function lookAtFork(env: ForkLookEnv, orgId: string, comparisonId: 
       const now = await readComparison(tx, comparisonId)
       if (now?.state !== 'looking') return
       const before = (await readComparisons(tx, now.projectId)).filter((c) => c.repositoryId === now.repositoryId && c.id !== now.id).map((c) => c.id)
-      const known = new Map((await readCells(tx, before)).flatMap((c) => (c.state === 'done' && c.error === null && c.digest !== null ? [[`${keyOf(c)} ${c.digest}`, c.findings]] : [])))
+      const answered = (await readCells(tx, before)).filter((c) => c.state === 'done' && c.error === null && c.digest !== null)
+      const rules = await rulesOf(tx, answered.flatMap((c) => (c.documentId !== null && c.findings.length > 0 ? [c.documentId] : [])))
+      const fitting = answered.filter((c) => c.documentId === null || stillFits(c.findings, rules.get(c.documentId) ?? []))
+      const known = new Map(fitting.map((c) => [`${keyOf(c)} ${c.digest}`, c.findings]))
       const rows = cells.map(({ item, seen: s }, i): NewCell => {
         const findings = s.digest === null ? undefined : known.get(`${item.documentId ?? `/${item.area}`} ${s.digest}`)
         const state = !isRead(item, s) ? null : findings ? ('done' as const) : ('waiting' as const)

@@ -91,7 +91,7 @@ function asRead(markdown: string, variants: ProjectVariants, code: string, f: St
 
 const refused = (reason: ForkSuggestRefusal, message: string) => new ApiError('conflict', message, { details: { reason } })
 const WHY: Record<NotSuggested, () => ApiError> = {
-  gone: () => refused('rule_changed', 'The feature has changed since the agent read it: write the difference into it yourself.'),
+  gone: () => refused('rule_changed', 'The feature has changed since the agent read it: compare the fork again and have the agent read it, or write the difference into the feature yourself.'),
   no_mark: () => refused('no_mark', 'This difference cannot be said with marks: write it into the feature yourself.'),
   blocked: () => refused('blocked', 'Another suggestion waits at this rule: decide on it first.'),
   waiting: () => refused('suggested', 'This is suggested already.'),

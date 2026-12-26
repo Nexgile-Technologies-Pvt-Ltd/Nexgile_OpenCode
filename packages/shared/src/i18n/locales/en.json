@@ -15354,7 +15354,7 @@
   "specs.forks.suggest.refused.noMark": "This difference cannot be marked at the rule. Please write it into the feature yourself.",
   "specs.forks.suggest.refused.noVariant": "The project no longer has a variant with the name of this fork.",
   "specs.forks.suggest.refused.rejected": "Somebody rejected this suggestion before, so it is not made again.",
-  "specs.forks.suggest.refused.ruleChanged": "The feature has changed since the agent read it. Please write the difference into it yourself.",
+  "specs.forks.suggest.refused.ruleChanged": "The feature has changed since the agent read it. Compare the fork again and let the agent read it, or write the difference into the feature yourself.",
   "specs.forks.suggest.refused.said": "The feature says this already.",
   "specs.forks.suggest.refused.suggested": "This is suggested already and waits for a decision in the feature.",
   "specs.forks.suggest.variants": "Open the variants",

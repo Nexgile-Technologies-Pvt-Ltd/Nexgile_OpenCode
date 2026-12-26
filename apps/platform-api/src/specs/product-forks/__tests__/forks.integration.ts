@@ -491,6 +491,36 @@ test('a second comparison keeps what was read, and only what changed is read aga
   expect(column(done, SUEDHAFEN).flatMap((c) => c.titles)).toEqual(expect.arrayContaining(['Lower limit for refunds', 'Export for DATEV', 'Monthly report']))
 })
 
+test('a feature whose rules changed since: an answer that no longer fits them is read again, the others stay', async () => {
+  written()
+  const s = await scene({ forks: [SUEDHAFEN] })
+  await compare(s)
+  const first = await read(s)
+  const asked = prompts.length
+  // "Export for DATEV" is about none of the rules, "Monthly report" is about the one that is rewritten
+  const rewrite = async (name: string, change: (markdown: string) => string, words: string) => {
+    const { id, markdown } = await markdownOf(s, name)
+    await applyServerChange(A, id, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, change(markdown), kind, 'api'))
+    await textHas(s, name, words)
+  }
+  // what is no rule changes nothing
+  await rewrite('invoices', (m) => m.replace(/^# .*$/m, '$&\n\nWhat a customer has to pay.'), 'What a customer has to pay.')
+  await rewrite('reports', (m) => m.replace(/^# .*$/m, '$&\n\nFigures of the shop.'), 'Figures of the shop.')
+  expect(states(await compare(s))).toEqual(['Südhafen done'])
+  await rewrite('invoices', (m) => `${m.trimEnd()}\n- An invoice is kept for ten years.\n`, 'ten years')
+  const other = await compare(s)
+  expect(differing(other, SUEDHAFEN).sort()).toEqual(['/src/session: different fork (done)', 'invoices: different fork (waiting)', 'reports: different fork (done)'])
+  await rewrite('reports', (m) => m.replace('as a CSV file', 'as an Excel file'), 'Excel')
+  const now = await compare(s)
+  expect(differing(now, SUEDHAFEN).sort()).toEqual(['/src/session: different fork (done)', 'invoices: different fork (waiting)', 'reports: different fork (waiting)'])
+  expect(now.forks[0]!.compared).toMatchObject({ estimate: { items: 2 } })
+  const done = await read(s)
+  expect(prompts.slice(asked).map((p) => /^<untrusted_feature name="(\S+)"/m.exec(p.prompt)?.[1]).sort()).toEqual(['invoices', 'reports'])
+  expect(prompts.slice(asked).some((p) => p.prompt.includes('An invoice is kept for ten years.'))).toBe(true)
+  expect(column(done, SUEDHAFEN).flatMap((c) => c.titles).sort()).toEqual(column(first, SUEDHAFEN).flatMap((c) => c.titles).sort())
+  expect(states(await compare(s))).toEqual(['Südhafen done'])
+})
+
 test('a copy without the history of its base, on another host: nobody is said to have changed something', async () => {
   written()
   const files = headOf(historyOf(SUEDHAFEN, 3))

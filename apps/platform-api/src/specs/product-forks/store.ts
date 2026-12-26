@@ -49,6 +49,8 @@ export interface StoredFinding {
   valueName: string | null
   /** SCP-10: the last suggestion that was made of it. */
   suggestionId: string | null
+  /** Of one that is about none of the feature's rules: a sign of the rules the agent was told of (`fitting.ts`). */
+  toldOf?: string
   base: { says: string | null; code: StoredSide }
   fork: { says: string | null; code: StoredSide }
 }

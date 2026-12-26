@@ -12,7 +12,6 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { FORK_LIMITS, PROJECT_REPOSITORIES_MAX, type ForkCause } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { buildForkPrompt, parseForkReply, type ForkCode, type ForkDifference, type ForkDifferenceFile, type ForkDifferencesInput } from '@nexgile/spec-model/fork-differences'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -31,6 +30,7 @@ import { hostFailure, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { changesOf, nearestFolder, type ReadBefore, type ReadPair, type StoredPair, type StoredSide } from './cells.ts'
 import { causeOfLines } from './changers.ts'
 import { PRODUCT_FORKS_FLAG, said, type ForkEvents } from './events.ts'
+import { signOfRules, toldRules } from './fitting.ts'
 import { beforeReader, pairReader, sideAt } from './look.ts'
 import { lockForks, readCell, readCells, readComparison, readComparisons, readForks, writeCell, writeComparison, type CellRow, type ComparisonRow, type StoredFinding, type WholeCell } from './store.ts'
 
@@ -212,6 +212,7 @@ export function storedFinding(d: ForkDifference, context: Pick<ForkContext, 'fea
     ruleText: d.ruleText === null ? null : redactSecretsInText(d.ruleText),
     valueName: d.valueName === null ? null : redactSecretsInText(d.valueName),
     suggestionId: null,
+    ...(rule === null && context.feature ? { toldOf: signOfRules(context.feature.rules) } : {}),
     base: side('base', d.base.says, d.base.code),
     fork: side('fork', d.fork.says, d.fork.code),
   }
@@ -245,7 +246,7 @@ export function forkDifferenceKind(envOf: () => ForkReadEnv | null): AgentJobKin
         const [doc] = await tx.named('specs.product_forks.document')<{ name: string; title: string; markdown: string }>`
           select coalesce(name, 'feature') as name, title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${cell.documentId} and deleted_at is null`
         if (!doc) throw new AgentJobTargetGone('document_deleted')
-        feature = { name: doc.name, title: doc.title, rules: parseFeatureRules(doc.markdown).slice(0, RULES_MAX) }
+        feature = { name: doc.name, title: doc.title, rules: toldRules(doc.markdown) }
       }
       const named = (await readForks(tx, job.projectId)).find((f) => f.repositoryId === comparison.repositoryId)!
       const repositories = await projectRepositories(tx, job.projectId, PROJECT_REPOSITORIES_MAX)
@@ -287,8 +288,6 @@ export function forkDifferenceKind(envOf: () => ForkReadEnv | null): AgentJobKin
   }
 }
 
-/** Rules of a feature that a prompt lists. */
-const RULES_MAX = 300
 const pathOf = (side: StoredSide): string | null => ('path' in side ? side.path : null)
 
 /** Where a file would be on the side that does not have it: as the comparison found it, else the nearest folder that other files of the cell are in. */
