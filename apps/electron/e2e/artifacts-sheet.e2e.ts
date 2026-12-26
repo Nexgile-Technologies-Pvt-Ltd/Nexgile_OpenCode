@@ -201,7 +201,8 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await saveDialogTo(app, csv)
   await window.getByRole('button', { name: 'Export this sheet as CSV' }).click()
   await expect.poll(() => existsSync(csv) && readFileSync(csv, 'utf8'), { timeout: 30_000 }).toContain('Total,2230')
-  expect(readFileSync(csv, 'utf8').split('\r\n')[0]).toBe('Category,Amount (USD),,Paste here,,')
+  // The mark in front tells Excel that the file is UTF-8
+  expect(readFileSync(csv, 'utf8').split('\r\n')[0]).toBe('\uFEFFCategory,Amount (USD),,Paste here,,')
 
   // Sheet tabs
   await window.getByRole('tab', { name: 'Notes' }).click()

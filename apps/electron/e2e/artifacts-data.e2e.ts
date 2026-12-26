@@ -197,7 +197,8 @@ test('dashboard: 3 KPIs, line and bar charts, hover, View data, CSV and the seri
   await expect(table.locator('tbody tr')).toHaveCount(6)
   await table.getByRole('button', { name: 'Download data as CSV' }).click()
   const csv = readFileSync(await waitForFile(downloads, '.csv'), 'utf8')
-  expect(csv.split(/\r?\n/)[0]).toBe('month,signups,free,team')
+  // The mark in front tells Excel that the file is UTF-8
+  expect(csv.split(/\r?\n/)[0]).toBe('\uFEFFmonth,signups,free,team')
   expect(csv).toContain('Jun,272,190,82')
 
   // Light and dark, in a window tall enough for the whole dashboard
