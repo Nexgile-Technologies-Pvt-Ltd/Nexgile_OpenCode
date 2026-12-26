@@ -71,7 +71,7 @@ test('finds and replaces text in the session folder', async ({ launch, profile }
   const queryInput = view.getByTestId('search-query')
   await expect(queryInput).toBeFocused()
   // Its icon closes the view, and opens it with the input focused again
-  const icon = window.locator('[data-side-view="search"]')
+  const icon = window.locator('button[data-side-view="search"]')
   await icon.click()
   await expect(view).toBeHidden()
   await icon.click()
