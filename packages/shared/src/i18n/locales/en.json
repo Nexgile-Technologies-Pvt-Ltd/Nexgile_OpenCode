@@ -37783,6 +37783,7 @@
   "web.settings.usage.daily.meter": "Meter",
   "web.settings.usage.daily.more": "Showing {{shown}} of {{total}} rows. Export CSV for all of them.",
   "web.settings.usage.daily.noMember": "Nobody by name: automatic work and answers in Specs",
+  "web.settings.usage.daily.notByMember": "Not counted for each member",
   "web.settings.usage.daily.notRecorded": "Not recorded",
   "web.settings.usage.daily.quantity": "Used",
   "web.settings.usage.daily.rangeOrder": "The end date must not be before the start date.",

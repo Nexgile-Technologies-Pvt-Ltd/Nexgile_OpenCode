@@ -267,7 +267,7 @@ function DailySection() {
   }
 
   const groupName = (key: string) => {
-    const words = groupKeyWords(group, key, names)
+    const words = groupKeyWords(group, meter, key, names)
     return 'text' in words ? words.text : t(words.key, words.values)
   }
 

@@ -163,7 +163,7 @@ start; no deploy is needed.
   Breakdowns per person are visible only through `usage.read`.
   The answer holds only what was recorded with that detail. **Settings, Usage and plan** also shows what is in the day's
   total and in no group ("Nobody by name" for tokens of an answer in Specs, of an automation or of other automatic
-  work), so the rows add up, and it names the workspace of a project's agent with its project. A workspace that was
+  work; "Not counted for each member" for runner time, storage and members), so the rows add up, and it names the workspace of a project's agent with its project. A workspace that was
   deleted and a member who left read "Deleted workspace" and "Former member", with the end of their id.
 - **`used` and `percent`.** A counter's `used` is the period's recorded sum, and its `percent` counts as `quotas.check`
   does. The runner time of the current period has the part that is not recorded yet in both. A gauge's `used` is its value now in the current period (the same

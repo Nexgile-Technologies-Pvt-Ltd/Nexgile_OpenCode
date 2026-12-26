@@ -123,13 +123,16 @@ describe('the daily view', () => {
   test('a row of a split has its name; what is gone is said to be, never as a bare id, and not before the names are known', () => {
     const gone = '01a2a7b0-07ba-7336-944b-e132ce7d427c'
     const names = new Map([['w1', 'Firmware contracts']])
-    expect(groupKeyWords('workspace', 'w1', names)).toEqual({ text: 'Firmware contracts' })
-    expect(groupKeyWords('workspace', gone, names)).toEqual({ key: 'web.settings.usage.daily.deletedWorkspace', values: { id: '7d427c' } })
-    expect(groupKeyWords('user', gone, names)).toEqual({ key: 'web.settings.usage.daily.formerMember', values: { id: '7d427c' } })
-    expect(groupKeyWords('workspace', gone, null)).toEqual({ text: gone })
+    expect(groupKeyWords('workspace', 'ai.tokens.input', 'w1', names)).toEqual({ text: 'Firmware contracts' })
+    expect(groupKeyWords('workspace', 'ai.tokens.input', gone, names)).toEqual({ key: 'web.settings.usage.daily.deletedWorkspace', values: { id: '7d427c' } })
+    expect(groupKeyWords('user', 'ai.tokens.input', gone, names)).toEqual({ key: 'web.settings.usage.daily.formerMember', values: { id: '7d427c' } })
+    expect(groupKeyWords('workspace', 'ai.tokens.input', gone, null)).toEqual({ text: gone })
     // a model and a size are their own names
-    expect(groupKeyWords('model', 'some-model', names)).toEqual({ text: 'some-model' })
-    expect([groupKeyWords('', 'total', null), groupKeyWords('user', REST_KEY, names)]).toEqual([{ key: 'web.settings.usage.daily.total' }, { key: 'web.settings.usage.daily.noMember' }])
+    expect(groupKeyWords('model', 'ai.tokens.input', 'some-model', names)).toEqual({ text: 'some-model' })
+    expect([groupKeyWords('', 'ai.tokens.input', 'total', null), groupKeyWords('user', 'ai.tokens.input', REST_KEY, names)]).toEqual([{ key: 'web.settings.usage.daily.total' }, { key: 'web.settings.usage.daily.noMember' }])
+    // the time of a workspace, storage and members are never one person's: not "automatic work"
+    expect(['runner.seconds', 'storage.bytes', 'members'].map(meter => groupKeyWords('user', meter, REST_KEY, names))).toEqual(Array(3).fill({ key: 'web.settings.usage.daily.notByMember' }))
+    expect(groupKeyWords('workspace', 'storage.bytes', REST_KEY, names)).toEqual({ key: 'web.settings.usage.daily.notRecorded' })
     for (const key of ['deletedWorkspace', 'formerMember']) expect((en as Record<string, string>)[`web.settings.usage.daily.${key}`]).toContain('{{id}}')
   })
 
@@ -179,7 +182,7 @@ describe('the daily view', () => {
       ['2026-12-01', 'bob', 3],
     ])
     expect(withRest(split, { series: [] })).toBe(split)
-    expect(DAILY_GROUPS.map(group => words[restKeyOf(group)])).toEqual(DAILY_GROUPS.map(group => (group === 'user' ? 'Nobody by name: automatic work and answers in Specs' : 'Not recorded')))
+    expect(DAILY_GROUPS.map(group => words[restKeyOf(group, 'ai.tokens.input')])).toEqual(DAILY_GROUPS.map(group => (group === 'user' ? 'Nobody by name: automatic work and answers in Specs' : 'Not recorded')))
   })
 
   test('a UTC day reads the same in every time zone; the export\'s file name', () => {

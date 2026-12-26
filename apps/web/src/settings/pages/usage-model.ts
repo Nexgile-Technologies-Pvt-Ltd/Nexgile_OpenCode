@@ -73,9 +73,13 @@ export const DAILY_GROUP_KEYS: Readonly<Record<DailyGroup, string>> = {
   model: 'web.settings.usage.daily.groupModel',
 }
 
-/** What the rest of a split says (`REST_KEY`). */
-export function restKeyOf(group: DailyGroup): string {
-  return group === 'user' ? 'web.settings.usage.daily.noMember' : 'web.settings.usage.daily.notRecorded'
+/** The meters that are never recorded with a person: a workspace runs for its team, and storage is the organisation's. */
+const NOT_BY_MEMBER: ReadonlySet<string> = new Set(['runner.seconds', 'storage.bytes', 'members'])
+
+/** What the rest of a split of `meter` says (`REST_KEY`). */
+export function restKeyOf(group: DailyGroup, meter: string): string {
+  if (group !== 'user') return 'web.settings.usage.daily.notRecorded'
+  return NOT_BY_MEMBER.has(meter) ? 'web.settings.usage.daily.notByMember' : 'web.settings.usage.daily.noMember'
 }
 
 /** A UTC day as `YYYY-MM-DD`. */
@@ -137,9 +141,9 @@ const GONE_KEYS: Partial<Record<DailyGroup, string>> = { workspace: 'web.setting
  * What a row of a split is called. `names` are those of what is there now, null while they are not known: a workspace that
  * was deleted and a member who left are said to be that, with the end of their id to tell two apart.
  */
-export function groupKeyWords(group: DailyGroup, key: string, names: ReadonlyMap<string, string> | null): { text: string } | { key: string; values?: { id: string } } {
+export function groupKeyWords(group: DailyGroup, meter: string, key: string, names: ReadonlyMap<string, string> | null): { text: string } | { key: string; values?: { id: string } } {
   if (key === 'total') return { key: 'web.settings.usage.daily.total' }
-  if (key === REST_KEY) return { key: restKeyOf(group) }
+  if (key === REST_KEY) return { key: restKeyOf(group, meter) }
   const name = names?.get(key)
   const gone = GONE_KEYS[group]
   return name !== undefined ? { text: name } : names && gone ? { key: gone, values: { id: key.slice(-6) } } : { text: key }
