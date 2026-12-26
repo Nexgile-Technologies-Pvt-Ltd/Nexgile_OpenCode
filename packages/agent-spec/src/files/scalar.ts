@@ -21,7 +21,9 @@ export function escaped(sign: string): string {
   return code.length > 4 ? `\\U${code.padStart(8, '0')}` : `\\u${code.padStart(4, '0')}`
 }
 
-export const inQuotes = (text: string) => `"${withoutStrange(text, escaped, (part) => JSON.stringify(part).slice(1, -1))}"`
+/** As JSON writes it where JSON writes it out too: "\r" for a return, not its number. */
+const inJson = (sign: string) => (/[\0-\x1f]/.test(sign) ? JSON.stringify(sign).slice(1, -1) : escaped(sign))
+export const inQuotes = (text: string) => `"${withoutStrange(text, inJson, (part) => JSON.stringify(part).slice(1, -1))}"`
 
 /** A text, a number, true, false or null on one line. */
 export function onOneLine(value: unknown, inFlow: boolean): string {

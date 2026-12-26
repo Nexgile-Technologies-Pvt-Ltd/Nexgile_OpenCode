@@ -237,6 +237,8 @@ describe('texts of several lines', () => {
     expect(text).toContain('"yes"')
     expect(text).toContain('"1.10"')
     expect(text).toContain('\\u200b')
+    // the same bytes as the kit for Python writes (scripts/__tests__/python-kit.test.ts): the digest of a package is made from them
+    expect(text).toContain('"\\r\\n"')
     expect(text).toContain('  - 😀\n')
   })
 
