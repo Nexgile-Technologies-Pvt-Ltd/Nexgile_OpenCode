@@ -303,6 +303,39 @@ describe('warnings and stops', () => {
     expect(registry.render()).toContain('quota_stops_total')
   })
 
+  test('use that passes 80%, 100% and the grace at once is one notice; after a stop was called off or carried out, passing the raised limit warns and stops again', async () => {
+    const s = await setup()
+    const running = await workspace(s, { running: true })
+    const evaluate = () => inOrg(s, (tx) => evaluateLimits(s.usage.warningDeps, tx))
+    const due = () => runDueStops({ ...s.usage.warningDeps, runners: s.runners })
+    const told = async () => (await quotaRows(s)).filter((r) => r.user_id === s.owner.userId).map((r) => r.threshold)
+    await recordSeconds(s, 1000)
+    await override(s, { 'runner.seconds.monthly': 1000 })
+    expect(await evaluate()).toMatchObject({ notices: 1, stopsScheduled: 0 })
+    expect(await told()).toEqual(['100'])
+    await override(s, { 'runner.seconds.monthly': 500 })
+    expect(await evaluate()).toMatchObject({ notices: 1, stopsScheduled: 1 })
+    expect(await told()).toEqual(['100', 'grace'])
+    // called off, then passed again: nobody's workspace stops without a word
+    await override(s, { 'runner.seconds.monthly': 5000 })
+    expect(await evaluate()).toMatchObject({ notices: 0, stopsCancelled: 1 })
+    w.clock.now += 1000
+    await override(s, { 'runner.seconds.monthly': 500 })
+    expect(await evaluate()).toMatchObject({ notices: 1, stopsScheduled: 1 })
+    expect(await told()).toEqual(['100', 'grace', 'grace'])
+    w.clock.now += STOP_DELAY_MS + 1000
+    expect(await due()).toBe(1)
+    // the limit is raised after the stop, and passed as well
+    await override(s, { 'runner.seconds.monthly': 5000 })
+    expect(await evaluate()).toMatchObject({ notices: 0, stopsCancelled: 0 })
+    await w.t.admin`update workspaces set desired_state = 'running' where id = ${running}`
+    await override(s, { 'runner.seconds.monthly': 500 })
+    expect(await evaluate()).toMatchObject({ notices: 1, stopsScheduled: 1 })
+    expect(await told()).toEqual(['100', 'grace', 'grace', 'grace'])
+    w.clock.now += STOP_DELAY_MS + 1000
+    expect(await due()).toBe(1)
+  })
+
   test('raising the limit during the 10 minutes calls the stop off; grace 0 stops at 100%; PLATFORM_QUOTA_STOPS=off never stops', async () => {
     const s = await setup()
     await override(s, { 'runner.seconds.monthly': 1000, 'quota.grace_percent': 0 })

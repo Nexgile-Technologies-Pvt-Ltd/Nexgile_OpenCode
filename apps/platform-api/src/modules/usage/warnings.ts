@@ -3,7 +3,8 @@
  *
  * After AI usage is recorded and every 5 minutes, each monthly limit with a value is compared with what is used:
  * - at 80% and at 100%, `quota.warning` (PLT-12) goes to the organisation's owners and admins, once per period, limit
- *   and threshold (a `quota_notices` row; two instances crossing at once send one);
+ *   and threshold (a `quota_notices` row; two instances crossing at once send one). Use that passes several at once is
+ *   told once, with the last of them;
  * - above 100%, no workspace starts or wakes (runner-quota.ts);
  * - at 100% plus `quota.grace_percent`, a final notice says when running workspaces stop, and 10 minutes later the
  *   check stops them with reason `quota` (PLT-07), unless use fell back under the grace meanwhile (a raised limit).
@@ -67,16 +68,18 @@ export async function evaluateLimits(deps: WarningDeps, tx: OrgTx, plan?: PlanSt
         orgId: tx.orgId,
         recipients,
         payload: { limitKey: key, threshold, percent, resetsAt: p.period.end.toISOString(), stopsAt: stopsAt ? stopsAt.toISOString() : null },
-        dedupeKey: `quota.warning:${key}:${periodStart}:${threshold}`,
+        // Each stop is announced, also a second one of the same month: the row below keeps two instances to one notice
+        dedupeKey: `quota.warning:${key}:${periodStart}:${threshold}${stopsAt ? `:${stopsAt.toISOString()}` : ''}`,
       })
       out.notices += 1
     }
+    const crossed: Array<'80' | '100'> = []
     for (const threshold of [80, 100] as const) {
       if (percent < threshold) continue
       const inserted = await tx.named('usage.quota_notice')`
         insert into quota_notices (org_id, period_start, limit_key, threshold, sent_at) values (${tx.orgId}, ${periodStart}::date, ${key}, ${threshold}, ${now})
         on conflict do nothing returning threshold`
-      if (inserted.length > 0) await notify(String(threshold) as '80' | '100', null)
+      if (inserted.length > 0) crossed.push(String(threshold) as '80' | '100')
     }
     if (percent >= 100 + grace) {
       const stopAt = new Date(now.getTime() + STOP_DELAY_MS)
@@ -87,15 +90,21 @@ export async function evaluateLimits(deps: WarningDeps, tx: OrgTx, plan?: PlanSt
       if (scheduled.length > 0) {
         out.stopsScheduled += 1
         await notify('grace', stopAt)
+        continue
       }
     } else {
-      // Back under the grace (the limit was raised): a pending stop is called off, and a later crossing warns again.
-      const cancelled = await tx.named('usage.quota_cancel')`
-        update quota_notices set grace_notice_at = null, stop_after = null
-        where org_id = ${tx.orgId} and period_start = ${periodStart}::date and limit_key = ${key} and threshold = 100 and stop_after is not null
-        returning threshold`
-      out.stopsCancelled += cancelled.length
+      // Back under the grace (the limit was raised): a pending stop is called off, and a later crossing warns and stops
+      // again, also after a stop that was carried out.
+      const cancelled = await tx.named('usage.quota_cancel')<{ pending: boolean }>`
+        update quota_notices n set grace_notice_at = null, stop_after = null from quota_notices was
+        where n.org_id = ${tx.orgId} and n.period_start = ${periodStart}::date and n.limit_key = ${key} and n.threshold = 100 and n.grace_notice_at is not null
+          and was.org_id = n.org_id and was.period_start = n.period_start and was.limit_key = n.limit_key and was.threshold = n.threshold
+        returning was.stop_after is not null as pending`
+      out.stopsCancelled += cancelled.filter((r) => r.pending).length
     }
+    // Use that passes 80% and 100% at once (a limit that was lowered) is one thing to tell, not two
+    const last = crossed.at(-1)
+    if (last) await notify(last, null)
   }
   return out
 }
