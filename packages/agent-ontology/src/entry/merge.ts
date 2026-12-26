@@ -88,18 +88,15 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
     return ids
   }
   const seen = new Map<string, { wish: string; text: string }>()
+  const wished = found.map((find) => ({ find, wish: find.content.id ?? idFrom(find.content.title, find.kind), base: originOf(find.kind, find.content), text: newsText(find.content) }))
+  const heirs = heirsOf(wished, (base) => { const place = places.get(base); return place && (place.list === 'entries' ? { id: entries[place.index]!.content.id, lastFound: entries[place.index]!.lastFound } : removed[place.index]!) }, (apart) => places.has(apart))
 
   // First the place and the id of each find, because one find can name another one that comes later in the list.
   const placed: Placed[] = []
   const keyAt = new Map<string, string | null>()
-  for (const find of found) {
-    const base = originOf(find.kind, find.content)
+  for (const { find, wish, base, text } of wished) {
     if (base === null) { report.withoutSource++; report.placed.push(null); continue }
-    const wish = find.content.id ?? idFrom(find.content.title, find.kind)
-    // Two things can stand at one place, for example two rules on a page. Then the wished id tells them apart.
-    const apart = `${base} ${wish}`
-    const origin = places.has(apart) || (seen.has(base) && seen.get(base)!.wish !== wish) ? apart : base
-    const text = newsText(find.content)
+    const origin = heirs.get(base) === wish ? base : apartFrom(base, wish)
     const before = seen.get(origin)
     if (before) { if (before.text !== text) report.twice.push(wish); report.placed.push(keyAt.get(origin) ?? null); continue }
     seen.set(origin, { wish, text })
@@ -133,6 +130,26 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
   const map = { entries, removed }
   report.sameNames = sameNames(map)
   return { map, report }
+}
+
+/** Two things can stand at one place, for example two rules on a page. Then the wished id tells them apart. */
+const apartFrom = (base: string, wish: string): string => `${base} ${wish}`
+
+/**
+ * Of several finds at one place, the wish of the one that belongs to the entry that came from there. That is the one that says the same as
+ * last time, or the one with its id (`limit`, which the map may call `limit-2`), and only then the first of the list: a model that reads a page
+ * again can name a new rule before the one that everybody knows. A find that already has an entry of its own beside it is no heir.
+ */
+function heirsOf(finds: readonly { wish: string; base: string | null; text: string }[], entryAt: (base: string) => { id: string; lastFound?: string } | undefined, hasOwn: (apart: string) => boolean): Map<string, string> {
+  const heirs = new Map<string, { wish: string; claim: number }>()
+  for (const { wish, base, text } of finds) {
+    if (base === null || hasOwn(apartFrom(base, wish))) continue
+    const entry = entryAt(base)
+    const claim = entry === undefined ? 0 : entry.lastFound === text ? 3 : entry.id === wish ? 2 : entry.id.replace(/-\d+$/, '') === wish ? 1 : 0
+    const before = heirs.get(base)
+    if (!before || claim > before.claim) heirs.set(base, { wish, claim })
+  }
+  return new Map([...heirs].map(([base, { wish }]) => [base, wish]))
 }
 
 /**
