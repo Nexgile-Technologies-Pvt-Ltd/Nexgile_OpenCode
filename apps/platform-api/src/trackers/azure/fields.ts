@@ -45,12 +45,15 @@ export interface TypeThere extends AzureType {
 /** The project's types, by name. */
 export type AzureTypes = ReadonlyMap<string, TypeThere>
 
+/** An id for what has none there. */
+const idFor = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 20)
+
 /**
  * States have no id: the same name in the same category is one state for every type. Resolved counts as in progress for that,
  * because a person sees one word for both: Agile and CMMI have the state Resolved in progress for a requirement and resolved
  * for a bug.
  */
-const stateId = (name: string, category: string | null): string => createHash('sha256').update(`${name.normalize('NFC').toLowerCase()}\n${category === 'Resolved' ? 'InProgress' : (category ?? '')}`).digest('hex').slice(0, 20)
+const stateId = (name: string, category: string | null): string => idFor(`${name.normalize('NFC').toLowerCase()}\n${category === 'Resolved' ? 'InProgress' : (category ?? '')}`)
 
 export function statesOf(value: unknown): AzureState[] {
   return listOf(value).flatMap((s): AzureState[] => {
@@ -73,7 +76,7 @@ export function typesOf(types: unknown, categories: unknown, states: ReadonlyMap
     const mine = inCategories.get(name) ?? []
     const known = statesOf(t.states)
     return [[name, {
-      id: idOf(reference) ?? createHash('sha256').update(reference).digest('hex').slice(0, 20),
+      id: idOf(reference) ?? idFor(reference),
       name,
       reference,
       categories: mine,
@@ -207,8 +210,9 @@ export function ticketOf(types: AzureTypes, { item, id }: ItemThere, picked: rea
   const relations = listOf(item.relations)
   const [typeName, stateName] = [lineOf(f[TYPE]) ?? '', lineOf(f[STATE]) ?? '']
   const type = types.get(typeName)
-  const state = type?.states.find((s) => s.name === stateName)
-  const category = categoryOf(state?.in ?? null)
+  // a work item keeps a state that was taken out of its type, or that the process of its new project never had
+  const state = type?.states.find((s) => s.name === stateName) ?? { id: stateId(stateName, null), in: null }
+  const category = categoryOf(state.in)
   const text = bodyField(type, f)
   const changedAt = momentOf(f['System.ChangedDate']) ?? momentOf(f['System.CreatedDate']) ?? new Date(0)
   const area = pathOf(f['System.AreaPath'])
@@ -218,9 +222,9 @@ export function ticketOf(types: AzureTypes, { item, id }: ItemThere, picked: rea
     externalId: id,
     key: keyOf(id),
     title: lineOf(f[TITLE], 500) ?? keyOf(id),
-    typeId: type?.id ?? '',
+    typeId: type?.id ?? idFor(typeName),
     type: typeName,
-    statusId: state?.id ?? '',
+    statusId: state.id,
     status: stateName,
     category,
     resolution: category === 'done' ? (lineOf(f['Microsoft.VSTS.Common.ResolvedReason']) ?? lineOf(f['System.Reason'])) : null,

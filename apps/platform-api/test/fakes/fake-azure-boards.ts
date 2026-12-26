@@ -120,6 +120,8 @@ export interface FakeAzureBoards {
   process(project: string, process: AzureProcess): void
   /** A state of the customer's own, in one type. */
   state(project: string, type: string, name: string, category: AzureCategory): void
+  /** Takes a state out of a type; the work items that are in it stay in it. */
+  dropState(project: string, type: string, name: string): void
   /** A type of the customer's own. */
   type(project: string, type: FakeType): void
   /** Another name for a type; its reference name stays. */
@@ -708,7 +710,13 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       processes.set(need(projectBy(project), `project ${project}`).id, { types: PROCESSES[process](), fields: { ...FIELDS } })
     },
     state(project, type, name, category) {
-      need(typeIn(need(projectBy(project), `project ${project}`).id, type), `type ${type}`).states.push({ name, category })
+      // types of one process share their list of states
+      const of = need(typeIn(need(projectBy(project), `project ${project}`).id, type), `type ${type}`)
+      of.states = [...of.states, { name, category }]
+    },
+    dropState(project, type, name) {
+      const from = need(typeIn(need(projectBy(project), `project ${project}`).id, type), `type ${type}`)
+      from.states = from.states.filter((s) => s.name !== name)
     },
     type(project, type) {
       processOf(need(projectBy(project), `project ${project}`).id).types.push({ ...type, fields: [...new Set([...COMMON, ...type.fields])] })
