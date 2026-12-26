@@ -45,7 +45,11 @@ export function newEntry(files: PackageFiles, file: string, list: StepPath, wayI
 }
 
 /** A list, a group or a single value as the text that stands in the file, for a field that takes any of them. */
-export const textOfValue = (value: unknown): string => (typeof value === 'object' && value !== null && Object.keys(value).length > 0 ? freshBlock(value, undefined, 0) : freshBlock([value], undefined, 0).replace(/^- /, ''))
+export function textOfValue(value: unknown): string {
+  const text = typeof value === 'object' && value !== null && Object.keys(value).length > 0 ? freshBlock(value, undefined, 0) : freshBlock([value], undefined, 0).replace(/^- /, '')
+  // empty lines at the end of the last text count, and the line end that a file has behind them is one of them
+  return text.endsWith('\n') ? `${text}\n` : text
+}
 
 /** What such a text says, or the sentence that says why nobody can read it. */
 export function valueOfText(text: string): { ok: true; value: Json } | { ok: false; message: string; line?: number } {

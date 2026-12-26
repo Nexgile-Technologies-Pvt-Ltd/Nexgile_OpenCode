@@ -4,6 +4,7 @@ import { checkData } from '../../schema/data-check.ts'
 import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, typeOfData, whyNotInto, writeInto } from '../index.ts'
 import type { ExprType, ExprTypes, ExprValues, Json } from '../index.ts'
 import { commonType } from '../schema-types.ts'
+import { pick, randomFrom } from '../../files/__tests__/random.ts'
 
 const types: ExprTypes = {
   input: typeOfData({
@@ -277,4 +278,48 @@ describe('the type of a written list', () => {
     expect(differ.filter((one) => !/"whole"|"lost"|"USD"/.test(one))).toEqual([])
     expect(differ.filter((one) => /each true/.test(one) && !/"USD"/.test(one))).toEqual([])
   })
+})
+
+// `canBe` against a plain search with a pattern, for texts out of very few letters, where parts overlap
+test('a text with references fits a choice exactly when one of its values can come out', () => {
+  const letters = ['a', 'b', 'ab', 'ba', 'aa']
+  const random = randomFrom(20261226)
+  const [fits, no] = [new Set<string>(), new Set<string>()]
+  for (let round = 0; round < 3_000; round++) {
+    const parts = Array.from({ length: 2 + random(4) }, () => (random(2) === 0 ? '${input.note}' : pick(random, letters)))
+    const text = parts.join('')
+    const choices = Array.from({ length: 1 + random(3) }, () => Array.from({ length: 1 + random(4) }, () => pick(random, letters)).join(''))
+    if (!text.includes('${') || text === '${input.note}') continue
+    const { errors } = checkValue({ to: text }, { input: typeOfData({ type: 'object', properties: { note: { type: 'string' } }, required: ['note'] }) }, { type: 'object', properties: { to: { type: 'string', enum: choices } } })
+    const pattern = new RegExp(`^${text.replaceAll('${input.note}', '.*')}$`)
+    const isPossible = choices.some((choice) => pattern.test(choice))
+    expect({ text, choices, isPossible: errors.length === 0 }).toEqual({ text, choices, isPossible })
+    ;(isPossible ? fits : no).add(text)
+  }
+  expect([fits.size > 100, no.size > 100]).toEqual([true, true])
+})
+
+test('a text that can never be one of the values says what stands in it', () => {
+  const words = (to: string) => checkValue({ to }, types, { type: 'object', properties: { to: { type: 'string', enum: ['open', 'paid'] } } }).errors.map(({ code, message, from, to: end, path }) => [code, message, from, end, path])
+  expect(words('is ${input.invoice}, ${input.note}!')).toEqual([['wrong_type', 'This text always holds "is " and ", " and "!" beside its values, so it is never one of the possible values: "open", "paid". Write the reference alone, or a text that is one of them.', 0, 35, ['to']]])
+  // each value of a choice is written out
+  expect(checkTemplate('${input.kind}-${input.kind}', types).type).toEqual({ kind: 'text', oneOf: ['open-open', 'open-paid', 'paid-open', 'paid-paid'] })
+  expect(checkTemplate('${input.kind}'.repeat(8), types).type).toEqual({ kind: 'text' })
+  expect(checkTemplate('${input.kind}: ${input.invoice}', types).type).toEqual({ kind: 'text' })
+})
+
+test('the place of a missing value is the one in the whole text, behind other references too', () => {
+  const { template } = checkTemplate('No. ${input.invoice}: ${input.kind} ${input.note}', types)
+  expect(evaluateTemplate(template!, values)).toMatchObject({ ok: false, problem: { code: 'missing', from: 36, to: 49 } })
+})
+
+test('a list, a group and an amount that are handed on: only what belongs to the shape is changed', () => {
+  const amount: DataSchema = { type: 'string', format: 'decimal' }
+  // each of these is refused by the check of the data, and nothing is made of it before
+  expect(writeInto(5, { type: 'string' })).toBe(5)
+  expect(writeInto(5, { type: 'integer' })).toBe(5)
+  expect(writeInto([5], amount)).toEqual([5])
+  expect(writeInto([{ a: 5 }], { type: 'object', properties: { 0: amount } })).toEqual([{ a: 5 }])
+  expect(writeInto({ a: 5 }, { type: 'array', items: amount })).toEqual({ a: 5 })
+  expect(writeInto(null, { type: 'object', properties: { a: amount }, required: ['a'] })).toBeNull()
 })

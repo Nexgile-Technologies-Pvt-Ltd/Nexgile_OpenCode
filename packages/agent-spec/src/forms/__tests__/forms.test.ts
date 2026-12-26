@@ -1,10 +1,12 @@
 /** What a form shows, for every field that the format has, and whether the file takes what a person can fill in there. */
 import { describe, expect, test } from 'bun:test'
+import { isDeepStrictEqual } from 'node:util'
 import { bytes, good } from '../../check/__tests__/helpers.ts'
 import { referencesOf } from '../../changes/references.ts'
 import { edit } from '../../edit/index.ts'
 import type { PackageFiles } from '../../files/index.ts'
 import { valueOfFile } from '../../files/index.ts'
+import { randomFrom, randomValue } from '../../files/__tests__/random.ts'
 import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
@@ -371,6 +373,17 @@ describe('any value as a text', () => {
     for (const value of [null, true, 12, '12', 'yes', 'a: b', '', 'Two\nlines', [], {}, [1, { a: [2] }], { a: { b: 'c' }, d: ['e'] }] as Json[]) expect([value, valueOfText(textOfValue(value))]).toEqual([value, { ok: true, value }])
     expect(textOfValue({ invoices: [{ id: 'INV-1', open: true }] })).toBe('invoices:\n  - { id: INV-1, open: true }')
     expect(textOfValue('INV-1')).toBe('INV-1')
+  })
+  test('and back, for thousands of random ones: also with empty lines at the end of a text', () => {
+    expect(['Two\n\n', '\n', { a: 'x\n\n\n' }, ['x\n\n']].map((value) => valueOfText(textOfValue(value)))).toEqual(['Two\n\n', '\n', { a: 'x\n\n\n' }, ['x\n\n']].map((value) => ({ ok: true as const, value })))
+    const random = randomFrom(1626)
+    const lost: unknown[] = []
+    for (let round = 0; round < 4000; round++) {
+      const value = randomValue(random)
+      const read = valueOfText(textOfValue(value))
+      if (!read.ok || !isDeepStrictEqual(read.value, value)) lost.push({ value, written: textOfValue(value), read })
+    }
+    expect(lost).toEqual([])
   })
   test('that nobody can read says why and where', () => {
     expect(valueOfText('a: [1')).toMatchObject({ ok: false, message: expect.any(String) })
