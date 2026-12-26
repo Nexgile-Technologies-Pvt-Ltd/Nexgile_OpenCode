@@ -163,6 +163,19 @@ describe('session checkpoints', () => {
 
   // "How much time will it take?" sent while a turn ran was steered into it: as the latest visible
   // message it hid that turn's Undo, and Revert failed with "no checkpoint to revert".
+  it('undoes the changes the person saw, not those of a turn that a colleague started since', async () => {
+    const managed = await session('two-people')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    const [mine] = userIds(managed)
+    expect(await sm.lastPromptId(managed.id)).toBe(mine)
+    await sm.sendMessage(managed.id, 'write b.txt two')
+    await expect(sm.revertLatestTurn(managed.id, { messageId: mine })).rejects.toThrow('A message was sent in this chat in the meantime')
+    expect(existsSync(file('a.txt')) && existsSync(file('b.txt'))).toBe(true)
+    const theirs = await sm.lastPromptId(managed.id)
+    expect(theirs).toBe(userIds(managed)[1])
+    expect((await sm.revertLatestTurn(managed.id, { messageId: theirs })).deleted).toEqual([file('b.txt')])
+  })
+
   it('keeps the Undo with the prompt when a message was steered into its turn', async () => {
     const managed = await session('steered')
     await sm.sendMessage(managed.id, 'write a.txt one')

@@ -114,11 +114,21 @@ async function stopReplyFirst(this: SessionManager, managed: ManagedSession): Pr
   await settled
 }
 
-/** The last prompt the user wrote: the one whose turn Revert undoes. */
+/** Restore, Edit and Undo are asked about a chat as the person saw it; in a shared workspace a colleague may have written since. */
+export const SENT_MEANWHILE = 'A message was sent in this chat in the meantime. Look at it first, then try again.'
+
+/** The newest message a person sent, also one that waits or that went into the running turn. */
+export async function lastPromptId(this: SessionManager, sessionId: string): Promise<string | undefined> {
+  const managed = getManaged.call(this, sessionId)
+  await this.ensureMessagesLoaded(managed)
+  return managed.messages.findLast(m => m.role === 'user' && !m.hidden)?.id
+}
+
 /**
- * The prompt that started the latest turn. A message steered into a running turn (`steered`)
- * started none and has no checkpoint: it used to count as the latest prompt, so the turn it was
- * sent into lost its Revert ("The latest turn has no checkpoint to revert").
+ * The last prompt the user wrote: the one whose turn Revert undoes, the prompt that started the
+ * latest turn. A message steered into a running turn (`steered`) started none and has no
+ * checkpoint: it used to count as the latest prompt, so the turn it was sent into lost its Revert
+ * ("The latest turn has no checkpoint to revert").
  */
 function latestVisiblePrompt(messages: Message[]): Message | undefined {
   return messages.findLast(m => m.role === 'user' && !m.hidden && !m.steered)
@@ -450,13 +460,15 @@ async function rewindBackendContext(
 /**
  * KR-108: undo the latest turn's file changes; the conversation stays. Lines that somebody typed into one of the files
  * after the turn went with them, without a word: such files are named first, and `includeLater` undoes them too.
+ * `messageId` is the prompt whose changes the person saw: not those of a turn that somebody started since.
  */
-export async function revertLatestTurn(this: SessionManager, sessionId: string, options?: { includeLater?: boolean }): Promise<CheckpointRestoreOutcome> {
+export async function revertLatestTurn(this: SessionManager, sessionId: string, options?: { includeLater?: boolean; messageId?: string }): Promise<CheckpointRestoreOutcome> {
   const managed = getManaged.call(this, sessionId)
   assertIdle(managed, 'revert changes')
   await this.ensureMessagesLoaded(managed)
   const sessionPath = sessionFolder(managed)
   const latest = latestVisiblePrompt(managed.messages)
+  if (options?.messageId && latest && latest.id !== options.messageId) throw new Error(SENT_MEANWHILE)
   if (!latest || !await readCheckpointManifest(sessionPath, latest.id)) {
     throw new Error('The latest turn has no checkpoint to revert.')
   }

@@ -876,16 +876,20 @@ export type SessionCommand =
   | { type: 'listCheckpoints' }
   /** What restoring the checkpoint of this user message would change. Returns `CheckpointRestorePreview`. */
   | { type: 'previewCheckpointRestore'; messageId: string }
-  /** Restore files and conversation to before this user message (KR-107). Returns `CheckpointRestoreOutcome`. */
-  | { type: 'restoreCheckpoint'; messageId: string }
+  /**
+   * Restore files and conversation to before this user message (KR-107). Returns `CheckpointRestoreOutcome`.
+   * `lastPromptId` (here and in Edit) is the preview's: refused when somebody has sent a message since.
+   */
+  | { type: 'restoreCheckpoint'; messageId: string; lastPromptId?: string }
   /** Edit this user message: restore to before it, then send `text` in its place. Returns `CheckpointRestoreOutcome`. */
-  | { type: 'editCheckpointMessage'; messageId: string; text: string }
+  | { type: 'editCheckpointMessage'; messageId: string; text: string; lastPromptId?: string }
   /**
    * Undo the file changes of the latest turn, keeping the conversation (KR-108). Returns `CheckpointRestoreOutcome`. When
    * somebody changed one of the files after the turn, nothing is undone and `changedSince` names them, unless
-   * `includeLater` says that those changes may go too.
+   * `includeLater` says that those changes may go too. `messageId` is the prompt of the turn the person saw: refused when
+   * another turn is the latest by now.
    */
-  | { type: 'revertLatestTurn'; includeLater?: true }
+  | { type: 'revertLatestTurn'; includeLater?: true; messageId?: string }
   /** Editor commands (MSH-09: `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills`). Returns `EditorCommandResultMap[kind]`. */
   | { type: 'editorCommand'; request: import('./editor-commands').EditorCommandRequest }
 
@@ -933,6 +937,8 @@ export interface CheckpointRestorePreview {
   changes: CheckpointRestoreChange[]
   /** Messages the conversation loses (the prompt itself and everything after it). */
   removedMessageCount: number
+  /** The newest message a person had sent when this was looked up; Restore and Edit name it again. */
+  lastPromptId?: string
 }
 
 export interface CheckpointRestoreOutcome {

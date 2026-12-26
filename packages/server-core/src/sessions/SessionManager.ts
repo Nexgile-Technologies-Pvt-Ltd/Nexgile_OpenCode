@@ -1072,6 +1072,10 @@ export class SessionManager implements ISessionManager {
     return checkpoints.listSessionCheckpoints.call(this, sessionId)
   }
 
+  lastPromptId(sessionId: string): Promise<string | undefined> {
+    return checkpoints.lastPromptId.call(this, sessionId)
+  }
+
   previewCheckpointRestore(sessionId: string, messageId: string): Promise<CheckpointRestorePreview> {
     return checkpoints.previewCheckpointRestore.call(this, sessionId, messageId)
   }
@@ -1096,7 +1100,7 @@ export class SessionManager implements ISessionManager {
     return checkpoints.dropCheckpointRestoreUndo.call(this, sessionId)
   }
 
-  revertLatestTurn(sessionId: string, options?: { includeLater?: boolean }): Promise<CheckpointRestoreOutcome> {
+  revertLatestTurn(sessionId: string, options?: { includeLater?: boolean; messageId?: string }): Promise<CheckpointRestoreOutcome> {
     return checkpoints.revertLatestTurn.call(this, sessionId, options)
   }
 

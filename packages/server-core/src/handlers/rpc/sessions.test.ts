@@ -36,6 +36,9 @@ function harness() {
       record('restoreCheckpoint')(...args)
       return { ok: true }
     },
+    async previewCheckpointRestore(_sessionId: string, messageId: string) { return { messageId, changes: [], removedMessageCount: 1 } },
+    async lastPromptId(sessionId: string) { return sessionId === 'talked-in' ? 'm9' : undefined },
+    async revertLatestTurn(...args: unknown[]) { record('revertLatestTurn')(...args) },
     async getSession(sessionId: string) {
       const messages = sessionId === 'written-in' ? [{ id: 'm1' }] : []
       return sessionId === 'gone' ? null : { id: sessionId, workspaceId: 'ws', messages, isProcessing: sessionId === 'at-work' }
@@ -123,6 +126,23 @@ describe('sessions:command', () => {
     const principal = { sub: 'user-erin', orgId: 'org', workspaceId: 'ws', role: 'editor', name: 'Erin Editor', kind: 'person', tokenId: 't1' } as const
     await call(RPC_CHANNELS.sessions.COMMAND, { principal }, 'known', { type: 'restoreCheckpoint', messageId: 'm1' })
     expect(calls).toEqual([{ method: 'restoreCheckpoint', args: ['known', 'm1', { stopReply: true, by: 'user-erin' }] }])
+  })
+
+  it('takes nothing out of a chat in which somebody wrote after the person was asked', async () => {
+    const { call, calls } = harness()
+    const command = (command: unknown) => call(RPC_CHANNELS.sessions.COMMAND, {}, 'talked-in', command)
+    const preview = await command({ type: 'previewCheckpointRestore', messageId: 'm1' }) as { lastPromptId?: string }
+    expect(preview.lastPromptId).toBe('m9')
+    // The question was asked when m5 was the newest message: m9 is a colleague's, and it is being answered
+    const meanwhile = 'A message was sent in this chat in the meantime'
+    await expect(command({ type: 'restoreCheckpoint', messageId: 'm1', lastPromptId: 'm5' })).rejects.toThrow(meanwhile)
+    await expect(command({ type: 'editCheckpointMessage', messageId: 'm1', text: 'Again', lastPromptId: 'm5' })).rejects.toThrow(meanwhile)
+    expect(calls).toEqual([])
+    await command({ type: 'restoreCheckpoint', messageId: 'm1', lastPromptId: 'm9' })
+    await command({ type: 'editCheckpointMessage', messageId: 'm1', text: 'Again', lastPromptId: 'm9' })
+    await command({ type: 'revertLatestTurn', messageId: 'm9' })
+    expect(calls.map(c => c.method)).toEqual(['restoreCheckpoint', 'editCheckpointMessage', 'revertLatestTurn'])
+    expect(calls.at(-1)?.args).toEqual(['talked-in', { includeLater: false, messageId: 'm9' }])
   })
 })
 

@@ -98,8 +98,8 @@ interface CheckpointRestoreDialogProps {
   title: string
   description: string
   confirmLabel: string
-  /** Runs the restore (or the edit); the dialog stays open and busy until it settles */
-  onConfirm: () => Promise<void>
+  /** Runs the restore (or the edit) that `preview` shows; the dialog stays open and busy until it settles */
+  onConfirm: (preview: CheckpointRestorePreview) => Promise<void>
 }
 
 /**
@@ -126,9 +126,10 @@ function CheckpointRestoreDialog({ open, onOpenChange, sessionId, messageId, tit
   }, [open, sessionId, messageId])
 
   const confirm = async () => {
+    if (!preview) return
     setBusy(true)
     try {
-      await onConfirm()
+      await onConfirm(preview)
     } finally {
       setBusy(false)
     }
@@ -171,9 +172,9 @@ export function RestoreCheckpointAction({ sessionId, messageId, disabled }: Rest
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
 
-  const handleRestore = async () => {
+  const handleRestore = async (preview: CheckpointRestorePreview) => {
     try {
-      const outcome = await window.electronAPI.sessionCommand(sessionId, { type: "restoreCheckpoint", messageId })
+      const outcome = await window.electronAPI.sessionCommand(sessionId, { type: "restoreCheckpoint", messageId, lastPromptId: preview.lastPromptId })
       setOpen(false)
       if (outcome.failed.length > 0) {
         toast.error(t("toast.checkpointRestorePartial"), { description: failureDescription(outcome) })
@@ -181,6 +182,8 @@ export function RestoreCheckpointAction({ sessionId, messageId, disabled }: Rest
         toast.success(t("toast.checkpointRestored"))
       }
     } catch (err) {
+      // What the question listed may be old by now (a colleague wrote meanwhile): back to the chat, to look at it again
+      setOpen(false)
       toast.error(t("toast.couldNotRestoreCheckpoint"), {
         description: err instanceof Error ? err.message : String(err),
       })
@@ -225,9 +228,9 @@ export function useCheckpointEdit(target: { sessionId: string; messageId: string
   const { t } = useTranslation()
   const [pending, setPending] = React.useState<{ text: string; settle: (error?: Error) => void } | null>(null)
 
-  const send = React.useCallback(async (text: string) => {
+  const send = React.useCallback(async (text: string, preview: CheckpointRestorePreview) => {
     if (!target) return
-    const outcome = await window.electronAPI.sessionCommand(target.sessionId, { type: "editCheckpointMessage", messageId: target.messageId, text })
+    const outcome = await window.electronAPI.sessionCommand(target.sessionId, { type: "editCheckpointMessage", messageId: target.messageId, text, lastPromptId: preview.lastPromptId })
     if (outcome.failed.length > 0) toast.error(t("toast.checkpointRestorePartial"), { description: failureDescription(outcome) })
   }, [target?.sessionId, target?.messageId, t]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -238,7 +241,7 @@ export function useCheckpointEdit(target: { sessionId: string; messageId: string
     onSubmit: async (text) => {
       if (!text.trim()) throw new Error(t("chat.checkpoint.editEmpty"))
       const preview = await window.electronAPI.sessionCommand(target.sessionId, { type: "previewCheckpointRestore", messageId: target.messageId })
-      if (preview.changes.length === 0) return send(text)
+      if (preview.changes.length === 0) return send(text, preview)
       // Files would change: the same confirmation as Restore; Cancel keeps the box open
       await new Promise<void>((resolve, reject) => setPending({ text, settle: (error) => (error ? reject(error) : resolve()) }))
     },
@@ -257,10 +260,10 @@ export function useCheckpointEdit(target: { sessionId: string; messageId: string
       title={t("chat.checkpoint.editDialogTitle")}
       description={t("chat.checkpoint.editDialogDescription")}
       confirmLabel={t("chat.checkpoint.confirmEdit")}
-      onConfirm={async () => {
+      onConfirm={async (preview) => {
         if (!pending) return
         try {
-          await send(pending.text)
+          await send(pending.text, preview)
           pending.settle()
         } catch (err) {
           pending.settle(err instanceof Error ? err : new Error(String(err)))
@@ -312,7 +315,7 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
   const handleRevert = async (includeLater?: true) => {
     setReverting(true)
     try {
-      const outcome = await window.electronAPI.sessionCommand(sessionId, { type: "revertLatestTurn", ...(includeLater ? { includeLater } : {}) })
+      const outcome = await window.electronAPI.sessionCommand(sessionId, { type: "revertLatestTurn", messageId: checkpoint.messageId, ...(includeLater ? { includeLater } : {}) })
       setLater(outcome.changedSince?.length ? outcome.changedSince : null)
       if (outcome.failed.length > 0) {
         toast.error(t("toast.checkpointRevertPartial"), { description: failureDescription(outcome) })

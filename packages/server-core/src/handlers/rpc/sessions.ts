@@ -15,6 +15,7 @@ import { authorOf, withAuthor } from '../message-author'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
 import { getThreadsService, threadsServiceStarted } from '../../threads/service'
+import { SENT_MEANWHILE } from '../../sessions/session-manager/checkpoints'
 import { projectMoveDestination, projectMoveSelection, projectRestoreStates } from '../../sessions/project-move'
 import { loadExportArtifacts } from '../../artifacts/export-cards'
 
@@ -497,6 +498,14 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Consolidated Command Handlers
   // ==========================================================================
 
+  /**
+   * Restore and Edit take out everything after a message. In a chat that several people use, a colleague may have
+   * written since the person was asked: their message went, and the reply to it stopped, without a word to anybody.
+   */
+  const assertNothingSentSince = async (sessionId: string, seen: string | undefined): Promise<void> => {
+    if (seen && await sessionManager.lastPromptId(sessionId) !== seen) throw new Error(SENT_MEANWHILE)
+  }
+
   // Session commands - consolidated handler for session operations
   server.handle(RPC_CHANNELS.sessions.COMMAND, async (
     ctx,
@@ -685,18 +694,24 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.toggleMessageReaction(sessionId, command.messageId, command.emoji, authorOf(ctx.principal))
       case 'listCheckpoints':
         return sessionManager.listSessionCheckpoints(sessionId)
-      case 'previewCheckpointRestore':
-        return await startedThreads()?.previewChatRestore(workspaceOf(ctx, sessionId), sessionId, command.messageId)
-          ?? sessionManager.previewCheckpointRestore(sessionId, command.messageId)
+      case 'previewCheckpointRestore': {
+        // Looked up first: a message that arrives meanwhile is one the person has not seen
+        const lastPromptId = await sessionManager.lastPromptId(sessionId)
+        const preview = await startedThreads()?.previewChatRestore(workspaceOf(ctx, sessionId), sessionId, command.messageId)
+          ?? await sessionManager.previewCheckpointRestore(sessionId, command.messageId)
+        return { ...preview, ...(lastPromptId ? { lastPromptId } : {}) }
+      }
       case 'restoreCheckpoint':
+        await assertNothingSentSince(sessionId, command.lastPromptId)
         // The chat's Restore: a reply that is running stops first. A thread's chat takes its thread along
         return await startedThreads()?.restoreChat(workspaceOf(ctx, sessionId), sessionId, command.messageId, { by: authorOf(ctx.principal)?.id })
           ?? sessionManager.restoreCheckpoint(sessionId, command.messageId, { stopReply: true, by: authorOf(ctx.principal)?.id })
       case 'editCheckpointMessage':
+        await assertNothingSentSince(sessionId, command.lastPromptId)
         return await startedThreads()?.editChat(workspaceOf(ctx, sessionId), sessionId, command.messageId, command.text, authorOf(ctx.principal))
           ?? sessionManager.editCheckpointMessage(sessionId, command.messageId, command.text, authorOf(ctx.principal))
       case 'revertLatestTurn':
-        return sessionManager.revertLatestTurn(sessionId, { includeLater: command.includeLater === true })
+        return sessionManager.revertLatestTurn(sessionId, { includeLater: command.includeLater === true, ...(command.messageId ? { messageId: command.messageId } : {}) })
       case 'editorCommand':
         if (!command.request || typeof command.request.kind !== 'string') {
           throw new Error('editorCommand needs a request')

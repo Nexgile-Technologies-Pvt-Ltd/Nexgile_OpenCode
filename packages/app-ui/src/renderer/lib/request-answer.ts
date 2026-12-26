@@ -3,6 +3,8 @@ import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from './feat
 
 /** The toast's text key for an answer that did not reach the workspace. */
 export const ANSWER_NOT_SENT_KEY = 'chat.answerNotSent'
+/** The toast's text key for an answer that nothing waited for any more. */
+export const ANSWER_TOO_LATE_KEY = 'chat.answerTooLate'
 
 /**
  * Sends the person's answer to a request that waits in the composer: a question of the agent, the form of an MCP
@@ -10,11 +12,15 @@ export const ANSWER_NOT_SENT_KEY = 'chat.answerNotSent'
  * answer. A lost connection, or a refusal for a workspace viewer, leaves it where it is, and `say` tells the person;
  * a viewer's refusal is already announced by the web host (cloud.workspace.viewOnlyRefused).
  *
+ * The workspace answers `false` when the request waits no longer: a colleague, another window or a channel answered it
+ * first. The card goes, and the person hears that theirs did not count: a No that came after somebody's Yes looked taken.
+ *
  * Resolves to false when the answer was not sent, so that the card takes one again (`useOneAnswer`).
  */
 export async function sendRequestAnswer(send: () => Promise<unknown>, taken: () => void, say: (key: string) => void): Promise<boolean> {
+  let counted: unknown
   try {
-    await send()
+    counted = await send()
   } catch (error) {
     console.error('[request-answer] The answer was not sent:', error)
     if (isFeatureDisabled(error)) say(FEATURE_DISABLED_KEY)
@@ -22,6 +28,7 @@ export async function sendRequestAnswer(send: () => Promise<unknown>, taken: () 
     return false
   }
   taken()
+  if (counted === false) say(ANSWER_TOO_LATE_KEY)
   return true
 }
 

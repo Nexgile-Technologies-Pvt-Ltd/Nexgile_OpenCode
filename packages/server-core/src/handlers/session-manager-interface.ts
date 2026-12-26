@@ -305,6 +305,8 @@ export interface ISessionManager {
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   /** Per-prompt checkpoints (KR-107/108), in transcript order. */
   listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
+  /** The newest message a person sent in the chat, also one that waits: what Restore and Edit compare before they cut. */
+  lastPromptId(sessionId: string): Promise<string | undefined>
   previewCheckpointRestore(sessionId: string, messageId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
   /** KR-107: files and conversation back to just before this prompt. */
   /** `files: false` (THR-12 Conversation only, or a thread whose worktree git already put back): the conversation alone. */
@@ -318,7 +320,7 @@ export interface ISessionManager {
   /** THR-12: lets go of what an undo would need (the dropped turns' checkpoints too). */
   dropCheckpointRestoreUndo(sessionId: string): Promise<void>
   /** KR-108: undo the latest turn's file changes. */
-  revertLatestTurn(sessionId: string, options?: { includeLater?: boolean }): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  revertLatestTurn(sessionId: string, options?: { includeLater?: boolean; messageId?: string }): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   updateMessageAnnotation(
     sessionId: string,
     messageId: string,

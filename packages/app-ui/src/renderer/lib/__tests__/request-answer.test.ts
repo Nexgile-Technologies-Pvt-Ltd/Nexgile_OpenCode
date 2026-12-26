@@ -38,7 +38,8 @@ describe('an answer to a request that waits in the composer (#1247)', () => {
     expect((await answer(async () => { throw refused('FEATURE_DISABLED') })).said).toEqual([(en as Record<string, string>)['web.flags.disabled']!])
   })
 
-  it('takes away a request that somebody else answered first', async () => {
-    expect(await answer(async () => false)).toEqual({ sent: true, gone: true, said: [] })
+  it('takes away a request that somebody else answered first, and says that this answer did not count', async () => {
+    expect(await answer(async () => false)).toEqual({ sent: true, gone: true, said: ['Your answer came too late: the request was answered already, or nothing waits for it any more.'] })
+    expect(await answer(async () => true)).toEqual({ sent: true, gone: true, said: [] })
   })
 })
