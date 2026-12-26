@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { openDialog } from '../ui/open-dialog.ts'
 import { clockIn } from '../ui/time.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
 
@@ -45,7 +46,7 @@ export function SignedOutDialog() {
   const { signedOut } = useConnection()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (signedOut) dialog.current?.showModal()
+    if (signedOut) openDialog(dialog.current)
     else dialog.current?.close()
   }, [signedOut])
   return (

@@ -314,7 +314,7 @@ The Console has one voice: a box with `role="status"` that stands in it from the
 | A sentence with a time or a number in it that changes | `<Said when={…}>`: it is read out when this value changes, and not each minute |
 | The page has changed by itself, such as an approval that somebody else gave | `isAside`: it is left out when the person hears at that moment what became of their own button |
 | A sentence that nobody needs who sees the page | `useHeard(() => …)`, or `voice.say(…)` in the handler of the button |
-| What went wrong | A box with `role="alert"`, which is read out at once. Each refusal of the Runtime has a number of its own, so a page that asks again by itself keeps the first of the same refusals (`newsIn`): otherwise the box would be read out every few seconds, and nobody could note the number down |
+| What went wrong | A box with `role="alert"`, which is read out at once. Each refusal of the Runtime has a number of its own, so a page that asks again by itself keeps the first of the same refusals (`newsIn`): otherwise the box would be read out every few seconds, and nobody could note the number down. A dialog is opened with `openDialog`: otherwise Chromium has each box behind it read out again when the dialog closes |
 | Something is on its way, such as a file that is being checked | A `<Said isAside>` of its own, and not the one of the result. It is taken back when the result is there, and is not read out after it |
 | A list shows something else, after a search, on its next page, or after "back" | `found` of `ListForm`: "The list shows 3 entries." It does not compile without it |
 | A link with the same name as others, such as three requests for the same tool | `aria-describedby` with the line that tells them apart |

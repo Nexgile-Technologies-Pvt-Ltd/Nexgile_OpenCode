@@ -50,7 +50,7 @@ export async function listen(context: BrowserContext): Promise<void> {
         }
       }
       for (const alert of alerts) note('alert', wordsOf(alert))
-    }).observe(document, { subtree: true, childList: true, characterData: true })
+    }).observe(document, { subtree: true, childList: true, characterData: true, attributeFilter: ['role'] })
   })
 }
 

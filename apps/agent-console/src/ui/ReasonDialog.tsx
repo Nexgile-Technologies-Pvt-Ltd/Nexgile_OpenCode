@@ -8,6 +8,7 @@ import { useConsole } from '../state/console.tsx'
 import { isHeard } from '../state/lost.ts'
 import { Button, type Look } from './Button.tsx'
 import { FIELD } from './field.ts'
+import { openDialog } from './open-dialog.ts'
 
 /** `error` is null when no answer came: nobody knows whether it was done, until the page has heard what holds (`isHeard`). `since`: when that was. */
 export interface Failure {
@@ -76,7 +77,7 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
 
   const toHeading = (): void => document.querySelector<HTMLElement>('main h1')?.focus()
   useEffect(() => {
-    dialog.current?.showModal()
+    openDialog(dialog.current)
     field.current?.focus()
     const here = address.here()
     return () => {

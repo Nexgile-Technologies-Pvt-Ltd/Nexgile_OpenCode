@@ -3,14 +3,11 @@ import { expect, test } from '../support/bench.ts'
 import { STORIES } from '../support/stories.ts'
 import { heardFirst, said, saidSince } from './said.ts'
 
-for (const [name, { open, hears, again, not }] of Object.entries(STORIES)) {
+for (const [name, { open, hears, not }] of Object.entries(STORIES)) {
   test(name, async ({ bench, context }) => {
     const { act, from } = await heardFirst(() => open(bench, context))
     await act(() => saidSince(0))
-    const wanted = (): string[] => {
-      const all = said().slice(from).flatMap((sentence) => hears.find((one) => one.test(sentence))?.source ?? [])
-      return all.filter((one, at) => one !== again?.source || all.indexOf(one) === at)
-    }
+    const wanted = (): string[] => said().slice(from).flatMap((sentence) => hears.find((one) => one.test(sentence))?.source ?? [])
     const comes = expect.poll(() => wanted().length, { timeout: 10_000 }).toBeGreaterThanOrEqual(hears.length)
     // the sentences that did come say more about a missing one than the number of them
     await comes.catch(() => {})
