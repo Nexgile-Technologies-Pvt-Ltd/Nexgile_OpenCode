@@ -50,7 +50,7 @@ test('what stands in them passes the checks of the content, like every text from
   expect(result.kind).toBe('done')
   expect(JSON.stringify(result)).not.toContain('mia@shop.test')
   const checked = await w.people.sql`select details from run_events where run_id = ${scope.runId} and type = 'content.checked'`
-  expect(checked.map(({ details }) => details)).toEqual([expect.objectContaining({ place: 'from_outside' })])
+  expect(checked.map(({ details }: { details: unknown }) => details)).toEqual([expect.objectContaining({ place: 'from_outside' })])
   expect(JSON.stringify(checked)).toContain('email')
 })
 

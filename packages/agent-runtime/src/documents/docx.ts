@@ -7,8 +7,8 @@
  */
 import { strFromU8, unzipSync } from 'fflate'
 import { Parser } from 'htmlparser2'
-import { Blocks, unreadable, type Converted } from './blocks.ts'
-import { plainWords, struck } from './struck.ts'
+import { Blocks, unreadable, type Converted } from '@nexgile/agent-spec/documents'
+import { plainWords, struck } from '@nexgile/agent-spec/documents'
 import { Tables } from './tables.ts'
 
 const MOST_XML_BYTES = 200_000_000

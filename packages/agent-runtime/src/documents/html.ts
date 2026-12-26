@@ -3,8 +3,8 @@
  * checks the document would not see it either: an agent must not read a hidden instruction.
  */
 import { Parser } from 'htmlparser2'
-import { Blocks, type Converted } from './blocks.ts'
-import { plainWords, struck } from './struck.ts'
+import { Blocks, type Converted } from '@nexgile/agent-spec/documents'
+import { plainWords, struck } from '@nexgile/agent-spec/documents'
 import { Tables } from './tables.ts'
 
 const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'math', 'head', 'select', 'iframe', 'object', 'canvas'])

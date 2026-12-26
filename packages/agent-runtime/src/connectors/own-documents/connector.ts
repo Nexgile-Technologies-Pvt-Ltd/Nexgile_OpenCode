@@ -4,14 +4,13 @@
  * it passes the checks of the content like every other answer, and gives no right. (docs/agents/knowledge.md)
  */
 import { createHash } from 'node:crypto'
+import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
-import { Turns } from '../../clock/index.ts'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import { convertPlain, cut, Finder, tellingWords, wordsOf } from '../../documents/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { answerOf, type Document, foundOf, type ReadDocument } from '../found-documents.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { operationOf, questionOf, searchWords } from '../search.ts'
+import { operationOf, questionOf } from '../search.ts'
 
 export const OWN_DOCUMENTS = 'documents'
 const SYSTEM = 'the documents of this package'
@@ -28,24 +27,12 @@ export function createOwnDocuments(documents: Readonly<Record<string, PackageDoc
     return found
   }
 
-  /** Those that have at least one word of the question that says something. Nothing found is an answer, and not the beginning of some document. */
-  async function fitting(words: readonly string[], signal: AbortSignal): Promise<ReadDocument[]> {
-    const turns = new Turns(signal)
-    const finder = new Finder(words)
-    const found: ReadDocument[] = []
+  /** One after the other, because the first search has to cut all of them. */
+  function* shelved(): Generator<ReadDocument> {
     for (const id of Object.keys(documents)) {
       const document = documentOf(id)
-      if (turns.isOver) await turns.rest()
-      if (!('parts' in document)) continue
-      let fits = finder.countIn(wordsOf(document.title)).size > 0
-      for (const { place, text } of document.parts) {
-        if (fits) break
-        fits = finder.countIn(wordsOf(`${place} ${text}`)).size > 0
-        if (turns.isOver) await turns.rest()
-      }
-      if (fits) found.push(document)
+      if ('parts' in document) yield document
     }
-    return found
   }
 
   const answered = async (work: () => Promise<ToolOutcome>, outer: AbortSignal | undefined, signal: AbortSignal): Promise<ToolOutcome> => {
@@ -72,7 +59,7 @@ export function createOwnDocuments(documents: Readonly<Record<string, PackageDoc
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = now().toISOString()
         const telling = tellingWords(words)
-        const found = await answerOf(telling.join(' '), await fitting(telling, signal), limit, schema, { signal })
+        const found = await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
           notes: found.shown.size === 0 ? ['Nothing was found in the documents of this package. Search with other words, or say that you do not know.'] : found.notes,
@@ -100,6 +87,6 @@ function documentFrom({ id, title, source, date, body }: PackageDocument): Docum
     version: createHash('sha256').update(JSON.stringify([title, source ?? null, date ?? null, body])).digest('hex').slice(0, 12),
     changedAt: date === undefined ? null : `${date}T00:00:00Z`,
   }
-  const read = cut(convertPlain(new TextEncoder().encode(body), 'markdown'))
-  return read.kind === 'text' ? { ...about, parts: read.parts, notes: read.notes } : { ...about, unread: 'There is no text in it.' }
+  const read = partsOfDocument({ body })
+  return read.parts.length > 0 ? { ...about, ...read } : { ...about, unread: 'There is no text in it.' }
 }

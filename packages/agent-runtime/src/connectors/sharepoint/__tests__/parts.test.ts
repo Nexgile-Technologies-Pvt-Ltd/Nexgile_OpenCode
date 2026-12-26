@@ -1,6 +1,6 @@
 /** The settings of the connection, which addresses belong to a site, and how a question becomes a query. */
 import { describe, expect, test } from 'bun:test'
-import { searchWords } from '../../search.ts'
+import { searchWords } from '@nexgile/agent-spec/documents'
 import { queryOf } from '../query.ts'
 import { sharePointSettingsProblem } from '../settings.ts'
 import { isHostOfSite, siteOfPage, Sites } from '../sites.ts'

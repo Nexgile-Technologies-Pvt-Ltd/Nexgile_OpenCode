@@ -5,6 +5,7 @@
  *
  * For a decision (`onlyPages`), only pages that their owner has approved give a text, in exactly the approved version. The others are named.
  */
+import { searchWords } from '@nexgile/agent-spec/documents'
 import type { ApprovedVersion, FoundDocument, JsonObject, LeftOut, ToolConnector } from '../../contracts/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY } from '../failure.ts'
@@ -12,7 +13,7 @@ import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { answerOf, bestParts, type Document, foundOf } from '../found-documents.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { Graph, type Hit } from './graph.ts'
-import { operationOf, questionOf, searchWords } from '../search.ts'
+import { operationOf, questionOf } from '../search.ts'
 import { queryOf } from './query.ts'
 import { numberOf, readDocument, readNumbered, UNKNOWN, type Reading } from './read.ts'
 import { SharePointSettingsSchema } from './settings.ts'

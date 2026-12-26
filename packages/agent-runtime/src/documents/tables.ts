@@ -6,8 +6,8 @@
  * Many old pages use a table only to put things beside each other. A cell that holds a chapter, a long text or a table of its own gives its
  * lines one by one, as they would stand without the table around it.
  */
-import { MOST_CHARACTERS, type Block, type Blocks } from './blocks.ts'
-import { eachStruck } from './struck.ts'
+import { MOST_CHARACTERS, type Block, type Blocks } from '@nexgile/agent-spec/documents'
+import { eachStruck } from '@nexgile/agent-spec/documents'
 
 /** What stands in a cell again keeps so much of it. */
 const MOST_AGAIN = 200

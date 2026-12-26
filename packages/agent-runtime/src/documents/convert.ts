@@ -1,9 +1,9 @@
 /** Which reader takes a file, and its text. This runs only in the process of `child.ts`. */
-import { unreadable, type Converted } from './blocks.ts'
+import { unreadable, type Converted } from '@nexgile/agent-spec/documents'
 import { convertDocx } from './docx.ts'
 import { convertHtml } from './html.ts'
 import { convertPdf } from './pdf.ts'
-import { convertPlain, decoded } from './plain.ts'
+import { convertPlain, decoded } from '@nexgile/agent-spec/documents'
 
 export const FORMS = ['pdf', 'docx', 'html', 'markdown', 'table', 'text'] as const
 export type Form = (typeof FORMS)[number]

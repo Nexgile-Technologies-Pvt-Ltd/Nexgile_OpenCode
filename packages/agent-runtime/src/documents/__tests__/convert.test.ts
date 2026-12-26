@@ -1,9 +1,9 @@
 /** From a file to its text: what stands where, what is left out because nobody sees it, and what cannot be read. */
 import { describe, expect, test } from 'bun:test'
 import { zipSync } from 'fflate'
-import type { Converted, FileText } from '../blocks.ts'
+import type { Converted, FileText } from '@nexgile/agent-spec/documents'
 import { convert, formOf, type Form } from '../convert.ts'
-import { cut, partsOf } from '../parts.ts'
+import { cut, partsOf } from '@nexgile/agent-spec/documents'
 import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile, run, table } from '../../testing/made-up-documents.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)

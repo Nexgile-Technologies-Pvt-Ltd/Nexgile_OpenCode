@@ -2,17 +2,7 @@
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { SearchReadCallSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/index.ts'
-import { wordsOf } from '../documents/index.ts'
 import { CallFailure } from './failure.ts'
-
-const MOST_WORDS = 24
-const MOST_LETTERS = 60
-
-/** The words that are searched, each once and in small letters. */
-export function searchWords(question: string): string[] {
-  const words = wordsOf(question).flatMap((word) => word.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
-  return [...new Set(words)].slice(0, MOST_WORDS).map((word) => [...word].slice(0, MOST_LETTERS).join(''))
-}
 
 export function operationOf(operation: JsonObject): { search: string; limit: number } {
   const result = SearchReadCallSchema.safeParse(operation)

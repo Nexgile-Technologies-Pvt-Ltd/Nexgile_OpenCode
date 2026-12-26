@@ -4,9 +4,9 @@
  */
 import { fileURLToPath } from 'node:url'
 import { ownProcess } from '../own-process/index.ts'
-import { unreadable } from './blocks.ts'
+import { unreadable } from '@nexgile/agent-spec/documents'
 import type { Form } from './convert.ts'
-import type { ReadFile } from './parts.ts'
+import type { ReadFile } from '@nexgile/agent-spec/documents'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
