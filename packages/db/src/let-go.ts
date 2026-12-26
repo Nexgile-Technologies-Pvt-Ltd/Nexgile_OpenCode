@@ -29,3 +29,8 @@ export const letGoSql = (ms = LET_GO_MS): string => `
 export const tellToLetGo = (connection: SQL, ms?: number): PromiseLike<unknown> => connection.unsafe(letGoSql(ms))
 /** The same as a part of another statement. */
 export const letGoPart = (connection: SQL, ms?: number): SQL.Query<unknown> => connection.unsafe(`(${letGoSql(ms)})`)
+
+/** For one transaction that is silent for longer than the others. What is stricter in the settings of the server stays here too. */
+export const staySilent = (tx: SQL, ms: number): PromiseLike<unknown> => tx`
+  select set_config(name, case when reset_val::bigint between 1 and ${ms} then reset_val else ${String(ms)} end, true)
+  from pg_settings where name = 'idle_in_transaction_session_timeout'`

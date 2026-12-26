@@ -84,8 +84,9 @@ export function isConnectionError(err: unknown): boolean {
   const code = (err as { code?: unknown }).code
   if (typeof code === 'string' && CONNECTION_CODES.has(code)) return true
   const state = sqlState(err)
-  // 08xxx connection exceptions, 57P01-57P03 admin shutdown, crash shutdown, cannot connect now
-  return !!state && (state.startsWith('08') || state === '57P01' || state === '57P02' || state === '57P03')
+  // 08xxx connection exceptions, 57P01-57P03 admin shutdown, crash shutdown, cannot connect now, and 25P03: this process
+  // stood still in a transaction until the server took its locks from it (let-go.ts)
+  return !!state && (state.startsWith('08') || state === '57P01' || state === '57P02' || state === '57P03' || state === '25P03')
 }
 
 /** Map a driver error to the typed errors above; other errors (constraint, RLS, syntax) pass through unchanged. */

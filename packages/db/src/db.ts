@@ -69,6 +69,11 @@ export const NOTIFY_CHANNEL = /^[a-z][a-z0-9_]{0,62}$/
 export interface TxOptions {
   /** Query name for metrics and the slow query log (default `tx`). Never SQL text. */
   name?: string
+  /**
+   * For work that asks another system while it holds a lock: how long the database may hear nothing in the meantime. Without it the
+   * server ends a transaction that is silent for a minute, and gives its locks to the next one (let-go.ts).
+   */
+  silentMs?: number
 }
 
 export interface OrgTxOptions extends TxOptions {

@@ -1,8 +1,11 @@
 /** What a connection tells its server, so that a machine that lost its power does not keep its rows locked. */
 import { SQL } from 'bun'
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { createDb, type CreateDbOptions } from '../src/connect.ts'
+import type { Db, Tx } from '../src/db.ts'
+import { DbUnavailableError } from '../src/errors.ts'
 import { tellToLetGo } from '../src/let-go.ts'
-import { createTestDatabase, startTcpProxy, type TestDatabase } from '../src/testing.ts'
+import { createTestDatabase, ORG_A, startTcpProxy, type TcpProxy, type TestDatabase } from '../src/testing.ts'
 
 let t: TestDatabase
 beforeAll(async () => {
@@ -94,3 +97,122 @@ test('a program that vanished while it stood in line for a row: it does not get 
     await Promise.all([vanished.close({ timeout: 0 }), holder.close(), looker.close()])
   }
 }, 20_000)
+
+describe('createDb', () => {
+  let db: Db
+  let proxy: TcpProxy
+  const replaced: string[] = []
+  const open = async (options: Partial<CreateDbOptions> = {}): Promise<Db> => createDb({ url: Object.assign(new URL(t.url), { hostname: '127.0.0.1', port: String(proxy.port) }).href, env: 'test', poolMax: 2, observer: { onPoolReplaced: (pool) => replaced.push(pool) }, ...options })
+  beforeEach(async () => {
+    const { hostname, port } = new URL(t.url)
+    proxy = startTcpProxy({ host: hostname, port: Number(port || 5432) })
+    replaced.length = 0
+  })
+  afterEach(async () => {
+    await db.close()
+    proxy.stop()
+  })
+  const settingsOf = async (tx: { sql: Tx['sql'] }) => ((await tx.sql`select setting from pg_settings where name = any(string_to_array(${NAMES.join(',')}, ',')) order by name`) as Array<{ setting: string }>).map((r) => r.setting)
+  const TOLD = ['5000', '60000', '3', '10', '5', '20000']
+
+  test('each connection tells the server to let go: of both roles, also after one that failed first, and in a new pool', async () => {
+    db = await open({ silenceMs: 500 })
+    // the first transaction of the connection is taken back, and the settings with it
+    await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 / 0`).catch(() => {})
+    const all = async () => {
+      expect(await db.withOrg(ORG_A.id, settingsOf)).toEqual(TOLD)
+      expect(await db.system('jobs.claim', settingsOf)).toEqual(TOLD)
+      expect(await Promise.all([1, 2].map(() => db.withUser(ORG_A.id, settingsOf)))).toEqual([TOLD, TOLD])
+    }
+    await all()
+    proxy.silence()
+    await Promise.all([db.withOrg(ORG_A.id, settingsOf).catch(() => {}), db.system('jobs.claim', settingsOf).catch(() => {})])
+    expect(replaced.sort()).toEqual(['app', 'system'])
+    await all()
+  }, 15_000)
+
+  test('it costs no question of its own', async () => {
+    db = await open({ poolMax: 1 })
+    const one = () => db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)
+    for (let i = 0; i < 3; i++) await one()
+    const before = proxy.trips
+    await one()
+    // begin, the settings, the statement, commit
+    expect(proxy.trips - before).toBe(4)
+  })
+
+  test('a transaction that waits for another system may be silent for as long as it says, and the next one not', async () => {
+    db = await open({ letGoMs: 300, poolMax: 1 })
+    const silent = (ms: number) => async (tx: { sql: Tx['sql'] }) => {
+      await tx.sql`select 1`
+      await Bun.sleep(ms)
+      return ((await tx.sql`select current_setting('idle_in_transaction_session_timeout') as it`) as Array<{ it: string }>)[0]!.it
+    }
+    expect(await db.withOrg(ORG_A.id, silent(700), { silentMs: 2_000 })).toBe('2s')
+    expect(await db.withUser(ORG_A.id, silent(700), { silentMs: 2_000 })).toBe('2s')
+    expect(await db.withGuest(ORG_A.id, ORG_A.id, silent(700), { silentMs: 2_000 })).toBe('2s')
+    expect(await db.system('jobs.claim', silent(700), { silentMs: 2_000 })).toBe('2s')
+    expect(await db.withOrg(ORG_A.id, silent(700), { silentMs: 400 }).catch((err: unknown) => err)).toBeInstanceOf(DbUnavailableError)
+    expect(await db.withOrg(ORG_A.id, silent(0))).toBe('300ms')
+  }, 15_000)
+
+  test('what the server has as its own stays where it is stricter, for a transaction that waits for another system too', async () => {
+    const owner = new SQL(t.url, { max: 1 })
+    try {
+      await owner.unsafe(`alter role nexgile_app in database "${new URL(t.url).pathname.slice(1)}" set idle_in_transaction_session_timeout = '7s'`)
+      db = await open({ poolMax: 1 })
+      const own = (tx: { sql: Tx['sql'] }) => tx.sql`select current_setting('idle_in_transaction_session_timeout') as it`
+      expect([...(await db.withOrg(ORG_A.id, own)), ...(await db.withOrg(ORG_A.id, own, { silentMs: 60_000 }))]).toEqual([{ it: '7s' }, { it: '7s' }])
+    } finally {
+      await owner.unsafe(`alter role nexgile_app in database "${new URL(t.url).pathname.slice(1)}" reset idle_in_transaction_session_timeout`)
+      await owner.close()
+    }
+  })
+
+  test('an instance without power: the next one gets the lock that it held', async () => {
+    db = await open({ letGoMs: 1_000 })
+    const other = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    const lock = (tx: { sql: Tx['sql'] }) => tx.sql`select pg_advisory_xact_lock(4711)`
+    try {
+      const holds = Promise.withResolvers<void>()
+      void db.system('jobs.claim', async (tx) => {
+        await lock(tx)
+        holds.resolve()
+        await Bun.sleep(5_000)
+      }).catch(() => {})
+      await holds.promise
+      proxy.silence()
+      const began = performance.now()
+      await other.withOrg(ORG_A.id, lock)
+      expect(performance.now() - began).toBeWithin(500, 3_000)
+    } finally {
+      await other.close()
+    }
+  }, 15_000)
+
+  test('an instance that stood still in a transaction hears that it was ended, can try again, and nothing of it stays', async () => {
+    db = await open({ letGoMs: 300, poolMax: 1 })
+    const owner = new SQL(t.url, { max: 1 })
+    try {
+      await owner`create table stood_still (by text)`
+      await owner`grant all on stood_still to public`
+      const slow = await db.withOrg(ORG_A.id, async (tx) => {
+        await tx.sql`insert into stood_still values ('slow')`
+        await Bun.sleep(900)
+        return tx.sql`select 1`
+      }).catch((err: unknown) => err)
+      expect(slow).toBeInstanceOf(DbUnavailableError)
+      expect((slow as DbUnavailableError).reason).toBe('connection')
+      // it stands still just before its end
+      const late = await db.withOrg(ORG_A.id, async (tx) => {
+        await tx.sql`insert into stood_still values ('late')`
+        await Bun.sleep(900)
+      }).catch((err: unknown) => err)
+      expect(late).toBeInstanceOf(DbUnavailableError)
+      await db.withOrg(ORG_A.id, (tx) => tx.sql`insert into stood_still values ('next')`)
+      expect([...((await owner`select by from stood_still`) as Array<{ by: string }>)]).toEqual([{ by: 'next' }])
+    } finally {
+      await owner.close()
+    }
+  }, 15_000)
+})

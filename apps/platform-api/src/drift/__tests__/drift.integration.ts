@@ -18,7 +18,7 @@
  * Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
@@ -1058,6 +1058,29 @@ describe('the agent job and its verdict (M2)', () => {
       expect(seen.requests).toContain('comment_create:201')
       expect(seen.requests).toContain('comment_update:200')
     } finally {
+      await setDrift(project.nex, { comment: false })
+    }
+  })
+
+  test('GitHub takes longer than the database waits for a transaction: the check run and the comment are written once each', async () => {
+    const [k1] = lockout.keys as [string]
+    await setDrift(project.nex, { comment: true })
+    const { db } = env
+    const impatient = await createDb({ url: w.t.url, env: 'test', poolMax: 4, letGoMs: 1_000 })
+    const slow = [/\/check-runs/, /\/comments/].map((path) => gh.fault({ path, status: 0, delayMs: 1_300 }))
+    try {
+      env.db = impatient
+      answer({ [k1]: 'matches' })
+      const n = await open(REPO.alpha, `${k1} A slow host`, { head: 'slow-host' })
+      await deliver()
+      await agentRuns()
+      expect((await rowsOf(REPO.alpha, n)).map((r) => [r.status, r.conclusion])).toEqual([['completed', 'success']])
+      expect(runsOf(REPO.alpha, headOf(REPO.alpha, n)).length).toBe(1)
+      expect(gh.state.pull(REPO.alpha, n)!.comments.length).toBe(1)
+    } finally {
+      env.db = db
+      for (const off of slow) off()
+      await impatient.close()
       await setDrift(project.nex, { comment: false })
     }
   })

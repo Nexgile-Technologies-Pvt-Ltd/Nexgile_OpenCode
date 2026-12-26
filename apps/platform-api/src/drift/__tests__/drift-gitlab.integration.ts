@@ -20,7 +20,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { git } from '../../../../../infra/dev/fake-github/repos.ts'
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab } from '../../../test/fakes/fake-gitlab.ts'
@@ -409,6 +409,34 @@ describe('a GitLab merge request naming a work item', () => {
     expect(after[0]!.id).toBe(notes[0]!.id)
     expect(after[0]!.body).toContain('0 of 1 work item matches the spec')
     expect(seen.requests).toContain('gitlab_note_update:200')
+  })
+
+  test('GitLab takes longer than the database waits for a transaction: the status and the note are written all the same', async () => {
+    const g = [...made.values()][0] ?? (await world())
+    const { db } = env
+    const impatient = await createDb({ url: w.t.url, env: 'test', poolMax: 4, letGoMs: 1_000 })
+    const { gitlab: host } = env
+    const rules = gitTokens.fetchRules!
+    const fetch: typeof rules.fetch = async (input, init) => {
+      if (/\/(statuses|notes)\b/.test(input)) await Bun.sleep(1_300)
+      return rules.fetch!(input, init)
+    }
+    try {
+      env.db = impatient
+      env.gitlab = gitlabHost({ db: w.t.db, gitTokens: { ...gitTokens, fetchRules: { ...rules, fetch } } })
+      const mr = openMergeRequest(g, `${g.key}-1 A slow host`)
+      answer({ [`${g.key}-1`]: 'matches' })
+      await hook(g, opened(mr))
+      await deliver()
+      await agentRuns()
+      expect((await rowsOf(g, mr.iid)).map((r) => [r.status, r.conclusion])).toEqual([['completed', 'success']])
+      expect(statusesOf(g, mr.head).at(-1)).toMatchObject({ status: 'success' })
+      expect(notesOf(g, mr.iid).length).toBe(1)
+    } finally {
+      env.db = db
+      env.gitlab = host
+      await impatient.close()
+    }
   })
 
   test('a newer commit while the older head is still queued: the older status is canceled', async () => {

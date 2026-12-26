@@ -10,6 +10,7 @@
  * time the test chose. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { createDb, type Db } from '@nexgile/db'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { decide } from '../src/authz/authorize.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
@@ -43,10 +44,10 @@ const A = () => ctx.orgA.id
 let n = 0
 
 /** Runner services over the world's database and clock, with their own fake provider and logger. */
-function runnerServices(config: PlatformConfig, provider: FakeRunnerProvider, extra: { inProcess?: boolean; logger?: ReturnType<typeof createCapturingLogger> } = {}): RunnerServices {
+function runnerServices(config: PlatformConfig, provider: FakeRunnerProvider, extra: { inProcess?: boolean; logger?: ReturnType<typeof createCapturingLogger>; db?: Db } = {}): RunnerServices {
   return createRunnerServices({
     config,
-    db: w.t.db,
+    db: extra.db ?? w.t.db,
     logger: (extra.logger ?? captured).logger,
     metrics,
     auditSink: createAuditSink({ db: w.t.db, env: 'test' }),
@@ -526,6 +527,26 @@ describe('the reconciler across processes and crashes', () => {
       slow.close()
     }
   })
+
+  test('a provider that takes longer than the database waits for a transaction: one create, and the workspace runs, stops and is deleted', async () => {
+    const slow = new FakeRunnerProvider({ delayMs: 1_300 })
+    const db = await createDb({ url: w.t.url, env: 'test', poolMax: 4, letGoMs: 1_000 })
+    const services = runnerServices({ ...cfg, runners: { ...cfg.runners, startTimeoutSeconds: 60 } }, slow, { db })
+    try {
+      const ws = await newWorkspace()
+      await settle(ws.id, A(), services)
+      expect((await row(ws.id)).state).toBe('running')
+      expect(slow.calls.create).toBe(1)
+      expect((await app.call(ctx.members.A.owner, 'DELETE', wsPath(A(), ws.id), { confirmName: ws.name })).status).toBe(202)
+      await settle(ws.id, A(), services)
+      expect((await row(ws.id)).state).toBe('deleted')
+      expect((await row(ws.id)).provider_errors).toBe(0)
+      expect(slow.runnersOf(ws.id)).toHaveLength(0)
+    } finally {
+      await db.close()
+      slow.close()
+    }
+  }, 60_000)
 
   test('after a crash between create and saving the ref, the runner is adopted: one runner, one create', async () => {
     const ws = await newWorkspace()

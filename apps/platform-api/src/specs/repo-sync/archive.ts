@@ -96,6 +96,7 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
       const fileName = specIds ? `${sel.specs[0]!.slug}.zip` : `${sel.project.key.toLowerCase()}.zip`
       return { bytes, fileName, projectId }
     },
-    { userId: actor.userId, name: 'specs.repo_sync.archive' },
+    // its pictures come from the store one after the other, up to 50 MB
+    { userId: actor.userId, name: 'specs.repo_sync.archive', silentMs: 5 * 60_000 },
   )
 }

@@ -18,7 +18,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { JobContext } from '../jobs/registry.ts'
 import { connectedDriftHost } from './connected-host.ts'
 import type { DriftEnv } from './env.ts'
-import { detailsUrlOf, enqueueGitHubWrite, forGitHub, staleAfterFailure } from './github-writes.ts'
+import { detailsUrlOf, enqueueGitHubWrite, forGitHub, HOST_SILENCE_MS, staleAfterFailure } from './github-writes.ts'
 import { readDriftSettings } from './settings.ts'
 import { readCheck, shownStatus, type DriftCheckRow } from './store.ts'
 import { COMMENT_MARKER, commentBody, driftVerdictOutput } from './summary.ts'
@@ -98,7 +98,7 @@ export async function writeDriftComment(env: DriftEnv, ctx: Pick<JobContext, 'at
           env.metrics?.githubRequests.inc({ op, status: String(res.status) })
         }
       },
-      { name: 'drift.comment' },
+      { name: 'drift.comment', silentMs: HOST_SILENCE_MS },
     )
   } catch (err) {
     return staleAfterFailure(env, ctx, orgId, first.id, op, err)
@@ -128,7 +128,7 @@ async function writeToConnectedHost(env: DriftEnv, ctx: Pick<JobContext, 'attemp
         const done = await write(row.prNumber, commentBody(forGitHub(await driftVerdictOutput(env, tx, row, await detailsUrlOf(env, tx, row)))))
         env.metrics?.githubRequests.inc({ op: done === 'updated' ? host.ops.updateComment : host.ops.createComment, status: done === 'updated' ? '200' : '201' })
       },
-      { name: 'drift.comment_connected' },
+      { name: 'drift.comment_connected', silentMs: HOST_SILENCE_MS },
     )
   } catch (err) {
     return staleAfterFailure(env, ctx, orgId, first.id, host.ops.createComment, err)

@@ -9,7 +9,8 @@
  * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection. When the database answers nothing for longer than the statement
  * timeout allows, the pool is replaced (pool.ts). A transaction also sets `jit` off: PostgreSQL compiles a statement whose
  * estimated cost is high, which takes 1 to 4 s for one with row policies such as `knowledge.search` and saves
- * nothing for the few rows that a request reads.
+ * nothing for the few rows that a request reads. The first transaction of a connection also tells the server when to take back
+ * what this process has locked, for the case that its machine is gone (let-go.ts).
  *
  * Development and test: when `DATABASE_URL` connects as a superuser (the local container's user), the app pool
  * connects as `nexgile_app` instead (password `nexgile-dev`, set by `migrate.ts up`), because a superuser bypasses
@@ -19,6 +20,7 @@ import { SQL } from 'bun'
 import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
 import { DbClosedError, DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
+import { letGoPart, staySilent } from './let-go.ts'
 import { createListener } from './listen.ts'
 import { inTransaction } from './open.ts'
 import { PoolGate } from './pool-gate.ts'
@@ -43,6 +45,8 @@ export interface CreateDbOptions {
   acquireTimeoutMs?: number
   /** How long the database may be silent on a question before its pool is replaced (default: the statement timeout and 5 s). */
   silenceMs?: number
+  /** How long the server keeps the locks of a transaction in which nothing is asked (default: STILL_MS). Shorter in a test. */
+  letGoMs?: number
   /** How often the listening connection is asked for a sign of life, and how long the answer may take (listen.ts). */
   listenCheck?: { everyMs: number; silenceMs: number }
   observer?: DbObserver
@@ -50,6 +54,11 @@ export interface CreateDbOptions {
 
 /** The readiness check gives up after 2 s itself; its connection is replaced soon after. */
 const PING_SILENCE_MS = 3_000
+/**
+ * How long a transaction may be silent before the server ends it. Longer than what a request does in the middle of one, such as two readings
+ * of a package in another process, 25 s each at the most. Work that asks another system says how long that takes (`TxOptions.silentMs`).
+ */
+const STILL_MS = 60_000
 
 export const DEV_APP_ROLE = 'nexgile_app'
 export const DEV_APP_PASSWORD = 'nexgile-dev'
@@ -100,6 +109,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const statementTimeoutMs = options.statementTimeoutMs ?? 15_000
   const acquireTimeoutMs = options.acquireTimeoutMs ?? 5_000
   const silenceMs = options.silenceMs ?? statementTimeoutMs + ANSWER_GRACE_MS
+  const letGoMs = options.letGoMs ?? STILL_MS
   const relaxed = options.env === 'development' || options.env === 'test'
   if (!options.systemUrl && !relaxed) throw new Error('DATABASE_SYSTEM_URL is required in staging and production')
   const systemUrl = options.systemUrl || options.url
@@ -192,9 +202,10 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     leftOut?: readonly string[]
     guest?: { orgId: string; userId: string }
     isServiceToken?: boolean
+    silentMs?: number
   }
 
-  async function run<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], guest, isServiceToken }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
+  async function run<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -207,9 +218,11 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         return (await sql.begin(async (raw) => {
           watch.answered()
           try {
-            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`)
+            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true),
+              case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
             if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
             if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
+            if (silentMs) await watch.ask(staySilent(raw, silentMs))
             return { value: await inTransaction(name, () => fn(raw, watch)) }
           } finally {
             watch.asked()
@@ -239,7 +252,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         appPool,
         appGate,
         name,
-        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, isServiceToken: opts.isServiceToken },
+        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, isServiceToken: opts.isServiceToken, silentMs: opts.silentMs },
         (raw, watch) => fn(orgTx(raw, name, watch, orgId, files, areas ? person : undefined, model, leftOut)),
       )
     },
@@ -247,18 +260,18 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       assertUuid('orgId', orgId)
       assertUuid('userId', userId)
       const name = opts.name ?? 'tx'
-      return run(appPool, appGate, name, { guest: { orgId, userId } }, (raw, watch) => fn(Object.assign(orgTx(raw, name, watch, orgId, 'nobody'), { guestUserId: userId })))
+      return run(appPool, appGate, name, { guest: { orgId, userId }, silentMs: opts.silentMs }, (raw, watch) => fn(Object.assign(orgTx(raw, name, watch, orgId, 'nobody'), { guestUserId: userId })))
     },
     withUser(userId, fn, opts: TxOptions = {}) {
       assertUuid('userId', userId)
       const name = opts.name ?? 'tx'
-      return run(appPool, appGate, name, { userId }, (raw, watch) => fn(makeTx(raw, name, watch)))
+      return run(appPool, appGate, name, { userId, silentMs: opts.silentMs }, (raw, watch) => fn(makeTx(raw, name, watch)))
     },
     system(task: SystemTask, fn, opts: TxOptions = {}) {
       if (!(SYSTEM_TASKS as readonly string[]).includes(task)) throw new TypeError(`db: unknown system task ${JSON.stringify(task)}`)
       observer?.onSystemAccess?.(task)
       const name = opts.name ?? `system.${task}`
-      return run(systemPool, systemGate, name, { reader: 'platform' }, (raw, watch) => fn(makeTx(raw, name, watch)))
+      return run(systemPool, systemGate, name, { reader: 'platform', silentMs: opts.silentMs }, (raw, watch) => fn(makeTx(raw, name, watch)))
     },
     async notify(channel, payload) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: notify channel must match ${NOTIFY_CHANNEL}`)

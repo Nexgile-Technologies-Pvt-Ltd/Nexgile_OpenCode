@@ -73,6 +73,12 @@ export const ORPHAN_SWEEP_SECONDS = 600
 /** After a scheduled wake was refused for the organisation's running limit, it is tried again this much later. */
 export const WAKE_DEFER_MS = 5 * 60_000
 
+/**
+ * A step holds its workspace's lock while the provider works, and the database hears nothing in the meantime: up to three calls in a row,
+ * each of 3 minutes at the most (Fly.io makes a Machine together with its image).
+ */
+const PROVIDER_SILENCE_MS = 10 * 60_000
+
 export const RECONCILER_ACTOR: Actor = Object.freeze({ type: 'system', id: 'runner.reconcile' })
 
 /**
@@ -447,7 +453,7 @@ export class Reconciler {
           return 'backoff'
         }
       },
-      { name: 'runners.reconcile' },
+      { name: 'runners.reconcile', silentMs: PROVIDER_SILENCE_MS },
     )
   }
 

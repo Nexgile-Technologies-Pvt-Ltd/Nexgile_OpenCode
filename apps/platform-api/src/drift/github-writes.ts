@@ -43,6 +43,11 @@ import { readCheck, shownStatus, type DriftCheckRow } from './store.ts'
 
 export const CHECK_NAME = 'Nexgile drift check'
 export const GITHUB_WRITE_JOB = 'drift.github_write'
+/**
+ * A write holds the check's lock while the host is asked, and the database hears nothing in the meantime: up to eleven calls of 10 s for a
+ * comment (`comment.ts`), or the two minutes for which a job waits when Azure DevOps or Bitbucket says that it is asked too often.
+ */
+export const HOST_SILENCE_MS = 5 * 60_000
 export const GITHUB_WRITE_MAX_ATTEMPTS = 4
 /** GitHub's limit for `output.summary` and `output.text` is 65,535 characters; the summary stops before it. */
 export const OUTPUT_MAX_CHARS = 60_000
@@ -183,7 +188,7 @@ export async function writeToGitHub(env: DriftEnv, ctx: Pick<JobContext, 'attemp
         }
         if (state.status === 'completed') await onCompletedWrite(env, tx, row)
       },
-      { name: 'drift.write' },
+      { name: 'drift.write', silentMs: HOST_SILENCE_MS },
     )
   } catch (err) {
     return staleAfterFailure(env, ctx, orgId, driftCheckId, opName, err)
@@ -244,7 +249,7 @@ async function writeToConnectedHost(env: DriftEnv, ctx: Pick<JobContext, 'attemp
         if (written !== null) env.metrics?.githubRequests.inc({ op, status: written })
         if (status.completed) await onCompletedWrite(env, tx, row)
       },
-      { name: 'drift.write_connected' },
+      { name: 'drift.write_connected', silentMs: HOST_SILENCE_MS },
     )
   } catch (err) {
     return staleAfterFailure(env, ctx, orgId, first.id, op, err)

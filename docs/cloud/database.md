@@ -1909,6 +1909,13 @@ Channels in use:
   timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`
   `app`, `system` or `ping` (`listen` for the listening connection). Transactions of the old pool that still get answers have 15 s to end
   (`packages/db/src/pool.ts`).
+- An instance whose machine is gone closes nothing either, and PostgreSQL by itself keeps what its transactions have locked for two hours
+  or more. So the first transaction of each connection tells the server to look for a sign of life (`packages/db/src/let-go.ts`): the locks
+  of a lost machine are free after about 25 s. The server also ends a transaction that is silent for 60 s, because its process stands
+  still. That process gets `DbUnavailableError`, and nothing of the transaction is kept. A stricter setting of the server or of the login
+  stays as it is.
+- Work that holds a lock while another system answers says how long that takes: `db.withOrg(orgId, fn, { name, silentMs })`. Without it a
+  transaction in which another system needs more than 60 s fails.
 - `/readyz` checks `database` with `select 1` on a connection of its own, within 2 s. It answers 503 with
   `"database": "failed"` or `"timeout"` within 3 s of an outage, and 200 again within 5 s of recovery.
 
