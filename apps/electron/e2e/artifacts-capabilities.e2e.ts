@@ -226,22 +226,46 @@ test('ART-45: Don\'t allow keeps the page read-only and asks again only after Re
   await setAppTheme(app, window, 'dark')
   await shot(window, 'art45-permissions-dark')
   await window.getByRole('tab', { name: 'Preview' }).click()
-  // The page is drawn again from v1 (nothing was saved): the box is clear, and the status line too
-  await expect(frame(window).locator('#passport')).not.toBeChecked()
-  // The frame may be drawn once more as the dark theme reaches it: tick again until the call goes out
-  await expect(async () => {
-    await frame(window).locator('#passport').check({ timeout: 2_000 })
-    await expect(question(window)).toBeVisible({ timeout: 2_000 })
-  }).toPass({ timeout: 20_000 })
+  // The page ran on behind the tab: what the person ticked is still there, though nothing was saved
+  await expect(frame(window).locator('#passport')).toBeChecked()
+  await expect(frame(window).locator('#status')).toHaveText('read v1 Packing list #3')
+  await frame(window).locator('#passport').uncheck()
+  await expect(question(window)).toBeVisible()
   await shot(window, 'art45-question-dark')
   const violations = await scanAccessibility(window, '[data-testid="artifact-capability-question"]')
   expect(violations, formatViolations(violations)).toEqual([])
   // Escape answers no
   await window.keyboard.press('Escape')
   await expect(question(window)).toHaveCount(0)
-  await expect(frame(window).locator('#status')).toHaveText('not saved: not_granted #1')
+  await expect(frame(window).locator('#status')).toHaveText('not saved: not_granted #4')
   expect((await versions(window, ws, id)).length).toBe(1)
   await setAppTheme(app, window, 'light')
+})
+
+test('a page that runs keeps what the person did in it while they answer in Permissions or look at History', async ({ launch }) => {
+  const { window, app } = await launch()
+  await enterWithoutConnection(window)
+  const ws = await workspace(window)
+  const folder = test.info().outputPath('saved')
+  mkdirSync(folder, { recursive: true })
+  await open(window, await seedPage(window, ws, 'Packing list', checklist('downloads')))
+
+  await frame(window).locator('#passport').check()
+  await answerSaveDialog(app, join(folder, 'packing.csv'))
+  await frame(window).locator('#export').click()
+  await question(window).getByTestId('artifact-capability-deny').click()
+  await expect(frame(window).locator('#status')).toHaveText(/^offer: not_granted #\d$/)
+
+  // The page says where to allow it; the tick is still there after the way to Permissions and back
+  await window.getByRole('tab', { name: 'Permissions' }).click()
+  await expect(window.getByTestId('artifact-content')).toBeHidden()
+  await window.getByTestId('artifact-permissions').getByRole('button', { name: 'Allow', exact: true }).click()
+  await window.getByRole('tab', { name: 'History' }).click()
+  await window.getByRole('tab', { name: 'Preview' }).click()
+  await expect(frame(window).locator('#passport')).toBeChecked()
+  await frame(window).locator('#export').click()
+  await expect(frame(window).locator('#status')).toHaveText(/^offered #\d$/)
+  expect(readFileSync(join(folder, 'packing.csv'), 'utf-8')).toBe('item,packed\npassport,true\ncharger,false')
 })
 
 test('ART-45: a file is offered through a Save dialog, Cancel writes nothing, and an undeclared capability is refused unasked', async ({ launch }) => {

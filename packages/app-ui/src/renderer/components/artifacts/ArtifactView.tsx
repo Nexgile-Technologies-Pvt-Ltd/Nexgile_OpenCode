@@ -1010,6 +1010,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     )
   }
 
+  // A page or an app that runs keeps running behind the other tabs: what the person typed in it is still there
+  // when they come back from Permissions, where the page itself sends them
+  const keepsRunning = (config.type === 'html' || config.type === 'app') && !showCode
   const body = (
     <div
       ref={bodyRef}
@@ -1019,7 +1022,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       className={cn('relative min-h-0 min-w-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
-      {tabContent ? (
+      {tabContent && (
         <div
           className={cn('h-full overflow-auto px-1', hasCheckResults && 'pt-8')}
           role={hasCheckResults ? 'region' : undefined}
@@ -1030,7 +1033,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         >
           {tabContent}
         </div>
-      ) : state.kind === 'loading' ? (
+      )}
+      {(!tabContent || keepsRunning) && (
+      <div className={tabContent ? 'hidden' : 'contents'}>
+      {state.kind === 'loading' ? (
         <div className="flex h-full items-center justify-center">
           <LoadingIndicator label={t('common.loading')} />
         </div>
@@ -1137,17 +1143,19 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       ) : (
         <ArtifactStateMessage state={state} typeLabel={config.type} onDownload={() => void download()} />
       )}
+      </div>
+      )}
     </div>
   )
 
   // Comment mode: All comments, a card over the content's top right on every surface (as the Coding
   // Agent's), so the creation never moves; Comment's ⌄ → Show all comments opens it, × hides it
-  // The preview keeps one wrapper whether the list shows or not: wrapping the body only while it
+  // One wrapper on every tab, whether the list shows or not: wrapping the body only while it
   // shows had React draw the creation again, so a page's frame reloaded at each Comment click
-  const withComments = tab === 'preview' ? (
+  const withComments = (
     <div className="relative flex min-h-0 flex-1">
       {body}
-      {commentMode && commentListOpen && (
+      {tab === 'preview' && commentMode && commentListOpen && (
         <ArtifactCommentsList
           workspaceId={activeWorkspaceId ?? ''}
           artifact={config}
@@ -1161,7 +1169,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         />
       )}
     </div>
-  ) : body
+  )
 
   const nameControl = (
     nameDraft !== null ? (
