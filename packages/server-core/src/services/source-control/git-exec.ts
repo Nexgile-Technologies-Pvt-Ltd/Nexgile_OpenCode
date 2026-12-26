@@ -5,6 +5,7 @@
  */
 
 import { execFile } from 'node:child_process'
+import { startFailure } from '../../utils/start-failure'
 
 /** Local commands (status, add, commit…). Commit hooks can take a while. */
 export const LOCAL_TIMEOUT_MS = 60_000
@@ -48,13 +49,12 @@ export function git(cwd: string, args: string[], options: GitRunOptions = {}): P
         },
       },
       (error, stdout, stderr) => {
-        const missing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
         done({
           ok: !error,
           stdout: stdout.toString('utf8'),
           bytes: stdout,
-          stderr: stderr.toString('utf8').trim() || (error ? unsaid(error, stdout) : ''),
-          ...(missing ? { missing: true } : {}),
+          stderr: stderr.toString('utf8').trim() || (error ? unsaid(error, stdout, cwd) : ''),
+          ...(error && startFailure(error, cwd).missing ? { missing: true } : {}),
         })
       },
     )
@@ -66,10 +66,10 @@ export function git(cwd: string, args: string[], options: GitRunOptions = {}): P
 }
 
 /** Why git failed when it wrote no error: some reasons ("nothing to commit") go to stdout, and a stopped git says nothing. */
-function unsaid(error: Error & { killed?: boolean }, stdout: Buffer): string {
+function unsaid(error: Error & { killed?: boolean }, stdout: Buffer, cwd: string): string {
   if (/maxBuffer/i.test(error.message)) return error.message
   if (error.killed) return 'Git took too long and was stopped. Try again.'
-  return stdout.toString('utf8').trim().slice(-2_000) || error.message
+  return stdout.toString('utf8').trim().slice(-2_000) || startFailure(error, cwd).message
 }
 
 /** git's message for a failed command as an Error the client shows: without its hint lines, labels and "Aborting". */

@@ -34,6 +34,7 @@ import {
   type PrView,
 } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
+import { startFailure } from '../utils/start-failure'
 
 export interface CommandResult {
   code: number | null
@@ -72,7 +73,10 @@ export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs
     }, timeoutMs)
     child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
     child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
-    child.on('error', (error: NodeJS.ErrnoException) => finish({ code: null, stdout, stderr: error.message, missing: error.code === 'ENOENT' }))
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      const { missing, message } = startFailure(error, cwd)
+      finish({ code: null, stdout, stderr: message, missing })
+    })
     child.on('close', (code) => finish({ code, stdout, stderr }))
     child.stdin.on('error', () => {})
     child.stdin.end(input ?? '')

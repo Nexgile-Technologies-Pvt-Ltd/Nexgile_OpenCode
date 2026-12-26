@@ -81,7 +81,7 @@ interface Started {
   spawned: Array<{ command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv }>
 }
 
-function start(options: LanguageServerOptions, serverSpec = spec()): Started & { started: Promise<void> } {
+function start(options: LanguageServerOptions, serverSpec = spec(), root = dir): Started & { started: Promise<void> } {
   const states: Started['states'] = []
   const diagnostics: Started['diagnostics'] = []
   const spawned: Started['spawned'] = []
@@ -89,7 +89,7 @@ function start(options: LanguageServerOptions, serverSpec = spec()): Started & {
     spawned.push({ command, args, cwd: opts.cwd, env: opts.env })
     return spawn(command, args, { cwd: opts.cwd, env: opts.env, stdio: ['pipe', 'pipe', 'pipe'] })
   }
-  const server = new LanguageServer(serverSpec, dir, {
+  const server = new LanguageServer(serverSpec, root, {
     onState: (state, error) => { states.push({ state, ...(error ? { error } : {}) }) },
     onDiagnostics: (path, list) => { diagnostics.push({ path, diagnostics: list }) },
   }, { spawn: record, initializeTimeoutMs: 10_000, ...options })
@@ -154,6 +154,13 @@ describe('a language server through the command launcher', () => {
     await t.started
     expect(t.server.state).toBe('error')
     expect(t.server.error).toBe('fake-server was not found')
+  })
+
+  it('a folder that is gone is named, not the server that is there', async () => {
+    const t = start({ launcher: null }, spec(process.execPath), join(dir, 'removed-worktree'))
+    await t.started
+    expect(t.server.state).toBe('error')
+    expect(t.server.error).toBe(`The folder ${join(dir, 'removed-worktree')} is not there any more.`)
   })
 
   it('stopped while the launcher works: nothing is started and the server ends stopped', async () => {

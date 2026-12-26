@@ -18,6 +18,7 @@ import { isAbsolute } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
 import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
+import { startFailure } from '../utils/start-failure'
 
 const GH_TIMEOUT_MS = 10_000
 
@@ -51,11 +52,12 @@ export const probeGhAuthStatus = (cwd: string, timeoutMs: number = GH_TIMEOUT_MS
         const output = (String(stderr).trim() || String(stdout).trim())
         if (!error) return done({ missing: false, ok: true, output })
         const err = error as NodeJS.ErrnoException & { killed?: boolean }
+        const failure = startFailure(error, cwd)
         done({
-          missing: err.code === 'ENOENT',
+          missing: failure.missing,
           ok: false,
           timedOut: err.killed === true,
-          output: output || err.message,
+          output: output || failure.message,
         })
       },
     )

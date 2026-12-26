@@ -11,6 +11,7 @@ import { basename } from 'node:path'
 import type { LspAnswer, LspAskRequest, LspContentChange, LspDiagnostic, LspDiagnosticSeverity, LspFeature, LspServerState } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { StreamMessageTransport, type MessageTransport } from '../debug/dap-protocol'
+import { startFailure } from '../utils/start-failure'
 import type { DiskChange } from './disk-changes'
 import { FEATURE_CAPABILITIES, featuresOf, toAnswer, toWireRequest } from './features'
 import { JsonRpcConnection, METHOD_NOT_FOUND, type JsonRpcMessage } from './jsonrpc'
@@ -214,7 +215,8 @@ export class LanguageServer {
     await new Promise<void>((resolve, reject) => {
       child.once('spawn', () => resolve())
       child.once('error', (error: NodeJS.ErrnoException) => {
-        reject(new Error(error.code === 'ENOENT' ? `${basename(this.spec.command!)} was not found` : error.message))
+        const { missing, message } = startFailure(error, this.root)
+        reject(new Error(missing ? `${basename(this.spec.command!)} was not found` : message))
       })
     })
     child.on('error', (error) => { if (this.child === child) this.fail(error.message) })
