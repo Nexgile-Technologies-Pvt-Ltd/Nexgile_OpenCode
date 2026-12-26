@@ -197,7 +197,8 @@ the team from what the project already knows to the first work items, one step a
    follow the project's writing rules. The two are linked ([features.md](features.md#linking-a-spec-to-its-features)),
    so the feature document is brought up to date when the spec is finished.
 5. Once the requirements are approved, it asks what kind of app it is and the stack, and suggests the design: the
-   Technology document, the system design documents and each spec's design.
+   Technology document, the system design documents and each spec's design. While they are not approved it says so
+   and asks whether to go on to the design anyway.
 6. Once a design is approved, it asks which phases the work goes in and who takes the items of each, and proposes the
    work items, one proposal per phase. **Create** makes them in their phase (a phase that does not exist yet is made
    too), assigned to the people you chose.

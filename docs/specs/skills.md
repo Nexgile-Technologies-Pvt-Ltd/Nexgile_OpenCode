@@ -240,7 +240,9 @@ agent:
    feature document) and a Requirements-First `spec` proposal whose requirements are user stories with EARS
    acceptance criteria. It saves the progress at the design, with each feature's spec and feature document, and asks
    whether to go on to the design once the requirements are accepted and approved.
-6. **Design**, then **work items**, each after its card, and only for a spec whose previous phase the team approved:
+6. **Design**, then **work items**, each after its card. The design follows the requirements the team approved: for
+   a spec whose requirements are not approved yet, the agent says so and asks whether to go on anyway. Work items are
+   proposed only for a spec whose design the team approved:
    the kind of app and the stack, suggested in the Technology document; the system design overview and services as
    `system_design` proposals; suggestions on each spec's design; then a card asking which phases the work goes in and
    who takes the items of each, and the work items with `propose_work_items`: one proposal per phase, with the phase's
