@@ -572,8 +572,21 @@ describe('what the agent suggests', () => {
       expect(of('Fee')).toMatchObject([{ what: '0 now', examples: [{ old: '2.10', new: '0.00' }, { old: '2.40', new: '0.00' }] }])
       // a kind that names its values needs none, and words of a field stay out
       expect(of('Status').every((d) => d.examples === undefined)).toBe(true)
-      expect(said(seen)).toContain('Total: more than before, by different amounts. Such as 10.50 before, 21.00 now; 11.50 before, 23.00 now;')
+      expect(said(seen)).toContain('Total: more than before, by different amounts. Such as “10.50” before, “21.00” now; “11.50” before, “23.00” now;')
       expect(said(seen)).not.toMatch(/INV-\d/)
+    })
+  })
+
+  // Without the quotes the agent read "OPEN before, open now" as the value "open now", and told people that it was missing.
+  test('it reads where a value begins and ends', async () => {
+    const p = await aPlan()
+    await addRule(p, { field: 'Status', when: { kind: 'values', old: ['OPEN'], new: ['open', ''] }, reason: 'Small letters' })
+    await bring(p, '2026-12-20', [['INV-1', 'Status', 'OPEN', 'Open', 'DE'], ['INV-2', 'Note', '', 'a word now', 'DE']])
+    await withAgent(p, P.editor, async (ask) => {
+      const seen = await ask()
+      expect(said(seen)).toContain('Status: “OPEN” before, “Open” now.')
+      expect(said(seen)).toContain('Status: “OPEN” before, “open” or no value now')
+      expect(said(seen)).toContain('Note: no value before, “a word now” now.')
     })
   })
 
@@ -588,7 +601,7 @@ describe('what the agent suggests', () => {
         total: 2,
         suggested: null,
         differences: [
-          { field: 'Shipping cost', what: '4.90 before, 0.00 now', state: 'open', rows: 48, cases: 48, groups: [{ name: 'AT', rows: 48 }], lastDay: '2026-12-20', suggested: null },
+          { field: 'Shipping cost', what: '“4.90” before, “0.00” now', state: 'open', rows: 48, cases: 48, groups: [{ name: 'AT', rows: 48 }], lastDay: '2026-12-20', suggested: null },
           { field: 'Tax', rows: 1 },
         ],
         expected: [{ field: 'Total', when: 'the difference is below 0.05', groups: null, reason: 'Rounded per line', until: null }],

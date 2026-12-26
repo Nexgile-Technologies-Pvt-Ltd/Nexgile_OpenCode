@@ -64,8 +64,9 @@ export async function suggestReasons(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   return { kept: waits.map((g) => g.id), decided: groups.filter((g) => !waits.includes(g)).map((g) => g.id) }
 }
 
-export const said = (v: string | null) => (v === null || v === '' ? 'no value' : v)
-/** A pattern as a clause: "4.90 before, 0.00 now". */
+/** A value as the agent reads it: in quotes, so that "open now" is not taken for the value of `“open” now`. */
+export const said = (v: string | null) => (v === null || v === '' ? 'no value' : `“${v}”`)
+/** A pattern as a clause: "“4.90” before, “0.00” now". */
 export function patternWords(p: RunPattern): string {
   switch (p.kind) {
     case 'pair':
