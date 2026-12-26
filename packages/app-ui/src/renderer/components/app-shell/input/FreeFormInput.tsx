@@ -78,7 +78,6 @@ import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
 import { createSettledSave, onPageLeaving } from '@/lib/settled-save'
 import { cn } from '@/lib/utils'
 import { coerceInputText } from '@/lib/input-text'
-import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { takeFile } from './take-file'
@@ -1830,27 +1829,15 @@ export function FreeFormInput({
 
     // Auto-capitalize first letter (but not for slash commands, @mentions, or #labels)
     // Only if autoCapitalisation setting is enabled
-    let newValue = nextValue
     if (autoCapitalisation && nextValue.length > 0 && nextValue.charAt(0) !== '/' && nextValue.charAt(0) !== '@' && nextValue.charAt(0) !== '#') {
       const capitalizedFirst = nextValue.charAt(0).toUpperCase()
       if (capitalizedFirst !== nextValue.charAt(0)) {
-        newValue = capitalizedFirst + nextValue.slice(1)
+        const newValue = capitalizedFirst + nextValue.slice(1)
         // Set cursor position BEFORE state update so it's used when useEffect syncs the value
         richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
         setInput(newValue)
         syncToParent(newValue)
-        return
       }
-    }
-
-    // Apply smart typography (-> to →, etc.)
-    const typography = applySmartTypography(nextValue, cursorPosition)
-    if (typography.replaced) {
-      newValue = typography.text
-      // Set cursor position BEFORE state update so it's used when useEffect syncs the value
-      richInputRef.current?.setSelectionRange(typography.cursor, typography.cursor)
-      setInput(newValue)
-      syncToParent(newValue)
     }
   }, [inlineSlash, inlineMention, inlineLabel, contextArgument, syncToParent, autoCapitalisation])
 

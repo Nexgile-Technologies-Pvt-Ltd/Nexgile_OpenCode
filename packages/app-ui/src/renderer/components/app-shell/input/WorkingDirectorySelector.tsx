@@ -94,6 +94,7 @@ export function WorkingDirectorySelector({
   const { t } = useTranslation()
   const [popoverOpen, setPopoverOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const listRef = React.useRef<HTMLDivElement>(null)
   const closePopover = React.useCallback(() => setPopoverOpen(false), [])
   const openSessionFolders = useSetAtom(sessionFoldersDialogAtom)
   const extraFolderCount = useAtomValue(sessionAtomFamily(sessionId ?? ''))?.additionalDirectories?.length ?? 0
@@ -128,21 +129,22 @@ export function WorkingDirectorySelector({
     onClose: closePopover,
   })
 
-  // Autofocus the filter input on popover open. Lives in the consumer (not
-  // the hook) because the compact drawer surface has no autofocus.
-  React.useEffect(() => {
-    if (popoverOpen && showFilter) {
-      const timer = setTimeout(() => {
-        inputRef.current?.focus()
-      }, 0)
-      return () => clearTimeout(timer)
-    }
-  }, [popoverOpen, showFilter])
+  // The popover opens on its filter, or on the list when there is none: by itself the focus would go to
+  // the first button, a folder's hidden "Remove", where Space takes the folder off the list
+  const focusList = (event: Event) => {
+    event.preventDefault()
+    ;(showFilter ? inputRef : listRef).current?.focus()
+  }
+  // Enter on a button of the list is for that button: the list would take it for the highlighted folder
+  const keepEnter = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter') event.stopPropagation()
+  }
 
   // Floating menu material (PopoverContent: popover-styled + motion-popover), 30px rows
   const MENU_CONTAINER_STYLE = 'min-w-[200px] max-w-[400px] overflow-hidden p-0'
   const MENU_LIST_STYLE = 'max-h-[200px] overflow-y-auto p-1 [&_[cmdk-list-sizer]]:space-y-px'
   const MENU_ITEM_STYLE = 'flex min-h-row-menu cursor-pointer select-none items-center gap-2 rounded-md px-2 text-label outline-none'
+  const MENU_ACTION_STYLE = cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover focus-visible:bg-fill-hover')
 
   return (
     <>
@@ -150,8 +152,8 @@ export function WorkingDirectorySelector({
         <PopoverTrigger asChild>
           {renderTrigger({ open: popoverOpen, hasFolder, folderName, workingDirectory, homeDir, gitBranch, extraFolderCount })}
         </PopoverTrigger>
-        <PopoverContent side={side} align={align} sideOffset={sideOffset} className={MENU_CONTAINER_STYLE}>
-          <CommandPrimitive shouldFilter={showFilter}>
+        <PopoverContent side={side} align={align} sideOffset={sideOffset} className={MENU_CONTAINER_STYLE} onOpenAutoFocus={focusList}>
+          <CommandPrimitive ref={listRef} label={t('chat.workingDirectory')} shouldFilter={showFilter} className="outline-none">
             {/* Filter input - only shown when more than 5 recent folders */}
             {showFilter && (
               <div className="flex h-control-xl items-center border-b border-subtle px-3">
@@ -206,9 +208,10 @@ export function WorkingDirectorySelector({
                       <button
                         type="button"
                         onClick={(e) => handleRemoveRecent(e, path)}
+                        onKeyDown={keepEnter}
                         data-touch-reveal="true"
-                        aria-label={t('common.remove')}
-                        className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-tertiary opacity-0 transition-opacity group-hover/item:opacity-100 group-hover/item:duration-instant hover:bg-fill-pressed hover:text-foreground"
+                        aria-label={t('settings.directory.removeNamed', { name: recentFolderName })}
+                        className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-tertiary opacity-0 transition-opacity focus-visible:opacity-100 group-hover/item:opacity-100 group-hover/item:duration-instant hover:bg-fill-pressed hover:text-foreground"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -226,11 +229,11 @@ export function WorkingDirectorySelector({
             </CommandPrimitive.List>
 
             {/* Bottom actions - always visible, outside scrollable area */}
-            <div className="border-t border-subtle p-1">
+            <div className="border-t border-subtle p-1" onKeyDown={keepEnter}>
               <button
                 type="button"
                 onClick={handleChooseFolder}
-                className={cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover')}
+                className={MENU_ACTION_STYLE}
               >
                 {t('chat.chooseFolder')}
               </button>
@@ -238,7 +241,7 @@ export function WorkingDirectorySelector({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className={cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover')}
+                  className={MENU_ACTION_STYLE}
                 >
                   {t('common.reset')}
                 </button>
@@ -249,7 +252,7 @@ export function WorkingDirectorySelector({
                   type="button"
                   data-testid="add-folder-to-session"
                   onClick={() => { closePopover(); openSessionFolders({ sessionId, pickFolder: true }) }}
-                  className={cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover')}
+                  className={MENU_ACTION_STYLE}
                 >
                   {t('shortcuts.action.addFolderToSession')}
                 </button>
@@ -259,7 +262,7 @@ export function WorkingDirectorySelector({
                   type="button"
                   data-testid="manage-session-folders"
                   onClick={() => { closePopover(); openSessionFolders({ sessionId }) }}
-                  className={cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover')}
+                  className={MENU_ACTION_STYLE}
                 >
                   <span className="flex-1 text-left">{t('shortcuts.action.sessionFolders')}</span>
                   <span className="text-tertiary tabular-nums">{extraFolderCount + (hasFolder ? 1 : 0)}</span>
