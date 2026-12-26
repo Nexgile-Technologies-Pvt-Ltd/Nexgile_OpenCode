@@ -344,7 +344,7 @@ function createComponents(
       p: ({ children }) => <p className="my-1">{children}</p>,
       // Simple lists
       ul: ({ children }) => <ul className="list-disc list-inside my-1">{children}</ul>,
-      ol: ({ children }) => <ol className="list-decimal list-inside my-1">{children}</ol>,
+      ol: ({ children, start }) => <ol start={start} className="list-decimal list-inside my-1">{children}</ol>,
       li: ({ children }) => <li className="my-0.5">{children}</li>,
       // Plain tables
       table: ({ children }) => (
@@ -460,8 +460,8 @@ function createComponents(
           {children}
         </ul>
       ),
-      ol: ({ children, className }) => (
-        <ol className={cn('my-2 space-y-1 ps-6 list-decimal', className)}>{children}</ol>
+      ol: ({ children, className, start }) => (
+        <ol start={start} className={cn('my-2 space-y-1 ps-6 list-decimal', className)}>{children}</ol>
       ),
       li: ({ children, className }) => (
         <li className={cn(className?.includes('task-list-item') && 'list-none')}>{children}</li>
@@ -608,8 +608,9 @@ function createComponents(
         {children}
       </ul>
     ),
-    ol: ({ children, className }) => (
-      <ol className={cn('my-3 space-y-1.5 ps-6 list-decimal', className)}>{children}</ol>
+    // A code block between two steps ends the list: the next step's list goes on with its own number
+    ol: ({ children, className, start }) => (
+      <ol start={start} className={cn('my-3 space-y-1.5 ps-6 list-decimal', className)}>{children}</ol>
     ),
     li: ({ children, className }) => (
       <li className={cn('leading-relaxed', className?.includes('task-list-item') && 'list-none')}>{children}</li>
