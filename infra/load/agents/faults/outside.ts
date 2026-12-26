@@ -4,6 +4,7 @@
  *
  * - No answer, because the Runtime lost its power, or none within the patience of the kit: the same call again, at a Runtime that is up.
  * - `not_known_yet` and "too many requests": wait, then the same call again.
+ * - `failed`, because the business system is busy or away: nothing has happened. Wait a minute, then the same call again, for ten minutes.
  * - `unknown`: a person has to look. The agent stops its work there, as an agent of the Runtime is stopped.
  *
  * What they heard is the third list of the comparison (`compare.ts`).
@@ -18,6 +19,10 @@ const GRANT = { package: 'faults', agent: 'clerk', workflow: 'orders' }
 const DAY = 86_400_000
 /** How long the kit waits for the answer to one call, on the clock of the machine. The Runtime waits longer for a slow system, so some calls are given up while they are still out. */
 const PATIENCE_MS = 1_500
+/** What passes by itself. For anything else, the agent hears `failed` once and goes on. */
+const PASSES: ReadonlySet<string | undefined> = new Set(['too_many_calls', 'not_reachable'])
+const MINUTE = 60_000
+const MOST_WAITS = 10
 /** How long an agent keeps asking for one order before the bench calls it a finding. */
 const GIVES_UP_AFTER_MS = 180_000
 
@@ -34,6 +39,8 @@ export interface OutsideCounts {
   againAfterNoAnswer: number
   /** The same call again, because the Runtime could not say yet. */
   againAfterNotKnownYet: number
+  /** The same call again, because the business system was busy or away, and nothing had happened. */
+  againAfterFailed: number
   /** Requests that the limit for a key sent back (429). */
   sentBack: number
   /** Works that stopped because nobody knew whether an order had happened. */
@@ -41,7 +48,7 @@ export interface OutsideCounts {
 }
 
 export class OutsideAgents {
-  readonly counts: OutsideCounts = { answered: 0, againAfterNoAnswer: 0, againAfterNotKnownYet: 0, sentBack: 0, stoppedAtUnknown: 0 }
+  readonly counts: OutsideCounts = { answered: 0, againAfterNoAnswer: 0, againAfterNotKnownYet: 0, againAfterFailed: 0, sentBack: 0, stoppedAtUnknown: 0 }
   private readonly heard = new Map<string, Told[]>()
   private requests = 0
   private turn = 0
@@ -104,6 +111,7 @@ export class OutsideAgents {
   /** One call of a tool, again and again with the same words until the door gives an answer that says how it stands. */
   private async ask(caseKey: string, tool: string, input: Record<string, unknown>): Promise<Answer> {
     const body = JSON.stringify({ jsonrpc: '2.0', id: ++this.requests, method: 'tools/call', params: { name: tool, arguments: input } })
+    let waits = 0
     return until(`an answer for ${tool} ${JSON.stringify(input)} in ${caseKey}`, async () => {
       const program = this.installation.programs[this.turn++ % Math.max(1, this.installation.programs.length)]
       // every Runtime is gone at this moment
@@ -125,6 +133,7 @@ export class OutsideAgents {
       const answer = answerIn(text)
       if (!answer) throw new Error(`The door answered without a state: ${text.slice(0, 300)}`)
       if (answer.state === 'not_known_yet') return this.later('againAfterNotKnownYet', 300)
+      if (answer.state === 'failed' && PASSES.has(answer.code) && waits++ < MOST_WAITS) return this.later('againAfterFailed', MINUTE / this.speed)
       this.counts.answered++
       return answer
     }, GIVES_UP_AFTER_MS)

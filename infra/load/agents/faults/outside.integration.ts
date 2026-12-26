@@ -29,6 +29,9 @@ describe('300 orders on a bad day, given through the open door', () => {
     // every order that an agent got to has an answer of the door. Many calls were sent again: a Runtime was gone, or the kit had waited long enough
     expect(outside!.answered).toBeGreaterThanOrEqual(300 - comparison.notAsked)
     expect(outside!.againAfterNoAnswer).toBeGreaterThan(30)
+    // the business system was busy or away, and each of these orders was done in the end
+    expect(outside!.againAfterFailed).toBeGreaterThan(0)
+    expect(comparison.notDoneBecause).not.toContainAnyKeys(['too_many_calls', 'not_reachable'])
     lines.length = 0
   }, 3 * MINUTE)
 })
