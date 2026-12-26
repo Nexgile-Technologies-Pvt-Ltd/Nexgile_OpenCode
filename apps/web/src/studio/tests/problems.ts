@@ -6,7 +6,7 @@ import { studioProblem, type StudioProblem } from '../studio-errors'
 const LIMITS: Readonly<Record<string, string>> = {
   studio_test_sets_per_project: 'studio.tests.refused.sets', studio_test_cases_per_project: 'studio.tests.refused.cases', studio_test_cases_bytes: 'studio.tests.refused.bytes',
 }
-const REASONS: Readonly<Record<string, string>> = { other_cases: 'studio.tests.refused.otherCases', changed: 'studio.tests.refused.changed', too_long: 'studio.tests.refused.tooLong', unreadable: 'studio.tests.refused.unreadable' }
+const REASONS: Readonly<Record<string, string>> = { other_cases: 'studio.tests.refused.otherCases', changed: 'studio.tests.refused.changed', rule_changed: 'studio.tests.refused.ruleChanged', too_long: 'studio.tests.refused.tooLong', unreadable: 'studio.tests.refused.unreadable' }
 /** By the field that did not fit. */
 const FIELDS: Readonly<Record<string, string>> = { ownerId: 'studio.tests.refused.owner', tests: 'studio.tests.refused.tests', who: 'studio.tests.refused.who', right: 'studio.tests.refused.right', said: 'studio.tests.refused.said' }
 

@@ -115,13 +115,15 @@ interface Unsent {
   /** Of the case they wrote it about. */
   revision: number
   chosen: string | null
+  /** What today's rule said when they chose it. */
+  rule?: string | undefined
   /** The fields they wrote into, with what stands there. */
   typed: Readonly<Record<string, string>>
   /** Null: the note as the case has it. */
   note: string | null
 }
 const isUnsent = (kept: unknown): kept is Unsent =>
-  isGroup(kept) && typeof kept.revision === 'number' && (kept.chosen === null || isText(kept.chosen)) && isTyped(kept.typed) && (kept.note === null || isText(kept.note))
+  isGroup(kept) && typeof kept.revision === 'number' && (kept.chosen === null || isText(kept.chosen)) && (kept.rule === undefined || isText(kept.rule)) && isTyped(kept.typed) && (kept.note === null || isText(kept.note))
 
 /** Of a case that somebody else changed meanwhile, the words come back, and who was right is chosen again. */
 function unsentAbout(place: string, { revision }: StudioTestCase): Unsent | null {
@@ -149,8 +151,10 @@ interface DecideProps {
 function Decide({ client, params, one, fields, withRule, describedBy, place, onDecided, onCancel, onOutdated }: DecideProps) {
   const { t } = useTranslation()
   const id = useId()
-  // the fields that the people decided: the test expects a value for each
-  const places = one.said[0] ? placesIn(one.said[0].decision) : []
+  // the fields that the people decided: the test expects a value for each. One may have said more than another, such as a reason for a "no"
+  const said = one.said.map(({ decision }) => new Map(placesIn(decision)))
+  const places = [...new Map(said.flatMap((decision) => [...decision]))]
+  const mayBeEmpty = (field: string) => !said.every((decision) => decision.has(field))
   const asked = places.map(([name, value]): Field => fields.find((field) => field.id === name) ?? { id: name, title: name, type: typeof value === 'boolean' ? 'boolean' : typeof value === 'object' ? (Array.isArray(value) ? 'array' : 'object') : typeof value === 'number' ? 'integer' : 'string', values: [] })
   const choices = [
     ...one.said.map((said, index) => ({ value: `said-${index}`, words: t('studio.tests.decide.person', { decision: decisionWords(t, said.decision, fields) }) })),
@@ -161,8 +165,9 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
   const [unsent, setUnsent] = useState<Unsent>(() => unsentAbout(place, one) ?? { revision: one.revision, chosen: null, typed: {}, note: null })
   const typed = { ...Object.fromEntries(placesIn(one.right ?? {}).map(([name, value]) => [name, asTyped(value, fields.find(({ id }) => id === name)?.type)])), ...unsent.typed }
   const note = unsent.note ?? one.note
-  // what today's rule says may be no choice any more
-  const chosen = choices.some(({ value }) => value === unsent.chosen) ? unsent.chosen : null
+  // what today's rule says may be no choice any more, or something else than what they chose
+  const rule = withRule ? JSON.stringify(one.now!.decision!) : undefined
+  const chosen = choices.some(({ value }) => value === unsent.chosen) && (unsent.chosen !== 'rule' || unsent.rule === rule) ? unsent.chosen : null
   const write = (next: Partial<Unsent>) => {
     const written = { ...unsent, ...next }
     setUnsent(written)
@@ -175,17 +180,20 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
   const [error, setError] = useState<unknown>(null)
   const values = asked.map((field) => [field.id, (typed[field.id] ?? '') === '' ? undefined : typedValue(field, typed[field.id]!)] as const)
   const isMissing = isTouched && chosen === null
-  const isWrong = (field: string) => isTouched && chosen === 'other' && values.find(([name]) => name === field)?.[1] === undefined
+  const isEmpty = values.every(([, value]) => value === undefined)
+  /** Nothing is written, or something that does not fit. */
+  const isWrongAt = (field: string) => values.find(([name]) => name === field)?.[1] === undefined && (isEmpty || !mayBeEmpty(field) || (typed[field] ?? '') !== '')
+  const isWrong = (field: string) => isTouched && chosen === 'other' && isWrongAt(field)
 
   const save = async () => {
     setTouched(true)
-    if (busy || chosen === null || (chosen === 'other' && values.some(([, value]) => value === undefined))) return
-    const said = /^said-(\d+)$/.exec(chosen)?.[1]
+    if (busy || chosen === null || (chosen === 'other' && asked.some(({ id: field }) => isWrongAt(field)))) return
+    const person = /^said-(\d+)$/.exec(chosen)?.[1]
     const now = press()
     setBusy(true)
     setError(null)
     try {
-      const body = { revision: one.revision, note, ...(said !== undefined ? { who: 'person' as const, said: Number(said) } : { who: chosen as 'rule' | 'other' | 'nobody', ...(chosen === 'other' && { right: fromPlaces(values) as Fields }) }) }
+      const body = { revision: one.revision, note, ...(person !== undefined ? { who: 'person' as const, said: Number(person) } : { who: chosen as 'rule' | 'other' | 'nobody', ...(chosen === 'other' && { right: fromPlaces(values.filter(([, value]) => value !== undefined)) as Fields }), ...(chosen === 'rule' && { right: one.now!.decision! }) }) }
       const decided = await once(body, (idempotencyKey) => client.call('studio.tests.decide', { params: { ...params, caseId: one.id }, body }, { idempotencyKey }))
       keepUnsent(place, null)
       onDecided(decided, now.focus)
@@ -193,7 +201,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
       setError(caught)
       setBusy(false)
       now.failed(caught)
-      if (reasonOf(caught) === 'changed') onOutdated(now.focus)
+      if (['changed', 'rule_changed'].includes(reasonOf(caught) ?? '')) onOutdated(now.focus)
     }
   }
   return (
@@ -203,7 +211,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
         <legend className="mb-1 font-medium">{t('studio.tests.decide.title')}</legend>
         {choices.map(({ value, words }) => (
           <label key={value} className="flex min-w-0 items-start gap-2">
-            <input type="radio" name={`${id}-who`} value={value} checked={chosen === value} disabled={busy} onChange={() => write({ chosen: value })} aria-describedby={isMissing ? `${id}-none` : undefined} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-who={value} />
+            <input type="radio" name={`${id}-who`} value={value} checked={chosen === value} disabled={busy} onChange={() => write({ chosen: value, rule: value === 'rule' ? rule : undefined })} aria-describedby={isMissing ? `${id}-none` : undefined} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-who={value} />
             <span dir="auto" className="min-w-0 wrap-anywhere">{words}</span>
           </label>
         ))}
@@ -211,7 +219,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
       </fieldset>
       {chosen === 'other' && (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          {asked.map((field) => <ValueField key={field.id} id={`${id}-${field.id}`} field={field} label={field.title} value={typed[field.id] ?? ''} disabled={busy} isWrong={isWrong(field.id)} onChange={(value) => write({ typed: { ...unsent.typed, [field.id]: value } })} />)}
+          {asked.map((field) => <ValueField key={field.id} id={`${id}-${field.id}`} field={field} label={mayBeEmpty(field.id) ? t('studio.tests.decide.notAll', { field: field.title }) : field.title} value={typed[field.id] ?? ''} disabled={busy} isWrong={isWrong(field.id)} onChange={(value) => write({ typed: { ...unsent.typed, [field.id]: value } })} />)}
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-1">

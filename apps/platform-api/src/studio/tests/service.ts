@@ -276,6 +276,7 @@ async function answerOf(tx: OrgTx, project: ProjectRow, set: SetRow, there: Case
   if (who === 'rule') {
     const [now] = (await askRule(tx, project, set.tests, [there])) ?? []
     if (!now?.decision) throw refuse('who', now?.message ?? 'No rule decides this alone.')
+    if (right && !Bun.deepEquals(right, now.decision)) throw new ApiError('conflict', 'The rule says something else now than what this person saw. Look at the case again.', { details: { reason: 'rule_changed' } })
     // of the rule's answer only what people decided too
     const decided = new Set(there.said.flatMap(({ decision }) => Object.keys(decision)))
     return Object.fromEntries(Object.entries(now.decision).filter(([name]) => decided.has(name)))

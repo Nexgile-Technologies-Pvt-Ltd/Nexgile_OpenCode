@@ -44,8 +44,8 @@ otherwise than the person of then. Somebody who may decide says who was right:
 | `who` | What the test expects from then on |
 | --- | --- |
 | `person` | what the person of then decided; of several decisions, the one that is named |
-| `rule` | what the rule says today, in the fields that people decided |
-| `other` | what is written in `right` |
+| `rule` | what the rule says today, in the fields that people decided. `right` can hold what the rule said on the page: when it says something else now, the answer is 409 `rule_changed`, and nothing is saved |
+| `other` | what is written in `right`. A field that only some of the people decided may be left out |
 | `nobody` | nothing: the case is left out |
 
 The case keeps who said so, when, their note, and every decision of then with its day. A later file with another decision about it is noted

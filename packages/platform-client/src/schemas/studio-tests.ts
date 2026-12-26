@@ -326,7 +326,7 @@ export const StudioCaseDecide = z.strictObject({
   revision: z.number().int().min(1),
   who: z.enum([...STUDIO_WHO_WAS_RIGHT, 'nobody']).describe('"nobody": the case is left out.'),
   said: Count.optional(),
-  right: Fields.optional(),
+  right: Fields.describe('With "other": what is right. With "rule": what the rule said when the person looked, so that nothing else is saved when it says something else now.').optional(),
   note: z.string().trim().max(L.note).default(''),
 })
 export type StudioCaseDecide = z.input<typeof StudioCaseDecide>

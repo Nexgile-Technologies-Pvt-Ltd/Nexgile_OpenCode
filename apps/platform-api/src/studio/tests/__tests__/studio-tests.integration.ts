@@ -341,6 +341,20 @@ describe('who was right', () => {
     expect(await s.decide(id, set.id, one, { who: 'rule' }, A().owner)).toMatchObject({ state: 'ready', right: { allowed: false }, whoWasRight: 'rule', now: { result: 'passed' }, decidedBy: { id: A().owner.userId } })
   })
 
+  test('today\'s rule is not right when it says something else now than what the person saw (#1726)', async () => {
+    const { id, set, one } = await open()
+    const saw = one.now!.decision!
+    expect(saw).toMatchObject({ allowed: false })
+    await s.m.save(id, [{ ...rule, content: rule.content.replaceAll('5000.00', '7000.00') }])
+    const press = (right: unknown) => s.call(A().admin, 'POST', id, `/sets/${set.id}/cases/${one.id}`, { revision: one.revision, who: 'rule', right })
+    expect(await s.refused(press(saw))).toMatchObject({ status: 409, code: 'conflict', details: { reason: 'rule_changed' } })
+    const now = await caseOf(id, set.id, '6000.00')
+    expect(now).toMatchObject({ state: 'open', right: null, revision: one.revision, now: { decision: { allowed: true } } })
+    expect((await auditOf(id)).case_decided).toBeUndefined()
+    // what the page shows now can be right, and only what people decided is expected
+    expect((await press(now.now!.decision!)).body).toMatchObject({ state: 'ready', right: { allowed: true }, whoWasRight: 'rule' })
+  })
+
   test('neither, or nobody: another answer, or no test. An answer can be changed', async () => {
     const { id, set, one } = await open()
     const other = await s.decide(id, set.id, one, { who: 'other', right: { allowed: false, reason: 'Ask the board.' } })
