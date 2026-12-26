@@ -50,6 +50,7 @@ import {
   READ_JOB,
   readAndApply,
   reconcile,
+  refreshComment,
   registerPrSyncJobs,
   startPrSync,
   type PrSyncEnv,
@@ -420,6 +421,12 @@ describe('merges and closes', () => {
     expect((await item(key)).status).toBe('in_review')
     expect((await prLinks(key))[0]!.ref).toMatchObject({ state: 'merged' })
     expect(typeof (await prLinks(key))[0]!.ref.mergedAt).toBe('string')
+    // merged before its opening was read: a person closes this item too, and looks for it in In review
+    const quick = await newItem(project.ops, 'Merged at once')
+    await dev(REPO.beta, `/${await open(REPO.beta, `${quick} Merged at once`)}/merge`)
+    await deliver()
+    expect((await item(quick)).status).toBe('in_review')
+    expect((await prLinks(quick))[0]!.ref.state).toBe('merged')
   })
 
   test('AC4: closing the only open pull request unmerged moves In review back to In progress; Canceled and Blocked never move', async () => {
@@ -715,6 +722,17 @@ describe('backfill, the PR comment and two organisations', () => {
     } finally {
       await w.t.admin`update git_installations set permissions = ${PERMISSIONS}::jsonb where id = ${installationRow.a}`
     }
+  })
+
+  test('AC13: a number that GitHub does not know, linked by hand: no comment, and the job is done with it', async () => {
+    const key = await newItem(project.ops, 'Mistyped')
+    const linked = await w.call(P.editor, 'POST', `${org()}/work-items/${key}/links`, { kind: 'pull_request', url: `https://github.com/${REPO.beta}/pull/99999` })
+    expect(linked.status).toBe(201)
+    await run(specsActivityJobKind('pr-sync.link'))
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    const before = log.lines.length
+    await refreshComment(env, A, { repositoryId: repoId.beta, number: 99999 }).then((did) => expect(did).toBe('skipped'))
+    expect(log.lines.slice(before).some((l) => l.includes('specs.pr_sync.comment_skipped') && l.includes('not_found'))).toBe(true)
   })
 
   test("AC14: B's pull request naming NEX-1 moves B's NEX-1 and never A's", async () => {

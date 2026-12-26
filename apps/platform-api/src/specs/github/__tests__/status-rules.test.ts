@@ -71,8 +71,13 @@ describe('nextStatusFromPullRequests', () => {
     for (const blockedSource of ['person', 'system', null]) expect(nextStatusFromPullRequests({ status: 'blocked', blockedSource }, prs('merged'), on)).toBeNull()
   })
 
-  it('with doneOnMerge off a merge keeps the status, and the other rules still move', () => {
+  it('with doneOnMerge off a merge leaves the item to a person in In review, also when nobody told that it was open, and the other rules still move', () => {
     const off = { moveItems: true, doneOnMerge: false }
+    for (const status of ['backlog', 'ready', 'in_progress'] as const) {
+      expect(nextStatusFromPullRequests({ status }, prs('merged'), off)).toBe('in_review')
+      expect(nextStatusFromPullRequests({ status }, prs('closed', 'merged'), off)).toBe('in_review')
+    }
+    for (const status of ['done', 'blocked', 'canceled'] as const) expect(nextStatusFromPullRequests({ status }, prs('merged'), off)).toBeNull()
     expect(nextStatusFromPullRequests({ status: 'in_review' }, prs('merged'), off)).toBeNull()
     expect(nextStatusFromPullRequests({ status: 'in_review' }, prs('merged', 'merged'), off)).toBeNull()
     expect(nextStatusFromPullRequests({ status: 'ready' }, prs('open'), off)).toBe('in_review')

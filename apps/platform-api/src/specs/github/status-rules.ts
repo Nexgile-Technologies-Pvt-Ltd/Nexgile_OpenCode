@@ -8,12 +8,15 @@
  * | one is open and not a draft | `backlog`, `ready`, `in_progress` | `in_review` |
  * | none is open, one is a draft | `backlog`, `ready` | `in_progress` |
  * | none is open or a draft, at least one is merged, and `doneOnMerge` | any but `done` | `done` |
+ * | the same without `doneOnMerge` | `backlog`, `ready`, `in_progress` | `in_review` |
  * | every one closed without merge | `in_review` | `in_progress` |
  * | none is open or a draft, at least one is merged, and `doneOnMerge` | `blocked` by a program | `done` |
  * | anything | `done`, `canceled`, `blocked` by a person | unchanged |
  *
  * A pull request closed without merge does not keep the item from Done once another one is merged: work is often
- * redone in a second pull request after the first is closed, and the item would otherwise never be Done. An agent says
+ * redone in a second pull request after the first is closed, and the item would otherwise never be Done. Without
+ * `doneOnMerge` a person closes the item, and In review is where they look for it: a pull request that was merged before
+ * anybody told us that it is open brings the item there too. An agent says
  * Blocked for what it could not do itself, such as running the tests: who merges its pull request has settled that. A link whose
  * pull request has not been read yet (`state` null) counts for nothing. With `moveItems` off nothing moves.
  */
@@ -55,9 +58,10 @@ export function nextStatusFromPullRequests(item: { status: WorkItemStatus; block
   const states = new Set(prs.map((pr) => pr.state).filter((s): s is PullRequestState => s !== null))
   if (states.size === 0) return null
   const status = item.status
-  if (states.has('open')) return status === 'backlog' || status === 'ready' || status === 'in_progress' ? 'in_review' : null
+  const toReview = status === 'backlog' || status === 'ready' || status === 'in_progress' ? 'in_review' : null
+  if (states.has('open')) return toReview
   if (states.has('draft')) return status === 'backlog' || status === 'ready' ? 'in_progress' : null
-  if (states.has('merged')) return settings.doneOnMerge ? 'done' : null
+  if (states.has('merged')) return settings.doneOnMerge ? 'done' : toReview
   return status === 'in_review' ? 'in_progress' : null
 }
 

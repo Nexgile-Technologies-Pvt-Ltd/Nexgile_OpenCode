@@ -31,7 +31,7 @@ import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
-import { GitHubRateLimitError, isGitHubUnavailable, type GitHubClient } from '../../modules/git/github/client.ts'
+import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable, type GitHubClient } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenService } from '../../modules/git/github/tokens.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import type { WorkItemsContext } from '../work-items/service.ts'
@@ -428,7 +428,14 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
     orgId,
     async (tx) => {
       await tx.named('specs.pr_sync.comment_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.pr-comment:${read.repo.id}:${input.number}`}, 0))`
-      return writeMarkerComment(env.github.client, token, read.repo.fullName, input.number, body, botLogin, items.length > 0)
+      try {
+        return await writeMarkerComment(env.github.client, token, read.repo.fullName, input.number, body, botLogin, items.length > 0)
+      } catch (err) {
+        // a number that somebody linked by hand and mistyped, or a repository that is gone: nothing to try again; the next read says when it is there
+        if (!(err instanceof GitHubNotFoundError)) throw err
+        env.logger.info('The pull request comment was not written: GitHub does not show the pull request', { event: 'specs.pr_sync.comment_skipped', org_id: orgId, repository_id: read.repo.id, pr_number: input.number, reason: 'not_found' })
+        return 'skipped'
+      }
     },
     { name: 'specs.pr_sync.comment_write' },
   )

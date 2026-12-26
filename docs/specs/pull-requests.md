@@ -58,7 +58,8 @@ and the task's checkbox in `tasks.md` follows as for any status change.
 | every linked pull request is merged (at least one), and **Done when merged** is on | Blocked by an agent, an automation or another program | Done: who merged the work has settled what the program could not do |
 | anything | Blocked by a person, or Canceled | unchanged; the pull request's state still shows |
 
-With **Done when merged** off, merged pull requests leave the item In review, for teams that close items themselves.
+With **Done when merged** off, merged pull requests leave the item In review, for teams that close items themselves. An item
+that was not In review yet, because its pull request was merged before its opening arrived here, moves there.
 An agent, an automation or an MCP client can set Done only once a linked pull request is merged.
 
 Changes arrive from GitHub's webhooks within seconds. Every 6 hours Nexgile also reads again every linked pull request
