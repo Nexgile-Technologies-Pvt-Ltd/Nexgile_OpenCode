@@ -54,6 +54,19 @@ describe('commonHistory', () => {
     expect(await commonHistory(base, fork)).toMatchObject({ ancestor: 'b18', behind: 2, ahead: 2 })
   })
 
+  test('work on a branch that was merged after the common commit counts, though its commits are older', async () => {
+    const shared = run('s', 5_000, 0)
+    // two branches of the base that began long before the copy was made: 4 commits right below the common one, 3 two pages below
+    const old = [...run('x', 4, -20), ...run('y', 3, -230)].map((c) => ({ ...c, sha: `branch-${c.sha}` }))
+    const list = [...run('b', 12, 30), ...shared, ...old].sort((a, b) => b.at - a.at)
+    const [base, fork] = [side(list), side([...run('f', 2, 10), ...shared])]
+    expect(await commonHistory(base, fork)).toMatchObject({ state: 'common', ancestor: 's0', behind: 19, ahead: 2 })
+    expect(base.calls + fork.calls).toBeLessThan(20)
+    // the other way round they are the fork's own; and a limit that ends the reading keeps what was found
+    expect(await commonHistory(side([...run('f', 2, 10), ...shared]), side(list))).toMatchObject({ behind: 2, ahead: 19 })
+    expect(await commonHistory(side(list), side([...run('f', 2, 10), ...shared]), 200)).toMatchObject({ state: 'common', ancestor: 's0', behind: 16, ahead: 2 })
+  })
+
   test('a copy without its history has nothing in common; one that is too long to read, or a host that does not tell, is unknown', async () => {
     expect(await commonHistory(side(run('b', 130, 200)), side(run('f', 2, 500)))).toEqual({ state: 'none', ancestor: null, ancestorAt: null, behind: null, ahead: null })
     expect((await commonHistory(side(run('b', 1_000, 0)), side(run('f', 1_000, 0)), 300)).state).toBe('unknown')
