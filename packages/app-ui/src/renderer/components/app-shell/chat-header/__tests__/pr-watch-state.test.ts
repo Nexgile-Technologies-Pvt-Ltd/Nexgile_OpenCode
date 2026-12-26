@@ -13,6 +13,7 @@ import {
   prStateTone,
   resolveConflictsMessage,
   reviewTone,
+  shownReview,
   shortSha,
   type PrCheck,
   type PrDetails,
@@ -44,6 +45,16 @@ describe('PR watch tones', () => {
     expect(mergeTone('conflicting')).toBe('destructive')
     expect(mergeTone('behind')).toBe('info')
     expect(mergeTone('clean')).toBe('success')
+  })
+})
+
+describe('the review the card says', () => {
+  it('is what the reviewers said when there is no decision', () => {
+    expect(shownReview('none')).toBe('none')
+    expect(shownReview('none', [{ state: 'pending' }, { state: 'commented' }])).toBe('none')
+    expect(shownReview('none', [{ state: 'approved' }, { state: 'changes_requested' }])).toBe('changes_requested')
+    expect(shownReview('none', [{ state: 'approved' }])).toBe('approved')
+    expect(shownReview('review_required', [{ state: 'approved' }])).toBe('review_required')
   })
 })
 

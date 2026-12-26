@@ -45,6 +45,7 @@ import {
   prStateTone,
   reviewTone,
   shortSha,
+  shownReview,
   type MergeState,
   type PrAutoMergeBlock,
   type PrAutoMergeState,
@@ -470,8 +471,9 @@ function CheckList({ checks, onOpenUrl }: { checks: readonly PrCheck[]; onOpenUr
   )
 }
 
-function ReviewBody({ decision, details }: { decision: ReviewDecision; details?: PrDetails }) {
+function ReviewBody({ decision: said, details }: { decision: ReviewDecision; details?: PrDetails }) {
   const { t } = useTranslation()
+  const decision = shownReview(said, details?.reviewers)
   return (
     <div className="flex flex-col gap-1.5">
       <p className={cn('text-label-sm font-medium', TONE_TEXT[reviewTone(decision)])}>{t(REVIEW_KEY[decision])}</p>

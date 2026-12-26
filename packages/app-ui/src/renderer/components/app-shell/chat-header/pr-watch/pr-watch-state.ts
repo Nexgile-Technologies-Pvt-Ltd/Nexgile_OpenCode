@@ -8,7 +8,7 @@
  * auto-fix sends the same Fix template), re-exported here; this file adds the UI-only helpers.
  */
 
-import type { PrState, ChecksRollup, ReviewDecision, MergeState, PrCheck, PrSummary, PrWatchState } from '@nexgile/shared/protocol'
+import type { PrState, ChecksRollup, ReviewDecision, MergeState, PrCheck, PrReviewer, PrSummary, PrWatchState } from '@nexgile/shared/protocol'
 import { prChipStatus, type PrChipStatus } from '@nexgile/shared/pr-watch'
 
 export type {
@@ -77,6 +77,16 @@ export function checksTone(rollup: ChecksRollup): PrTone {
     case 'pending': return 'info'
     case 'none': return 'neutral'
   }
+}
+
+/**
+ * The review's state as the card says it. GitHub gives no decision when the branch asks for no review, and the summary
+ * may be older than the reviewers the open card has just read: then what they said counts.
+ */
+export function shownReview(decision: ReviewDecision, reviewers: ReadonlyArray<Pick<PrReviewer, 'state'>> = []): ReviewDecision {
+  if (decision !== 'none') return decision
+  if (reviewers.some(r => r.state === 'changes_requested')) return 'changes_requested'
+  return reviewers.some(r => r.state === 'approved') ? 'approved' : 'none'
 }
 
 export function reviewTone(decision: ReviewDecision): PrTone {

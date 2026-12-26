@@ -92,6 +92,12 @@ describe('mapSummary', () => {
     expect(mapSummary(pr({ commits: { nodes: [{ commit: { statusCheckRollup: null } }] } }), local, meta).checks).toBe('none')
     expect(mapSummary(pr({ reviewDecision: 'CHANGES_REQUESTED' }), local, meta).reviewDecision).toBe('changes_requested')
   })
+
+  it('takes what the reviewers last said where GitHub gives no decision (a branch that asks for no review)', () => {
+    const said = (...states: string[]) => mapSummary(pr({ reviewDecision: null, latestOpinionatedReviews: { nodes: states.map(state => ({ state })) } }), { localAhead: 0, localDirty: false }, { fetchedAt: 0, via: 'gh' }).reviewDecision
+    expect([said(), said('DISMISSED'), said('APPROVED'), said('APPROVED', 'CHANGES_REQUESTED')]).toEqual(['none', 'none', 'approved', 'changes_requested'])
+    expect(mapSummary(pr({ reviewDecision: 'REVIEW_REQUIRED', latestOpinionatedReviews: { nodes: [{ state: 'APPROVED' }] } }), { localAhead: 0, localDirty: false }, { fetchedAt: 0, via: 'gh' }).reviewDecision).toBe('review_required')
+  })
 })
 
 describe('auto-merge', () => {

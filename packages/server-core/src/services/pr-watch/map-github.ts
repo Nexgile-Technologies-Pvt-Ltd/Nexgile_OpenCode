@@ -48,13 +48,16 @@ export function mapRollup(state: GqlRollupState | null | undefined): ChecksRollu
   }
 }
 
-export function mapReviewDecision(decision: GqlPullRequestSummary['reviewDecision']): ReviewDecision {
-  switch (decision) {
+/** GitHub's decision; where the branch asks for no review there is none, and what the reviewers last said counts. */
+export function mapReviewDecision(node: Pick<GqlPullRequestSummary, 'reviewDecision' | 'latestOpinionatedReviews'>): ReviewDecision {
+  switch (node.reviewDecision) {
     case 'APPROVED': return 'approved'
     case 'CHANGES_REQUESTED': return 'changes_requested'
     case 'REVIEW_REQUIRED': return 'review_required'
-    default: return 'none'
   }
+  const said = node.latestOpinionatedReviews?.nodes.map(review => review.state) ?? []
+  if (said.includes('CHANGES_REQUESTED')) return 'changes_requested'
+  return said.includes('APPROVED') ? 'approved' : 'none'
 }
 
 /** `mergeable: CONFLICTING` is authoritative for conflicts; `mergeStateStatus` says the rest. */
@@ -144,7 +147,7 @@ export function mapSummary(node: GqlPullRequestSummary, local: LocalStatus, meta
     headRef: node.headRefName,
     baseRef: node.baseRefName,
     checks: mapRollup(node.commits.nodes[0]?.commit.statusCheckRollup?.state),
-    reviewDecision: mapReviewDecision(node.reviewDecision),
+    reviewDecision: mapReviewDecision(node),
     mergeState: mapMergeState(node),
     unresolvedThreads: node.reviewThreads.nodes.filter(thread => !thread.isResolved).length,
     localAhead: local.localAhead,

@@ -16,7 +16,8 @@ const PR_SUMMARY_FIELDS = `
   viewerCanEnableAutoMerge
   baseRepository { autoMergeAllowed viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-  reviewThreads(first: 100) { nodes { isResolved } }`
+  reviewThreads(first: 100) { nodes { isResolved } }
+  latestOpinionatedReviews(first: 20) { nodes { state } }`
 
 /**
  * The poll: everything the chip's status and the card's action depend on, for the branch's most
@@ -136,6 +137,8 @@ export interface GqlPullRequestSummary {
   baseRepository: GqlRepoMergeSettings | null
   commits: { nodes: Array<{ commit: { statusCheckRollup: { state: GqlRollupState } | null } }> }
   reviewThreads: { nodes: Array<{ isResolved: boolean }> }
+  /** What the reviewers last said: the decision is null when the branch asks for no review. */
+  latestOpinionatedReviews?: { nodes: Array<{ state: string }> } | null
 }
 
 export type GqlRollupState = 'EXPECTED' | 'ERROR' | 'FAILURE' | 'PENDING' | 'SUCCESS'
