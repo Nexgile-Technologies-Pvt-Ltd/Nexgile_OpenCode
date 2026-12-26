@@ -84,11 +84,15 @@ async function checkFits(page: Page, shellPage: ShellPage, width: number): Promi
   expect.soft(await sideways(page), `${shellPage.path} at ${width} px`).toEqual([])
   if (shellPage.primary) {
     const button = page.getByRole('button', { name: shellPage.primary, exact: true }).first()
-    await button.scrollIntoViewIfNeeded()
-    const box = await button.boundingBox()
-    expect(box, `${shellPage.path} at ${width} px: ${shellPage.primary}`).not.toBeNull()
     const { width: inner, height } = viewportOf(width)
-    expect.soft(box!.x >= 0 && box!.x + box!.width <= inner && box!.y >= 0 && box!.y + box!.height <= height, `${shellPage.path} at ${width} px: ${shellPage.primary} ${JSON.stringify(box)}`).toBe(true)
+    // Scrolled to and measured in one go, and again while the page still grows: on a slow computer a part above the
+    // button is drawn between the two, and moves it
+    const outside = async () => {
+      await button.scrollIntoViewIfNeeded()
+      const box = await button.boundingBox()
+      return box && box.x >= 0 && box.x + box.width <= inner && box.y >= 0 && box.y + box.height <= height ? '' : JSON.stringify(box)
+    }
+    await expect.soft.poll(outside, { message: `${shellPage.path} at ${width} px: ${shellPage.primary}`, timeout: 5_000 }).toBe('')
   }
 }
 
