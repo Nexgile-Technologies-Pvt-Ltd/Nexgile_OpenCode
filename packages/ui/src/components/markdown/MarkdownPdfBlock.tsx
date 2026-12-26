@@ -124,6 +124,8 @@ export function MarkdownPdfBlock({ code, className, onCreateRegionAnnotation: _o
   const [contentCache, setContentCache] = React.useState<Record<string, Uint8Array>>({})
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  /** The files that open only with a password. */
+  const [locked, setLocked] = React.useState<readonly string[]>([])
 
   const activeItem = items[activeIndex]
   const activePdfData = activeItem ? contentCache[activeItem.src] : undefined
@@ -190,13 +192,16 @@ export function MarkdownPdfBlock({ code, className, onCreateRegionAnnotation: _o
             pdf.js paints it) sits on the well like a sheet in a document viewer. */}
         <div className="relative h-[400px] overflow-hidden">
           {/* Active Document (only one mounted at a time) */}
-          {activeFileObj && (
+          {activeFileObj && locked.includes(activeItem!.src) && <PreviewBlockError>{t('preview.pdfLocked')}</PreviewBlockError>}
+          {activeFileObj && !locked.includes(activeItem!.src) && (
             <div className="flex items-start justify-center p-4">
               <Document
                 file={activeFileObj}
                 options={pdfDocumentOptions()}
                 loading={<PreviewBlockLoading>{t('common.rendering')}</PreviewBlockLoading>}
                 error={<PreviewBlockError>{t('preview.failedToRenderPdf')}</PreviewBlockError>}
+                // else react-pdf asks with the browser's own dialog, in English, and again after Cancel
+                onPassword={() => setLocked((files) => [...files, activeItem!.src])}
               >
                 <Page
                   pageNumber={1}

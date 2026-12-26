@@ -22,7 +22,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type KnowledgeReadingNote, type KnowledgeReadingNoteCode, type KnowledgeScans, type PlatformClient } from '@nexgile/platform-client'
 import { IsolatedFrame } from '@nexgile/ui/frames'
-import type { PdfMark } from '@nexgile/ui/pdf/inline-preview'
+import type { PdfMark, PdfProblem } from '@nexgile/ui/pdf/inline-preview'
 import { formatNumber } from '../../format'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
@@ -49,7 +49,7 @@ export function hasScans(file: Pick<KnowledgeFile, 'readingReport'>): boolean {
 }
 
 /** Why a preview could not be shown. */
-export type PreviewProblem = 'too_large' | 'disabled' | 'failed' | 'gone'
+export type PreviewProblem = 'too_large' | 'disabled' | 'failed' | 'gone' | PdfProblem
 
 /** The problem of an answer that is not 200, from its status and error code. */
 export function previewProblemOf(status: number, code: string | undefined): PreviewProblem {
@@ -148,6 +148,7 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
   }, [problem, onProblem])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  const onPdfProblem = useCallback((why: PdfProblem) => setLoaded({ state: 'problem', problem: why }), [])
   const label = t('specs.knowledge.preview.regionOf', { name: file.name })
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2" aria-label={label} data-knowledge-preview={kind ?? ''} data-knowledge-preview-state={loaded.state}>
@@ -157,7 +158,7 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
             <LoadingStatus data-knowledge-preview-loading="">{t('specs.knowledge.preview.loading')}</LoadingStatus>
           )}
           {loaded.state === 'problem' && <Problem problem={loaded.problem} downloadHref={downloadHref} name={file.name} onRetry={retry} />}
-          {loaded.state === 'ready' && kind && <PreviewBody kind={kind} bytes={loaded.bytes} file={file} downloadHref={downloadHref} locale={locale} page={page} onPage={setPage} mark={mark} {...(onMark ? { onMark } : {})} />}
+          {loaded.state === 'ready' && kind && <PreviewBody kind={kind} bytes={loaded.bytes} file={file} downloadHref={downloadHref} locale={locale} page={page} onPage={setPage} mark={mark} {...(onMark ? { onMark } : {})} onPdfProblem={onPdfProblem} />}
         </div>
         {scans && (
           <ScannedPages
@@ -186,6 +187,8 @@ function Problem({ problem, downloadHref, name, onRetry }: { problem: PreviewPro
     disabled: t('specs.knowledge.preview.off'),
     gone: t('specs.knowledge.preview.gone'),
     failed: t('specs.knowledge.preview.failed'),
+    locked: t('specs.knowledge.preview.locked'),
+    unreadable: t('specs.knowledge.preview.pdfFailed'),
   }[problem]
   return (
     <div className="flex flex-wrap items-center gap-2" data-knowledge-preview-problem={problem}>
@@ -241,9 +244,10 @@ export interface PreviewBodyProps extends Pick<KnowledgePreviewProps, 'file' | '
   /** TRC-6: a sentence of a PDF to show and mark, and on which page it is; null: no page has it. */
   mark?: PdfMark | null
   onMark?(page: number | null): void
+  onPdfProblem?(problem: PdfProblem): void
 }
 
-export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onPage, mark = null, onMark }: PreviewBodyProps) {
+export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onPage, mark = null, onMark, onPdfProblem }: PreviewBodyProps) {
   const { t } = useTranslation()
   if (kind === 'image') return <ImagePreview bytes={bytes} contentType={file.contentType} alt={file.description?.trim() || file.name} />
   if (kind === 'pdf') {
@@ -255,6 +259,7 @@ export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onP
           {...(page && onPage ? { page, onPage } : {})}
           mark={mark}
           {...(onMark ? { onMark } : {})}
+          {...(onPdfProblem ? { onProblem: onPdfProblem } : {})}
           labels={{
             previous: t('specs.knowledge.preview.pdfPrevious'),
             next: t('specs.knowledge.preview.pdfNext'),

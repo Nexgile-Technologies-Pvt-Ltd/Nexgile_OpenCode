@@ -946,7 +946,8 @@ password**; the file is then read with it and becomes Ready, or the row says tha
 - A new version of the file asks again. So does a file whose personal data somebody decided about after it was read, and
   one whose reading was cut off by a restart.
 - A file's password can be entered 5 times in 10 minutes, whoever enters it.
-- What needs the file itself later is not there: its pictures, its scanned pages and a preview of a PDF.
+- What needs the file itself later is not there: its pictures, its scanned pages and a preview of a PDF, which says so and
+  offers the download.
 - A PDF that anyone can open, but only its owner may print or change, and an Excel file that is only protected against
   changes need no password here.
 - An old Office or OpenDocument file (`.doc`, `.xls`, `.ppt`, `.odt` and so on) only says that it needs one: save a copy

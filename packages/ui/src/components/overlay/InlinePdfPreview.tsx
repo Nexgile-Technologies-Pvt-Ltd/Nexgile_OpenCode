@@ -59,7 +59,11 @@ export interface InlinePdfPreviewProps {
   /** Words to show and mark; keep the same object while they are the same. */
   mark?: PdfMark | null
   onMark?(page: number | null): void
+  /** Why the document cannot be shown: it opens only with a password, or it could not be read. */
+  onProblem?(problem: PdfProblem): void
 }
+
+export type PdfProblem = 'locked' | 'unreadable'
 
 const HTML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escaped = (text: string) => text.replace(/[&<>"]/g, sign => HTML[sign]!)
@@ -90,7 +94,7 @@ async function markedPage(pdf: PdfDocument, mark: PdfMark, isLive: () => boolean
   return null
 }
 
-export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, page: asked, onPage, mark = null, onMark }: InlinePdfPreviewProps) {
+export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, page: asked, onPage, mark = null, onMark, onProblem }: InlinePdfPreviewProps) {
   const box = React.useRef<HTMLDivElement>(null)
   const [width, setWidth] = React.useState(maxWidth)
   const [pages, setPages] = React.useState(0)
@@ -148,6 +152,11 @@ export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, p
     if (view && at) view.scrollTop += at.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 3
   }
 
+  const fail = (problem: PdfProblem) => {
+    setFailed(true)
+    onProblem?.(problem)
+  }
+
   if (failed) return <p className="text-sm text-destructive" role="alert" data-pdf-preview-error="">{labels.failed}</p>
   return (
     <div ref={box} className="flex w-full flex-col gap-2" role="region" aria-label={name} data-pdf-preview="" data-pdf-pages={pages || undefined} data-pdf-page={pages ? page : undefined}>
@@ -172,8 +181,10 @@ export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, p
             setOwn(1)
             setPdf(document)
           }}
-          onLoadError={() => setFailed(true)}
-          onSourceError={() => setFailed(true)}
+          onLoadError={() => fail('unreadable')}
+          onSourceError={() => fail('unreadable')}
+          // else react-pdf asks with the browser's own dialog, in English, and again after Cancel
+          onPassword={() => fail('locked')}
           loading={<p className="p-3 text-sm text-foreground/70">{labels.loading}</p>}
           error={<p className="p-3 text-sm text-destructive">{labels.failed}</p>}
         >

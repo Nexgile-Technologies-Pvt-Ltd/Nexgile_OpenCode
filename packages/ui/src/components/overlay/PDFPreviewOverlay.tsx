@@ -71,6 +71,7 @@ export function PDFPreviewOverlay({
   // WEB-09: the web app did not read it (one answer cannot carry it)
   const [tooLarge, setTooLarge] = useState<FileTooLargeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [locked, setLocked] = useState(false)
 
   const activeItem = resolvedItems[activeIdx]
 
@@ -89,6 +90,7 @@ export function PDFPreviewOverlay({
     setIsLoading(true)
     setError(null)
     setTooLarge(null)
+    setLocked(false)
     setPdfData(null)
     setNumPages(0)
 
@@ -127,7 +129,7 @@ export function PDFPreviewOverlay({
     [pdfData]
   )
 
-  const errorBanner = useLoadErrorBanner({ label: 'Load Failed', message: error, tooLarge, filePath: activeItem?.src || filePath })
+  const errorBanner = useLoadErrorBanner({ label: 'Load Failed', message: locked ? t('preview.pdfLocked') : error, tooLarge, filePath: activeItem?.src || filePath })
 
   // Header actions: item navigation + copy button
   const headerActions = (
@@ -156,12 +158,14 @@ export function PDFPreviewOverlay({
         {isLoading && (
           <div className="text-muted-foreground text-sm">{t('preview.loadingPdf')}</div>
         )}
-        {fileObj && (
+        {fileObj && !locked && (
           <Document
             file={fileObj}
             options={pdfDocumentOptions()}
             onLoadSuccess={onDocumentLoadSuccess}
             onLoadError={onDocumentLoadError}
+            // else react-pdf asks with the browser's own dialog, in English, and again after Cancel
+            onPassword={() => setLocked(true)}
             loading={<div className="text-muted-foreground text-sm">{t('common.rendering')}</div>}
             // the banner above says it
             error={null}

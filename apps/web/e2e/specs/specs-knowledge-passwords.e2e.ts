@@ -3,7 +3,7 @@
  *
  * - An Editor uploads a PDF and an Excel file that need a password. Each row says so, to a Viewer too, who cannot enter one.
  *   With the keyboard alone: the form opens and Escape closes it, a wrong password says so, the right one makes the file
- *   ready and search finds its words. A new version of the file asks again.
+ *   ready and search finds its words. Its preview says that the pages stay locked. A new version of the file asks again.
  * - Five wrong passwords, and the sixth is refused in words that say when to try again.
  * - A file under rights management and an old Excel file say what to do instead, without a form.
  * - Axe with the form open, and a phone's width.
@@ -93,6 +93,21 @@ test('a PDF and an Excel file with a password are read once somebody enters it, 
   await panel(editor).locator('[data-knowledge-search]').fill('burst allowance')
   await panel(editor).locator('[data-knowledge-search-submit]').click()
   await expect(panel(editor).locator('[data-knowledge-hit]').first()).toContainText('Limits.pdf')
+
+  // the stored file stays locked: its pages say so, in the page's own words and not in a dialog of the browser
+  const dialogs: string[] = []
+  viewer.on('dialog', (dialog) => {
+    dialogs.push(dialog.message())
+    void dialog.dismiss()
+  })
+  const LOCKED_PAGES = 'This PDF opens only with its password, which is not kept here.'
+  await row(viewer, 'Limits.pdf').locator('[data-knowledge-preview-toggle]').click()
+  await expect(row(viewer, 'Limits.pdf').locator('[data-knowledge-preview-problem="locked"]')).toContainText(LOCKED_PAGES, { timeout: 30_000 })
+  await expect(row(viewer, 'Limits.pdf').getByRole('link', { name: 'Download Limits.pdf' })).toBeVisible()
+  await row(viewer, 'Limits.pdf').getByRole('link', { name: /Read the text/ }).click()
+  await expect(viewer.locator('[data-knowledge-preview-problem="locked"]')).toBeVisible({ timeout: 30_000 })
+  await expect(viewer.getByText('600 requests a minute').first()).toBeVisible()
+  expect(dialogs).toEqual([])
 
   // the next version is locked too, and nobody kept the password
   await upload(editor, [['Limits.pdf', 'rate-limits-2005.pdf']])
