@@ -27,7 +27,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
 import { GitInstallation } from './git.ts'
 import { RelayGitHost, RelaySourceRef } from './relay.ts'
@@ -134,6 +134,9 @@ export const AzureDevOpsSignIn = z.discriminatedUnion('method', [
 ])
 export type AzureDevOpsSignIn = z.infer<typeof AzureDevOpsSignIn>
 
+/** What people call a connection (SEC-013: nothing in it turns text around). */
+const ConnectionLabel = z.string().min(1).max(80).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+
 const TokenConnectionBody = z.strictObject({
   provider: z.enum(['gitlab', 'generic']),
   /** `https://gitlab.com`, a self-managed GitLab (a sub-path is kept), or the generic server. */
@@ -141,7 +144,7 @@ const TokenConnectionBody = z.strictObject({
   token: Token,
   /** Generic only (GitLab uses `nexgile`). */
   username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional(),
-  label: z.string().min(1).max(80),
+  label: ConnectionLabel,
   /** Generic: the repositories, on the base URL's host. */
   cloneUrls: CloneUrls.optional(),
 })
@@ -149,7 +152,7 @@ const AzureDevOpsConnectionBody = z.strictObject({
   provider: z.literal('azure_devops'),
   /** The organisation: its address, or its name alone. */
   baseUrl: z.string().min(1).max(2048),
-  label: z.string().min(1).max(80),
+  label: ConnectionLabel,
   signIn: AzureDevOpsSignIn,
 })
 /** Bitbucket does not say when a token ends, so a person may give the day: `expiresAt`. */
@@ -157,13 +160,13 @@ const BitbucketConnectionBody = z.strictObject({
   provider: z.literal('bitbucket'),
   /** The address of the workspace, the project or the repository. */
   baseUrl: z.string().min(1).max(2048),
-  label: z.string().min(1).max(80),
+  label: ConnectionLabel,
   token: Token,
   expiresAt: Timestamp.nullable().optional(),
 })
 /** RPO-9: a Git server inside a network, which a relay there reaches. The relay has the credential, and says what kind of server it is. */
 const RelayedConnection = { connectionId: Id, source: RelaySourceRef }
-const RelayConnectionBody = z.strictObject({ provider: z.literal('relay'), ...RelayedConnection, label: z.string().min(1).max(80) })
+const RelayConnectionBody = z.strictObject({ provider: z.literal('relay'), ...RelayedConnection, label: ConnectionLabel })
 export const CreateConnectionBody = z.discriminatedUnion('provider', [TokenConnectionBody, AzureDevOpsConnectionBody, BitbucketConnectionBody, RelayConnectionBody])
 export type CreateConnectionBody = z.infer<typeof CreateConnectionBody>
 

@@ -4,7 +4,7 @@
  * site or a column an Admin named) or from a person, whose word counts first. An address of the source is never shown.
  */
 import { z } from 'zod'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 
 export const KNOWLEDGE_OWNER_LABEL_MAX_CHARS = 200
 
@@ -27,6 +27,6 @@ export type KnowledgeFileOwner = z.infer<typeof KnowledgeFileOwner>
 
 /** A member, or a role, team or name in words; null takes back what a person said: the source's owner counts again. */
 export const KnowledgeOwnerBody = z.strictObject({
-  owner: z.union([z.strictObject({ userId: Id }), z.strictObject({ label: z.string().trim().min(1).max(KNOWLEDGE_OWNER_LABEL_MAX_CHARS) })]).nullable(),
+  owner: z.union([z.strictObject({ userId: Id }), z.strictObject({ label: z.string().trim().min(1).max(KNOWLEDGE_OWNER_LABEL_MAX_CHARS).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }) })]).nullable(),
 })
 export type KnowledgeOwnerBody = z.infer<typeof KnowledgeOwnerBody>

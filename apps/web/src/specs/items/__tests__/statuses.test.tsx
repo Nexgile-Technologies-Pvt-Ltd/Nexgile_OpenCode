@@ -267,13 +267,14 @@ describe('the settings draft', () => {
     expect(draftProblem(renameStatus(base, qa, 'x'.repeat(40)))).toBeNull()
     expect(draftProblem(renameStatus(base, qa, `  ${'x'.repeat(40)}  `)), 'spaces around are trimmed').toBeNull()
     expect(draftProblem(renameStatus(base, qa, 'مراجعة الجودة'))).toBeNull()
+    expect(draftProblem(renameStatus(base, qa, 'QA \u202Eenod'))).toEqual({ kind: 'turned', key: qa })
     expect(draftProblem(renameStatus(base, qa, 'ready for RELEASE'))).toEqual({ kind: 'repeated', key: rowOf(base, 'Ready for release').key })
     let many = base
     while (many.rows.length < WORK_ITEM_STATUS_LIMITS.statusesPerProject) many = addStatus(many, 'ready', freshName(many, 'Extra'))
     expect(draftProblem(many)).toBeNull()
     expect(draftProblem(addStatus(many, 'ready', 'One too many'))).toEqual({ kind: 'tooMany' })
     expect(draftProblem({ ...base, rows: base.rows.map((r) => ({ ...r, isDefault: false })) })).toEqual({ kind: 'noDefault' })
-    for (const kind of ['empty', 'tooLong', 'repeated', 'tooMany', 'noDefault'] as const) {
+    for (const kind of ['empty', 'tooLong', 'turned', 'repeated', 'tooMany', 'noDefault'] as const) {
       const words = draftProblemWords(kind === 'tooMany' || kind === 'noDefault' ? { kind } : { kind, key: 'k' })
       expect(en(words.key, words.values)).not.toBe(words.key)
     }

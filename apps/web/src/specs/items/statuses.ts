@@ -9,6 +9,7 @@
  * says what the server would refuse before it is sent.
  */
 import {
+  noBidiControls,
   WORK_ITEM_DEFAULT_CATEGORIES,
   WORK_ITEM_STATUS_LIMITS,
   WORK_ITEM_STATUSES,
@@ -191,6 +192,7 @@ export function movesTo(draft: StatusDraft, row: StatusDraftRow): StatusDraftRow
 export type DraftProblem =
   | { kind: 'empty'; key: string }
   | { kind: 'tooLong'; key: string }
+  | { kind: 'turned'; key: string }
   | { kind: 'repeated'; key: string }
   | { kind: 'tooMany' }
   | { kind: 'noDefault' }
@@ -205,6 +207,7 @@ export function draftProblem(draft: StatusDraft): DraftProblem | null {
     if (!name) return { kind: 'empty', key: r.key }
     // characters as the server counts them (code points: an emoji is one)
     if (chars(name) > WORK_ITEM_STATUS_LIMITS.nameChars) return { kind: 'tooLong', key: r.key }
+    if (!noBidiControls(name)) return { kind: 'turned', key: r.key }
     const lower = name.toLowerCase()
     if (seen.has(lower)) return { kind: 'repeated', key: r.key }
     seen.add(lower)

@@ -129,6 +129,20 @@ describe('an organisation’s templates', () => {
     expect(both.map((r) => r.status).sort()).toEqual([201, 409])
   })
 
+  test('a step name that reads differently than it is (SEC-013) is refused when it is given, and stays where it was given before', async () => {
+    const turned = 'Counsel \u202Eton'
+    const named = (name: string) => withLegal({ steps: [{ id: 'counsel', name, order: 1, approverRoles: [], approvers: [P.legal.userId], required: 1 }] })
+    const problem = { status: 400, body: { error: { details: [{ path: 'steps.0.name', message: 'must not contain bidirectional control characters' }] } } }
+    expect(await create(P.owner, { name: 'Turned', policy: named(turned) })).toMatchObject(problem)
+    const inPhase = { ...DEFAULT_APPROVAL_POLICY, phases: { design: { approverRoles: [], approvers: [], required: 1, steps: named(turned).steps } } }
+    expect(await create(P.owner, { name: 'Turned', policy: inPhase })).toMatchObject({ status: 400, body: { error: { details: [{ path: 'phases.design.steps.0.name' }] } } })
+    const id = await made('Named before', named('Counsel'))
+    expect(await change(P.owner, id, { policy: named(turned) })).toMatchObject(problem)
+    await w.t.admin`update approval_policy_templates set steps = jsonb_set(steps, '{steps,0,name}', to_jsonb(${turned}::text)) where id = ${id}`
+    // the policy is sent whole: another change does not fail because of the old name
+    expect(await change(P.owner, id, { policy: { ...named(turned), blockOnOpenComments: true } })).toMatchObject({ status: 200, body: { policy: { steps: [{ name: turned }] } } })
+  })
+
   test('a policy nobody could fulfil, and people of another organisation, are refused; steps for roles are not', async () => {
     const alone = withLegal({ steps: [{ id: 'counsel', name: 'Counsel', order: 1, approverRoles: [], approvers: [P.legal.userId], required: 2 }] })
     const short = await create(P.owner, { name: 'Too few', policy: alone })

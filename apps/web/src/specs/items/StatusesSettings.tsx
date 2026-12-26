@@ -46,6 +46,8 @@ export function draftProblemWords(problem: DraftProblem): { key: string; values?
       return { key: 'specs.workItems.statuses.empty' }
     case 'tooLong':
       return { key: 'specs.workItems.statuses.tooLong', values: { max: WORK_ITEM_STATUS_LIMITS.nameChars } }
+    case 'turned':
+      return { key: 'specs.errors.nameTurned' }
     case 'repeated':
       return { key: 'specs.workItems.statuses.repeated' }
     case 'tooMany':

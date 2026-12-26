@@ -16,6 +16,8 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import {
+  BIDI_CONTROLS_MESSAGE,
+  noBidiControls,
   WORK_ITEM_STATUS_LIMITS,
   WORK_ITEM_STATUS_NAMES,
   WORK_ITEM_STATUSES,
@@ -136,8 +138,10 @@ export async function replaceStatuses(tx: OrgTx, c: WorkItemsContext, actor: Wor
   const byId = new Map(current.map((s) => [s.id.toLowerCase(), s]))
   const wanted = body.statuses.map((st, position) => ({ ...st, id: st.id?.toLowerCase(), position, isDefault: st.isDefault === true }))
   wanted.forEach((st, i) => {
+    const old = st.id === undefined ? undefined : byId.get(st.id)
+    // SEC-013; the list is sent whole, so a status that has such a name from before keeps it until it is renamed
+    if (!noBidiControls(st.name) && old?.name !== st.name) throw invalid(`body.statuses.${i}.name`, BIDI_CONTROLS_MESSAGE)
     if (st.id === undefined) return
-    const old = byId.get(st.id)
     if (!old) throw new ApiError('conflict', 'A status of this list was deleted meanwhile; read the statuses again.', { details: { reason: 'status_gone', statusId: st.id } })
     if (old.category !== st.category) throw invalid(`body.statuses.${i}.category`, 'must stay the category the status has; add a new status instead')
   })

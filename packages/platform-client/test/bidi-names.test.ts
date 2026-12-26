@@ -51,12 +51,14 @@ describe('bidirectional controls in names (SEC-013)', () => {
   })
 
   test('no route takes such a character in a name, a title or a file name', () => {
-    const NAMED = /(^|[.\]])(name|title|fileName|named|saveAs)$/
+    const NAMED = /(^|[.\]])(name|title|label|displayName|folderName|fileName|named|saveAs)$/
     /** Fields that take one, and why each may. A new field belongs here only when nobody can give something a name with it. */
     const MAY: ReadonlyArray<[RegExp, string]> = [
-      [/^specs\.approvals\.updatePolicy |^specs\.approvalTemplates\.(create|update) policy\./, 'a policy is sent whole, with the steps that are kept as they were named'],
-      [/^specs\.workItemStatuses\.replace /, 'the statuses are sent whole, with those that are kept as they were named'],
+      [/^specs\.approvals\.updatePolicy |^specs\.approvalTemplates\.(create|update) policy\./, 'a policy is sent whole: the server refuses a new or a changed one (approvals.integration.ts, approval-templates.integration.ts)'],
+      [/^specs\.workItemStatuses\.replace /, 'the statuses are sent whole: the server refuses a new or a changed one (statuses.integration.ts)'],
       [/^specs\.trackers\.saveMapping |^specs\.trackerSync\.update /, 'the words of the other system, as it writes them'],
+      [/^specs\.views\.\w+ query\.label$|^specs\.urgentFixes\.settings label$/, 'a label of the Git host or of the items, to find them by'],
+      [/^specs\.knowledge\.speakers\.name names\[\]\.label$/, 'the speaker as the transcript says it'],
       [/^sso\.providers\.(create|update) attributeMap\.name$/, 'the name of a claim'],
       [/^specs\.impact\.look |^specs\.unusedCode\.keep /, 'a name that is looked up in the code'],
       [/^specs\.(scope\.set|goals\.decide) /, 'the title of a requirement that is there already, to find it again'],

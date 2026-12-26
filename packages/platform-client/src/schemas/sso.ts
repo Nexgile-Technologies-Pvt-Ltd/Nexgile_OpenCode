@@ -42,7 +42,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { CallbackQuery } from './auth.ts'
-import { Email, Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Email, Id, noBidiControls, Timestamp } from './common.ts'
 
 /** Domains one organisation may hold, in any state (409 `conflict` with `details.reason: 'domain_limit'` past it). */
 export const SSO_DOMAINS_MAX = 20
@@ -189,7 +189,7 @@ export const SsoProvider = z.strictObject({
 export type SsoProvider = z.infer<typeof SsoProvider>
 
 const ProviderSettings = {
-  displayName: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1).max(80).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   attributeMap: SsoAttributeMap,
   jitEnabled: z.boolean(),
   defaultRole: z.enum(SSO_DEFAULT_ROLES),

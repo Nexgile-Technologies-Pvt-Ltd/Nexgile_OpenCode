@@ -29,6 +29,7 @@ const FAULT_KEYS: Record<StepFault, string> = {
   nameEmpty: 'specs.approvals.policy.steps.nameEmpty',
   nameTwice: 'specs.approvals.policy.steps.nameTwice',
   nameTooLong: 'specs.approvals.policy.steps.nameTooLong',
+  nameTurned: 'specs.errors.nameTurned',
   nobody: 'specs.approvals.policy.steps.nobody',
   required: 'specs.approvals.policy.requiredFault',
 }
@@ -349,7 +350,7 @@ function StepFields({ step, index, turn, last, faults, label, candidates, busy, 
   const { t } = useTranslation()
   const id = useId()
   const [touched, setTouched] = useState(false)
-  const nameFault = faults.find((f) => f === 'nameTwice' || f === 'nameTooLong' || (f === 'nameEmpty' && touched))
+  const nameFault = faults.find((f) => f === 'nameTwice' || f === 'nameTooLong' || f === 'nameTurned' || (f === 'nameEmpty' && touched))
   return (
     <li className="min-w-0 rounded-md border border-border p-3" data-policy-step={step.id} data-step-turn={turn}>
       <fieldset className="flex min-w-0 flex-col gap-3">

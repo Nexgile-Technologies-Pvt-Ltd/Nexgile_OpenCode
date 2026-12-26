@@ -9,6 +9,7 @@
 import {
   APPROVAL_LIMITS,
   APPROVER_ROLES,
+  noBidiControls,
   type ApprovalPolicy,
   type ApprovalStep,
   type ApproverRole,
@@ -221,7 +222,7 @@ export function removeStep(steps: readonly StepDraft[], index: number): StepDraf
 
 // ---- what is wrong with it ----
 
-export type StepFault = 'nameEmpty' | 'nameTwice' | 'nameTooLong' | 'nobody' | 'required'
+export type StepFault = 'nameEmpty' | 'nameTwice' | 'nameTooLong' | 'nameTurned' | 'nobody' | 'required'
 
 const requiredOk = (n: number) => Number.isInteger(n) && n >= APPROVAL_LIMITS.requiredMin && n <= APPROVAL_LIMITS.requiredMax
 
@@ -232,6 +233,7 @@ export function stepFaults(steps: readonly StepDraft[]): StepFault[][] {
     const out: StepFault[] = []
     if (!names[i]) out.push('nameEmpty')
     else if (s.name.trim().length > APPROVAL_LIMITS.stepNameChars) out.push('nameTooLong')
+    else if (!noBidiControls(s.name)) out.push('nameTurned')
     else if (names.indexOf(names[i]!) !== i) out.push('nameTwice')
     if (s.approverRoles.length === 0 && s.approvers.length === 0) out.push('nobody')
     if (!requiredOk(s.required)) out.push('required')

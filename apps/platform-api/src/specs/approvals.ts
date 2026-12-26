@@ -125,6 +125,7 @@ import {
   POLICY_FIELDS,
   policyOf,
   requireOrgMembers,
+  requireReadableStepNames,
   requireSignatureFlag,
   requireStepsFlag,
   stepRulesOf,
@@ -1403,6 +1404,7 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
   if (actor.source !== 'person' || (role !== 'owner' && role !== 'admin')) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
   requireStepsFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
   if (!spec.approvalPolicy.signature) requireSignatureFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
+  requireReadableStepNames(spec.approvalPolicy, patch)
   const policy = patchedPolicy(spec.approvalPolicy, patch)
   if (patch.requireRehearsal && !spec.approvalPolicy.requireRehearsal && (await rehearsalState(tx, specId)) === null) throw new ApiError('rehearsal_no_checks')
   const people = await approversOf(tx, spec)

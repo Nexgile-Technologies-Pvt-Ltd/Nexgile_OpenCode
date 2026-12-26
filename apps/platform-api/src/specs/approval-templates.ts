@@ -21,7 +21,7 @@ import type { FlagKey } from '../flags/registry.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
-import { basePolicyOf, everyRuleOf, namedInPolicy, patchedPolicy, policyOf, requireOrgMembers, requireSignatureFlag, requireStepsFlag, stepRulesOf, withoutPerson } from './approval-policy.ts'
+import { basePolicyOf, everyRuleOf, namedInPolicy, patchedPolicy, policyOf, requireOrgMembers, requireReadableStepNames, requireSignatureFlag, requireStepsFlag, stepRulesOf, withoutPerson } from './approval-policy.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
 
@@ -67,8 +67,9 @@ async function readTemplate(tx: OrgTx, id: string, forUpdate = false): Promise<T
   return rows[0] ?? null
 }
 
-/** The policy as it is stored: its totals worked out, its people members, and enough of them. */
-async function checkedPolicy(tx: OrgTx, policy: ApprovalPolicy): Promise<ApprovalPolicy> {
+/** The policy as it is stored: its totals worked out, its people members, and enough of them. `before`: what a changed template said. */
+async function checkedPolicy(tx: OrgTx, policy: ApprovalPolicy, before: ApprovalPolicy = DEFAULT_APPROVAL_POLICY): Promise<ApprovalPolicy> {
+  requireReadableStepNames(before, policy)
   // RPL-2's rehearsal is about the data one spec moves: it is asked for there, never by a template
   const out = { ...patchedPolicy(DEFAULT_APPROVAL_POLICY, policy), requireRehearsal: false }
   await requireOrgMembers(tx, namedInPolicy(out))
@@ -133,7 +134,7 @@ export async function updateApprovalTemplate(tx: OrgTx, ctx: SpecsContext, actor
   requirePerson(actor)
   const row = await readTemplate(tx, templateId, true)
   if (!row) throw new ApiError('not_found')
-  const policy = body.policy ? await checkedPolicy(tx, body.policy) : templatePolicy(row)
+  const policy = body.policy ? await checkedPolicy(tx, body.policy, templatePolicy(row)) : templatePolicy(row)
   const name = body.name ?? row.name
   const taken = await tx.named('specs.approval_templates.name')`select 1 from approval_policy_templates where org_id = ${tx.orgId} and lower(name) = lower(${name}) and id <> ${templateId}`
   if (taken.length > 0) throw nameTaken()

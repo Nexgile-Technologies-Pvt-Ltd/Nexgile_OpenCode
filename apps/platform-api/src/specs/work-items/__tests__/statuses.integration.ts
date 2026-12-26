@@ -303,6 +303,23 @@ describe('the list', () => {
     expect(trimmed.items.find((s) => s.category === 'ready')!.name).toBe('Triage')
   })
 
+  test('a name that reads differently than it is (SEC-013) is refused when it is given, and stays where it was given before', async () => {
+    const turned = 'Ready \u202Eesaeler'
+    const withName = (entries: Entry[], name: string) => entries.map((e) => (e.category === 'ready' ? { ...e, name } : e))
+    const refused = await api(P.admin, 'PUT', statusesOf(), { statuses: withName(builtIn(), turned) })
+    const at = builtIn().findIndex((e) => e.category === 'ready')
+    expect(refused).toMatchObject({ status: 400, body: { error: { details: [{ path: `body.statuses.${at}.name`, message: 'must not contain bidirectional control characters' }] } } })
+
+    const first = WorkItemStatusList.parse((await replace(builtIn())).body).items
+    const ready = first.find((s) => s.category === 'ready')!
+    await w.t.admin`update spec_work_item_statuses set name = ${turned} where id = ${ready.id}`
+    const kept = await current()
+    // the list is sent whole: another change does not fail because of the old name
+    const next = WorkItemStatusList.parse((await replace(kept.map((e) => (e.category === 'done' ? { ...e, name: 'Shipped' } : e)))).body).items
+    expect(next.map((s) => s.name)).toEqual(expect.arrayContaining([turned, 'Shipped']))
+    expect((await api(P.admin, 'PUT', statusesOf(), { statuses: withName(kept, `${turned}2`) })).status).toBe(400)
+  })
+
   test('a status keeps its category; one deleted meanwhile is 409 status_gone; a stale revision is 409; reorder and default', async () => {
     const first = WorkItemStatusList.parse((await replace([...builtIn(), { name: 'Second ready', category: 'ready' }])).body)
     const entries = await current()

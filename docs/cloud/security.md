@@ -147,8 +147,8 @@ loaded from `/assets/` has it too. The app's own answers never set a cookie: onl
   a project's, a spec's, a work item's title (the REST route and the MCP tools), knowledge file, note and folder
   names, a test case's, a test run's and a bug's, a theme's, an API token's, and every other name, title and file name that
   a route takes (for a test case, a run, a bug and a theme it is a 422 with the rule `control_characters`). `test/bidi-names.test.ts` of platform-client walks them all and lists those that may hold one, each with its
-  reason: approval steps, statuses and labels are sent back with their old names, for example, and some names are only
-  looked up. Such a character makes `invoice_\u202Egnp.exe` show as "invoice_exe.png", in a list and in Delete's question alike.
+  reason: approval steps and statuses are sent back with their old names, for example, so there the server refuses only a
+  name that is new or changed, and some names are only looked up. Such a character makes `invoice_\u202Egnp.exe` show as "invoice_exe.png", in a list and in Delete's question alike.
   Where nobody typed the name, the characters are taken out instead: the title and the name in feedback, which a customer may
   paste from a phone, a file that is attached or uploaded to a workspace, and the titles of an import of test cases.
   Right-to-left text needs none of them; the marks U+200E and U+200F, zero-width joiners and non-joiners stay allowed (emoji

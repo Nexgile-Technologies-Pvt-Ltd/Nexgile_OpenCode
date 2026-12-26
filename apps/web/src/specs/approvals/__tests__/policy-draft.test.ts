@@ -120,6 +120,7 @@ describe('what is said before a policy is saved', () => {
     const steps = draftOf(three()).rule.steps!
     expect(stepFaults([{ ...steps[0]!, name: '  ' }, { ...steps[1]!, name: 'x'.repeat(61) }, { ...steps[2]!, approverRoles: [], required: Number.NaN }])).toEqual([['nameEmpty'], ['nameTooLong'], ['nobody', 'required']])
     expect(stepFaults([steps[0]!, { ...steps[1]!, name: ' LEGAL ' }])).toEqual([[], ['nameTwice']])
+    expect(stepFaults([steps[0]!, { ...steps[1]!, name: 'Board \u202Eton' }])).toEqual([[], ['nameTurned']])
     expect(draftComplete(draftOf(three()))).toBe(true)
     expect(draftComplete(edited(three(), (s) => [{ ...s[0]!, name: '' }]))).toBe(false)
     expect(draftComplete({ ...draftOf(three()), remindAfterDays: 31 })).toBe(false)

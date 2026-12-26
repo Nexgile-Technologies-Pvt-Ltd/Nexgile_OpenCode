@@ -6,9 +6,11 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   APPROVAL_LIMITS,
+  BIDI_CONTROLS_MESSAGE,
   ApprovalPolicy as ApprovalPolicySchema,
   ApprovalStepRules as ApprovalStepRulesSchema,
   DEFAULT_APPROVAL_POLICY,
+  noBidiControls,
   type ApprovalPolicy,
   type ApprovalStepRules,
   type PhaseApprovalRule,
@@ -85,6 +87,21 @@ function withTotals<T extends PhaseApprovalRule>(rule: T): T {
     approvers: [...new Set(rule.steps.flatMap((s) => s.approvers))].slice(0, APPROVAL_LIMITS.approvers),
     required: Math.min(APPROVAL_LIMITS.requiredMax, requiredInAll(rule.steps)),
   }
+}
+
+/** The steps of a policy or of a patch, each with the path of the rule that holds it. */
+const namedSteps = (policy: PolicyPatch) =>
+  [['', policy.steps] as const, ...Object.entries(policy.phases ?? {}).map(([phase, rule]) => [`phases.${phase}.`, rule?.steps] as const)]
+    .flatMap(([at, steps]) => (steps ?? []).map((step, i) => ({ path: `${at}steps.${i}.name`, id: step.id, name: step.name })))
+
+/**
+ * SEC-013: 400 for a step name that holds a character which turns text around. The schema cannot refuse it, because a
+ * policy is sent whole: a step that has such a name from before keeps it until somebody renames it.
+ */
+export function requireReadableStepNames(before: PolicyPatch, patch: PolicyPatch): void {
+  const old = new Set(namedSteps(before).map((s) => `${s.id} ${s.name}`))
+  const bad = namedSteps(patch).filter((s) => !noBidiControls(s.name) && !old.has(`${s.id} ${s.name}`))
+  if (bad.length > 0) throw new ApiError('validation_failed', undefined, { details: bad.map(({ path }) => ({ path, message: BIDI_CONTROLS_MESSAGE })) })
 }
 
 /** `policy` with the fields of `patch` (`null` takes one away). Pure. 400 when a policy of steps gets a list of its own. */
