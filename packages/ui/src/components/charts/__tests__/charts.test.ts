@@ -31,6 +31,26 @@ export const DASHBOARD = {
   },
 }
 
+describe('the labels of the x axis', () => {
+  const days = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']
+  const drawn = (labels: string[], width: number) => {
+    const { svg } = renderChartSvg(parseChartSpec({ kind: 'line', labels, series: [{ name: 'acme', values: labels.map((_, i) => 60 + i) }] }), { x: 0, y: 0, w: width, h: 260 }, STYLE)
+    return [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]!).filter(text => /[a-z-]/i.test(text))
+  }
+
+  it('in a narrow chart, are fewer whole dates and not six times "2026-1…"', () => {
+    expect(drawn(days, 900)).toEqual(days)
+    const narrow = drawn(days, 400)
+    expect(narrow.length).toBeGreaterThan(1)
+    expect(narrow.length).toBeLessThan(days.length)
+    for (const label of narrow) expect(days).toContain(label)
+  })
+
+  it('stay cut where they can still be told apart', () => {
+    expect(drawn(['Customer service', 'Operations', 'Billing team'], 300)).toHaveLength(3)
+  })
+})
+
 describe('chart spec', () => {
   it('reads every kind, common spellings, and numbers written as strings', () => {
     for (const kind of CHART_KINDS) expect(parseChartSpec({ kind, values: [1, 2] }).kind).toBe(kind)

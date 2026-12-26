@@ -34,6 +34,7 @@ import remarkLineBreaks from './remarkLineBreaks'
 import remarkPlaceholderTags from './remarkPlaceholderTags'
 import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
 import { SpecTaskTag, isSpecTaskTagKind } from './SpecTaskTag'
+import { TaskBox } from './TaskBox'
 import { CollapsibleSection } from './CollapsibleSection'
 import { useCollapsibleMarkdown } from './CollapsibleMarkdownContext'
 import { wrapWithSafeProxy } from './safe-components'
@@ -468,14 +469,7 @@ function createComponents(
       ),
       input: ({ type, checked }) => {
         if (type === 'checkbox') {
-          return (
-            <input
-              type="checkbox"
-              checked={checked}
-              readOnly
-              className="me-2 rounded border-control align-middle"
-            />
-          )
+          return <TaskBox checked={checked} className="me-2 rounded border-control align-middle" />
         }
         return <input type={type} />
       },
@@ -654,14 +648,7 @@ function createComponents(
     // Task lists (GFM)
     input: ({ type, checked }) => {
       if (type === 'checkbox') {
-        return (
-          <input
-            type="checkbox"
-            checked={checked}
-            readOnly
-            className="me-2 rounded border-control"
-          />
-        )
+        return <TaskBox checked={checked} className="me-2 rounded border-control" />
       }
       return <input type={type} />
     },
