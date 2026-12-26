@@ -8,12 +8,13 @@
  */
 import { textProblem } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { languageOf } from '../from-documents/document.ts'
 import { columnOf, isUnique, placeOf, tableKey, type TableDescription } from './describe.ts'
 import { comparable, linkName, type LinkGuess, type TableLink } from './links.ts'
 import type { TableMeaning } from './objects.ts'
 
 /** Goes into the source of each draft. A change of the instructions below gets a new number. */
-export const PROMPT_VERSION = 'from-sql/1'
+export const PROMPT_VERSION = 'from-sql/2'
 
 export interface DraftModelRequest {
   instructions: string
@@ -118,8 +119,21 @@ function shown(table: TableDescription, links: readonly TableLink[]): object {
   }
 }
 
+const LANGUAGES = { de: 'German', en: 'English' } as const
+
+/**
+ * Two real models wrote German titles for a database with English comments, because two of its twenty tables had German names. So the
+ * comments decide, all of them together: the parts of one database get the same words. Without comments the model goes by the names.
+ */
+function languageRule(tables: readonly TableDescription[]): string {
+  const comments = tables.flatMap((table) => [table.comment, ...table.columns.map(({ comment }) => comment)]).map(short)
+  const language = languageOf(comments.filter((comment) => comment !== undefined).join('\n'))
+  return language === null ? '' : `\n\nThe comments are in ${LANGUAGES[language]}. Write every "title" and every "meaning" in ${LANGUAGES[language]}, also of a table whose names are in another language.`
+}
+
 /** Cuts the tables into questions. The same tables give the same questions, so that a run that broke off finds its answers again. */
 export function modelParts(tables: readonly TableDescription[], links: readonly TableLink[]): ModelPart[] {
+  const instructions = `${INSTRUCTIONS}${languageRule(tables)}`
   const groups: { table: TableDescription; text: string }[][] = []
   let size = 0
   for (const table of tables) {
@@ -140,7 +154,7 @@ export function modelParts(tables: readonly TableDescription[], links: readonly 
     return {
       tables: group.map(({ table }) => table),
       request: {
-        instructions: INSTRUCTIONS,
+        instructions,
         text: `{"tables":[${group.map((one) => one.text).join(',\n')}],\n"keys_of_other_tables":${JSON.stringify(others)}}`,
         answer: ANSWER,
         maxOutputTokens: Math.min(16_000, 500 + group.length * 150 + columns * 40),

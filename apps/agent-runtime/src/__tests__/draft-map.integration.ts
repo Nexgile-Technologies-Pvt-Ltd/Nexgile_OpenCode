@@ -173,7 +173,7 @@ describe('with a model', () => {
     expect(JSON.stringify(vendors.seen[0]!.body)).not.toMatch(/C-1\d{3}|@acme\.test|Person \d/)
     expect(said).toContainEqual(expect.stringContaining('Thrown away: 2 names that do not exist'))
     const order = map().entries.find((entry) => entry.content.table === 'sales.order')!
-    expect(order.content).toMatchObject({ title: 'Sales order', description: 'What a customer wants.', source: { found_by: { method: 'model', prompt: 'from-sql/1' } } })
+    expect(order.content).toMatchObject({ title: 'Sales order', description: 'What a customer wants.', source: { found_by: { method: 'model', prompt: 'from-sql/2' } } })
     expect(readFileSync(out, 'utf8') + all).not.toMatch(/sales\.invoices|discount/)
   })
 

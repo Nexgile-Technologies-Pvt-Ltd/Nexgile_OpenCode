@@ -29,7 +29,7 @@ const about = (name: string, more: object = {}) => ({ table: name, title: 'A tit
 describe('what a model proposes', () => {
   test('gives titles, meanings and the currency of an amount, and the source says which model and which instructions', async () => {
     const { map } = await run(shop(), model(said([about('sales.orders', { title: 'Sales order', meaning: 'What a customer wants to have.', columns: [{ column: 'total', title: 'Total price', meaning: 'With tax.' }], currencies: [{ amount: 'total', currency: 'currency' }] })])))
-    expect(content(map, 'order')).toMatchObject({ id: 'order', title: 'Sales order', description: 'What a customer wants to have.', fields: { total: { type: 'string', format: 'decimal', title: 'Total price', description: 'With tax.', currency_field: 'currency' } }, source: { found_by: { method: 'model', model: MODEL, prompt: 'from-sql/1' } } })
+    expect(content(map, 'order')).toMatchObject({ id: 'order', title: 'Sales order', description: 'What a customer wants to have.', fields: { total: { type: 'string', format: 'decimal', title: 'Total price', description: 'With tax.', currency_field: 'currency' } }, source: { found_by: { method: 'model', model: MODEL, prompt: 'from-sql/2' } } })
     // Nothing was said about this one, so no model stands in its source
     expect(content(map, 'person')).toMatchObject({ source: { found_by: { method: 'key' } } })
   })
@@ -49,6 +49,17 @@ describe('what a model proposes', () => {
       const [shown] = (JSON.parse(answers.requests[0]!.text) as { tables: { comment?: string }[] }).tables
       expect(shown!.comment).toBe(`${before}${'😀'.repeat(300 - before.length)}…`)
     }
+  })
+
+  test('is in the language of all comments together, in every part. Few comments say nothing about it', () => {
+    const wide = (name: string, comment?: string) => ({ ...table(name, Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`spalte_${index}`, 'text'])), { comment }), kind: 'table' as const })
+    const rules = (...comments: string[]) => modelParts([wide('a.Zählung'), ...comments.map((comment, index) => wide(`a.t${index}`, comment))], []).map(({ request }) => /The comments are in .*/.exec(request.instructions)?.[0] ?? null)
+    const [first, ...others] = rules('What the company sells, one row for each article', 'Goods that left a warehouse for a customer')
+    expect(first).toBe('The comments are in English. Write every "title" and every "meaning" in English, also of a table whose names are in another language.')
+    expect(others.length).toBeGreaterThan(0)
+    expect(others.every((other) => other === first)).toBeTrue()
+    expect(rules('Was die Firma verkauft, eine Zeile für den Artikel', 'Waren, die ein Lager verlassen')[0]).toStartWith('The comments are in German. ')
+    expect(new Set(rules('Sales', 'Verkauf'))).toEqual(new Set([null]))
   })
 
   test('that names something that does not exist is thrown away and counted, and none of it is in the map', async () => {
