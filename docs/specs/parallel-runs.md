@@ -71,8 +71,8 @@ An expected difference says: in this **field**, when this is true of the two val
 | The case is in one of these groups, whatever the values are | the group `Staff`. A group is needed here: a rule for everything would hide what is new |
 
 It can name the feature or rule of the parity list it belongs to, and **the last day it holds**. After that day it applies no more, and its
-differences show as new. The first one that fits, in the order they were made, counts a difference. A new one also takes what waits
-now; a change counts from the next run, and the numbers of earlier runs stay as they were found.
+differences show as new. The first one that fits, in the order they were made, counts a difference. A new or changed one also takes
+what waits now; what a changed one no longer covers shows as new from the next run on. The numbers of earlier runs stay as they were found.
 
 ## One decision for each kind
 

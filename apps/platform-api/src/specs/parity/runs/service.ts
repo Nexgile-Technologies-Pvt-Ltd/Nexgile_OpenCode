@@ -11,7 +11,7 @@
  *   left can be seen, but not the numbers of the day: the count of runs without a new difference is about new ones, not about
  *   the ones that were explained later.
  * - **A rule** takes differences of its field out of the kinds that nobody decided on. Deleting it gives them back. A rule
- *   that is changed counts from the next run on.
+ *   that is changed takes what waits now too; what it no longer covers is new from the next run on.
  * - Audit entries and activity hold ids, codes and counts, never a key of a case, a value, a field or a reason.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -267,7 +267,7 @@ async function sumAgain(tx: OrgTx, runId: string, groupIds: readonly string[]): 
 }
 
 /**
- * Puts the differences that a new rule covers under it: of the chosen kinds and of all kinds of its field that nobody
+ * Puts the differences that a new or changed rule covers under it: of the chosen kinds and of all kinds of its field that nobody
  * decided on, each in the last run it was in. A kind with nothing left is an expected one from now on, and so is a chosen
  * one whose rows are gone after 90 days. Answers how many kinds that were, and what is left of the chosen ones.
  */
@@ -388,13 +388,17 @@ async function ruleIn(tx: OrgTx, plan: PlanRow, ruleId: string): Promise<store.R
 }
 
 export async function changeRule(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, ruleId: string, body: ChangeRunRuleBody): Promise<void> {
-  const { plan, at } = await open(tx, ctx, projectId, planId)
+  const now = await open(tx, ctx, projectId, planId)
+  const { plan, at } = now
   const { version, ...fields } = body
   const rule = await ruleIn(tx, plan, ruleId)
   if (rule.version !== version) throw new ApiError('version_conflict', undefined, { details: { version: rule.version } })
   if (body.itemId?.toLowerCase() !== rule.itemId) await checkItem(tx, plan, body.itemId, 'body')
-  await store.writeRule(tx, { ...rule, ...fields, itemId: body.itemId?.toLowerCase() ?? null, version: version + 1 }, at)
-  await said(tx, ctx, actor, plan, 'rule_changed')
+  const changed: store.RuleRow = { ...rule, ...fields, itemId: body.itemId?.toLowerCase() ?? null, version: version + 1 }
+  await store.writeRule(tx, changed, at)
+  // as a new one does: a kind that came back because the rule had ended would wait for good otherwise
+  const { closed } = await applyRule(tx, now, changed, [], actor.userId)
+  await said(tx, ctx, actor, plan, 'rule_changed', closed > 0 ? { groups: closed } : {})
 }
 
 /** The differences that a decision put under the rule are in their kinds again, and those are open. */
