@@ -164,6 +164,38 @@ describe('what somebody changed in Jira', () => {
     expect(steps(plan({ title: 'Theirs' }, {}, known, {}, minutesLater(61)))).toEqual(['title: Theirs > Refund (back)'])
   })
 
+  test('a putting right that did not arrive stays one: it is said, and it is counted once', () => {
+    const first = plan({ title: 'Theirs' }, {}, plan({}, {}).known)
+    expect(steps(first)).toEqual(['title: Theirs > Refund (back)'])
+    // Jira could not be reached, three times
+    let onItsWay: Known = { ...first.known, ...first.sent }
+    for (let i = 1; i <= 3; i++) {
+      const p = plan({ title: 'Theirs' }, {}, onItsWay, {}, minutesLater(i))
+      expect(steps(p)).toEqual(['title: Theirs > Refund (back)'])
+      expect(p.sent.title?.back).toEqual({ times: 1, since: NOW.toISOString() })
+      onItsWay = { ...p.known, ...p.sent }
+    }
+    // it had arrived all the same: nothing goes, and it counts
+    expect(plan({}, {}, onItsWay, {}, minutesLater(4))).toMatchObject({ steps: [], known: { title: { back: { times: 1 } } } })
+    // or it has a third value: whose that is nobody knows, and it counts
+    const third = plan({ title: 'THEIRS' }, {}, onItsWay, {}, minutesLater(4))
+    expect([steps(third), third.sent.title?.back?.times]).toEqual([['title: THEIRS > Refund'], 1])
+    // the last one that is allowed goes also when it did not arrive at once; the next one does not
+    const last = { title: { theirs: 'Refund', ours: 'Refund', back: { times: TRACKER_SENDING_LIMITS.putRight - 1, since: NOW.toISOString() } } }
+    const p = plan({ title: 'Theirs' }, {}, { ...first.known, ...last }, {}, minutesLater(20))
+    const lastAgain = plan({ title: 'Theirs' }, {}, { ...p.known, ...p.sent }, {}, minutesLater(21))
+    expect(steps(lastAgain)).toEqual(['title: Theirs > Refund (back)'])
+    const known = settled(lastAgain, p.sent, {})
+    expect(plan({ title: 'Theirs' }, {}, known, {}, minutesLater(25))).toMatchObject({ steps: [], problems: [{ field: 'title', code: 'changed_back' }] })
+  })
+
+  test('a value of both sides that did not arrive at once is still said to have gone over the other one', () => {
+    const first = plan({ title: 'Theirs' }, { title: 'Ours' }, plan({}, {}).known)
+    expect(steps(first)).toEqual(['title: Theirs > Ours (back)'])
+    const p = plan({ title: 'Theirs' }, { title: 'Ours' }, { ...first.known, ...first.sent }, {}, minutesLater(1))
+    expect([steps(p), p.sent.title?.back]).toEqual([['title: Theirs > Ours (back)'], undefined])
+  })
+
   test('is nobody\'s change while a value is on its way', () => {
     const { known } = plan({}, {})
     const p = plan({}, { title: 'New' }, known)

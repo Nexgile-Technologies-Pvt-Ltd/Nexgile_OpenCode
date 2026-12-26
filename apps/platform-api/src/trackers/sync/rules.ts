@@ -64,11 +64,15 @@ export interface FromTicket {
   phaseId?: string | null
 }
 
-/** `sent`: a value from here is on its way there, and whether it arrived is not known. `back`: how often the field was put right there, and since when (JSY-2.2). */
+/**
+ * `sent`: a value from here is on its way there, and whether it arrived is not known; `over`: it goes over a value that
+ * somebody set there. `back`: how often the field was put right there, and since when (JSY-2.2).
+ */
 export interface KnownField {
   theirs: string | null
   ours: string | null
   sent?: true
+  over?: true
   back?: { times: number; since: string }
 }
 export type Known = Partial<Record<WorkItemTicketField, KnownField>>

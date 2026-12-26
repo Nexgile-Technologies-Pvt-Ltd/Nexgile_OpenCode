@@ -243,6 +243,23 @@ describe('changed on both sides', () => {
     expect(cloud.see(keys[0]!).status).toBe('In Progress')
     expect((await read(items[0]!)).ticket?.problems).toEqual([])
   })
+
+  test('Jira cannot be reached just when a ticket is put right: a minute later it is, with the comment, the history and the count', async () => {
+    writerIn(cloud)
+    const { id, keys, items } = await shop([{ title: 'One' }], { status: 'nexgile', title: 'nexgile' })
+    await started(id)
+    await patch(items[0]!, { status: 'in_progress' })
+    await settle()
+    for (let i = 1; i <= 7; i++) {
+      cloud.change(keys[0]!, { status: 'To Do' })
+      // the change is read, and the writing fails once
+      server.fail({ method: 'POST', path: '/transitions', times: 1 }, { kind: 'status', status: 503 })
+      await minutes(id, 7)
+      expect([i, cloud.see(keys[0]!).status, cloud.see(keys[0]!).comments.length]).toEqual(i <= 5 ? [i, 'In Progress', i] : [i, 'To Do', 5])
+    }
+    expect((await history(items[0]!, 'tracker')).filter((h) => h.startsWith('putRight'))).toHaveLength(5)
+    expect((await read(items[0]!)).ticket?.problems).toEqual([{ field: 'status', code: 'changed_back', value: 'To Do' }])
+  })
 })
 
 describe('refused', () => {

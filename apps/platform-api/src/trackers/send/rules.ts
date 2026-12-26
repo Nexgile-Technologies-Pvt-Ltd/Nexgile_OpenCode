@@ -160,15 +160,18 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
     }
     if (of.same || (was && !was.sent && was.theirs === theirs && was.ours === ours)) return settled()
     if (ours === null && theirs !== null && (!was || (was.ours === null && was.theirs !== null))) return settled()
-    // it is known what the ticket had, and it has something else
-    const putsBack = was !== undefined && !was.sent && was.theirs !== theirs
+    // it is known what the ticket had, and it has something else; or that was so when a sending began that did not arrive
+    const again = was?.sent === true && was.over === true && was.theirs === theirs
+    const putsBack = was !== undefined && (was.sent ? again : was.theirs !== theirs)
     const mine = was?.ours !== ours
-    if (putsBack && !mine && recent && recent.times >= TRACKER_SENDING_LIMITS.putRight) {
+    if (putsBack && !again && !mine && recent && recent.times >= TRACKER_SENDING_LIMITS.putRight) {
       problem(field, 'changed_back', of.from)
       return false
     }
     plan.steps.push({ field, from: words(of.from), to: words(of.to), putsBack })
-    plan.sent[field] = { theirs, ours, sent: true, ...(putsBack && !mine ? { back: { times: (recent?.times ?? 0) + 1, since: recent?.since ?? now.toISOString() } } : {}) }
+    // one that did not arrive is counted already
+    const counted = was?.sent ? recent : putsBack ? { times: (recent?.times ?? 0) + 1, since: recent?.since ?? now.toISOString() } : undefined
+    plan.sent[field] = { theirs, ours, sent: true, ...(putsBack ? { over: true } : {}), ...(counted && !mine ? { back: counted } : {}) }
     return true
   }
 
