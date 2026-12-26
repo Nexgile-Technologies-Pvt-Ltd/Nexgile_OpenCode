@@ -26,6 +26,8 @@ describe('session tool filtering helpers', () => {
     const text = (name: string) => JSON.stringify(schemas.find(tool => tool.name === name)?.inputSchema);
     expect(text('report_to_project')).toContain('Code you only read or a test that did not run: false');
     expect(text('done_when_progress')).toContain('by running it or a test of it');
+    // #1720: a run that only reads gave the whole answer and reported each line about it as not met
+    expect(text('report_to_project')).toContain('true when this report says it, also when you only read the code');
   });
 
   it('excludes developer feedback tool when includeDeveloperFeedback is false', () => {

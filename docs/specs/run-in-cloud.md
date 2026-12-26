@@ -154,7 +154,7 @@ The thread's title is `<KEY>: <title>`. Its task says who asked and from which i
   is needed; do not edit files under `.nexgile/specs/` (propose spec changes in the report instead). With "Open a pull
   request when done" off, it is told to open none and to say what it changed in its report. With **Read only** these
   rules and the "Done when" lines are about its answer instead: what the code has of each criterion, with the file and
-  line, the files the work would change, and what is open.
+  line, the files the work would change, and what is open. Such a line gets its tick once the answer says it, though nothing ran.
 
 The thread runs under the project's thread approvals in your workspace, as any thread there does.
 

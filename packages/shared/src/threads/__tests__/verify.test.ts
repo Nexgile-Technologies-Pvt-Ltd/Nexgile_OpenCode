@@ -37,6 +37,8 @@ describe('Done when lines', () => {
     // The work is still finished, and a line about a text needs no command
     expect(DONE_WHEN_SEEN_RULE).toMatch(/report "finished" with these lines open/)
     expect(DONE_WHEN_SEEN_RULE).toMatch(/A line about a text or a file is met once you read it/)
+    // #1720: nor does a line about the answer of a run that only reads
+    expect(DONE_WHEN_SEEN_RULE).toMatch(/what your answer has to say is met once this report says it: in a run that only reads the code no line needs a command/)
     // Without lines there is nothing to say about them
     expect(threadReportRules([])).not.toContain('met only when')
   })

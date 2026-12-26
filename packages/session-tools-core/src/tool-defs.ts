@@ -808,7 +808,7 @@ export const ReportToProjectSchema = z.object({
   nothing_new: z.boolean().nullable().optional().describe('finished only, in a run of a scheduled task: true when the run found nothing new to report. The task\'s history then says "Nothing new" and no one is notified. Omit otherwise.'),
   done_when: z.array(z.object({
     line: z.string().min(1).describe('The line, as given.'),
-    met: z.boolean().describe('Whether you saw it hold. For what code does: true only when you ran it, or a test of it ran and passed, after your last change. Code you only read or a test that did not run: false, whatever the reason.'),
+    met: z.boolean().describe('Whether you saw it hold. For what code does: true only when you ran it, or a test of it ran and passed, after your last change. Code you only read or a test that did not run: false, whatever the reason. For what your answer has to say (named, listed, stated with file and line): true when this report says it, also when you only read the code.'),
     how: z.string().describe('How you checked it: what you ran and what came out. When it did not run: what, and why.'),
   })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it; plus, when your first message says so, a "Page health of <path>" row (and an "Accessibility of <path>" row) for each changed page you opened in the browser.'),
   delivered: z.array(z.string()).max(50).nullable().optional().describe("Paths of files you made for the person to keep (a document, an export, a data file, a browser recording), where you work or where a tool put them: they are copied into the project's Library. Not the code you changed. null when none."),

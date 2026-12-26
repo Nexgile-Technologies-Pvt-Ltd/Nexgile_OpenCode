@@ -178,7 +178,7 @@ function firstCommitRules(folder: string, { branch, base }: { branch: string; ba
  * "Done when 10/10" of code that did not even compile.
  */
 export const DONE_WHEN_SEEN_RULE =
-  'A line about what code does is met only when you saw it hold: you ran the code, or a test of it ran and passed, after your last change. Reading the code, or writing a test that did not run, does not show it, also when the person told you not to run anything here: leave such a line not met, and say in its `how` what was not run and why. That is no failure: when the work itself is done, report "finished" with these lines open, so the person knows what is left to run. A line about a text or a file is met once you read it as it is now.'
+  'A line about what code does is met only when you saw it hold: you ran the code, or a test of it ran and passed, after your last change. Reading the code, or writing a test that did not run, does not show it, also when the person told you not to run anything here: leave such a line not met, and say in its `how` what was not run and why. That is no failure: when the work itself is done, report "finished" with these lines open, so the person knows what is left to run. A line about a text or a file is met once you read it as it is now, and a line about what your answer has to say is met once this report says it: in a run that only reads the code no line needs a command.'
 
 /** How every thread reports (the reference's `threadReportRules`, the parts that apply here). */
 export function threadReportRules(doneWhen: readonly string[] = [], verify = false): string {
